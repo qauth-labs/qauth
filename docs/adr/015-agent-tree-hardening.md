@@ -75,8 +75,7 @@
 > an address.
 >
 > **Amended 2026-12-03 (#1179):** draft-ietf-oauth-rfc7523bis-11, which §4
-> said was in the RFC Editor queue, was published as RFC 10070 in November
-> 2026. §4's reason, the alternatives table and Related now cite the RFC.
+> said was in the RFC Editor queue, was published as RFC 10070 in November 2026. §4's reason, the alternatives table and Related now cite the RFC.
 > §4 still quotes `-11`, and the quotes have not been compared with the RFC's
 > text. No rule changed.
 
