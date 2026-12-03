@@ -6,9 +6,17 @@ import { urlCredentialPaths } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import { authenticatesWithSecret, type StoredClient, storedClientOf } from './client-fields';
+import {
+  authenticatesWithSecret,
+  IMPORT_CLIENT_FIELDS,
+  type ImportClientFieldName,
+  type StoredClient,
+  storedClientOf,
+} from './client-fields';
+import { clientUpdateDrafts } from './clients-section';
 import { ImportApplyError, PlanChangedError } from './errors';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import type { ImportChangeDraft } from './section';
 import { normalizedClientOf } from './state';
 
 /**
@@ -266,6 +274,48 @@ const firstPartyOf = (client: StoredClient) => ({
 });
 
 /** The secret of a new client: 32 random bytes, hex. */
+/**
+ * A changed member as `client.updated` names it: the admin API's name for it,
+ * as `clients.update` records its fields, and for a member the admin API does
+ * not hold its stored column's name, in the same case.
+ */
+function eventFieldOf(path: string): string {
+  const field = IMPORT_CLIENT_FIELDS[path as ImportClientFieldName] as
+    | { readonly admin?: string }
+    | undefined;
+  return field?.admin ?? path.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+}
+
+/** What decides a client change: what it writes and what it needs, by path. */
+function comparableChanges(
+  changes: readonly Pick<
+    ImportChangeDraft,
+    | 'path'
+    | 'op'
+    | 'before'
+    | 'after'
+    | 'direction'
+    | 'class'
+    | 'effects'
+    | 'environmentBound'
+    | 'needsSecret'
+  >[]
+): unknown[] {
+  return [...changes]
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .map((change) => ({
+      path: change.path,
+      op: change.op,
+      before: change.before,
+      after: change.after,
+      direction: change.direction,
+      class: change.class,
+      effects: [...change.effects],
+      environmentBound: change.environmentBound,
+      needsSecret: change.needsSecret,
+    }));
+}
+
 const newSecret = (): string => randomBytes(32).toString('hex');
 
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
@@ -414,6 +464,18 @@ class PlanApplication {
       next[change.path] = structuredClone(change.after);
     }
     const after = next as StoredClient;
+    // The plan classified each change against the whole client, so a member
+    // it does not change can still decide what a change needs (an admin
+    // scope makes any change a security one). Made again from the locked
+    // row, the changes must be the plan's, each as the plan classified it.
+    const replanned = clientUpdateDrafts(clientId, before, after).map((draft) => ({
+      ...draft,
+      before: maskUrlCredentials(draft.before),
+      after: maskUrlCredentials(draft.after),
+    }));
+    if (!isDeepStrictEqual(comparableChanges(replanned), comparableChanges(changes))) {
+      throw new PlanChangedError(`the client ${clientId} changed`);
+    }
     const updated = await this.deps.repositories.oauthClients.updateByImport(
       this.realmId,
       row.id,
@@ -427,7 +489,7 @@ class PlanApplication {
     await this.emit({
       type: 'urn:qauth:event:client.updated:v1-rc.0',
       clientId,
-      data: { fields: changes.map((change) => change.path) },
+      data: { fields: changes.map((change) => eventFieldOf(change.path)) },
     });
   }
 

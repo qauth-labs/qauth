@@ -129,28 +129,44 @@ function diffClientSection({ state, file, prune }: ImportSectionContext): Import
         needsSecret: false,
       });
     } else if (after !== undefined && before !== undefined) {
-      for (const change of clientFieldChanges(before, after)) {
-        const security = change.classification.class === 'security';
-        changes.push({
-          key,
-          path: change.name,
-          op: 'update',
-          before: change.before,
-          after: change.after,
-          direction: change.direction,
-          class: security ? 'security' : 'write',
-          effects: security ? [...change.classification.effects] : [],
-          secret: false,
-          environmentBound: change.environmentBound,
-          needsSecret:
-            change.name === 'token_endpoint_auth_method' &&
-            authenticatesWithSecret(after) &&
-            !authenticatesWithSecret(before),
-        });
-      }
+      changes.push(...clientUpdateDrafts(key, before, after));
     }
   }
   return { changes };
+}
+
+/**
+ * The changes of the client `key` that both the realm and the file hold,
+ * from `before` to `after`: one per changed member, in table order, each
+ * classified as the single operation it equals. The plan lists them; the
+ * apply makes them again from the client it locked, so a client that moved
+ * since the plan, even in a member the plan does not change, is not written
+ * under a classification it no longer has.
+ */
+export function clientUpdateDrafts(
+  key: string,
+  before: StoredClient,
+  after: StoredClient
+): ImportChangeDraft[] {
+  return clientFieldChanges(before, after).map((change) => {
+    const security = change.classification.class === 'security';
+    return {
+      key,
+      path: change.name,
+      op: 'update',
+      before: change.before,
+      after: change.after,
+      direction: change.direction,
+      class: security ? 'security' : 'write',
+      effects: security ? [...change.classification.effects] : [],
+      secret: false,
+      environmentBound: change.environmentBound,
+      needsSecret:
+        change.name === 'token_endpoint_auth_method' &&
+        authenticatesWithSecret(after) &&
+        !authenticatesWithSecret(before),
+    };
+  });
 }
 
 /** The `clients` section. */

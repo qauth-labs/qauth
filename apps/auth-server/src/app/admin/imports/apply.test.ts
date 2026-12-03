@@ -328,7 +328,8 @@ describe('applyPlan (#531)', () => {
       ['urn:qauth:event:client.created:v1-rc.0', 'billing'],
       ['urn:qauth:event:client.deleted:v1-rc.0', 'worker'],
     ]);
-    expect(realm.events[0].data).toEqual({ fields: ['redirect_uris'] });
+    // Named as clients.update names its fields.
+    expect(realm.events[0].data).toEqual({ fields: ['redirectUris'] });
 
     // A second apply of the same file has nothing to do.
     const again = realm.plan(file, true);
@@ -384,6 +385,18 @@ describe('applyPlan (#531)', () => {
     realm.clients.set('app', { ...stored, name: 'Changed meanwhile' });
 
     await expect(realm.apply(plan)).rejects.toBeInstanceOf(PlanChangedError);
+    expect(realm.writes.map(([what]) => what)).toEqual(['lock']);
+  });
+
+  it('refuses a client whose other members moved so that a change needs more than planned', async () => {
+    const realm = new FakeRealm([rowOf(APP)]);
+    // A rename is a write while the client holds no admin scope.
+    const plan = realm.plan({ clients: [{ ...APP, name: 'Renamed' }] });
+    expect(plan.changes.map((change) => change.class)).toEqual(['write']);
+    const stored = realm.clients.get('app') as OAuthClientRecord;
+    realm.clients.set('app', { ...stored, scopes: [...stored.scopes, 'qauth:admin:security'] });
+
+    await expect(realm.apply(plan)).rejects.toThrow('the client app changed');
     expect(realm.writes.map(([what]) => what)).toEqual(['lock']);
   });
 
