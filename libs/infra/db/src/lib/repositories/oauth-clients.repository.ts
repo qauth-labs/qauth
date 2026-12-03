@@ -8,6 +8,7 @@ import { and, asc, count, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 
 import type {
   AdminUpdateOAuthClient,
+  ImportUpdateOAuthClient,
   KeysetPage,
   NewOAuthClient,
   OAuthClient,
@@ -102,6 +103,49 @@ function adminColumnsOf(data: AdminUpdateOAuthClient): AdminUpdateOAuthClient {
   return Object.fromEntries(
     Object.entries(data).filter(([key]) => ADMIN_UPDATE_COLUMNS.has(key))
   ) as AdminUpdateOAuthClient;
+}
+
+/** The columns {@link ImportUpdateOAuthClient} names, which `updateByImport` writes and no other. */
+const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof ImportUpdateOAuthClient>([
+  'name',
+  'description',
+  'redirectUris',
+  'postLogoutRedirectUris',
+  'backchannelLogoutUri',
+  'backchannelLogoutUriSource',
+  'backchannelLogoutSessionRequired',
+  'scopes',
+  'clientCredentialsScopes',
+  'audience',
+  'grantTypes',
+  'responseTypes',
+  'tokenEndpointAuthMethod',
+  'idJagTargets',
+  'jwks',
+  'jwksUri',
+  'webauthnAllowedOrigins',
+  'requirePkce',
+  'dpopBoundAccessTokens',
+  'environment',
+  'isAgent',
+  'maxAgentMode',
+  'verifiedDomain',
+  'firstPartyProfile',
+  'firstPartyPolicy',
+  'firstPartyReason',
+  'hostedFlows',
+  'registrationChallenge',
+]);
+
+/**
+ * `data` with only the columns of {@link IMPORT_UPDATE_COLUMNS}: the type
+ * leaves the others out at compile time only, and a caller that spreads a
+ * wider object would otherwise rewrite a client's secret, owner or suspension.
+ */
+function importColumnsOf(data: ImportUpdateOAuthClient): ImportUpdateOAuthClient {
+  return Object.fromEntries(
+    Object.entries(data).filter(([key]) => IMPORT_UPDATE_COLUMNS.has(key))
+  ) as ImportUpdateOAuthClient;
 }
 
 /** `text` as a `LIKE` pattern that matches it literally, anywhere. */
@@ -410,6 +454,31 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       const [client] = await invoker
         .update(oauthClients)
         .set({ ...adminColumnsOf(data), updatedAt: Date.now() })
+        .where(clientOfRealm(realmId, id))
+        .returning();
+      if (!client) {
+        throw new NotFoundError('OAuthClient', id);
+      }
+      return client;
+    },
+
+    /**
+     * Update a client as a realm-file import does (#531): the columns of
+     * `ImportUpdateOAuthClient` alone, every other key dropped, and
+     * `updated_at`.
+     *
+     * @throws NotFoundError if the realm has no such OAuth client
+     */
+    async updateByImport(
+      realmId: string,
+      id: string,
+      data: ImportUpdateOAuthClient,
+      tx?: DbClient
+    ): Promise<OAuthClient> {
+      const invoker = tx ?? defaultDb;
+      const [client] = await invoker
+        .update(oauthClients)
+        .set({ ...importColumnsOf(data), updatedAt: Date.now() })
         .where(clientOfRealm(realmId, id))
         .returning();
       if (!client) {
