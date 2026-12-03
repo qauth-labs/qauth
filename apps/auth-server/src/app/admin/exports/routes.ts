@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { MAX_IMPORT_CLIENTS, readImportState, TooManyClientsError } from '../imports/state';
-import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
+import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
 import { EXPORT_OPERATION_IDS } from './operations';
 import { exportRealmFile, realmFileDisposition, RealmFileExportError } from './realm-file';
 
@@ -94,10 +94,12 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
       ]);
       let text: string;
       try {
-        const state = await readImportState(request, realm, {
-          systemClientId: systemClientId(),
-          isCimdClientId,
-        });
+        const state = await readImportState(
+          request,
+          realm,
+          { systemClientId: systemClientId(), isCimdClientId },
+          adminTransaction(request)
+        );
         text = serializeRealmFile(exportRealmFile(state));
       } catch (error) {
         if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
