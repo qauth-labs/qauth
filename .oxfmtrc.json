@@ -68,6 +68,11 @@
     // snapshots (#472, `pnpm nx test ui -u`); the test compares them byte for byte.
     "libs/ui/src/styles/theme.css",
     "libs/ui/src/styles/tailwind-theme.css",
+    // kramdown-rfc source of the Internet-Draft (#740): its front matter
+    // sections, definition lists and 72-column artwork are not Markdown the
+    // printer keeps. Temporary: docs/ietf/ moves to qauth-labs/ietf-drafts, and
+    // this entry goes with it.
+    "docs/ietf/draft-*.md",
     // Prettier had no TOML printer, so these files were never formatted.
     // Oxfmt has one; left out so the switch formats the same set of files.
     "*.toml"
