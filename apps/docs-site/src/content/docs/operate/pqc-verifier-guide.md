@@ -197,21 +197,36 @@ this is a checklist for building it yourself:
       the rest. Reject it when `pqc_ver` is not
       `urn:qauth:jws:parallel-hybrid:v1-rc.0` or `pqc_alg` is not `ML-DSA-65`:
       an unknown version is not a classical token.
+- [ ] Ignore a detached signature you receive for a token whose signed header
+      carries none of the three: nothing the issuer signed vouches for it, so
+      it never satisfies a policy that requires a PQC signature.
 - [ ] Read the `AKP` / `ML-DSA-65` public key from JWKS, selecting it by the
       token's signed `pqc_kid` header (not any unsigned transport field). With
       no `pqc_kid`, use the set's only `ML-DSA-65` key; with two, reject.
+- [ ] Get that key over a channel a quantum attacker cannot break: pin it,
+      configure it, or fetch it over a connection authenticated with a
+      post-quantum or hybrid algorithm. A JWKS fetched over TLS with an ECDSA or
+      RSA certificate can be swapped by an attacker who breaks that
+      certificate, AKP key included, and then every check here passes on a
+      forged token. The same holds for the introspection call below.
 - [ ] Obtain the detached ML-DSA-65 signature via **introspection** (the default
       delivery channel, and the only one QAuth's own server implements today).
+      Reject the token when the response's `pqc_alg` differs from the signed
+      `pqc_alg`; never use the response's value in its place.
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
   base64url(payload)` — and verify the ML-DSA-65 signature over those exact
       bytes with the `AKP` public key. (This is the same preimage the Ed25519
       signature covers, so tampering breaks both.)
-- [ ] Decide your **downgrade policy**. Verifying the Ed25519 signature is the
-      classical floor; require the PQC component wherever you expect
-      post-quantum assurance, and treat its absence as a rejection rather than a
-      silent downgrade — a token whose signed header advertises `pqc_alg` but
-      whose detached signature you cannot retrieve should be treated as
-      unverifiable, not as a degraded-but-valid token.
+- [ ] Decide your **downgrade policy**, per issuer, in your configuration.
+      Verifying the Ed25519 signature is the classical floor; require the PQC
+      component wherever you expect post-quantum assurance. Never infer that
+      requirement from the tokens you receive: an attacker who can forge
+      Ed25519 sends a token whose header carries none of the three members, and
+      only a configured requirement rejects it. Treat a missing signature as a
+      rejection rather than a silent downgrade — a token whose signed header
+      carries any of `pqc_ver`, `pqc_alg` and `pqc_kid` but whose detached
+      signature you cannot retrieve is unverifiable, not a degraded-but-valid
+      token, whatever your policy.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
       22 cases, each with the outcome the rules above give. The file's

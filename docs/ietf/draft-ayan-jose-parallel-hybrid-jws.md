@@ -239,8 +239,10 @@ then reject the JWS, which is what this construction exists to avoid.
 
 `pqc_kid`:
 : The key ID ({{Section 4.5 of RFC7517}}) of the post-quantum key in the
-  issuer's JWK Set. A string. It is OPTIONAL when that set holds exactly
-  one key for `pqc_alg`, and REQUIRED otherwise.
+  issuer's JWK Set. A string. It is REQUIRED when that set holds more
+  than one key for `pqc_alg`, and RECOMMENDED otherwise: a JWS without it
+  cannot be verified once the issuer publishes a second key for
+  `pqc_alg`, which a key rotation does ({{keys}}).
 
 A JWS that carries any of these parameters MUST carry `pqc_ver` and
 `pqc_alg`: the assertion is binding as a whole ({{verification}}).
