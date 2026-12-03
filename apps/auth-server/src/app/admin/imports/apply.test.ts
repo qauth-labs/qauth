@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { OAuthClientRecord } from '../clients/representation';
 import {
-  type ApplyPlanDependencies,
   applyPlan,
-  type ImportClientEvent,
+  type ApplyPlanDependencies,
   ImportApplyError,
+  type ImportClientEvent,
   type ImportTransaction,
   PlanChangedError,
 } from './apply';
@@ -160,7 +160,6 @@ class FakeRealm {
   }
 
   dependencies(): ApplyPlanDependencies {
-    const realm = this;
     const changesOf = (patch: Record<string, unknown>, prefix = ''): [string, unknown][] =>
       Object.entries(patch).flatMap(([key, value]) =>
         typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -172,19 +171,19 @@ class FakeRealm {
         oauthClients: {
           findByClientId: async (realmId: string, clientId: string, tx: unknown) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
-            return realm.clients.get(clientId);
+            return this.clients.get(clientId);
           },
           findByIdForAdminUpdate: async (realmId: string, id: string, tx: unknown) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
-            realm.writes.push(['lock', realm.byId(id)?.clientId]);
-            return realm.byId(id);
+            this.writes.push(['lock', this.byId(id)?.clientId]);
+            return this.byId(id);
           },
           createByAdmin: async (data: Record<string, unknown>, tx: unknown) => {
             expect(tx).toBe(TX);
-            if (realm.createError) throw realm.createError;
+            if (this.createError) throw this.createError;
             const created = row({ ...data, id: nextId() });
-            realm.clients.set(created.clientId, created);
-            realm.writes.push(['create', data]);
+            this.clients.set(created.clientId, created);
+            this.writes.push(['create', data]);
             return created;
           },
           updateByImport: async (
@@ -194,23 +193,23 @@ class FakeRealm {
             tx: unknown
           ) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
-            const before = realm.byId(id) as OAuthClientRecord;
+            const before = this.byId(id) as OAuthClientRecord;
             const updated = { ...before, ...data } as OAuthClientRecord;
-            realm.clients.set(updated.clientId, updated);
-            realm.writes.push(['update', { clientId: before.clientId, columns: data }]);
+            this.clients.set(updated.clientId, updated);
+            this.writes.push(['update', { clientId: before.clientId, columns: data }]);
             return updated;
           },
           delete: async (realmId: string, id: string, tx: unknown) => {
             expect([realmId, tx]).toEqual([REALM, TX]);
-            const stored = realm.byId(id) as OAuthClientRecord;
-            realm.clients.delete(stored.clientId);
-            realm.writes.push(['delete', stored.clientId]);
+            const stored = this.byId(id) as OAuthClientRecord;
+            this.clients.delete(stored.clientId);
+            this.writes.push(['delete', stored.clientId]);
           },
         },
         refreshTokens: {
           revokeAllForClient: async (id: string, reason: string, tx: unknown) => {
             expect(tx).toBe(TX);
-            realm.writes.push(['revoke', { id, reason }]);
+            this.writes.push(['revoke', { id, reason }]);
             return 3;
           },
         },
@@ -218,13 +217,13 @@ class FakeRealm {
       policyStore: {
         update: async (realmId, patch, options) => {
           expect([realmId, options.tx]).toEqual([REALM, TX]);
-          if (options.expectedVersion !== realm.version) {
+          if (options.expectedVersion !== this.version) {
             throw new Error('version conflict');
           }
           const changes = changesOf(patch as Record<string, unknown>).map(([path, after]) => ({
             path,
             before: null,
-            after: realm.storedAfter ? realm.storedAfter(path, after) : after,
+            after: this.storedAfter ? this.storedAfter(path, after) : after,
             direction: 'neutral' as const,
             class: 'write' as const,
             effects: [],
@@ -233,24 +232,24 @@ class FakeRealm {
           }));
           await options.guard?.({
             realmId,
-            version: realm.version,
-            before: realm.policies,
-            after: realm.policies,
+            version: this.version,
+            before: this.policies,
+            after: this.policies,
             diff: { changes, class: 'write', effects: [] },
           });
           for (const [path, value] of changesOf(patch as Record<string, unknown>)) {
             const [group, field] = path.split('.');
-            realm.policies[group] = { ...realm.policies[group], [field]: value };
+            this.policies[group] = { ...this.policies[group], [field]: value };
           }
-          realm.version += 1;
-          realm.writes.push(['policies', patch]);
+          this.version += 1;
+          this.writes.push(['policies', patch]);
           return {} as never;
         },
       },
       hashSecret: async (secret) => `hash:${secret}`,
       emit: async (tx, event, actor) => {
         expect([tx, actor]).toEqual([TX, ACTOR]);
-        realm.events.push(event);
+        this.events.push(event);
       },
     };
   }
@@ -306,7 +305,11 @@ describe('applyPlan (#531)', () => {
     // The new client is the operator's, with the secret only its hash.
     const [secret] = applied.createdClientSecrets;
     expect(applied.createdClientSecrets).toEqual([
-      { id: realm.clients.get('billing')?.id, clientId: 'billing', clientSecret: secret.clientSecret },
+      {
+        id: realm.clients.get('billing')?.id,
+        clientId: 'billing',
+        clientSecret: secret.clientSecret,
+      },
     ]);
     expect(secret.clientSecret).toMatch(/^[0-9a-f]{64}$/);
     expect(realm.writes[3][1]).toMatchObject({
@@ -456,7 +459,9 @@ describe('applyPlan (#531)', () => {
       firstPartyReason: 'The operator runs the shop',
     });
     const realm = new FakeRealm([stored]);
-    const { first_party_profile: _profile, first_party_reason: _reason, ...plain } = trusted;
+    const plain = Object.fromEntries(
+      Object.entries(trusted).filter(([member]) => !member.startsWith('first_party_'))
+    );
     await realm.apply(realm.plan({ clients: [plain] }));
 
     expect(realm.writes).toContainEqual([

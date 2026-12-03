@@ -15,9 +15,9 @@ import {
   CLIENT_SETTINGS_REFUSED_MESSAGE,
 } from '../clients/operations';
 import { REALM_OPERATION_DEFINITIONS, REALM_OPERATION_IDS } from '../realms/operations';
-import { PlanChangedError } from './errors';
 import { importApprovalFields } from './approval-fields';
 import { importedClientProblems } from './client-checks';
+import { PlanChangedError } from './errors';
 import type { ImportPlan } from './plan';
 import { planOfRequest } from './request-plan';
 
@@ -124,7 +124,7 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   });
   if (plan.digest !== body.planDigest) {
     throw new PlanChangedError(
-      "the plan of the file differs from the one the request names (planDigest): plan the import again and review what changed"
+      'the plan of the file differs from the one the request names (planDigest): plan the import again and review what changed'
     );
   }
   // A client the import writes passes the checks clients.create and
@@ -135,7 +135,8 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   }
   if (plan.class === 'security') {
     const { problems } = importApprovalFields(plan);
-    if (problems.length > 0) throw new UnprocessableContentError(problems, IMPORT_NOT_SHOWN_MESSAGE);
+    if (problems.length > 0)
+      throw new UnprocessableContentError(problems, IMPORT_NOT_SHOWN_MESSAGE);
   }
   return plan;
 }

@@ -25,8 +25,8 @@ import {
 } from '../pipeline';
 import {
   type AppliedImport,
-  type ApplyPlanDependencies,
   applyPlan,
+  type ApplyPlanDependencies,
   ImportApplyError,
   PlanChangedError,
 } from './apply';
@@ -326,11 +326,13 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       reply.header('cache-control', 'no-store');
       return {
         ...plan,
-        createdClientSecrets: applied.createdClientSecrets.map(({ id, clientId, clientSecret }) => ({
-          id,
-          client_id: clientId,
-          clientSecret,
-        })),
+        createdClientSecrets: applied.createdClientSecrets.map(
+          ({ id, clientId, clientSecret }) => ({
+            id,
+            client_id: clientId,
+            clientSecret,
+          })
+        ),
       };
     }
   );

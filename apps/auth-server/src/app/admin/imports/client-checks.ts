@@ -57,9 +57,9 @@ export async function importedClientProblems(
     if (change.section !== 'clients' || change.key === null) continue;
     if (change.op === 'create') created.add(change.key);
     if (change.op !== 'update') continue;
-    const admin = (IMPORT_CLIENT_FIELDS[change.path as ImportClientFieldName] as
-      | ImportClientField
-      | undefined)?.admin;
+    const admin = (
+      IMPORT_CLIENT_FIELDS[change.path as ImportClientFieldName] as ImportClientField | undefined
+    )?.admin;
     const names = changed.get(change.key) ?? new Set<string>();
     if (admin !== undefined) names.add(admin);
     changed.set(change.key, names);

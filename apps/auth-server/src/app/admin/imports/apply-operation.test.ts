@@ -185,7 +185,11 @@ describe("an import's approval display (#531)", () => {
       { pointer: '/file', message: expect.stringContaining('more than 50') },
     ]);
     expect(() =>
-      renderImportApply({ operationId: IMPORT_OPERATION_IDS.apply, ...requestOf(many), state: many })
+      renderImportApply({
+        operationId: IMPORT_OPERATION_IDS.apply,
+        ...requestOf(many),
+        state: many,
+      })
     ).toThrow('never filed');
   });
 });
@@ -194,7 +198,10 @@ describe("an import's audit row (#531)", () => {
   it('holds the plan and every change, and which clients got a secret, never the secret', () => {
     const plan = planOf({
       policies: { password: { minLength: 8 } },
-      clients: [APP, { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] }],
+      clients: [
+        APP,
+        { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] },
+      ],
     });
     const secret = 'f'.repeat(64);
     const audited = auditedImport(plan, {

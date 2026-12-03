@@ -245,7 +245,9 @@ function columnsOf(client: StoredClient) {
 function changedColumns(before: StoredClient, after: StoredClient) {
   const was = columnsOf(before) as Record<string, unknown>;
   return Object.fromEntries(
-    Object.entries(columnsOf(after)).filter(([column, value]) => !isDeepStrictEqual(value, was[column]))
+    Object.entries(columnsOf(after)).filter(
+      ([column, value]) => !isDeepStrictEqual(value, was[column])
+    )
   ) as Partial<ReturnType<typeof columnsOf>>;
 }
 
@@ -396,9 +398,16 @@ class PlanApplication {
     const next: Record<string, unknown> = { ...before };
     for (const change of changes) {
       if (!Object.hasOwn(before, change.path) || change.path === 'client_id') {
-        throw new ImportApplyError(`The plan changes ${clientId}'s ${change.path}, no client field`);
+        throw new ImportApplyError(
+          `The plan changes ${clientId}'s ${change.path}, no client field`
+        );
       }
-      if (!isDeepStrictEqual(maskUrlCredentials(before[change.path as keyof StoredClient]), change.before)) {
+      if (
+        !isDeepStrictEqual(
+          maskUrlCredentials(before[change.path as keyof StoredClient]),
+          change.before
+        )
+      ) {
         throw new PlanChangedError(`the client ${clientId}'s ${change.path} changed`);
       }
       assertNoCredentials(change.after, `The change of ${clientId}'s ${change.path}`);
@@ -433,7 +442,8 @@ class PlanApplication {
     before: StoredClient | null,
     after: StoredClient
   ): Promise<void> {
-    const was = before === null ? { profile: null, policy: null, reason: null } : firstPartyOf(before);
+    const was =
+      before === null ? { profile: null, policy: null, reason: null } : firstPartyOf(before);
     const now = firstPartyOf(after);
     if (!isDeepStrictEqual(was, now)) {
       const revokedTokenCount =

@@ -132,5 +132,6 @@ describe('the dry-run operation (#518)', () => {
     } finally {
       await app.close();
     }
-  });
+    // Booting the listener with swagger takes seconds under a loaded runner.
+  }, 30_000);
 });
