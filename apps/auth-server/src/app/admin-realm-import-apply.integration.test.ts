@@ -537,6 +537,8 @@ describe('applying a realm-file import (#531, real containers)', () => {
           client_id: 'billing',
           name: 'Billing',
           grant_types: ['client_credentials'],
+          // A file's default is ['code'], which only authorization_code takes.
+          response_types: [],
           scopes: ['billing:read'],
         },
       ],
@@ -685,6 +687,8 @@ describe('applying a realm-file import (#531, real containers)', () => {
           client_id: 'billing',
           name: 'Billing',
           grant_types: ['client_credentials'],
+          // A file's default is ['code'], which only authorization_code takes.
+          response_types: [],
           scopes: ['billing:read'],
         },
       ],
