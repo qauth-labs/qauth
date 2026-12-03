@@ -24,6 +24,7 @@ test-vectors/
 | `dpop/proof.json`                | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                         | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
 | `interaction/steps.json`         | Each sign-in step on the Interaction API and the FiPA endpoint                    | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
 | `interaction/proof-of-work.json` | The built-in proof of work of the `captcha` step: what it hashes, what it accepts | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
+| `pqc/parallel-hybrid-jws.json`   | The parallel hybrid JWS: an Ed25519 JWS with a detached ML-DSA-65 signature       | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -32,6 +33,14 @@ The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in 
 too, in `libs/shared/interaction-client`.
 `libs/shared/test-vectors` checks `webhooks/signature` against `node:crypto`. The webhook signer in
 `libs/server/keys` does not run these vectors yet.
+
+`pqc/parallel-hybrid-jws` is the test-vector appendix of the Internet-Draft
+`draft-ayan-jose-parallel-hybrid-jws-00`, and the set the post-quantum library of ADR-018 §7 runs
+too. `libs/server/jwt` runs it through `verifyHybrid`. `libs/shared/test-vectors` runs it through a
+reader written from the file's description with `node:crypto` alone, so OpenSSL's ML-DSA-65, not the
+`@noble/post-quantum` backend that signed the cases, checks every signature. `libs/core/crypto-native`
+checks the cases that rest on the ML-DSA-65 signature with the native backend, where that
+addon is built.
 
 ## The format
 
@@ -119,7 +128,7 @@ TypeScript tests read a file with `loadVectors(id)` from `@qauth-labs/shared-tes
 (`libs/shared/test-vectors`), which validates it first. A test fails when a committed vector file is
 loaded by no test.
 
-The four generated files have their generators in `generators/`. None runs at test time; run one
+Four of the generated files have their generators in `generators/`. None runs at test time; run one
 by hand after adding a case, and commit what it writes:
 
 ```bash
@@ -142,6 +151,16 @@ differs from what it writes:
 ```bash
 pnpm exec nx run server-step-grammar:vectors-export
 ```
+
+`pqc/parallel-hybrid-jws.json` is written by `libs/core/crypto`, with the library's own signer:
+
+```bash
+pnpm exec nx run core-crypto:vectors-export
+```
+
+ML-DSA-65 signing is hedged, and each token's `iat` is the time it was signed, so no two runs write
+the same bytes. The script keeps every case already in the file, by id, and adds only the cases the
+file lacks. Its keys come from fixed seeds, so the public keys stay the same.
 
 To add a file: write `<area>/<name>.json` with an `id` of `<area>/<name>`, describe `input` and
 `expected` in `description` precisely enough for another language, run `validate`, and load it with
