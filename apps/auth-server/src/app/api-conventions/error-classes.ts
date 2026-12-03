@@ -35,6 +35,7 @@ import {
   WeakPasswordError,
 } from '@qauth-labs/shared-errors';
 
+import { PlanChangedError } from '../admin/imports/errors';
 import { AccountDeletionConflictError } from '../helpers/account-deletion-errors';
 import {
   AccountFactorConflictError,
@@ -289,6 +290,9 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'conflict',
     oauthError: 'invalid_request',
   },
+  // A realm-file import whose plan moved since the dry run, or that names
+  // another plan than the realm's (#531): nothing was applied.
+  { errorClass: PlanChangedError, code: 'plan_changed', oauthError: 'invalid_request' },
   // An admin deletion of a service account's client (#522).
   {
     errorClass: ClientOfServiceAccountError,

@@ -1,0 +1,495 @@
+import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+
+import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
+import { urlCredentialPaths } from '@qauth-labs/realm-file';
+import { UniqueConstraintError } from '@qauth-labs/shared-errors';
+import type { FastifyInstance } from 'fastify';
+
+import { authenticatesWithSecret, type StoredClient, storedClientOf } from './client-fields';
+import { ImportApplyError, PlanChangedError } from './errors';
+import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import { normalizedClientOf } from './state';
+
+/**
+ * APPLYING AN IMPORT PLAN (ADR-019 Decision 11, issue #531): the writes a
+ * plan (`./plan.ts`) describes, in the caller's transaction, all of them or
+ * none. {@link applyPlan} holds no HTTP code: the admin API's apply
+ * (`./routes.ts`) runs it in its handler's transaction, after the request was
+ * authorized change by change and, for a security plan, approved; a host
+ * tool such as the seed script (#533) runs it in a transaction of its own.
+ * Authorization is the caller's: this function checks only that the realm
+ * still holds what the plan was made against.
+ *
+ * - **Policies first**, through the policy store (`policyStore.update`), as
+ *   one merge patch of the changed fields, conditional on the plan's base
+ *   `policies_version`. The store's guard checks that the change it is
+ *   about to store is exactly the plan's: the same fields, to the same
+ *   values. A secret is never set: a plan that would is refused.
+ * - **Then clients**, in the plan's order. Each client the plan changes or
+ *   deletes is locked (`FOR NO KEY UPDATE`) and read again; when it no longer
+ *   holds the values the plan replaces, nothing is applied. A created client
+ *   is written whole, as the realm file gives it, for no developer and
+ *   provisioned by the operator; one that authenticates with a client secret
+ *   gets a new one, which is answered once ({@link AppliedImport}) and never
+ *   stored, logged or audited: only its Argon2id hash is stored. Every
+ *   written client is read back as a realm file would list it, and must be
+ *   what the plan says, so a second import of the same file plans nothing.
+ * - **Events.** Each client created, changed or deleted gets the event the
+ *   client operations of the admin API record, in the transaction; removing
+ *   a client's first-party profile revokes its refresh tokens, as there.
+ *
+ * A failure anywhere throws, and the caller's transaction rolls back every
+ * earlier write: {@link PlanChangedError} when the realm moved since the plan
+ * was made, {@link ImportApplyError} when the plan cannot be applied as it
+ * stands, and the policy store's own errors (a merged document its rules
+ * refuse, such as a mail transport without its secret).
+ */
+
+export { ImportApplyError, PlanChangedError } from './errors';
+
+/**
+ * The transaction the writes run in: a database transaction, which the
+ * events and the admin audit row of the change take too.
+ */
+export type ImportTransaction = Parameters<
+  FastifyInstance['repositories']['adminAuditLog']['appendAdminAudit']
+>[0];
+
+/** Who applies the import: the account the events name. */
+export interface ImportActor {
+  readonly type: 'user' | 'client';
+  readonly id: string;
+}
+
+/** The event of a client the import changed, as the client operations record it. */
+export type ImportClientEvent =
+  | {
+      readonly type: 'urn:qauth:event:client.created:v1-rc.0';
+      readonly clientId: string;
+      readonly data: {
+        readonly registration: 'admin_api';
+        readonly isPublic: boolean;
+        readonly isAgent: boolean;
+        readonly grantTypes: string[];
+        readonly scopes: string[];
+        readonly authMethod: string;
+      };
+    }
+  | {
+      readonly type: 'urn:qauth:event:client.updated:v1-rc.0';
+      readonly clientId: string;
+      readonly data: { readonly fields: string[] };
+    }
+  | {
+      readonly type: 'urn:qauth:event:client.deleted:v1-rc.0';
+      readonly clientId: string;
+      readonly data: Record<string, never>;
+    }
+  | {
+      readonly type: 'urn:qauth:event:client.first_party_changed:v1-rc.0';
+      readonly clientId: string;
+      readonly data: {
+        readonly from: string | null;
+        readonly to: string | null;
+        readonly flows?: string[];
+        readonly pkceRequired?: boolean;
+        readonly writtenReason?: string;
+        readonly revokedTokenCount: number;
+      };
+    }
+  | {
+      readonly type: 'urn:qauth:event:client.verified_domain_changed:v1-rc.0';
+      readonly clientId: string;
+      readonly data: { readonly from: string | null; readonly to: string | null };
+    };
+
+/** What {@link applyPlan} writes with. */
+export interface ApplyPlanDependencies {
+  readonly repositories: Pick<FastifyInstance['repositories'], 'oauthClients' | 'refreshTokens'>;
+  readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
+  /** The stored hash of a client secret: Argon2id, as the server verifies it. */
+  hashSecret(secret: string): Promise<string>;
+  /** Record `event` in `tx`, as `actor`'s. */
+  emit(tx: ImportTransaction, event: ImportClientEvent, actor: ImportActor): Promise<void>;
+}
+
+/** A client secret the import generated: answered once, never stored. */
+export interface CreatedClientSecret {
+  /** The row id of the client it was made for. */
+  readonly id: string;
+  /** The `client_id` of the client it was made for. */
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+/** What applying a plan made that only its caller gets. */
+export interface AppliedImport {
+  /** The secret of each client created that authenticates with one, in the plan's order. */
+  readonly createdClientSecrets: readonly CreatedClientSecret[];
+}
+
+/** A JSON value's members that would reach an object's prototype. */
+const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The merge patch of the policies a plan's policy changes make. */
+function policyPatchOf(changes: readonly ImportChange[]): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const change of changes) {
+    const segments = change.path.split('.');
+    if (segments.some((segment) => segment === '' || UNSAFE_SEGMENTS.has(segment))) {
+      throw new ImportApplyError(`The policy change at ${change.path} names no policy field`);
+    }
+    let node = patch;
+    for (const segment of segments.slice(0, -1)) {
+      const next = node[segment];
+      if (next === undefined) {
+        const created: Record<string, unknown> = {};
+        node[segment] = created;
+        node = created;
+      } else if (isRecord(next)) {
+        node = next;
+      } else {
+        throw new ImportApplyError(`The policy changes at ${change.path} overlap`);
+      }
+    }
+    node[segments[segments.length - 1]] = structuredClone(change.after);
+  }
+  return patch;
+}
+
+/** Throw unless `value` holds no URL with a user name or password, at any depth. */
+function assertNoCredentials(value: unknown, where: string): void {
+  if (urlCredentialPaths(value).length > 0) {
+    throw new ImportApplyError(
+      `${where} holds a URL with a user name or password, which an import never writes`
+    );
+  }
+}
+
+/**
+ * The store's guard: the change it is about to store is exactly the plan's,
+ * the same fields to the same values, and sets no secret.
+ */
+function assertPlannedPolicies(change: RealmPolicyChange, planned: readonly ImportChange[]): void {
+  const stored = new Map(change.diff.changes.map((entry) => [entry.path, entry] as const));
+  const same =
+    stored.size === planned.length &&
+    planned.every((entry) => {
+      const write = stored.get(entry.path);
+      return (
+        write !== undefined &&
+        !write.secret &&
+        isDeepStrictEqual(maskUrlCredentials(write.after), entry.after)
+      );
+    });
+  if (!same) {
+    throw new PlanChangedError('the policies would change otherwise than the plan says');
+  }
+}
+
+/** The changes of `plan` in the clients section, by `client_id`, in the plan's order. */
+function clientChangesOf(plan: ImportPlan): Map<string, ImportChange[]> {
+  const byKey = new Map<string, ImportChange[]>();
+  for (const change of plan.changes) {
+    if (change.section !== 'clients') continue;
+    if (change.key === null) throw new ImportApplyError('A client change names no client_id');
+    const changes = byKey.get(change.key) ?? [];
+    changes.push(change);
+    byKey.set(change.key, changes);
+  }
+  return byKey;
+}
+
+/** The columns of `oauth_clients` a realm file's client is stored in. */
+function columnsOf(client: StoredClient) {
+  const backchannelLogoutUri = client.backchannel_logout_uri as string | null;
+  return {
+    name: client.name as string,
+    description: client.description as string | null,
+    grantTypes: client.grant_types as never,
+    responseTypes: client.response_types as never,
+    scopes: client.scopes as string[],
+    clientCredentialsScopes: client.client_credentials_scopes as string[] | null,
+    audience: client.audience as string[] | null,
+    redirectUris: client.redirect_uris as string[],
+    postLogoutRedirectUris: client.post_logout_redirect_uris as string[],
+    backchannelLogoutUri,
+    // The operator wrote it, as the seed manifest's entry does (#624).
+    backchannelLogoutUriSource: backchannelLogoutUri === null ? null : ('admin' as const),
+    backchannelLogoutSessionRequired: client.backchannel_logout_session_required as boolean,
+    requirePkce: client.require_pkce as boolean,
+    tokenEndpointAuthMethod: client.token_endpoint_auth_method as never,
+    isAgent: client.is_agent as boolean,
+    maxAgentMode: client.max_agent_mode as never,
+    idJagTargets: client.id_jag_targets as string[],
+    jwks: client.jwks as never,
+    jwksUri: client.jwks_uri as string | null,
+    webauthnAllowedOrigins: client.webauthn_allowed_origins as string[],
+    dpopBoundAccessTokens: client.dpop_bound_access_tokens as boolean,
+    verifiedDomain: client.verified_domain as string | null,
+    firstPartyProfile: client.first_party_profile as never,
+    firstPartyPolicy: client.first_party_policy as never,
+    firstPartyReason: client.first_party_reason as string | null,
+    hostedFlows: client.hosted_flows as string[] | null,
+    // The column holds `true` or nothing: the realm's policy decides (#643).
+    registrationChallenge: client.registration_challenge === true ? true : null,
+    environment: client.environment as never,
+  };
+}
+
+/** The columns of `after` whose value differs from `before`'s. */
+function changedColumns(before: StoredClient, after: StoredClient) {
+  const was = columnsOf(before) as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(columnsOf(after)).filter(([column, value]) => !isDeepStrictEqual(value, was[column]))
+  ) as Partial<ReturnType<typeof columnsOf>>;
+}
+
+type ClientRow = NonNullable<
+  Awaited<ReturnType<FastifyInstance['repositories']['oauthClients']['findById']>>
+>;
+
+/** A stored client as a realm file lists it, read back from its row. */
+const storedOfRow = (row: ClientRow): StoredClient => storedClientOf(normalizedClientOf(row));
+
+/** The first-party columns of a stored client. */
+const firstPartyOf = (client: StoredClient) => ({
+  profile: client.first_party_profile as string | null,
+  policy: client.first_party_policy,
+  reason: client.first_party_reason as string | null,
+});
+
+/** The secret of a new client: 32 random bytes, hex. */
+const newSecret = (): string => randomBytes(32).toString('hex');
+
+/** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
+class PlanApplication {
+  readonly secrets: CreatedClientSecret[] = [];
+
+  constructor(
+    private readonly tx: ImportTransaction,
+    private readonly plan: ImportPlan,
+    private readonly actor: ImportActor,
+    private readonly deps: ApplyPlanDependencies
+  ) {}
+
+  private get realmId(): string {
+    return this.plan.realmId;
+  }
+
+  async policies(): Promise<void> {
+    const changes = this.plan.changes.filter((change) => change.section === 'policies');
+    if (changes.length === 0) return;
+    for (const change of changes) {
+      if (change.op !== 'update' || change.key !== null) {
+        throw new ImportApplyError(`The policy change at ${change.path} is not a field update`);
+      }
+      if (change.secret) {
+        throw new ImportApplyError(
+          `The policy change at ${change.path} sets a secret, which an import never does`
+        );
+      }
+      assertNoCredentials(change.after, `The policy change at ${change.path}`);
+    }
+    await this.deps.policyStore.update(this.realmId, policyPatchOf(changes), {
+      expectedVersion: this.plan.baseVersion,
+      tx: this.tx,
+      guard: (change) => assertPlannedPolicies(change, changes),
+    });
+  }
+
+  async clients(): Promise<void> {
+    for (const [clientId, changes] of clientChangesOf(this.plan)) {
+      const whole = changes.filter((change) => change.op !== 'update');
+      if (whole.length > 0 && changes.length > 1) {
+        throw new ImportApplyError(`The plan creates or deletes ${clientId} and changes it too`);
+      }
+      if (whole[0]?.op === 'create') await this.create(clientId, whole[0]);
+      else if (whole[0]?.op === 'delete') await this.delete(clientId, whole[0]);
+      else await this.update(clientId, changes);
+    }
+  }
+
+  /** The client `clientId` of the realm, locked for the transaction. */
+  private async locked(clientId: string): Promise<ClientRow> {
+    const clients = this.deps.repositories.oauthClients;
+    const found = await clients.findByClientId(this.realmId, clientId, this.tx);
+    const row =
+      found === undefined
+        ? undefined
+        : await clients.findByIdForAdminUpdate(this.realmId, found.id, this.tx);
+    if (row === undefined) throw new PlanChangedError(`the client ${clientId} is gone`);
+    return row;
+  }
+
+  private emit(event: ImportClientEvent): Promise<void> {
+    return this.deps.emit(this.tx, event, this.actor);
+  }
+
+  private async create(clientId: string, change: ImportChange): Promise<void> {
+    if (!isRecord(change.after) || change.after['client_id'] !== clientId) {
+      throw new ImportApplyError(`The plan creates ${clientId} with no client to store`);
+    }
+    const client = change.after as StoredClient;
+    assertNoCredentials(client, `The client ${clientId}`);
+    // A client that authenticates with a secret gets one, answered once; any
+    // other gets the hash of a random value nobody holds, as the admin API's
+    // registration does, so the column is filled and says nothing.
+    const secret = authenticatesWithSecret(client) ? newSecret() : undefined;
+    const clientSecretHash = await this.deps.hashSecret(secret ?? newSecret());
+    let row: ClientRow;
+    try {
+      row = await this.deps.repositories.oauthClients.createByAdmin(
+        {
+          realmId: this.realmId,
+          clientId,
+          clientSecretHash,
+          ...columnsOf(client),
+          developerId: null,
+          provisionedByOperator: true,
+          enabled: true,
+          suspended: false,
+        },
+        this.tx
+      );
+    } catch (error) {
+      if (error instanceof UniqueConstraintError) {
+        throw new PlanChangedError(`a client ${clientId} was created meanwhile`);
+      }
+      throw error;
+    }
+    if (!isDeepStrictEqual(storedOfRow(row), client)) {
+      throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
+    }
+    if (secret !== undefined) this.secrets.push({ id: row.id, clientId, clientSecret: secret });
+    await this.emit({
+      type: 'urn:qauth:event:client.created:v1-rc.0',
+      clientId,
+      data: {
+        registration: 'admin_api',
+        isPublic: row.tokenEndpointAuthMethod === 'none',
+        isAgent: row.isAgent,
+        grantTypes: [...row.grantTypes],
+        scopes: [...row.scopes],
+        authMethod: row.tokenEndpointAuthMethod,
+      },
+    });
+    await this.trustChanges(row, null, client);
+  }
+
+  private async delete(clientId: string, change: ImportChange): Promise<void> {
+    const row = await this.locked(clientId);
+    if (!isDeepStrictEqual(maskUrlCredentials(storedOfRow(row)), change.before)) {
+      throw new PlanChangedError(`the client ${clientId} changed`);
+    }
+    await this.deps.repositories.oauthClients.delete(this.realmId, row.id, this.tx);
+    await this.emit({ type: 'urn:qauth:event:client.deleted:v1-rc.0', clientId, data: {} });
+  }
+
+  private async update(clientId: string, changes: readonly ImportChange[]): Promise<void> {
+    const row = await this.locked(clientId);
+    const before = storedOfRow(row);
+    const next: Record<string, unknown> = { ...before };
+    for (const change of changes) {
+      if (!Object.hasOwn(before, change.path) || change.path === 'client_id') {
+        throw new ImportApplyError(`The plan changes ${clientId}'s ${change.path}, no client field`);
+      }
+      if (!isDeepStrictEqual(maskUrlCredentials(before[change.path as keyof StoredClient]), change.before)) {
+        throw new PlanChangedError(`the client ${clientId}'s ${change.path} changed`);
+      }
+      assertNoCredentials(change.after, `The change of ${clientId}'s ${change.path}`);
+      next[change.path] = structuredClone(change.after);
+    }
+    const after = next as StoredClient;
+    const updated = await this.deps.repositories.oauthClients.updateByImport(
+      this.realmId,
+      row.id,
+      changedColumns(before, after),
+      this.tx
+    );
+    if (!isDeepStrictEqual(storedOfRow(updated), after)) {
+      throw new ImportApplyError(`The client ${clientId} cannot be stored as the plan gives it`);
+    }
+    await this.trustChanges(updated, before, after);
+    await this.emit({
+      type: 'urn:qauth:event:client.updated:v1-rc.0',
+      clientId,
+      data: { fields: changes.map((change) => change.path) },
+    });
+  }
+
+  /**
+   * What a write did to a client's trust, as the client operations record
+   * it: a change of its first-party profile, policy or reason writes its
+   * event, and removing the profile revokes every refresh token of the
+   * client (#631); a change of its verified domain writes its own.
+   */
+  private async trustChanges(
+    row: ClientRow,
+    before: StoredClient | null,
+    after: StoredClient
+  ): Promise<void> {
+    const was = before === null ? { profile: null, policy: null, reason: null } : firstPartyOf(before);
+    const now = firstPartyOf(after);
+    if (!isDeepStrictEqual(was, now)) {
+      const revokedTokenCount =
+        was.profile !== null && now.profile === null
+          ? await this.deps.repositories.refreshTokens.revokeAllForClient(
+              row.id,
+              'first_party_profile_removed',
+              this.tx
+            )
+          : 0;
+      const policy = isRecord(now.policy) ? now.policy : undefined;
+      await this.emit({
+        type: 'urn:qauth:event:client.first_party_changed:v1-rc.0',
+        clientId: row.clientId,
+        data: {
+          from: was.profile,
+          to: now.profile,
+          ...(now.profile === 'native_backend' && policy !== undefined
+            ? {
+                flows: [...(policy['flows'] as string[])],
+                pkceRequired: policy['pkce_required'] as boolean,
+              }
+            : {}),
+          ...(now.profile !== null && now.reason !== null ? { writtenReason: now.reason } : {}),
+          revokedTokenCount,
+        },
+      });
+    }
+    const domainBefore = (before?.verified_domain ?? null) as string | null;
+    const domainAfter = after.verified_domain as string | null;
+    if (domainBefore !== domainAfter) {
+      await this.emit({
+        type: 'urn:qauth:event:client.verified_domain_changed:v1-rc.0',
+        clientId: row.clientId,
+        data: { from: domainBefore, to: domainAfter },
+      });
+    }
+  }
+}
+
+/**
+ * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
+ * each against the value the plan replaces, and nothing when any of it no
+ * longer holds or fails.
+ *
+ * @throws PlanChangedError when the realm moved since the plan was made
+ * @throws ImportApplyError when the plan cannot be applied as it stands
+ */
+export async function applyPlan(
+  tx: ImportTransaction,
+  plan: ImportPlan,
+  actor: ImportActor,
+  dependencies: ApplyPlanDependencies
+): Promise<AppliedImport> {
+  const application = new PlanApplication(tx, plan, actor, dependencies);
+  await application.policies();
+  await application.clients();
+  return { createdClientSecrets: application.secrets };
+}

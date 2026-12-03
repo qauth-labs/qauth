@@ -223,6 +223,12 @@ The request conflicts with the current state of the resource.
 
 The security operation needs another admin's approval, a second admin's where the realm makes it mandatory, and no other admin can give one now: none is eligible (ADR-019 Decision 7). Nothing was filed and the operation did not run. The detail points at the break-glass runbook.
 
+## `plan-changed`
+
+**Code** `plan_changed` · **Status** 409 · **Title** Plan changed
+
+The import plan the request names by its digest is no longer the plan of the file against the realm: the realm, or the file, changed since the dry run. Nothing was applied; plan the import again and review what changed.
+
 ## `already-exists`
 
 **Code** `already_exists` · **Status** 409 · **Title** Already exists
