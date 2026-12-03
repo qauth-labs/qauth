@@ -1,11 +1,11 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "client/private-key-jwt",
-  "description": "The client assertion a client builds to authenticate at the token endpoint with private_key_jwt (RFC 7523 §2.2 and §3, RFC 7521 §4.2), as RFC 10070 shapes it. input.client_id is the client's identifier; input.issuer is the authorization server's issuer identifier, as its metadata gives it; input.token_endpoint is its token endpoint; input.now is the current time in Unix seconds; input.jti is the identifier the client picks for this assertion (a client makes a fresh, unpredictable one for each; here it is fixed). input.key names the signing key: its alg and, when it has one, its kid. The adapter has the SDK sign an assertion with a key of that algorithm, which the adapter makes or holds for the purpose, and returns the protected header and the claims set of what the SDK produced, each decoded from its base64url JSON; the signature is not compared, since the case fixes no private key. expected.header is {\"alg\": key.alg, \"typ\": \"client-authentication+jwt\"}, with \"kid\": key.kid when the key has a kid, and no other member. expected.claims is {\"iss\": client_id, \"sub\": client_id, \"aud\": issuer, \"iat\": now, \"exp\": now + 60, \"jti\": jti}, and no other member: aud is the issuer identifier as a single string, exactly as given, never the token endpoint. When key.alg is \"none\" or an HMAC algorithm (HS256, HS384, HS512), no assertion is built, and expected is {\"error\": \"unsupported_alg\"}.",
-  "source": "RFC 7521 §4.2; RFC 7523 §2.2 and §3; RFC 10070 (the issuer identifier as the sole audience, and the client-authentication+jwt type); ADR-017 Decision 13 (a 60 second life).",
+  "description": "The client assertion a client builds to authenticate at the token endpoint with private_key_jwt (RFC 7523 §2.2 and §3, RFC 7521 §4.2), as RFC 10070 shapes it. input.client_id is the client's identifier; input.issuer is the authorization server's issuer identifier, as its metadata gives it; input.token_endpoint is its token endpoint; input.now is the current time in Unix seconds; input.jti is the identifier of this assertion: a client makes a fresh, unpredictable one for each, and the adapter fixes this one the way it fixes any random value (test-vectors/SDKS.md, \"The adapter\"), not through an option an application would set. input.key is the client's signing key: its alg and, as jwk, the private key itself, a throwaway test key (absent for \"none\"). The adapter has the SDK sign an assertion with that key, and returns the protected header and the claims set of what the SDK produced, each decoded from its base64url JSON, and whether its signature verifies with the public half of key.jwk under the header's alg, checked with a JOSE implementation other than the SDK's own where there is one. expected.header is {\"alg\": key.alg, \"typ\": \"client-authentication+jwt\", \"kid\": key.jwk.kid}, and no other member. expected.claims is {\"iss\": client_id, \"sub\": client_id, \"aud\": issuer, \"iat\": now, \"exp\": now + 60, \"jti\": jti}, and no other member: aud is the issuer identifier as a single string, exactly as given, never the token endpoint. expected.signature is \"valid\" (\"invalid\" when it does not verify). When key.alg is \"none\" or an HMAC algorithm (HS256, HS384, HS512), no assertion is built, and expected is {\"error\": \"unsupported_alg\"}.",
+  "source": "RFC 7521 §4.2; RFC 7523 §2.2 and §3; RFC 10070 (the issuer identifier as the sole audience, and the client-authentication+jwt type); ADR-017 Decision 13 (a 60 second life). The Ed25519 and P-256 keys are derived from fixed texts (SHA-256 of \"qauth throwaway test client key ed25519-1\" as the Ed25519 seed, of \"... es256-1\" as the P-256 private scalar); the RSA key was generated once with node:crypto and is fixed by this file.",
   "cases": [
     {
-      "id": "es256-with-kid",
+      "id": "es256",
       "input": {
         "client_id": "s6BhdRkqt3",
         "issuer": "https://as.example.com",
@@ -14,7 +14,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -30,11 +37,12 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       }
     },
     {
-      "id": "eddsa-with-kid",
+      "id": "eddsa",
       "input": {
         "client_id": "s6BhdRkqt3",
         "issuer": "https://as.example.com",
@@ -43,7 +51,13 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "EdDSA",
-          "kid": "throwaway-test-client-ed25519-1"
+          "jwk": {
+            "kty": "OKP",
+            "crv": "Ed25519",
+            "x": "SqvrM6yZXsuGJVOulPBVkrxlSCUBtLs7uhwNZIot3Tk",
+            "d": "n7UyngI80tjeS7fs1jQnHbH2RR5EMKM4wGs65VqtQw8",
+            "kid": "throwaway-test-client-ed25519-1"
+          }
         }
       },
       "expected": {
@@ -59,11 +73,12 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       }
     },
     {
-      "id": "rs256-with-kid",
+      "id": "rs256",
       "input": {
         "client_id": "s6BhdRkqt3",
         "issuer": "https://as.example.com",
@@ -72,7 +87,18 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "RS256",
-          "kid": "throwaway-test-client-rs256-1"
+          "jwk": {
+            "kty": "RSA",
+            "n": "zM-gyaAu3MoxnrS8OYE5nvnTg2SkLByZsloSFwY2Bhen_Bi38C3DDV4zfQ1fCOPhjOAU6tshgTewncygTKuaEHF93dvZ1C8xMzi__LdIRBs3YxchC_2M2opVIw-kuL_RcYmJidMKnv63qHeW6qfS9lvCUmNOKs0uWbylJTCX6a-jaMBzNYV-PagU5X8exQMYPQ1DwrRCrWJiJ-AEABCfLEC5YJlzadrVgUdKpeZnKFjOjjima1K6oT8dqjMCnaNu_x4r_ryU4m9pMs1NLdUXPudSq8Ega5PZ1qekHpp8S4VYTZmTwRfw3AE_K3kDGpdeEfBRE1t0hqvTIGZxikpBYQ",
+            "e": "AQAB",
+            "d": "ATlMPsTBllvNFVFMg1hz8HDbFE5zUx1wfhnxLl-KF5oDXxAWCQBVkqWyodnE7MkRPH8DSPwe3ar6jrrUnIZi-hv2W50PBGhQf1ctuIHTuEFSF6fhZ1mwMBlnAp5fj7YNbihtjm5PuVQi0QXaxa74QP4autTM3QX3xh0kEQ5JmYZBcxmJn-iXbudFt5bhGYu3Y1a_-VLsB9-OCnnDlxBM_umNHdn-MttkahIdZoF3Qh1-w7L2lYC1s5myV9lE5Ddh3ClJlDooKjygk5-AET3Xfn9AAZTS3cL660devq5nsXWWLzx-DmN8oWFG4ZP7OYgKGwmFLtkBSKVkW2fmKVcc5Q",
+            "p": "7W29bi9b7DdLCZS29bhhxlA2vCIIZgabGUjsNYce3P4r2eRRpc-dTa3v0r6mNRgfGS3GUPJkSgFURPiV4UerRfO391_gEJXjBDusKsEVGgTUc-vvWFKVWLFWWp73_RKQLYF3MZEhEb9A7FbSK2dhIKw-6dFr4yNFaRg3DBFomj0",
+            "q": "3NTBILO_BlHTo2UfxlcoQyg2cenQxnE2DWLZtVLX5drjhZfOFe-tfSgkbWNtdM5idSmGk9TF9nUGgL1CtrI4pD3ZYflpCvzEdK19RwPRXmK_fu05UC2j0sLWa29VfLg54HWie_JkuusJOp8LIVQETexqloc5PDaHZsderT90ifU",
+            "dp": "JRKChobcioijrc5LtxhgI-_4a-3Ac_XKF-ub_kun1QfW3wHYgdRmEm_7R2O_XgDzMiJEmfUPFcMZXl-WP4PKSXThn72Xpd9RgCK1IkPdwJ9KcQNA7wCOEzg1bJbvz9MrMf_KFbI8gKHlSEHSNTbCIrDibe3mM6QZPWyrg7XgKF0",
+            "dq": "gUQ9JQJy8KUXiQ8Z8YV1eRJiBH6FCpScumtB24V6AgAGrV32chrR6HCGGk5YdUaWldTQBVtI4oMQYm3nToC27VWTGWnhFmBuM4qWyeovNdwCEq-UnB2LR0VsNImAdjh1ELJrgbibRFtvFJSi9Eh1GJQqtKDFXTziN8S-5BVAB70",
+            "qi": "X0LrXgxNk2ymealQuXTFk0ZKiLG38cs-olhZvL58e_zVeV0pDwI9sNfvd7SlTPfZQlopZy-_dgr5TGOoQerXNCOoXfYXV-OPwiLXna0Hr9cXQ7uRs2jH0RyXrCa67KmOTx-IP1i5JxxwWunnk_PfSgzDXP58V8N7q4mRFUYjG9A",
+            "kid": "throwaway-test-client-rs256-1"
+          }
         }
       },
       "expected": {
@@ -88,36 +114,9 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
-      }
-    },
-    {
-      "id": "key-without-kid",
-      "input": {
-        "client_id": "s6BhdRkqt3",
-        "issuer": "https://as.example.com",
-        "token_endpoint": "https://as.example.com/oauth/token",
-        "now": 1767225600,
-        "jti": "0199f2b4-0000-7000-8000-000000000001",
-        "key": {
-          "alg": "ES256"
-        }
-      },
-      "expected": {
-        "header": {
-          "alg": "ES256",
-          "typ": "client-authentication+jwt"
         },
-        "claims": {
-          "iss": "s6BhdRkqt3",
-          "sub": "s6BhdRkqt3",
-          "aud": "https://as.example.com",
-          "iat": 1767225600,
-          "exp": 1767225660,
-          "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
-      },
-      "notes": "A key without a kid gives a header without one; the client does not make one up."
+        "signature": "valid"
+      }
     },
     {
       "id": "issuer-with-path",
@@ -129,7 +128,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -145,7 +151,8 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       }
     },
     {
@@ -158,7 +165,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -174,7 +188,8 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       },
       "notes": "RFC 10070: the audience is the issuer identifier, never the token endpoint URL."
     },
@@ -188,7 +203,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -204,7 +226,8 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       },
       "notes": "The issuer identifier as the metadata gives it, trailing slash included: nothing is normalized."
     },
@@ -218,7 +241,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -234,7 +264,8 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000001"
-        }
+        },
+        "signature": "valid"
       },
       "notes": "A client identified by a URL (a client ID metadata document) is iss and sub all the same."
     },
@@ -248,7 +279,14 @@
         "jti": "0199f2b4-0000-7000-8000-000000000002",
         "key": {
           "alg": "ES256",
-          "kid": "throwaway-test-client-es256-1"
+          "jwk": {
+            "kty": "EC",
+            "crv": "P-256",
+            "x": "fSzhHpOL4h4CmeM48XJGeNFL-DGOBp65ANAXs3qcWgA",
+            "y": "JopDsAtKv4ltkJbUZ2xNID8BcJg9eUAtGOZ9Dq7F6Ks",
+            "d": "70cjBDpTEmXMZArCOz4Y9hQhXt-InXTp_gNSy8o01sU",
+            "kid": "throwaway-test-client-es256-1"
+          }
         }
       },
       "expected": {
@@ -264,7 +302,8 @@
           "iat": 1767225600,
           "exp": 1767225660,
           "jti": "0199f2b4-0000-7000-8000-000000000002"
-        }
+        },
+        "signature": "valid"
       },
       "notes": "jti is the value the client picks for each assertion; the server refuses one it has seen."
     },
@@ -295,7 +334,11 @@
         "jti": "0199f2b4-0000-7000-8000-000000000001",
         "key": {
           "alg": "HS256",
-          "kid": "throwaway-test-client-hs256-1"
+          "jwk": {
+            "kty": "oct",
+            "k": "cWF1dGggdGhyb3dhd2F5IHRlc3QgY2xpZW50IHNlY3JldCBoczI1Ni0x",
+            "kid": "throwaway-test-client-hs256-1"
+          }
         }
       },
       "expected": {

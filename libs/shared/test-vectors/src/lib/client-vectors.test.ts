@@ -1,4 +1,4 @@
-import { generateKeyPairSync, type KeyObject, sign, verify } from 'node:crypto';
+import { createPrivateKey, createPublicKey, sign, verify, type webcrypto } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
@@ -32,7 +32,8 @@ describe('client/redirect-response vectors', () => {
     id_token_claims,
   }: RedirectInput): Json {
     const refuse = (error: string) => ({ accepted: false, error });
-    if (response['state'] !== pending.state) return refuse('state_mismatch');
+    if (pending.state === '' || response['state'] !== pending.state)
+      return refuse('state_mismatch');
     if (response['iss'] !== undefined) {
       if (response['iss'] !== issuer) return refuse('iss_mismatch');
     } else if (iss_parameter_supported) {
@@ -43,7 +44,10 @@ describe('client/redirect-response vectors', () => {
     }
     const code = response['code'];
     if (code === undefined || code === '') return refuse('code_missing');
-    if (id_token_claims !== undefined && id_token_claims['nonce'] !== pending.nonce) {
+    if (
+      id_token_claims !== undefined &&
+      (pending.nonce === '' || id_token_claims['nonce'] !== pending.nonce)
+    ) {
       return refuse('nonce_mismatch');
     }
     return { accepted: true, code };
@@ -61,32 +65,29 @@ describe('client/private-key-jwt vectors', () => {
     token_endpoint: string;
     now: number;
     jti: string;
-    key: { alg: string; kid?: string };
+    key: { alg: string; jwk?: webcrypto.JsonWebKey & { kid: string } };
   }
 
   const vectors = loadVectors<AssertionInput, Json>('client/private-key-jwt');
 
-  /** A signing key per algorithm, made for this test and thrown away. */
-  const keys: Record<
-    string,
-    { privateKey: KeyObject; publicKey: KeyObject; digest: string | null }
-  > = {
-    ES256: { ...generateKeyPairSync('ec', { namedCurve: 'P-256' }), digest: 'sha256' },
-    EdDSA: { ...generateKeyPairSync('ed25519'), digest: null },
-    RS256: { ...generateKeyPairSync('rsa', { modulusLength: 2048 }), digest: 'sha256' },
-  };
+  /** The digest each signing algorithm uses with node:crypto's sign; EdDSA takes none. */
+  const DIGESTS: Record<string, string | null> = { ES256: 'sha256', EdDSA: null, RS256: 'sha256' };
 
   const encode = (value: Json) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const decode = (segment: string) =>
     JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
 
-  /** Build and sign the assertion as the description says, then read it back. */
+  /**
+   * Build and sign the assertion with the case's key as the description says,
+   * then read it back and verify it with the key's public half.
+   */
   function assertion(input: AssertionInput): Json {
-    const { alg, kid } = input.key;
+    const { alg, jwk } = input.key;
     if (alg === 'none' || /^HS(256|384|512)$/.test(alg)) return { error: 'unsupported_alg' };
-    const key = keys[alg];
-    if (key === undefined) throw new Error(`no test key for ${alg}`);
-    const header = { alg, typ: 'client-authentication+jwt', ...(kid === undefined ? {} : { kid }) };
+    const digest = DIGESTS[alg];
+    if (digest === undefined || jwk === undefined) throw new Error(`no signing key for ${alg}`);
+    const privateKey = createPrivateKey({ key: jwk, format: 'jwk' });
+    const header = { alg, typ: 'client-authentication+jwt', kid: jwk.kid };
     const claims = {
       iss: input.client_id,
       sub: input.client_id,
@@ -97,19 +98,15 @@ describe('client/private-key-jwt vectors', () => {
     };
     const signingInput = `${encode(header)}.${encode(claims)}`;
     const dsaEncoding = alg === 'ES256' ? 'ieee-p1363' : undefined;
-    const signature = sign(key.digest, Buffer.from(signingInput), {
-      key: key.privateKey,
-      dsaEncoding,
-    });
+    const signature = sign(digest, Buffer.from(signingInput), { key: privateKey, dsaEncoding });
     const [h, c, s] = `${signingInput}.${signature.toString('base64url')}`.split('.');
     const verifies = verify(
-      key.digest,
+      DIGESTS[decode(h).alg] ?? null,
       Buffer.from(`${h}.${c}`),
-      { key: key.publicKey, dsaEncoding },
+      { key: createPublicKey(privateKey), dsaEncoding },
       Buffer.from(s, 'base64url')
     );
-    if (!verifies) throw new Error('the assertion does not verify');
-    return { header: decode(h), claims: decode(c) };
+    return { header: decode(h), claims: decode(c), signature: verifies ? 'valid' : 'invalid' };
   }
 
   it.each(vectors.cases)('$id', ({ input, expected }) => {
