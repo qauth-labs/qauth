@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:qauth:schema:qauth-vector-claims/1-rc.0",
+  "title": "qauth-vector-claims/1-rc.0",
+  "description": "The vector families a QAuth SDK runs. Two rules sit outside this schema and are checked by the runner: each family appears once, and adapter is present when families is not empty.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "qauth-vector-claims/1-rc.0",
+      "description": "The format version. A runner refuses a claims file whose version it does not know."
+    },
+    "sdk": {
+      "type": "string",
+      "pattern": "\\S",
+      "description": "The SDK, by its package name, such as @qauth-labs/resource-guard."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "description": "The language the SDK and its adapter are written in, lower case, such as typescript or python. It picks the runner."
+    },
+    "adapter": {
+      "description": "Where the SDK's adapter is, relative to this file. Required when families is not empty. The runner of the language says what the adapter must provide.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "families": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)+$"
+      },
+      "description": "The vector families the SDK runs, each the id of a vector file under test-vectors/, such as jwt/access-token. Each appears once. Empty for an SDK that no family covers yet."
+    },
+    "notes": {
+      "description": "Why the SDK claims what it claims, or which families it will claim and when.",
+      "type": "string",
+      "pattern": "\\S"
+    }
+  },
+  "required": [
+    "schema",
+    "sdk",
+    "language",
+    "families"
+  ],
+  "additionalProperties": false
+}
