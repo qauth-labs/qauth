@@ -1,7 +1,7 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "resource/metadata",
-  "description": "The RFC 9728 protected resource metadata a resource server publishes for itself. input.resource is its resource identifier, an https URL without a fragment, a query or a trailing slash; input.authorization_server is the issuer identifier of the authorization server that protects it; input.required_scopes are the scopes it requires of every token, with no repeats; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes. A configuration whose scopes_supported leaves out a scope of required_scopes is refused: expected is then {\"error\": \"required_scope_not_supported\"}. Otherwise expected.path is the path the document is served at: /.well-known/oauth-protected-resource, followed by the resource identifier's path when it has one other than \"/\". expected.url is the resource's origin (scheme, host, and port when it has one) followed by that path. expected.document is the document, with exactly these members: resource, the resource identifier; authorization_servers, a list holding the authorization server's issuer identifier alone; bearer_methods_supported, [\"header\"]; and scopes_supported, the scopes of scopes_supported in order, a repeat named once where it first appears, and without offline_access, which concerns refresh tokens at the authorization server (MCP authorization, \"Refresh Tokens\"). When that leaves no scope, the document has no scopes_supported member.",
+  "description": "The RFC 9728 protected resource metadata a resource server publishes for itself. input.resource is its resource identifier, an https URL without a fragment, a query or a trailing slash; input.authorization_server is the issuer identifier of the authorization server that protects it; input.required_scopes are the scopes it requires of every token, with no repeats and never offline_access; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes. A configuration whose scopes_supported leaves out a scope of required_scopes is refused: expected is then {\"error\": \"required_scope_not_supported\"}. Otherwise expected.path is the path the document is served at: /.well-known/oauth-protected-resource, followed by the resource identifier's path when it has one other than \"/\". expected.url is the resource's origin (scheme, host, and port when it has one) followed by that path. expected.document is the document, with exactly these members: resource, the resource identifier; authorization_servers, a list holding the authorization server's issuer identifier alone; bearer_methods_supported, [\"header\"]; and scopes_supported, the scopes of scopes_supported in order, a repeat named once where it first appears, and without offline_access, which concerns refresh tokens at the authorization server (MCP authorization, \"Refresh Tokens\"). When that leaves no scope, the document has no scopes_supported member.",
   "source": "RFC 9728 §2, §3 and §3.1; MCP authorization 2026-07-28, \"Refresh Tokens\". Cases first taken from @qauth-labs/resource-guard's metadata tests.",
   "cases": [
     {
@@ -174,7 +174,8 @@
       "input": {
         "resource": "https://mcp.example.com",
         "authorization_server": "https://auth.example.com",
-        "required_scopes": ["offline_access"]
+        "required_scopes": [],
+        "scopes_supported": ["offline_access"]
       },
       "expected": {
         "path": "/.well-known/oauth-protected-resource",

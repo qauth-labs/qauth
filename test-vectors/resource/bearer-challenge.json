@@ -1,7 +1,7 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "resource/bearer-challenge",
-  "description": "The challenge a resource server sends when it refuses a request: the status and the WWW-Authenticate header of RFC 6750 §3, with the resource_metadata parameter of RFC 9728 §5.1. The resource server accepts Bearer tokens only. input.resource is its resource identifier, an https URL without a trailing slash; input.required_scopes are the scopes it requires of every token; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes; input.operation_scopes are the scopes the refused operation needs on top of required_scopes (step-up), empty when it needs none. These lists hold no repeats. input.refusal says why the request is refused: {\"kind\": \"no_token\", \"authorization\": ...} when it carries no Bearer token, where authorization is its Authorization header value, or null when it has none (another scheme, the Bearer scheme with no token after it and an empty header are each no Bearer token); {\"kind\": \"invalid_token\", \"error_description\": ...} when its token fails validation, with the description the resource server gives; {\"kind\": \"insufficient_scope\", \"token_scopes\": [...]} when its valid token, which holds token_scopes, lacks a scope the operation needs. expected.status is 401 for no_token and invalid_token, and 403 for insufficient_scope. expected.www_authenticate is \"Bearer \" followed by the parameters that apply, in this order and separated by \", \": error, error_description, scope, resource_metadata; each is name=\"value\", the value a quoted-string in which a double quote and a backslash are each escaped with a backslash. error is absent for no_token and is \"invalid_token\" or \"insufficient_scope\" otherwise. error_description is present for invalid_token only. scope is absent for invalid_token; otherwise it lists, separated by single spaces, the required set: for insufficient_scope, and for no_token when operation_scopes is not empty, required_scopes followed by operation_scopes, a scope both hold named once where required_scopes puts it; for no_token when operation_scopes is empty, scopes_supported. offline_access is left out of the list, since it concerns refresh tokens at the authorization server, not the resource (MCP authorization, \"Refresh Tokens\"); when nothing is left, scope is absent. resource_metadata is the URL of the resource's RFC 9728 metadata: the resource's origin (scheme, host, and port when it has one), then /.well-known/oauth-protected-resource, then the resource's path when it has one other than \"/\".",
+  "description": "The challenge a resource server sends when it refuses a request: the status and the WWW-Authenticate header of RFC 6750 §3, with the resource_metadata parameter of RFC 9728 §5.1. The resource server accepts Bearer tokens only. input.resource is its resource identifier, an https URL without a trailing slash; input.required_scopes are the scopes it requires of every token; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes; input.operation_scopes are the scopes the refused operation needs on top of required_scopes (step-up), empty when it needs none. These lists hold no repeats. offline_access is never in required_scopes or operation_scopes: it concerns refresh tokens at the authorization server, not the resource (MCP authorization, \"Refresh Tokens\"), and a resource that required it of a token could never name it in a challenge. It may be in scopes_supported. input.refusal says why the request is refused: {\"kind\": \"no_token\", \"authorization\": ...} when it carries no Bearer token, where authorization is its Authorization header value, or null when it has none (another scheme, the Bearer scheme with no token after it and an empty header are each no Bearer token); {\"kind\": \"invalid_token\", \"error_description\": ...} when its token fails validation, with the description the resource server gives (these cases test the challenge a refusal produces; jwt/access-token tests how a token is judged); {\"kind\": \"insufficient_scope\", \"token_scopes\": [...]} when its valid token, which holds token_scopes, lacks a scope the operation needs. expected.status is 401 for no_token and invalid_token, and 403 for insufficient_scope. expected.www_authenticate is \"Bearer \" followed by the parameters that apply, in this order and separated by \", \": error, error_description, scope, resource_metadata; each is name=\"value\". Every value in these cases is made of the characters RFC 6750 §3 allows in error_description and scope (%x20-21 / %x23-5B / %x5D-7E), so none needs escaping; what an SDK does with a description outside that set is not pinned here. error is absent for no_token and is \"invalid_token\" or \"insufficient_scope\" otherwise. error_description is present for invalid_token only. scope is absent for invalid_token; otherwise it lists, separated by single spaces, the required set: for insufficient_scope, and for no_token when operation_scopes is not empty, required_scopes followed by operation_scopes, a scope both hold named once where required_scopes puts it; for no_token when operation_scopes is empty, scopes_supported. offline_access is left out of the list; when nothing is left, scope is absent. resource_metadata is the URL of the resource's RFC 9728 metadata: the resource's origin (scheme, host, and port when it has one), then /.well-known/oauth-protected-resource, then the resource's path when it has one other than \"/\".",
   "source": "RFC 6750 §3 and §3.1; RFC 9728 §3.1 and §5.1; MCP authorization 2026-07-28, \"Scope Selection Strategy\", \"Step-Up Authorization Flow\" and \"Refresh Tokens\". Cases first taken from @qauth-labs/resource-guard's challenge tests.",
   "cases": [
     {
@@ -95,7 +95,8 @@
       "id": "no-token-offline-access-not-advertised",
       "input": {
         "resource": "https://mcp.example.com",
-        "required_scopes": ["notes:read", "offline_access"],
+        "required_scopes": ["notes:read"],
+        "scopes_supported": ["notes:read", "offline_access"],
         "operation_scopes": [],
         "refusal": {
           "kind": "no_token",
@@ -111,7 +112,8 @@
       "id": "no-token-only-offline-access",
       "input": {
         "resource": "https://mcp.example.com",
-        "required_scopes": ["offline_access"],
+        "required_scopes": [],
+        "scopes_supported": ["offline_access"],
         "operation_scopes": [],
         "refusal": {
           "kind": "no_token",
@@ -239,23 +241,6 @@
       "notes": "The client holds a token already: the remedy is a new one, not a wider scope, so no scope parameter."
     },
     {
-      "id": "invalid-token-description-escaped",
-      "input": {
-        "resource": "https://mcp.example.com",
-        "required_scopes": [],
-        "operation_scopes": [],
-        "refusal": {
-          "kind": "invalid_token",
-          "error_description": "a \"quoted\" \\ value"
-        }
-      },
-      "expected": {
-        "status": 401,
-        "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"a \\\"quoted\\\" \\\\ value\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
-      },
-      "notes": "Inside a quoted-string a double quote and a backslash are each escaped with a backslash."
-    },
-    {
       "id": "insufficient-scope",
       "input": {
         "resource": "https://mcp.example.com",
@@ -287,23 +272,6 @@
         "status": 403,
         "www_authenticate": "Bearer error=\"insufficient_scope\", scope=\"notes:read notes:write\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
       }
-    },
-    {
-      "id": "insufficient-scope-offline-access-not-advertised",
-      "input": {
-        "resource": "https://mcp.example.com",
-        "required_scopes": ["notes:read", "offline_access"],
-        "operation_scopes": [],
-        "refusal": {
-          "kind": "insufficient_scope",
-          "token_scopes": ["notes:read"]
-        }
-      },
-      "expected": {
-        "status": 403,
-        "www_authenticate": "Bearer error=\"insufficient_scope\", scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
-      },
-      "notes": "offline_access is still required of the token and still refused without it; it is only left out of the challenge."
     },
     {
       "id": "resource-with-path",

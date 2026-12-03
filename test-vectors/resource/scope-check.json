@@ -1,7 +1,7 @@
 {
   "schema": "qauth-vectors/1-rc.0",
   "id": "resource/scope-check",
-  "description": "The scope check a resource server runs on a valid access token (RFC 6749 §3.3, RFC 6750 §3.1), step-up included: an operation that needs scopes on top of those the resource requires of every token. input.token_scope is the token's scope claim, absent when the token has none; its granted scopes are the parts separated by one or more spaces (U+0020), an empty part being no scope. input.required_scopes are the scopes the resource requires of every token, and input.operation_scopes those the operation adds; neither repeats a scope. The required set is required_scopes followed by operation_scopes, a scope both hold counted once where required_scopes puts it. Scopes match exactly and case-sensitively, and no scope implies another. When every scope of the required set is granted, expected is {\"allowed\": true}. Otherwise expected is {\"allowed\": false, \"status\": 403, \"error\": \"insufficient_scope\", \"required\": [...], \"missing\": [...]}, where required is the required set and missing the scopes of it the token lacks, both in the order of the required set. offline_access is checked like every other scope.",
+  "description": "The scope check a resource server runs on a valid access token (RFC 6749 §3.3, RFC 6750 §3.1), step-up included: an operation that needs scopes on top of those the resource requires of every token. input.token_scope is the token's scope claim, absent when the token has none; its granted scopes are the parts separated by one or more spaces (U+0020), an empty part being no scope. input.required_scopes are the scopes the resource requires of every token, and input.operation_scopes those the operation adds; neither repeats a scope. The required set is required_scopes followed by operation_scopes, a scope both hold counted once where required_scopes puts it. Scopes match exactly and case-sensitively, and no scope implies another. When every scope of the required set is granted, expected is {\"allowed\": true}. Otherwise expected is {\"allowed\": false, \"status\": 403, \"error\": \"insufficient_scope\", \"required\": [...], \"missing\": [...]}, where required is the required set and missing the scopes of it the token lacks, both in the order of the required set. A token may hold offline_access like any scope; offline_access is never in required_scopes or operation_scopes: it concerns refresh tokens at the authorization server, not the resource (MCP authorization, \"Refresh Tokens\"), and a resource that required it of a token could never name it in a challenge.",
   "source": "RFC 6749 §3.3; RFC 6750 §3.1; MCP authorization 2026-07-28, \"Step-Up Authorization Flow\". Cases first taken from @qauth-labs/resource-guard's scope tests.",
   "cases": [
     {
@@ -196,22 +196,6 @@
       "expected": {
         "allowed": true
       }
-    },
-    {
-      "id": "offline-access-is-enforced",
-      "input": {
-        "token_scope": "notes:read",
-        "required_scopes": ["notes:read", "offline_access"],
-        "operation_scopes": []
-      },
-      "expected": {
-        "allowed": false,
-        "status": 403,
-        "error": "insufficient_scope",
-        "required": ["notes:read", "offline_access"],
-        "missing": ["offline_access"]
-      },
-      "notes": "offline_access is left out of what a resource advertises, never out of what it checks."
     }
   ]
 }
