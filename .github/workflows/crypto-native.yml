@@ -135,7 +135,7 @@ jobs:
           - os: ubuntu-latest
             target: linux-x64-gnu
             determinism: true
-          - os: macos-14
+          - os: macos-15
             target: darwin-arm64
             determinism: false
           - os: windows-latest
