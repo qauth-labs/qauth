@@ -501,6 +501,15 @@ function checkResponses(context: OperationContext): void {
   }
 }
 
+/**
+ * The operations that answer an event stream rather than a list (#539): a
+ * stream has no last page, so its `nextCursor` is never `null`; the reader
+ * always gets a position to come back to. Every other list answers `null` on
+ * its last page. `events.list` is the admin API's event read
+ * (`admin/events/operations.ts`).
+ */
+export const STREAM_OPERATION_IDS: ReadonlySet<string> = new Set(['events.list']);
+
 /** The paging rule for a `GET` whose 200 answer is a list. */
 function checkPaging(context: OperationContext): void {
   const { method, operation, parameters, resolve, report } = context;
@@ -522,17 +531,20 @@ function checkPaging(context: OperationContext): void {
   const required = Array.isArray(body['required']) ? body['required'] : [];
   const names = Object.keys(properties);
   const extra = names.filter((name) => name !== 'items' && name !== 'nextCursor');
+  const stream = STREAM_OPERATION_IDS.has(String(operation['operationId']));
   if (
     !('nextCursor' in properties) ||
     !isStringSchema(properties['nextCursor'], resolve) ||
-    !allowsNull(properties['nextCursor'], resolve) ||
+    allowsNull(properties['nextCursor'], resolve) === stream ||
     !required.includes('items') ||
     !required.includes('nextCursor') ||
     extra.length > 0
   ) {
     report(
       'paging',
-      'a list answers exactly { items, nextCursor }, both required, nextCursor a string or null'
+      stream
+        ? 'an event stream answers exactly { items, nextCursor }, both required, nextCursor a string that is never null'
+        : 'a list answers exactly { items, nextCursor }, both required, nextCursor a string or null'
     );
   }
 

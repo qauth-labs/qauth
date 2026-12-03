@@ -23,6 +23,7 @@
     "resourceServers.security",
     "webhooks.read",
     "webhooks.security",
+    "events.read",
     "approvals.read",
     "approvals.approve"
   ],
@@ -281,6 +282,20 @@
           "type": "string",
           "enum": [
             "security"
+          ]
+        }
+      }
+    },
+    "events.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
           ]
         }
       }
