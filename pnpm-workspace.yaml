@@ -86,6 +86,18 @@ auditConfig:
     # request. Until a patched picomatch is published, or 2026-12-18,
     # whichever comes first.
     - GHSA-fc5q-39xc-vjpf
+    # cross-spawn >=7.0.0 <7.1.0, critical: on Windows, a batch file that
+    # forwards its arguments (`%*`) makes cmd.exe parse them twice, so a
+    # crafted argument breaks out of its quotes and runs commands. Fixed in
+    # 7.1.0 (2026-11-28), which minimumReleaseAge holds back until 2026-12-05
+    # (7.1.2 until 2026-12-06). Its copy (7.0.6) comes through development
+    # tooling only: eslint, and foreground-child under glob 10, which
+    # archiver-utils (testcontainers) and jest pull in. Every package that
+    # reaches it is a dev dependency, so no image carries it. CI and the images
+    # run on Linux, where the flaw does not exist, and no argument these tools
+    # spawn comes from a request. Until the lockfile takes a matured 7.1.x, or
+    # 2026-12-06, whichever comes first.
+    - GHSA-ghv9-86vm-4v8m
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
