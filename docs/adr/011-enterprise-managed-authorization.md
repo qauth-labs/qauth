@@ -35,6 +35,10 @@
 > **Amended 2026-11-07 (#927):** §2 gains gate 16. An ID-JAG bound to a DPoP key with
 > `cnf.jkt` is redeemed only with a DPoP proof under that key (`-04` §9.8.1.2). The
 > draft dependency now says why the grant type stays `jwt-bearer` for a bound ID-JAG.
+>
+> **Amended 2026-12-03 (#1179):** `draft-ietf-oauth-rfc7523bis` was published as RFC 10070 in
+> November 2026, so §7 now cites the RFC for the issuer as the sole audience. The rule and the
+> code did not change.
 
 ## Context
 
@@ -482,8 +486,8 @@ algorithms, keys taken from the client's registered `jwks` / `jwks_uri` — the 
 
 **The audience rule was tightened on 2026-10-11.** The first version of this section also
 accepted the token endpoint URL, as RFC 7523 §3 allows. The maintainer decided that every
-client names the issuer as the sole audience. `draft-ietf-oauth-rfc7523bis` §4 and the OIDC
-Core errata set 3 draft say the same. A client that names the URL now gets `invalid_client`.
+client names the issuer as the sole audience. RFC 10070 and the OIDC Core errata set 3 draft
+say the same. A client that names the URL now gets `invalid_client`.
 This is a break, made while the record is days old so that no deprecation window is needed.
 
 ### 8. Audit

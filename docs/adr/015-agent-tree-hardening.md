@@ -73,6 +73,12 @@
 > a key, pass, and keep the account from the address's owner: account
 > pre-hijacking. A refusal now carries one of two reasons, and neither names
 > an address.
+>
+> **Amended 2026-12-03 (#1179):** draft-ietf-oauth-rfc7523bis-11, which §4
+> said was in the RFC Editor queue, was published as RFC 10070 in November
+> 2026. §4's reason, the alternatives table and Related now cite the RFC.
+> §4 still quotes `-11`, and the quotes have not been compared with the RFC's
+> text. No rule changed.
 
 ## Context
 
@@ -256,10 +262,11 @@ and carries `typ: client-authentication+jwt`.**
 - An agent type never authenticates by client secret (question 2, decided
   2026-10-09).
 
-**Why.** draft-ietf-oauth-rfc7523bis-11 is in the RFC Editor queue (received
-2026-04-30). Its §4, item (b): for client authentication, `aud` "MUST use
-the issuer identifier ... as its sole value"; the token endpoint URL "MUST
-NOT be used". Two departures are deliberate:
+**Why.** RFC 10070 sets the rule. It was published in November 2026 from
+draft-ietf-oauth-rfc7523bis-11, and this record quotes `-11`. `-11` §4, item
+(b): for client authentication, `aud` "MUST use the issuer identifier ... as
+its sole value"; the token endpoint URL "MUST NOT be used". Two departures
+are deliberate:
 
 - The same section calls rejecting untyped assertions NOT RECOMMENDED. The
   broker is an agent type's only presenter and always types, and the type
@@ -525,7 +532,7 @@ Only threats this record adds or changes. T-numbers are ADR-014's.
 | Leave a lowered cap to the per-mint check                            | The over-cap node keeps working for up to one lifetime after the operator acted                         |
 | Let the broker narrow a refused renewal                              | The tree then runs in a shape no consent screen showed                                                  |
 | Serve the owner ancestors' `jkt` and `scope` through introspection   | Introspection authenticates a client and names no user                                                  |
-| Accept untyped agent-type assertions, as rfc7523bis recommends       | The broker is the only presenter and always types; the type separates the three JWT kinds the box signs |
+| Accept untyped agent-type assertions, as RFC 10070 recommends        | The broker is the only presenter and always types; the type separates the three JWT kinds the box signs |
 | A transfer that takes effect when the owner clicks                   | It names a person as an agent's owner without their consent                                             |
 | Enforce the separate device by WebAuthn hints or reported attachment | Hints bind nothing, and the reported attachment is not signed                                           |
 
@@ -757,7 +764,7 @@ question below.
   email as a credential.
 - Published advisories: GHSA-c863-7xrr-ww9v, GHSA-c2gj-r6hx-292c,
   GHSA-6fcx-34r3-24v4, GHSA-46p8-vmjm-2jpq, GHSA-4pqf-fmj4-wjgx.
-- [draft-ietf-oauth-rfc7523bis-11](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc7523bis-11)
+- [RFC 10070](https://www.rfc-editor.org/rfc/rfc10070.html)
   · [RFC 7009](https://www.rfc-editor.org/rfc/rfc7009.html)
   · [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html)
   · [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html)
