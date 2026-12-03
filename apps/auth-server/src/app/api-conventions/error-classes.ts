@@ -51,6 +51,7 @@ import {
   ClientOfServiceAccountError,
 } from '../helpers/admin-client-errors';
 import {
+  CursorExpiredError,
   InvalidCursorError,
   SandboxCeilingError,
   UnprocessableContentError,
@@ -328,6 +329,7 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // update the schema or a rule refuses too, #529), and an update sent as
   // another media type than a merge patch.
   { errorClass: InvalidCursorError, code: 'invalid_cursor', oauthError: 'invalid_request' },
+  { errorClass: CursorExpiredError, code: 'cursor_expired', oauthError: 'invalid_request' },
   {
     errorClass: UnprocessableContentError,
     code: 'unprocessable_content',

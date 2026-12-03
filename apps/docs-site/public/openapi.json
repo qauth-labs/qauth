@@ -81,6 +81,7 @@
               "last_credential",
               "second_factor_required",
               "verification_token_expired",
+              "cursor_expired",
               "interaction_expired",
               "request_timeout",
               "precondition_failed",
