@@ -58,7 +58,7 @@ export function formEncode(value: string): string {
  * Decision 9): `iss` and `sub` are the client id the realm's configuration
  * of the provider names (`iss` its assertion issuer when it names one,
  * such as a developer account's team id), `aud` the provider's issuer identifier (the
- * assertion's sole audience, draft-ietf-oauth-rfc7523bis), with a fresh
+ * assertion's sole audience, RFC 10070), with a fresh
  * `jti` and an `exp` {@link CLIENT_ASSERTION_LIFETIME_SECONDS} away. The
  * library sends the signed string and never sees the key.
  *

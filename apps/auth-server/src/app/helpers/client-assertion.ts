@@ -101,8 +101,8 @@ export type ClientAssertionRealm = RealmRow;
  * RFC 7523 §3 and OIDC Core errata set 2 also allow the concrete token endpoint
  * URL, and this function used to accept it. The maintainer decided on
  * 2026-10-11 (ADR-011 §7) to refuse it for every client:
- * `draft-ietf-oauth-rfc7523bis` §4 and the OIDC Core errata set 3 draft both
- * make the issuer identifier the only audience. A client that names the token
+ * RFC 10070 and the OIDC Core errata set 3 draft both make the issuer
+ * identifier the only audience. A client that names the token
  * endpoint URL is refused with `invalid_client`.
  *
  * The caller must also check that the issuer is the SOLE value of `aud`: `jose`
@@ -306,7 +306,7 @@ export async function authenticateClientAssertion(
     throw new InvalidClientError('client_assertion signature or claims are invalid');
   }
 
-  // Sole value (rfc7523bis §4). `jose` has checked that the issuer is IN `aud`;
+  // Sole value (RFC 10070). `jose` has checked that the issuer is IN `aud`;
   // an assertion that also names another audience is one that other party could
   // redeem here, so it is refused.
   const { aud } = verified.payload;

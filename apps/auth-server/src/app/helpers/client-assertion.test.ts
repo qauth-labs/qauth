@@ -266,7 +266,7 @@ describe('authenticateClientAssertion — accepted', () => {
 /* -------------------------------------------------------------------------- */
 
 describe('authenticateClientAssertion — rejected', () => {
-  it('rejects the token endpoint URL as `aud` (RFC 7523 §3 allows it, rfc7523bis does not)', async () => {
+  it('rejects the token endpoint URL as `aud` (RFC 7523 §3 allows it, RFC 10070 does not)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ aud: TOKEN_ENDPOINT });
 

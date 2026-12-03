@@ -202,7 +202,7 @@ client's address checks on every endpoint without calling it, and reports one fi
   `response_types_supported` or (for `private_key_jwt`)
   `token_endpoint_auth_signing_alg_values_supported` is taken at its word for the configured
   method, mode and assertion algorithm; one that lists them must list what the config uses.
-- **The assertion's `aud`** is the issuer identifier alone (draft-ietf-oauth-rfc7523bis). A
+- **The assertion's `aud`** is the issuer identifier alone (RFC 10070). A
   provider that wants its token endpoint there is not served yet.
 
 ## Tests
