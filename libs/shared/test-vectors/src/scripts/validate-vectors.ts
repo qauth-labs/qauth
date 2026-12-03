@@ -1,8 +1,11 @@
 /**
  * Validate every file under `test-vectors/` (the `test-vectors:validate`
- * target). Prints each problem and exits 1 when there is one, or when there
- * are no vector files at all. Nothing imports this script.
+ * target): the format, and the key scan, which refuses any key not marked as
+ * a throwaway test key or a published example. Prints each problem and exits
+ * 1 when there is one, or when there are no vector files at all. Nothing
+ * imports this script.
  */
+import { scanVectorTreeKeys } from '../lib/keys';
 import { validateVectorTree } from '../lib/validate';
 
 const reports = validateVectorTree();
@@ -12,6 +15,10 @@ for (const { file, problems: found } of reports) {
     console.error(`${file}: ${problem.path || '(file)'}: ${problem.message}`);
   }
   problems += found.length;
+}
+for (const finding of scanVectorTreeKeys()) {
+  console.error(`${finding.file}: ${finding.path || '(file)'}: ${finding.message}`);
+  problems += 1;
 }
 
 if (reports.length === 0) {
