@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Shared test vectors for the parallel hybrid JWS** ([#740]).
+  `test-vectors/pqc/parallel-hybrid-jws.json` holds 22 cases, the test-vector
+  appendix of `draft-ayan-jose-parallel-hybrid-jws-00`: hybrid and classical
+  tokens under both verifier policies, and one failure for each verification
+  rule. `libs/core/crypto` signs them from fixed-seed throwaway keys
+  (`pnpm exec nx run core-crypto:vectors-export`); `verifyHybrid`, OpenSSL's
+  ML-DSA-65 and the native backend check them.
 - **A CI job exchanges its workload token for a service account's admin
   token, with no stored credential** ([#526], ADR-019 Decision 7). At the
   operator realm, an RFC 8693 token exchange whose `subject_token_type` is
@@ -282,6 +289,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes only that table: nothing is rewritten, and a release before this one
   never names them, so the migration is safe during a rolling upgrade. The
   migration runner applies the grants.
+
+### Changed
+
+- **A hybrid token names its construction's version in a signed `pqc_ver`
+  header member** ([#740], ADR-005, ADR-018 §5). With hybrid signing on, the
+  protected header of every hybrid access token carries
+  `pqc_ver: urn:qauth:jws:parallel-hybrid:v1-rc.0` beside `pqc_alg` and
+  `pqc_kid`; the token grows by 66 bytes. The Internet-Draft
+  `draft-ayan-jose-parallel-hybrid-jws-00` defines the three members, which
+  stay private to QAuth until IANA registers them. `verifyHybrid`
+  (`@qauth-labs/core-crypto`) reads any of the three as a post-quantum
+  assertion and binds it as a whole: a header with a missing or unknown
+  `pqc_ver`, or a missing or unsupported `pqc_alg`, is refused instead of
+  read as classical. **Breaking** for a verifier built on `verifyHybrid`, or
+  written from the verifier guide, that checks a hybrid token signed before
+  this release: such a token has no `pqc_ver` and is refused. Introspection
+  still returns its detached signature. Hybrid signing stays off by default
+  ([PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)).
 
 ## [0.2.9] - 2026-11-16
 
@@ -5281,6 +5306,7 @@ It adds migrations 0068 and 0069.
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#714]: https://github.com/qauth-labs/qauth/issues/714
+[#740]: https://github.com/qauth-labs/qauth/issues/740
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
