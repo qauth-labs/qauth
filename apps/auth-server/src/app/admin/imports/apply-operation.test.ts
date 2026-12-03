@@ -1,0 +1,226 @@
+import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
+import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
+import { describe, expect, it } from 'vitest';
+
+import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
+import { importApprovalFields } from './approval-fields';
+import { classifyImportApply, IMPORT_OPERATION_IDS, renderImportApply } from './operations';
+import { type ImportPlan, planImport } from './plan';
+import { auditedImport } from './routes';
+import type { ImportState } from './section';
+
+/**
+ * The operation that applies an import (#531), without a listener: each
+ * request needs the dry run's permissions and every change's, a plan with a
+ * security change is a security operation with the effect `import`, an
+ * approver is shown every line of the plan or the import is refused, and the
+ * audit row holds the plan without a secret.
+ */
+
+const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
+
+const APP = {
+  client_id: 'app',
+  name: 'App',
+  grant_types: ['authorization_code', 'refresh_token'],
+  redirect_uris: ['https://app.example.com/callback'],
+  scopes: ['openid', 'profile'],
+};
+
+function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportState {
+  return {
+    realmId: REALM,
+    realmName: 'acme',
+    policiesVersion: 4,
+    policies: structuredClone(defaultsFromEnv({})) as unknown as Record<string, unknown>,
+    setSecrets: [],
+    clients: clients.map((entry) => realmFileClientSchema.parse(entry)),
+    unmanagedClients: new Map(),
+    reservedClientId: () => undefined,
+  };
+}
+
+const planOf = (file: Record<string, unknown>, state = stateOf()): ImportPlan =>
+  planImport(state, parseRealmFile({ realm: 'acme', ...file }), { prune: false });
+
+/** The request of an apply of `plan`. */
+const requestOf = (plan: ImportPlan) => ({
+  method: 'POST',
+  params: { realmId: REALM },
+  query: {},
+  body: { mode: 'apply', file: {}, planDigest: plan.digest },
+});
+
+const operation = OPERATION_REGISTRY.get(IMPORT_OPERATION_IDS.apply);
+
+describe('realms.imports.apply (#531)', () => {
+  it('is a self-protecting security operation that binds to the plan digest', () => {
+    expect(operation).toMatchObject({
+      class: 'security',
+      selfProtecting: true,
+      permissions: [
+        'realms.import.plan',
+        'realms.read',
+        'clients.read',
+        'realms.policies.write',
+        'realms.policies.security',
+        'clients.write',
+        'clients.security',
+      ],
+    });
+    expect(operation?.effects).toContain('import');
+    const plan = planOf({ clients: [APP] });
+    expect(operation?.stateVersion?.(plan)).toBe(plan.digest);
+  });
+
+  it('classifies each request by the changes of its plan', () => {
+    const empty = planOf({ clients: [APP] });
+    const write = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
+    const security = planOf({
+      policies: { password: { minLength: 8 } },
+      clients: [{ ...APP, redirect_uris: [...APP.redirect_uris, 'https://app.example.com/b'] }],
+    });
+    const classify = (plan: ImportPlan) => {
+      const classified = classifyRequest(
+        OPERATION_REGISTRY,
+        operation!,
+        requestOf(plan),
+        plan,
+        plan.digest
+      );
+      return { ...classified, permissions: [...classified.permissions].sort() };
+    };
+
+    expect(classify(empty)).toMatchObject({
+      class: 'read',
+      effects: [],
+      permissions: ['clients.read', 'realms.import.plan', 'realms.read'],
+      failedClosed: null,
+    });
+    expect(classify(write)).toMatchObject({
+      class: 'write',
+      effects: [],
+      permissions: ['clients.read', 'clients.write', 'realms.import.plan', 'realms.read'],
+      failedClosed: null,
+    });
+    expect(security.class).toBe('security');
+    expect(classify(security)).toMatchObject({
+      class: 'security',
+      effects: ['credential-path', 'token-content', 'import'],
+      permissions: [
+        'clients.read',
+        'clients.security',
+        'realms.import.plan',
+        'realms.policies.security',
+        'realms.read',
+      ],
+      failedClosed: null,
+      stateVersion: security.digest,
+    });
+  });
+
+  it('fails closed on a request that names another plan than its state', () => {
+    const plan = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
+    expect(() =>
+      classifyImportApply({ ...requestOf(plan), body: { planDigest: 'other' } }, plan)
+    ).toThrow('another plan');
+    const classified = classifyRequest(
+      OPERATION_REGISTRY,
+      operation!,
+      { ...requestOf(plan), body: { mode: 'apply', file: {}, planDigest: 'x'.repeat(43) } },
+      plan,
+      plan.digest
+    );
+    expect(classified.class).toBe('security');
+    expect(classified.failedClosed).not.toBeNull();
+  });
+});
+
+describe("an import's approval display (#531)", () => {
+  it('shows every line of the plan, a created client packed into whole lines', () => {
+    const created = { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] };
+    const plan = planOf({ clients: [APP, created] });
+    const rendered = renderImportApply({
+      operationId: IMPORT_OPERATION_IDS.apply,
+      ...requestOf(plan),
+      state: plan,
+    });
+
+    expect(rendered.title).toBe(`Apply a realm-file import to realm ${REALM}: 1 change`);
+    const labels = rendered.fields?.map(({ label }) => label);
+    expect(labels).toEqual(['plan', 'plan', 'plan', 'plan', 'plan', 'clients', 'fields']);
+    const values = rendered.fields?.map(({ value }) => value) ?? [];
+    expect(values).toContain(`Digest: ${plan.digest}`);
+    expect(values[5]).toContain('billing');
+    expect(values[6]).toContain('name: "Billing"');
+    expect(values[6]).toContain('grant_types: ["client_credentials"]');
+  });
+
+  it('refuses a value an approver could not read whole, and more lines than the page holds', () => {
+    const long = planOf({
+      clients: [
+        {
+          ...APP,
+          redirect_uris: Array.from(
+            { length: 40 },
+            (_, index) => `https://app.example.com/callback/${index}/${'x'.repeat(20)}`
+          ),
+        },
+      ],
+    });
+    expect(importApprovalFields(long).problems).toEqual([
+      {
+        pointer: '/file',
+        message: expect.stringContaining('the change of app holds a value too long'),
+      },
+    ]);
+
+    const many = planOf({
+      clients: Array.from({ length: 30 }, (_, index) => ({
+        ...APP,
+        client_id: `app-${String(index).padStart(2, '0')}`,
+      })),
+    });
+    expect(importApprovalFields(many).problems).toEqual([
+      { pointer: '/file', message: expect.stringContaining('more than 50') },
+    ]);
+    expect(() =>
+      renderImportApply({ operationId: IMPORT_OPERATION_IDS.apply, ...requestOf(many), state: many })
+    ).toThrow('never filed');
+  });
+});
+
+describe("an import's audit row (#531)", () => {
+  it('holds the plan and every change, and which clients got a secret, never the secret', () => {
+    const plan = planOf({
+      policies: { password: { minLength: 8 } },
+      clients: [APP, { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] }],
+    });
+    const secret = 'f'.repeat(64);
+    const audited = auditedImport(plan, {
+      createdClientSecrets: [{ id: REALM, clientId: 'billing', clientSecret: secret }],
+    });
+
+    expect(JSON.stringify(audited)).not.toContain(secret);
+    expect(audited.change.before).toEqual({ policiesVersion: 4 });
+    const after = audited.change.after as {
+      policiesVersion: number;
+      import: { digest: string; changes: unknown[]; clientsGivenASecret: string[] };
+    };
+    expect(after.policiesVersion).toBe(5);
+    expect(after.import.digest).toBe(plan.digest);
+    expect(after.import.clientsGivenASecret).toEqual(['billing']);
+    expect(after.import.changes).toEqual(
+      plan.changes.map((change) =>
+        expect.objectContaining({
+          section: change.section,
+          key: change.key,
+          path: change.path,
+          op: change.op,
+          before: change.before,
+          after: change.after,
+        })
+      )
+    );
+  });
+});
