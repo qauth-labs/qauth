@@ -2,6 +2,8 @@ import {
   type AdminApproval,
   adminChangeApplied,
   buildAdminDiff,
+  EVENT_CATEGORIES,
+  type EventCategory,
   type EventEnvelope,
   EventValidationError,
   getEventType,
@@ -22,6 +24,8 @@ import type {
   EventReadFilters,
   EventsRepository,
   EventsRepositoryOptions,
+  EventStreamPage,
+  EventStreamStart,
   EventTelemetrySink,
   StoredEvent,
 } from '../../types';
@@ -36,7 +40,7 @@ import {
   type EventPositionParts,
 } from '../events/position';
 import { uuidv7 } from '../events/uuidv7';
-import { eventChainAnchors, events } from '../schema/events';
+import { eventChainAnchors, eventRetentionMarks, events } from '../schema/events';
 
 /**
  * The layout of the rows this release writes (`events.schema_version`): how
@@ -47,6 +51,13 @@ export const EVENT_ROW_SCHEMA_VERSION = 1;
 
 /** The most events one {@link EventsRepository.readAfter} returns. */
 export const EVENT_READ_LIMIT_MAX = 1000;
+
+/**
+ * The most rows one {@link EventsRepository.readStream} scans after its
+ * start, whatever its filters match: the window of `events_read_page`
+ * (migration 0084), fixed there.
+ */
+export const EVENT_STREAM_WINDOW = 5000;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -375,6 +386,76 @@ function filterConditions(filters: EventReadFilters): SQL[] {
   return conditions;
 }
 
+function checkLimit(limit: number): number {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > EVENT_READ_LIMIT_MAX) {
+    throw new TypeError(`events: the limit must be an integer from 1 to ${EVENT_READ_LIMIT_MAX}`);
+  }
+  return limit;
+}
+
+/**
+ * The categories a read with `filters` can return: its `category`, and the
+ * categories of its `types` (a type the registry does not know may be of
+ * either). An empty list of types covers none.
+ */
+function coveredCategories(filters: EventReadFilters): EventCategory[] {
+  let covered: EventCategory[] =
+    filters.category === undefined ? [...EVENT_CATEGORIES] : [filters.category];
+  if (filters.types !== undefined) {
+    const ofTypes = new Set<EventCategory>(
+      filters.types.flatMap((type) => {
+        const category = getEventType(type)?.category;
+        return category === undefined ? [...EVENT_CATEGORIES] : [category];
+      })
+    );
+    covered = covered.filter((category) => ofTypes.has(category));
+  }
+  return covered;
+}
+
+/** The filter arguments of `events_read_page`, in its order; `NULL` for a filter not set. */
+function pageFilterArguments(filters: EventReadFilters): SQL {
+  if (filters.fromTime !== undefined && !Number.isSafeInteger(filters.fromTime)) {
+    throw new TypeError('events: fromTime must be epoch milliseconds');
+  }
+  const text = (value: string | undefined) =>
+    value === undefined ? sql`null::text` : sql`${value}::text`;
+  return sql.join(
+    [
+      filters.types === undefined
+        ? sql`null::text[]`
+        : sql`${sql.param([...filters.types])}::text[]`,
+      text(filters.category),
+      text(filters.subjectId),
+      text(filters.clientId),
+      filters.fromTime === undefined ? sql`null::bigint` : sql`${filters.fromTime}::bigint`,
+    ],
+    sql`, `
+  );
+}
+
+/** Whether a read sets any filter, so a page may skip rows of the window it scans. */
+function filtersSet(filters: EventReadFilters): boolean {
+  return (
+    filters.types !== undefined ||
+    filters.category !== undefined ||
+    filters.subjectId !== undefined ||
+    filters.clientId !== undefined ||
+    filters.fromTime !== undefined
+  );
+}
+
+/**
+ * A row of a stream read: the horizon, the newest covered mark, the end of
+ * the window the page scanned, and a row's columns.
+ */
+type StreamRow = ReadRow & {
+  mark_xid: string | null;
+  mark_seq: string | null;
+  window_xid: string | null;
+  window_seq: string | null;
+};
+
 /** Hand a committed event to the sink, which must never fail the write that made it. */
 function handOver(telemetry: EventTelemetrySink, event: EventEnvelope): void {
   try {
@@ -616,6 +697,130 @@ export function createEventsRepository(
         next = encodeEventPosition(compareEventPositions(horizon, from) > 0 ? horizon : from);
       }
       return { events: page, next };
+    },
+
+    async readStream(
+      realmId: string,
+      from: EventStreamStart,
+      limit: number,
+      filters: EventReadFilters = {},
+      client: DbClient = defaultDb
+    ): Promise<EventStreamPage> {
+      const realm = checkRealmId(realmId);
+      checkLimit(limit);
+      const filterArguments = pageFilterArguments(filters);
+
+      if (from === 'latest') {
+        // Every event of a transaction below the horizon can be read now, and
+        // every later one comes after it.
+        const { rows } = await client.execute<{ horizon: string }>(
+          sql`select pg_snapshot_xmin(pg_current_snapshot())::text as "horizon"`
+        );
+        const horizon = rows[0]?.horizon;
+        if (horizon === undefined) throw new Error('events: reading the horizon returned no row');
+        return {
+          expired: false,
+          events: [],
+          next: encodeEventPosition({ realmId: realm, xid: BigInt(horizon), seq: 0n }),
+        };
+      }
+
+      let after: EventPositionParts | undefined;
+      if (from !== 'earliest') {
+        after = decodeEventPosition(from);
+        if (after.realmId !== realm) {
+          throw new EventPositionError('event position: the position belongs to another realm');
+        }
+      }
+      const categories = coveredCategories(filters);
+
+      // From `earliest`, the page starts at the newest covered mark. From a
+      // position, it starts there, and reads no row (a limit of 0) when the
+      // position is before that mark: the read is expired.
+      const start =
+        after === undefined
+          ? sql`coalesce("mark"."xid", '0'::xid8), coalesce("mark"."seq", 0::bigint)`
+          : sql`${after.xid.toString()}::xid8, ${after.seq.toString()}::bigint`;
+      const pageLimit =
+        after === undefined
+          ? sql`${limit}::integer`
+          : sql`case when ("mark"."xid", "mark"."seq") > (${after.xid.toString()}::xid8, ${after.seq.toString()}::bigint) then 0 else ${limit}::integer end`;
+
+      // The end of the window the page scans. A read without filters takes
+      // every row of the window up to its limit, which is below the window's
+      // size, so a short page has reached the horizon and needs no end.
+      const windowEnd = filtersSet(filters)
+        ? sql`select "end"."xid", "end"."seq" from "events_read_window_end"(${realm}::uuid, ${start}) as "end"`
+        : sql`select null::xid8 as "xid", null::bigint as "seq"`;
+
+      // One statement, so the horizon, the marks, the window and the rows come
+      // from one snapshot: the functions are STABLE and run in it, and read
+      // below the same horizon.
+      const { rows } = await client.execute<StreamRow>(sql`
+        select "horizon"."xmin"::text as "horizon",
+          "mark"."xid"::text as "mark_xid", "mark"."seq"::text as "mark_seq",
+          "window_end"."xid"::text as "window_xid", "window_end"."seq"::text as "window_seq",
+          "page".*
+        from (select pg_snapshot_xmin(pg_current_snapshot()) as "xmin") as "horizon"
+        left join lateral (
+          select ${eventRetentionMarks.xid} as "xid", ${eventRetentionMarks.seq} as "seq"
+          from ${eventRetentionMarks}
+          where ${eventRetentionMarks.realmId} = ${realm}::uuid
+            and ${eventRetentionMarks.category} = any(${sql.param(categories)}::text[])
+          order by ${eventRetentionMarks.xid} desc, ${eventRetentionMarks.seq} desc
+          limit 1
+        ) as "mark" on true
+        left join lateral (${windowEnd}) as "window_end" on true
+        left join lateral (
+          select ${ENVELOPE_COLUMNS}
+          from "events_read_page"(${realm}::uuid, ${start}, ${pageLimit}, ${filterArguments}) as ${events}
+          order by ${events.xid}, ${events.seq}
+        ) as "page" on true
+      `);
+
+      const [first] = rows;
+      if (!first) throw new Error('events: reading the stream returned no row');
+      const mark: EventPositionParts | undefined =
+        first.mark_xid === null || first.mark_seq === null
+          ? undefined
+          : { realmId: realm, xid: BigInt(first.mark_xid), seq: BigInt(first.mark_seq) };
+      if (after !== undefined && mark !== undefined && compareEventPositions(after, mark) < 0) {
+        return { expired: true };
+      }
+
+      const page = rows
+        .filter((row): row is StreamRow & EnvelopeRow => row.seq !== null)
+        .map(toStoredEvent);
+      if (page.length === limit) {
+        return { expired: false, events: page, next: page[page.length - 1].position };
+      }
+      // Fewer rows than asked, of a full window: every row of the window the
+      // filters match has been returned, so reading on starts after it.
+      if (first.window_xid !== null && first.window_seq !== null) {
+        return {
+          expired: false,
+          events: page,
+          next: encodeEventPosition({
+            realmId: realm,
+            xid: BigInt(first.window_xid),
+            seq: BigInt(first.window_seq),
+          }),
+        };
+      }
+      // Fewer rows than asked, and the window reached the horizon: every row
+      // the read covers below it has been returned, so reading on starts at
+      // the horizon, as readAfter's.
+      const begin: EventPositionParts = after ?? mark ?? { realmId: realm, xid: 0n, seq: 0n };
+      const horizon: EventPositionParts = {
+        realmId: realm,
+        xid: BigInt(first.horizon),
+        seq: 0n,
+      };
+      return {
+        expired: false,
+        events: page,
+        next: encodeEventPosition(compareEventPositions(horizon, begin) > 0 ? horizon : begin),
+      };
     },
 
     async oldestUnreadEventAge() {

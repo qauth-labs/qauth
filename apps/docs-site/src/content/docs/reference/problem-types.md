@@ -3,7 +3,7 @@ title: Problem types
 description: Every problem type, code and status a QAuth route that is not an OAuth protocol endpoint answers an error with.
 sidebar:
   order: 3
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-03'
 ---
 
 Every route that is not an OAuth protocol endpoint answers an error with an RFC 9457 problem
@@ -101,7 +101,7 @@ A redirect URI is not valid or not allowed (RFC 7591 §3.2.2).
 
 **Code** `invalid_cursor` · **Status** 400 · **Title** Invalid cursor
 
-The `cursor` does not parse, or it belongs to another list.
+The `cursor` does not parse, or it belongs to another list, or to another realm’s event stream.
 
 ## `invalid-verification-token`
 
@@ -258,6 +258,12 @@ The change would remove the last second factor while the realm’s policy requir
 **Code** `verification_token_expired` · **Status** 410 · **Title** Verification token expired
 
 The email verification token has expired.
+
+## `cursor-expired`
+
+**Code** `cursor_expired` · **Status** 410 · **Title** Cursor expired
+
+The `cursor` of an event stream has missed an event: retention has deleted an event after it, of a category the read covers. Read again from `earliest` and accept the gap.
 
 ## `interaction-expired`
 

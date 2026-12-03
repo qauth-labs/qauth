@@ -58,3 +58,18 @@ export interface Page<Item> {
   items: Item[];
   nextCursor: string | null;
 }
+
+/**
+ * The response of an event stream (#539): one page of `item`, and the cursor
+ * to read on from. The one exception to the list shape: a stream has no last
+ * page, so `nextCursor` is never `null`. A page with no item still answers
+ * where to read on from, and a reader comes back to it later. The conventions
+ * check accepts it on the stream operations only
+ * (`STREAM_OPERATION_IDS`, `openapi-conventions.ts`).
+ */
+export function streamPageSchema<Item extends z.ZodType>(item: Item) {
+  return z.object({
+    items: z.array(item),
+    nextCursor: z.string(),
+  });
+}

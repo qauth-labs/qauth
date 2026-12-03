@@ -179,7 +179,8 @@ export const PROBLEM_CODES = {
     status: 400,
     type: 'invalid-cursor',
     title: 'Invalid cursor',
-    description: 'The `cursor` does not parse, or it belongs to another list.',
+    description:
+      'The `cursor` does not parse, or it belongs to another list, or to another realm’s event stream.',
   },
   invalid_verification_token: {
     status: 400,
@@ -349,6 +350,13 @@ export const PROBLEM_CODES = {
     type: 'verification-token-expired',
     title: 'Verification token expired',
     description: 'The email verification token has expired.',
+  },
+  cursor_expired: {
+    status: 410,
+    type: 'cursor-expired',
+    title: 'Cursor expired',
+    description:
+      'The `cursor` of an event stream has missed an event: retention has deleted an event after it, of a category the read covers. Read again from `earliest` and accept the gap.',
   },
   interaction_expired: {
     status: 410,

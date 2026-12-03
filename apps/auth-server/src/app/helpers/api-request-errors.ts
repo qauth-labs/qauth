@@ -22,6 +22,22 @@ export class InvalidCursorError extends Error {
   }
 }
 
+/**
+ * A cursor of an event stream that is older than the events still kept
+ * (#539): retention has deleted an event after it, so reading on would skip
+ * it. Answered as the `cursor_expired` problem document (410). The reader
+ * reads again from `earliest` and accepts the gap.
+ */
+export class CursorExpiredError extends Error {
+  readonly statusCode = 410;
+  readonly code = 'CURSOR_EXPIRED';
+
+  constructor(message = 'An event after the cursor has been deleted. Read again from earliest.') {
+    super(message);
+    this.name = 'CursorExpiredError';
+  }
+}
+
 /** One field of a merged update that fails the resource's schema. */
 export interface UnprocessableField {
   /** An RFC 6901 JSON Pointer into the merged representation, such as `/client_name`. */

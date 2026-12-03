@@ -3,7 +3,7 @@ title: Observability Guide
 description: QAuth's observability surface — structured logging, request-id tracking, auth-event logging, failed-login lockout, health and readiness, Prometheus metrics, events as OpenTelemetry logs, and alerting.
 sidebar:
   order: 3
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-03'
 ---
 
 This guide covers QAuth's observability surface: structured logging, request-id
@@ -616,7 +616,11 @@ enabled delivery destination has finished them, as `delivered` or `failed`. A
 destination that is down holds its events back only until its retries run out.
 A disabled destination holds nothing back. Readers of the event API are not
 waited for: one that falls behind retention has to start again. The job
-deletes the oldest events first, at most 1000 per transaction.
+deletes the oldest events first, at most 1000 per transaction. A trigger on
+`events` moves the category's mark (`event_retention_marks`) forward to the
+newest event each deleting statement removes, in its transaction, and the
+event API answers a cursor before the mark 410 `cursor_expired`
+([Reading events](/integrate/reading-events/)).
 
 Admin events go only from the start of a realm's chain, and the newest one
 always stays. Before the job deletes admin events, it checks each one against

@@ -329,6 +329,13 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       "Add, change and delete a webhook subscription of a realm, rotate its signing secret and send it a test event: a subscription receives the realm's events at a destination its admin chooses (#537).",
   }),
   definePermission({
+    id: 'events.read',
+    class: 'read',
+    resource: 'events',
+    description:
+      "Read a realm's events from a cursor, in order: user events with their request IP and user agent, and admin events with their diff, every secret masked (#539).",
+  }),
+  definePermission({
     id: 'approvals.read',
     class: 'read',
     resource: 'approvals',

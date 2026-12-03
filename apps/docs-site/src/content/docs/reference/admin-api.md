@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-11-20'
+lastVerified: '2026-12-03'
 ---
 
 The admin API manages a realm: its policies, its clients and resource servers, its accounts, its
@@ -113,6 +113,16 @@ Reading needs `webhooks.read`; every other operation is a security operation, wi
 password, and must pass the egress client: a private address only when the deployment allowlist
 names it. No answer but those of the creation and the rotation shows a secret, and the audit
 row's diff shows it masked. Sending the events is still to come.
+
+## Events
+
+| Operation                                    | `operationId` | What it does                                                                         |
+| -------------------------------------------- | ------------- | ------------------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/events` | `events.list` | Read the realm's events from a cursor, oldest first, and the cursor to read on from. |
+
+It needs `events.read`, which every built-in role holds. Its `nextCursor` is never `null`, the one
+exception to the list shape. [Reading events](/integrate/reading-events/) shows the loop a reader
+runs, and what each answer means.
 
 ## Accounts
 

@@ -149,7 +149,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // with its back-channel logout notices, before it deletes the account.
     // The resource server operations (#1087) read and write
     // `protectedResources`, and the webhook operations (#537)
-    // `webhookSubscriptions`.
+    // `webhookSubscriptions`. The event API (#539) reads `events` through
+    // the functions of migration 0084, not by SELECT on the table.
     repositories: [
       'users',
       'oauthClients',
