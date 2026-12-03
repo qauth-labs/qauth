@@ -1,0 +1,307 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "client/private-key-jwt",
+  "description": "The client assertion a client builds to authenticate at the token endpoint with private_key_jwt (RFC 7523 §2.2 and §3, RFC 7521 §4.2), as RFC 10070 shapes it. input.client_id is the client's identifier; input.issuer is the authorization server's issuer identifier, as its metadata gives it; input.token_endpoint is its token endpoint; input.now is the current time in Unix seconds; input.jti is the identifier the client picks for this assertion (a client makes a fresh, unpredictable one for each; here it is fixed). input.key names the signing key: its alg and, when it has one, its kid. The adapter has the SDK sign an assertion with a key of that algorithm, which the adapter makes or holds for the purpose, and returns the protected header and the claims set of what the SDK produced, each decoded from its base64url JSON; the signature is not compared, since the case fixes no private key. expected.header is {\"alg\": key.alg, \"typ\": \"client-authentication+jwt\"}, with \"kid\": key.kid when the key has a kid, and no other member. expected.claims is {\"iss\": client_id, \"sub\": client_id, \"aud\": issuer, \"iat\": now, \"exp\": now + 60, \"jti\": jti}, and no other member: aud is the issuer identifier as a single string, exactly as given, never the token endpoint. When key.alg is \"none\" or an HMAC algorithm (HS256, HS384, HS512), no assertion is built, and expected is {\"error\": \"unsupported_alg\"}.",
+  "source": "RFC 7521 §4.2; RFC 7523 §2.2 and §3; RFC 10070 (the issuer identifier as the sole audience, and the client-authentication+jwt type); ADR-017 Decision 13 (a 60 second life).",
+  "cases": [
+    {
+      "id": "es256-with-kid",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "id": "eddsa-with-kid",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "EdDSA",
+          "kid": "throwaway-test-client-ed25519-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "EdDSA",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-ed25519-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "id": "rs256-with-kid",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "RS256",
+          "kid": "throwaway-test-client-rs256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "RS256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-rs256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "id": "key-without-kid",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      },
+      "notes": "A key without a kid gives a header without one; the client does not make one up."
+    },
+    {
+      "id": "issuer-with-path",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com/realms/acme",
+        "token_endpoint": "https://as.example.com/realms/acme/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com/realms/acme",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "id": "token-endpoint-on-another-host",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://token.as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      },
+      "notes": "RFC 10070: the audience is the issuer identifier, never the token endpoint URL."
+    },
+    {
+      "id": "issuer-used-exactly",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com/",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com/",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      },
+      "notes": "The issuer identifier as the metadata gives it, trailing slash included: nothing is normalized."
+    },
+    {
+      "id": "url-client-id",
+      "input": {
+        "client_id": "https://client.example.com/oauth/client-metadata.json",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "https://client.example.com/oauth/client-metadata.json",
+          "sub": "https://client.example.com/oauth/client-metadata.json",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000001"
+        }
+      },
+      "notes": "A client identified by a URL (a client ID metadata document) is iss and sub all the same."
+    },
+    {
+      "id": "fresh-jti",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000002",
+        "key": {
+          "alg": "ES256",
+          "kid": "throwaway-test-client-es256-1"
+        }
+      },
+      "expected": {
+        "header": {
+          "alg": "ES256",
+          "typ": "client-authentication+jwt",
+          "kid": "throwaway-test-client-es256-1"
+        },
+        "claims": {
+          "iss": "s6BhdRkqt3",
+          "sub": "s6BhdRkqt3",
+          "aud": "https://as.example.com",
+          "iat": 1767225600,
+          "exp": 1767225660,
+          "jti": "0199f2b4-0000-7000-8000-000000000002"
+        }
+      },
+      "notes": "jti is the value the client picks for each assertion; the server refuses one it has seen."
+    },
+    {
+      "id": "alg-none-refused",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "none"
+        }
+      },
+      "expected": {
+        "error": "unsupported_alg"
+      },
+      "notes": "An unsigned assertion authenticates nobody."
+    },
+    {
+      "id": "alg-hs256-refused",
+      "input": {
+        "client_id": "s6BhdRkqt3",
+        "issuer": "https://as.example.com",
+        "token_endpoint": "https://as.example.com/oauth/token",
+        "now": 1767225600,
+        "jti": "0199f2b4-0000-7000-8000-000000000001",
+        "key": {
+          "alg": "HS256",
+          "kid": "throwaway-test-client-hs256-1"
+        }
+      },
+      "expected": {
+        "error": "unsupported_alg"
+      },
+      "notes": "An HMAC is client_secret_jwt, another method: private_key_jwt signs with a private key."
+    }
+  ]
+}
