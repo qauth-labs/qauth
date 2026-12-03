@@ -25,6 +25,10 @@ const NON_SHIPPED_FILES = [
   '{projectRoot}/drizzle.config.ts',
   '{projectRoot}/scripts/**',
   '{projectRoot}/examples/**',
+  // An SDK's shared test vector adapter and claims (#597): run by the vector
+  // runner in libs/shared/test-vectors, never shipped (the npm build compiles
+  // src/ alone), so its imports (vitest) are test-scope.
+  '{projectRoot}/vectors/**',
   '{projectRoot}/**/*.test.ts',
   '{projectRoot}/**/*.test.tsx',
   '{projectRoot}/**/*.spec.ts',

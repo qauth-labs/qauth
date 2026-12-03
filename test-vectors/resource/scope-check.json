@@ -1,0 +1,217 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "resource/scope-check",
+  "description": "The scope check a resource server runs on a valid access token (RFC 6749 §3.3, RFC 6750 §3.1), step-up included: an operation that needs scopes on top of those the resource requires of every token. input.token_scope is the token's scope claim, absent when the token has none; its granted scopes are the parts separated by one or more spaces (U+0020), an empty part being no scope. input.required_scopes are the scopes the resource requires of every token, and input.operation_scopes those the operation adds; neither repeats a scope. The required set is required_scopes followed by operation_scopes, a scope both hold counted once where required_scopes puts it. Scopes match exactly and case-sensitively, and no scope implies another. When every scope of the required set is granted, expected is {\"allowed\": true}. Otherwise expected is {\"allowed\": false, \"status\": 403, \"error\": \"insufficient_scope\", \"required\": [...], \"missing\": [...]}, where required is the required set and missing the scopes of it the token lacks, both in the order of the required set. offline_access is checked like every other scope.",
+  "source": "RFC 6749 §3.3; RFC 6750 §3.1; MCP authorization 2026-07-28, \"Step-Up Authorization Flow\". Cases first taken from @qauth-labs/resource-guard's scope tests.",
+  "cases": [
+    {
+      "id": "granted",
+      "input": {
+        "token_scope": "notes:read notes:write",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "nothing-required",
+      "input": {
+        "required_scopes": [],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": true
+      },
+      "notes": "A resource that requires no scope accepts a token without a scope claim."
+    },
+    {
+      "id": "no-scope-claim",
+      "input": {
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      }
+    },
+    {
+      "id": "empty-scope-claim",
+      "input": {
+        "token_scope": "",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      }
+    },
+    {
+      "id": "missing-required-scope",
+      "input": {
+        "token_scope": "notes:write",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      }
+    },
+    {
+      "id": "step-up-granted",
+      "input": {
+        "token_scope": "notes:read notes:delete",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:delete"]
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "step-up-missing",
+      "input": {
+        "token_scope": "notes:read",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:delete"]
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read", "notes:delete"],
+        "missing": ["notes:delete"]
+      },
+      "notes": "The operation needs notes:delete on top of the resource's own scope: a step-up."
+    },
+    {
+      "id": "step-up-names-the-whole-set",
+      "input": {
+        "token_scope": "",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:write", "notes:delete"]
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read", "notes:write", "notes:delete"],
+        "missing": ["notes:read", "notes:write", "notes:delete"]
+      }
+    },
+    {
+      "id": "operation-repeats-required",
+      "input": {
+        "token_scope": "notes:write",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:read", "notes:write"]
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read", "notes:write"],
+        "missing": ["notes:read"]
+      }
+    },
+    {
+      "id": "compared-case-sensitively",
+      "input": {
+        "token_scope": "Notes:Read",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      },
+      "notes": "RFC 6749 §3.3: scope tokens are case-sensitive."
+    },
+    {
+      "id": "no-prefix-implication",
+      "input": {
+        "token_scope": "notes",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      },
+      "notes": "No scope implies another: notes is not a broader notes:read."
+    },
+    {
+      "id": "broader-looking-scope-implies-nothing",
+      "input": {
+        "token_scope": "notes:admin",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read"],
+        "missing": ["notes:read"]
+      }
+    },
+    {
+      "id": "runs-of-spaces",
+      "input": {
+        "token_scope": "  notes:read   notes:write ",
+        "required_scopes": ["notes:read", "notes:write"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": true
+      },
+      "notes": "Leading, trailing and repeated spaces separate scopes and add none."
+    },
+    {
+      "id": "repeated-granted-scope",
+      "input": {
+        "token_scope": "notes:read notes:read",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": true
+      }
+    },
+    {
+      "id": "offline-access-is-enforced",
+      "input": {
+        "token_scope": "notes:read",
+        "required_scopes": ["notes:read", "offline_access"],
+        "operation_scopes": []
+      },
+      "expected": {
+        "allowed": false,
+        "status": 403,
+        "error": "insufficient_scope",
+        "required": ["notes:read", "offline_access"],
+        "missing": ["offline_access"]
+      },
+      "notes": "offline_access is left out of what a resource advertises, never out of what it checks."
+    }
+  ]
+}

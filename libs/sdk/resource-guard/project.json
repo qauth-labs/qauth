@@ -5,6 +5,22 @@
   "projectType": "library",
   "tags": ["scope:sdk", "type:sdk"],
   "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.vectors.json --noEmit"
+      }
+    },
+    "test": {
+      "dependsOn": [
+        {
+          "projects": ["shared-test-vectors"],
+          "target": "sdk-vectors"
+        }
+      ],
+      "metadata": {
+        "description": "vitest run, after shared-test-vectors:sdk-vectors, which runs the shared vector families this SDK claims in vectors/claims.json through vectors/adapter.ts (#597)."
+      }
+    },
     "build-npm": {
       "executor": "nx:run-commands",
       "cache": true,
