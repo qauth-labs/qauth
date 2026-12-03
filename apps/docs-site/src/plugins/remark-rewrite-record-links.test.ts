@@ -396,7 +396,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // the spec pin log (→ BLOB), and Related swaps the LAMPS composite draft for
     // RFC 10073 (external for external). The RFC 10070 edits to ADR-011,
     // ADR-014, ADR-015 and ADR-017 swap one external link for another.
-    expect(extractAllLinks()).toHaveLength(580);
+    //
+    // 580 → 581 with the 2026-12-03 #740 amendment to ADR-005: its note links
+    // the spec pin log, where the Internet-Draft's row is.
+    expect(extractAllLinks()).toHaveLength(581);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -539,7 +542,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
-    expect(rewrittenToBlob).toBe(25);
+    //
+    // The 2026-12-03 #740 amendment to ADR-005: 25 → 26 blob (the spec pin
+    // log again). Nothing else changes.
+    expect(rewrittenToBlob).toBe(26);
     expect(leftUnresolved).toBe(0);
   });
 });
