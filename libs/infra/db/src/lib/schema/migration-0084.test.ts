@@ -1,10 +1,12 @@
 /**
  * Migration 0084 adds what the event API (#539) reads: `event_retention_marks`,
- * where each realm's stream is whole again after retention, per category, and
- * `events_read_page`, one page of a realm's events read as the table's owner,
- * so `admin` reads events without `SELECT` on `events`. A new, empty table and
- * a new function that a release before this one never names, so nothing is
- * rewritten and a rolling upgrade is safe. Their behaviour against a real
+ * where each realm's stream is whole again after a deletion, per category,
+ * moved by a trigger on `events` in every deleting statement; and
+ * `events_read_page` with `events_read_window_end`, one page of a realm's
+ * events read as the table's owner, so `admin` reads events without `SELECT`
+ * on `events`. A new, empty table, new functions and a trigger that writes
+ * only that table, which a release before this one never names, so nothing
+ * is rewritten and a rolling upgrade is safe. Their behaviour against a real
  * Postgres is held by `repositories/event-stream.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
@@ -20,7 +22,9 @@ const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
 const MIGRATION_TAG = '0084_event_stream_reads';
 const MIGRATION_IDX = 84;
 const READ_PAGE =
-  '"events_read_page"(uuid, xid8, bigint, xid8, integer, text[], text, text, text, bigint)';
+  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)';
+const WINDOW_END = '"events_read_window_end"(uuid, xid8, bigint)';
+const MOVE_MARKS = '"events_move_retention_marks"()';
 
 interface JournalEntry {
   idx: number;
@@ -54,13 +58,18 @@ describe('migration 0084 (the event API reads)', () => {
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0083_webhook_subscriptions');
   });
 
-  it('creates one table and one function that PUBLIC cannot run, and touches nothing else', () => {
-    expect(statements).toHaveLength(3);
+  it('creates one table, three functions PUBLIC cannot run and one trigger, and touches nothing else', () => {
+    expect(statements).toHaveLength(8);
     expect(statements[0]).toMatch(/^CREATE TABLE "event_retention_marks" \(/);
     expect(statements[1]).toMatch(/^CREATE FUNCTION "events_read_page"\(/);
     expect(statements[2]).toBe(`REVOKE ALL ON FUNCTION ${READ_PAGE} FROM PUBLIC;`);
+    expect(statements[3]).toMatch(/^CREATE FUNCTION "events_read_window_end"\(/);
+    expect(statements[4]).toBe(`REVOKE ALL ON FUNCTION ${WINDOW_END} FROM PUBLIC;`);
+    expect(statements[5]).toMatch(/^CREATE FUNCTION "events_move_retention_marks"\(\)/);
+    expect(statements[6]).toBe(`REVOKE ALL ON FUNCTION ${MOVE_MARKS} FROM PUBLIC;`);
+    expect(statements[7]).toMatch(/^CREATE TRIGGER "events_move_retention_marks"/);
     expect(statements.join('\n')).not.toMatch(
-      /\b(DROP|DELETE FROM|INSERT INTO|RENAME|ALTER TABLE)\b|^UPDATE\b/m
+      /\b(DROP|DELETE FROM|RENAME|ALTER TABLE)\b|^UPDATE\b|INSERT INTO (?!public\."event_retention_marks")/m
     );
   });
 
@@ -79,25 +88,46 @@ describe('migration 0084 (the event API reads)', () => {
     );
   });
 
-  it('reads one realm below the caller’s horizon, in (xid, seq) order, in the caller’s snapshot, as the owner', () => {
-    const create = statements[1];
-    expect(create).toContain('RETURNS SETOF public."events"');
-    expect(create).toMatch(/\bSTABLE\b/);
-    expect(create).toContain('SECURITY DEFINER');
-    expect(create).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(create).toContain('WHERE e."realm_id" = p_realm_id');
-    expect(create).toContain('AND (e."xid", e."seq") > (p_after_xid, p_after_seq)');
-    expect(create).toContain('AND e."xid" < p_before_xid');
-    expect(create).toContain('ORDER BY e."xid", e."seq"');
-    expect(create).toContain('LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)');
+  it('reads one realm below its own horizon, in (xid, seq) order, in a window of 5000 rows, as the owner', () => {
+    for (const create of [statements[1], statements[3]]) {
+      expect(create).toMatch(/\bSTABLE\b/);
+      expect(create).toContain('SECURITY DEFINER');
+      expect(create).toContain('SET search_path = pg_catalog, pg_temp');
+      expect(create).toContain('w."realm_id" = p_realm_id');
+      expect(create).toContain('AND (w."xid", w."seq") > (p_after_xid, p_after_seq)');
+      // The horizon is the function's own snapshot's: no caller reads past it.
+      expect(create).toContain('AND w."xid" < pg_snapshot_xmin(pg_current_snapshot())');
+      expect(create).toContain('ORDER BY w."xid", w."seq"');
+    }
+    const page = statements[1];
+    expect(page).toContain('RETURNS SETOF public."events"');
+    expect(page).not.toContain('p_before_xid');
+    expect(page).toContain('LIMIT 5000');
+    expect(page).toContain('ORDER BY e."xid", e."seq"');
+    expect(page).toContain('LIMIT least(greatest(coalesce(p_limit, 0), 0), 1000)');
+    const end = statements[3];
+    expect(end).toContain('RETURNS TABLE ("xid" xid8, "seq" bigint)');
+    expect(end).toMatch(/OFFSET 4999\s+LIMIT 1/);
+  });
+
+  it('moves the marks after every deleting statement, forward only, as the owner', () => {
+    const move = statements[5];
+    expect(move).toContain('RETURNS trigger');
+    expect(move).toContain('SECURITY DEFINER');
+    expect(move).toContain('SET search_path = pg_catalog, pg_temp');
+    expect(move).toContain('ORDER BY g."realm_id", g."category", g."xid" DESC, g."seq" DESC');
+    expect(move).toContain('WHERE (m."xid", m."seq") < (excluded."xid", excluded."seq")');
+    expect(statements[7]).toMatch(
+      /AFTER DELETE ON "events"\s+REFERENCING OLD TABLE AS gone\s+FOR EACH STATEMENT\s+EXECUTE FUNCTION "events_move_retention_marks"\(\);$/
+    );
   });
 
   it('is granted to admin alone, which reads the marks and still holds only INSERT on events', () => {
     expect(FUNCTION_GRANTS[READ_PAGE]).toEqual(['admin']);
+    expect(FUNCTION_GRANTS[WINDOW_END]).toEqual(['admin']);
+    // The trigger function is granted to no role: only the trigger runs it.
+    expect(FUNCTION_GRANTS[MOVE_MARKS]).toBeUndefined();
     expect(TABLE_GRANTS['events']?.admin).toEqual(['INSERT']);
-    expect(TABLE_GRANTS['event_retention_marks']).toEqual({
-      admin: ['SELECT'],
-      delivery: ['SELECT', 'INSERT', 'UPDATE'],
-    });
+    expect(TABLE_GRANTS['event_retention_marks']).toEqual({ admin: ['SELECT'] });
   });
 });

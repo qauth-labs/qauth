@@ -232,20 +232,21 @@ export const eventChainAnchors = pgTable(
 /**
  * Where each realm's event stream is whole again after retention, per
  * category (ADR-018 §3, issue #539): the `(xid, seq)` position of the newest
- * row of the category the retention job has deleted.
+ * row of the category that has been deleted.
  *
  * The retention job deletes rows by age, so a reader that stopped before a
- * deleted row would skip it without knowing. The job moves a realm's mark of
- * a category forward, never back, in the transaction that deletes the rows,
- * and the event API compares a cursor with it in the statement that reads
- * the page: a cursor before the mark of a category the read covers has
- * missed an event (410 `cursor_expired`), and the start `earliest` is the
- * newest mark of those categories. The categories retain for different
- * times, so each has its own mark.
+ * deleted row would skip it without knowing. A trigger on `events`
+ * (`events_move_retention_marks`, migration 0084) moves a realm's mark of a
+ * category forward, never back, in every statement that deletes rows, and
+ * the event API compares a cursor with it in the statement that reads the
+ * page: a cursor before the mark of a category the read covers has missed
+ * an event (410 `cursor_expired`), and the start `earliest` is the newest
+ * mark of those categories. The categories retain for different times, so
+ * each has its own mark.
  *
- * Only the retention role writes it (`eventRetentionGrantStatements`); the
- * admin API reads it. It holds positions only, no event. Like `events`, it
- * references no realm.
+ * The trigger writes it as the table's owner, so no role holds a write
+ * grant; the admin API reads it. It holds positions only, no event. Like
+ * `events`, it references no realm.
  */
 export const eventRetentionMarks = pgTable(
   'event_retention_marks',

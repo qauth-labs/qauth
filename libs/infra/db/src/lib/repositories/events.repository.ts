@@ -52,6 +52,13 @@ export const EVENT_ROW_SCHEMA_VERSION = 1;
 /** The most events one {@link EventsRepository.readAfter} returns. */
 export const EVENT_READ_LIMIT_MAX = 1000;
 
+/**
+ * The most rows one {@link EventsRepository.readStream} scans after its
+ * start, whatever its filters match: the window of `events_read_page`
+ * (migration 0084), fixed there.
+ */
+export const EVENT_STREAM_WINDOW = 5000;
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const DEFAULT_VERIFY_BATCH_SIZE = 500;
@@ -427,8 +434,27 @@ function pageFilterArguments(filters: EventReadFilters): SQL {
   );
 }
 
-/** A row of a stream read: the horizon, the newest covered mark, and a row's columns. */
-type StreamRow = ReadRow & { mark_xid: string | null; mark_seq: string | null };
+/** Whether a read sets any filter, so a page may skip rows of the window it scans. */
+function filtersSet(filters: EventReadFilters): boolean {
+  return (
+    filters.types !== undefined ||
+    filters.category !== undefined ||
+    filters.subjectId !== undefined ||
+    filters.clientId !== undefined ||
+    filters.fromTime !== undefined
+  );
+}
+
+/**
+ * A row of a stream read: the horizon, the newest covered mark, the end of
+ * the window the page scanned, and a row's columns.
+ */
+type StreamRow = ReadRow & {
+  mark_xid: string | null;
+  mark_seq: string | null;
+  window_xid: string | null;
+  window_seq: string | null;
+};
 
 /** Hand a committed event to the sink, which must never fail the write that made it. */
 function handOver(telemetry: EventTelemetrySink, event: EventEnvelope): void {
@@ -720,11 +746,21 @@ export function createEventsRepository(
           ? sql`${limit}::integer`
           : sql`case when ("mark"."xid", "mark"."seq") > (${after.xid.toString()}::xid8, ${after.seq.toString()}::bigint) then 0 else ${limit}::integer end`;
 
-      // One statement, so the horizon, the marks and the rows come from one
-      // snapshot: events_read_page is STABLE and runs in it.
+      // The end of the window the page scans. A read without filters takes
+      // every row of the window up to its limit, which is below the window's
+      // size, so a short page has reached the horizon and needs no end.
+      const windowEnd = filtersSet(filters)
+        ? sql`select "end"."xid", "end"."seq" from "events_read_window_end"(${realm}::uuid, ${start}) as "end"`
+        : sql`select null::xid8 as "xid", null::bigint as "seq"`;
+
+      // One statement, so the horizon, the marks, the window and the rows come
+      // from one snapshot: the functions are STABLE and run in it, and read
+      // below the same horizon.
       const { rows } = await client.execute<StreamRow>(sql`
         select "horizon"."xmin"::text as "horizon",
-          "mark"."xid"::text as "mark_xid", "mark"."seq"::text as "mark_seq", "page".*
+          "mark"."xid"::text as "mark_xid", "mark"."seq"::text as "mark_seq",
+          "window_end"."xid"::text as "window_xid", "window_end"."seq"::text as "window_seq",
+          "page".*
         from (select pg_snapshot_xmin(pg_current_snapshot()) as "xmin") as "horizon"
         left join lateral (
           select ${eventRetentionMarks.xid} as "xid", ${eventRetentionMarks.seq} as "seq"
@@ -734,11 +770,10 @@ export function createEventsRepository(
           order by ${eventRetentionMarks.xid} desc, ${eventRetentionMarks.seq} desc
           limit 1
         ) as "mark" on true
+        left join lateral (${windowEnd}) as "window_end" on true
         left join lateral (
           select ${ENVELOPE_COLUMNS}
-          from "events_read_page"(
-            ${realm}::uuid, ${start}, "horizon"."xmin", ${pageLimit}, ${filterArguments}
-          ) as ${events}
+          from "events_read_page"(${realm}::uuid, ${start}, ${pageLimit}, ${filterArguments}) as ${events}
           order by ${events.xid}, ${events.seq}
         ) as "page" on true
       `);
@@ -759,8 +794,22 @@ export function createEventsRepository(
       if (page.length === limit) {
         return { expired: false, events: page, next: page[page.length - 1].position };
       }
-      // Fewer rows than asked: every row the read covers below the horizon
-      // has been returned, so reading on starts at the horizon, as readAfter's.
+      // Fewer rows than asked, of a full window: every row of the window the
+      // filters match has been returned, so reading on starts after it.
+      if (first.window_xid !== null && first.window_seq !== null) {
+        return {
+          expired: false,
+          events: page,
+          next: encodeEventPosition({
+            realmId: realm,
+            xid: BigInt(first.window_xid),
+            seq: BigInt(first.window_seq),
+          }),
+        };
+      }
+      // Fewer rows than asked, and the window reached the horizon: every row
+      // the read covers below it has been returned, so reading on starts at
+      // the horizon, as readAfter's.
       const begin: EventPositionParts = after ?? mark ?? { realmId: realm, xid: 0n, seq: 0n };
       const horizon: EventPositionParts = {
         realmId: realm,

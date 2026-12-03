@@ -15,8 +15,6 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   `event_deliveries`, so the role needs no grant to delete them.
  * - `event_chain_anchors`: `SELECT`, `INSERT` and `UPDATE`, to move a
  *   realm's anchor forward when it deletes admin rows.
- * - `event_retention_marks`: `SELECT`, `INSERT` and `UPDATE`, to move a
- *   realm's mark of a category forward past the rows it deletes (#539).
  * - `event_deliveries` and `event_delivery_positions`: `SELECT`, to tell
  *   which events every enabled destination has finished.
  * - `realms`: `SELECT` on the id and the two retention columns only.
@@ -31,7 +29,6 @@ export const EVENT_RETENTION_GRANTS: Readonly<Record<string, readonly TablePrivi
   Object.freeze({
     events: Object.freeze(['SELECT', 'DELETE'] as const),
     event_chain_anchors: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
-    event_retention_marks: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
     event_deliveries: Object.freeze(['SELECT'] as const),
     event_delivery_positions: Object.freeze(['SELECT'] as const),
   });

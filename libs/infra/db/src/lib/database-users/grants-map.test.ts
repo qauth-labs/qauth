@@ -153,20 +153,17 @@ describe('the grants map (#498)', () => {
     expect(privilegesOf('delivery', 'events')).not.toContain('INSERT');
   });
 
-  it('lets admin read a page of events through events_read_page alone, and the retention marks (#539)', () => {
+  it('lets admin read pages of events through the functions of 0084 alone, and the retention marks (#539)', () => {
     expect(privilegesOf('admin', 'events')).toEqual(['INSERT']);
     expect(
       FUNCTION_GRANTS[
-        '"events_read_page"(uuid, xid8, bigint, xid8, integer, text[], text, text, text, bigint)'
+        '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)'
       ]
     ).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"events_read_window_end"(uuid, xid8, bigint)']).toEqual(['admin']);
+    // A trigger on events moves the marks, as the table's owner: no role writes them.
     expect(privilegesOf('admin', 'event_retention_marks')).toEqual(['SELECT']);
-    expect(privilegesOf('delivery', 'event_retention_marks')).toEqual([
-      'SELECT',
-      'INSERT',
-      'UPDATE',
-    ]);
-    for (const role of ['web', 'api', 'signer'] as const) {
+    for (const role of ['web', 'api', 'signer', 'delivery'] as const) {
       expect(privilegesOf(role, 'event_retention_marks'), role).toEqual([]);
     }
   });

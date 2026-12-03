@@ -2580,13 +2580,19 @@ export interface EventsRepository {
    * {@link readAfter}, and a cursor older than retention is refused rather
    * than read past.
    *
-   * The rows come through `events_read_page` (migration 0084), so a role
-   * that holds no `SELECT` on `events`, such as `admin`, may read them; it
-   * needs `EXECUTE` on the function and `SELECT` on `event_retention_marks`.
+   * The rows come through `events_read_page` and `events_read_window_end`
+   * (migration 0084), so a role that holds no `SELECT` on `events`, such as
+   * `admin`, may read them; it needs `EXECUTE` on both and `SELECT` on
+   * `event_retention_marks`.
+   *
+   * A read scans at most `EVENT_STREAM_WINDOW` (5000) rows after its start,
+   * whatever its filters match. A filtered page shorter than its limit, of a
+   * full window, answers the window's last row as `next`: a page may be
+   * short, or empty, while more events follow.
    *
    * The categories a read covers are those its filters allow: `category`,
-   * and the categories of the listed `types`. The retention job keeps, per
-   * realm and category, the position of the newest row it deleted (the
+   * and the categories of the listed `types`. A trigger on `events` keeps,
+   * per realm and category, the position of the newest row deleted (the
    * mark). A position before the mark of a covered category has missed an
    * event: the read answers `{ expired: true }`. `earliest` starts at the
    * newest mark of the covered categories, or the stream's start when

@@ -6,11 +6,12 @@
  * once, in stream order; `latest` starts after every event that can be read;
  * a transaction still open holds back what commits after it began, so no
  * event lands before a cursor already handed out; filters narrow a page and
- * never move a position; the retention job moves each category's mark
- * forward with the rows it deletes, and a cursor before the mark of a
- * category the read covers is expired, while `earliest` starts after it; and
- * a role holding only the admin role's grants reads pages through
- * `events_read_page` and no row of `events` directly.
+ * never move a position, and one call scans at most a window of 5000 rows;
+ * a trigger moves each category's mark forward with every statement that
+ * deletes rows, the retention job's or any other, and a cursor before the
+ * mark of a category the read covers is expired, while `earliest` starts
+ * after it; and a role holding only the admin role's grants reads pages
+ * through the functions of migration 0084 and no row of `events` directly.
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
@@ -35,12 +36,13 @@ import { FUNCTION_GRANTS, TABLE_GRANTS } from '../database-users/grants-map';
 import { eventsWriterGrantStatements } from '../events/grants';
 import {
   decodeEventPosition,
+  encodeEventPosition,
   type EventPosition,
   EventPositionError,
   eventStreamStart,
 } from '../events/position';
 import { createEventRetentionRepository } from './event-retention.repository';
-import { createEventsRepository } from './events.repository';
+import { createEventsRepository, EVENT_STREAM_WINDOW } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 
 const NOW = 1_800_000_000_000;
@@ -49,7 +51,8 @@ const POLICY: EventRetentionPolicy = { userEventRetentionDays: 90, adminEventRet
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const READ_PAGE =
-  '"events_read_page"(uuid, xid8, bigint, xid8, integer, text[], text, text, text, bigint)';
+  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)';
+const WINDOW_END = '"events_read_window_end"(uuid, xid8, bigint)';
 
 function signedIn(
   realm: string,
@@ -162,6 +165,20 @@ describe('the event stream read (#539, real Postgres)', () => {
       [realm]
     );
     return Object.fromEntries(rows.map((row) => [row.category, `${row.xid}:${row.seq}`]));
+  }
+
+  /** The position of the realm's row `offset` rows from its oldest, in stream order. */
+  async function positionAt(realm: string, offset: number): Promise<EventPosition> {
+    const { rows } = await pool().query<{ xid: string; seq: string }>(
+      'SELECT xid::text AS xid, seq::text AS seq FROM events WHERE realm_id = $1 ORDER BY xid, seq OFFSET $2 LIMIT 1',
+      [realm, offset]
+    );
+    if (!rows[0]) throw new Error(`no row ${offset} in ${realm}`);
+    return encodeEventPosition({
+      realmId: realm,
+      xid: BigInt(rows[0].xid),
+      seq: BigInt(rows[0].seq),
+    });
   }
 
   async function positionOf(id: string): Promise<string> {
@@ -298,7 +315,7 @@ describe('the event stream read (#539, real Postgres)', () => {
     expect((await drain(realm, first.next, 50)).ids).toEqual([viaClient, out, admin]);
   });
 
-  it('moves each category’s mark to the newest row a batch deleted, forward only', async () => {
+  it('moves each category’s mark to the newest row a retention batch deleted, forward only', async () => {
     const realm = randomUUID();
     const oldUser = await userEventAt(realm, 200);
     const newerUser = await userEventAt(realm, 100);
@@ -324,6 +341,46 @@ describe('the event stream read (#539, real Postgres)', () => {
     expect((await marks(realm))['user']).toBe(`99999999:${expected.user.split(':')[1]}`);
     expect((await marks(realm))['admin']).toBe(expected.admin);
   });
+
+  it('moves the mark on a deletion the retention job did not make, as a previous release’s job', async () => {
+    const realm = randomUUID();
+    const first = await store.emitInOwnTransaction(signedIn(realm));
+    const second = await store.emitInOwnTransaction(signedIn(realm));
+    const kept = await store.emitInOwnTransaction(signedIn(realm));
+    const cursor = await store.readStream(realm, 'earliest', 1);
+    if (cursor.expired) throw new Error('the read expired');
+
+    const newestDeleted = await positionOf(second);
+    // A plain DELETE, as the job of a release before 0084 runs it.
+    await pool().query('DELETE FROM events WHERE id = ANY($1::uuid[])', [[first, second]]);
+    expect(await marks(realm)).toEqual({ user: newestDeleted });
+    expect(await store.readStream(realm, cursor.next, 10)).toEqual({ expired: true });
+    expect((await drain(realm, 'earliest', 10)).ids).toEqual([kept]);
+  });
+
+  it('scans at most a window of 5000 rows a call, and reads on from its end when a filtered page is short', async () => {
+    const realm = randomUUID();
+    await db().transaction(async (tx) => {
+      for (let i = 0; i < EVENT_STREAM_WINDOW + 1; i += 1) await store.emit(tx, signedIn(realm));
+    });
+    const out = await store.emitInOwnTransaction(signedOut(realm));
+
+    // The filter matches nothing in the first window: an empty page, and a
+    // position at the window's end, not at the horizon.
+    const first = await store.readStream(realm, 'earliest', 10, { types: [SIGNED_OUT] });
+    if (first.expired) throw new Error('the read expired');
+    expect(first.events).toEqual([]);
+    const ids = await idsInStreamOrder(realm);
+    expect(first.next).toBe(await positionAt(realm, EVENT_STREAM_WINDOW - 1));
+    const second = await store.readStream(realm, first.next, 10, { types: [SIGNED_OUT] });
+    expect(second.expired === false && second.events.map((stored) => stored.event.id)).toEqual([
+      out,
+    ]);
+    expect(ids).toHaveLength(EVENT_STREAM_WINDOW + 2);
+    // A read without filters fills its page as before.
+    const unfiltered = await store.readStream(realm, 'earliest', 10);
+    expect(unfiltered.expired === false && unfiltered.events).toHaveLength(10);
+  }, 180_000);
 
   it('answers expired to a position before a deleted row of a category the read covers, and starts earliest after it', async () => {
     const realm = randomUUID();
@@ -404,8 +461,10 @@ describe('the event stream read (#539, real Postgres)', () => {
       await pool().query(`GRANT USAGE ON SCHEMA public TO ${role}`);
       // What the grants map gives `admin` on the event store.
       for (const statement of eventsWriterGrantStatements(role)) await pool().query(statement);
-      expect(FUNCTION_GRANTS[READ_PAGE]).toContain('admin');
-      await pool().query(`GRANT EXECUTE ON FUNCTION ${READ_PAGE} TO ${role}`);
+      for (const fn of [READ_PAGE, WINDOW_END]) {
+        expect(FUNCTION_GRANTS[fn]).toContain('admin');
+        await pool().query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${role}`);
+      }
       expect(TABLE_GRANTS['event_retention_marks']?.admin).toEqual(['SELECT']);
       await pool().query(`GRANT SELECT ON TABLE event_retention_marks TO ${role}`);
       const url = new URL(ctx.connectionString);
@@ -418,7 +477,7 @@ describe('the event stream read (#539, real Postgres)', () => {
       await reader?.end();
     });
 
-    it('reads pages through events_read_page, and no row of events directly', async () => {
+    it('reads pages through the functions of 0084, and no row of events directly', async () => {
       if (!reader) throw new Error('no reader pool');
       const realm = randomUUID();
       const written = [
@@ -427,20 +486,27 @@ describe('the event stream read (#539, real Postgres)', () => {
       ];
       const asAdmin = createEventsRepository(drizzle(reader) as unknown as Database);
       expect((await drain(realm, 'earliest', 1, {}, asAdmin)).ids).toEqual(written);
+      expect((await drain(realm, 'earliest', 1, { category: 'admin' }, asAdmin)).ids).toEqual([
+        written[1],
+      ]);
 
       await expect(reader.query('SELECT id FROM events')).rejects.toMatchObject({ code: '42501' });
-      await expect(reader.query('UPDATE event_retention_marks SET seq = 1')).rejects.toMatchObject({
-        code: '42501',
-      });
+      for (const write of [
+        'UPDATE event_retention_marks SET seq = 1',
+        `INSERT INTO event_retention_marks (realm_id, category, xid, seq) VALUES ('${realm}', 'user', '1', 1)`,
+        'SELECT events_move_retention_marks()',
+      ]) {
+        await expect(reader.query(write), write).rejects.toMatchObject({ code: '42501' });
+      }
       await expect(
         reader.query(
-          `SELECT * FROM events_read_page($1, '0'::xid8, 0, pg_snapshot_xmin(pg_current_snapshot()), 5000, NULL, NULL, NULL, NULL, NULL)`,
+          `SELECT * FROM events_read_page($1, '0'::xid8, 0, 5000, NULL, NULL, NULL, NULL, NULL)`,
           [realm]
         )
       ).resolves.toMatchObject({ rowCount: 2 });
       // The function holds a page to 1000 rows whatever it is asked.
       const { rows } = await reader.query<{ n: string }>(
-        `SELECT count(*)::text AS n FROM events_read_page($1, '0'::xid8, 0, pg_snapshot_xmin(pg_current_snapshot()), -1, NULL, NULL, NULL, NULL, NULL)`,
+        `SELECT count(*)::text AS n FROM events_read_page($1, '0'::xid8, 0, -1, NULL, NULL, NULL, NULL, NULL)`,
         [realm]
       );
       expect(rows[0]?.n).toBe('0');
