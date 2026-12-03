@@ -84,8 +84,10 @@ Values follow three rules:
   libraries' own example secret in `webhooks/signature.json`, and the example key of RFC 9449 inside
   the RFC's own proofs in `dpop/proof.json`, which has no `kid`. Files hold public keys only, except
   in a case that tests the refusal of a private or symmetric key, whose proof carries a throwaway
-  one in its header on purpose. No file holds a PEM block. The key scan of `test-vectors:validate`
-  checks all of this, inside the header and payload of every compact JWS too.
+  one in its header on purpose, and the client signing keys of `client/private-key-jwt.json`, which
+  a client signs with. No file holds a PEM block or a private key in bare base64 DER. The key
+  scan of `test-vectors:validate` checks all of this, in JSON held in a string and in the header and
+  payload of every compact JWS too.
 
 ## Reading the files from another language
 
@@ -142,7 +144,8 @@ pnpm exec nx run shared-test-vectors:schema-export --skip-nx-cache  # rewrite th
 `validate` rejects a missing member, a wrong `schema` id, an unknown member, a duplicate case id, a
 JWK not marked as a throwaway key, and an `id` that does not match the file's path. Its key scan
 then rejects any key that is not a throwaway test key or a listed published example, wherever it
-sits in a file, a compact JWS included, and any PEM block. The `test-vectors` project's `test`
+sits in a file, JSON held in a string and a compact JWS included, and any private key as PEM or bare
+base64 DER. The `test-vectors` project's `test`
 target depends on it, and CI's `coverage` job runs it on every pull request.
 
 TypeScript tests read a file with `loadVectors(id)` from `@qauth-labs/shared-test-vectors`

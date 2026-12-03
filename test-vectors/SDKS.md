@@ -99,6 +99,18 @@ Here is the core of steps 3 to 5 as a Python sketch:
 ```python
 import copy, json
 
+MISSING = object()  # a member that is not there, which is not the same as null (None)
+
+def show(value):
+    return "(no member)" if value is MISSING else json.dumps(value)
+
+def same_value(expected, actual):
+    if isinstance(expected, bool) or isinstance(actual, bool):  # true is not 1
+        return type(expected) is type(actual) and expected == actual
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        return expected == actual  # numbers by value: 1 equals 1.0
+    return type(expected) is type(actual) and expected == actual
+
 def differences(expected, actual, path=""):
     if isinstance(expected, list) and isinstance(actual, list):
         if len(expected) != len(actual):
@@ -108,9 +120,9 @@ def differences(expected, actual, path=""):
     if isinstance(expected, dict) and isinstance(actual, dict):
         keys = list(expected) + [k for k in actual if k not in expected]
         return [d for k in keys
-                for d in differences(expected.get(k), actual.get(k), f"{path}.{k}" if path else k)]
-    same = type(expected) is type(actual) and expected == actual
-    return [] if same else [(path, expected, actual)]
+                for d in differences(expected.get(k, MISSING), actual.get(k, MISSING),
+                                     f"{path}.{k}" if path else k)]
+    return [] if same_value(expected, actual) else [(path, expected, actual)]
 
 def run_family(family, function, root):
     with open(f"{root}/test-vectors/{family}.json", encoding="utf-8") as f:
@@ -126,12 +138,12 @@ def run_family(family, function, root):
             continue
         for path, expected, got in differences(case["expected"], outcome):
             failures.append(f"{family} {case['id']}: {path or '(outcome)'}: "
-                            f"expected {json.dumps(expected)}, got {json.dumps(got)}")
+                            f"expected {show(expected)}, got {show(got)}")
     return failures
 ```
 
-The sketch reads a missing member and a `null` one both as `None`; a real runner tells them apart.
-It compares types as well as values, because Python's `True == 1` would hide a wrong `true`.
+`MISSING` keeps a member that is not there apart from one that is `null`. Numbers compare by value,
+as JSON has one number type, but `true` never equals `1`, though Python says it does.
 
 ## Adding an SDK
 
@@ -166,9 +178,13 @@ To add a case to a file, or a new file:
    given in `input`; keys are generated for the file from a fixed seed or a fixed text.
 3. Mark every key as a throwaway test key: a JWK's `kid` starts with `throwaway-test-`; a symmetric
    key or a secret decodes to text that says "throwaway test". Prefer public keys; a private key goes
-   into a file only for a case about refusing one.
-4. Run `pnpm exec nx run test-vectors:validate`. It checks the format, that case ids are unique, and
-   scans every value, inside every compact JWS too, for a key that is not marked or a PEM block.
+   into a file only when the SDK signs with it (as in `client/private-key-jwt`) or for a case about
+   refusing one.
+4. Run `pnpm exec nx run test-vectors:validate`. It checks the format and that case ids are unique,
+   and its key scan reads every value, JSON held in a string, and the header and payload of every
+   compact JWS in a string. It refuses a key that is not marked, private key members outside a
+   marked key, and a private key as PEM or bare base64 DER. A key in an encoding it does not know,
+   such as hex, gets past it, so review still reads every key.
 5. Run the file somewhere: a server test that loads it with `loadVectors('<id>')`, or an SDK that
    claims it. A test fails while a vector file is run by nothing.
 
