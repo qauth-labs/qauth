@@ -32,9 +32,7 @@ export class CursorExpiredError extends Error {
   readonly statusCode = 410;
   readonly code = 'CURSOR_EXPIRED';
 
-  constructor(
-    message = 'The cursor is older than the oldest event still kept. Read again from earliest.'
-  ) {
+  constructor(message = 'An event after the cursor has been deleted. Read again from earliest.') {
     super(message);
     this.name = 'CursorExpiredError';
   }

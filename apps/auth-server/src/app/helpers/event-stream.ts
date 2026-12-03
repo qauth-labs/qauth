@@ -16,8 +16,11 @@ import { CursorExpiredError, InvalidCursorError } from './api-request-errors';
  * - The cursor is the event store's position, opaque, and the same whatever
  *   the filters: a reader may change its filters and read on from it. It is
  *   never `null`: a page with no event still answers where to read on from.
- * - `earliest` starts at the oldest event still kept, `latest` after every
- *   event that can be read now. No cursor is `earliest`.
+ * - `earliest` starts after the newest event deleted of the categories the
+ *   read covers, or at the stream's start when none has been; `latest` after
+ *   every event that can be read now. No cursor is `earliest`.
+ * - One read looks at no more than 5000 events after its start, so a page
+ *   with filters may be short, or empty, while more events follow.
  * - A cursor that does not parse, or that another realm's read answered, is
  *   `invalid_cursor` (400). One older than an event retention has deleted, of
  *   a category the read covers, is `cursor_expired` (410): the reader starts
@@ -60,7 +63,7 @@ export interface EventStreamPage {
  * @param events - the event store, or a view of it that answers `readStream`
  * @param client - the transaction to read in, such as an admin handler's
  * @throws {InvalidCursorError} on a cursor that does not parse, or another realm's
- * @throws {CursorExpiredError} on a cursor older than an event retention deleted
+ * @throws {CursorExpiredError} on a cursor before an event deleted of a category the read covers
  */
 export async function readEventStream(
   events: Pick<EventsRepository, 'readStream'>,

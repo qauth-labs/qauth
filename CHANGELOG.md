@@ -222,35 +222,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SELECT` and `UPDATE`. The migration runner applies them.
 - **The cursor-based event API** ([#539], ADR-018 §3, ADR-019 Decisions 7
   and 8, ADR-020 §4). `GET /admin/v1-rc.0/realms/{realmId}/events`
-  (`events.list`, permission `events.read`, which every built-in role holds,
-  scope `qauth:admin:read`) answers a realm's events after a cursor, oldest
-  first, as their envelopes (an admin event's diff with every secret masked),
-  and `nextCursor`, the position to read on from. It is never `null`: the one
-  exception to the list shape, which the conventions check accepts on this
-  operation only. `cursor` takes a `nextCursor`, `earliest` (the default) or
-  `latest`; `limit` 1 to 200, default 50; the filters `type` (repeatable),
-  `category`, `subject`, `client` and `from` narrow a page and never move
-  the cursor. A page holds only events whose transaction has ended and below
-  the oldest one still open, so a cursor never passes an event that commits
-  later. A cursor that does not parse or that another realm's read answered
-  is 400 `invalid_cursor`; one older than an event the retention job deleted,
-  of a category the read covers, is 410 `cursor_expired`, a new problem code.
-  Another realm needs an operator-realm grant (404 otherwise), and the admin
-  listener's per-subject ceiling counts each call. The read is shared, so the
-  account API's security log can serve it too. The route is `experimental`,
-  as every admin route is
+  (`events.list`, permission `events.read`, scope `qauth:admin:read`)
+  answers a realm's events after a cursor, oldest first, as their envelopes
+  (an admin event's diff with every secret masked), and `nextCursor`, the
+  position to read on from. It is never `null`: the one exception to the list
+  shape, which the conventions check accepts on this operation only. `cursor`
+  takes a `nextCursor`, `earliest` (the default: after the newest deleted
+  event of the categories the read covers) or `latest`; `limit` 1 to 200,
+  default 50; the filters `type` (repeatable), `category`, `subject`,
+  `client` and `from` narrow a page and never move the cursor. A page holds
+  only events below the oldest transaction still open, so a cursor never
+  passes an event that commits later. One call looks at no more than 5000
+  events after its cursor, so a filtered page may be short, or empty, while
+  more follow. A cursor that does not parse or that another realm's read
+  answered is 400 `invalid_cursor`; one before a deleted event of a category
+  the read covers is 410 `cursor_expired`, a new problem code. Another realm
+  needs an operator-realm grant (404 otherwise), and the admin listener's
+  per-subject ceiling counts each call. `events.read` is a read permission,
+  so every existing `viewer`, `editor` and `security-admin` grant can read
+  the realm's events, request IPs and user agents included, from this
+  release on. The read is shared, so the account API's security log can serve
+  it too. The route is `experimental`, as every admin route is
   ([Reading events](https://docs.qauth.dev/integrate/reading-events/)).
-- **Schema**: migration 0084 adds `event_retention_marks` and the function
-  `events_read_page` ([#539]). A mark is, per realm and category, the
-  position of the newest event the retention job deleted; the job moves it
-  forward in the transaction of each batch. `events_read_page` reads one page
-  of one realm below the caller's horizon as the table's owner, so the
-  `admin` role's database user, which holds only `INSERT` on `events`, gets
-  `EXECUTE` on it and `SELECT` on the marks; the `delivery` role's, which
-  runs retention, gets `SELECT`, `INSERT` and `UPDATE` on the marks. A new
-  empty table and a new function: nothing is rewritten, and a release before
-  this one never names them, so the migration is safe during a rolling
-  upgrade. The migration runner applies the grants.
+- **Schema**: migration 0084 adds `event_retention_marks`, the functions
+  `events_read_page` and `events_read_window_end`, and a trigger on `events`
+  ([#539]). A mark is, per realm and category, the position of the newest
+  event deleted; the trigger moves it forward, as the table's owner, in every
+  statement that deletes events, so a retention job of the previous release
+  moves it too during a rolling upgrade. The functions read one page of a
+  realm, below their own snapshot's horizon and within a window of 5000 rows,
+  as the table's owner, so the `admin` role's database user, which holds only
+  `INSERT` on `events`, gets `EXECUTE` on them and `SELECT` on the marks; no
+  role writes the marks. A new empty table, new functions and a trigger that
+  writes only that table: nothing is rewritten, and a release before this one
+  never names them, so the migration is safe during a rolling upgrade. The
+  migration runner applies the grants.
 
 ## [0.2.9] - 2026-11-16
 

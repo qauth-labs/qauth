@@ -65,7 +65,7 @@ export const eventQuerySchema = pageQuerySchema.extend({
     .max(PAGE_CURSOR_MAX_LENGTH)
     .optional()
     .describe(
-      'Where to read from: the `nextCursor` of an earlier page of this realm, `earliest` for the oldest event still kept, or `latest` for the events written after this call. Absent: `earliest`.'
+      'Where to read from: the `nextCursor` of an earlier page of this realm; `earliest`, after the newest event deleted of the categories the read covers (the oldest event, when none has been deleted); or `latest`, for the events written after this call. Absent: `earliest`.'
     ),
   type: repeated(z.string().regex(EVENT_TYPE_PATTERN), EVENT_TYPE_FILTER_MAX)
     .optional()
@@ -146,7 +146,7 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Read the events of a realm',
         description:
-          'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. It needs events.read.',
+          'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. It needs events.read.',
         'x-qauth-errors': [400, 401, 403, 404, 410],
         params: realmParams,
         querystring: eventQuerySchema,

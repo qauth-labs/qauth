@@ -263,7 +263,7 @@ The email verification token has expired.
 
 **Code** `cursor_expired` · **Status** 410 · **Title** Cursor expired
 
-The `cursor` of an event stream is older than the events still kept: retention has deleted an event after it. Read again from `earliest` and accept the gap.
+The `cursor` of an event stream has missed an event: retention has deleted an event after it, of a category the read covers. Read again from `earliest` and accept the gap.
 
 ## `interaction-expired`
 

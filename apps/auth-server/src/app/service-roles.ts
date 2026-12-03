@@ -150,7 +150,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // The resource server operations (#1087) read and write
     // `protectedResources`, and the webhook operations (#537)
     // `webhookSubscriptions`. The event API (#539) reads `events` through
-    // `events_read_page`, never the table itself.
+    // the functions of migration 0084, not by SELECT on the table.
     repositories: [
       'users',
       'oauthClients',

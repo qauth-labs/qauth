@@ -98,14 +98,18 @@ for (;;) {
   never reorders them.
 - Waiting between empty pages is the reader's choice. A full page means more may be waiting: read
   again at once.
+- One call looks at no more than 5,000 events after its cursor. A read without filters is never
+  cut short by that, but a filtered page may hold fewer events than `limit`, or none, while more
+  follow: its `nextCursor` is then the last event the call looked at. A reader that filters and is
+  catching up reads again at once.
 
 ## Where to start
 
-| `cursor`             | Starts                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------- |
-| absent or `earliest` | At the oldest event still kept.                                                                       |
-| `latest`             | After every event that can be read now: the page is empty, and its `nextCursor` waits for new events. |
-| a `nextCursor`       | After the last event of the page that answered it.                                                    |
+| `cursor`             | Starts                                                                                                            |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| absent or `earliest` | After the newest event deleted of the categories the read covers; at the oldest event when none has been deleted. |
+| `latest`             | After every event that can be read now: the page is empty, and its `nextCursor` waits for new events.             |
+| a `nextCursor`       | After the last event of the page that answered it.                                                                |
 
 ## Filters
 
@@ -135,5 +139,9 @@ The events a filter left out before the cursor are behind it: to read them, star
 Retention keeps user events and admin events for as long as the realm's policy says, each category
 on its own ([Observability → Event retention](/operate/observability/#event-retention)). A reader that falls further behind than
 that gets 410 `cursor_expired`, and its next page from `earliest` starts after the newest event
-retention deleted. A read that covers only admin events, `category=admin`, is not expired by the
-deletion of user events.
+deleted of the categories it reads. A read that covers only admin events, `category=admin`, is not
+expired by the deletion of user events.
+
+Because user events go sooner (90 days by default) than admin events (365 days), a read of both
+categories from `earliest` starts after the newest deleted user event, and does not return the
+older admin events still kept. To read the whole admin history, read with `category=admin`.
