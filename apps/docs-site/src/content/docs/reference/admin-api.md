@@ -49,13 +49,14 @@ An admin operation carries the extensions of the
 
 ## Realms
 
-| Operation                                               | `operationId`             | What it does                                                                                                                    |
-| ------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}`                   | `realms.get`              | Read a realm and its policies.                                                                                                  |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/policies`        | `realms.policies.update`  | Change a realm's policies ([Realm policies](/reference/realm-policies/)).                                                       |
-| `POST /admin/v1-rc.0/realms/{realmId}/policies/preview` | `realms.policies.preview` | Preview a change of a realm's policies: what it changes and which approval it needs. Writes nothing.                            |
-| `POST /admin/v1-rc.0/realms/{realmId}/imports`          | `realms.imports.plan`     | Plan the import of a [realm file](/reference/realm-file/): every change and what it needs (`mode: "dry-run"`). Applies nothing. |
-| `GET /admin/v1-rc.0/realms/{realmId}/realm-file`        | `realms.export`           | Export the realm as a [realm file](/reference/realm-file/#the-export): its policies and operator clients, no secret.            |
+| Operation                                               | `operationId`             | What it does                                                                                                                                                           |
+| ------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}`                   | `realms.get`              | Read a realm and its policies.                                                                                                                                         |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/policies`        | `realms.policies.update`  | Change a realm's policies ([Realm policies](/reference/realm-policies/)).                                                                                              |
+| `POST /admin/v1-rc.0/realms/{realmId}/policies/preview` | `realms.policies.preview` | Preview a change of a realm's policies: what it changes and which approval it needs. Writes nothing.                                                                   |
+| `POST /admin/v1-rc.0/realms/{realmId}/imports`          | `realms.imports.plan`     | Plan the import of a [realm file](/reference/realm-file/): every change and what it needs (`mode: "dry-run"`). Applies nothing.                                        |
+| `POST /admin/v1-rc.0/realms/{realmId}/imports/apply`    | `realms.imports.apply`    | Apply the plan of a realm-file import the dry run answered, named by its digest, in one transaction ([Applying an import](/reference/realm-file/#applying-an-import)). |
+| `GET /admin/v1-rc.0/realms/{realmId}/realm-file`        | `realms.export`           | Export the realm as a [realm file](/reference/realm-file/#the-export): its policies and operator clients, no secret.                                                   |
 
 `realms.get` and `realms.policies.update` are the reference operations. A new admin operation is
 built on them ([Adding an admin operation](/extend/adding-an-admin-operation/)).

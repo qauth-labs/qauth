@@ -2783,6 +2783,7 @@
               "method_not_allowed",
               "conflict",
               "approval_unavailable",
+              "plan_changed",
               "already_exists",
               "email_already_verified",
               "verification_token_used",

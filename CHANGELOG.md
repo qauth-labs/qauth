@@ -37,6 +37,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no service account and was read by nothing; a node of the previous
   release refuses a realm's policies once an entry is added
   ([CI token exchange](https://docs.qauth.dev/operate/ci-token-exchange/)).
+- **A realm-file import applies, authorized change by change** ([#531],
+  ADR-018 §5, ADR-019 Decisions 7 and 11). The admin API's new
+  `POST /admin/v1-rc.0/realms/{realmId}/imports/apply` takes the dry run's
+  body with `mode: "apply"` and the plan's digest as `planDigest` (and in
+  `If-Match`), makes the plan again in its transaction, and answers 409
+  `plan_changed`, applying nothing, when it is not the plan the request
+  names. Each change needs its own permissions, and a caller lacking one is
+  refused for the whole import. A plan with a security change needs
+  `qauth:admin:security` and an approval that binds to the digest (a second
+  admin's too while the realm's mandatory two-admin set is not empty), and
+  shows the approver every line of the plan; a plan the approval page
+  cannot show whole is refused. The policies apply first, through the
+  policy store against the plan's base version, then the clients, in one
+  transaction. A created client belongs to no developer; one that
+  authenticates with a client secret gets a new one, answered once in
+  `createdClientSecrets` and stored only as its hash, in no log line, event
+  or audit row. One audit row lists every change, masked. The same file
+  applied again changes nothing. `applyPlan(tx, plan, actor, dependencies)`
+  applies a plan without HTTP, for a host tool such as the seed script. The
+  new problem type `plan-changed` names the 409.
+  [Realm file](https://docs.qauth.dev/reference/realm-file/#applying-an-import)
+  describes it.
 - **A realm exports as a realm file** ([#530], ADR-018 §5, ADR-019 Decision
   11, ADR-020 fork G). The admin API's new
   `GET /admin/v1-rc.0/realms/{realmId}/realm-file` answers the realm's
@@ -5184,6 +5206,7 @@ It adds migrations 0068 and 0069.
 [#528]: https://github.com/qauth-labs/qauth/issues/528
 [#529]: https://github.com/qauth-labs/qauth/issues/529
 [#530]: https://github.com/qauth-labs/qauth/issues/530
+[#531]: https://github.com/qauth-labs/qauth/issues/531
 [#534]: https://github.com/qauth-labs/qauth/issues/534
 [#535]: https://github.com/qauth-labs/qauth/issues/535
 [#536]: https://github.com/qauth-labs/qauth/issues/536
