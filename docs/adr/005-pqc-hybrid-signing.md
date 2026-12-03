@@ -41,6 +41,8 @@
 > - Where a JOSE library lacks ML-DSA support, the plan is to contribute that support upstream.
 >
 > **Amendment (2026-11-12, #875): `PQC_TOKEN_DELIVERY=self-contained` is refused until it is built.** The #247 amendment permitted `self-contained` behind `PQC_SELF_CONTAINED_ACK=true`, but it defined no way to carry the ML-DSA-65 signature with the token, and nothing built one: the auth server stored the signature under the token's `jti` and returned it from introspection whatever the setting said, so an operator who chose `self-contained` got `reference` delivery with no warning. `reference` is now the only value the configuration accepts. Any other value stops the boot, and `PQC_SELF_CONTAINED_ACK` is a removed key (0.2.4), which stops the boot when it is set. Carrying the signature with the token needs a wire format of its own (a token-response member, a request header, or a compound token) and support in the resource-guard SDK; the value comes back only with both, decided in their own record.
+>
+> **Amendment (2026-12-03, #1179): the LAMPS composite draft is RFC 10073.** `draft-ietf-lamps-pq-composite-sigs` `-19` was published as RFC 10073 in November 2026 ([spec pin log](../spec-pin-log.md), 2026-12-03 pass). Related now links the RFC. Nothing else changes: QAuth still signs in parallel and implements no composite construction, and the JOSE composite draft (`draft-ietf-jose-pq-composite-sigs`) is still a draft.
 
 ## Context
 
@@ -162,4 +164,4 @@ Rejected. The abstraction layer should allow backend evolution as standards, aud
 - [RFC 9964 — ML-DSA for JOSE and COSE](https://www.rfc-editor.org/rfc/rfc9964.html) (published successor to `draft-ietf-cose-dilithium`; governs the `AKP` JWK shape and the `ML-DSA-65` alg spelling QAuth emits)
 - [RFC 9864 — Fully-Specified Algorithms for JOSE and COSE](https://www.rfc-editor.org/rfc/rfc9864.html) (alg-identifier policy)
 - [IETF draft-ietf-jose-pq-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/) (WG-adopted successor to `draft-prabel-…`; the composite construction QAuth does NOT implement)
-- [IETF draft-ietf-lamps-pq-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-lamps-pq-composite-sigs/)
+- [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) (published in November 2026 from `draft-ietf-lamps-pq-composite-sigs` `-19`; a composite construction QAuth does NOT implement)
