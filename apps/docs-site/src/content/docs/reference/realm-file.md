@@ -14,9 +14,9 @@ secret value. The admin API exports it, the admin API and the CLI will import
 it, and the CLI will export it too; an import first shows a dry-run diff of
 every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
-Decision 11). The export and that dry run are served now, for the `policies`
-and `clients` sections ([The export](#the-export),
-[The import plan](#the-import-plan)); applying an import comes later. The format itself is fixed now, and it is inside the 1.0
+Decision 11). The export, that dry run and applying an import are served now,
+for the `policies` and `clients` sections ([The export](#the-export),
+[The import plan](#the-import-plan), [Applying an import](#applying-an-import)). The format itself is fixed now, and it is inside the 1.0
 stability promise
 ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/), §5).
 
@@ -351,8 +351,9 @@ the same digest, quoted.
   applied: plan the import again. An `If-Match` naming another digest than
   the body is 412.
 - **Each change is authorized** with the permissions and scopes the plan
-  lists for it, and the request needs them all: a caller lacking one is
-  refused (403) for the whole import. A plan of neutral client fields
+  lists for it, and the request needs them all, with the dry run's
+  (`realms.import.plan`, `realms.read`, `clients.read`): a caller lacking
+  one is refused (403) for the whole import. A plan of neutral client fields
   alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
   a plan that changes nothing is a read.
 - **A plan with a security change** needs `qauth:admin:security` and an
@@ -367,7 +368,11 @@ the same digest, quoted.
   than 1000 characters) is refused (422), and is applied in smaller files.
 - **The clients it leaves** are checked as `clients.create` and
   `clients.update` check theirs; a refusal (422) points at the file's
-  client and member.
+  client and member. A member no admin operation writes yet (`audience`,
+  `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `registration_challenge`) is not changed through the admin API either:
+  a change of one, or a created client that sets one, is refused (422).
+  The seed manifest sets them on the host.
 - **One transaction**: the policies first, as one change conditional on the
   plan's base `policies_version`, then the clients in the plan's order. A
   failure anywhere rolls back every change.

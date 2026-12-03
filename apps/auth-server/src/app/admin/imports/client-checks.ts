@@ -1,4 +1,6 @@
-import type { RealmFile } from '@qauth-labs/realm-file';
+import { isDeepStrictEqual } from 'node:util';
+
+import type { RealmFile, RealmFileClient } from '@qauth-labs/realm-file';
 import type { FastifyRequest } from 'fastify';
 
 import type { UnprocessableField } from '../../helpers/api-request-errors';
@@ -81,5 +83,71 @@ export async function importedClientProblems(
       problems.push({ pointer: filePointerOf(problem.pointer, index), message: problem.message });
     }
   });
+  return problems;
+}
+
+/**
+ * The members of a client no admin operation writes yet: the audience, the
+ * ID-JAG targets, the passkey origins, the hosted flows and the registration
+ * challenge. The seed manifest sets them on the host.
+ */
+export const UNWRITABLE_CLIENT_MEMBERS: readonly ImportClientFieldName[] = Object.freeze(
+  (Object.entries(IMPORT_CLIENT_FIELDS) as [ImportClientFieldName, ImportClientField][])
+    .filter(([, field]) => field.admin === undefined)
+    .map(([name]) => name)
+);
+
+/** What a change of a member no admin operation writes is refused with. */
+export const unwritableMemberMessage = (member: string): string =>
+  `no admin operation sets ${member} yet, so an import through the admin API does not either: the seed manifest sets it on the host`;
+
+/** The stored value of `member` of `entry` when the file leaves the member out. */
+function defaultOf(entry: RealmFileClient, member: ImportClientFieldName): unknown {
+  const without: Record<string, unknown> = { ...entry };
+  delete without[member];
+  return (IMPORT_CLIENT_FIELDS[member] as ImportClientField).stored(
+    without as unknown as RealmFileClient
+  );
+}
+
+/**
+ * What an import through the admin API refuses of `plan` because no single
+ * operation would allow it (ADR-019 Decision 11: the import grants no
+ * authority the single operations would not): a change of a member no admin
+ * operation writes, and a created client that holds one at any value but its
+ * default. Each is a JSON Pointer into the request's body; empty when
+ * nothing. A host tool that applies a plan (`applyPlan`) is not bound by it.
+ */
+export function unwritableMemberProblems(file: RealmFile, plan: ImportPlan): UnprocessableField[] {
+  const entries = file.clients ?? [];
+  const indexOf = new Map(entries.map((entry, index) => [entry.client_id, index]));
+  const unwritable = new Set<string>(UNWRITABLE_CLIENT_MEMBERS);
+  const problems: UnprocessableField[] = [];
+  for (const change of plan.changes) {
+    if (change.section !== 'clients' || change.key === null) continue;
+    const index = indexOf.get(change.key);
+    if (index === undefined) continue;
+    const entry = entries[index];
+    const members =
+      change.op === 'update'
+        ? unwritable.has(change.path)
+          ? [change.path as ImportClientFieldName]
+          : []
+        : change.op === 'create'
+          ? UNWRITABLE_CLIENT_MEMBERS.filter(
+              (member) =>
+                !isDeepStrictEqual(
+                  (IMPORT_CLIENT_FIELDS[member] as ImportClientField).stored(entry),
+                  defaultOf(entry, member)
+                )
+            )
+          : [];
+    for (const member of members) {
+      problems.push({
+        pointer: `/file/clients/${index}/${member}`,
+        message: unwritableMemberMessage(member),
+      });
+    }
+  }
   return problems;
 }

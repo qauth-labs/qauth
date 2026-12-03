@@ -50,7 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shows the approver every line of the plan; a plan the approval page
   cannot show whole is refused. The policies apply first, through the
   policy store against the plan's base version, then the clients, in one
-  transaction. A created client belongs to no developer; one that
+  transaction. A member no admin operation writes yet (`audience`, the
+  ID-JAG targets, the passkey origins, the hosted flows, the registration
+  challenge) is not changed through it. A created client belongs to no
+  developer; one that
   authenticates with a client secret gets a new one, answered once in
   `createdClientSecrets` and stored only as its hash, in no log line, event
   or audit row. One audit row lists every change, masked. The same file

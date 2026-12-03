@@ -1,3 +1,4 @@
+import { ForbiddenError } from '@qauth-labs/shared-errors';
 import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
@@ -16,7 +17,7 @@ import {
 } from '../clients/operations';
 import { REALM_OPERATION_DEFINITIONS, REALM_OPERATION_IDS } from '../realms/operations';
 import { importApprovalFields } from './approval-fields';
-import { importedClientProblems } from './client-checks';
+import { importedClientProblems, unwritableMemberProblems } from './client-checks';
 import { PlanChangedError } from './errors';
 import type { ImportPlan } from './plan';
 import { planOfRequest } from './request-plan';
@@ -115,6 +116,14 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   if (caller === undefined) {
     throw new Error('realms.imports.apply reads its realm only behind the admin pipeline');
   }
+  // Every apply needs the dry run's permissions, whatever it changes. The
+  // pipeline reads the state of a caller that holds any one declared
+  // permission; one that cannot read the realm and its clients learns
+  // nothing of them here, neither from a refusal of the file nor from
+  // whether its digest matches.
+  if (PLAN_PERMISSIONS.some((id) => !caller.permissions.has(id))) {
+    throw new ForbiddenError('The caller lacks a permission this admin operation needs');
+  }
   const body = input.body as ApplyBody;
   const { file, plan } = await planOfRequest(request, caller.targetRealm, body, {
     operationId: IMPORT_OPERATION_IDS.apply,
@@ -128,8 +137,12 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
     );
   }
   // A client the import writes passes the checks clients.create and
-  // clients.update make: the import grants nothing they would refuse.
-  const refused = await importedClientProblems(request, caller.targetRealm, file, plan);
+  // clients.update make, and changes no member no admin operation writes:
+  // the import grants nothing the single operations would not.
+  const refused = [
+    ...unwritableMemberProblems(file, plan),
+    ...(await importedClientProblems(request, caller.targetRealm, file, plan)),
+  ];
   if (refused.length > 0) {
     throw new UnprocessableContentError(refused, CLIENT_SETTINGS_REFUSED_MESSAGE);
   }

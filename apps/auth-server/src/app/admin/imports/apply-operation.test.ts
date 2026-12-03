@@ -1,9 +1,12 @@
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
+import { ForbiddenError } from '@qauth-labs/shared-errors';
+import type { FastifyRequest } from 'fastify';
 import { describe, expect, it } from 'vitest';
 
 import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { importApprovalFields } from './approval-fields';
+import { UNWRITABLE_CLIENT_MEMBERS,unwritableMemberProblems } from './client-checks';
 import { classifyImportApply, IMPORT_OPERATION_IDS, renderImportApply } from './operations';
 import { type ImportPlan, planImport } from './plan';
 import { auditedImport } from './routes';
@@ -133,6 +136,65 @@ describe('realms.imports.apply (#531)', () => {
     );
     expect(classified.class).toBe('security');
     expect(classified.failedClosed).not.toBeNull();
+  });
+});
+
+describe('what an import through the admin API refuses (#531)', () => {
+  it('refuses a caller that cannot read the realm and its clients before reading anything', async () => {
+    const request = {
+      adminPipeline: {
+        authority: {
+          permissions: new Set(['realms.read', 'clients.write', 'clients.security']),
+          targetRealm: { id: REALM, name: 'acme' },
+        },
+      },
+      // Reading the realm would go through here: it must not be reached.
+      server: new Proxy({}, { get: () => expect.unreachable('the realm was read') }),
+    } as unknown as FastifyRequest;
+    const plan = planOf({ clients: [{ ...APP, name: 'Renamed' }] });
+
+    await expect(operation?.loadState?.(request, requestOf(plan))).rejects.toBeInstanceOf(
+      ForbiddenError
+    );
+  });
+
+  it('refuses a change of a member no admin operation writes, and a created client holding one', () => {
+    expect(UNWRITABLE_CLIENT_MEMBERS).toEqual([
+      'audience',
+      'id_jag_targets',
+      'webauthn_allowed_origins',
+      'hosted_flows',
+      'registration_challenge',
+    ]);
+    const billing = { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] };
+    const file = {
+      clients: [
+        { ...APP, audience: ['https://api.example.com'] },
+        { ...billing, webauthn_allowed_origins: ['https://billing.example.com'] },
+      ],
+    };
+    const plan = planOf(file);
+    expect(unwritableMemberProblems(parseRealmFile({ realm: 'acme', ...file }), plan)).toEqual([
+      { pointer: '/file/clients/0/audience', message: expect.stringContaining('seed manifest') },
+      {
+        pointer: '/file/clients/1/webauthn_allowed_origins',
+        message: expect.stringContaining('no admin operation sets webauthn_allowed_origins'),
+      },
+    ]);
+
+    // A created client at the defaults, a rename and a deletion are the single operations'.
+    const plain = { clients: [{ ...APP, name: 'Renamed' }, billing] };
+    expect(
+      unwritableMemberProblems(parseRealmFile({ realm: 'acme', ...plain }), planOf(plain))
+    ).toEqual([]);
+    const state = stateOf([APP, { ...billing, audience: ['https://api.example.com'] }]);
+    const pruned = planImport(state, parseRealmFile({ realm: 'acme', clients: [APP] }), {
+      prune: true,
+    });
+    expect(pruned.changes.map(({ key, op }) => [key, op])).toEqual([['billing', 'delete']]);
+    expect(
+      unwritableMemberProblems(parseRealmFile({ realm: 'acme', clients: [APP] }), pruned)
+    ).toEqual([]);
   });
 });
 
