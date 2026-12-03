@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-11-16'
+lastVerified: '2026-12-03'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -557,7 +557,17 @@ The response is an object with exactly two members:
   `invalid_cursor`.
 - A `limit` above 200 is refused, not clamped, so a short page is never mistaken for the end of the
   list.
-- The cursor-based event API uses the same shape.
+
+One exception: an event stream. The cursor-based event API (`events.list`,
+[Reading events](/integrate/reading-events/)) uses the same query parameters and the same response
+shape, but a stream has no last page, so its `nextCursor` is never `null`. A page with no event
+still answers where to read on from, also when no newer event exists yet, and the reader comes back
+to it later. Its cursor also takes two named starts, `earliest` and `latest`. A cursor of another
+realm's stream is refused with 400 `invalid_cursor`, and one older than an event retention has
+deleted with 410 `cursor_expired`. The conventions check accepts a `nextCursor` that is never
+`null` on the stream operations only (`STREAM_OPERATION_IDS` in
+`apps/auth-server/src/app/api-conventions/openapi-conventions.ts`), and requires it there. Its
+response schema is `streamPageSchema(item)`.
 
 The query schema and the response schema are shared: `pageQuerySchema` and `pageSchema(item)` in
 `apps/auth-server/src/app/api-conventions/paging.ts`.
