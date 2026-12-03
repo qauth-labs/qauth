@@ -157,7 +157,7 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
       PQC_BACKEND
     );
 
-    // All four members must survive together in one Ed25519-signed header: the
+    // All the members must survive together in one Ed25519-signed header: the
     // classical `alg`/`kid`, the #283 `typ`, and the ADR-005 PQC members. A
     // stock jose verifier reads them all, which is the compatibility guarantee.
     const { protectedHeader } = await jwtVerify(hybrid.token, edPublic, { algorithms: ['EdDSA'] });
@@ -165,6 +165,7 @@ describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
       alg: 'EdDSA',
       typ: 'at+jwt',
       kid: 'k1',
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
       pqc_alg: 'ML-DSA-65',
       pqc_kid: 'k1-mldsa',
     });

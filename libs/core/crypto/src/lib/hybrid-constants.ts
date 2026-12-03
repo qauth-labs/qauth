@@ -59,11 +59,53 @@ export const PQC_JOSE_ALG_POLICY_SPEC = 'RFC 9864' as const;
  */
 export const PQC_AKP_PUBLIC_JWK_MEMBERS = ['kty', 'pub', 'use', 'alg', 'kid'] as const;
 
+/**
+ * The versioned QAuth identifier of the detached-parallel hybrid carrier
+ * (ADR-018 §3 and §5, #740): the rules a hybrid token follows, namely what the
+ * detached signature covers, how it is encoded and the binding rule of
+ * `verifyHybrid`. Every hybrid token carries it in the signed
+ * {@link PQC_HEADER_VERSION_MEMBER}, so a verifier knows which rules apply.
+ *
+ * It is a release candidate until QAuth 1.0.0 (ADR-018 §5): a breaking change
+ * to the carrier before then raises the `rc` number, and the release that ships
+ * 1.0.0 drops the suffix. A standard identifier, once the Internet-Draft that
+ * defines the carrier advances, can then sit beside it.
+ */
+export const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.0' as const;
+
+/**
+ * Protected-header member naming the version of the parallel construction the
+ * token follows, as {@link PQC_PARALLEL_HYBRID_ID} (#740). Non-critical, like
+ * the other two: a classical verifier ignores it.
+ */
+export const PQC_HEADER_VERSION_MEMBER = 'pqc_ver' as const;
+
 /** Protected-header member advertising the parallel PQC algorithm (non-critical). */
 export const PQC_HEADER_ALG_MEMBER = 'pqc_alg' as const;
 
 /** Protected-header member carrying the ML-DSA key id, for JWKS resolution (#246). */
 export const PQC_HEADER_KID_MEMBER = 'pqc_kid' as const;
+
+/**
+ * The protected-header members of the parallel carrier (#740). A token whose
+ * signed header carries ANY of them makes a post-quantum assertion, and the
+ * assertion is binding as a whole: a header with only some of them is refused
+ * rather than read as classical.
+ */
+export const PQC_HEADER_MEMBERS = [
+  PQC_HEADER_VERSION_MEMBER,
+  PQC_HEADER_ALG_MEMBER,
+  PQC_HEADER_KID_MEMBER,
+] as const;
+
+/**
+ * Whether a protected header makes a post-quantum assertion: whether it carries
+ * any of {@link PQC_HEADER_MEMBERS}. Read it only from a header a verified
+ * signature covers.
+ */
+export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): boolean {
+  return PQC_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined);
+}
 
 /**
  * The `pqc_alg` value for ML-DSA-65. A private QAuth token-header value (never

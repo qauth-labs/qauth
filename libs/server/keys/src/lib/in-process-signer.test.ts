@@ -1075,6 +1075,7 @@ describe('signHybrid', () => {
       alg: 'EdDSA',
       kid: activeKid(keys, REALM_A, 'token_signing'),
       typ: 'at+jwt',
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
       pqc_alg: 'ML-DSA-65',
       pqc_kid: activeKid(keys, REALM_A, 'token_signing', 'ML-DSA-65'),
     });

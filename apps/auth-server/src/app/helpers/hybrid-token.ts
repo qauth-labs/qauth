@@ -1,4 +1,4 @@
-import { PQC_HEADER_ALG_MEMBER } from '@qauth-labs/core-crypto';
+import { assertsPqc } from '@qauth-labs/core-crypto';
 import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
 import type { FastifyInstance } from 'fastify';
 
@@ -98,10 +98,12 @@ async function storePqcSignature(
 }
 
 /**
- * Whether a token's protected header carries a `pqc_alg` member.
+ * Whether a token's protected header makes a PQC assertion: whether it carries
+ * `pqc_ver`, `pqc_alg` or `pqc_kid` (#740). A token signed before #740 carries
+ * only the last two, so it still finds its stored signature.
  *
  * Only ever called on a token that already passed Ed25519 verification, so the
- * header is authenticated: a `pqc_alg` present here was put there by this
+ * header is authenticated: a member present here was put there by this
  * issuer. Malformed input simply answers `false`.
  */
 function advertisesPqc(compactJws: string): boolean {
@@ -109,7 +111,12 @@ function advertisesPqc(compactJws: string): boolean {
     const [encodedHeader] = compactJws.split('.');
     if (!encodedHeader) return false;
     const header: unknown = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf-8'));
-    return typeof header === 'object' && header !== null && PQC_HEADER_ALG_MEMBER in header;
+    return (
+      typeof header === 'object' &&
+      header !== null &&
+      !Array.isArray(header) &&
+      assertsPqc(header as Record<string, unknown>)
+    );
   } catch {
     return false;
   }

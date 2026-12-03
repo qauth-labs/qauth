@@ -1136,6 +1136,7 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
         alg: 'EdDSA',
         kid: await activeKid(realms, realms.a, 'EdDSA'),
         typ: 'at+jwt',
+        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
         pqc_alg: 'ML-DSA-65',
         pqc_kid: await activeKid(realms, realms.a, 'ML-DSA-65'),
       });

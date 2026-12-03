@@ -2,9 +2,12 @@ import type { SignatureAlgorithm } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import {
+  assertsPqc,
   PQC_ALG_ML_DSA_65,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
+  PQC_HEADER_VERSION_MEMBER,
+  PQC_PARALLEL_HYBRID_ID,
 } from './hybrid-constants';
 import type { MlDsaKey, SigningKey } from './keys';
 import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './signing';
@@ -18,8 +21,10 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  *
  * A hybrid token IS an ordinary Ed25519 compact JWS produced by the existing
  * {@link sign} path — a stock JOSE verifier validates `token` byte-for-byte and
- * ignores the extra NON-critical `pqc_alg`/`pqc_kid` protected-header members
- * (#245 AC#2: classical-only verifiers keep working with zero changes). The
+ * ignores the extra NON-critical `pqc_ver`/`pqc_alg`/`pqc_kid` protected-header
+ * members (#245 AC#2: classical-only verifiers keep working with zero changes).
+ * `pqc_ver` names the carrier's versioned identifier,
+ * `urn:qauth:jws:parallel-hybrid:v1-rc.0` (#740, ADR-018 §5). The
  * ML-DSA-65 signature covers the IDENTICAL JWS signing-input and is carried
  * ALONGSIDE in {@link HybridSignedToken.pqcSignature}, NEVER inside the compact
  * string. A PQC-capable verifier checks both components.
@@ -33,11 +38,15 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  * token, because `pqc_alg` must stay non-critical for it to keep working.
  *
  * A PQC-AWARE verifier, however, does not get that latitude: since #275 (#248
- * finding F1) {@link verifyHybrid} treats a PRESENT, Ed25519-SIGNED `pqc_alg`
- * as BINDING — the detached signature must then be present and valid
- * regardless of the `requirePqc` flag. Downgrade resistance is therefore an
+ * finding F1) {@link verifyHybrid} treats a PRESENT, Ed25519-SIGNED PQC
+ * assertion as BINDING — the detached signature must then be present and valid
+ * regardless of the `requirePqc` flag. Since #740 the assertion is any of the
+ * three members, and it binds as a whole: the version must be one this code
+ * knows and the algorithm one it supports. Downgrade resistance is therefore an
  * ISSUER-SIGNED control on this code path, not a per-call policy toggle;
  * `requirePqc` only governs tokens whose issuer made no PQC assertion at all.
+ * Against an attacker who can forge the classical signature, only
+ * `requirePqc` helps: such an attacker forges a header with no PQC member.
  */
 export interface HybridSigningKey {
   /** Classical Ed25519 private key (existing JWT signing key). */
@@ -126,9 +135,9 @@ export function extractJwsSigningInput(compactJws: string): Uint8Array {
 }
 
 /**
- * Produce a hybrid-signed token: an Ed25519 compact JWS with `kid`/`pqc_alg`/
- * `pqc_kid` in its (signed) protected header, plus a detached ML-DSA-65
- * signature over the same signing-input.
+ * Produce a hybrid-signed token: an Ed25519 compact JWS with `kid`/`pqc_ver`/
+ * `pqc_alg`/`pqc_kid` in its (signed) protected header, plus a detached
+ * ML-DSA-65 signature over the same signing-input.
  */
 export async function signHybrid(
   claims: Record<string, unknown>,
@@ -139,6 +148,7 @@ export async function signHybrid(
   // operation, never leave a classical-only token behind as a silent downgrade.
   const backend = getSignatureBackend('ML-DSA-65', options.enabledSignatureAlgorithms);
   const header: Record<string, unknown> = {
+    [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
     [PQC_HEADER_ALG_MEMBER]: PQC_ALG_ML_DSA_65,
   };
   if (keys.edKid !== undefined) header['kid'] = keys.edKid;
@@ -163,12 +173,16 @@ export async function signHybrid(
  * Every PQC decision is driven by the Ed25519-AUTHENTICATED protected header,
  * never by the unsigned transport fields of {@link HybridSignedToken}:
  *
- * - **Signed `pqc_alg` present** → BINDING, irrespective of `requirePqc`. The
- *   detached signature MUST be present and valid, and `hybrid.pqcAlg` must
- *   match the signed value. Stripping `pqcSignature` off such a token is
- *   rejected even with `requirePqc: false` — an attacker cannot strip their way
- *   back to classical-only.
- * - **No signed `pqc_alg`** → the issuer asserted nothing post-quantum. With
+ * - **Any signed `pqc_ver`, `pqc_alg` or `pqc_kid` present** → BINDING,
+ *   irrespective of `requirePqc` (#740 widened it from `pqc_alg` alone). The
+ *   signed `pqc_ver` MUST be {@link PQC_PARALLEL_HYBRID_ID} and the signed
+ *   `pqc_alg` `ML-DSA-65`; the detached signature MUST be present and valid,
+ *   and `hybrid.pqcAlg` must match the signed value. Stripping `pqcSignature`
+ *   off such a token is rejected even with `requirePqc: false` — an attacker
+ *   cannot strip their way back to classical-only. A version this code does
+ *   not know is refused, not read as classical: the issuer asserted rules it
+ *   cannot check.
+ * - **None of them signed** → the issuer asserted nothing post-quantum. With
  *   `requirePqc: true` the token is rejected; otherwise it verifies as an
  *   ordinary Ed25519 token. Any attached `pqcSignature` is IGNORED, because
  *   nothing the issuer signed vouches for it.
@@ -177,16 +191,18 @@ export async function signHybrid(
  * caller supplies a {@link MlDsaKeyResolver}.
  *
  * @throws CryptoVerificationError if the classical component fails, if a signed
- * PQC assertion is unsatisfied (absent/mismatched/invalid signature), if no
- * ML-DSA key resolves for the signed `pqc_kid`, or if `requirePqc` is set on a
- * token carrying no signed PQC assertion.
+ * PQC assertion is unsatisfied (unknown version, unsupported algorithm,
+ * absent/mismatched/invalid signature), if no ML-DSA key resolves for the
+ * signed `pqc_kid`, or if `requirePqc` is set on a token carrying no signed
+ * PQC assertion.
  */
 export async function verifyHybrid(
   hybrid: HybridSignedToken,
   keys: HybridVerifyKey,
   options: VerifyOptions & PqcBackendSelection & { requirePqc: boolean }
 ): Promise<Record<string, unknown>> {
-  // 1. Classical Ed25519 — covers the header (incl. pqc_alg/pqc_kid) + payload.
+  // 1. Classical Ed25519 — covers the header (incl. pqc_ver/pqc_alg/pqc_kid)
+  //    and the payload.
   //    `algorithms` is pinned AFTER the spread so a caller cannot inject `none`.
   const { claims, protectedHeader } = await verifyWithHeader(hybrid.token, keys.ed, {
     ...options,
@@ -194,21 +210,30 @@ export async function verifyHybrid(
   });
 
   // 2. Read the issuer's PQC assertion from the AUTHENTICATED header only.
-  const signedPqcAlg = protectedHeader[PQC_HEADER_ALG_MEMBER];
   const hasPqcSignature = typeof hybrid.pqcSignature === 'string' && hybrid.pqcSignature.length > 0;
 
-  if (signedPqcAlg === undefined) {
+  if (!assertsPqc(protectedHeader)) {
     // No issuer-signed PQC assertion. An attached signature is unvouched-for,
     // so it can neither be trusted nor satisfy a `requirePqc` policy.
     if (options.requirePqc) {
       throw new CryptoVerificationError('invalid', {
-        detail: 'PQC signature required but the signed header asserts no pqc_alg',
+        detail: 'PQC signature required but the signed header asserts none (no pqc_ver/pqc_alg)',
       });
     }
     return claims;
   }
 
-  // From here the issuer SIGNED a PQC assertion: it is binding.
+  // From here the issuer SIGNED a PQC assertion: it is binding as a whole.
+  const signedVersion = protectedHeader[PQC_HEADER_VERSION_MEMBER];
+  if (signedVersion !== PQC_PARALLEL_HYBRID_ID) {
+    throw new CryptoVerificationError('invalid', {
+      detail:
+        signedVersion === undefined
+          ? 'signed PQC header carries no pqc_ver'
+          : `unsupported signed pqc_ver: ${String(signedVersion)}`,
+    });
+  }
+  const signedPqcAlg = protectedHeader[PQC_HEADER_ALG_MEMBER];
   if (signedPqcAlg !== PQC_ALG_ML_DSA_65) {
     throw new CryptoVerificationError('invalid', {
       detail: `unsupported signed pqc_alg: ${String(signedPqcAlg)}`,
