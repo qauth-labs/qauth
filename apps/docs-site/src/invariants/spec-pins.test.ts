@@ -170,19 +170,19 @@ describe('docs/spec-pin-log.md — real tree', () => {
     expect(findStaleSpecPins(rows, REPO_ROOT, realToday())).toEqual([]);
   });
 
-  it('stays in date through 2026-11-29, past the old rfc7523bis and ID-JAG fuses (#465, #466)', () => {
+  it('stays in date through 2027-01-06, the day before the next fuse (#465, #466)', () => {
     // The rfc7523bis row used to fall due on 2026-10-30, the date Datatracker
-    // computes for `-11`. A draft in the RFC Editor queue does not expire, so
-    // the 2026-10-22 pass moved the row to the quarterly date after checking.
-    // The ID-JAG row, due when `-04` expires on 2026-11-22, became `derived`
-    // the same day (#466). Every row now falls due at the quarterly pass, so
-    // 2026-11-29 is the last day before the next fuse. A row added later that
-    // falls due sooner fails here first; then move this date to the day
+    // computes for `-11`; it left the RFC Editor queue as RFC 10070, and the
+    // 2026-12-03 pass took the row out. The ID-JAG row is `derived` (#466), so
+    // `-04`'s expiry on 2026-11-22 was never its re-check date. The next fuse
+    // is security-topics-update `-03`, a `latest` row whose revision expires on
+    // 2027-01-07, before the quarterly pass on 2027-02-28. A row added later
+    // that falls due sooner fails here first; then move this date to the day
     // before that row's `Re-check by`.
     const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8'));
 
     expect(rows.length).toBeGreaterThanOrEqual(8);
-    expect(findStaleSpecPins(rows, REPO_ROOT, '2026-11-29')).toEqual([]);
+    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-01-06')).toEqual([]);
   });
 
   it('pins ID-JAG on a DERIVED basis and re-checks it at the quarterly pass (#466)', () => {
@@ -195,7 +195,7 @@ describe('docs/spec-pin-log.md — real tree', () => {
     const idJag = rows.find((row) => row.spec.includes('ID-JAG'));
     expect(idJag?.revision).toBe('-04');
     expect(idJag?.basis).toBe('derived');
-    expect(idJag?.recheckBy).toBe('2026-11-30');
+    expect(idJag?.recheckBy).toBe('2027-02-28');
   });
 
   it('keeps the ID-JAG row in date past the draft expiry, to the day before the pass (#466)', () => {
@@ -205,11 +205,11 @@ describe('docs/spec-pin-log.md — real tree', () => {
     );
 
     expect(rows).toHaveLength(1);
-    expect(findStaleSpecPins(rows, REPO_ROOT, '2026-11-29')).toEqual([]);
+    expect(findStaleSpecPins(rows, REPO_ROOT, '2027-02-27')).toEqual([]);
   });
 
   it('pins SD-JWT VC at draft-13 on a DERIVED basis, not as a latest-published pin', () => {
-    // The row the Pin basis column exists for. `-23` is current (2026-10-31);
+    // The row the Pin basis column exists for. `-28` is current (2026-12-03);
     // HAIP 1.0 §9.4 requires `-13`. An "update to latest" pass that bumped this
     // would break EUDI conformance while making the docs look more current.
     const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8'));

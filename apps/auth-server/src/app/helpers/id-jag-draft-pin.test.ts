@@ -98,6 +98,6 @@ describe('ID_JAG_DRAFT — the in-code pin ADR-011 requires', () => {
     // code here implements it.
     const cells = pinTableCells();
     expect(cells['Pin basis']).toBe('`derived`');
-    expect(cells['Re-check by']).toBe('`2026-11-30`');
+    expect(cells['Re-check by']).toBe('`2027-02-28`');
   });
 });

@@ -63,7 +63,7 @@ import { realmIssuer, type RealmUrlSource } from './realm-url';
  * extension names, at the commit `docs/spec-pin-log.md` records (ADR-018 §3),
  * so the log's row is `derived`: a newer IETF revision moves this constant only
  * once that extension names it and this code implements it. `-04` expires on
- * 2026-11-22; the row's `Re-check by` is the quarterly pass, 2026-11-30, and
+ * 2026-11-22; the row's `Re-check by` is the quarterly pass, 2027-02-28, and
  * the log's freshness check fails the build once that date passes, so the pass
  * cannot be forgotten. Changing this constant without updating the log — or the
  * reverse — is the drift both are there to prevent.

@@ -70,6 +70,34 @@ auditConfig:
     # is the glob@13 above, which never runs. Until those lines carry the fix,
     # or the consumers move to 11, or 2026-12-03, whichever comes first.
     - GHSA-g3hv-75wg-m249
+    # picomatch <=4.0.7, high: an extglob with one repeated branch, such as
+    # `+(*)`, skips the repeated-extglob check and backtracks exponentially
+    # against a short crafted string, blocking the event loop (denial of
+    # service). No patched release exists (4.0.7 is the latest). Its copies
+    # (2.3.2, 4.0.4, 4.0.7) come through build and test tooling only: vitest,
+    # vite, tinyglobby, fdir and anymatch, nx, Astro under the docs site, and
+    # the TanStack Start build plugins (start-plugin-core, router-utils)
+    # under the developer portal. The auth-server reaches it only through
+    # vitest, a dev dependency, so its image holds none. The docs site ships
+    # static files. The developer portal's image carries only the server
+    # bundle its build emits, and no runtime package of it depends on
+    # picomatch. Every pattern these tools match comes from code or repository
+    # config (test includes, route files, content globs), never from a
+    # request. Until a patched picomatch is published, or 2026-12-18,
+    # whichever comes first.
+    - GHSA-fc5q-39xc-vjpf
+    # cross-spawn >=7.0.0 <7.1.0, critical: on Windows, a batch file that
+    # forwards its arguments (`%*`) makes cmd.exe parse them twice, so a
+    # crafted argument breaks out of its quotes and runs commands. Fixed in
+    # 7.1.0 (2026-11-28), which minimumReleaseAge holds back until 2026-12-05
+    # (7.1.2 until 2026-12-06). Its copy (7.0.6) comes through development
+    # tooling only: eslint, and foreground-child under glob 10, which
+    # archiver-utils (testcontainers) and jest pull in. Every package that
+    # reaches it is a dev dependency, so no image carries it. CI and the images
+    # run on Linux, where the flaw does not exist, and no argument these tools
+    # spawn comes from a request. Until the lockfile takes a matured 7.1.x, or
+    # 2026-12-06, whichever comes first.
+    - GHSA-ghv9-86vm-4v8m
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
