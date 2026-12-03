@@ -6,6 +6,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   smallint,
   unique,
   uniqueIndex,
@@ -225,5 +226,43 @@ export const eventChainAnchors = pgTable(
   (t) => [
     check('event_chain_anchors_seq_positive', sql`${t.seq} >= 1`),
     check('event_chain_anchors_hash_sha256', sql`octet_length(${t.hash}) = 32`),
+  ]
+);
+
+/**
+ * Where each realm's event stream is whole again after retention, per
+ * category (ADR-018 §3, issue #539): the `(xid, seq)` position of the newest
+ * row of the category the retention job has deleted.
+ *
+ * The retention job deletes rows by age, so a reader that stopped before a
+ * deleted row would skip it without knowing. The job moves a realm's mark of
+ * a category forward, never back, in the transaction that deletes the rows,
+ * and the event API compares a cursor with it in the statement that reads
+ * the page: a cursor before the mark of a category the read covers has
+ * missed an event (410 `cursor_expired`), and the start `earliest` is the
+ * newest mark of those categories. The categories retain for different
+ * times, so each has its own mark.
+ *
+ * Only the retention role writes it (`eventRetentionGrantStatements`); the
+ * admin API reads it. It holds positions only, no event. Like `events`, it
+ * references no realm.
+ */
+export const eventRetentionMarks = pgTable(
+  'event_retention_marks',
+  {
+    realmId: uuid('realm_id').notNull(),
+    /** `user` or `admin`: the category whose rows the mark covers. */
+    category: varchar('category', { length: 16 }).notNull(),
+    /** The `xid` of the newest row of the category retention deleted. */
+    xid: xid8('xid').notNull(),
+    /** That row's `seq`. */
+    seq: bigint('seq', { mode: 'bigint' }).notNull(),
+    /** When the job last moved the mark, in epoch milliseconds. */
+    updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+  },
+  (t) => [
+    primaryKey({ name: 'event_retention_marks_pkey', columns: [t.realmId, t.category] }),
+    check('event_retention_marks_category_known', sql`${t.category} in ('user', 'admin')`),
+    check('event_retention_marks_seq_positive', sql`${t.seq} >= 1`),
   ]
 );

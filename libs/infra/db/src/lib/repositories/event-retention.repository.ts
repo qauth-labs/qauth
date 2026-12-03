@@ -20,7 +20,7 @@ import {
   type EventPositionParts,
 } from '../events/position';
 import { realms } from '../schema/core';
-import { eventChainAnchors, events } from '../schema/events';
+import { eventChainAnchors, eventRetentionMarks, events } from '../schema/events';
 import { offeredPosition } from './event-deliveries.repository';
 import { type ChainRow, checkChainRow, ENVELOPE_COLUMNS } from './events.repository';
 
@@ -66,9 +66,43 @@ const REALMS_WITH_EVENTS = sql`with recursive "seen" as (
   )`;
 
 /**
+ * Move the realm's mark of `category` forward to `newest`, the newest of the
+ * rows a batch deleted, in the batch's transaction (#539): the event API
+ * refuses a cursor before it, which would skip a deleted row. Forward only:
+ * a batch that deleted only rows behind the mark leaves it.
+ */
+async function moveMark(
+  tx: DbTransaction,
+  realmId: string,
+  category: EventCategory,
+  newest: EventPositionParts,
+  now: number
+): Promise<void> {
+  await tx.execute(sql`
+    insert into ${eventRetentionMarks} (realm_id, category, xid, seq, updated_at)
+    values (${realmId}::uuid, ${category}, ${newest.xid.toString()}::xid8, ${newest.seq.toString()}::bigint, ${now})
+    on conflict (realm_id, category) do update
+      set xid = excluded.xid, seq = excluded.seq, updated_at = excluded.updated_at
+      where (${eventRetentionMarks.xid}, ${eventRetentionMarks.seq}) < (excluded.xid, excluded.seq)
+  `);
+}
+
+/** The newest of `positions`, in `(xid, seq)` order. */
+function newestOf(positions: readonly { xid: bigint; seq: bigint }[]): {
+  xid: bigint;
+  seq: bigint;
+} {
+  return positions.reduce((newest, position) =>
+    position.xid > newest.xid || (position.xid === newest.xid && position.seq > newest.seq)
+      ? position
+      : newest
+  );
+}
+
+/**
  * Delete up to `limit` of a realm's rows of one category that sit outside
  * the admin chain (every user row, and admin rows written before migration
- * 0032), oldest first.
+ * 0032), oldest first, and move the category's mark past them.
  */
 async function deleteUnchained(
   tx: DbTransaction,
@@ -76,9 +110,10 @@ async function deleteUnchained(
   category: EventCategory,
   before: number,
   through: EventPositionParts,
-  limit: number
+  limit: number,
+  now: number
 ): Promise<number> {
-  const result = await tx.execute(sql`
+  const { rows } = await tx.execute<{ xid: string; seq: string }>(sql`
     delete from ${events} where ${events.seq} in (
       select ${events.seq} from ${events}
       where ${events.realmId} = ${realmId} and ${events.category} = ${category}
@@ -88,8 +123,13 @@ async function deleteUnchained(
       order by ${events.time}
       limit ${limit}
     )
+    returning ${events.xid}::text as "xid", ${events.seq}::text as "seq"
   `);
-  return result.rowCount ?? 0;
+  if (rows.length > 0) {
+    const newest = newestOf(rows.map((row) => ({ xid: BigInt(row.xid), seq: BigInt(row.seq) })));
+    await moveMark(tx, realmId, category, { realmId, ...newest }, now);
+  }
+  return rows.length;
 }
 
 /**
@@ -97,7 +137,8 @@ async function deleteUnchained(
  * `seq` order, stopping at the first that is too young, not yet offered,
  * the chain's head, or does not verify against the row before it (the
  * stored anchor, or the genesis hash, for the first). The last row deleted
- * becomes the anchor, written before the delete in the same transaction.
+ * becomes the anchor, written before the delete in the same transaction,
+ * and the admin mark moves past the rows deleted.
  */
 async function deleteChainStart(
   tx: DbTransaction,
@@ -179,6 +220,8 @@ async function deleteChainStart(
       `eventRetention: deleted ${deleted} of ${doomed.length} admin rows of realm ${realmId}; nothing was deleted`
     );
   }
+  const newest = newestOf(doomed.map((row) => ({ xid: BigInt(row.xid), seq: BigInt(row.seq) })));
+  await moveMark(tx, realmId, 'admin', { realmId, ...newest }, now);
   return { deleted, full: deleted === limit, anchor, chainBreak };
 }
 
@@ -258,7 +301,8 @@ export function createEventRetentionRepository(db: Database): EventRetentionRepo
             request.category,
             before,
             through,
-            limit
+            limit,
+            now
           );
           if (request.category === 'user' || unchained === limit) {
             return {

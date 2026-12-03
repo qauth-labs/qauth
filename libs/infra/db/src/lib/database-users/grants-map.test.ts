@@ -153,6 +153,24 @@ describe('the grants map (#498)', () => {
     expect(privilegesOf('delivery', 'events')).not.toContain('INSERT');
   });
 
+  it('lets admin read a page of events through events_read_page alone, and the retention marks (#539)', () => {
+    expect(privilegesOf('admin', 'events')).toEqual(['INSERT']);
+    expect(
+      FUNCTION_GRANTS[
+        '"events_read_page"(uuid, xid8, bigint, xid8, integer, text[], text, text, text, bigint)'
+      ]
+    ).toEqual(['admin']);
+    expect(privilegesOf('admin', 'event_retention_marks')).toEqual(['SELECT']);
+    expect(privilegesOf('delivery', 'event_retention_marks')).toEqual([
+      'SELECT',
+      'INSERT',
+      'UPDATE',
+    ]);
+    for (const role of ['web', 'api', 'signer'] as const) {
+      expect(privilegesOf(role, 'event_retention_marks'), role).toEqual([]);
+    }
+  });
+
   it("gives delivery its outbox and the retention job's tables, and nothing beyond them", () => {
     const expected = new Map<string, Set<TablePrivilege>>();
     for (const grants of [EVENT_DELIVERY_GRANTS, EVENT_RETENTION_GRANTS]) {

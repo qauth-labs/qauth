@@ -23,9 +23,12 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  * - `events`: the roles that write events (`web`, `api`, `admin` for the
  *   events of an admin operation, such as `user.verified`, and `signer` for
  *   the audit events of the key rotation job, #542) may only insert,
- *   and read what they need through the functions of migrations 0033 and
- *   0055, never the table: it holds every realm's request IPs, user agents
- *   and admin diffs (`eventsWriterGrantStatements`).
+ *   and read what they need through the functions of migrations 0033,
+ *   0055 and 0084, never the table: it holds every realm's request IPs, user
+ *   agents and admin diffs (`eventsWriterGrantStatements`). The event API
+ *   (#539), on `admin`, reads one realm's page per call through
+ *   `events_read_page` (0084), after the admin pipeline has authorized the
+ *   caller on that realm.
  * - `delivery` gets its outbox and nothing beyond it (ADR-019 Decision 8):
  *   the event store, its queue and the columns that say where an event goes
  *   (`eventDeliveryGrantStatements`), and, since the retention job runs on
@@ -136,6 +139,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // webhook subscription's test event (`webhooks.test`, #537).
   event_deliveries: { api: SI, admin: SI, delivery: SIU },
   event_delivery_positions: { delivery: SIUD },
+  // Where each realm's stream is whole again after retention, per category
+  // (#539): moved by the retention job, on `delivery`, and read by the event
+  // API, on `admin`, to refuse a cursor older than what was deleted.
+  event_retention_marks: { admin: S, delivery: SIU },
   // The event store (#457): written by `web` and `api`, by `admin` for the
   // events its operations record (`user.verified`, #1052), and by `signer`
   // for the steps of the key rotation job (`key.rotated`, #542); read and
@@ -325,6 +332,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // An operator's verification of an account (`users.verify`, migration
   // 0070, #1052): what the account's credentials prove, read without their
   // secrets, and the write of the verification's two columns alone.
+  // One page of a realm's events (migration 0084, #539): the event API, on
+  // `admin`, which reads only the realm the admin pipeline authorized.
+  '"events_read_page"(uuid, xid8, bigint, xid8, integer, text[], text, text, text, bigint)': [
+    'admin',
+  ],
   '"user_credential_proofs"(uuid, uuid)': ['admin'],
   '"users_record_operator_verification"(uuid, uuid, uuid, bigint)': ['admin'],
   // A change of an account's credentials, identifier or contact address

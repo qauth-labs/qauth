@@ -138,6 +138,7 @@ export const QAUTH_DOMAIN_TABLES: readonly string[] = Object.freeze([
   'event_chain_anchors',
   'event_deliveries',
   'event_delivery_positions',
+  'event_retention_marks',
   'events',
   'oid4vp_request_states',
   'realm_auth_method_plugins',

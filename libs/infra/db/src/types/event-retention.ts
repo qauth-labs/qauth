@@ -28,7 +28,7 @@ export interface EventRetentionBatchRequest {
   readonly through: EventPosition;
   /** The most rows the batch deletes, 1 to 10000. */
   readonly limit: number;
-  /** The caller's clock, in epoch milliseconds: the anchor's `updated_at`. */
+  /** The caller's clock, in epoch milliseconds: the anchor's and the mark's `updated_at`. */
   readonly now: number;
 }
 
@@ -75,7 +75,10 @@ export type OldestEventTimes = Readonly<Record<EventCategory, number | null>>;
  * from the start of its chain, in `seq` order, never its head, and only while
  * each row verifies against the one before it; the last one deleted becomes
  * the realm's anchor in `event_chain_anchors`, in the batch's transaction,
- * so `verifyChain` still verifies from there.
+ * so `verifyChain` still verifies from there. Every batch that deletes rows
+ * also moves the realm's mark of the category (`event_retention_marks`) to
+ * the newest row it deleted, forward only, in the same transaction: the
+ * event API answers `cursor_expired` to a cursor before it (#539).
  *
  * Each batch is one short transaction that holds the realm's retention lock
  * (`pg_try_advisory_xact_lock`), so two job instances at once never delete

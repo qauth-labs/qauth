@@ -2254,6 +2254,33 @@ export interface EventPage {
 }
 
 /**
+ * Where {@link EventsRepository.readStream} starts: a position a read of the
+ * realm returned, `earliest`, the oldest place from which nothing the read
+ * covers has been deleted, or `latest`, the end of what can be read now.
+ */
+export type EventStreamStart = EventPosition | 'earliest' | 'latest';
+
+/** One read of {@link EventsRepository.readStream}. */
+export type EventStreamPage =
+  | {
+      readonly expired: false;
+      /** The events after the start, oldest first, at most the limit. */
+      readonly events: StoredEvent[];
+      /**
+       * Where to read on from: the last event's position when the page is
+       * full, else the read's horizon. Never before the start.
+       */
+      readonly next: EventPosition;
+    }
+  | {
+      /**
+       * Retention has deleted an event after the position read from, of a
+       * category the read covers: reading on would skip it. Nothing was read.
+       */
+      readonly expired: true;
+    };
+
+/**
  * Where the event store hands each event once its transaction has committed
  * (ADR-019 Decision 8, issue #541): the auth server's OpenTelemetry log
  * export. Telemetry, not delivery: it has no delivery guarantee, and an event
@@ -2546,6 +2573,47 @@ export interface EventsRepository {
     limit: number,
     filters?: EventReadFilters
   ): Promise<EventPage>;
+
+  /**
+   * Read a realm's events from a start, oldest first, in `(xid, seq)` order,
+   * as the event API serves them (ADR-018 §3, issue #539): the read rule of
+   * {@link readAfter}, and a cursor older than retention is refused rather
+   * than read past.
+   *
+   * The rows come through `events_read_page` (migration 0084), so a role
+   * that holds no `SELECT` on `events`, such as `admin`, may read them; it
+   * needs `EXECUTE` on the function and `SELECT` on `event_retention_marks`.
+   *
+   * The categories a read covers are those its filters allow: `category`,
+   * and the categories of the listed `types`. The retention job keeps, per
+   * realm and category, the position of the newest row it deleted (the
+   * mark). A position before the mark of a covered category has missed an
+   * event: the read answers `{ expired: true }`. `earliest` starts at the
+   * newest mark of the covered categories, or the stream's start when
+   * retention has deleted none of them, and is never expired; rows of a
+   * covered category still stored before that mark are not read from it.
+   * `latest` starts at the read's horizon and returns no event. The
+   * horizon, the marks and the rows come from one statement, one snapshot,
+   * so a deletion that commits during the read is seen whole or not at all.
+   *
+   * @param realmId - the realm to read; required, there is no read across realms
+   * @param from - where to start: a position this realm's reads returned,
+   *   `earliest` or `latest`
+   * @param limit - the most events to return, from 1 to 1000
+   * @param client - the database or transaction to read on; the root
+   *   database when omitted
+   * @throws {EventPositionError} on a position that does not parse or belongs
+   *   to another realm
+   * @throws {TypeError} on a realm id that is not a UUID, a limit out of
+   *   range, or a `fromTime` that is not epoch milliseconds
+   */
+  readStream(
+    realmId: string,
+    from: EventStreamStart,
+    limit: number,
+    filters?: EventReadFilters,
+    client?: DbClient
+  ): Promise<EventStreamPage>;
 
   /**
    * How long, in seconds, the oldest committed event that readers cannot take

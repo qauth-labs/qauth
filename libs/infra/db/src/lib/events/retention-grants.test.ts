@@ -9,21 +9,24 @@ import { EVENT_RETENTION_GRANTS, eventRetentionGrantStatements } from './retenti
  * The container suite runs them against Postgres.
  */
 describe('eventRetentionGrantStatements', () => {
-  it('deletes events, moves anchors and reads what the offered rule needs', () => {
+  it('deletes events, moves anchors and marks, and reads what the offered rule needs', () => {
     expect(EVENT_RETENTION_GRANTS).toEqual({
       events: ['SELECT', 'DELETE'],
       event_chain_anchors: ['SELECT', 'INSERT', 'UPDATE'],
+      event_retention_marks: ['SELECT', 'INSERT', 'UPDATE'],
       event_deliveries: ['SELECT'],
       event_delivery_positions: ['SELECT'],
     });
     expect(eventRetentionGrantStatements('qauth_retention')).toEqual([
       'REVOKE ALL ON TABLE "events" FROM "qauth_retention"',
       'REVOKE ALL ON TABLE "event_chain_anchors" FROM "qauth_retention"',
+      'REVOKE ALL ON TABLE "event_retention_marks" FROM "qauth_retention"',
       'REVOKE ALL ON TABLE "event_deliveries" FROM "qauth_retention"',
       'REVOKE ALL ON TABLE "event_delivery_positions" FROM "qauth_retention"',
       'REVOKE ALL ON TABLE "realms" FROM "qauth_retention"',
       'GRANT SELECT, DELETE ON TABLE "events" TO "qauth_retention"',
       'GRANT SELECT, INSERT, UPDATE ON TABLE "event_chain_anchors" TO "qauth_retention"',
+      'GRANT SELECT, INSERT, UPDATE ON TABLE "event_retention_marks" TO "qauth_retention"',
       'GRANT SELECT ON TABLE "event_deliveries" TO "qauth_retention"',
       'GRANT SELECT ON TABLE "event_delivery_positions" TO "qauth_retention"',
       'GRANT SELECT ("id", "user_event_retention_days", "admin_event_retention_days") ON TABLE "realms" TO "qauth_retention"',
