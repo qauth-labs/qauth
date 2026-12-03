@@ -64,6 +64,7 @@ describe('built-in roles (#507)', () => {
       'clients.read',
       'resourceServers.read',
       'webhooks.read',
+      'events.read',
       'approvals.read',
     ]);
   });
@@ -81,6 +82,7 @@ describe('built-in roles (#507)', () => {
       'clients.write',
       'resourceServers.read',
       'webhooks.read',
+      'events.read',
       'approvals.read',
     ]);
   });

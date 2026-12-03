@@ -40,6 +40,7 @@ describe('the admin permission catalog (#507)', () => {
       ['resourceServers.security', 'security'],
       ['webhooks.read', 'read'],
       ['webhooks.security', 'security'],
+      ['events.read', 'read'],
       ['approvals.read', 'read'],
       ['approvals.approve', 'security'],
     ]);
