@@ -1,4 +1,4 @@
-import { createPublicKey, type JsonWebKey, verify } from 'node:crypto';
+import { createPublicKey, verify, type webcrypto } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
@@ -12,6 +12,8 @@ import { loadVectors } from './load';
  * the independent ML-DSA implementation the vectors are cross-checked with;
  * libs/server/jwt runs the same file through `verifyHybrid`.
  */
+type JsonWebKey = webcrypto.JsonWebKey;
+
 interface ParallelHybridInput {
   token: string;
   pqc_signature?: string;
