@@ -259,19 +259,72 @@ const clientCase = (
   effects: readonly SecurityEffect[]
 ): ReservedVector => ({ name, request: patch(CLIENT, body), state: CLIENT_STATE, effects });
 
-/** A realm file applied over `REALM_IMPORT_STATE`. */
-const REALM_IMPORT_STATE = {
-  displayName: 'Example',
-  passwordPolicy: { minLength: 12 },
-  clients: [{ clientId: 'app', redirectUris: ['https://app.example/callback'] }],
-};
+/** The digest each import case's request names, and its plan carries. */
+const IMPORT_DIGEST = 'reservedImportCaseDigest0000000000000000000';
 
-const importCase = (name: string, file: Record<string, unknown>): ReservedVector => ({
+/** One change of an import plan, as `realms.imports.apply`'s state holds it (#531). */
+const importChange = (change: {
+  readonly section: 'policies' | 'clients';
+  readonly key: string | null;
+  readonly path: string;
+  readonly op: 'create' | 'update' | 'delete';
+  readonly before: unknown;
+  readonly after: unknown;
+  readonly effects: readonly SecurityEffect[];
+}) => ({
+  ...change,
+  effects: [...change.effects],
+  direction: 'loosening',
+  class: 'security',
+  permissions: [change.section === 'policies' ? 'realms.policies.security' : 'clients.security'],
+  scopes: ['qauth:admin:security'],
+  secret: false,
+  environmentBound: false,
+  needsSecret: false,
+});
+
+/**
+ * A realm file applied as `realms.imports.apply` takes it (#531): the file,
+ * whether it prunes and the digest of its dry-run plan, with the state the
+ * operation reads, which is the plan of that file against the realm: here
+ * the one change the file makes.
+ */
+const importCase = (
+  name: string,
+  file: Record<string, unknown>,
+  change: ReturnType<typeof importChange>
+): ReservedVector => ({
   name,
-  request: { method: 'POST', params: REALM, query: {}, body: { ...REALM_IMPORT_STATE, ...file } },
-  state: REALM_IMPORT_STATE,
+  request: {
+    method: 'POST',
+    params: REALM,
+    query: {},
+    body: { mode: 'apply', file: { realm: 'example', ...file }, planDigest: IMPORT_DIGEST },
+  },
+  state: {
+    realmId: REALM.realmId,
+    baseVersion: 1,
+    prune: false,
+    digest: IMPORT_DIGEST,
+    class: 'security',
+    effects: change.effects,
+    permissions: change.permissions,
+    scopes: change.scopes,
+    approvalRequired: true,
+    secretsToSet: [],
+    warnings: [],
+    changes: [change],
+  },
   effects: ['import'],
 });
+
+/** A client of the import cases, as a realm file lists it. */
+const IMPORT_CLIENT = {
+  client_id: 'app',
+  name: 'App',
+  grant_types: ['authorization_code'],
+  redirect_uris: ['https://app.example/callback'],
+};
 
 const ADR_019 = 'ADR-019 Decision 7';
 const ADR_020 = 'ADR-020 §3';
@@ -883,15 +936,65 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     'ADR-019 Decisions 7 and 11, #531, #555, #521',
     "Apply a realm-file import or a sandbox promotion, which can rewrite the realm's mandatory two-admin set.",
     [
-      importCase('lowers the password policy', { passwordPolicy: { minLength: 6 } }),
-      importCase('adds a redirect URI to a client', {
-        clients: [
-          {
-            clientId: 'app',
-            redirectUris: ['https://app.example/callback', 'https://other.example/callback'],
-          },
-        ],
-      }),
+      importCase(
+        'lowers the password policy',
+        { policies: { password: { minLength: 10 } } },
+        importChange({
+          section: 'policies',
+          key: null,
+          path: 'password.minLength',
+          op: 'update',
+          before: 12,
+          after: 10,
+          effects: ['credential-path'],
+        })
+      ),
+      importCase(
+        'adds a redirect URI to a client',
+        {
+          clients: [
+            {
+              ...IMPORT_CLIENT,
+              redirect_uris: ['https://app.example/callback', 'https://other.example/callback'],
+            },
+          ],
+        },
+        importChange({
+          section: 'clients',
+          key: 'app',
+          path: 'redirect_uris',
+          op: 'update',
+          before: ['https://app.example/callback'],
+          after: ['https://app.example/callback', 'https://other.example/callback'],
+          effects: ['token-content'],
+        })
+      ),
+      importCase(
+        'creates a client',
+        { clients: [IMPORT_CLIENT] },
+        importChange({
+          section: 'clients',
+          key: 'app',
+          path: '',
+          op: 'create',
+          before: null,
+          after: { ...IMPORT_CLIENT },
+          effects: ['token-content'],
+        })
+      ),
+      importCase(
+        "changes the realm's mandatory two-admin set",
+        { policies: { admin: { twoAdminMandatoryOperations: [] } } },
+        importChange({
+          section: 'policies',
+          key: null,
+          path: 'admin.twoAdminMandatoryOperations',
+          op: 'update',
+          before: ['clients.delete'],
+          after: [],
+          effects: ['administration'],
+        })
+      ),
     ],
     { selfProtecting: true }
   ),

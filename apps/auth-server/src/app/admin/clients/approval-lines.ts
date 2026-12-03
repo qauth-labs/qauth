@@ -29,12 +29,16 @@ import type { AdminClient } from './representation';
  */
 const LINE_VALUE_MAX = 1000;
 /** The display's cap on the lines of one approval (`DISPLAY_LIMITS.fields`). */
-const LINES_MAX = 50;
+export const LINES_MAX = 50;
 /** The length the display may give one code point it escapes (`\u{10ffff}`). */
 const LONGEST_ESCAPE = 10;
 
-/** Whether `text` is shown in full: its longest escaped form fits one line. */
-function fitsLine(text: string): boolean {
+/**
+ * Whether `text` is shown in full: its longest escaped form fits one line.
+ * An import's approval (`admin/imports/approval-fields.ts`, #531) holds its
+ * lines to the same rule.
+ */
+export function fitsLine(text: string): boolean {
   let length = 0;
   for (const character of text) {
     const code = character.codePointAt(0) ?? 0;
