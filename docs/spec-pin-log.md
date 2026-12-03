@@ -42,6 +42,7 @@ under us. Pin what moves.
 | `2026-10-22` | #466 — ID-JAG `-04` expires soon                              | The ID-JAG row (due 2026-11-22) and the `ext-auth` row re-verified. **ID-JAG `-04` is still the newest revision; there is no `-05`.** The EMA file is unchanged since `e5eef54` and names `-04`. So ID-JAG moves from `latest` to `derived`, as the maintainer chose on 2026-10-19, and takes the quarterly date. Nothing re-pinned. Next pass: 2026-11-30.                                                                                                                                                                                                  |
 | `2026-10-31` | Off-cycle: a batch of drafts posted on 2026-10-31             | **OAuth 2.1 re-pinned `-16` → `-17`.** ID-JAG reached `-06`, but the `ext-auth` EMA file was published on 2026-10-23 as dated revision `2026-07-28` with the `e5eef54` text unchanged, so it still names `-04` and the ID-JAG row stays. Reading the drafts against the code found four gaps, filed as #927–#930. Every row was re-checked; HAIP 1.0 §9.4 still names SD-JWT VC `-13` and Token Status List `-14`. Next pass: 2026-11-30.                                                                                                                    |
 | `2026-12-03` | Quarterly pass, due 2026-11-30; the freshness check failed CI | **Two rows retired: rfc7523bis `-11` is RFC 10070 and the LAMPS composite draft `-19` is RFC 10073 (both November 2026), and published RFCs get no rows.** Nothing re-pinned. CIMD reached `-03` with normative changes, not yet read against the code. SD-JWT VC reached `-28` and JOSE composite `-07`; neither moves its row. HAIP 1.0, OpenID4VP, OpenID4VCI, OIDC Core errata set 2, MCP `2026-07-28` and the `ext-auth` EMA file are unchanged. The ID-JAG `-05`/`-06` list the 2026-10-31 pass left to this one is still owed. Next pass: 2027-02-28. |
+| `2026-12-03` | #1179 — leftovers of the quarterly pass                       | **No upstream text could be fetched, so nothing was re-checked.** Live citations of rfc7523bis now name RFC 10070 with no section number, since none was checked against the RFC; `.claude/agents/auth-specialist.md` still cites the draft. The ADRs that cited it carry a dated amendment, and ADR-005 one for RFC 10073. The ID-JAG `-05`/`-06` list is still owed.                                                                                                                                                                                       |
 
 The first pass deliberately re-stated what ADR-005, ADR-007, ADR-009 and ADR-011
 had already recorded, rather than re-investigating each source. Its
@@ -192,8 +193,9 @@ not, because a pin nothing consumes is a pin nobody will notice going stale.
   RFC, and then the row goes, or it goes back to the working group with a new
   IESG state, which the next pass sees.
   It left as RFC 10070 in November 2026, and the 2026-12-03 pass took the row
-  out. The files that cited `-11` still name the draft (see that pass's
-  sources).
+  out. The files that cited `-11` still named the draft (see that pass's
+  sources). #1179 moved their citations to RFC 10070, without a section
+  number (see the ledger).
 - **ID-JAG is `derived` from the `ext-auth` EMA file (since 2026-10-22, #466).**
   QAuth's ID-JAG support follows the MCP EMA extension at the commit this log
   pins (ADR-018 §3). At `e5eef54` that file links `-04` by its archive URL
