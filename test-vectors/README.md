@@ -9,22 +9,30 @@ run them against its code. A vector file is plain JSON: no code, nothing generat
 ```text
 test-vectors/
   schema/vector-file.schema.json   the format, qauth-vectors/1-rc.0, as JSON Schema (draft 2020-12)
+  schema/sdk-claims.schema.json    an SDK's claims file, qauth-vector-claims/1-rc.0
   <area>/<name>.json               one vector file; its id is "<area>/<name>"
+  SDKS.md                          how an SDK runs the vectors, in any language
   examples/pkce-s256.mjs           a plain Node reader for pkce/s256, 35 lines
   generators/*.mjs                 the scripts that wrote the generated files
   project.json                     the Nx project; its validate target checks every file
 ```
 
-| File                             | What it tests                                                                     | Source                                                              |
-| -------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `pkce/s256.json`                 | The PKCE S256 check at the token endpoint                                         | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                            |
-| `webhooks/signature.json`        | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                | Generated with the reference library `standardwebhooks@1.1.1` (npm) |
-| `agent/act-chain.json`           | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                       | RFC 8693 §4.1, ADR-007 §2                                           |
-| `jwt/access-token.json`          | The access token checks of RFC 9068 §4                                            | Generated from fixed-seed throwaway Ed25519 keys                    |
-| `dpop/proof.json`                | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                         | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
-| `interaction/steps.json`         | Each sign-in step on the Interaction API and the FiPA endpoint                    | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
-| `interaction/proof-of-work.json` | The built-in proof of work of the `captcha` step: what it hashes, what it accepts | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
-| `pqc/parallel-hybrid-jws.json`   | The parallel hybrid JWS: an Ed25519 JWS with a detached ML-DSA-65 signature       | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
+| File                                 | What it tests                                                                      | Source                                                              |
+| ------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `pkce/s256.json`                     | The PKCE S256 check at the token endpoint                                          | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                            |
+| `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                 | Generated with the reference library `standardwebhooks@1.1.1` (npm) |
+| `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                        | RFC 8693 §4.1, ADR-007 §2                                           |
+| `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                             | Generated from fixed-seed throwaway Ed25519 keys                    |
+| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                          | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
+| `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                     | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
+| `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts  | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
+| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: an Ed25519 JWS with a detached ML-DSA-65 signature        | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
+| `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
+| `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
+| `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
+| `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response               | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597) |
+| `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                      | RFC 7523 §3, RFC 10070 (#597)                                       |
+| `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                     | RFC 8693 §2.1 (#597)                                                |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -33,6 +41,12 @@ The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in 
 too, in `libs/shared/interaction-client`.
 `libs/shared/test-vectors` checks `webhooks/signature` against `node:crypto`. The webhook signer in
 `libs/server/keys` does not run these vectors yet.
+
+Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
+through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and
+the three `resource/` files. No client SDK exists yet; `libs/shared/test-vectors` checks the three
+`client/` files with readers written from their descriptions until one does. [SDKS.md](./SDKS.md)
+says how an SDK runs the vectors, in any language, and which families each runs.
 
 `pqc/parallel-hybrid-jws` is the test-vector appendix of the Internet-Draft
 `draft-ayan-jose-parallel-hybrid-jws-00`, and the set the post-quantum library of ADR-018 §7 runs
@@ -64,12 +78,14 @@ Values follow three rules:
 - **A value with a text form defined by its specification stays in that form**: a compact JWS, a
   `whsec_` secret, a `webhook-signature` header, a PKCE challenge.
 - **Every key is a throwaway test key**, made for its file and used nowhere else. A JWK says so in
-  its `kid`, which starts with `throwaway-test-`; the validator rejects a JWK without it. A webhook
-  secret decodes to ASCII that says it is a throwaway test secret. The exceptions are public
-  examples: the reference libraries' own example secret in `webhooks/signature.json`, and the
-  example key of RFC 9449 inside the RFC's own proofs in `dpop/proof.json`, which has no `kid`.
-  Files hold public keys only, except in a case that tests the refusal of a private or symmetric
-  key, whose proof carries a throwaway one in its header on purpose.
+  its `kid`, which starts with `throwaway-test-`; a symmetric JWK without a `kid` says so in its
+  `k`, which decodes to text saying it is a throwaway test key. A webhook secret decodes to ASCII
+  that says it is a throwaway test secret. The exceptions are public examples: the reference
+  libraries' own example secret in `webhooks/signature.json`, and the example key of RFC 9449 inside
+  the RFC's own proofs in `dpop/proof.json`, which has no `kid`. Files hold public keys only, except
+  in a case that tests the refusal of a private or symmetric key, whose proof carries a throwaway
+  one in its header on purpose. No file holds a PEM block. The key scan of `test-vectors:validate`
+  checks all of this, inside the header and payload of every compact JWS too.
 
 ## Reading the files from another language
 
@@ -79,6 +95,9 @@ A reader needs a JSON parser and the primitive under test, nothing else:
 2. For each case, compute a result from `input` the way the file's `description` says.
 3. Compare the result with `expected` as JSON values, not as text, and report the case by its
    `id`.
+
+An SDK runs the files through an adapter and a runner, the same way in every language;
+[SDKS.md](./SDKS.md) describes both.
 
 `examples/pkce-s256.mjs` does exactly this for `pkce/s256` with Node's standard library, and a unit
 test runs it with the plain `node` binary:
@@ -121,12 +140,14 @@ pnpm exec nx run shared-test-vectors:schema-export --skip-nx-cache  # rewrite th
 ```
 
 `validate` rejects a missing member, a wrong `schema` id, an unknown member, a duplicate case id, a
-JWK not marked as a throwaway key, and an `id` that does not match the file's path. The
-`test-vectors` project's `test` target depends on it, so CI's `affected (test)` job runs it.
+JWK not marked as a throwaway key, and an `id` that does not match the file's path. Its key scan
+then rejects any key that is not a throwaway test key or a listed published example, wherever it
+sits in a file, a compact JWS included, and any PEM block. The `test-vectors` project's `test`
+target depends on it, and CI's `coverage` job runs it on every pull request.
 
 TypeScript tests read a file with `loadVectors(id)` from `@qauth-labs/shared-test-vectors`
 (`libs/shared/test-vectors`), which validates it first. A test fails when a committed vector file is
-loaded by no test.
+loaded by no test and claimed by no SDK.
 
 Four of the generated files have their generators in `generators/`. None runs at test time; run one
 by hand after adding a case, and commit what it writes:
@@ -164,4 +185,5 @@ file lacks. Its keys come from fixed seeds, so the public keys stay the same.
 
 To add a file: write `<area>/<name>.json` with an `id` of `<area>/<name>`, describe `input` and
 `expected` in `description` precisely enough for another language, run `validate`, and load it with
-`loadVectors` in the tests of the code it covers.
+`loadVectors` in the tests of the code it covers, or claim it in the SDK that runs it
+([SDKS.md](./SDKS.md), "Adding a vector").
