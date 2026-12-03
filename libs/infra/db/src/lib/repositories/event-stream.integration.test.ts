@@ -167,10 +167,14 @@ describe('the event stream read (#539, real Postgres)', () => {
     return Object.fromEntries(rows.map((row) => [row.category, `${row.xid}:${row.seq}`]));
   }
 
-  /** The position of the realm's row `offset` rows from its oldest, in stream order. */
+  /**
+   * The position of the realm's row `offset` rows from its oldest, in stream
+   * order. ORDER BY names the table's columns: the bare names would sort by
+   * the text output columns of the same names.
+   */
   async function positionAt(realm: string, offset: number): Promise<EventPosition> {
     const { rows } = await pool().query<{ xid: string; seq: string }>(
-      'SELECT xid::text AS xid, seq::text AS seq FROM events WHERE realm_id = $1 ORDER BY xid, seq OFFSET $2 LIMIT 1',
+      'SELECT e.xid::text AS xid, e.seq::text AS seq FROM events e WHERE e.realm_id = $1 ORDER BY e.xid, e.seq OFFSET $2 LIMIT 1',
       [realm, offset]
     );
     if (!rows[0]) throw new Error(`no row ${offset} in ${realm}`);
