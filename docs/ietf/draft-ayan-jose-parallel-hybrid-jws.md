@@ -540,8 +540,9 @@ QAuth {{QAUTH}}:
   under the Apache License 2.0. It signs OAuth access tokens as
   parallel hybrid JWSs with Ed25519 and ML-DSA-65, publishes the AKP
   key in its JWK Set, delivers detached signatures through the
-  introspection profile of {{introspection}}, and implements the
-  verification of {{verification}}. The feature is off by default. The
+  introspection profile of {{introspection}}, and has a library verifier
+  for the rules of {{verification}}, which no endpoint of the server
+  calls yet. The feature is off by default. The
   test vectors of {{vectors}} come from it. Besides its own verifier,
   two further ML-DSA-65 implementations check them, OpenSSL and a
   second native library, neither of which signed them.
