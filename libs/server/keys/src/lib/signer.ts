@@ -95,7 +95,7 @@ export interface Signer {
    * (RFC 7523 §2.2, RFC 7521 §4.2), with the active key QAuth holds for that
    * provider. `iss` and `sub` are the client id the provider's configuration
    * names, `aud` is `audience`, and the protected header is `alg`, `kid` and
-   * `typ: client-authentication+jwt` (draft-ietf-oauth-rfc7523bis §4).
+   * `typ: client-authentication+jwt` (RFC 10070).
    *
    * @throws SignerAccessDeniedError when `caller` may not sign client assertions
    * @throws SignerRequestRefusedError when `claims` sets `iss`, `sub` or `aud`,
@@ -301,7 +301,7 @@ export interface SignClientAssertionRequest {
   readonly providerId: string;
   /**
    * The `aud` claim: the upstream authorization server's issuer identifier,
-   * its sole value (draft-ietf-oauth-rfc7523bis §4).
+   * its sole value (RFC 10070).
    */
   readonly audience: string;
   /**

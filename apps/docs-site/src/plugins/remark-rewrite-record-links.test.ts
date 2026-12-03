@@ -391,7 +391,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // 577 → 579 with the 2026-10-22 amendment to ADR-003 (the plugin API is
     // public and experimental): its note links ADR-018 and ADR-019, both →
     // ROUTE.
-    expect(extractAllLinks()).toHaveLength(579);
+    //
+    // 579 → 580 with the 2026-12-03 amendment to ADR-005 (#1179): its note links
+    // the spec pin log (→ BLOB), and Related swaps the LAMPS composite draft for
+    // RFC 10073 (external for external). The RFC 10070 edits to ADR-011,
+    // ADR-014, ADR-015 and ADR-017 swap one external link for another.
+    expect(extractAllLinks()).toHaveLength(580);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -531,7 +536,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // The 2026-10-22 amendment to ADR-003: 233 → 235 route (ADR-003 → ADR-018,
     // ADR-003 → ADR-019). Nothing else changes.
     expect(rewrittenToRoute).toBe(235);
-    expect(rewrittenToBlob).toBe(24);
+    //
+    // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
+    // External, anchors, route and unresolved unchanged.
+    expect(rewrittenToBlob).toBe(25);
     expect(leftUnresolved).toBe(0);
   });
 });

@@ -551,10 +551,10 @@ const assertion = await signer.signClientAssertion('api', {
   set with `iss`, `sub` or `aud` is refused. A realm without a configuration for the provider gets
   an `UpstreamClientNotFoundError`. Until the upstream-login work adds that configuration, the
   repository wiring has none, so no assertion is signed.
-- `aud` is `audience`, one string, as draft-ietf-oauth-rfc7523bis §4 requires for client
-  authentication. `exp` and `jti` are required.
+- `aud` is `audience`, one string, as RFC 10070 requires for client authentication. `exp` and
+  `jti` are required.
 - The protected header is `alg`, `kid` and `typ: client-authentication+jwt` (`CLIENT_ASSERTION_TYP`,
-  rfc7523bis §4). No realm verifier accepts that `typ`, so an assertion is never a QAuth token.
+  RFC 10070). No realm verifier accepts that `typ`, so an assertion is never a QAuth token.
 - `algorithm` picks the key, `RS256` by default; the provider may need `ES256` or `EdDSA`.
 - `getUpstreamJwks(realmId, providerId)` serves the provider's published keys, for a provider that
   registers QAuth's public key or fetches it from a `jwks_uri`. The realm JWKS never lists them.

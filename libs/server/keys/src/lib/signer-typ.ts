@@ -134,8 +134,8 @@ export function isJwksPurpose(purpose: unknown): purpose is JwksPurpose {
 
 /**
  * The `typ` of a client assertion: a client authentication JWT, explicitly
- * typed as draft-ietf-oauth-rfc7523bis §4 asks. It is a `typ` no realm verifier
- * accepts, so an assertion is never usable as a QAuth token.
+ * typed as RFC 10070 asks. It is a `typ` no realm verifier accepts, so an
+ * assertion is never usable as a QAuth token.
  */
 export const CLIENT_ASSERTION_TYP = 'client-authentication+jwt';
 
