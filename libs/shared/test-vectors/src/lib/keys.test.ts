@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { PUBLISHED_EXAMPLE_KEYS, scanVectorKeys, scanVectorTreeKeys } from './keys';
@@ -82,6 +84,34 @@ describe('scanVectorKeys', () => {
   it('refuses any other webhook secret', () => {
     const secret = `whsec_${Buffer.from('a real deployment secret').toString('base64')}`;
     expect(messages({ secret })).toEqual([expect.stringContaining('webhook secret')]);
+  });
+
+  it('refuses private members on a key object without a kty', () => {
+    expect(paths({ key: { crv: 'Ed25519', x: publicOkp.x, d: 'AAAA' } })).toEqual(['key']);
+    expect(messages({ point: { x: 1, y: 2 } })).toEqual([]);
+  });
+
+  it('finds a key inside a JWS within longer text, such as a form body', () => {
+    const assertion = jws({ alg: 'EdDSA', jwk: publicOkp });
+    const body = `grant_type=client_credentials&client_assertion=${assertion}&scope=notes`;
+    expect(paths({ body })).toEqual(['body<header>.jwk']);
+  });
+
+  it('finds a key inside JSON held in a string', () => {
+    const text = JSON.stringify({ keys: [{ ...publicOkp, d: 'AAAA' }] });
+    expect(paths({ jwks: text })).toEqual(['jwks<json>.keys[0]']);
+  });
+
+  it('refuses a private key in base64 DER without PEM armour, and lets a public one pass', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const pkcs8 = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+    const sec1 = privateKey.export({ format: 'der', type: 'sec1' }).toString('base64url');
+    const spki = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
+    expect(messages({ pkcs8, sec1 })).toEqual([
+      expect.stringContaining('base64 DER'),
+      expect.stringContaining('base64 DER'),
+    ]);
+    expect(messages({ spki })).toEqual([]);
   });
 
   it('ignores a dotted string that is not a JWS', () => {

@@ -6,11 +6,14 @@ import { findRepositoryRoot, listVectorFiles, VECTORS_DIR } from './validate';
 
 /**
  * The key scan (#597): no vector file holds a key that could be anyone's real
- * key. It looks at every value of a file, and inside every compact JWS it
- * finds (a header or a payload can carry a key), for four kinds of key
- * material:
+ * key. It looks at every value of a file, at JSON text held in a string, and
+ * inside every compact JWS it finds in a string, alone or within longer text
+ * such as a form body (a header or a payload can carry a key), for these kinds
+ * of key material:
  *
- * - a JWK (an object with a string `kty`) must say it is a throwaway test key:
+ * - a JWK (an object with a string `kty`, or without one but holding a public
+ *   key member such as `x` or `n` beside a private one) must say it is a
+ *   throwaway test key:
  *   a `kid` starting with `throwaway-test-`, or, for a symmetric key without
  *   a `kid`, a `k` that decodes to text saying so. The one other JWK allowed
  *   is a published example key, public members only, listed below with its
@@ -19,8 +22,12 @@ import { findRepositoryRoot, listVectorFiles, VECTORS_DIR } from './validate';
  *   `k`, `priv`) appears only in such a throwaway key.
  * - a `whsec_` webhook secret decodes to text saying it is a throwaway test
  *   secret, or is the published example listed below.
- * - a PEM block (`-----BEGIN`) appears nowhere: a vector carries keys as
- *   JWKs, whose labels this scan can read.
+ * - a PEM block (`-----BEGIN`) appears nowhere, and neither does a private key
+ *   in bare base64 DER (PKCS#8, PKCS#1 or SEC1): a vector carries keys as JWKs,
+ *   whose labels this scan can read.
+ *
+ * A key in an encoding the scan does not know, such as hex, gets past it;
+ * review reads every key a pull request adds.
  *
  * Every throwaway key is generated for its file from a fixed seed or text
  * that says what it is, so its private half is public by construction; a
@@ -66,10 +73,20 @@ export const PUBLISHED_EXAMPLE_SECRETS: readonly {
 /** Members that hold private or symmetric key material, in any key type. */
 const SECRET_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
 
+/** Public key members: beside a private member, they mark an object as a key without a `kty`. */
+const PUBLIC_KEY_MEMBERS = ['crv', 'x', 'y', 'n', 'e', 'pub'] as const;
+
 /** What a throwaway secret's decoded text says. */
 const THROWAWAY_TEXT = /throwaway test/i;
 
-const COMPACT_JWS = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*$/;
+/**
+ * What separates the runs of base64url and dots in a string: a compact JWS or
+ * JWE is one such run, alone or inside longer text such as a form body.
+ */
+const NOT_COMPACT_JOSE = /[^A-Za-z0-9_.-]+/;
+
+/** Text that could be base64 or base64url DER. */
+const BASE64_TEXT = /^[A-Za-z0-9+/_-]{40,}={0,2}$/;
 
 type Json = Record<string, unknown>;
 
@@ -91,6 +108,44 @@ function decodesToThrowawayText(value: unknown, encoding: 'base64' | 'base64url'
   return (
     typeof value === 'string' &&
     THROWAWAY_TEXT.test(Buffer.from(value, encoding).toString('latin1'))
+  );
+}
+
+/**
+ * Whether a string is a private key in base64 DER: a SEQUENCE spanning the
+ * whole value whose first member is the version INTEGER 0 or 1, as PKCS#8
+ * (RFC 5958), PKCS#1 (RFC 8017) and SEC1 (RFC 5915) private keys begin. A
+ * public key (SPKI) begins with a SEQUENCE instead.
+ */
+function isDerPrivateKey(value: string): boolean {
+  const compact = value.replace(/\s+/g, '');
+  if (!BASE64_TEXT.test(compact)) return false;
+  // Node's base64 decoder reads the base64url alphabet too.
+  const bytes = Buffer.from(compact, 'base64');
+  if (bytes.length < 8 || bytes[0] !== 0x30) return false;
+  let offset = 2;
+  let length = bytes[1];
+  if (length & 0x80) {
+    const lengthBytes = length & 0x7f;
+    if (lengthBytes === 0 || lengthBytes > 3) return false;
+    length = 0;
+    for (let i = 0; i < lengthBytes; i += 1) length = length * 256 + bytes[2 + i];
+    offset = 2 + lengthBytes;
+  }
+  if (offset + length !== bytes.length) return false;
+  return (
+    bytes[offset] === 0x02 &&
+    bytes[offset + 1] === 0x01 &&
+    (bytes[offset + 2] === 0x00 || bytes[offset + 2] === 0x01)
+  );
+}
+
+/** An object that is key material: a JWK, or a key object without a `kty`. */
+function isKeyObject(value: Json): boolean {
+  if (typeof value['kty'] === 'string') return true;
+  return (
+    PUBLIC_KEY_MEMBERS.some((member) => member in value) &&
+    SECRET_MEMBERS.some((member) => typeof value[member] === 'string')
   );
 }
 
@@ -136,7 +191,7 @@ function scanValue(
     return;
   }
   if (isObject(value)) {
-    if (typeof value['kty'] === 'string') checkJwk(value, path, report);
+    if (isKeyObject(value)) checkJwk(value, path, report);
     for (const [key, child] of Object.entries(value)) {
       scanValue(child, path === '' ? key : `${path}.${key}`, report);
     }
@@ -145,6 +200,12 @@ function scanValue(
   if (typeof value !== 'string') return;
   if (value.includes('-----BEGIN')) {
     report(path, 'a PEM block: a vector carries keys as JWKs marked as throwaway test keys');
+  }
+  if (isDerPrivateKey(value)) {
+    report(
+      path,
+      'a private key in base64 DER (PKCS#8, PKCS#1 or SEC1): a vector carries keys as JWKs marked as throwaway test keys'
+    );
   }
   if (value.startsWith('whsec_')) {
     const published = PUBLISHED_EXAMPLE_SECRETS.some((example) => example.value === value);
@@ -155,10 +216,25 @@ function scanValue(
       );
     }
   }
-  if (COMPACT_JWS.test(value)) {
-    const [header, payload] = value.split('.');
+  const trimmed = value.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      parsed = undefined;
+    }
+    if (typeof parsed === 'object' && parsed !== null) {
+      scanValue(parsed, `${path}<json>`, report);
+      return;
+    }
+  }
+  for (const run of value.split(NOT_COMPACT_JOSE)) {
+    const parts = run.split('.');
+    if (parts.length < 3) continue;
+    const [header, payload] = parts;
     const decodedHeader = decodeSegment(header);
-    if (decodedHeader === undefined) return;
+    if (decodedHeader === undefined) continue;
     scanValue(decodedHeader, `${path}<header>`, report);
     const decodedPayload = decodeSegment(payload);
     if (decodedPayload !== undefined) scanValue(decodedPayload, `${path}<payload>`, report);
