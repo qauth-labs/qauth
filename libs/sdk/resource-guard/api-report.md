@@ -24,6 +24,10 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `InvalidTokenError`
 - `JwtValidator`
 - `JwtValidatorOptions` (type)
+- `JWKS_CACHE_MAX_AGE_MS`
+- `JWKS_UNKNOWN_KID_COOLDOWN_MS`
+- `KEY_EMERGENCY_RETIRED_EVENT`
+- `KidDenylist`
 - `metadataPathForResource`
 - `metadataUrlForResource`
 - `missingScopes`
@@ -31,10 +35,17 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `parseScopes`
 - `PRM_WELL_KNOWN_PREFIX`
 - `ProtectedResourceMetadata` (type)
+- `ReceivedSecurityEvent` (type)
 - `ResourceGuard`
 - `ResourceGuardConfig` (type)
 - `ResourceGuardConfigError`
 - `ResourceGuardError`
+- `SECEVENT_MEDIA_TYPE`
+- `SecurityEventError`
+- `SecurityEventErrorCode` (type)
+- `SecurityEventPushRequest` (type)
+- `SecurityEventPushResponse` (type)
+- `SecurityEventsConfig` (type)
 - `ValidatedToken` (type)
 - `ValidationMode` (type)
 

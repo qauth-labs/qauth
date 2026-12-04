@@ -9,7 +9,10 @@
  * 2. decorates the instance with `resourceGuard` (the core), a `requireBearer`
  *    preHandler, and a `requireScopes(...)` preHandler factory for step-up;
  * 3. converts `ResourceGuardError`s thrown anywhere in the encapsulation context
- *    into RFC 6750 §3.1 responses with the correct `WWW-Authenticate` header.
+ *    into RFC 6750 §3.1 responses with the correct `WWW-Authenticate` header;
+ * 4. with `securityEventsPath`, serves the endpoint QAuth's Shared Signals
+ *    Framework transmitter pushes security events to (RFC 8935), where a
+ *    key-retirement event denies the retired key at once (#668).
  *
  * Because the guard is exposed to parent/sibling contexts, the plugin is
  * wrapped with `fastify-plugin`.
@@ -33,6 +36,7 @@ import {
   ResourceGuardError,
 } from './errors.js';
 import { PRM_WELL_KNOWN_PREFIX } from './metadata.js';
+import { SECEVENT_MEDIA_TYPE, SECURITY_EVENT_MAX_BYTES } from './security-events.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -69,6 +73,17 @@ export interface ResourceGuardPluginOptions extends ResourceGuardConfig {
    * cacheable. Defaults to `public, max-age=3600`.
    */
   metadataCacheControl?: string;
+  /**
+   * Serve `POST <securityEventsPath>`, the endpoint to give QAuth as the
+   * stream's `endpoint_url` (push delivery, RFC 8935). It reads
+   * `application/secevent+jwt` bodies and answers through
+   * `ResourceGuard.handleSecurityEventPush`: 202 when a SET is accepted, 400
+   * with an RFC 8935 error object or 503 when it is refused. Needs
+   * `securityEvents`; off unless set.
+   *
+   * @example '/ssf/events'
+   */
+  securityEventsPath?: string;
 }
 
 const PLUGIN_NAME = '@qauth-labs/resource-guard';
@@ -205,6 +220,37 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
         guard.resource
       );
     }
+  }
+
+  // --- Security events (RFC 8935 push, #668) ---------------------------------
+  if (options.securityEventsPath !== undefined) {
+    if (!guard.acceptsSecurityEvents) {
+      throw new ResourceGuardConfigError(
+        '`securityEventsPath` serves security events, so it needs `securityEvents`'
+      );
+    }
+    const path = options.securityEventsPath;
+    // An encapsulated child scope, so the `application/secevent+jwt` parser
+    // reaches this route alone and never the host's own routes.
+    await fastify.register(async (events) => {
+      events.addContentTypeParser(
+        SECEVENT_MEDIA_TYPE,
+        { parseAs: 'string', bodyLimit: SECURITY_EVENT_MAX_BYTES },
+        (_request, body, done) => done(null, body)
+      );
+      events.post(path, { bodyLimit: SECURITY_EVENT_MAX_BYTES }, async (request, reply) => {
+        const answer = await guard.handleSecurityEventPush({
+          body: request.body,
+          contentType: request.headers['content-type'],
+          authorization: request.headers.authorization,
+        });
+        reply.code(answer.statusCode).header('Cache-Control', 'no-store');
+        if (answer.body === undefined) {
+          return reply.send();
+        }
+        return reply.type('application/json').send(answer.body);
+      });
+    });
   }
 
   fastify.log.debug('resource-guard plugin registered (resource=%s)', guard.resource);
