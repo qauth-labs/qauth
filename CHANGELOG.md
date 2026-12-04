@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The `qauth` operator command line, with realm file commands** ([#532],
+  ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
+  `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
+  with no dependency beside it. It is a client of the admin API: it gets an
+  admin token as a service account, with a client assertion signed by the
+  service account's key file (`private_key_jwt`) or by exchanging a CI
+  workload token (`QAUTH_WORKLOAD_TOKEN`, exchanged once), bound to a DPoP
+  key it makes for each run, and sends every call with a fresh proof.
+  `qauth realm export` writes a realm's realm file; `qauth realm diff`
+  prints the dry run's plan, each change marked tightening, loosening or
+  neutral, or with `--json` the plan as the API answers it, and with
+  `--exit-code` exits 4 when the plan is not empty; `qauth realm import`
+  runs the dry run, prints the plan and applies it by its digest. A plan
+  with a security change files its approval, prints the approval page's URL
+  and exits 3; `--approval <id>` applies once it is approved, and `--wait`
+  reads the approval until it is approved, declined or expired. The secret
+  of a client the import creates is printed once, to standard output, in a
+  labeled block, and written to no file; when standard output is not a
+  terminal, such as a CI log, a plan that creates such a client is refused
+  before anything is applied, unless `--print-secrets` is given. Exit codes: 0 success, 1 error,
+  2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
+  must be `https`, or `http` to this machine
+  ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
+
+### Security
+
+- **The post-quantum security review's checklist is re-checked against the
+  code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
+  `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
+  as open, though #279 had closed most of them, and item 2 as done before
+  [#1187] did it. Its §8 is now a table: each item names its code and the
+  test that proves it, or the issue that tracks what is left.
+  - **Done:** items 2 to 7, 9 and 10.
+  - **Open:** item 1 (an independent verifier, [#1201]), item 8 (native
+    builds on every platform and an attestation run on a release tag,
+    [#1196]) and item 11 (the operator runbook, [#1202]). Hybrid signing
+    stays default-off.
+  - **The per-realm keys and the signer**, which the review of 2026-07-18
+    predates, get a section of their own. It finds nothing high or critical.
+    It records that turning hybrid signing on finds no pair in a realm made
+    while it was off: the default realm refuses to boot, and every other
+    realm's hybrid signing fails, until the realm's token keys are a pair,
+    imported through both key variables (the default realm only, with no
+    overlap for the old key) or rotated in. Turning it on by default
+    ([#1195]) has to answer that.
+
+- **The hybrid sizes are measured again, on the per-realm signer path**
+  ([#1194], ADR-005). The size bench measured the JWT library's own hybrid
+  helpers with fixed test keys, a path no route uses since the realm signer.
+  It is now `apps/auth-server/src/app/token-size.bench.test.ts` and measures
+  what a realm with hybrid signing on sends and keeps: the user access token
+  (1007 bytes), an agent token with an `act` chain (970), the EdDSA and RS256
+  ID tokens (704 and 960), the detached ML-DSA-65 signature (4412), the
+  introspection response with `pqc_signature` (about 4.7 KB), the realm JWKS
+  with one active and one retired hybrid pair (5742), and the store entry
+  each live access token keeps (4502 bytes: 42.9 MiB for 10 000 live tokens,
+  429.3 MiB for 100 000, before Redis's own overhead). Each number has a
+  budget, and the bench fails when one is passed. ADR-005 has the dated
+  table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
+  until [#1198] lets the realm signer use it.
+
 ## [0.2.10] - 2026-12-04
 
 A security release: upgrade every deployment. It fixes two High advisories,
@@ -126,29 +189,6 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
   no service account and was read by nothing; a node of the previous
   release refuses a realm's policies once an entry is added
   ([CI token exchange](https://docs.qauth.dev/operate/ci-token-exchange/)).
-- **The `qauth` operator command line, with realm file commands** ([#532],
-  ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
-  `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
-  with no dependency beside it. It is a client of the admin API: it gets an
-  admin token as a service account, with a client assertion signed by the
-  service account's key file (`private_key_jwt`) or by exchanging a CI
-  workload token (`QAUTH_WORKLOAD_TOKEN`, exchanged once), bound to a DPoP
-  key it makes for each run, and sends every call with a fresh proof.
-  `qauth realm export` writes a realm's realm file; `qauth realm diff`
-  prints the dry run's plan, each change marked tightening, loosening or
-  neutral, or with `--json` the plan as the API answers it, and with
-  `--exit-code` exits 4 when the plan is not empty; `qauth realm import`
-  runs the dry run, prints the plan and applies it by its digest. A plan
-  with a security change files its approval, prints the approval page's URL
-  and exits 3; `--approval <id>` applies once it is approved, and `--wait`
-  reads the approval until it is approved, declined or expired. The secret
-  of a client the import creates is printed once, to standard output, in a
-  labeled block, and written to no file; when standard output is not a
-  terminal, such as a CI log, a plan that creates such a client is refused
-  before anything is applied, unless `--print-secrets` is given. Exit codes: 0 success, 1 error,
-  2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
-  must be `https`, or `http` to this machine
-  ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
 - **A realm-file import applies, authorized change by change** ([#531],
   ADR-018 §5, ADR-019 Decisions 7 and 11). The admin API's new
   `POST /admin/v1-rc.0/realms/{realmId}/imports/apply` takes the dry run's
@@ -481,41 +521,6 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
   #1177, and the TLS 1.2 RSA key transport that Node's default cipher list
   still allows on outbound connections. ADR-005 and the design records page
   link it.
-
-- **The post-quantum security review's checklist is re-checked against the
-  code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
-  `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
-  as open, though #279 had closed most of them, and item 2 as done before
-  [#1187] did it. Its §8 is now a table: each item names its code and the
-  test that proves it, or the issue that tracks what is left.
-  - **Done:** items 2 to 7, 9 and 10.
-  - **Open:** item 1 (an independent verifier, [#1201]), item 8 (native
-    builds on every platform and an attestation run on a release tag,
-    [#1196]) and item 11 (the operator runbook, [#1202]). Hybrid signing
-    stays default-off.
-  - **The per-realm keys and the signer**, which the review of 2026-07-18
-    predates, get a section of their own. It finds nothing high or critical.
-    It records that turning hybrid signing on finds no pair in a realm made
-    while it was off: the default realm refuses to boot, and every other
-    realm's hybrid signing fails, until the realm's token keys are a pair,
-    imported through both key variables (the default realm only, with no
-    overlap for the old key) or rotated in. Turning it on by default
-    ([#1195]) has to answer that.
-
-- **The hybrid sizes are measured again, on the per-realm signer path**
-  ([#1194], ADR-005). The size bench measured the JWT library's own hybrid
-  helpers with fixed test keys, a path no route uses since the realm signer.
-  It is now `apps/auth-server/src/app/token-size.bench.test.ts` and measures
-  what a realm with hybrid signing on sends and keeps: the user access token
-  (1007 bytes), an agent token with an `act` chain (970), the EdDSA and RS256
-  ID tokens (704 and 960), the detached ML-DSA-65 signature (4412), the
-  introspection response with `pqc_signature` (about 4.7 KB), the realm JWKS
-  with one active and one retired hybrid pair (5742), and the store entry
-  each live access token keeps (4502 bytes: 42.9 MiB for 10 000 live tokens,
-  429.3 MiB for 100 000, before Redis's own overhead). Each number has a
-  budget, and the bench fails when one is passed. ADR-005 has the dated
-  table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
-  until [#1198] lets the realm signer use it.
 
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
