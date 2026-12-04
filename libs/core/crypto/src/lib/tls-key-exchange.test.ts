@@ -178,10 +178,8 @@ describe('the boot check', () => {
 
   it('refuses an OpenSSL older than 3.5', () => {
     for (const version of ['3.4.1', '3.0.13+quic', '1.1.1w']) {
-      expect(tlsKeyExchangeProblem(stack(version)), version).toMatch(
-        new RegExp(
-          `linked against OpenSSL ${version.replace(/[.+]/g, '\\$&')}: QAuth needs OpenSSL 3\\.5\\.0`
-        )
+      expect(tlsKeyExchangeProblem(stack(version)), version).toContain(
+        `linked against OpenSSL ${version}: QAuth needs OpenSSL 3.5.0`
       );
     }
   });
