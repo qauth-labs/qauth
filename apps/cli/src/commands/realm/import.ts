@@ -28,7 +28,11 @@ import { adminClientOf, IMPORT_SCOPE, readRealmFile, REALM_FLAGS, realmPath } fr
  *    with `QAuth-Approval`.
  * 4. The secret of each client the import created that authenticates with
  *    one is printed once, to standard output, in a labeled block. It is
- *    written to no file and to no other stream.
+ *    written to no file and to no other stream. Standard output must be a
+ *    terminal, where it is seen and not kept: when it is a CI job's log, a
+ *    pipe or a file, a plan that creates such a client is refused before
+ *    anything is applied, unless `--print-secrets` says the output may hold
+ *    a secret.
  */
 
 /** The operation an import's approval is filed for. */
@@ -47,6 +51,7 @@ const FLAGS = Object.freeze({
   wait: { type: 'boolean' },
   approval: { type: 'string' },
   reason: { type: 'string' },
+  'print-secrets': { type: 'boolean' },
 } as const);
 
 /** An approval, as the admin API answers it. */
@@ -181,6 +186,31 @@ async function waitForApproval(context: ImportContext, filed: Approval): Promise
   }
 }
 
+/** The `client_id` of each client the plan creates that gets a secret. */
+function clientsGivenASecret(plan: ImportPlan): string[] {
+  return plan.changes
+    .filter(
+      (change) => change.section === 'clients' && change.op === 'create' && change.needsSecret
+    )
+    .map((change) => change.key ?? '');
+}
+
+/**
+ * Refuse a plan whose secrets would be printed where they are kept.
+ *
+ * @throws CliError when the plan creates a client that gets a secret,
+ *   standard output is not a terminal, and `--print-secrets` is not given
+ */
+function checkWhereSecretsGo(runtime: Runtime, plan: ImportPlan, printSecrets: boolean): void {
+  const clients = clientsGivenASecret(plan);
+  if (clients.length === 0 || runtime.stdoutIsTerminal || printSecrets) return;
+  throw new CliError(
+    printable(
+      `The plan creates ${clients.length === 1 ? 'a client' : 'clients'} that authenticate${clients.length === 1 ? 's' : ''} with a secret (${clients.join(', ')}), and the import prints each secret once on standard output, which is not a terminal here: a CI log or a file would keep it. Nothing was applied. Run the import from a terminal, or give --print-secrets where the output may hold a secret.`
+    )
+  );
+}
+
 /** Print what the apply did, and the secrets it made, once. */
 function reportApplied(runtime: Runtime, result: ApplyResult): void {
   const count = result.changes.length;
@@ -284,12 +314,13 @@ export const importCommand: Command = {
   summary: 'Import a realm file: dry run, show the plan, then apply it.',
   usage: [
     'Usage: qauth realm import --realm <id> --file <file> [--prune] [--wait]',
-    '                          [--approval <id>] [--reason <text>]',
+    '                          [--approval <id>] [--reason <text>] [--print-secrets]',
     '',
     "Runs the admin API's dry run and prints the plan, then applies exactly that plan",
     '(realms.imports.apply), naming its digest. A plan with a security change needs an',
     "approval: the CLI files it, prints its page's URL and exits 3. The secret of a",
-    'client the import creates is printed once, on standard output.',
+    'client the import creates is printed once, on standard output, and only to a',
+    'terminal unless --print-secrets is given.',
     '',
     '  --realm <id>       the realm, by its id',
     '  --file <file>      the realm file',
@@ -297,6 +328,8 @@ export const importCommand: Command = {
     '  --wait             wait for the approval, then apply; fail if it is declined or expires',
     '  --approval <id>    apply with this approval, once it is approved',
     '  --reason <text>    why, shown to the approver as quoted text',
+    "  --print-secrets    print created clients' secrets when standard output is not a",
+    '                     terminal, such as a CI log or a file, which keeps them',
     '',
     REMOTE_USAGE,
   ].join('\n'),
@@ -320,6 +353,7 @@ export const importCommand: Command = {
     const { plan } = await dryRun(client, realmId, file, prune);
     runtime.stdout(renderPlan(plan));
     if (plan.changes.length === 0) return EXIT.ok;
+    checkWhereSecretsGo(runtime, plan, switchFlag(values, 'print-secrets'));
 
     return applyPlan(
       {

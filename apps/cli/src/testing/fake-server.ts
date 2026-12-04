@@ -80,10 +80,15 @@ export function fakeServer(routes: Record<string, Handler>) {
   return { fetch, received };
 }
 
-/** A runtime with `fetch`, the remote settings in its environment, and its output captured. */
+/**
+ * A runtime with `fetch`, the remote settings in its environment, and its
+ * output captured; standard output counts as a terminal unless `terminal` is
+ * false.
+ */
 export function testRuntime(
   fetch: typeof globalThis.fetch,
-  env: Record<string, string | undefined> = {}
+  env: Record<string, string | undefined> = {},
+  { terminal = true }: { terminal?: boolean } = {}
 ) {
   const out: string[] = [];
   const err: string[] = [];
@@ -93,6 +98,7 @@ export function testRuntime(
     fetch,
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),
+    stdoutIsTerminal: terminal,
     now: () => clock,
     sleep: async (ms) => {
       clock += ms;

@@ -143,7 +143,9 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
   and exits 3; `--approval <id>` applies once it is approved, and `--wait`
   reads the approval until it is approved, declined or expired. The secret
   of a client the import creates is printed once, to standard output, in a
-  labeled block, and written to no file. Exit codes: 0 success, 1 error,
+  labeled block, and written to no file; when standard output is not a
+  terminal, such as a CI log, a plan that creates such a client is refused
+  before anything is applied, unless `--print-secrets` is given. Exit codes: 0 success, 1 error,
   2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
   must be `https`, or `http` to this machine
   ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).

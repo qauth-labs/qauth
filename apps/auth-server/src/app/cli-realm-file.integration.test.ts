@@ -66,6 +66,7 @@ interface CliRuntime {
   readonly fetch: typeof fetch;
   readonly stdout: (text: string) => void;
   readonly stderr: (text: string) => void;
+  readonly stdoutIsTerminal: boolean;
   readonly now: () => number;
   readonly sleep: (ms: number) => Promise<void>;
 }
@@ -306,6 +307,8 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
       fetch: fetchImpl,
       stdout: (text) => out.push(text),
       stderr: (text) => err.push(text),
+      // Captured, as a CI job's log is.
+      stdoutIsTerminal: false,
       now: () => Date.now(),
       // The CLI reads an approval every five seconds; a tenth of one here.
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 100))),
@@ -593,8 +596,9 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     });
     logged.length = 0;
 
+    // Standard output is captured, as a CI log is: the secret is printed only when asked.
     const running = qauth(
-      ['realm', 'import', '--realm', realm.id, '--file', path, '--wait'],
+      ['realm', 'import', '--realm', realm.id, '--file', path, '--wait', '--print-secrets'],
       sa.env
     );
     await eventually(() => running.stdout().includes('Approve it at: '), 'the approval URL');
@@ -706,9 +710,12 @@ describe('the qauth CLI against a running server (#532, real containers)', () =>
     expect(fixture?.requests.map((request) => request.url)).toEqual(
       expect.arrayContaining(['/.well-known/openid-configuration', '/jwks'])
     );
-    expect((await auditRows(realm.id)).filter((row) => row.operation_id === APPLY)).toEqual([
-      expect.objectContaining({ actor_kind: 'service_account', actor_id: sa.userId }),
-    ]);
+    // The first apply, with no approval, was refused, and recorded as denied.
+    expect(
+      (await auditRows(realm.id)).filter(
+        (row) => row.operation_id === APPLY && row.outcome === 'succeeded'
+      )
+    ).toEqual([expect.objectContaining({ actor_kind: 'service_account', actor_id: sa.userId })]);
 
     // Job "drift": QAUTH_WORKLOAD_TOKEN=$(workload_token) qauth realm diff … --exit-code
     const drift = await run(['realm', 'diff', '--realm', realm.id, '--file', path, '--exit-code'], {

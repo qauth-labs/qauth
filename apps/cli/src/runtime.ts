@@ -11,6 +11,11 @@ export interface Runtime {
   readonly stdout: (text: string) => void;
   /** Write `text` to standard error, as it is. */
   readonly stderr: (text: string) => void;
+  /**
+   * Whether standard output is a terminal, where what is printed is seen and
+   * not kept. A CI job's log, a pipe and a file are not.
+   */
+  readonly stdoutIsTerminal: boolean;
   /** The time, in epoch milliseconds. */
   readonly now: () => number;
   /** Wait `ms` milliseconds. */
@@ -24,6 +29,7 @@ export function processRuntime(): Runtime {
     fetch: globalThis.fetch,
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),
+    stdoutIsTerminal: process.stdout.isTTY === true,
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

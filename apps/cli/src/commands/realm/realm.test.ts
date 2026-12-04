@@ -91,9 +91,13 @@ const approval = (status: string) => ({
   approvalsRequired: 1,
 });
 
-async function cli(argv: string[], routes: Record<string, Handler>) {
+async function cli(
+  argv: string[],
+  routes: Record<string, Handler>,
+  options: { terminal?: boolean } = {}
+) {
   const server = fakeServer(routes);
-  const io = testRuntime(server.fetch, credentials);
+  const io = testRuntime(server.fetch, credentials, options);
   const code = await runCli(argv, io.runtime);
   const admin = (suffix: string) =>
     server.received.filter((request) => request.url.endsWith(`${REALM}${suffix}`));
@@ -372,10 +376,61 @@ describe('qauth realm import', () => {
     expect(result.stderr()).toContain('run the import again');
   });
 
+  /** A plan that creates `billing`, which gets a secret, and the server that applies it once approved. */
+  const billingPlan = planWith([
+    change({ key: 'billing', path: '', op: 'create', class: 'security', needsSecret: true }),
+  ]);
+  const billingRoutes = (plan: ImportPlan): Record<string, Handler> => ({
+    [`POST ${REALM}/imports`]: () => json(200, plan),
+    [`POST ${REALM}/imports/apply`]: (request) =>
+      request.headers['qauth-approval'] === APPROVAL_ID
+        ? json(200, {
+            ...plan,
+            createdClientSecrets: [
+              {
+                id: '0193a1b2-0000-7000-8000-000000000001',
+                client_id: 'billing',
+                clientSecret: SECRET,
+              },
+            ],
+          })
+        : problem(403, 'approval_required', 'needs one'),
+    [`POST ${REALM}/approvals`]: () => json(201, approval('pending')),
+    [`GET ${REALM}/approvals/${APPROVAL_ID}`]: () => json(200, approval('approved')),
+  });
+
+  it('refuses a plan that creates a client with a secret when standard output is not a terminal, and applies nothing', async () => {
+    const path = realmFileOnDisk(realmFile);
+    const result = await cli(
+      ['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait'],
+      billingRoutes(billingPlan),
+      { terminal: false }
+    );
+    expect(result.code).toBe(EXIT.error);
+    expect(result.stderr()).toContain(
+      'creates a client that authenticates with a secret (billing)'
+    );
+    expect(result.stderr()).toContain('--print-secrets');
+    expect(result.admin('/imports/apply')).toEqual([]);
+    expect(result.admin('/approvals')).toEqual([]);
+    expect(result.stdout()).not.toContain(SECRET);
+  });
+
+  it('prints the secret where standard output is not a terminal with --print-secrets', async () => {
+    const path = realmFileOnDisk(realmFile);
+    const result = await cli(
+      ['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait', '--print-secrets'],
+      billingRoutes(billingPlan),
+      { terminal: false }
+    );
+    expect(result.code).toBe(EXIT.ok);
+    expect(result.stdout().split(SECRET)).toHaveLength(2);
+  });
+
   it("prints a created client's secret once, in a labeled block on stdout, and writes no file", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'qauth-cli-'));
     const path = realmFileOnDisk(realmFile, dir);
-    const plan = planWith([change({ key: 'billing', path: '', op: 'create', class: 'security' })]);
+    const plan = billingPlan;
     const result = await cli(['realm', 'import', '--realm', REALM_ID, '--file', path, '--wait'], {
       [`POST ${REALM}/imports`]: () => json(200, plan),
       [`POST ${REALM}/imports/apply`]: (request) =>
