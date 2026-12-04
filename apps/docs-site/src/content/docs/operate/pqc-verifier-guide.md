@@ -166,7 +166,8 @@ a draft revision cannot silently change the wire shape:
   The names stay private to QAuth until IANA registers them, which happens only
   if the draft advances.
 
-> ✅ **Pin corrected (#274, closes review checklist item 1).** The in-code
+> ✅ **Pin corrected (#274, the first half of review checklist item 1; the
+> independent-verifier half is #1201).** The in-code
 > constant was previously named `PQC_JOSE_COMPOSITE_DRAFT` and pointed at
 > `draft-prabel-jose-pq-composite-sigs-02` — a draft describing the
 > _concatenated composite_ construction QAuth deliberately does **not**
