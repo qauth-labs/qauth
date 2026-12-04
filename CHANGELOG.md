@@ -479,6 +479,21 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
     overlap for the old key) or rotated in. Turning it on by default
     ([#1195]) has to answer that.
 
+- **The hybrid sizes are measured again, on the per-realm signer path**
+  ([#1194], ADR-005). The size bench measured the JWT library's own hybrid
+  helpers with fixed test keys, a path no route uses since the realm signer.
+  It is now `apps/auth-server/src/app/token-size.bench.test.ts` and measures
+  what a realm with hybrid signing on sends and keeps: the user access token
+  (1007 bytes), an agent token with an `act` chain (970), the EdDSA and RS256
+  ID tokens (704 and 960), the detached ML-DSA-65 signature (4412), the
+  introspection response with `pqc_signature` (about 4.7 KB), the realm JWKS
+  with one active and one retired hybrid pair (5742), and the store entry
+  each live access token keeps (4502 bytes: 42.9 MiB for 10 000 live tokens,
+  429.3 MiB for 100 000, before Redis's own overhead). Each number has a
+  budget, and the bench fails when one is passed. ADR-005 has the dated
+  table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
+  until [#1198] lets the realm signer use it.
+
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
   logout, token exchange and the admin API's authority check verified the
@@ -5571,8 +5586,10 @@ It adds migrations 0068 and 0069.
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
 [#1193]: https://github.com/qauth-labs/qauth/issues/1193
+[#1194]: https://github.com/qauth-labs/qauth/issues/1194
 [#1195]: https://github.com/qauth-labs/qauth/issues/1195
 [#1196]: https://github.com/qauth-labs/qauth/issues/1196
+[#1198]: https://github.com/qauth-labs/qauth/issues/1198
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
