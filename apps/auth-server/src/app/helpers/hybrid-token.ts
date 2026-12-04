@@ -14,7 +14,7 @@ import { withEventReason } from './user-events';
  *
  * A hybrid token's detached ML-DSA-65 signature is a fixed ~4412 base64url
  * bytes — over a 4 KB cookie and a 2 KB URL budget on its own. So the bearer
- * token handed to a client stays the plain ~716 B Ed25519 compact JWS
+ * token handed to a client stays the plain ~1 KB Ed25519 compact JWS
  * (`HybridSignedToken.token`), and the PQC component is parked server-side
  * keyed by the token's `jti`. A resource server retrieves it out-of-band from
  * RFC 7662 introspection, whose POST body has no header/cookie ceiling. This is

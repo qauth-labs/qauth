@@ -22,10 +22,10 @@ import { z } from 'zod';
  *
  * `PQC_TOKEN_DELIVERY` (#247) names how the ML-DSA-65 component reaches a
  * verifier when hybrid is on. A hybrid token's detached ML-DSA-65 signature is
- * a fixed ~4412 base64url bytes (measured — see `server-jwt`'s
+ * a fixed 4412 base64url bytes (measured — see the auth server's
  * `token-size.bench.test.ts`); that alone exceeds a 4 KB cookie and a 2 KB URL,
- * and an inlined compound token (~5128 B) exceeds both. `reference`, the only
- * value, keeps the bearer token a plain ~716 B Ed25519 JWS and delivers the
+ * and an inlined compound token (~5.4 KB) exceeds both. `reference`, the only
+ * value, keeps the bearer token a plain ~1 KB Ed25519 JWS and delivers the
  * PQC material out-of-band via RFC 7662 introspection (a POST body, no
  * header/cookie ceiling). `self-contained`, which would carry it with the
  * token, is refused until it is built (#875): the server never had a way to
