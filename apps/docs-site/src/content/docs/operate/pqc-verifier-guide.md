@@ -287,7 +287,8 @@ detached signature over introspection only:
   `pqc_signature`.
 - In `jwt` mode, the guard introspects a token only when it has to verify its
   PQC half, and once per token: it keeps the detached signature until the
-  token expires (up to 1,000 tokens) and verifies it again on every request.
+  token expires (up to 1,000 tokens per guard) and verifies it again on every
+  request; concurrent requests with a new token share one call.
   Size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
   minute per caller by default) for the distinct hybrid tokens the resource
   server sees. A token the introspection reports inactive on that call is

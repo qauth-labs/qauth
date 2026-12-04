@@ -254,8 +254,9 @@ export interface ResourceGuardConfig {
    * The ML-DSA signature is detached from the token, and the AS hands it out
    * over introspection: checking it needs {@link introspectionClient} in
    * either validation mode. In `jwt` mode it costs one introspection call
-   * per distinct hybrid token: the signature is kept until the token expires
-   * and verified again on every request. The ML-DSA key is taken from the AS JWKS by the
+   * per hybrid token it does not hold: the signature is kept until the token
+   * expires (up to 1,000 tokens) and verified again on every request, and
+   * concurrent requests with a new token share one call. The ML-DSA key is taken from the AS JWKS by the
    * token's signed `pqc_kid`, by the same cache rule and deny-list as the
    * Ed25519 key.
    *
