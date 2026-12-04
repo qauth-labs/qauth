@@ -27,6 +27,7 @@ import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { connect as tlsConnect, type ConnectionOptions } from 'node:tls';
 import { promisify } from 'node:util';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -244,6 +245,25 @@ function sendHttp2(path: string, cookies: string[]): Promise<ProxyResponse> {
   });
 }
 
+/**
+ * Open one TLS connection to the proxy as a client with `options`, and
+ * resolve with the key exchange group the handshake negotiated, read on the
+ * client side (Node reports it there only).
+ */
+function handshake(options: ConnectionOptions): Promise<string | undefined> {
+  if (stack === undefined) throw new Error('the stack is not running');
+  const { port, ca } = stack;
+  return new Promise((resolve, reject) => {
+    const socket = tlsConnect({ host: '127.0.0.1', port, servername: REALM_HOST, ca, ...options });
+    socket.once('secureConnect', () => {
+      const info = socket.getEphemeralKeyInfo() as { name?: string } | null;
+      socket.end();
+      resolve(info?.name);
+    });
+    socket.once('error', reject);
+  });
+}
+
 /** The stub's echo; fails when the answer did not come from a stub. */
 function echoOf(response: ProxyResponse): Echo {
   expect(response.headers['x-stub-upstream'], response.body).toBeDefined();
@@ -400,6 +420,21 @@ afterAll(async () => {
 });
 
 describe('the reference proxy (#482)', () => {
+  describe('the TLS key exchange (#1188)', () => {
+    it('negotiates X25519MLKEM768 with a client that offers it', async () => {
+      if (!prerequisites) return;
+      // As a browser does: both key shares, the hybrid one first.
+      expect(await handshake({ ecdhCurve: '*X25519MLKEM768:*X25519' })).toBe('X25519MLKEM768');
+      expect(await handshake({ ecdhCurve: 'X25519MLKEM768' })).toBe('X25519MLKEM768');
+    });
+
+    it('still serves a classical client, over X25519 or P-256', async () => {
+      if (!prerequisites) return;
+      expect(await handshake({ ecdhCurve: 'X25519' })).toBe('X25519');
+      expect(await handshake({ ecdhCurve: 'P-256', maxVersion: 'TLSv1.2' })).toBe('prime256v1');
+    });
+  });
+
   describe('routing', () => {
     it.each(REALM_HOSTS)('sends %s to the auth server with its cookies', async (host) => {
       if (!prerequisites) return;

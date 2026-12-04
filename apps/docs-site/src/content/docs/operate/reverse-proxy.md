@@ -96,6 +96,10 @@ lifts that refusal; the auth server goes on serving its own `/ui` pages.
    and their variants: every path which, with every percent-escape decoded and compared
    case-insensitively, matches `^/(?:metrics|internal)(?:$|[^a-z0-9_-])`.
 10. **Mount certificates as files.** Automatic certificates (ACME) are not part of 1.0.
+11. **Offer the hybrid post-quantum key exchange first.** Put `X25519MLKEM768` first in the TLS
+    groups, with the classical groups after it for a client without it.
+    [TLS key exchange](/operate/tls-key-exchange/) configures common proxies and checks the result
+    from outside.
 
 ## The reference configuration
 
