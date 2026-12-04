@@ -207,23 +207,23 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 
 ## Who runs what
 
-| Family                          | Run by                                                                                                   |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `jwt/access-token`              | `resource-guard`; the server (`libs/server/jwt`)                                                         |
-| `resource/bearer-challenge`     | `resource-guard`                                                                                         |
-| `resource/metadata`             | `resource-guard`                                                                                         |
-| `resource/scope-check`          | `resource-guard`                                                                                         |
-| `resource/jwks-cache`           | `resource-guard`                                                                                         |
-| `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                             |
-| `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                             |
-| `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                             |
-| `pkce/s256`                     | the server (`libs/server/pkce`); the Node SDK, with redirect login (#598)                                |
-| `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)                        |
-| `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667)             |
-| `pqc/parallel-hybrid-jws`       | the server (`libs/server/jwt`) and a reference reader; `resource-guard`, with hybrid verification (#741) |
-| `interaction/steps`             | the server (`libs/server/step-grammar`)                                                                  |
-| `interaction/proof-of-work`     | the server (`libs/server/sign-in-engine`) and `libs/shared/interaction-client`                           |
-| `webhooks/signature`            | a reference reader                                                                                       |
+| Family                          | Run by                                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------- |
+| `jwt/access-token`              | `resource-guard`; the server (`libs/server/jwt`)                                             |
+| `resource/bearer-challenge`     | `resource-guard`                                                                             |
+| `resource/metadata`             | `resource-guard`                                                                             |
+| `resource/scope-check`          | `resource-guard`                                                                             |
+| `resource/jwks-cache`           | `resource-guard`                                                                             |
+| `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                 |
+| `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                 |
+| `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                 |
+| `pkce/s256`                     | the server (`libs/server/pkce`); the Node SDK, with redirect login (#598)                    |
+| `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)            |
+| `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667) |
+| `pqc/parallel-hybrid-jws`       | the server (`libs/server/jwt`), a reference reader and `resource-guard`                      |
+| `interaction/steps`             | the server (`libs/server/step-grammar`)                                                      |
+| `interaction/proof-of-work`     | the server (`libs/server/sign-in-engine`) and `libs/shared/interaction-client`               |
+| `webhooks/signature`            | a reference reader                                                                           |
 
 A reference reader is a test in `libs/shared/test-vectors` written from the file's description with
 `node:crypto` alone, which shows the file can be implemented as written until an SDK runs it. An
