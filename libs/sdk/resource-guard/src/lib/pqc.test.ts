@@ -9,6 +9,7 @@ import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from 
 import { resourceGuardPlugin } from './fastify-plugin';
 import { IntrospectionValidator } from './introspection-validator';
 import { JwtValidator } from './jwt-validator';
+import { DETACHED_SIGNATURE_CACHE_SIZE, DetachedSignatureCache } from './pqc';
 
 /**
  * The post-quantum check of a hybrid token (#741): the `pqc` option, the
@@ -692,6 +693,106 @@ describe("pqc: 'required'", () => {
     );
     expect(await outcome(guard.authenticate(`Bearer ${token}`))).toMatchObject({
       error: { name: 'InvalidTokenError', jwksUnavailable: true },
+    });
+  });
+});
+
+describe('the detached signature in jwt mode', () => {
+  it('introspects a hybrid token once, and verifies its kept signature on every request', async () => {
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });
+    const guard = guardFor(as, { pqc: 'required' });
+    for (let request = 0; request < 3; request += 1) {
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+    }
+    expect(as.introspections()).toBe(1);
+  });
+
+  it('checks a kept signature against the key of the moment: a replaced ML-DSA key refuses it', async () => {
+    const { token, signature } = await hybridToken();
+    let jwks = hybridJwks();
+    const as = authorizationServer({ jwks: () => jwks, signatures: new Map([[token, signature]]) });
+    const guard = guardFor(as, { pqc: 'required', jwksCacheTtlMs: 60_000 });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    vi.setSystemTime(start);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    jwks = { keys: [edJwk, akpJwk(otherMlDsa.publicKey, ML_KID)] };
+    vi.setSystemTime(start + 61_000);
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
+    expect(as.introspections()).toBe(1);
+    expect(as.jwksFetches()).toBe(2);
+  });
+
+  it('keeps no signature that did not verify', async () => {
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({
+      jwks: hybridJwks,
+      signatures: new Map([[token, tampered(signature)]]),
+    });
+    const guard = guardFor(as, { pqc: 'accept' });
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
+    expect(as.introspections()).toBe(2);
+  });
+
+  it('keeps nothing in introspection mode, which introspects every request', async () => {
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });
+    const guard = guardFor(as, { pqc: 'required', validationMode: 'introspection' });
+    await guard.authenticate(`Bearer ${token}`);
+    await guard.authenticate(`Bearer ${token}`);
+    expect(as.introspections()).toBe(2);
+  });
+
+  describe('DetachedSignatureCache', () => {
+    const transport = { pqc_signature: 'c2ln', pqc_alg: 'ML-DSA-65', active: true, sub: 'x' };
+    const later = (): number => Math.floor(Date.now() / 1000) + 300;
+
+    it('keeps a signature under the digest of its token, never the token itself', async () => {
+      const cache = new DetachedSignatureCache();
+      const key = await cache.keyOf('header.payload.signature');
+      expect(key).toBe(await cache.keyOf('header.payload.signature'));
+      expect(key).not.toContain('payload');
+      expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      cache.set(key, transport, later());
+      // Only the signature and its algorithm are kept, not the rest of the response.
+      expect(cache.get(key)).toEqual({ pqc_signature: 'c2ln', pqc_alg: 'ML-DSA-65' });
+    });
+
+    it('keeps nothing for a token without exp, or a transport without a signature', () => {
+      const cache = new DetachedSignatureCache();
+      cache.set('a', transport, undefined);
+      cache.set('b', { pqc_alg: 'ML-DSA-65' }, later());
+      expect(cache.size).toBe(0);
+    });
+
+    it('forgets a signature once its token expires', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const cache = new DetachedSignatureCache();
+      const now = Date.now();
+      vi.setSystemTime(now);
+      cache.set('a', transport, Math.floor(now / 1000) + 10);
+      expect(cache.get('a')).toBeDefined();
+      vi.setSystemTime(now + 11_000);
+      expect(cache.get('a')).toBeUndefined();
+      expect(cache.size).toBe(0);
+    });
+
+    it('holds at most its bound, dropping the signature kept longest', () => {
+      expect(DETACHED_SIGNATURE_CACHE_SIZE).toBe(1_000);
+      const cache = new DetachedSignatureCache(2);
+      cache.set('a', transport, later());
+      cache.set('b', transport, later());
+      cache.set('c', transport, later());
+      expect(cache.size).toBe(2);
+      expect(cache.get('a')).toBeUndefined();
+      expect(cache.get('b')).toBeDefined();
+      expect(cache.get('c')).toBeDefined();
     });
   });
 });

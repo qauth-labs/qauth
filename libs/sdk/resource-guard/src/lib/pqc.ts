@@ -263,6 +263,87 @@ export class PqcPolicy {
   }
 }
 
+/** How many hybrid tokens' detached signatures a guard keeps in `jwt` mode. */
+export const DETACHED_SIGNATURE_CACHE_SIZE = 1_000;
+
+/**
+ * The detached signatures a `jwt`-mode guard has fetched over introspection,
+ * kept until their token expires, so a token is introspected once rather
+ * than on every request: the AS rate-limits introspection per caller (30 a
+ * minute by default), and a signature never changes for its token.
+ *
+ * It only saves the fetch. Every request still verifies the signature,
+ * against the JWKS key of that moment, so a key the AS retires stops
+ * verifying here at once. A signature is kept only after it verified, so
+ * nothing unverified is ever handed out from here. Tokens are keyed by their
+ * SHA-256 digest, so the cache holds no bearer token.
+ */
+export class DetachedSignatureCache {
+  readonly #maxEntries: number;
+  readonly #entries = new Map<
+    string,
+    { readonly transport: Readonly<Record<string, unknown>>; readonly expiresAtMs: number }
+  >();
+
+  constructor(maxEntries: number = DETACHED_SIGNATURE_CACHE_SIZE) {
+    this.#maxEntries = maxEntries;
+  }
+
+  /** The key a token is kept under. */
+  async keyOf(token: string): Promise<string> {
+    const digest = await globalThis.crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(token)
+    );
+    return base64url.encode(new Uint8Array(digest));
+  }
+
+  /** The kept signature, as {@link PqcPolicy.verify} reads a transport, or `undefined`. */
+  get(key: string): Readonly<Record<string, unknown>> | undefined {
+    const entry = this.#entries.get(key);
+    if (entry === undefined) {
+      return undefined;
+    }
+    if (entry.expiresAtMs <= Date.now()) {
+      this.#entries.delete(key);
+      return undefined;
+    }
+    return entry.transport;
+  }
+
+  /**
+   * Keep the signature of `transport`, which verified, until `expiresAt`
+   * (the token's `exp`, in seconds). A token without `exp` is not kept. At
+   * capacity, the entry kept longest goes first.
+   */
+  set(
+    key: string,
+    transport: Readonly<Record<string, unknown>>,
+    expiresAt: number | undefined
+  ): void {
+    const signature = transport['pqc_signature'];
+    if (expiresAt === undefined || typeof signature !== 'string') {
+      return;
+    }
+    this.#entries.delete(key);
+    while (this.#entries.size >= this.#maxEntries) {
+      const oldest = this.#entries.keys().next();
+      if (oldest.done === true) break;
+      this.#entries.delete(oldest.value);
+    }
+    const pqcAlg = transport['pqc_alg'];
+    this.#entries.set(key, {
+      transport: { pqc_signature: signature, ...(pqcAlg === undefined ? {} : { pqc_alg: pqcAlg }) },
+      expiresAtMs: expiresAt * 1000,
+    });
+  }
+
+  /** How many signatures are kept. */
+  get size(): number {
+    return this.#entries.size;
+  }
+}
+
 /** Unpadded base64url (RFC 4648 §5), the alphabet only. */
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 

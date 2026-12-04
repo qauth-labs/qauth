@@ -40,7 +40,7 @@ import {
   metadataUrlForResource,
   type ProtectedResourceMetadata,
 } from './metadata.js';
-import { configuredPqcMode, PqcPolicy } from './pqc.js';
+import { configuredPqcMode, DetachedSignatureCache, PqcPolicy } from './pqc.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
 import {
   type ReceivedSecurityEvent,
@@ -256,10 +256,13 @@ export class ResourceGuard {
       );
     }
     // The detached signature comes from introspection in this mode too, for
-    // a token that asserts one; the claims stay those of the verified JWT.
+    // a token that asserts one, once per token: it is kept until the token
+    // expires and verified again on every request. The claims stay those of
+    // the verified JWT.
     const introspection = config.introspectionClient
       ? this.buildIntrospectionValidator(config, config.introspectionClient)
       : undefined;
+    const signatures = new DetachedSignatureCache();
     const pqc = this.buildPqcPolicy(pqcMode, local);
     return {
       validate: async (token) => {
@@ -271,11 +274,18 @@ export class ResourceGuard {
         if (assertion === null) {
           return verified.token;
         }
-        await pqc.verify(
-          token,
-          assertion,
-          introspection === undefined ? undefined : (await introspection.validate(token)).raw
-        );
+        if (introspection === undefined) {
+          // No source for the detached signature: refused as missing.
+          await pqc.verify(token, assertion, undefined);
+          return { ...verified.token, pqcVerified: true };
+        }
+        const key = await signatures.keyOf(token);
+        const kept = signatures.get(key);
+        const transport = kept ?? (await introspection.validate(token)).raw;
+        await pqc.verify(token, assertion, transport);
+        if (kept === undefined) {
+          signatures.set(key, transport, verified.token.expiresAt);
+        }
         return { ...verified.token, pqcVerified: true };
       },
     };
