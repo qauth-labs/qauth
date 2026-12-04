@@ -98,7 +98,7 @@ The [reference configuration](/operate/reverse-proxy/#the-reference-configuratio
 it, in the `http` block:
 
 ```nginx
-ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+ssl_ecdh_curve X25519MLKEM768/X25519:prime256v1:secp384r1;
 ```
 
 [`ssl_ecdh_curve`](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve) takes
@@ -106,8 +106,14 @@ a list of curves separated by colons. nginx hands the list to OpenSSL, so it mus
 OpenSSL 3.5 or later. The reference configuration's `nginx:1.30-alpine` image is. Check another
 build with `nginx -V 2>&1 | grep -i openssl`. The default, `auto`, leaves OpenSSL's own list in
 place. OpenSSL 3.5's list starts with X25519MLKEM768 today, but a later build or an `OPENSSL_CONF`
-file can change it, so name the list. The reference proxy's CI test checks that a client gets
-X25519MLKEM768 through it and that a classical client still connects.
+file can change it, so name the list.
+
+The `/` is OpenSSL 3.5's syntax, not nginx's: it closes a tuple of groups the server ranks equally
+([`SSL_CTX_set1_groups_list`](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/)). With
+X25519MLKEM768 alone in the first tuple, a client that supports it but sent only an X25519 key
+share is asked again for X25519MLKEM768, at the cost of one round trip. Written with colons only,
+the same list gives that client X25519. The reference proxy's CI test checks that such a client and
+a browser-like client get X25519MLKEM768 through it, and that a classical client still connects.
 
 ### HAProxy
 
@@ -115,13 +121,15 @@ For every `bind` line, in the `global` section:
 
 ```haproxy
 global
-    ssl-default-bind-curves X25519MLKEM768:X25519:P-256:P-384
+    ssl-default-bind-curves X25519MLKEM768/X25519:P-256:P-384
 ```
 
-Or for one `bind` line: `bind :443 ssl crt /etc/haproxy/certs/ curves X25519MLKEM768:X25519:P-256:P-384`.
+Or for one `bind` line: `bind :443 ssl crt /etc/haproxy/certs/ curves X25519MLKEM768/X25519:P-256:P-384`.
 [The manual](https://docs.haproxy.org/3.2/configuration.html) documents both, `curves` as "a
 colon-delimited list of curve name". It does not name X25519MLKEM768. HAProxy hands the names to
-its SSL library, so it needs OpenSSL 3.5 or later.
+its SSL library, so it needs OpenSSL 3.5 or later, which also reads the `/` as it does for
+[nginx](#nginx). Another SSL library may refuse the `/`: then use colons only, and a client that
+sent only an X25519 key share gets X25519.
 
 ### Caddy
 

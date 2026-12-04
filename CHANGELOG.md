@@ -349,7 +349,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     OpenSSL version and the group lists at start. Node.js 26.10 bundles
     OpenSSL 3.5.8; a build against an older system OpenSSL is refused.
   - **The TLS terminator.** The reference nginx configuration sets
-    `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1`, and a new
+    `ssl_ecdh_curve X25519MLKEM768/X25519:prime256v1:secp384r1`, and a new
     operator guide, [TLS key exchange](https://docs.qauth.dev/operate/tls-key-exchange/),
     configures nginx, HAProxy, Caddy, Traefik and Envoy in front of the
     public and admin listeners, with an `openssl s_client` check from

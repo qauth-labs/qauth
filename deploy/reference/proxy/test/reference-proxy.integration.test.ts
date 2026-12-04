@@ -428,6 +428,15 @@ describe('the reference proxy (#482)', () => {
       expect(await handshake({ ecdhCurve: 'X25519MLKEM768' })).toBe('X25519MLKEM768');
     });
 
+    it('asks again for X25519MLKEM768 from a client that supports it but sent another key share first', async () => {
+      if (!prerequisites) return;
+      // Both shares, the classical one first: the server's order decides.
+      expect(await handshake({ ecdhCurve: '*X25519:*X25519MLKEM768' })).toBe('X25519MLKEM768');
+      // Only an X25519 share: the hybrid group's own tuple makes nginx ask
+      // again (HelloRetryRequest) instead of settling for X25519.
+      expect(await handshake({ ecdhCurve: 'X25519:X25519MLKEM768' })).toBe('X25519MLKEM768');
+    });
+
     it('still serves a classical client, over X25519 or P-256', async () => {
       if (!prerequisites) return;
       expect(await handshake({ ecdhCurve: 'X25519' })).toBe('X25519');
