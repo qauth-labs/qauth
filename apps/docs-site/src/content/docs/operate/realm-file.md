@@ -20,7 +20,9 @@ workload token in a CI job ([CI token exchange](/operate/ci-token-exchange/)).
 ## Build it
 
 The CLI is part of the QAuth repository and is not published as a package.
-Build it from the release your server runs, with Node.js 26:
+Build it from the QAuth source your server runs, with Node.js 26: a release
+whose changelog lists the CLI, or the commit you deployed. An older release
+has no `cli` project to build.
 
 ```console
 pnpm install --frozen-lockfile
@@ -270,7 +272,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: qauth-labs/qauth
-          ref: v0.3.0 # the release your server runs
+          # A release tag that contains the CLI, or the commit your server runs.
+          ref: ${{ vars.QAUTH_REF }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -320,7 +323,8 @@ jobs:
 In this example, the entry in `admin.workloadIssuers` names the issuer
 `https://token.actions.githubusercontent.com`, the audience
 `https://auth.example.com/ci`, the subject
-`repo:acme/realms:ref:refs/heads/main` and the service account.
+`repo:acme/realms:ref:refs/heads/main` and the service account, and the
+repository variable `QAUTH_REF` names the QAuth source the CLI is built from.
 
 On every platform, an import with a security change prints the approval
 page's URL in the job's log and waits for it; a human admin approves it
