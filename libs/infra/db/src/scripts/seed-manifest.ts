@@ -1,8 +1,11 @@
 /**
- * The manifest `seed-oauth-clients.ts` reads.
- *
- * Kept apart from the script so the validation can be tested without running
- * it, like `client-suspension.ts`.
+ * The seed manifest's schema, and the schemas of its sections, which the
+ * realm file (`@qauth-labs/realm-file`) takes as its own `clients`,
+ * `cimd_clients`, `resources` and `system_client` sections. The seed script
+ * (`db:seed-oauth-clients`, the auth server's `src/seed-oauth-clients.ts`)
+ * reads every manifest as a realm file since #533: {@link manifestSchema}
+ * stays as the manifest's shape, which the realm file's tests hold to be a
+ * subset of the format.
  */
 import {
   ADMIN_API_AUDIENCE,

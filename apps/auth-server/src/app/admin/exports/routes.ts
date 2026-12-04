@@ -95,7 +95,7 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
       let text: string;
       try {
         const state = await readImportState(
-          request,
+          request.server,
           realm,
           { systemClientId: systemClientId(), isCimdClientId },
           adminTransaction(request)

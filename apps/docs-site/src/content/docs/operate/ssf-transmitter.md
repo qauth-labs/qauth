@@ -208,16 +208,11 @@ A client of the manifest's `clients` that holds `client_credentials` and has no
 each scope its users grant it at sign-in included. Set the list on every such client that signs
 users in. (A CIMD client without the list gets no `client_credentials` token.)
 
-Add it to the client's manifest entry. The seeder writes an existing client only with `--rotate`,
-which also issues it a new secret; to set the stored row without rotating:
+Add it to the client's manifest entry and run the seeder with `--sync`, which writes an existing
+client and keeps its secret (`--rotate` writes it and issues a new secret).
 
-```sql
-UPDATE oauth_clients SET client_credentials_scopes = '["ssf:stream"]'
-WHERE realm_id = '<realm id>' AND client_id = 'notes-app';
-```
-
-A later `--rotate` refuses an entry without the list for a client whose row has one, so the
-rotation cannot lift it unnoticed; to lift it on purpose, set the column to `NULL` first.
+A later `--sync` or `--rotate` refuses an entry without the list for a client whose row has one,
+so the run cannot lift it unnoticed; to lift it on purpose, set the column to `NULL` first.
 
 The token endpoint reads the client row on every request, so the next token request follows the
 list, on every node of a release that knows it (a node of an older release ignores the column).

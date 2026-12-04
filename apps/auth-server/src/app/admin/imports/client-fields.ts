@@ -26,8 +26,9 @@ import { type AdminClient, shownFirstPartyPolicy } from '../clients/representati
  * it moves, and what the change needs.
  *
  * - **What it stores.** A member the entry leaves out stores what the seed
- *   manifest stores for it (`buildInsert` in `infra-db`'s
- *   `seed-clients.ts`): an entry is the whole client, as a manifest's is.
+ *   manifest stored for it before the seed applied it through the import
+ *   (#533; `seed-golden/` holds those rows, and the seed's golden test keeps
+ *   them): an entry is the whole client, as a manifest's is.
  *   Every list that is a set is compared as one, sorted (RFC 8785's order).
  * - **What a change needs.** Each change is authorized as the single
  *   operation it equals (ADR-019 Decision 11): a member the admin API's

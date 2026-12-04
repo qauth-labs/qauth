@@ -1,0 +1,5 @@
+{
+  "manifest": "libs/fastify/realm-file/fixtures/seed-manifests/cimd-grants.json",
+  "realm": "master",
+  "clients": []
+}

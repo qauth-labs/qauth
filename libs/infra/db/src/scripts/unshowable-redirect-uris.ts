@@ -110,7 +110,7 @@ export const REDIRECT_URI_FIXES: Readonly<Record<RedirectUriSource, string>> = {
     'document fetch fails, at the consent screen and at the token endpoint.',
   operator:
     'operator-provisioned: replace the URI in its seed manifest entry and run ' +
-    'db:seed-oauth-clients with --rotate (which also issues a new secret), or update ' +
+    'db:seed-oauth-clients with --sync (or --rotate, which also issues a new secret), or update ' +
     'oauth_clients.redirect_uris by hand. Until then a manifest that names the URI is refused whole.',
   developer: 'owned by a developer: its owner replaces the URI through PATCH /api/clients/:id.',
   dynamic:

@@ -89,11 +89,11 @@
     "db:seed-oauth-clients": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "tsx src/scripts/seed-oauth-clients.ts",
+        "command": "tsx --tsconfig ../../../apps/auth-server/tsconfig.app.json ../../../apps/auth-server/src/seed-oauth-clients.ts",
         "cwd": "libs/infra/db",
         "forwardAllArgs": true
       },
-      "description": "Idempotent OAuth-client provisioner, and scope grants for CIMD clients \u2014 pass `-- --manifest=<path> [--rotate]`"
+      "description": "Apply a seed manifest, a realm file (#533), to the realm it names, directly on the database: its policies and clients through the realm-file import, its CIMD grants, protected resources and system client converged on the file, in one transaction, recorded in the realm's admin audit log. Pass `-- --manifest=<path> [--rotate | --sync] [--dry-run]`: without a flag existing clients are skipped, `--rotate` converges them and re-issues their secrets, `--sync` converges them and keeps their secrets, `--dry-run` prints the plan and changes nothing. A relative path is read from libs/infra/db. The command is the auth server's src/seed-oauth-clients.ts."
     },
     "db:grants": {
       "executor": "nx:run-commands",

@@ -227,7 +227,21 @@ export async function readPolicyState(
   realmId: string,
   tx?: Parameters<FastifyRequest['server']['policyStore']['get']>[1]
 ): Promise<RealmPolicyState & { readonly schemaVersion: string }> {
-  const { policyStore, realmSecretStore } = request.server;
+  return readPolicyStateOf(request.server, realmId, tx);
+}
+
+/**
+ * {@link readPolicyState} through a server's policy store, outside a request:
+ * the seed script's process reads a realm's policies so (#533).
+ *
+ * @throws NotFoundError when the realm is gone
+ */
+export async function readPolicyStateOf(
+  server: Pick<FastifyRequest['server'], 'policyStore' | 'realmSecretStore'>,
+  realmId: string,
+  tx?: Parameters<FastifyRequest['server']['policyStore']['get']>[1]
+): Promise<RealmPolicyState & { readonly schemaVersion: string }> {
+  const { policyStore, realmSecretStore } = server;
   if (realmSecretStore === null) {
     const snapshot = await policyStore.get(realmId, tx);
     if (snapshot === undefined) throw new NotFoundError('Realm', realmId);

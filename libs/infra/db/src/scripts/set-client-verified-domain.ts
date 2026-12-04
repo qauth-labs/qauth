@@ -5,8 +5,8 @@
  * Every screen that names a client leads with its verified domain (ADR-019
  * Decision 6, #593); an operator-provisioned client without one shows as an
  * unverified app. The seed manifest's `verified_domain` reaches an existing
- * client only with `--rotate`, which also rotates its secret. This writes the
- * column alone. A public suffix, a URL, a port, an IP address or a single
+ * client only with `--sync` or `--rotate`, which write the whole entry. This
+ * writes the column alone. A public suffix, a URL, a port, an IP address or a single
  * label is refused, as the manifest refuses it.
  *
  * Usage (from the repo root):
@@ -15,7 +15,7 @@
  *     pnpm nx run infra-db:db:set-client-verified-domain -- \
  *     --realm=<realm name> --client-id=<client_id> (--domain=<domain> | --clear)
  *
- * A later `db:seed-oauth-clients --rotate` writes the manifest entry's
+ * A later `db:seed-oauth-clients --sync` or `--rotate` writes the manifest entry's
  * `verified_domain` over it (none clears it), so put the domain in the
  * manifest too.
  */
@@ -83,7 +83,7 @@ async function main(): Promise<void> {
       case 'not_operator_provisioned':
         console.error(
           `Client ${client} is not operator-provisioned (provisioned_by_operator is false), so no screen would show a verified domain for it. Nothing changed. ` +
-            'A dynamically registered or developer-owned client stays unverified; to vouch for it, provision it with db:seed-oauth-clients --rotate.'
+            'A dynamically registered or developer-owned client stays unverified; any other is vouched for by db:seed-oauth-clients --rotate.'
         );
         process.exitCode = 1;
         return;
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
         break;
     }
     console.log(
-      'A later db:seed-oauth-clients --rotate writes the manifest entry’s verified_domain over this value, so put it in the manifest too.'
+      'A later db:seed-oauth-clients --sync or --rotate writes the manifest entry’s verified_domain over this value, so put it in the manifest too.'
     );
   } finally {
     await db.$client.end();

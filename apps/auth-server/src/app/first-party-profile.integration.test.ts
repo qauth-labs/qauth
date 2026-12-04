@@ -39,8 +39,8 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const DB_LIB = path.resolve(process.cwd(), 'libs/infra/db');
-const TSX_CLI = createRequire(path.join(DB_LIB, 'package.json')).resolve('tsx/cli');
+const AUTH_SERVER = path.resolve(process.cwd(), 'apps/auth-server');
+const TSX_CLI = createRequire(path.join(AUTH_SERVER, 'package.json')).resolve('tsx/cli');
 
 const PORTAL_CALLBACK = 'https://portal.example.com/auth/callback';
 const PORTAL_JWKS = {
@@ -162,9 +162,9 @@ describe('first-party profile write paths and the provisioned system client (rea
     try {
       const child = spawn(
         process.execPath,
-        [TSX_CLI, 'src/scripts/seed-oauth-clients.ts', `--manifest=${file}`],
+        [TSX_CLI, 'src/seed-oauth-clients.ts', `--manifest=${file}`],
         {
-          cwd: DB_LIB,
+          cwd: AUTH_SERVER,
           env: {
             PATH: process.env['PATH'] ?? '',
             DATABASE_URL: infra.postgres.connectionString,

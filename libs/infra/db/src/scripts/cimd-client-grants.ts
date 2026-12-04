@@ -11,7 +11,7 @@
  * client nothing on it. This writes those calls, from the `cimd_clients`
  * section of the seed manifest, and nothing else.
  *
- * The logic lives here, apart from the CLI in `seed-oauth-clients.ts`, so it
+ * The logic lives here, apart from the seed command (the auth server's `src/seed-oauth-clients.ts`), so it
  * can be tested without running the script.
  */
 import { and, eq, sql } from 'drizzle-orm';

@@ -1,0 +1,39 @@
+{
+  "manifest": "apps/wire-suite/seed/clients.json",
+  "realm": "master",
+  "clients": [
+    {
+      "clientId": "wire-confidential",
+      "name": "Wire suite confidential client",
+      "description": "Provisioned for the black-box wire suite (apps/wire-suite). Never seed this into a deployment that serves real users.",
+      "redirectUris": ["http://127.0.0.1:9/wire-suite/callback"],
+      "postLogoutRedirectUris": ["http://127.0.0.1:9/wire-suite/signed-out"],
+      "backchannelLogoutUri": null,
+      "backchannelLogoutUriSource": null,
+      "backchannelLogoutSessionRequired": false,
+      "scopes": ["openid", "profile", "email", "offline_access", "wire:read"],
+      "clientCredentialsScopes": null,
+      "audience": null,
+      "idJagTargets": [],
+      "requirePkce": true,
+      "tokenEndpointAuthMethod": "client_secret_basic",
+      "grantTypes": ["authorization_code", "refresh_token", "client_credentials"],
+      "responseTypes": ["code"],
+      "isAgent": false,
+      "maxAgentMode": null,
+      "jwks": null,
+      "jwksUri": null,
+      "webauthnAllowedOrigins": [],
+      "dpopBoundAccessTokens": false,
+      "verifiedDomain": null,
+      "firstPartyProfile": null,
+      "firstPartyPolicy": null,
+      "firstPartyReason": null,
+      "hostedFlows": null,
+      "registrationChallenge": null,
+      "enabled": true,
+      "provisionedByOperator": true,
+      "secret": "issued"
+    }
+  ]
+}

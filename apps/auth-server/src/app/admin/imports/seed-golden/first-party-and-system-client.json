@@ -1,0 +1,43 @@
+{
+  "manifest": "libs/fastify/realm-file/fixtures/seed-manifests/first-party-and-system-client.json",
+  "realm": "master",
+  "clients": [
+    {
+      "clientId": "notes-backend",
+      "name": "Notes",
+      "description": null,
+      "redirectUris": ["com.example.notes:/callback"],
+      "postLogoutRedirectUris": [],
+      "backchannelLogoutUri": null,
+      "backchannelLogoutUriSource": null,
+      "backchannelLogoutSessionRequired": false,
+      "scopes": [],
+      "clientCredentialsScopes": null,
+      "audience": null,
+      "idJagTargets": [],
+      "requirePkce": true,
+      "tokenEndpointAuthMethod": "private_key_jwt",
+      "grantTypes": ["authorization_code", "refresh_token"],
+      "responseTypes": ["code"],
+      "isAgent": false,
+      "maxAgentMode": null,
+      "jwks": null,
+      "jwksUri": "https://notes.example.com/.well-known/jwks.json",
+      "webauthnAllowedOrigins": [],
+      "dpopBoundAccessTokens": false,
+      "verifiedDomain": null,
+      "firstPartyProfile": "native_backend",
+      "firstPartyPolicy": {
+        "flows": ["login", "register", "reset"],
+        "email_code_after_password": false,
+        "pkce_required": true
+      },
+      "firstPartyReason": "Notes is our own app, published under our brand.",
+      "hostedFlows": null,
+      "registrationChallenge": null,
+      "enabled": true,
+      "provisionedByOperator": true,
+      "secret": "none"
+    }
+  ]
+}

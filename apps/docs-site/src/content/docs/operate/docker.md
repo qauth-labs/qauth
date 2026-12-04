@@ -777,9 +777,9 @@ Two client columns hold resource identifiers, and each does one job:
   `POST /api/clients`, a CIMD metadata document and the manifest's `cimd_clients`
   entries cannot, and a client created by one of them has an empty list.
 - The seed skips a client that already exists. To change the list of an existing
-  client, re-run its entry with `--rotate`, which also issues a new secret to a
-  client that authenticates with one, or set `oauth_clients.id_jag_targets` with
-  an `UPDATE` by hand.
+  client, re-run its entry with `--sync`, which keeps its secret, or with
+  `--rotate`, which also issues a new secret to a client that authenticates with
+  one.
 - Before migration 0027 the targets were read from `audience`. The migration
   copies nothing, so a client set up that way mints and redeems nothing until its
   targets are listed here.
@@ -833,10 +833,10 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
   operator's to ensure.
 - With `pkce_required: false` the seed prints a warning naming the client. PKCE
   stays required on the redirect flow for every client.
-- A `--rotate` entry that sets a profile on a client a developer, dynamic
-  registration or a CIMD document created is refused by name before anything
-  is written for it, and that client is left unchanged. The other entries run
-  as usual, and the seed exits `1`.
+- A `--rotate` or `--sync` entry for a client a developer, dynamic
+  registration or a CIMD document created, or a service account's, is refused
+  by name before anything is written for it, and that client is left
+  unchanged. The other entries run as usual, and the seed exits `1`.
 - The system client is provisioned only through `system_client` (or the
   migration runner): a `clients` entry with its id is refused before anything
   is written. The seed takes that id from the manifest's `system_client`, or
@@ -849,13 +849,13 @@ client on `/oauth/authorize`. Set the profile on the client's entry in the
   exactly with a profile. Dynamic registration, `POST /api/clients` and a
   CIMD document can never set one.
 - A first-party client authenticates with `private_key_jwt`, so the seed
-  issues and prints no secret for it, on creation or on `--rotate`: the row
+  issues and prints no secret for it, on creation, `--sync` or `--rotate`: the row
   holds a hash no secret matches. QAuth 0.2.6 and earlier printed a secret
   for every `clients` entry, a `private_key_jwt` or `none` one too; running
   that entry once more with `--rotate` replaces its hash, and the printed
   secret then verifies nowhere, whatever the client's method becomes later.
 - The seed skips a client that already exists. Changing or removing a profile
-  goes through `--rotate`. Removing it revokes every refresh token of the
+  goes through `--sync` or `--rotate`. Removing it revokes every refresh token of the
   client not already revoked, in every family and for every user.
   Each change of the profile, its policy or its reason is recorded as a
   `client.first_party_changed` event (see [Events](/reference/events/)).
@@ -895,8 +895,8 @@ Registration is off unless two operators' switches both allow it:
   own sign-up. A client with no list, or an empty one, starts no registration.
 - `hosted_flows` needs the `authorization_code` grant: a registration ends in
   an authorization code.
-- The seed skips a client that already exists. `--rotate` writes the list the
-  manifest names, and clears it when the entry no longer names one.
+- The seed skips a client that already exists. `--sync` and `--rotate` write the
+  list the manifest names, and clear it when the entry no longer names one.
 - Registration runs only on the Interaction API (`INTERACTION_UI_ENABLED`).
   With it off, `prompt=create` is refused whatever the switches say.
 - A `native_backend` client's own flows (`first_party_policy.flows`) are for
@@ -919,7 +919,7 @@ or for one client, with `"registration_challenge": true` on its entry in the
   it requires, never sent to the browser in its place.
 - Like `hosted_flows`, only the manifest writes it: dynamic registration,
   `POST /api/clients` and a CIMD document never do, so no client can lift its
-  own. `--rotate` clears it when the entry no longer names it.
+  own. `--sync` and `--rotate` clear it when the entry no longer names it.
 
 ### Outbound calls and the egress allowlist
 
