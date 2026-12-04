@@ -399,7 +399,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // 580 → 581 with the 2026-12-03 #740 amendment to ADR-005: its note links
     // the spec pin log, where the Internet-Draft's row is.
-    expect(extractAllLinks()).toHaveLength(581);
+    //
+    // 581 → 583 with docs/security/crypto-inventory.md (#1188): two external
+    // links, FIPS 203 and FIPS 204. Its code locations are named without links.
+    expect(extractAllLinks()).toHaveLength(583);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -528,7 +531,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-10-22 cache amendment to ADR-019: 280 → 282 external (RFC 8246
     // and RFC 9111). Anchors, route, blob and unresolved unchanged.
-    expect(untouchedExternalOrAnchor).toBe(282 + 38);
+    // The crypto inventory (#1188): 282 → 284 external (FIPS 203 and FIPS 204).
+    expect(untouchedExternalOrAnchor).toBe(284 + 38);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

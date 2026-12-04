@@ -128,6 +128,12 @@ With the internal TLS files it serves mutual TLS only, TLS 1.3 and HTTP/1.1:
   replaced among them), gets `403`. Every `403` closes its connection, and the
   peer connects again under the files served then.
 - It holds at most 1024 connections at once.
+- Its key exchange is the hybrid post-quantum X25519MLKEM768 alone, and so is
+  that of the internal client every role calls the signer with: a peer that
+  offers no X25519MLKEM768 fails the handshake, and the listener logs why. A
+  scraper built without it, such as a Prometheus built with a Go older than
+  1.24, needs `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE=true` until it is upgraded;
+  see [TLS key exchange](/operate/tls-key-exchange/#the-internal-listener).
 
 A process whose roles are split refuses to start, naming each setting, when
 the three files or `INTERNAL_PEER_ROLES` are missing: neither the signer nor

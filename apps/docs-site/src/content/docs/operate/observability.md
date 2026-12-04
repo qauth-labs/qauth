@@ -396,26 +396,27 @@ QAuth exposes Prometheus metrics in text exposition format at
 port. The endpoint includes default process/runtime metrics plus QAuth counters
 and gauges:
 
-| Metric                                             | Type    | Labels                        | Meaning                                                                  |
-| -------------------------------------------------- | ------- | ----------------------------- | ------------------------------------------------------------------------ |
-| `qauth_login_attempts_total`                       | counter | `result`, `reason`            | Login outcomes (success/failure).                                        |
-| `qauth_tokens_issued_total`                        | counter | `type`, `grant_type`          | Tokens issued by type and grant.                                         |
-| `qauth_client_secret_checks_shed_total`            | counter | none                          | Client-secret checks refused with 503 because the Argon2 queue was full. |
-| `qauth_job_runs_total`                             | counter | `job`, `result`               | Background job runs by outcome.                                          |
-| `qauth_events_oldest_unread_age_seconds`           | gauge   | none                          | Seconds the oldest committed event has been held back from readers.      |
-| `qauth_events_telemetry_dropped_total`             | counter | `reason`                      | Event log records not exported; present only when the export is on.      |
-| `qauth_events_pending`                             | gauge   | `kind`                        | Event deliveries not finished yet, by delivery route.                    |
-| `qauth_events_delivery_lag_seconds`                | gauge   | none                          | Seconds the oldest event that waits for a delivery has waited.           |
-| `qauth_events_delivery_attempts_total`             | counter | `kind`, `result`              | Event delivery attempts by route and result.                             |
-| `qauth_events_delivery_signer_held`                | gauge   | none                          | Deliveries this node holds because the signer is unavailable.            |
-| `qauth_events_delivery_signer_held_oldest_seconds` | gauge   | none                          | Seconds since this node first held the oldest of them.                   |
-| `qauth_events_retention_deleted_total`             | counter | `category`                    | Events the retention job deleted, by category.                           |
-| `qauth_events_oldest_age_seconds`                  | gauge   | `category`                    | Seconds since each category's oldest stored event was written.           |
-| `qauth_session_cache_lookups_total`                | counter | `result`                      | Browser session cache reads; `hit` over all is the cache hit rate.       |
-| `qauth_session_postgres_reads_total`               | counter | `result`                      | Postgres reads of a browser session.                                     |
-| `qauth_session_last_seen_writes_total`             | counter | `result`                      | Conditional writes of a browser session's last-seen time.                |
-| `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`  | Breach-list checks of a password: hits, misses and failed checks.        |
-| `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason` | Signer calls the signer service refused a peer.                          |
+| Metric                                             | Type    | Labels                             | Meaning                                                                  |
+| -------------------------------------------------- | ------- | ---------------------------------- | ------------------------------------------------------------------------ |
+| `qauth_login_attempts_total`                       | counter | `result`, `reason`                 | Login outcomes (success/failure).                                        |
+| `qauth_tokens_issued_total`                        | counter | `type`, `grant_type`               | Tokens issued by type and grant.                                         |
+| `qauth_client_secret_checks_shed_total`            | counter | none                               | Client-secret checks refused with 503 because the Argon2 queue was full. |
+| `qauth_job_runs_total`                             | counter | `job`, `result`                    | Background job runs by outcome.                                          |
+| `qauth_events_oldest_unread_age_seconds`           | gauge   | none                               | Seconds the oldest committed event has been held back from readers.      |
+| `qauth_events_telemetry_dropped_total`             | counter | `reason`                           | Event log records not exported; present only when the export is on.      |
+| `qauth_events_pending`                             | gauge   | `kind`                             | Event deliveries not finished yet, by delivery route.                    |
+| `qauth_events_delivery_lag_seconds`                | gauge   | none                               | Seconds the oldest event that waits for a delivery has waited.           |
+| `qauth_events_delivery_attempts_total`             | counter | `kind`, `result`                   | Event delivery attempts by route and result.                             |
+| `qauth_events_delivery_signer_held`                | gauge   | none                               | Deliveries this node holds because the signer is unavailable.            |
+| `qauth_events_delivery_signer_held_oldest_seconds` | gauge   | none                               | Seconds since this node first held the oldest of them.                   |
+| `qauth_events_retention_deleted_total`             | counter | `category`                         | Events the retention job deleted, by category.                           |
+| `qauth_events_oldest_age_seconds`                  | gauge   | `category`                         | Seconds since each category's oldest stored event was written.           |
+| `qauth_session_cache_lookups_total`                | counter | `result`                           | Browser session cache reads; `hit` over all is the cache hit rate.       |
+| `qauth_session_postgres_reads_total`               | counter | `result`                           | Postgres reads of a browser session.                                     |
+| `qauth_session_last_seen_writes_total`             | counter | `result`                           | Conditional writes of a browser session's last-seen time.                |
+| `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`       | Breach-list checks of a password: hits, misses and failed checks.        |
+| `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason`      | Signer calls the signer service refused a peer.                          |
+| `qauth_egress_tls_key_exchanges_total`             | counter | `purpose`, `group`, `post_quantum` | Outbound TLS connections by the key exchange group they negotiated.      |
 
 Label values, as emitted today. The plugin
 (`apps/auth-server/src/app/plugins/metrics.ts`) does not constrain them, so treat
@@ -475,6 +476,15 @@ each list as **open** — a new call site can add a value without a schema chang
   calls running as one peer may). A rise of `not_allowed` means a
   process calls as another role than it serves: check that each certificate's
   SAN maps to its process's role in `INTERNAL_PEER_ROLES`.
+- `qauth_egress_tls_key_exchanges_total` counts every TLS connection the
+  egress client made (webhooks, client metadata documents, upstream OpenID
+  Connect, JWKS and status-list fetches), by the call's `purpose` and the
+  `group` its key exchange negotiated: `X25519MLKEM768`, `X25519`,
+  `prime256v1`, `secp384r1`, `secp521r1`, `none` (TLS 1.2 RSA key transport),
+  `unknown` or `other`. `post_quantum` is `true` for `X25519MLKEM768` only. A
+  remote server without ML-KEM still answers and is counted under its
+  classical group; the server logs each such host once an hour. See
+  [TLS key exchange](/operate/tls-key-exchange/).
 
 ### Who can read the metrics
 

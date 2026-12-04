@@ -324,6 +324,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Every TLS connection QAuth makes or accepts names its key exchange, and
+  runs the hybrid post-quantum X25519MLKEM768 where the other side can**
+  ([#1188], ADR-005). Traffic recorded today can be decrypted once its key
+  exchange breaks; only a post-quantum key exchange protects it. QAuth got
+  X25519MLKEM768 so far only from OpenSSL 3.5's default list, which a Node.js
+  update, an `OPENSSL_CONF` file or a library swap could change silently.
+  - **Internal traffic is pinned.** The internal mTLS listener and its
+    client offer X25519MLKEM768 alone: a peer without it fails the handshake,
+    and the listener logs why. `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE` (off)
+    also lets in a peer that offers only X25519, such as a metrics scraper
+    built with a Go older than 1.24, and the server warns at boot while it is
+    on.
+  - **Every other connection prefers it.** Egress, PostgreSQL, Redis, SMTP
+    and the KMS and Vault key adapters offer X25519MLKEM768 first, then
+    X25519 and the NIST curves, and so does every other TLS client in the
+    process through Node's default. A server without ML-KEM still connects.
+    `qauth_egress_tls_key_exchanges_total` counts outbound connections by
+    purpose and negotiated group, and a classical server is logged by host,
+    once an hour. PostgreSQL and Redis log the group of their first
+    connection, and the key adapters warn of a classical one.
+  - **The boot check.** The server refuses to start when the OpenSSL that
+    Node.js links is older than 3.5 or lacks X25519MLKEM768, and logs the
+    OpenSSL version and the group lists at start. Node.js 26.10 bundles
+    OpenSSL 3.5.8; a build against an older system OpenSSL is refused.
+  - **The TLS terminator.** The reference nginx configuration sets
+    `ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1`, and a new
+    operator guide, [TLS key exchange](https://docs.qauth.dev/operate/tls-key-exchange/),
+    configures nginx, HAProxy, Caddy, Traefik and Envoy in front of the
+    public and admin listeners, with an `openssl s_client` check from
+    outside. PostgreSQL 18 offers the hybrid group only once `ssl_groups`
+    names it. `docs/security/crypto-inventory.md` starts with the TLS rows.
+
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
   logout, token exchange and the admin API's authority check verified the
@@ -5411,6 +5443,7 @@ It adds migrations 0068 and 0069.
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
+[#1188]: https://github.com/qauth-labs/qauth/issues/1188
 
 ### Deprecated
 
