@@ -47,7 +47,7 @@ function refusalOf(guard: ResourceGuard, error: unknown): JsonObject {
 
 /** A validated token holding exactly `scopes`, for the scope checks. */
 function tokenWithScopes(scopes: string[]): ValidatedToken {
-  return { scopes, audience: [], raw: {} };
+  return { scopes, audience: [], raw: {}, pqcVerified: false };
 }
 
 /** jwt/access-token: RFC 9068 §4 checks, through `ResourceGuard.authenticate`. */
@@ -144,6 +144,121 @@ function keyReasonOf(reason: string): string {
   return `unclassified: ${reason}`;
 }
 
+/** The issuer and audience to point a guard at for a case that checks neither: those the token names. */
+function issuerAndAudienceOf(token: string): { issuer: string; audience: string } {
+  const payload = JSON.parse(
+    Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')
+  ) as JsonObject;
+  return { issuer: String(payload['iss']), audience: String(payload['aud']) };
+}
+
+/**
+ * pqc/parallel-hybrid-jws: both signatures of a hybrid token, through
+ * `ResourceGuard.authenticate`. The detached signature reaches the guard as
+ * QAuth delivers it, in the introspection response, with the case's
+ * `pqc_alg` beside it; `require_pqc` is `pqc: 'required'`, and its absence
+ * `pqc: 'accept'`. Run in both validation modes, which must agree.
+ */
+async function parallelHybridJws(input: JsonObject): Promise<JsonObject> {
+  const jwt = await parallelHybridOutcome(input, 'jwt');
+  const introspection = await parallelHybridOutcome(input, 'introspection');
+  if (JSON.stringify(jwt) !== JSON.stringify(introspection)) {
+    throw new Error(
+      `the validation modes disagree: jwt ${JSON.stringify(jwt)}, introspection ${JSON.stringify(introspection)}`
+    );
+  }
+  return jwt;
+}
+
+async function parallelHybridOutcome(
+  input: JsonObject,
+  validationMode: 'jwt' | 'introspection'
+): Promise<JsonObject> {
+  const token = input['token'] as string;
+  const jwks = input['jwks'];
+  const { issuer, audience } = issuerAndAudienceOf(token);
+  const introspectionEndpoint = 'https://introspection.vectors.invalid/introspect';
+  const guard = new ResourceGuard({
+    resource: audience,
+    authorizationServer: issuer,
+    validationMode,
+    jwksUri: 'https://jwks.vectors.invalid/jwks.json',
+    introspectionEndpoint,
+    introspectionClient: { clientId: 'vectors', clientSecret: 'vectors' },
+    requireAccessTokenTyp: true,
+    pqc: input['require_pqc'] === true ? 'required' : 'accept',
+    logger: { warn: () => undefined, error: () => undefined },
+    fetch: async (url) => {
+      const body =
+        String(url) === introspectionEndpoint
+          ? {
+              active: true,
+              iss: issuer,
+              aud: audience,
+              token_type: 'Bearer',
+              ...(input['pqc_signature'] === undefined
+                ? {}
+                : { pqc_signature: input['pqc_signature'] }),
+              ...(input['pqc_alg'] === undefined ? {} : { pqc_alg: input['pqc_alg'] }),
+            }
+          : jwks;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => structuredClone(body),
+        text: async () => JSON.stringify(body),
+      };
+    },
+  });
+  vi.setSystemTime((input['now'] as number) * 1000);
+  try {
+    const validated = await guard.authenticate(`Bearer ${token}`);
+    // A token that asserts a post-quantum signature is valid only with it verified.
+    if (validated.pqcVerified !== hasPqcHeader(token)) {
+      throw new Error(`pqcVerified is ${String(validated.pqcVerified)} for a valid token`);
+    }
+    return { valid: true };
+  } catch (error) {
+    if (!(error instanceof InvalidTokenError)) throw error;
+    return { valid: false, reason: hybridReasonOf(error.reason) };
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+/** Whether a token's header carries any of the hybrid carrier's members. */
+function hasPqcHeader(token: string): boolean {
+  const header = JSON.parse(
+    Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+  ) as JsonObject;
+  return ['pqc_ver', 'pqc_alg', 'pqc_kid'].some((member) => member in header);
+}
+
+/** Which check of pqc/parallel-hybrid-jws an `InvalidTokenError` reason stands for. */
+function hybridReasonOf(reason: string): string {
+  switch (reason) {
+    case 'token expired':
+    case 'signature verification failed':
+      return 'classical';
+    case 'token carries no post-quantum signature, which this resource requires':
+      return 'pqc-required';
+    case 'unsupported post-quantum carrier version':
+      return 'version';
+    case 'unsupported post-quantum algorithm':
+      return 'algorithm';
+    case 'post-quantum signature unavailable':
+      return 'signature-missing';
+    case 'post-quantum algorithm reported by introspection does not match the token':
+      return 'transport-alg';
+    case 'no matching post-quantum key':
+      return 'key';
+    case 'post-quantum signature verification failed':
+      return 'pqc-signature';
+    default:
+      return `unclassified: ${reason}`;
+  }
+}
+
 /** resource/bearer-challenge: the status and `WWW-Authenticate` of a refusal. */
 async function bearerChallenge(input: JsonObject): Promise<JsonObject> {
   const guard = new ResourceGuard({
@@ -229,6 +344,7 @@ async function scopeCheck(input: JsonObject): Promise<JsonObject> {
 /** One function per family claimed in `claims.json`, and no other. */
 export const adapters: Readonly<Record<string, (input: JsonObject) => Promise<JsonObject>>> = {
   'jwt/access-token': accessToken,
+  'pqc/parallel-hybrid-jws': parallelHybridJws,
   'resource/bearer-challenge': bearerChallenge,
   'resource/jwks-cache': jwksCache,
   'resource/metadata': metadata,
