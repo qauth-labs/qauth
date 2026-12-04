@@ -232,14 +232,16 @@ export class ResourceGuard {
     });
   }
 
-  private buildSecurityEventReceiver(config: ResourceGuardConfig): SecurityEventReceiver | undefined {
+  private buildSecurityEventReceiver(
+    config: ResourceGuardConfig
+  ): SecurityEventReceiver | undefined {
     const events = config.securityEvents;
     if (events === undefined) {
       return undefined;
     }
     if (typeof events.audience !== 'string' || events.audience.length === 0) {
       throw new ResourceGuardConfigError(
-        '`securityEvents.audience` is required: the client_id of the stream receiver, which QAuth puts in every SET\'s aud'
+        "`securityEvents.audience` is required: the client_id of the stream receiver, which QAuth puts in every SET's aud"
       );
     }
     if (events.authorizationHeader !== undefined && events.authorizationHeader.length === 0) {

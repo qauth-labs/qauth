@@ -99,6 +99,85 @@ describe('ResourceGuard config validation', () => {
   });
 });
 
+describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () => {
+  const base = { resource: RESOURCE, authorizationServer: ISSUER };
+
+  it('refuses jwksCacheTtlMs above 5 minutes, naming the loud option that allows it', () => {
+    expect(() => new ResourceGuard({ ...base, jwksCacheTtlMs: 300_001 })).toThrow(
+      /`jwksCacheTtlMs`.*`dangerouslyAllowJwksCacheAboveFiveMinutes: true`/
+    );
+    expect(
+      () =>
+        new ResourceGuard({
+          ...base,
+          jwksCacheTtlMs: 600_000,
+          dangerouslyAllowJwksCacheAboveFiveMinutes: true,
+        })
+    ).not.toThrow();
+  });
+
+  it('accepts lower numbers and refuses ones that are not positive integers', () => {
+    expect(
+      () => new ResourceGuard({ ...base, jwksCacheTtlMs: 60_000, jwksUnknownKidCooldownMs: 5_000 })
+    ).not.toThrow();
+    expect(() => new ResourceGuard({ ...base, jwksUnknownKidCooldownMs: 0 })).toThrow(
+      /`jwksUnknownKidCooldownMs`/
+    );
+    expect(() => new ResourceGuard({ ...base, deniedKids: [''] })).toThrow(/deniedKids/);
+  });
+
+  it('refuses a token whose kid is denied from the start, or later', async () => {
+    const token = await new SignJWT({ sub: 's', client_id: 'c' })
+      .setProtectedHeader({ alg: 'EdDSA', kid: 'k1' })
+      .setIssuedAt()
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setExpirationTime('300s')
+      .sign(privateKey);
+    const seeded = new ResourceGuard({
+      ...base,
+      deniedKids: ['k1'],
+      fetch: jwksFetch({ keys: [publicJwk] }),
+    });
+    await expect(seeded.authenticate(`Bearer ${token}`)).rejects.toThrow(/signing key is denied/);
+
+    const guard = new ResourceGuard({ ...base, fetch: jwksFetch({ keys: [publicJwk] }) });
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toBeDefined();
+    expect(guard.denyKid('k1')).toBe(true);
+    expect(guard.denyKid('k1')).toBe(false);
+    expect(guard.deniedKids()).toEqual(['k1']);
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toThrow(/signing key is denied/);
+  });
+
+  it('refuses a denied kid in introspection mode before introspecting', async () => {
+    let introspections = 0;
+    const token = await new SignJWT({ sub: 's', client_id: 'c' })
+      .setProtectedHeader({ alg: 'EdDSA', kid: 'k1' })
+      .setIssuedAt()
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setExpirationTime('300s')
+      .sign(privateKey);
+    const guard = new ResourceGuard({
+      ...base,
+      validationMode: 'introspection',
+      introspectionClient: { clientId: 'rs', clientSecret: 'secret' },
+      deniedKids: ['k1'],
+      fetch: (async (url: string | URL) => {
+        if (String(url).endsWith('/oauth/introspect')) introspections += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ keys: [publicJwk] }),
+          text: async () => '',
+        };
+      }) as never,
+    });
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(InvalidTokenError);
+    expect(introspections).toBe(0);
+  });
+});
+
 describe('ResourceGuard metadata', () => {
   const guard = new ResourceGuard({
     resource: RESOURCE,

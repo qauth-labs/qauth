@@ -167,7 +167,10 @@ export class SecurityEventReceiver {
         );
       }
       if (!isSecEventMediaType(request.contentType)) {
-        throw new SecurityEventError('invalid_request', `the media type is not ${SECEVENT_MEDIA_TYPE}`);
+        throw new SecurityEventError(
+          'invalid_request',
+          `the media type is not ${SECEVENT_MEDIA_TYPE}`
+        );
       }
       await this.receive(bodyText(request.body));
       return { statusCode: 202 };
