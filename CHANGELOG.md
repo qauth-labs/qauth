@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`@qauth-labs/resource-guard` verifies the post-quantum half of a hybrid
+  token** ([#741], ADR-005, ADR-018 §6). The new `pqc` option, `'off'`,
+  `'accept'` or `'required'`, checks the detached ML-DSA-65 signature over
+  the token's signing input. Left unset it follows the issuer: `'required'`
+  while the AS JWKS publishes an `AKP` key, `'off'` only while it publishes
+  none, so a guard pointed at a classical issuer validates exactly as before
+  and one pointed at a hybrid issuer refuses a token signed with Ed25519
+  alone. `'accept'` takes such tokens during a migration and is logged once
+  at start as a downgrade; a token that asserts a post-quantum signature is
+  held to it in every mode but `'off'`. The signature comes from
+  introspection, where QAuth delivers it, so the check needs
+  `introspectionClient` in either validation mode; in `jwt` mode the guard
+  introspects only the tokens whose post-quantum half it checks. The ML-DSA
+  key is picked from the JWKS by the signed `pqc_kid`, under the same cache
+  rule and deny-list as the Ed25519 key. A validated token carries
+  `pqcVerified`, and the guard takes a `logger`. Verification goes through
+  `@noble/post-quantum`, now a dependency of the package, behind one module
+  that the verify half of QAuth's post-quantum library ([#1203]) replaces.
+  The guard runs the `pqc/parallel-hybrid-jws` vectors in both validation
+  modes.
 - **Every SDK runs the shared test vectors** ([#597], ADR-018 §6). An SDK
   lists the vector families it runs in `vectors/claims.json`
   (`qauth-vector-claims/1-rc.0`) and runs them through an adapter, one
@@ -5421,6 +5441,7 @@ It adds migrations 0068 and 0069.
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#740]: https://github.com/qauth-labs/qauth/issues/740
+[#741]: https://github.com/qauth-labs/qauth/issues/741
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
@@ -5481,6 +5502,7 @@ It adds migrations 0068 and 0069.
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
+[#1203]: https://github.com/qauth-labs/qauth/issues/1203
 
 ### Deprecated
 
