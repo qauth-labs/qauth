@@ -281,6 +281,80 @@ describe('the interaction id and the flow cookie in the log (#592)', () => {
   });
 });
 
+/**
+ * The interaction-id check read the rest of the URL again for every Interaction
+ * API prefix in it, so a request line that repeats `/ui/interaction/wallet`
+ * cost the square of its length: about 60 ms for 16 KB, on every request, in
+ * the request-line serializer, before the realm resolver or any rate limit.
+ * About ten such requests a second stalled the process. The check now reads
+ * the URL about once; the bounds below are far above that and far below what
+ * the quadratic check took.
+ */
+describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () => {
+  /** The milliseconds `run` takes. */
+  function timed(run: () => void): number {
+    const startedAt = performance.now();
+    run();
+    return performance.now() - startedAt;
+  }
+
+  /** A target of about `bytes` bytes made of `unit` repeated. */
+  const repeated = (unit: string, bytes: number) => unit.repeat(Math.floor(bytes / unit.length));
+
+  it.each([
+    ['the reserved wallet prefix', '/ui/interaction/wallet'],
+    ['the reserved wallet prefix, after empty segments', `/ui/interaction/${'/'.repeat(30)}wallet`],
+    ['the document path', '/interaction/v1-rc.0/openapi.json'],
+    ['the wallet prefix encoded', '%2Fui%2Finteraction%2Fwallet'],
+    ['the wallet prefix encoded twice', '%252Fui%252Finteraction%252Fwallet'],
+  ])('checks a 64 KB target of %s in linear time', (_shape, unit) => {
+    const url = repeated(unit, 64 * 1024);
+    let logged = '';
+    // The quadratic check took 0.7 to 2.4 s for each of these.
+    expect(timed(() => (logged = redactLoggedUrl(url)))).toBeLessThan(100);
+    // Neither is an id, so the URL stays readable.
+    expect(logged).toBe(url);
+    // Behind a query separator, the same.
+    expect(timed(() => redactLoggedUrl(`/x?next=${url}`))).toBeLessThan(100);
+  });
+
+  it('still censors the id behind the last of many reserved prefixes', () => {
+    const id = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
+    const url = `${repeated('/ui/interaction/wallet', 16 * 1024)}/ui/interaction/${id}`;
+    expect(redactLoggedUrl(url)).not.toContain(id);
+  });
+
+  it('logs a 16 KB request line in a few milliseconds', async () => {
+    const captured: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        captured.push(chunk.toString());
+        cb();
+      },
+    });
+    const loggerOptions = buildLoggerOptions(baseEnv) as LoggerOptions;
+    const app = Fastify({ logger: { ...loggerOptions, stream } });
+    app.setNotFoundHandler(answerRouteNotFound);
+    // Warm the app up, so the bound below measures the request line alone.
+    await app.inject({ method: 'GET', url: '/ui/interaction/wallet' });
+
+    const url = repeated('/ui/interaction/wallet', 16 * 1024);
+    let statusCode = 0;
+    const elapsed = await (async () => {
+      const startedAt = performance.now();
+      statusCode = (await app.inject({ method: 'GET', url })).statusCode;
+      return performance.now() - startedAt;
+    })();
+    await app.close();
+
+    expect(statusCode).toBe(404);
+    // The request line, the completion line and the unknown-route line each
+    // censor the URL: about 200 ms with the quadratic check.
+    expect(elapsed).toBeLessThan(50);
+    expect(captured.join('')).toContain('/ui/interaction/wallet/ui/interaction/wallet');
+  });
+});
+
 describe('percentEncodingTolerantPattern', () => {
   it('admits each character plain or percent-encoded, in either hex case', () => {
     const pattern = new RegExp(`^${percentEncodingTolerantPattern('a_b')}$`);

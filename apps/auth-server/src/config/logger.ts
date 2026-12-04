@@ -365,13 +365,54 @@ function percentDecodedForCheck(url: string): string {
  */
 function keepsAnInteractionSegment(url: string): boolean {
   const decoded = percentDecodedForCheck(url);
+  // The end of the path a prefix starts. The prefixes come left to right, so
+  // one search serves every prefix before it.
+  let pathEnd = -1;
   for (const match of decoded.matchAll(INTERACTION_PREFIX_ANYWHERE)) {
-    const rest = decoded.slice(match.index + match[0].length);
-    const end = rest.search(/[?#&\s]/);
-    const segments = (end === -1 ? rest : rest.slice(0, end)).split('/');
-    const first = segments.find((segment) => segment !== '' && segment !== '.');
-    if (first === 'openapi.json' || first === 'wallet') continue;
-    if (segments.some((segment) => !NAMED_INTERACTION_SEGMENTS.has(segment))) return true;
+    const start = match.index + match[0].length;
+    if (pathEnd < start) pathEnd = interactionPathEnd(decoded, start);
+    if (namesASegmentItMayNotShow(decoded, start, pathEnd)) return true;
+  }
+  return false;
+}
+
+/** `/`, as `charCodeAt` reads it. */
+const SLASH_CODE = 0x2f;
+
+/** What ends the path after an Interaction API prefix for the check. */
+const INTERACTION_PATH_END = /[?#&\s]/g;
+
+/** The index of the first {@link INTERACTION_PATH_END} at or after `from`, or the length. */
+function interactionPathEnd(decoded: string, from: number): number {
+  INTERACTION_PATH_END.lastIndex = from;
+  return INTERACTION_PATH_END.exec(decoded)?.index ?? decoded.length;
+}
+
+/**
+ * Whether the segments of `decoded` from `start` to `end` hold one that is
+ * not in {@link NAMED_INTERACTION_SEGMENTS}, unless the first segment that is
+ * neither empty nor `.` is the document path or the wallet prefix.
+ *
+ * Read in place, one segment at a time, and only as far as the answer needs,
+ * never by slicing or splitting the rest of the URL: a URL that repeats a
+ * prefix such as `/ui/interaction/wallet` thousands of times made that cost
+ * the square of its length, about 60 ms for a 16 KB request line, before the
+ * realm resolver or any rate limit ran. A prefix that the scan passes is a
+ * segment it may not show, so the scan of one prefix never reaches the next,
+ * and the whole check reads the URL about once.
+ */
+function namesASegmentItMayNotShow(decoded: string, start: number, end: number): boolean {
+  let first = true;
+  let segmentStart = start;
+  for (let index = start; index <= end; index += 1) {
+    if (index < end && decoded.charCodeAt(index) !== SLASH_CODE) continue;
+    const segment = decoded.slice(segmentStart, index);
+    segmentStart = index + 1;
+    if (first && segment !== '' && segment !== '.') {
+      if (segment === 'openapi.json' || segment === 'wallet') return false;
+      first = false;
+    }
+    if (!NAMED_INTERACTION_SEGMENTS.has(segment)) return true;
   }
   return false;
 }
