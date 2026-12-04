@@ -186,11 +186,31 @@ async function everyClient(
   }
 }
 
+/** The clients of the realm `realmId` whose `client_id` is one of `clientIds`, read in `tx`. */
+async function namedClients(
+  server: ImportStateServer,
+  realmId: string,
+  clientIds: readonly string[],
+  tx: ImportReadTransaction
+): Promise<OAuthClientRecord[]> {
+  const rows: OAuthClientRecord[] = [];
+  for (const clientId of new Set(clientIds)) {
+    const row = await server.repositories.oauthClients.findByClientId(realmId, clientId, tx);
+    if (row !== undefined) rows.push(row);
+  }
+  return rows;
+}
+
 /**
  * The state an import of the realm `realm` is planned against, read through
  * `server` in `tx`: the admin handler's transaction, or none in the stages
  * before it, where `realms.imports.apply` reads it to classify the request
  * (#531), or the seed script's own (#533).
+ *
+ * `only` narrows the clients read to those it names: the seed script plans
+ * without pruning, so the plan reads no other client, and a realm of any
+ * size is seeded (#533). Without it every client is read, up to
+ * {@link MAX_IMPORT_CLIENTS}.
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
@@ -204,11 +224,15 @@ export async function readImportState(
     /** Whether a `client_id` is a CIMD one, which a metadata document describes. */
     readonly isCimdClientId: (clientId: string) => boolean;
   },
-  tx: ImportReadTransaction
+  tx: ImportReadTransaction,
+  only?: readonly string[]
 ): Promise<ImportState> {
   const { systemClientId } = reserved;
   const policies = await readPolicyStateOf(server, realm.id, tx);
-  const rows = await everyClient(server, realm.id, tx);
+  const rows =
+    only === undefined
+      ? await everyClient(server, realm.id, tx)
+      : await namedClients(server, realm.id, only, tx);
   const accounts = await server.repositories.serviceAccounts.list(realm.id, tx);
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
