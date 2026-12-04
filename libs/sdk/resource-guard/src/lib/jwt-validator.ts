@@ -99,16 +99,27 @@ function toValidatedToken(payload: JoseJWTPayload): ValidatedToken {
     expiresAt: payload.exp,
     issuedAt: payload.iat,
     raw: payload as Record<string, unknown>,
+    pqcVerified: false,
   };
 }
 
+/** A token that passed the classical checks, with the header its signature covers. */
+export interface VerifiedAccessToken {
+  /** The normalised claims; `pqcVerified` is `false`, as no post-quantum check ran. */
+  readonly token: ValidatedToken;
+  /** The protected header the verified Ed25519 signature covers. */
+  readonly protectedHeader: Readonly<Record<string, unknown>>;
+}
+
 /**
- * A reusable JWT validator. Construct once and call
- * {@link JwtValidator.validate} per request: the JWKS is cached by QAuth's
- * JWKS cache rule (see `jwks-cache.ts`).
+ * The classical checks of a bearer token, and the key set they use. Internal:
+ * {@link JwtValidator} is its public face, and the guard's post-quantum check
+ * (#741) reads the verified header and shares the key set, so the ML-DSA key
+ * follows the same cache rule and deny-list as the Ed25519 key.
  */
-export class JwtValidator {
-  private readonly jwks: JwksCache;
+export class AccessTokenVerifier {
+  /** The AS JWKS, every key it publishes, classical and ML-DSA alike. */
+  readonly jwks: JwksCache;
   private readonly denylist: KidDenylist;
   private readonly issuer: string;
   private readonly audience: string;
@@ -174,7 +185,8 @@ export class JwtValidator {
   };
 
   /**
-   * Verify a bearer token. Resolves to the normalised claims on success.
+   * Verify a bearer token. Resolves to the normalised claims, and the
+   * protected header the signature covers, on success.
    *
    * @throws {InvalidTokenError} for any verification failure — bad signature,
    * expiry, wrong issuer, wrong/absent audience, disallowed algorithm, an
@@ -184,7 +196,7 @@ export class JwtValidator {
    * does not verify. The reason is short and non-sensitive (safe for
    * `error_description`/logs); the token is never included.
    */
-  async validate(token: string): Promise<ValidatedToken> {
+  async verify(token: string): Promise<VerifiedAccessToken> {
     let payload: JoseJWTPayload;
     let protectedHeader: Record<string, unknown>;
     try {
@@ -210,7 +222,7 @@ export class JwtValidator {
     // possession, and this SDK verifies none, so it is refused rather than
     // accepted as a plain bearer. Read from the verified payload only.
     refuseNonBearerToken(payload['cnf']);
-    return toValidatedToken(payload);
+    return { token: toValidatedToken(payload), protectedHeader };
   }
 
   /**
@@ -242,12 +254,47 @@ export class JwtValidator {
 }
 
 /**
+ * A reusable JWT validator. Construct once and call
+ * {@link JwtValidator.validate} per request: the JWKS is cached by QAuth's
+ * JWKS cache rule (see `jwks-cache.ts`). It checks the Ed25519 signature
+ * alone, so its tokens carry `pqcVerified: false`; `ResourceGuard` adds the
+ * post-quantum check of a hybrid token (#741).
+ */
+export class JwtValidator {
+  private readonly verifier: AccessTokenVerifier;
+
+  /**
+   * @throws {ResourceGuardConfigError} for a cache timing the rule refuses: a
+   *   value that is not a positive integer, or a cache lifetime above 5
+   *   minutes without `dangerouslyAllowJwksCacheAboveFiveMinutes`.
+   */
+  constructor(options: JwtValidatorOptions) {
+    this.verifier = new AccessTokenVerifier(options);
+  }
+
+  /**
+   * Verify a bearer token. Resolves to the normalised claims on success.
+   *
+   * @throws {InvalidTokenError} for any verification failure — bad signature,
+   * expiry, wrong issuer, wrong/absent audience, disallowed algorithm, an
+   * unknown or denied signing key (#668), a
+   * `typ` that is not `at+jwt` (#283), or a sender-constrained token (one
+   * carrying `cnf`, such as a DPoP-bound token), which needs a proof this SDK
+   * does not verify. The reason is short and non-sensitive (safe for
+   * `error_description`/logs); the token is never included.
+   */
+  async validate(token: string): Promise<ValidatedToken> {
+    return (await this.verifier.verify(token)).token;
+  }
+}
+
+/**
  * Whether a verification error means the key set could not be obtained, as
  * opposed to a verdict on the token: a JWKS fetch timeout, a malformed key set,
  * jose's generic error for a non-2xx JWKS response, or a transport error that
  * is not a jose error at all.
  */
-function isJwksUnavailable(error: unknown): boolean {
+export function isJwksUnavailable(error: unknown): boolean {
   if (error instanceof DeniedKidError) {
     return false;
   }

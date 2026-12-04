@@ -122,7 +122,15 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   fastify: FastifyInstance,
   options: ResourceGuardPluginOptions
 ) => {
-  const guard = new ResourceGuard(options);
+  // The guard reports what an operator must know (a `pqc: 'accept'`
+  // downgrade, a setup that refuses every token) through the host's logger.
+  const guard = new ResourceGuard({
+    ...options,
+    logger: options.logger ?? {
+      warn: (message) => fastify.log.warn(message),
+      error: (message) => fastify.log.error(message),
+    },
+  });
   const cacheControl = options.metadataCacheControl ?? 'public, max-age=3600';
 
   // --- Guard preHandlers ----------------------------------------------------
