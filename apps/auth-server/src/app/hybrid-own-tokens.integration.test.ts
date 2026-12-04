@@ -364,15 +364,18 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
   }
 
   /** RFC 7662 introspection by the machine client. */
-  async function introspect(token: string): Promise<Record<string, unknown>> {
+  async function introspect(
+    token: string,
+    client: { id: string; secret: string } = { id: MACHINE_ID, secret: MACHINE_SECRET }
+  ): Promise<Record<string, unknown>> {
     const response = await app().inject({
       method: 'POST',
       url: '/oauth/introspect',
       headers: FORM,
       payload: new URLSearchParams({
         token,
-        client_id: MACHINE_ID,
-        client_secret: MACHINE_SECRET,
+        client_id: client.id,
+        client_secret: client.secret,
       }).toString(),
     });
     expect(response.statusCode, response.body).toBe(200);
@@ -487,9 +490,13 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
       const delegated = await exchange(agentToken, actor);
       expect(delegated.statusCode, delegated.body).toBe(200);
-      // The delegated token is a hybrid token of the server's own, in turn.
+      // The delegated token is a hybrid token of the server's own, in turn,
+      // issued to the agent, which introspects it.
       const token = delegated.json<{ access_token: string }>().access_token;
-      expect(await introspect(token)).toMatchObject({ active: true });
+      expect(decodeProtectedHeader(token)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+      expect(await introspect(token, { id: AGENT_ID, secret: AGENT_SECRET })).toMatchObject({
+        active: true,
+      });
     }, 60_000);
 
     it('the admin API refuses each downgrade, and takes a real hybrid admin token', async () => {
