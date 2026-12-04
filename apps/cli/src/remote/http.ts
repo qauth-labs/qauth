@@ -8,7 +8,7 @@ import type { DpopKey } from './dpop';
  *
  * - Every request gets a fresh proof, with the server's latest `DPoP-Nonce`
  *   when it gave one (§8, §9). A request answered `use_dpop_nonce` is sent
- *   once more with the nonce the answer carries.
+ *   once more with the nonce the answer carries, its body made again.
  * - No redirect is followed: neither the token endpoint nor the admin API
  *   redirects, and a token or a proof must reach no other URL.
  * - A request that gets no answer within {@link REQUEST_TIMEOUT_MS} fails.
@@ -22,7 +22,11 @@ export interface DpopRequest {
   readonly method: 'GET' | 'POST';
   readonly url: string;
   readonly headers?: Readonly<Record<string, string>>;
-  readonly body?: string;
+  /**
+   * The body, or how to make it for each attempt: a token request's client
+   * assertion is spent once the server reads it, so a retry needs a new one.
+   */
+  readonly body?: string | (() => string);
   /** The access token the request carries under the `DPoP` scheme. */
   readonly accessToken?: string;
 }
@@ -59,6 +63,7 @@ async function sendOnce(
     },
     runtime.now()
   );
+  const body = typeof request.body === 'function' ? request.body() : request.body;
   try {
     return await runtime.fetch(request.url, {
       method: request.method,
@@ -69,7 +74,7 @@ async function sendOnce(
           : { authorization: `DPoP ${request.accessToken}` }),
         dpop: proof,
       },
-      ...(request.body === undefined ? {} : { body: request.body }),
+      ...(body === undefined ? {} : { body }),
       redirect: 'error',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });

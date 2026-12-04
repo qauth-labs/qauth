@@ -307,6 +307,40 @@ describe('the admin token', () => {
     expect(payload.nonce).toBe('n-1');
   });
 
+  it('makes the token request again, with a new client assertion, when the token endpoint asks for a nonce', async () => {
+    const file = serviceAccountKeyFile();
+    let calls = 0;
+    const server = fakeServer({
+      [`POST ${ISSUER}/oauth/token`]: () => {
+        calls += 1;
+        return calls === 1
+          ? json(400, { error: 'use_dpop_nonce' }, { 'dpop-nonce': 'n-token' })
+          : json(200, { access_token: 'admin-token', token_type: 'DPoP', expires_in: 900 });
+      },
+      [`GET ${realmPath}`]: () => json(200, {}),
+    });
+    const { runtime } = testRuntime(server.fetch, {
+      QAUTH_KEY_FILE: file.path,
+      QAUTH_CLIENT_ID: CLIENT_ID,
+    });
+    const client = new AdminClient(runtime, remoteOptionsOf({}, runtime.env), 'qauth:admin:read');
+    await client.json({ method: 'GET', path: realmPath }, 'reading');
+
+    const tokenRequests = server.received.filter(
+      (request) => request.url === `${ISSUER}/oauth/token`
+    );
+    expect(tokenRequests).toHaveLength(2);
+    const jtiOf = (request: (typeof tokenRequests)[number]) =>
+      verifiedJws(new URLSearchParams(request.body).get('client_assertion') ?? '', file.publicJwk, {
+        dsaEncoding: 'ieee-p1363',
+      }).payload['jti'];
+    expect(jtiOf(tokenRequests[1])).not.toBe(jtiOf(tokenRequests[0]));
+    const retriedProof = JSON.parse(
+      Buffer.from((tokenRequests[1].headers['dpop'] ?? '').split('.')[1], 'base64url').toString()
+    );
+    expect(retriedProof.nonce).toBe('n-token');
+  });
+
   it.each([
     [
       'names another issuer',

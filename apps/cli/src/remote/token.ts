@@ -137,10 +137,14 @@ async function tokenOf(runtime: Runtime, response: Response, what: string): Prom
   return { accessToken, expiresAt: runtime.now() + lifetime * 1000 };
 }
 
-/** POST `form` to the issuer's token endpoint with a proof of the run's key. */
+/**
+ * POST the form `form` makes to the issuer's token endpoint with a proof of
+ * the run's key. It is made again for a retry with a DPoP nonce: the server
+ * spends a client assertion's `jti` before it checks the proof.
+ */
 async function requestToken(
   context: TokenSourceContext,
-  form: Record<string, string>,
+  form: () => Record<string, string>,
   what: string
 ): Promise<AdminToken> {
   const endpoint = await tokenEndpointOf(context.runtime, context.issuer);
@@ -151,7 +155,7 @@ async function requestToken(
       'content-type': 'application/x-www-form-urlencoded',
       accept: 'application/json',
     },
-    body: new URLSearchParams(form).toString(),
+    body: () => new URLSearchParams(form()).toString(),
   });
   return tokenOf(context.runtime, response, what);
 }
@@ -193,13 +197,13 @@ export function tokenSourceOf(credentials: Credentials, context: TokenSourceCont
         spent = true;
         return requestToken(
           context,
-          {
+          () => ({
             grant_type: TOKEN_EXCHANGE,
             subject_token: credentials.token,
             subject_token_type: JWT_TOKEN_TYPE,
             resource: ADMIN_AUDIENCE,
             scope: context.scope,
-          },
+          }),
           'the workload token'
         );
       },
@@ -209,24 +213,24 @@ export function tokenSourceOf(credentials: Credentials, context: TokenSourceCont
   return {
     renewable: true,
     acquire: async () => {
-      key ??= await readServiceAccountKey(credentials.keyFile, (message) =>
+      const signer = (key ??= await readServiceAccountKey(credentials.keyFile, (message) =>
         context.runtime.stderr(`${message}\n`)
-      );
+      ));
       return requestToken(
         context,
-        {
+        () => ({
           grant_type: 'client_credentials',
           client_id: credentials.clientId,
           client_assertion_type: CLIENT_ASSERTION_TYPE,
           client_assertion: clientAssertion(
-            key,
+            signer,
             credentials.clientId,
             context.issuer,
             context.runtime.now()
           ),
           scope: context.scope,
           resource: ADMIN_AUDIENCE,
-        },
+        }),
         "the service account's token request"
       );
     },
