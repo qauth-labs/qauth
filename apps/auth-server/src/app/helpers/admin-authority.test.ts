@@ -132,10 +132,12 @@ function server(
   const fastify = {
     jwtUtils: {
       // Per realm (#491): a token verifies with the realm's keys, under its issuer.
-      verifyAccessToken: vi.fn(async (realm: { id: string; issuer: string }, _token: string) => ({
-        iss: realm.issuer,
-        sub: OPERATOR_ADMIN,
-      })),
+      verifyOwnAccessToken: vi.fn(
+        async (realm: { id: string; issuer: string }, _token: string) => ({
+          iss: realm.issuer,
+          sub: OPERATOR_ADMIN,
+        })
+      ),
       extractCredentialFromHeader: vi.fn((header: string | undefined) =>
         header?.startsWith('Bearer ') ? { scheme: 'Bearer', token: header.slice(7) } : null
       ),
@@ -223,10 +225,10 @@ describe('deploymentIssuerKeyResolver', () => {
     const keys = deploymentIssuerKeyResolver(fastify);
     for (const id of [OPERATOR, REALM_A]) {
       const realm = REALMS[id];
-      await expect(keys.verifyAccessToken(realm, 'token')).resolves.toMatchObject({
+      await expect(keys.verifyOwnAccessToken(realm, 'token')).resolves.toMatchObject({
         iss: realm.issuer,
       });
-      expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenLastCalledWith(
+      expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenLastCalledWith(
         { id: realm.id, issuer: realm.issuer },
         'token'
       );
@@ -236,14 +238,19 @@ describe('deploymentIssuerKeyResolver', () => {
   it('passes a refusal of the realm keys on, and verifies nothing for a realm without an issuer', async () => {
     const fastify = server();
     const keys = deploymentIssuerKeyResolver(fastify);
-    fastify.jwtUtils.verifyAccessToken.mockRejectedValueOnce(new JWTInvalidError('another key'));
-    await expect(keys.verifyAccessToken(REALMS[REALM_A], 'token')).rejects.toThrow(JWTInvalidError);
+    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(new JWTInvalidError('another key'));
+    await expect(keys.verifyOwnAccessToken(REALMS[REALM_A], 'token')).rejects.toThrow(
+      JWTInvalidError
+    );
 
-    const calls = fastify.jwtUtils.verifyAccessToken.mock.calls.length;
+    const calls = fastify.jwtUtils.verifyOwnAccessToken.mock.calls.length;
     await expect(
-      keys.verifyAccessToken(realmRow(MISSING, { issuer: null } as Partial<IssuerRealm>), 'token')
+      keys.verifyOwnAccessToken(
+        realmRow(MISSING, { issuer: null } as Partial<IssuerRealm>),
+        'token'
+      )
     ).rejects.toThrow(JWTInvalidError);
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledTimes(calls);
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledTimes(calls);
   });
 });
 
@@ -273,26 +280,26 @@ describe('adminIssuerResolver', () => {
     });
     expect(await accepts(ISSUER, request(disabled, 'Bearer t'))).toBe(false);
 
-    fastify.jwtUtils.verifyAccessToken.mockRejectedValueOnce(new JWTInvalidError('bad'));
+    fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(new JWTInvalidError('bad'));
     expect(await accepts(ISSUER, request(fastify, 'Bearer t'))).toBe(false);
   });
 
   it('uses the directory and the key resolver it is given', async () => {
     const fastify = server();
     const realm = REALMS[REALM_A];
-    const verifyAccessToken = vi.fn<IssuerKeyResolver['verifyAccessToken']>(async () =>
+    const verifyOwnAccessToken = vi.fn<IssuerKeyResolver['verifyOwnAccessToken']>(async () =>
       claimsOf('https://a.example')
     );
     const accepts = adminIssuerResolver({
       directory: {
         realmForIssuer: async (issuer) => (issuer === 'https://a.example' ? realm : undefined),
       },
-      keys: { verifyAccessToken },
+      keys: { verifyOwnAccessToken },
     });
     expect(await accepts('https://a.example', request(fastify, 'Bearer t'))).toBe(true);
-    expect(verifyAccessToken).toHaveBeenCalledWith(realm, 't');
+    expect(verifyOwnAccessToken).toHaveBeenCalledWith(realm, 't');
     // A key that verifies the token under another issuer does not count.
-    verifyAccessToken.mockResolvedValueOnce(claimsOf('https://b.example'));
+    verifyOwnAccessToken.mockResolvedValueOnce(claimsOf('https://b.example'));
     expect(await accepts('https://a.example', request(fastify, 'Bearer t'))).toBe(false);
   });
 });

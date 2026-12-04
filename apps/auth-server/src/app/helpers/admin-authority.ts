@@ -75,13 +75,14 @@ export interface RealmIssuerDirectory {
  */
 export interface IssuerKeyResolver {
   /**
-   * Verify `token`'s signature with the keys of `realm`, its expiry, and that
-   * its `iss` is that realm's.
+   * Verify `token` as the server checks its own tokens: its signature with
+   * the keys of `realm`, its expiry, that its `iss` is that realm's, and,
+   * with hybrid signing on, its ML-DSA-65 half (#1187).
    *
-   * @throws JWTInvalidError when no key of the realm verifies the token, or
-   *   its `iss` is not the realm's
+   * @throws JWTInvalidError when no key of the realm verifies the token, its
+   *   `iss` is not the realm's, or its ML-DSA-65 half does not verify
    */
-  verifyAccessToken(realm: IssuerRealm, token: string): Promise<JWTPayload>;
+  verifyOwnAccessToken(realm: IssuerRealm, token: string): Promise<JWTPayload>;
 }
 
 /**
@@ -100,16 +101,18 @@ export function deploymentRealmIssuerDirectory(fastify: FastifyInstance): RealmI
 
 /**
  * The default {@link IssuerKeyResolver}: the realm's own keys, as the signer
- * lists them, verify its tokens, with its issuer pinned (#491). A realm
- * without an issuer has no tokens, and none verifies.
+ * lists them, verify its tokens, with its issuer pinned (#491), and with
+ * hybrid signing on, the token's ML-DSA-65 half as well (#1187): an admin
+ * token forged under Ed25519 is refused. A realm without an issuer has no
+ * tokens, and none verifies.
  */
 export function deploymentIssuerKeyResolver(fastify: FastifyInstance): IssuerKeyResolver {
   return {
-    async verifyAccessToken(realm, token) {
+    async verifyOwnAccessToken(realm, token) {
       if (realm.issuer === null) {
         throw new JWTInvalidError('The realm the access token names has no issuer');
       }
-      return fastify.jwtUtils.verifyAccessToken(tokenRealm(realm), token);
+      return fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
     },
   };
 }
@@ -143,7 +146,7 @@ export function adminIssuerResolver(options: AdminAuthorityOptions = {}): Issuer
     if (credential === null) return false;
     const keys = options.keys ?? deploymentIssuerKeyResolver(fastify);
     try {
-      const claims = await keys.verifyAccessToken(realm, credential.token);
+      const claims = await keys.verifyOwnAccessToken(realm, credential.token);
       return claims.iss === issuer;
     } catch {
       return false;

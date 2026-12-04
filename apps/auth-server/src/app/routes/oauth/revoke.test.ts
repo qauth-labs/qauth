@@ -1,4 +1,8 @@
-import { InvalidClientError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  JWTInvalidError,
+  PqcSignatureUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -90,7 +94,7 @@ function createFastifyStub() {
       verifyPassword: vi.fn().mockResolvedValue(true),
     },
     jwtUtils: {
-      verifyAccessToken: vi.fn(),
+      verifyOwnAccessToken: vi.fn(),
       hashRefreshToken: (t: string) => `hash:${t}`,
     },
     redis: {
@@ -253,7 +257,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       expect.objectContaining({ tx: TX, userId: null })
     );
     // Nor is the access-token path tried: the refresh token was found.
-    expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
   });
 
   it("authenticates the client in the request's realm and records that realm (#487)", async () => {
@@ -300,7 +304,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     // Not a JWT, so the hinted access-token lookup finds nothing.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('bad jwt')
     );
     (
@@ -355,7 +359,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       familyId: 'fam-2',
     });
     // Not a JWT either, so the access-token fallback verify rejects.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('bad')
     );
 
@@ -382,7 +386,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
     ).mockResolvedValue(undefined);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('bad jwt')
     );
 
@@ -411,7 +415,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     ).mockResolvedValue(undefined);
     // Verification reads the realm's keys from the key store; it is down.
     const outage = new Error('connection refused');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(outage);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(outage);
 
     const { reply } = makeReply();
     await expect(
@@ -427,6 +431,31 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     expect(fastify.redis.setex).not.toHaveBeenCalled();
   });
 
+  it('fails with 503, rather than answering 200, when the ML-DSA-65 signature store cannot be read (#1187)', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    await revokeRoute(fastify);
+
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+    ).mockResolvedValue(undefined);
+    const outage = new PqcSignatureUnavailableError({ cause: new Error('ECONNREFUSED') });
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(outage);
+
+    const { reply } = makeReply();
+    await expect(
+      ctx.handler!(
+        {
+          body: { token: 'a.b.c', client_id: client.clientId, client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        reply
+      )
+    ).rejects.toMatchObject({ statusCode: 503 });
+    expect(fastify.redis.setex).not.toHaveBeenCalled();
+  });
+
   it('denylists the jti of an owned access token with its remaining TTL', async () => {
     const { fastify, ctx } = createFastifyStub();
     await revokeRoute(fastify);
@@ -437,7 +466,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
     ).mockResolvedValue(undefined);
     const futureExp = Math.floor(Date.now() / 1000) + 600;
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-1',
       clientId: client.clientId,
       jti: 'jti-123',
@@ -461,7 +490,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
 
     expect(reply.statusCode).toBe(200);
     // Verified in the request's realm: its keys, its issuer pinned (#490, #491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: 'realm-1', issuer: ISSUER },
       'access-token'
     );
@@ -488,7 +517,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
     ).mockResolvedValue(undefined);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-1',
       clientId: client.clientId,
       jti: 'jti-123',
@@ -529,7 +558,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
     ).mockResolvedValue(undefined);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: sub(),
       clientId: client.clientId,
       jti: 'jti-own',
@@ -569,7 +598,7 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
     ).mockResolvedValue(undefined);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-1',
       clientId: 'a-different-client',
       jti: 'jti-999',

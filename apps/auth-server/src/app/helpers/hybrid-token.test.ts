@@ -11,12 +11,19 @@ import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
+import { JWTInvalidError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
-import { getPqcSignature, issueAccessToken } from './hybrid-token';
+import {
+  getPqcSignature,
+  issueAccessToken,
+  lookupPqcSignature,
+  PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+} from './hybrid-token';
+import { failureData } from './user-events';
 
 /**
  * End-to-end coverage for live hybrid issuance + PQC-aware verification
@@ -67,7 +74,13 @@ async function buildApp(opts: { hybrid: boolean }): Promise<{
     requestRealm: () => realm,
     accessTokenLifespan: 900,
     refreshTokenLifespan: 3600,
-    ...(opts.hybrid ? { hybridSigningEnabled: true, enabledSignatureAlgorithms: PQC_ENABLED } : {}),
+    ...(opts.hybrid
+      ? {
+          hybridSigningEnabled: true,
+          enabledSignatureAlgorithms: PQC_ENABLED,
+          pqcSignatureLookup: (jti: string) => lookupPqcSignature(app, jti),
+        }
+      : {}),
   });
   await app.ready();
   return { app, redis, realm, signer };
@@ -345,6 +358,90 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
       pqcSignature: 'c2ln',
       pqcAlg: PQC_ALG_ML_DSA_65,
     });
+    await app.close();
+  });
+});
+
+describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () => {
+  it('accepts a token issueAccessToken minted, with its stored signature verified', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const jti = app.jwtUtils.decodeTokenUnsafe(token).jti;
+
+    // Shaped as the classical check shapes them: introspection, revocation
+    // and logout read `clientId`.
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+      sub: 'user-1',
+      clientId: 'client-1',
+      scope: 'read',
+    });
+    expect(redis.get).toHaveBeenCalledWith(REDIS_KEYS.PQC_SIGNATURE(String(jti)));
+    await app.close();
+  });
+
+  it("refuses a token of the realm's Ed25519 key alone: no pqc_alg and nothing stored", async () => {
+    const { app, realm } = await buildApp({ hybrid: true });
+    // Signed without the hybrid path, as a forger of Ed25519 would mint it.
+    const forged = await app.jwtUtils.signAccessToken(realm, PAYLOAD);
+    await expect(app.jwtUtils.verifyAccessToken(realm, forged)).resolves.toBeDefined();
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, forged)).rejects.toBeInstanceOf(
+      JWTInvalidError
+    );
+    await app.close();
+  });
+
+  it('refuses a token whose stored entry is unreadable, as if nothing were stored', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const jti = String(app.jwtUtils.decodeTokenUnsafe(token).jti);
+    redis.store.set(REDIS_KEYS.PQC_SIGNATURE(jti), '{not json');
+
+    await expect(lookupPqcSignature(app, jti)).resolves.toBeUndefined();
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toThrow(
+      'no ML-DSA-65 signature is stored'
+    );
+    await app.close();
+  });
+
+  it('fails closed when the store cannot be read: an error, an event, never a classical answer', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const jti = String(app.jwtUtils.decodeTokenUnsafe(token).jti);
+    const outage = new Error('ECONNREFUSED');
+    redis.get.mockRejectedValue(outage);
+    const logged = vi.spyOn(app.log, 'error');
+
+    const failure = await lookupPqcSignature(app, jti).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+    expect(failure).toBeInstanceOf(PqcSignatureUnavailableError);
+    expect((failure as Error).cause).toBe(outage);
+    // The routes' failure events name why.
+    expect(failureData(failure)).toEqual({
+      error: 'temporarily_unavailable',
+      reason: 'pqc_signature_unavailable',
+    });
+    // The operator sees it in the log, under a name to alert on.
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT, err: outage }),
+      expect.any(String)
+    );
+
+    // Through the plugin: the same error, and the token is not accepted.
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
+      PqcSignatureUnavailableError
+    );
+    await app.close();
+  });
+
+  it('is the classical check on a classical deployment, and reads no store', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: false });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
+    expect(redis.get).not.toHaveBeenCalled();
     await app.close();
   });
 });

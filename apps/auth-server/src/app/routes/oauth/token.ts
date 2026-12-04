@@ -2148,10 +2148,11 @@ function arrayToAud(values: string[]): string | string[] {
  *    `requested_token_type`. Anything else → `invalid_request` (RFC 8693
  *    §2.2.2).
  *  - GATE 3 — subject-token validity: the subject token is cryptographically
- *    verified (EdDSA signature + `exp`) via `jwtUtils.verifyAccessToken`. Since
+ *    verified (EdDSA signature + `exp`, and with hybrid signing on its
+ *    ML-DSA-65 half, #1187) via `jwtUtils.verifyOwnAccessToken`. Since
  *    QAuth's own signing key is the only key that verifies, a valid signature
- *    establishes provenance (the `iss` claim itself is not separately asserted
- *    by `verifyAccessToken`). An unverifiable / expired token →
+ *    establishes provenance (the issuer is pinned by
+ *    `verifyOwnAccessToken`). An unverifiable / expired token →
  *    `invalid_request` (the presented token is unacceptable, RFC 8693 §2.2.2).
  *    The subject user must still exist and be enabled (RFC 9700 §4.14).
  *  - GATE 4 — no privilege escalation: scope and audience are PRESERVED or
@@ -2209,7 +2210,7 @@ async function handleTokenExchange(
   //
   // `subject_token_type` is NOT relaxed. MCP EMA §4 describes an OIDC ID token
   // (or a refresh token) as the subject token, but QAuth's JWT plugin exposes no
-  // ID-token verifier — `verifyAccessToken` pins `typ: at+jwt` and
+  // ID-token verifier — `verifyOwnAccessToken` pins `typ: at+jwt` and
   // `token_use: 'access'` on purpose — and inventing an ad-hoc one in the route
   // layer is exactly the kind of parallel verification path that produces
   // token-confusion bugs. QAuth's OWN access token is a strictly stronger
@@ -2246,16 +2247,22 @@ async function handleTokenExchange(
 
   // GATE 3 — verify the subject token (EdDSA signature + exp + issuer). It
   // verifies only with the request realm's keys and its issuer is pinned in
-  // `verifyAccessToken` (RFC 9700 mix-up defence), so a token minted by a
+  // `verifyOwnAccessToken` (RFC 9700 mix-up defence), so a token minted by a
   // different AS or by another realm (#490, #491) fails verification here.
+  // With hybrid signing on, its ML-DSA-65 half must verify too (#1187): a
+  // token forged under Ed25519 never becomes a delegated one.
   // Success establishes provenance; an unverifiable / expired / foreign-issuer
   // token is "unacceptable" → invalid_request. Verification reads the realm's
-  // keys from the key store, so any other failure (the store unreachable) is
-  // the server's, not the token's: it propagates and fails the exchange closed.
+  // keys from the key store and the ML-DSA-65 signature from its store, so
+  // any other failure (a store unreachable) is the server's, not the token's:
+  // it propagates and fails the exchange closed.
   const verifyingRealm = tokenRealm(requestRealm(request));
-  let subjectPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyAccessToken>>;
+  let subjectPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>>;
   try {
-    subjectPayload = await fastify.jwtUtils.verifyAccessToken(verifyingRealm, body.subject_token);
+    subjectPayload = await fastify.jwtUtils.verifyOwnAccessToken(
+      verifyingRealm,
+      body.subject_token
+    );
   } catch (error) {
     if (!isTokenRefusal(error)) throw error;
     await emitRequestFailed(ctx, 'invalid_request', 'subject_token_invalid');
@@ -2267,7 +2274,7 @@ async function handleTokenExchange(
   }
 
   // GATE 3b — token-confusion defence. Issuer is now asserted by
-  // `verifyAccessToken` above; the remaining check is token PURPOSE. Without
+  // `verifyOwnAccessToken` above; the remaining check is token PURPOSE. Without
   // it, ANY JWT QAuth signs with the same key (e.g. an ID token) would verify
   // and, if its `sub` resolved to a user, be accepted as a subject token.
   // Require the access-token `token_use` marker. The marker is absent on legacy
@@ -2289,10 +2296,10 @@ async function handleTokenExchange(
   // trust the agent's self-declared identity from an unverified token — the
   // actor identity used in the `act` claim is the authenticated agent's own
   // client_id (below).
-  let actorPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyAccessToken>> | undefined;
+  let actorPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>> | undefined;
   if (body.actor_token !== undefined) {
     try {
-      actorPayload = await fastify.jwtUtils.verifyAccessToken(verifyingRealm, body.actor_token);
+      actorPayload = await fastify.jwtUtils.verifyOwnAccessToken(verifyingRealm, body.actor_token);
     } catch (error) {
       if (!isTokenRefusal(error)) throw error;
       await emitRequestFailed(ctx, 'invalid_request', 'actor_token_invalid');
@@ -2300,7 +2307,7 @@ async function handleTokenExchange(
     }
   }
 
-  // GATE 3a — RFC 7009 revocation. `verifyAccessToken` checks signature,
+  // GATE 3a — RFC 7009 revocation. `verifyOwnAccessToken` checks signatures,
   // expiry and issuer only; the jti denylist `/oauth/revoke` writes is applied
   // by `requireJwt` and introspection, not by the bare verifier. Without this
   // check a revoked subject or actor token would still be exchanged for a
@@ -2520,7 +2527,7 @@ async function handleTokenExchange(
 
   // Clamp lifespan so the delegated token NEVER outlives the subject token's
   // authority (and so it cannot be re-exchanged to extend it indefinitely).
-  // `exp` is in seconds; verifyAccessToken already rejected an expired token,
+  // `exp` is in seconds; verifyOwnAccessToken already rejected an expired token,
   // so remaining is > 0 here, but we guard against the boundary defensively.
   // The configured ceiling is the environment-policy lifespan (ADR-008 §5,
   // #197): a `development` delegated token may match the longer dev TTL, but is

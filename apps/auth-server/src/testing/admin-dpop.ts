@@ -84,6 +84,10 @@ export function rememberTokenKey(token: string, key: DpopTestKey): void {
  * An access token of `realm`, signed with its keys, bound to `key` (a fresh
  * one by default) through `cnf.jkt`. The key is remembered, so
  * {@link adminCallHeaders} finds it from the token alone.
+ *
+ * Issued as the token endpoint issues one (`issueAccessToken`): with hybrid
+ * signing on it is a hybrid token whose ML-DSA-65 half is stored, which the
+ * server requires of its own tokens (#1187).
  */
 export async function signBoundAccessToken(
   app: FastifyInstance,
@@ -92,7 +96,10 @@ export async function signBoundAccessToken(
   key?: DpopTestKey
 ): Promise<string> {
   const bound = key ?? (await dpopTestKey());
-  const token = await app.jwtUtils.signAccessToken(realm, {
+  // Imported here, after the harness booted the app, so the helper reads the
+  // configuration the app was booted with.
+  const { issueAccessToken } = await import('../app/helpers/hybrid-token');
+  const token = await issueAccessToken(app, realm, {
     ...claims,
     cnf: { jkt: bound.thumbprint },
   });

@@ -208,12 +208,14 @@ async function tryRevokeAccessToken(
   let payload;
   try {
     // RFC 9700 mix-up defence: only a token this realm issued, under its
-    // keys and its issuer (#490, #491).
-    payload = await fastify.jwtUtils.verifyAccessToken(tokenRealm(realm), token);
+    // keys and its issuer (#490, #491). With hybrid signing on, its
+    // ML-DSA-65 half must verify too (#1187).
+    payload = await fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
   } catch (error) {
     // Invalid/expired/foreign-issuer token — nothing to revoke. Any other
-    // failure (the key store unreachable) is the server's: it propagates, so
-    // a token is never reported revoked when it was not checked (#491).
+    // failure (the key store or the ML-DSA-65 signature store unreachable) is
+    // the server's: it propagates, as a 503 for the signature store, so a
+    // token is never reported revoked when it was not checked (#491, #1187).
     if (error instanceof JWTInvalidError || error instanceof JWTExpiredError) return null;
     throw error;
   }

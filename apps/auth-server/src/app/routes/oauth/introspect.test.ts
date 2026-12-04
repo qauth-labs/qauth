@@ -1,10 +1,17 @@
-import { InvalidClientError, JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  JWTExpiredError,
+  JWTInvalidError,
+  PqcSignatureUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
@@ -75,7 +82,7 @@ function createFastifyStub() {
       verifyPassword: vi.fn(),
     },
     jwtUtils: {
-      verifyAccessToken: vi.fn(),
+      verifyOwnAccessToken: vi.fn(),
       // Classical deployment by default (#275): no PQC material is looked up
       // and no `pqc_signature` appears in the response.
       isHybridSigningEnabled: () => false,
@@ -114,7 +121,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -191,7 +198,7 @@ describe('POST /oauth/introspect route', () => {
     };
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: client.clientId,
       clientId: client.clientId,
       exp: 1234567890,
@@ -235,7 +242,7 @@ describe('POST /oauth/introspect route', () => {
     };
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: client.clientId,
       clientId: client.clientId,
       exp: 1234567890,
@@ -255,7 +262,7 @@ describe('POST /oauth/introspect route', () => {
       { send: (body: unknown) => body }
     );
 
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: 'realm-b', issuer: 'https://b.example.com' },
       'valid-token'
     );
@@ -273,7 +280,7 @@ describe('POST /oauth/introspect route', () => {
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
     const jkt = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: '019dbc24-7a2d-724d-bf26-1923f21f2234',
       clientId: client.clientId,
       exp: 1234567890,
@@ -317,7 +324,7 @@ describe('POST /oauth/introspect route', () => {
         client
       );
       (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-      (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
         sub,
         clientId: client.clientId,
         exp: 1234567890,
@@ -499,7 +506,7 @@ describe('POST /oauth/introspect route', () => {
 
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: '019dbc24-7a2d-724d-bf26-1923f21f2234',
       clientId: client.clientId,
       jti: 'revoked-jti',
@@ -554,7 +561,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -609,7 +616,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -659,7 +666,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -717,7 +724,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -785,7 +792,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -841,7 +848,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -887,7 +894,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -935,7 +942,7 @@ describe('POST /oauth/introspect route', () => {
         audience,
       });
       (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-      (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
         sub: 'user-1',
         clientId: 'caller-app',
         aud: 'urn:qauth:aud:account:v1-rc.0',
@@ -969,7 +976,7 @@ describe('POST /oauth/introspect route', () => {
       audience: ['urn:qauth:aud:account:v1-rc.0'],
     });
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-1',
       clientId: 'account-console',
       aud: 'urn:qauth:aud:account:v1-rc.0',
@@ -1008,7 +1015,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -1051,7 +1058,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(false);
@@ -1115,7 +1122,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -1173,7 +1180,7 @@ describe('POST /oauth/introspect route', () => {
 
     const findByClientIdMock = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
     const verifyPasswordMock = fastify.passwordHasher.verifyPassword as unknown as Mock;
-    const verifyAccessTokenMock = fastify.jwtUtils.verifyAccessToken as unknown as Mock;
+    const verifyAccessTokenMock = fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock;
 
     findByClientIdMock.mockResolvedValue(client);
     verifyPasswordMock.mockResolvedValue(true);
@@ -1213,6 +1220,74 @@ describe('POST /oauth/introspect route', () => {
     );
   });
 
+  describe('the ML-DSA-65 half of a hybrid token (#1187)', () => {
+    /** Drive the handler with the own-token check refusing as `refusal`. */
+    async function introspectRefused(refusal: Error) {
+      const { fastify, ctx } = createFastifyStub();
+      await introspectRoute(fastify);
+      const client = {
+        id: 'client-1',
+        clientId: 'client-123',
+        clientSecretHash: 'hashed-secret',
+        enabled: true,
+      };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        client
+      );
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(refusal);
+      const request = {
+        body: { token: 'ed25519-only-token', client_id: client.clientId, client_secret: 'secret' },
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'vitest' },
+      };
+      vi.mocked(ensureMinimumResponseTime).mockClear();
+      if (!ctx.handler) throw new Error('Introspect handler was not registered');
+      const result = await ctx.handler(request, { send: (body: unknown) => body });
+      return { result, request, client };
+    }
+
+    it.each([
+      ['nothing is stored for it', 'Invalid token: no ML-DSA-65 signature is stored for it'],
+      [
+        'its stored signature does not verify',
+        'Invalid token: its ML-DSA-65 signature does not verify',
+      ],
+    ])('reports a token as inactive when %s', async (_case, message) => {
+      const { result, request, client } = await introspectRefused(new JWTInvalidError(message));
+      expect(result).toEqual({ active: false });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        request,
+        'urn:qauth:event:token.introspection_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'token_invalid' },
+        { realmId: 'realm-1', clientId: client.clientId, actor: 'client' }
+      );
+      expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
+        expect.any(Number),
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
+    });
+
+    it('reports a token as inactive when the signature store cannot be read, and says why', async () => {
+      const { result, request, client } = await introspectRefused(
+        new PqcSignatureUnavailableError({ cause: new Error('ECONNREFUSED') })
+      );
+      // Fails closed: never an Ed25519-only `active: true`, never a 5xx.
+      expect(result).toEqual({ active: false });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        request,
+        'urn:qauth:event:token.introspection_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'pqc_signature_unavailable' },
+        { realmId: 'realm-1', clientId: client.clientId, actor: 'client' }
+      );
+      // The response timing floor holds on this path too.
+      expect(ensureMinimumResponseTime).toHaveBeenCalledWith(
+        expect.any(Number),
+        MIN_RESPONSE_TIME_MS.INTROSPECT
+      );
+    });
+  });
+
   // It builds and loads a Fastify instance of its own: well under a second
   // alone, but past Vitest's 5 s default while every project's suite runs
   // at once (`nx run-many -t test --all`).
@@ -1225,7 +1300,7 @@ describe('POST /oauth/introspect route', () => {
       oauthClients: { findByClientId: vi.fn() },
     } as any);
     app.decorate('passwordHasher', { verifyPassword: vi.fn() } as any);
-    app.decorate('jwtUtils', { verifyAccessToken: vi.fn() } as any);
+    app.decorate('jwtUtils', { verifyOwnAccessToken: vi.fn() } as any);
 
     supplyRequestRealm(app, REALM);
     // The error handler first, as the app registers it: a route registered
@@ -1296,7 +1371,7 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     };
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: userUuid,
       clientId: client.clientId,
       jti: 'jti-1',
@@ -1380,11 +1455,13 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
   });
 
   it('a Redis OUTAGE degrades to a miss rather than failing introspection', async () => {
-    // The `active` decision does not depend on the store at all, so a store
-    // outage must not turn a valid introspection into a 500. The PQC-aware
-    // resource server still fails closed on its own: since #248 F1 a token
-    // whose signed header advertises `pqc_alg` is rejected when the detached
-    // signature is absent.
+    // This read only hands the signature out: with hybrid signing on, the
+    // own-token check (stubbed here) decided `active` with the signature
+    // verified, and fails closed on an outage itself (#1187). So an outage of
+    // this second read must not turn a valid introspection into a 500. The
+    // PQC-aware resource server still fails closed on its own: since #248 F1
+    // a token whose signed header advertises `pqc_alg` is rejected when the
+    // detached signature is absent.
     const { fastify, ctx } = createFastifyStub();
     (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
     (fastify.redis.get as unknown as Mock).mockRejectedValue(

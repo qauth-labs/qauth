@@ -77,6 +77,7 @@ import {
   type EventTelemetry,
   eventTelemetrySettings,
 } from './helpers/event-telemetry';
+import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
@@ -718,6 +719,12 @@ async function registerJwt(fastify: FastifyInstance): Promise<void> {
     // allowlist rather than a hardcoded literal.
     hybridSigningEnabled: env.HYBRID_SIGNING_ENABLED,
     enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+    // #1187: with hybrid signing on, the server checks the ML-DSA-65 half of
+    // every token of its own (introspection, revocation, logout, token
+    // exchange, the admin guard and every `requireJwt` route), reading the
+    // signature issuance stored under the token's `jti`. The read fails
+    // closed: an outage refuses the token, never accepts it on Ed25519 alone.
+    pqcSignatureLookup: (jti) => lookupPqcSignature(fastify, jti),
   });
 }
 

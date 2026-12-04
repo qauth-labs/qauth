@@ -1722,6 +1722,57 @@ entries again in their new shape once every node runs the new release.
   a policy update it serves fails, with or without entries, until the node
   is replaced. Add the first entry after the last old node is gone.
 
+### Hybrid signing checks the post-quantum half of the server's own tokens
+
+This note applies only to a deployment that sets `HYBRID_SIGNING_ENABLED=true`.
+Hybrid signing is off by default, and with it off nothing changes.
+
+With hybrid signing on, the server now requires the ML-DSA-65 half of its own
+access tokens wherever it checks one
+([#1187](https://github.com/qauth-labs/qauth/issues/1187),
+[ADR-005](/reference/records/adr/005-pqc-hybrid-signing/)). That covers
+introspection, revocation, `/auth/logout`, token exchange, userinfo, the admin
+API and every other API the server guards. It reads the signature it stored in
+Redis under the token's `jti`. A token without a valid stored signature is
+refused: introspection reports it `active: false`, revocation leaves it as it
+is, token exchange answers `400 invalid_request`, and the other routes answer
+`401`. There is no migration and no setting.
+
+- **Tokens signed with Ed25519 alone are refused.** That covers every access
+  token issued while hybrid signing was off. Turn hybrid signing on for a
+  running deployment, and its live access tokens stop working at once. A
+  client with a refresh token gets a new one. Access tokens live minutes, so
+  the window is one access-token lifetime.
+- **Switch every node at once.** While some nodes run with hybrid signing
+  off, they issue Ed25519-only tokens that the nodes with it on refuse, and
+  they take Ed25519-only tokens that the nodes with it on would refuse. A
+  forged token gets through on any node that is still off.
+- **Hybrid tokens of the previous release are refused too.** A token signed
+  before this release has no `pqc_ver` header member, and the check refuses
+  it as it refuses any token without one. During a rolling upgrade, a token
+  that an old node issued fails at a new node until the client refreshes it.
+  The old nodes check no post-quantum half, so they take the tokens of the new
+  nodes.
+- **`/auth/logout` refuses an expired access token** with `401`. Without hybrid
+  signing it still accepts one. The stored signature lives exactly as long as
+  the token, so the post-quantum half of an expired token cannot be checked. A
+  client that signs out with an expired token gets a new one first, or drops
+  its tokens.
+- **Losing the stored signatures refuses the tokens.** A Redis that loses its
+  data, through a `FLUSHDB` or a restart without persistence, takes the
+  signatures of every live access token with it. Clients then refresh.
+- **A Redis outage fails closed.** When the signature store cannot be read, no
+  token is checked under Ed25519 alone. Introspection answers `active: false`,
+  and every other route that checks the server's own tokens answers `503` with
+  `Retry-After`. Each refused check writes an error-level log line with
+  `event: pqc_signature_store_unavailable`. Where a route records a failure
+  event (introspection, logout, userinfo), the event carries the reason
+  `pqc_signature_unavailable`. Alert on that log line: while it lasts, the
+  server refuses all of its own tokens.
+
+ID tokens, logout tokens and Security Event Tokens stay classical. ADR-005
+says why.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

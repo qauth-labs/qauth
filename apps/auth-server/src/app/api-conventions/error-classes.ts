@@ -20,6 +20,7 @@ import {
   MisdirectedRequestError,
   MissingAccessTokenError,
   NotFoundError,
+  PqcSignatureUnavailableError,
   PreconditionFailedError,
   PreconditionRequiredError,
   ProviderAlreadyRegisteredError,
@@ -129,6 +130,13 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     oauthError: 'invalid_request',
   },
   { errorClass: NotFoundError, code: 'not_found', oauthError: 'invalid_request' },
+  // The ML-DSA-65 signature store cannot be read (#1187): a 503, as any
+  // check the server could not make.
+  {
+    errorClass: PqcSignatureUnavailableError,
+    code: 'service_unavailable',
+    oauthError: 'temporarily_unavailable',
+  },
   {
     errorClass: PreconditionFailedError,
     code: 'precondition_failed',

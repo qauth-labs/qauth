@@ -507,10 +507,18 @@ describe('service roles (#495)', () => {
     if (!realm?.issuer) throw new Error('the default realm was not booted');
     const tokenRealm = { id: realm.id, issuer: realm.issuer };
     const clientId = `hybrid-${randomUUID()}`;
-    const hybrid = await signerApp.jwtUtils.signHybridAccessToken(tokenRealm, {
-      sub: clientId,
-      clientId,
-    });
+    // Issued as the token endpoint issues it: the ML-DSA-65 half is stored
+    // under the token's jti, where the server reads it to check its own
+    // tokens (#1187).
+    const { getPqcSignature, issueAccessToken } = await import('./helpers/hybrid-token');
+    const token = await issueAccessToken(signerApp, tokenRealm, { sub: clientId, clientId });
+    const stored = await getPqcSignature(
+      signerApp,
+      signerApp.jwtUtils.decodeTokenUnsafe(token).jti,
+      token
+    );
+    if (stored?.pqcAlg !== 'ML-DSA-65') throw new Error('the hybrid token has no stored signature');
+    const hybrid = { token, pqcSignature: stored.pqcSignature, pqcAlg: 'ML-DSA-65' as const };
 
     // The switch on, no key: the process boots.
     const { app } = await boot('api', HYBRID);
