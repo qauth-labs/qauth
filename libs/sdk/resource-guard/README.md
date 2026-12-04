@@ -378,9 +378,12 @@ detached signature comes from the introspection endpoint only. In `jwt` mode
 the guard introspects a token only when it must verify its post-quantum half,
 and only once: it keeps the detached signature, under a digest of the token,
 until the token expires (up to 1,000 tokens), and verifies it again on every
-request against the JWKS key of that moment. That is one call per distinct
-hybrid token, not per request, so size the AS's introspection rate limit
-(`INTROSPECT_RATE_LIMIT`) for the distinct tokens this resource sees. The
+request against the JWKS key of that moment. Concurrent requests with a new
+token share one call. That is one call per token the guard does not hold, not
+per request: per guard instance, and again for a token pushed out by 1,000
+newer ones. Size the AS's introspection rate limit (`INTROSPECT_RATE_LIMIT`)
+for the distinct tokens this resource sees. An introspection call that takes
+more than 5 seconds fails with an `IntrospectionError`, in either mode. The
 claims stay those of the verified JWT. A token the introspection reports
 inactive on that call is refused; one revoked after it is accepted until it
 expires, as every token is in `jwt` mode.
