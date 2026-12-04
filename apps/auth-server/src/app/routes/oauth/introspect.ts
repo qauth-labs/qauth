@@ -2,6 +2,7 @@ import {
   InvalidClientError,
   JWTExpiredError,
   JWTInvalidError,
+  PqcSignatureUnavailableError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
@@ -148,17 +149,29 @@ export default async function (fastify: FastifyInstance) {
           // RFC 9700 mix-up defence: only the realm's keys verify, and the
           // issuer is pinned, so a token minted by a different AS or by
           // another realm (#490, #491) is reported inactive rather than
-          // introspected as ours.
-          payload = await fastify.jwtUtils.verifyAccessToken(tokenRealm(realm), token);
+          // introspected as ours. With hybrid signing on, the token's
+          // ML-DSA-65 half must verify too (#1187): a token signed with
+          // Ed25519 alone, or whose stored signature is missing or does not
+          // verify, is inactive.
+          payload = await fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
         } catch (error) {
-          if (error instanceof JWTExpiredError || error instanceof JWTInvalidError) {
+          // A signature store that cannot be read fails closed (#1187): the
+          // token's post-quantum half is unchecked, so it is not active.
+          const storeOutage = error instanceof PqcSignatureUnavailableError;
+          if (
+            storeOutage ||
+            error instanceof JWTExpiredError ||
+            error instanceof JWTInvalidError
+          ) {
             await emitUserEvent(
               request,
               'urn:qauth:event:token.introspection_failed:v1-rc.0',
-              failureData(
-                error,
-                error instanceof JWTExpiredError ? 'token_expired' : 'token_invalid'
-              ),
+              storeOutage
+                ? { error: 'invalid_token', reason: 'pqc_signature_unavailable' }
+                : failureData(
+                    error,
+                    error instanceof JWTExpiredError ? 'token_expired' : 'token_invalid'
+                  ),
               caller
             );
 
@@ -264,8 +277,11 @@ export default async function (fastify: FastifyInstance) {
         // detached ML-DSA-65 signature it cannot receive in the bearer token
         // itself. Only reached AFTER the token verified AND the client was
         // authorized for it, so the PQC material is never disclosed to a caller
-        // that is not already entitled to the token's claims. A store miss
-        // simply omits the fields — it never affects the `active` decision.
+        // that is not already entitled to the token's claims. With hybrid
+        // signing on, `active` above was decided with this signature verified
+        // (#1187); this read only hands it out, and a miss here omits the
+        // fields. With hybrid signing off, a token issued while it was on
+        // still gets its signature, for as long as it lives.
         const pqc = await getPqcSignature(fastify, payload.jti, token);
 
         await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);

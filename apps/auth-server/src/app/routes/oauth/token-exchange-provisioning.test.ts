@@ -269,7 +269,7 @@ function createTokenStub(persistedClient: {
       signAccessToken: vi.fn().mockResolvedValue('delegated.jwt.token'),
       isHybridSigningEnabled: () => false,
       signIdToken: vi.fn(),
-      verifyAccessToken: vi.fn().mockResolvedValue(subjectPayload),
+      verifyOwnAccessToken: vi.fn().mockResolvedValue(subjectPayload),
       generateRefreshToken: vi.fn(),
       hashRefreshToken: vi.fn((t: string) => `hash:${t}`),
       getAccessTokenLifespan: vi.fn().mockReturnValue(900),
@@ -341,7 +341,7 @@ describe('the token-exchange grant is reachable through a shipped provisioning p
 
     expect(result.access_token).toBe('delegated.jwt.token');
     // The subject token is verified in the request realm, its issuer pinned (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: REALM.id, issuer: ISSUER },
       'subject.jwt.token'
     );

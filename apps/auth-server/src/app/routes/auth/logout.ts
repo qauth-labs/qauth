@@ -90,10 +90,17 @@ export default async function (fastify: FastifyInstance) {
         let claims: JWTPayload;
         try {
           // RFC 9700 mix-up defence: only accept a token this realm issued,
-          // under its keys and its issuer (#491).
-          claims = await fastify.jwtUtils.verifyAccessToken(tokenRealm(realm), token);
+          // under its keys and its issuer (#491). With hybrid signing on, its
+          // ML-DSA-65 half must verify too (#1187).
+          claims = await fastify.jwtUtils.verifyOwnAccessToken(tokenRealm(realm), token);
         } catch (error) {
-          if (error instanceof JWTExpiredError) {
+          // An expired token's Ed25519 signature verified, so its claims are
+          // read without a second check. Not with hybrid signing on (#1187):
+          // its ML-DSA-65 signature is stored only for as long as it lives, so
+          // an expired token's post-quantum half cannot be checked, and an
+          // Ed25519-only answer would let a forged expired token end any
+          // user's sessions. It is refused as expired.
+          if (error instanceof JWTExpiredError && !fastify.jwtUtils.isHybridSigningEnabled()) {
             // Token expired - its signature verified, so decode it to read the claims
             isExpired = true;
             claims = fastify.jwtUtils.decodeTokenUnsafe(token);

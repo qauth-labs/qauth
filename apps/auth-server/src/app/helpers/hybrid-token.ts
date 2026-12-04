@@ -1,8 +1,10 @@
 import { assertsPqc } from '@qauth-labs/core-crypto';
 import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
+import { PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
+import { withEventReason } from './user-events';
 
 /**
  * Live hybrid (Ed25519 + ML-DSA-65) access-token issuance and PQC-material
@@ -176,25 +178,80 @@ export async function getPqcSignature(
     // /oauth/introspect. Swallowing here does not weaken anything — since
     // #248 F1 a token whose signed header advertises `pqc_alg` is REJECTED by
     // a PQC-aware verifier when the detached signature is absent, so the
-    // failure still lands closed at the resource server. Failing the whole
-    // introspection instead would additionally break the classical `active`
-    // decision, which does not depend on the store at all.
+    // failure still lands closed at the resource server. With hybrid signing
+    // on, introspection has read the store once already to decide `active`
+    // (#1187, {@link lookupPqcSignature}), which fails closed on an outage;
+    // this second read only hands the signature out.
     const raw = await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(jti));
-    if (!raw) return undefined;
-
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'pqcSignature' in parsed &&
-      typeof (parsed as StoredPqcSignature).pqcSignature === 'string' &&
-      'pqcAlg' in parsed &&
-      typeof (parsed as StoredPqcSignature).pqcAlg === 'string'
-    ) {
-      return parsed as StoredPqcSignature;
-    }
+    return parseStoredPqcSignature(raw);
   } catch {
-    // Corrupt entry or an unreachable store — treat both exactly as a miss.
+    // An unreachable store — treat it exactly as a miss.
   }
   return undefined;
+}
+
+/** A stored entry, or `undefined` for none or one that does not parse. */
+function parseStoredPqcSignature(raw: string | null): StoredPqcSignature | undefined {
+  if (!raw) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'pqcSignature' in parsed &&
+    typeof (parsed as StoredPqcSignature).pqcSignature === 'string' &&
+    'pqcAlg' in parsed &&
+    typeof (parsed as StoredPqcSignature).pqcAlg === 'string'
+  ) {
+    return parsed as StoredPqcSignature;
+  }
+  return undefined;
+}
+
+/**
+ * The event name of the log line a signature store outage writes (#1187).
+ * Operators alert on it: while it lasts, hybrid mode refuses every token of
+ * the server's own.
+ */
+export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavailable';
+
+/**
+ * The stored ML-DSA-65 signature of one of this server's hybrid tokens, by its
+ * `jti`, for the JWT plugin's own-token check (`pqcSignatureLookup`, #1187).
+ *
+ * Unlike {@link getPqcSignature}, which only hands the signature out and
+ * treats an outage as a miss, this one decides whether a token is accepted, so
+ * it fails CLOSED: an unreachable store throws
+ * {@link PqcSignatureUnavailableError} (tagged `pqc_signature_unavailable`
+ * for the routes' failure events), after an error-level log line named
+ * {@link PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT}. It never answers as if the
+ * token were classical. A missing or unparseable entry is `undefined`: the
+ * plugin refuses that token.
+ *
+ * Not gated on the token's header (unlike {@link getPqcSignature}): the plugin
+ * calls it only with hybrid signing on and only after the Ed25519 half
+ * verified, and a token with no `pqc_alg` must be refused, not skipped.
+ */
+export async function lookupPqcSignature(
+  fastify: FastifyInstance,
+  jti: string
+): Promise<StoredPqcSignature | undefined> {
+  let raw: string | null;
+  try {
+    raw = await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(jti));
+  } catch (error) {
+    fastify.log.error(
+      { event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT, err: error },
+      'the ML-DSA-65 signature store cannot be read: tokens of this server are refused until it answers'
+    );
+    throw withEventReason(
+      new PqcSignatureUnavailableError({ cause: error }),
+      'pqc_signature_unavailable'
+    );
+  }
+  return parseStoredPqcSignature(raw);
 }
