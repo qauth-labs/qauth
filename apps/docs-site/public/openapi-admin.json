@@ -6291,6 +6291,210 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/imports/apply": {
+      "post": {
+        "operationId": "realms.imports.apply",
+        "summary": "Apply the import of a realm file",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read and clients.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRealmImportApplyRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The plan digest, quoted as an entity-tag (\"<planDigest>\"), or *: 428 without it, 412 when it names another plan than the body."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": [
+          "realms.import.plan",
+          "realms.read",
+          "clients.read",
+          "realms.policies.write",
+          "realms.policies.security",
+          "clients.write",
+          "clients.security"
+        ],
+        "x-qauth-effects": [
+          "credential-path",
+          "token-content",
+          "administration",
+          "import",
+          "posture-loosening"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminImportApplyResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/realm-file": {
       "get": {
         "operationId": "realms.export",
@@ -7697,7 +7901,7 @@
           "mode": {
             "type": "string",
             "const": "dry-run",
-            "description": "dry-run: answer the plan and apply nothing. The only mode this release takes; applying an import comes later (#531)."
+            "description": "dry-run: answer the plan and apply nothing. An import is applied at /imports/apply, with the digest of the plan this answers."
           },
           "prune": {
             "description": "Whether an item the realm has and the file leaves out is deleted. Left out: false, and nothing is deleted.",
@@ -7714,6 +7918,39 @@
         },
         "required": [
           "mode",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmImportApplyRequestInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "apply",
+            "description": "apply: apply the plan of the file whose digest planDigest names."
+          },
+          "prune": {
+            "description": "Whether an item the realm has and the file leaves out is deleted. Left out: false, and nothing is deleted.",
+            "type": "boolean"
+          },
+          "planDigest": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "The digest of the plan the dry run answered for the same file and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing."
+          },
+          "file": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "The realm file, as JSON: format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json. A file the format refuses is answered 422, naming each member at fault."
+          }
+        },
+        "required": [
+          "mode",
+          "planDigest",
           "file"
         ],
         "additionalProperties": false
@@ -9056,6 +9293,7 @@
               "method_not_allowed",
               "conflict",
               "approval_unavailable",
+              "plan_changed",
               "already_exists",
               "email_already_verified",
               "verification_token_used",
@@ -9521,6 +9759,437 @@
         ],
         "additionalProperties": false
       },
+      "AdminChange": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The dotted path of the field, such as password.minScore."
+          },
+          "before": {
+            "description": "The stored value; for a secret field, set or not set, never a value."
+          },
+          "after": {
+            "description": "The value the save would store; for a secret field, set or not set, never a value."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "tightening",
+              "loosening",
+              "neutral"
+            ],
+            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "security when this change needs qauth:admin:security and an approval."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "The effects that make this change a security change; empty for a write."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The admin permissions this change needs."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "The admin scopes this change needs."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Whether the field is a secret, shown only as set or not set."
+          },
+          "environmentBound": {
+            "type": "boolean",
+            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
+          }
+        },
+        "required": [
+          "path",
+          "before",
+          "after",
+          "direction",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "secret",
+          "environmentBound"
+        ],
+        "additionalProperties": false
+      },
+      "AdminChangePreview": {
+        "type": "object",
+        "properties": {
+          "etag": {
+            "type": "string",
+            "description": "The ETag of the resource as the preview read it: the save names it in If-Match, and is refused with 412 once the resource has moved on."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "The strictest class of the save: security when any change is, or the save cannot be classified."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "Every effect of the save’s security changes."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every admin permission the save needs, reading what it answers included."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "Every admin scope the save needs."
+          },
+          "approvalRequired": {
+            "type": "boolean",
+            "description": "Whether the save runs only with an approval: exactly when it is a security save."
+          },
+          "twoAdmin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recommended",
+                  "mandatory"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether a second admin’s approval is recommended or mandatory for the save; null when it needs no approval."
+          },
+          "eligibleApprovers": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many admins other than the caller hold the right to approve the save on the realm: those a second admin’s approval could come from: every admin with a grant on the realm, and, for a caller of the operator realm, every admin with a grant on every realm, which no other realm sees. 0 when the caller is the only one; null when the save needs no approval. Today an approval takes the caller’s own step-up alone, and a second admin’s is recommended."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminChange"
+            },
+            "description": "Every field the save changes, in the order of the schema; empty when none."
+          }
+        },
+        "required": [
+          "etag",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "approvalRequired",
+          "twoAdmin",
+          "eligibleApprovers",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
+      "AdminImportChange": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string",
+            "description": "The section of the realm file: policies or clients."
+          },
+          "key": {
+            "description": "The item's natural key, such as a client's client_id; null for the policies, whose fields are matched by their path.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "description": "The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item."
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "description": "create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes."
+          },
+          "before": {
+            "description": "The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value."
+          },
+          "after": {
+            "description": "The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "tightening",
+              "loosening",
+              "neutral"
+            ],
+            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "security when the single operation the change equals is a security operation (ADR-019 Decision 11)."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "The effects that make the change a security change; empty for a write."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The admin permissions the change needs."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "The admin scopes the change needs."
+          },
+          "secret": {
+            "type": "boolean",
+            "description": "Whether the field is a secret, shown only as set or not set."
+          },
+          "environmentBound": {
+            "type": "boolean",
+            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
+          },
+          "needsSecret": {
+            "type": "boolean",
+            "description": "Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one."
+          }
+        },
+        "required": [
+          "section",
+          "key",
+          "path",
+          "op",
+          "before",
+          "after",
+          "direction",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "secret",
+          "environmentBound",
+          "needsSecret"
+        ],
+        "additionalProperties": false
+      },
+      "AdminImportPlan": {
+        "type": "object",
+        "properties": {
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The realm the import targets."
+          },
+          "baseVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The realm's policies_version the plan was made against: the realm's ETag, without its quotes."
+          },
+          "prune": {
+            "type": "boolean",
+            "description": "Whether items the realm has and the file leaves out are deleted."
+          },
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs."
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "write",
+              "security"
+            ],
+            "description": "The strictest class of the changes: security when any change is; write when none is, or when there is no change."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "credential-path",
+                "token-content",
+                "issue-for-other",
+                "administration",
+                "import",
+                "federation-operator",
+                "key-custody",
+                "realm-lifecycle",
+                "authority-tree-power",
+                "posture-loosening",
+                "bulk-revocation"
+              ]
+            },
+            "description": "Every effect of the security changes."
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every admin permission the changes need; empty when there is no change."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "qauth:admin:read",
+                "qauth:admin:write",
+                "qauth:admin:security"
+              ]
+            },
+            "description": "Every admin scope the changes need."
+          },
+          "approvalRequired": {
+            "type": "boolean",
+            "description": "Whether applying the plan needs an approval: exactly when it is security."
+          },
+          "secretsToSet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the import does not stop on but says, such as a file written for a realm of another name."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminImportChange"
+            },
+            "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+          }
+        },
+        "required": [
+          "realmId",
+          "baseVersion",
+          "prune",
+          "digest",
+          "class",
+          "effects",
+          "permissions",
+          "scopes",
+          "approvalRequired",
+          "secretsToSet",
+          "warnings",
+          "changes"
+        ],
+        "additionalProperties": false
+      },
       "AdminResourceServerScope": {
         "type": "object",
         "properties": {
@@ -9923,205 +10592,6 @@
           "createdAt",
           "updatedAt",
           "secret"
-        ],
-        "additionalProperties": false
-      },
-      "AdminChange": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "description": "The dotted path of the field, such as password.minScore."
-          },
-          "before": {
-            "description": "The stored value; for a secret field, set or not set, never a value."
-          },
-          "after": {
-            "description": "The value the save would store; for a secret field, set or not set, never a value."
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "tightening",
-              "loosening",
-              "neutral"
-            ],
-            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "write",
-              "security"
-            ],
-            "description": "security when this change needs qauth:admin:security and an approval."
-          },
-          "effects": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "credential-path",
-                "token-content",
-                "issue-for-other",
-                "administration",
-                "import",
-                "federation-operator",
-                "key-custody",
-                "realm-lifecycle",
-                "authority-tree-power",
-                "posture-loosening",
-                "bulk-revocation"
-              ]
-            },
-            "description": "The effects that make this change a security change; empty for a write."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The admin permissions this change needs."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "qauth:admin:read",
-                "qauth:admin:write",
-                "qauth:admin:security"
-              ]
-            },
-            "description": "The admin scopes this change needs."
-          },
-          "secret": {
-            "type": "boolean",
-            "description": "Whether the field is a secret, shown only as set or not set."
-          },
-          "environmentBound": {
-            "type": "boolean",
-            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
-          }
-        },
-        "required": [
-          "path",
-          "before",
-          "after",
-          "direction",
-          "class",
-          "effects",
-          "permissions",
-          "scopes",
-          "secret",
-          "environmentBound"
-        ],
-        "additionalProperties": false
-      },
-      "AdminChangePreview": {
-        "type": "object",
-        "properties": {
-          "etag": {
-            "type": "string",
-            "description": "The ETag of the resource as the preview read it: the save names it in If-Match, and is refused with 412 once the resource has moved on."
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "write",
-              "security"
-            ],
-            "description": "The strictest class of the save: security when any change is, or the save cannot be classified."
-          },
-          "effects": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "credential-path",
-                "token-content",
-                "issue-for-other",
-                "administration",
-                "import",
-                "federation-operator",
-                "key-custody",
-                "realm-lifecycle",
-                "authority-tree-power",
-                "posture-loosening",
-                "bulk-revocation"
-              ]
-            },
-            "description": "Every effect of the save’s security changes."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Every admin permission the save needs, reading what it answers included."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "qauth:admin:read",
-                "qauth:admin:write",
-                "qauth:admin:security"
-              ]
-            },
-            "description": "Every admin scope the save needs."
-          },
-          "approvalRequired": {
-            "type": "boolean",
-            "description": "Whether the save runs only with an approval: exactly when it is a security save."
-          },
-          "twoAdmin": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "recommended",
-                  "mandatory"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Whether a second admin’s approval is recommended or mandatory for the save; null when it needs no approval."
-          },
-          "eligibleApprovers": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How many admins other than the caller hold the right to approve the save on the realm: those a second admin’s approval could come from: every admin with a grant on the realm, and, for a caller of the operator realm, every admin with a grant on every realm, which no other realm sees. 0 when the caller is the only one; null when the save needs no approval. Today an approval takes the caller’s own step-up alone, and a second admin’s is recommended."
-          },
-          "changes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminChange"
-            },
-            "description": "Every field the save changes, in the order of the schema; empty when none."
-          }
-        },
-        "required": [
-          "etag",
-          "class",
-          "effects",
-          "permissions",
-          "scopes",
-          "approvalRequired",
-          "twoAdmin",
-          "eligibleApprovers",
-          "changes"
         ],
         "additionalProperties": false
       },
@@ -10539,127 +11009,15 @@
         "additionalProperties": false,
         "description": "A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from."
       },
-      "AdminImportChange": {
+      "AdminRealmFile": {
         "type": "object",
-        "properties": {
-          "section": {
-            "type": "string",
-            "description": "The section of the realm file: policies or clients."
-          },
-          "key": {
-            "description": "The item's natural key, such as a client's client_id; null for the policies, whose fields are matched by their path.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "description": "The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item."
-          },
-          "op": {
-            "type": "string",
-            "enum": [
-              "create",
-              "update",
-              "delete"
-            ],
-            "description": "create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes."
-          },
-          "before": {
-            "description": "The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value."
-          },
-          "after": {
-            "description": "The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value."
-          },
-          "direction": {
-            "type": "string",
-            "enum": [
-              "tightening",
-              "loosening",
-              "neutral"
-            ],
-            "description": "Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening."
-          },
-          "class": {
-            "type": "string",
-            "enum": [
-              "write",
-              "security"
-            ],
-            "description": "security when the single operation the change equals is a security operation (ADR-019 Decision 11)."
-          },
-          "effects": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "credential-path",
-                "token-content",
-                "issue-for-other",
-                "administration",
-                "import",
-                "federation-operator",
-                "key-custody",
-                "realm-lifecycle",
-                "authority-tree-power",
-                "posture-loosening",
-                "bulk-revocation"
-              ]
-            },
-            "description": "The effects that make the change a security change; empty for a write."
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The admin permissions the change needs."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "qauth:admin:read",
-                "qauth:admin:write",
-                "qauth:admin:security"
-              ]
-            },
-            "description": "The admin scopes the change needs."
-          },
-          "secret": {
-            "type": "boolean",
-            "description": "Whether the field is a secret, shown only as set or not set."
-          },
-          "environmentBound": {
-            "type": "boolean",
-            "description": "Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11)."
-          },
-          "needsSecret": {
-            "type": "boolean",
-            "description": "Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one."
-          }
+        "propertyNames": {
+          "type": "string"
         },
-        "required": [
-          "section",
-          "key",
-          "path",
-          "op",
-          "before",
-          "after",
-          "direction",
-          "class",
-          "effects",
-          "permissions",
-          "scopes",
-          "secret",
-          "environmentBound",
-          "needsSecret"
-        ],
-        "additionalProperties": false
+        "additionalProperties": {},
+        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, and the clients the operator manages, in canonical order."
       },
-      "AdminImportPlan": {
+      "AdminImportApplyResult": {
         "type": "object",
         "properties": {
           "realmId": {
@@ -10753,6 +11111,35 @@
               "$ref": "#/components/schemas/AdminImportChange"
             },
             "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+          },
+          "createdClientSecrets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "description": "The client's id in the admin API."
+                },
+                "client_id": {
+                  "type": "string",
+                  "description": "The client's OAuth client_id."
+                },
+                "clientSecret": {
+                  "type": "string",
+                  "description": "The client secret, shown this once: only its hash is stored, and no log or audit row holds it."
+                }
+              },
+              "required": [
+                "id",
+                "client_id",
+                "clientSecret"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The secret of each client the import created that authenticates with one (client_secret_basic, client_secret_post), in the order of the plan; empty when it created none. Never answered again: a lost secret is rotated."
           }
         },
         "required": [
@@ -10767,17 +11154,10 @@
           "approvalRequired",
           "secretsToSet",
           "warnings",
-          "changes"
+          "changes",
+          "createdClientSecrets"
         ],
         "additionalProperties": false
-      },
-      "AdminRealmFile": {
-        "type": "object",
-        "propertyNames": {
-          "type": "string"
-        },
-        "additionalProperties": {},
-        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, and the clients the operator manages, in canonical order."
       },
       "AdminPluginKey": {
         "type": "object",

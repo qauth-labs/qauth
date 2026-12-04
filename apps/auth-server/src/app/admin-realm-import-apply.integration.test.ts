@@ -1,0 +1,766 @@
+import { randomUUID } from 'node:crypto';
+
+import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  ADMIN_LISTENER_ENVIRONMENT,
+  adminCallHeaders,
+  signBoundAccessToken,
+} from '../testing/admin-dpop';
+import type { TestApprovalFactor } from '../testing/approval-factor';
+import {
+  baseEnvironment,
+  bootAuthServer,
+  type BootedAuthServer,
+  E2E_REALM_NAME,
+  type E2eInfrastructure,
+  generateJwtPem,
+  type PemKeyPair,
+  provisionRealmKeys,
+  resetE2eState,
+  startE2eInfrastructure,
+} from '../testing/e2e-harness';
+import { ageAdminAccount } from '../testing/two-admin';
+import { API_FAMILY_AUDIENCES } from './api-conventions/families';
+import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
+
+/**
+ * APPLYING A REALM-FILE IMPORT (#531, ADR-019 Decisions 7 and 11), against a
+ * real Postgres and Redis: `POST /admin/v1-rc.0/realms/{realmId}/imports/apply`
+ * applies the plan the dry run answered, named by its digest, in one
+ * transaction, authorized change by change; a plan with a security change
+ * needs an approval, a second admin's where the realm makes one mandatory.
+ * One test per acceptance criterion of #531.
+ *
+ * The suite boots the real app with the admin listener and the server's own
+ * operation registry, and captures every log line the server writes, to show
+ * that a client secret the import made reaches none.
+ *
+ * Locally the suite skips when no Docker daemon is reachable; on CI it fails
+ * (`requireDockerOrSkip`).
+ */
+
+const ADMIN = API_FAMILY_AUDIENCES.admin;
+const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
+const APPLY = 'realms.imports.apply';
+
+/** A client secret hash the tests store: it must never come back. */
+const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$never-applied-${randomUUID()}`;
+
+let infra: E2eInfrastructure | undefined;
+let jwt: PemKeyPair | undefined;
+let dockerUp = false;
+
+beforeAll(async () => {
+  dockerUp = await requireDockerOrSkip();
+  if (!dockerUp) return;
+  infra = await startE2eInfrastructure();
+  jwt = await generateJwtPem();
+}, 240_000);
+
+afterAll(async () => {
+  await infra?.teardown();
+});
+
+type RealmFile = {
+  realm: string;
+  policies?: Record<string, Record<string, unknown>>;
+  clients?: Record<string, unknown>[];
+} & Record<string, unknown>;
+
+interface PlanBody {
+  realmId: string;
+  baseVersion: number;
+  digest: string;
+  class: 'write' | 'security';
+  approvalRequired: boolean;
+  changes: {
+    section: string;
+    key: string | null;
+    path: string;
+    op: 'create' | 'update' | 'delete';
+    class: 'write' | 'security';
+  }[];
+}
+
+interface ApplyBody extends PlanBody {
+  createdClientSecrets: { id: string; client_id: string; clientSecret: string }[];
+}
+
+interface AuditRow {
+  operation_id: string;
+  operation_class: string;
+  effects: string[];
+  outcome: string;
+  masked_diff: unknown;
+}
+
+describe('applying a realm-file import (#531, real containers)', () => {
+  let booted: BootedAuthServer | undefined;
+  let test: TestApprovalFactor;
+  /** Every line the server logged, at every level. */
+  const logged: string[] = [];
+
+  beforeAll(async () => {
+    if (!dockerUp || !infra || !jwt) return;
+    booted = await bootAuthServer(
+      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        // The server's own operation registry and admin routes.
+        adminListener: async () => ({}),
+        logStream: { write: (line) => logged.push(line) },
+        logLevel: 'debug',
+      }
+    );
+  }, 240_000);
+
+  afterAll(async () => {
+    await booted?.close();
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dockerUp || !booted) {
+      ctx.skip();
+      return;
+    }
+    await resetE2eState(booted.app);
+    // Imported once the boot reset the modules, as the engine is.
+    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    test = createTestApprovalFactor();
+  });
+
+  function app(): FastifyInstance {
+    if (!booted) throw new Error('server not booted');
+    return booted.app;
+  }
+
+  function admin(): FastifyInstance {
+    if (!booted?.admin) throw new Error('admin listener not booted');
+    return booted.admin;
+  }
+
+  async function operatorRealm(): Promise<{ id: string; issuer: string }> {
+    const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
+    if (!realm?.issuer) throw new Error('default realm missing');
+    return { id: realm.id, issuer: realm.issuer };
+  }
+
+  /** A realm of the test's own, with its keys. */
+  async function tenant(name: string): Promise<{ id: string; name: string }> {
+    const host = `${name}.example.com`;
+    const { realm } = await app().repositories.realms.createWithPrimaryHost(
+      { name, issuer: `https://${host}`, enabled: true },
+      host
+    );
+    await provisionRealmKeys(app(), name);
+    return { id: realm.id, name };
+  }
+
+  type Admin = Awaited<ReturnType<typeof adminOf>>;
+
+  /** An operator-realm admin of `realmId` with `role`: its token and its account as an approver. */
+  async function adminOf(
+    realmId: string,
+    role: 'viewer' | 'editor' | 'security-admin',
+    scope = ALL_ADMIN_SCOPES
+  ) {
+    const operator = await operatorRealm();
+    const userId = (
+      await app().repositories.users.create({ realmId: operator.id }, testPrimaryCredential())
+    ).id;
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: role },
+      targetRealmId: realmId,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), operator, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope,
+    });
+    return { userId, token, approver: { realmId: operator.id, accountId: userId } };
+  }
+
+  /** A client of `realmId` as the seed manifest or the admin API stores it. */
+  async function operatorClient(realmId: string, overrides: Record<string, unknown> = {}) {
+    return app().repositories.oauthClients.create({
+      realmId,
+      clientId: 'portal',
+      clientSecretHash: SECRET_HASH,
+      name: 'Portal',
+      redirectUris: ['https://portal.example.com/callback'],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'],
+      scopes: ['openid', 'profile'],
+      tokenEndpointAuthMethod: 'client_secret_basic',
+      provisionedByOperator: true,
+      ...overrides,
+    } as Parameters<FastifyInstance['repositories']['oauthClients']['create']>[0]);
+  }
+
+  /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
+  async function send(
+    method: 'GET' | 'POST',
+    url: string,
+    token: string,
+    payload?: unknown,
+    headers: Record<string, string> = {}
+  ): Promise<LightMyRequestResponse> {
+    return admin().inject({
+      method,
+      url,
+      headers: {
+        ...(await adminCallHeaders(token, method, url)),
+        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+        ...headers,
+      },
+      ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
+    });
+  }
+
+  const realmPath = (realmId: string) => `/admin/v1-rc.0/realms/${realmId}`;
+
+  /** The realm's own realm file, as realms.export answers it. */
+  async function exported(realmId: string, by: Admin): Promise<RealmFile> {
+    const response = await send('GET', `${realmPath(realmId)}/realm-file`, by.token);
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<RealmFile>();
+  }
+
+  /** The dry run of `file`, which must answer a plan. */
+  async function plan(realmId: string, by: Admin, file: RealmFile, prune = false) {
+    const response = await send('POST', `${realmPath(realmId)}/imports`, by.token, {
+      mode: 'dry-run',
+      prune,
+      file,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<PlanBody>();
+  }
+
+  /** The body of an apply of `file` whose dry run answered `digest`. */
+  const applyBody = (file: RealmFile, digest: string, prune = false) => ({
+    mode: 'apply',
+    prune,
+    file,
+    planDigest: digest,
+  });
+
+  /** The apply of `file` against `digest`, If-Match naming it, with the approval when given. */
+  async function apply(
+    realmId: string,
+    by: Admin,
+    file: RealmFile,
+    digest: string,
+    options: { approvalId?: string; prune?: boolean } = {}
+  ): Promise<LightMyRequestResponse> {
+    return send(
+      'POST',
+      `${realmPath(realmId)}/imports/apply`,
+      by.token,
+      applyBody(file, digest, options.prune),
+      {
+        'if-match': `"${digest}"`,
+        ...(options.approvalId === undefined ? {} : { 'qauth-approval': options.approvalId }),
+      }
+    );
+  }
+
+  /** File the approval of the apply of `file` against `digest`, as `requester`. */
+  async function file(
+    realmId: string,
+    requester: Admin,
+    realmFile: RealmFile,
+    digest: string,
+    prune = false
+  ) {
+    const filed = await send('POST', `${realmPath(realmId)}/approvals`, requester.token, {
+      operation: APPLY,
+      body: applyBody(realmFile, digest, prune),
+      reason: 'Promote the reviewed realm file of ticket OPS-531.',
+    });
+    expect(filed.statusCode, filed.body).toBe(201);
+    return filed.json<{ id: string; status: string; approvalsRequired: number }>();
+  }
+
+  /** Give `approvalId` `approver`'s approval with the test factor, as the approval page will. */
+  async function approve(realmId: string, approvalId: string, approver: Admin) {
+    const engine = await import('./admin/approvals/engine');
+    const decision = {
+      realmId,
+      approvalId,
+      approver: approver.approver,
+      sessionIssuedAtMs: Date.now(),
+    };
+    const { challenge } = await engine.startApproval(app(), test.factor, decision);
+    return engine.completeApproval(app(), test.factor, {
+      ...decision,
+      response: test.answer(challenge, approver.approver),
+    });
+  }
+
+  async function auditRows(realmId: string): Promise<AuditRow[]> {
+    const { rows } = await app().dbPool.query<AuditRow>(
+      `SELECT operation_id, operation_class, effects, outcome, masked_diff
+         FROM admin_audit_log WHERE realm_id = $1 ORDER BY seq`,
+      [realmId]
+    );
+    return rows;
+  }
+
+  /** The text of every row of `table` that belongs to the realm. */
+  async function rowsText(table: string, realmId: string): Promise<string> {
+    const { rows } = await app().dbPool.query<{ row: string }>(
+      `SELECT t::text AS row FROM ${table} t WHERE t.realm_id = $1 ORDER BY t::text`,
+      [realmId]
+    );
+    return rows.map((row) => row.row).join('\n');
+  }
+
+  /** What an import would change of the realm: its row, its clients and its events. */
+  async function stored(realmId: string) {
+    const { rows } = await app().dbPool.query<{ row: string }>(
+      'SELECT r::text AS row FROM realms r WHERE r.id = $1',
+      [realmId]
+    );
+    return {
+      realm: rows.map((row) => row.row).join('\n'),
+      clients: await rowsText('oauth_clients', realmId),
+      events: await rowsText('events', realmId),
+    };
+  }
+
+  /** The file `base` with the client `clientId` edited. */
+  const editClient = (
+    base: RealmFile,
+    clientId: string,
+    edit: (entry: Record<string, unknown>) => Record<string, unknown>
+  ): RealmFile => ({
+    ...base,
+    clients: (base.clients ?? []).map((entry) =>
+      entry['client_id'] === clientId ? edit(entry) : entry
+    ),
+  });
+
+  // Acceptance criterion 1 of #531.
+  it('applies display-only changes with qauth:admin:write and no approval', async () => {
+    const realm = await tenant('alpha');
+    await operatorClient(realm.id);
+    const editor = await adminOf(realm.id, 'editor', 'qauth:admin:read qauth:admin:write');
+    const renamed = editClient(await exported(realm.id, editor), 'portal', (entry) => ({
+      ...entry,
+      name: 'Customer portal',
+      description: 'Where customers sign in',
+    }));
+
+    const planned = await plan(realm.id, editor, renamed);
+    expect(planned).toMatchObject({ class: 'write', approvalRequired: false });
+    expect(planned.changes.map(({ key, path, op }) => [key, path, op])).toEqual([
+      ['portal', 'name', 'update'],
+      ['portal', 'description', 'update'],
+    ]);
+
+    const applied = await apply(realm.id, editor, renamed, planned.digest);
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(applied.headers['cache-control']).toBe('no-store');
+    expect(applied.json<ApplyBody>()).toMatchObject({
+      digest: planned.digest,
+      createdClientSecrets: [],
+    });
+    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    expect(row).toMatchObject({
+      name: 'Customer portal',
+      description: 'Where customers sign in',
+      clientSecretHash: SECRET_HASH,
+    });
+    expect((await auditRows(realm.id)).at(-1)).toMatchObject({
+      operation_id: APPLY,
+      operation_class: 'write',
+      effects: [],
+      outcome: 'succeeded',
+    });
+  });
+
+  // Acceptance criterion 2 of #531.
+  it('answers approval_required for a security change, then applies it once approved', async () => {
+    const realm = await tenant('bravo');
+    await operatorClient(realm.id);
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const widened = editClient(await exported(realm.id, securityAdmin), 'portal', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://portal.example.com/other'],
+    }));
+    const planned = await plan(realm.id, securityAdmin, widened);
+    expect(planned).toMatchObject({ class: 'security', approvalRequired: true });
+    const before = await stored(realm.id);
+
+    const refused = await apply(realm.id, securityAdmin, widened, planned.digest);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json()).toMatchObject({ code: 'approval_required' });
+    expect(await stored(realm.id)).toEqual(before);
+
+    const filed = await file(realm.id, securityAdmin, widened, planned.digest);
+    expect(filed).toMatchObject({ status: 'pending', approvalsRequired: 1 });
+    expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe('approved');
+    const applied = await apply(realm.id, securityAdmin, widened, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'portal');
+    expect(row?.redirectUris).toEqual([
+      'https://portal.example.com/callback',
+      'https://portal.example.com/other',
+    ]);
+    expect((await auditRows(realm.id)).at(-1)).toMatchObject({
+      operation_id: APPLY,
+      operation_class: 'security',
+      effects: expect.arrayContaining(['import']),
+      outcome: 'succeeded',
+    });
+  });
+
+  // Acceptance criterion 3 of #531.
+  it('answers 409 plan_changed for a plan that changed between the dry run and the apply, and changes nothing', async () => {
+    const realm = await tenant('charlie');
+    await operatorClient(realm.id);
+    const editor = await adminOf(realm.id, 'editor');
+    const renamed = editClient(await exported(realm.id, editor), 'portal', (entry) => ({
+      ...entry,
+      name: 'Customer portal',
+    }));
+    const planned = await plan(realm.id, editor, renamed);
+
+    // Another admin changes the client meanwhile.
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET description = 'Changed meanwhile' WHERE realm_id = $1 AND client_id = 'portal'`,
+      [realm.id]
+    );
+    const before = await stored(realm.id);
+    const refused = await apply(realm.id, editor, renamed, planned.digest);
+    expect(refused.statusCode, refused.body).toBe(409);
+    expect(refused.json()).toMatchObject({ code: 'plan_changed' });
+    expect(await stored(realm.id)).toEqual(before);
+
+    // An If-Match that names another plan than the body is a precondition failure.
+    const mismatched = await send(
+      'POST',
+      `${realmPath(realm.id)}/imports/apply`,
+      editor.token,
+      applyBody(renamed, (await plan(realm.id, editor, renamed)).digest),
+      { 'if-match': `"${planned.digest}"` }
+    );
+    expect(mismatched.statusCode, mismatched.body).toBe(412);
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
+  // The client checks read a changed client as it will be stored: its own
+  // token lifetime is no realm-file member, and stays the row's.
+  it("refuses with 422 an environment change that leaves a client's own token lifetime longer than the realm's, and changes nothing", async () => {
+    const realm = await tenant('kilo');
+    // Two hours: within development's 8, beyond production's 15 minutes.
+    await operatorClient(realm.id, {
+      environment: 'development',
+      accessTokenLifespanSeconds: 7200,
+    });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const promoted = editClient(await exported(realm.id, securityAdmin), 'portal', (entry) => ({
+      ...entry,
+      environment: 'production',
+    }));
+    const planned = await plan(realm.id, securityAdmin, promoted);
+    expect(planned.changes.map((change) => change.path)).toEqual(['environment']);
+
+    const before = await stored(realm.id);
+    const refused = await apply(realm.id, securityAdmin, promoted, planned.digest);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.body).toContain('accessTokenLifespanSeconds is longer than the realm');
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
+  // Acceptance criterion 4 of #531.
+  it('refuses the whole import with 403 when the caller lacks the permission of one change', async () => {
+    const realm = await tenant('delta');
+    await operatorClient(realm.id);
+    // An editor holds clients.write, not clients.security, whatever its scopes.
+    const editor = await adminOf(realm.id, 'editor');
+    const mixed = editClient(await exported(realm.id, editor), 'portal', (entry) => ({
+      ...entry,
+      name: 'Customer portal',
+      redirect_uris: ['https://portal.example.com/callback', 'https://portal.example.com/other'],
+    }));
+    const planned = await plan(realm.id, editor, mixed);
+    expect(planned.changes.map(({ path, class: kind }) => [path, kind])).toEqual([
+      ['name', 'write'],
+      ['redirect_uris', 'security'],
+    ]);
+    const before = await stored(realm.id);
+
+    const refused = await apply(realm.id, editor, mixed, planned.digest);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json<{ code: string }>().code).not.toBe('approval_required');
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
+  // Acceptance criterion 5 of #531.
+  it('rolls back every earlier change when the last one fails', async () => {
+    const realm = await tenant('echo');
+    await operatorClient(realm.id);
+    await operatorClient(realm.id, { clientId: 'zz-last', name: 'Last' });
+    const editor = await adminOf(realm.id, 'editor');
+    const base = await exported(realm.id, editor);
+    const minLength = (base.policies?.['password']?.['minLength'] as number) + 1;
+    const changed: RealmFile = {
+      ...editClient(
+        editClient(base, 'portal', (entry) => ({ ...entry, name: 'Customer portal' })),
+        'zz-last',
+        (entry) => ({ ...entry, name: 'Renamed last' })
+      ),
+      policies: { ...base.policies, password: { ...base.policies?.['password'], minLength } },
+    };
+    const planned = await plan(realm.id, editor, changed);
+    expect(planned.changes.map(({ section, key, path }) => [section, key, path])).toEqual([
+      ['policies', null, 'password.minLength'],
+      ['clients', 'portal', 'name'],
+      ['clients', 'zz-last', 'name'],
+    ]);
+    const before = await stored(realm.id);
+
+    // The database refuses the last write, after the policies and portal.
+    await app().dbPool.query(`
+      CREATE FUNCTION e2e_refuse_last_client() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'e2e: last client refused'; END $$;
+      CREATE TRIGGER e2e_refuse_last_client BEFORE UPDATE ON oauth_clients
+        FOR EACH ROW WHEN (NEW.client_id = 'zz-last')
+        EXECUTE FUNCTION e2e_refuse_last_client();
+    `);
+    try {
+      const failed = await apply(realm.id, editor, changed, planned.digest);
+      expect(failed.statusCode, failed.body).toBe(500);
+    } finally {
+      await app().dbPool.query(`
+        DROP TRIGGER e2e_refuse_last_client ON oauth_clients;
+        DROP FUNCTION e2e_refuse_last_client();
+      `);
+    }
+    expect(await stored(realm.id)).toEqual(before);
+    expect((await plan(realm.id, editor, changed)).digest).toBe(planned.digest);
+  });
+
+  // Acceptance criterion 6 of #531.
+  it("answers a new client's secret once, and no log line, audit row or event holds it", async () => {
+    const realm = await tenant('foxtrot');
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const withClient: RealmFile = {
+      realm: realm.name,
+      clients: [
+        {
+          client_id: 'billing',
+          name: 'Billing',
+          grant_types: ['client_credentials'],
+          // A file's default is ['code'], which only authorization_code takes.
+          response_types: [],
+          scopes: ['billing:read'],
+        },
+      ],
+    };
+    const planned = await plan(realm.id, securityAdmin, withClient);
+    expect(planned.changes.map(({ key, op }) => [key, op])).toEqual([['billing', 'create']]);
+    const filed = await file(realm.id, securityAdmin, withClient, planned.digest);
+    expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe('approved');
+    logged.length = 0;
+
+    const applied = await apply(realm.id, securityAdmin, withClient, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const [created] = applied.json<ApplyBody>().createdClientSecrets;
+    expect(created).toMatchObject({ client_id: 'billing' });
+    expect(created.clientSecret).toMatch(/^[0-9a-f]{64}$/);
+
+    const row = await app().repositories.oauthClients.findByClientId(realm.id, 'billing');
+    expect(row).toMatchObject({
+      id: created.id,
+      developerId: null,
+      provisionedByOperator: true,
+      enabled: true,
+    });
+    expect(row?.clientSecretHash).not.toContain(created.clientSecret);
+    expect(
+      await app().passwordHasher.verifyPassword(row?.clientSecretHash ?? '', created.clientSecret)
+    ).toBe(true);
+
+    expect(logged.length).toBeGreaterThan(0);
+    expect(logged.join('\n')).not.toContain(created.clientSecret);
+    const audit = await rowsText('admin_audit_log', realm.id);
+    expect(audit).not.toContain(created.clientSecret);
+    expect(await rowsText('events', realm.id)).not.toContain(created.clientSecret);
+    expect(await rowsText('admin_approvals', realm.id)).not.toContain(created.clientSecret);
+
+    // Never answered again: the dry run plans nothing, and shows no secret.
+    const again = await send('POST', `${realmPath(realm.id)}/imports`, securityAdmin.token, {
+      mode: 'dry-run',
+      file: withClient,
+    });
+    expect(again.json<PlanBody>().changes).toEqual([]);
+    expect(again.body).not.toContain(created.clientSecret);
+  });
+
+  // Acceptance criterion 7 of #531.
+  it('leaves the second plan of the same file empty, and its apply changes nothing', async () => {
+    const realm = await tenant('golf');
+    await operatorClient(realm.id);
+    const editor = await adminOf(realm.id, 'editor');
+    const renamed = editClient(await exported(realm.id, editor), 'portal', (entry) => ({
+      ...entry,
+      name: 'Customer portal',
+    }));
+    const first = await plan(realm.id, editor, renamed);
+    expect((await apply(realm.id, editor, renamed, first.digest)).statusCode).toBe(200);
+
+    const second = await plan(realm.id, editor, renamed);
+    expect(second.changes).toEqual([]);
+    const before = await stored(realm.id);
+    const applied = await apply(realm.id, editor, renamed, second.digest);
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(applied.json<ApplyBody>()).toMatchObject({ changes: [], createdClientSecrets: [] });
+    expect(await stored(realm.id)).toEqual(before);
+    expect((await auditRows(realm.id)).at(-1)).toMatchObject({
+      operation_id: APPLY,
+      operation_class: 'read',
+      outcome: 'succeeded',
+    });
+  });
+
+  // Acceptance criterion 8 of #531.
+  it('plans nothing for an export imported as a dry run into the same realm', async () => {
+    const realm = await tenant('hotel');
+    await operatorClient(realm.id);
+    await operatorClient(realm.id, {
+      clientId: 'reports',
+      name: 'Reports',
+      redirectUris: [],
+      grantTypes: ['client_credentials'],
+      responseTypes: [],
+      scopes: ['reports:read'],
+      environment: 'staging',
+    });
+    const viewer = await adminOf(realm.id, 'viewer', 'qauth:admin:read');
+    const exportedFile = await exported(realm.id, viewer);
+
+    expect((await plan(realm.id, viewer, exportedFile)).changes).toEqual([]);
+    expect((await plan(realm.id, viewer, exportedFile, true)).changes).toEqual([]);
+  });
+
+  // Acceptance criterion 9 of #531.
+  it('needs both approvals where the realm requires a second admin for any change', async () => {
+    const realm = await tenant('india');
+    await operatorClient(realm.id);
+    const current = await app().policyStore.get(realm.id);
+    await app().policyStore.update(
+      realm.id,
+      { admin: { twoAdminMandatoryOperations: ['clients.delete'] } },
+      { expectedVersion: current?.version ?? 0 }
+    );
+    const requester = await adminOf(realm.id, 'security-admin');
+    const second = await adminOf(realm.id, 'security-admin');
+    await ageAdminAccount(app().dbPool, second.userId);
+
+    const widened = editClient(await exported(realm.id, requester), 'portal', (entry) => ({
+      ...entry,
+      redirect_uris: ['https://portal.example.com/callback', 'https://portal.example.com/other'],
+    }));
+    const planned = await plan(realm.id, requester, widened);
+    const filed = await file(realm.id, requester, widened, planned.digest);
+    expect(filed).toMatchObject({ status: 'pending', approvalsRequired: 2 });
+
+    // The requester's own approval is not enough.
+    expect((await approve(realm.id, filed.id, requester)).status).toBe('pending');
+    const early = await apply(realm.id, requester, widened, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(early.statusCode, early.body).toBe(403);
+    expect(early.json()).toMatchObject({ code: 'approval_required' });
+
+    expect((await approve(realm.id, filed.id, second)).status).toBe('approved');
+    const applied = await apply(realm.id, requester, widened, planned.digest, {
+      approvalId: filed.id,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+  });
+
+  // Acceptance criterion 10 of #531.
+  it('writes one audit row that lists every change and masks every secret', async () => {
+    const realm = await tenant('juliet');
+    await operatorClient(realm.id);
+    await operatorClient(realm.id, { clientId: 'retired', name: 'Retired' });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const base = await exported(realm.id, securityAdmin);
+    const minLength = (base.policies?.['password']?.['minLength'] as number) + 1;
+    const changed: RealmFile = {
+      ...base,
+      policies: { ...base.policies, password: { ...base.policies?.['password'], minLength } },
+      clients: [
+        ...(base.clients ?? [])
+          .filter((entry) => entry['client_id'] === 'portal')
+          .map((entry) => ({ ...entry, name: 'Customer portal' })),
+        {
+          client_id: 'billing',
+          name: 'Billing',
+          grant_types: ['client_credentials'],
+          // A file's default is ['code'], which only authorization_code takes.
+          response_types: [],
+          scopes: ['billing:read'],
+        },
+      ],
+    };
+    const planned = await plan(realm.id, securityAdmin, changed, true);
+    const expected = planned.changes.map(({ section, key, path, op }) => ({
+      section,
+      key,
+      path,
+      op,
+    }));
+    expect(expected).toEqual([
+      { section: 'policies', key: null, path: 'password.minLength', op: 'update' },
+      { section: 'clients', key: 'billing', path: '', op: 'create' },
+      { section: 'clients', key: 'portal', path: 'name', op: 'update' },
+      { section: 'clients', key: 'retired', path: '', op: 'delete' },
+    ]);
+    const filed = await file(realm.id, securityAdmin, changed, planned.digest, true);
+    expect((await approve(realm.id, filed.id, securityAdmin)).status).toBe('approved');
+    const rowsBefore = (await auditRows(realm.id)).length;
+
+    const applied = await apply(realm.id, securityAdmin, changed, planned.digest, {
+      approvalId: filed.id,
+      prune: true,
+    });
+    expect(applied.statusCode, applied.body).toBe(200);
+    const secret = applied.json<ApplyBody>().createdClientSecrets[0].clientSecret;
+
+    const rows = (await auditRows(realm.id)).slice(rowsBefore);
+    expect(rows.map(({ operation_id: id }) => id)).toEqual([APPLY]);
+    const [row] = rows;
+    const diff = row.masked_diff as {
+      after: {
+        import: {
+          digest: string;
+          changes: Record<string, unknown>[];
+          clientsGivenASecret: string[];
+        };
+      };
+    };
+    expect(diff.after.import.digest).toBe(planned.digest);
+    expect(
+      diff.after.import.changes.map(({ section, key, path, op }) => ({ section, key, path, op }))
+    ).toEqual(expected);
+    expect(diff.after.import.clientsGivenASecret).toEqual(['billing']);
+    const text = JSON.stringify(row);
+    expect(text).not.toContain(secret);
+    expect(text).not.toContain(SECRET_HASH);
+    expect(text).not.toMatch(/\$argon2/);
+  });
+});

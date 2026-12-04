@@ -11,9 +11,10 @@ import { IMPORT_SECTIONS } from './plan';
 import { defineSection } from './section';
 
 /**
- * The import's section registry and its operation (#518): the two sections
- * follow the realm file's format, the dry run is a read that needs
- * realms.import.plan, and its route passes the API conventions.
+ * The import's section registry and its operations (#518, #531): the two
+ * sections follow the realm file's format, the dry run is a read that needs
+ * realms.import.plan, the apply is its own operation, and both routes pass
+ * the API conventions.
  */
 
 describe('the section registry (#518)', () => {
@@ -103,7 +104,10 @@ describe('the dry-run operation (#518)', () => {
       const document = app.swagger() as unknown as {
         paths: Record<string, Record<string, Record<string, unknown>>>;
       };
-      expect(Object.keys(document.paths)).toEqual(['/admin/v1-rc.0/realms/{realmId}/imports']);
+      expect(Object.keys(document.paths)).toEqual([
+        '/admin/v1-rc.0/realms/{realmId}/imports',
+        '/admin/v1-rc.0/realms/{realmId}/imports/apply',
+      ]);
       const post = document.paths['/admin/v1-rc.0/realms/{realmId}/imports']['post'];
       expect(post).toMatchObject({
         operationId: IMPORT_OPERATION_IDS.plan,
@@ -112,11 +116,22 @@ describe('the dry-run operation (#518)', () => {
       });
       expect(JSON.stringify(post['requestBody'])).toContain('AdminRealmImportRequest');
       expect(JSON.stringify(post['responses'])).toContain('AdminImportPlan');
+      // The apply (#531): its own operation, a security one, with If-Match.
+      const apply = document.paths['/admin/v1-rc.0/realms/{realmId}/imports/apply']['post'];
+      expect(apply).toMatchObject({
+        operationId: IMPORT_OPERATION_IDS.apply,
+        'x-qauth-class': 'security',
+        'x-qauth-stability': 'experimental',
+      });
+      expect(JSON.stringify(apply['requestBody'])).toContain('AdminRealmImportApplyRequest');
+      expect(JSON.stringify(apply['responses'])).toContain('AdminImportApplyResult');
+      expect(JSON.stringify(apply['parameters'])).toContain('if-match');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(1);
+      expect(report.checkedOperations).toBe(2);
     } finally {
       await app.close();
     }
-  });
+    // Booting the listener with swagger takes seconds under a loaded runner.
+  }, 30_000);
 });

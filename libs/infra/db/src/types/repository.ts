@@ -136,6 +136,51 @@ export type AdminUpdateOAuthClient = Partial<
   >
 >;
 
+/**
+ * The columns a realm-file import writes when it changes a client the
+ * operator manages (#531, ADR-019 Decision 11): every member of a realm
+ * file's client entry, which is the whole client as the seed manifest writes
+ * it. The admin API's columns but the lifetimes and the suspension, which a
+ * realm file does not carry, and what only the seed manifest wrote before
+ * (the ID-JAG targets, the passkey origins, the hosted flows, the
+ * registration challenge, the audience). Left out: the identity and ownership
+ * of the row, its secret, its suspension and how it was made. The repository
+ * drops any other key at run time too.
+ */
+export type ImportUpdateOAuthClient = Partial<
+  Pick<
+    NewOAuthClient,
+    | 'name'
+    | 'description'
+    | 'redirectUris'
+    | 'postLogoutRedirectUris'
+    | 'backchannelLogoutUri'
+    | 'backchannelLogoutUriSource'
+    | 'backchannelLogoutSessionRequired'
+    | 'scopes'
+    | 'clientCredentialsScopes'
+    | 'audience'
+    | 'grantTypes'
+    | 'responseTypes'
+    | 'tokenEndpointAuthMethod'
+    | 'idJagTargets'
+    | 'jwks'
+    | 'jwksUri'
+    | 'webauthnAllowedOrigins'
+    | 'requirePkce'
+    | 'dpopBoundAccessTokens'
+    | 'environment'
+    | 'isAgent'
+    | 'maxAgentMode'
+    | 'verifiedDomain'
+    | 'firstPartyProfile'
+    | 'firstPartyPolicy'
+    | 'firstPartyReason'
+    | 'hostedFlows'
+    | 'registrationChallenge'
+  >
+>;
+
 /** A page of a realm's clients, filtered (#632). */
 export interface RealmClientFilter {
   /**
@@ -651,6 +696,20 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
     realmId: string,
     id: string,
     data: AdminUpdateOAuthClient,
+    tx?: DbClient
+  ): Promise<OAuthClient>;
+
+  /**
+   * Update a client as a realm-file import does (#531): the columns of
+   * {@link ImportUpdateOAuthClient} only, every other key dropped, and
+   * `updated_at`.
+   *
+   * @throws NotFoundError if the realm has no such OAuth client
+   */
+  updateByImport(
+    realmId: string,
+    id: string,
+    data: ImportUpdateOAuthClient,
     tx?: DbClient
   ): Promise<OAuthClient>;
 

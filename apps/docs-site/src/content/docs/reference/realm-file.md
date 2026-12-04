@@ -3,7 +3,7 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-11-20'
+lastVerified: '2026-12-03'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
@@ -14,9 +14,9 @@ secret value. The admin API exports it, the admin API and the CLI will import
 it, and the CLI will export it too; an import first shows a dry-run diff of
 every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
-Decision 11). The export and that dry run are served now, for the `policies`
-and `clients` sections ([The export](#the-export),
-[The import plan](#the-import-plan)); applying an import comes later. The format itself is fixed now, and it is inside the 1.0
+Decision 11). The export, that dry run and applying an import are served now,
+for the `policies` and `clients` sections ([The export](#the-export),
+[The import plan](#the-import-plan), [Applying an import](#applying-an-import)). The format itself is fixed now, and it is inside the 1.0
 stability promise
 ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/), §5).
 
@@ -337,6 +337,57 @@ nothing.
 
 No plan holds a secret: a secret policy field shows only `set` or `not set`,
 and a URL the realm stores with a user name or password shows them as `***`.
+
+## Applying an import
+
+`POST /admin/v1-rc.0/realms/{realmId}/imports/apply` applies the plan a dry
+run answered (`realms.imports.apply`). Its body is the dry run's with
+`mode: "apply"` and the plan's `digest` as `planDigest`, and `If-Match` names
+the same digest, quoted.
+
+- **The plan is made again**, in the transaction that applies it. When it is
+  not the plan the request names, because the realm or the file changed
+  since the dry run, the answer is 409 `plan_changed` and nothing is
+  applied: plan the import again. An `If-Match` naming another digest than
+  the body is 412.
+- **Each change is authorized** with the permissions and scopes the plan
+  lists for it, and the request needs them all, with the dry run's
+  (`realms.import.plan`, `realms.read`, `clients.read`): a caller lacking
+  one is refused (403) for the whole import. A plan of neutral client fields
+  alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
+  a plan that changes nothing is a read.
+- **A plan with a security change** needs `qauth:admin:security` and an
+  approval: file it on `POST /admin/v1-rc.0/realms/{realmId}/approvals` with
+  the operation `realms.imports.apply` and the same body, then send the
+  apply with `qauth-approval: <id>`. The approval binds to the body, so to
+  the digest. Its effects are those of the plan's changes and `import`, and
+  while the realm's mandatory two-admin set
+  (`admin.twoAdminMandatoryOperations`) is not empty a second admin must
+  approve. The approver is shown every line of the plan; a plan that does
+  not fit the approval page whole (more than 50 lines, or a value longer
+  than 1000 characters) is refused (422), and is applied in smaller files.
+- **The clients it leaves** are checked as `clients.create` and
+  `clients.update` check theirs; a refusal (422) points at the file's
+  client and member. A member no admin operation writes yet (`audience`,
+  `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
+  `registration_challenge`) is not changed through the admin API either:
+  a change of one, or a created client that sets one, is refused (422).
+  The seed manifest sets them on the host.
+- **One transaction**: the policies first, as one change conditional on the
+  plan's base `policies_version`, then the clients in the plan's order. A
+  failure anywhere rolls back every change.
+- **A created client** belongs to no developer, is provisioned by the
+  operator and is enabled. One whose `token_endpoint_auth_method` is
+  `client_secret_basic` or `client_secret_post` gets a new secret, answered
+  once in `createdClientSecrets` (`id`, `client_id`, `clientSecret`); only
+  its Argon2id hash is stored, and no log line, event or audit row holds it.
+  A realm file never sets a secret.
+- **Recorded**: one audit row holds the digest, the prune flag, every change
+  with its values masked as the plan masks them, and the `client_id` of each
+  client given a secret. Each client created, changed or deleted also
+  records the event its admin operation records.
+
+The same file applied again plans nothing, and its apply changes nothing.
 
 ## How the format grows
 

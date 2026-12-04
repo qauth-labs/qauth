@@ -159,6 +159,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void clients.pageByRealm({ limit: 1 });
   // @ts-expect-error a client id is looked up in a realm (#632)
   void clients.updateByAdmin(ID, { name: 'x' });
+  // @ts-expect-error a client id is looked up in a realm (#531)
+  void clients.updateByImport(ID, { name: 'x' });
 
   // @ts-expect-error a consent is looked up in a realm (#489)
   void consents.findActive(ID, OTHER_ID);
@@ -327,6 +329,10 @@ const CALLS: readonly RealmScopedCall[] = [
   [
     'oauthClients.updateByAdmin',
     (db) => createOAuthClientsRepository(db).updateByAdmin(REALM_ID, ID, { name: 'x' }),
+  ],
+  [
+    'oauthClients.updateByImport',
+    (db) => createOAuthClientsRepository(db).updateByImport(REALM_ID, ID, { name: 'x' }),
   ],
   [
     'oauthClients.countByDeveloper',

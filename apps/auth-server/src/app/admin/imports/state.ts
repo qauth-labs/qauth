@@ -1,6 +1,6 @@
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
 import { type RealmFileClient, realmFileClientSchema } from '@qauth-labs/realm-file';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import {
   isDynamicallyRegistered,
@@ -8,7 +8,6 @@ import {
   type OAuthClientRecord,
   PRIVATE_JWK_MEMBERS,
 } from '../clients/representation';
-import { adminTransaction } from '../pipeline';
 import { readPolicyState, setSecretsOf } from '../realms/operations';
 import type { ImportState } from './section';
 
@@ -16,10 +15,12 @@ import type { ImportState } from './section';
  * THE REALM AS AN IMPORT READS IT (issue #518): the stored policies, which
  * secret policy fields are set, and every client of the realm, split into
  * those a realm file describes and those it may not name. Read in the admin
- * handler's transaction, at its READ COMMITTED level: each read sees what
- * was committed when it ran, so a write that commits between two of them
- * can show in one and not the other. The apply (#531) recomputes the plan
- * and refuses one whose digest moved, so such a plan is never applied.
+ * handler's transaction when there is one, at its READ COMMITTED level: each
+ * read sees what was committed when it ran, so a write that commits between
+ * two of them can show in one and not the other. The apply (#531) reads it
+ * again in its own transaction, recomputes the plan and refuses one whose
+ * digest moved, and checks each client it writes under that client's lock,
+ * so such a plan is never applied.
  *
  * A realm file's `clients` are the clients the operator manages (#515): an
  * operator provisioned them (the seed manifest, the admin API), no developer
@@ -139,11 +140,16 @@ export class TooManyClientsError extends Error {
   }
 }
 
+/** The transaction an import reads in: the admin handler's, or none before it opens. */
+export type ImportReadTransaction = Parameters<
+  FastifyInstance['repositories']['oauthClients']['pageByRealm']
+>[3];
+
 /** Every client of the realm `realmId`, read page by page in `tx`. */
 async function everyClient(
   request: FastifyRequest,
   realmId: string,
-  tx: ReturnType<typeof adminTransaction>
+  tx: ImportReadTransaction
 ): Promise<OAuthClientRecord[]> {
   const rows: OAuthClientRecord[] = [];
   let after: { readonly at: number; readonly id: string } | undefined;
@@ -163,8 +169,9 @@ async function everyClient(
 }
 
 /**
- * The state an import of the realm `realm` is planned against, read in the
- * admin handler's transaction.
+ * The state an import of the realm `realm` is planned against, read in `tx`:
+ * the admin handler's transaction, or none in the stages before it, where
+ * `realms.imports.apply` reads it to classify the request (#531).
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
@@ -177,10 +184,10 @@ export async function readImportState(
     readonly systemClientId: string;
     /** Whether a `client_id` is a CIMD one, which a metadata document describes. */
     readonly isCimdClientId: (clientId: string) => boolean;
-  }
+  },
+  tx: ImportReadTransaction
 ): Promise<ImportState> {
   const { systemClientId } = reserved;
-  const tx = adminTransaction(request);
   const policies = await readPolicyState(request, realm.id, tx);
   const rows = await everyClient(request, realm.id, tx);
   const accounts = await request.server.repositories.serviceAccounts.list(realm.id, tx);

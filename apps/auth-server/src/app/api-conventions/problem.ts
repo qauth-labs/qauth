@@ -313,6 +313,13 @@ export const PROBLEM_CODES = {
     description:
       "The security operation needs another admin's approval, a second admin's where the realm makes it mandatory, and no other admin can give one now: none is eligible (ADR-019 Decision 7). Nothing was filed and the operation did not run. The detail points at the break-glass runbook.",
   },
+  plan_changed: {
+    status: 409,
+    type: 'plan-changed',
+    title: 'Plan changed',
+    description:
+      'The import plan the request names by its digest is no longer the plan of the file against the realm: the realm, or the file, changed since the dry run. Nothing was applied; plan the import again and review what changed.',
+  },
   already_exists: {
     status: 409,
     type: 'already-exists',

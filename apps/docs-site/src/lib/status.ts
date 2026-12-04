@@ -254,6 +254,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'PLUGIN_API_ENABLED', default: 'off' },
   },
   {
+    id: 'realm-file',
+    feature: 'Realm file',
+    state: 'partial',
+    summary:
+      "A realm's policies and the clients its operator manages as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once. Open: the seed manifest as a subset of the realm file (#533) and promoting a sandbox realm's configuration to the live realm (#555).",
+  },
+  {
     id: 'admin-console',
     feature: 'Admin console',
     state: 'planned',

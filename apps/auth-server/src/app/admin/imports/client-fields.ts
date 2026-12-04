@@ -362,9 +362,11 @@ export function storedClientOf(entry: RealmFileClient): StoredClient {
  * The admin API's client representation of a stored entry, as far as the
  * client field table reads it: every member the table maps, the first-party
  * policy in the representation's member names. The read-only members, which
- * no change touches, are left at placeholders.
+ * no change touches, are left at placeholders. The apply (#531) checks a
+ * client it writes through it, as `clients.create` and `clients.update` check
+ * theirs.
  */
-function adminViewOf(client: StoredClient): AdminClient {
+export function adminViewOf(client: StoredClient): AdminClient {
   const view: Record<string, unknown> = {
     id: '00000000-0000-0000-0000-000000000000',
     client_id: client.client_id,

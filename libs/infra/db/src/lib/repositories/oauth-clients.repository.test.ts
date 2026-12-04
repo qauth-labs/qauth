@@ -237,6 +237,44 @@ describe('the repository writes no first-party profile (#631)', () => {
   });
 });
 
+describe('createOAuthClientsRepository.updateByImport (#531)', () => {
+  it('writes the realm-file columns and drops the secret, the owner and the suspension', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createOAuthClientsRepository(db)
+      .updateByImport(CIMD_ROW.realmId, '22222222-2222-2222-2222-222222222222', {
+        name: 'Renamed',
+        audience: ['https://api.example.com'],
+        hostedFlows: ['register'],
+        ...({
+          clientSecretHash: 'other-hash',
+          developerId: '33333333-3333-3333-3333-333333333333',
+          suspended: true,
+          enabled: false,
+          provisionedByOperator: false,
+        } as object),
+      })
+      .catch(() => undefined);
+
+    expect(queries).toHaveLength(1);
+    const sql = queries[0].text.toLowerCase();
+    const set = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
+    for (const column of ['"name"', '"audience"', '"hosted_flows"', '"updated_at"']) {
+      expect(set, column).toContain(column);
+    }
+    for (const column of [
+      'client_secret_hash',
+      'developer_id',
+      '"suspended"',
+      '"enabled"',
+      'provisioned_by_operator',
+    ]) {
+      expect(set, column).not.toContain(column);
+    }
+    expect(sql).toContain('"realm_id" = $');
+  });
+});
+
 // ANT-2026-DR5XI3LV: application code writes clients through `update`, and
 // `UpdateOAuthClient` has no `suspended` / `suspendedAt`, so no route can set
 // or lift a suspension, even by mistake. Pinned at compile time.
