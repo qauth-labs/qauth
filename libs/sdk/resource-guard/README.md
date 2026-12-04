@@ -29,6 +29,9 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
 - **QAuth's JWKS cache rule** by default, and **retired keys dropped**: at the
   next JWKS fetch, or at once when QAuth's key-retirement security event
   reaches the guard (see [The JWKS cache rule](#the-jwks-cache-rule))
+- **Hybrid post-quantum verification**: the ML-DSA-65 half of a hybrid token
+  is checked whenever the issuer publishes an ML-DSA key (see
+  [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
 
 It ships both a **Fastify 5 plugin** and a **framework-agnostic core**
 (`ResourceGuard`) for non-Fastify hosts.
@@ -199,12 +202,12 @@ up and a retired one dropped without a restart.
 
 Verifies the bearer locally exactly as `jwt` mode does, then calls the QAuth
 introspection endpoint for the authoritative verdict — use for near-real-time
-revocation (or to receive the detached PQC signature QAuth delivers over
-introspection). Only a token that passes the local check is introspected: the
+revocation. Only a token that passes the local check is introspected: the
 AS never reports a token it did not sign as active, so a made-up bearer is
 refused here without spending one of the RS's rate-limited introspection
 calls. If the JWKS cannot be fetched, the token is introspected anyway rather
-than refused. For an AS that issues opaque tokens, set
+than refused, unless the guard checks post-quantum signatures (see
+[Hybrid post-quantum tokens](#hybrid-post-quantum-tokens)). For an AS that issues opaque tokens, set
 `introspectionLocalCheck: false`; every bearer is then introspected, so rate-limit
 your own callers. QAuth limits introspection per caller address
 (`INTROSPECT_RATE_LIMIT`, 30 per minute by default), so size it for this RS's
@@ -255,9 +258,12 @@ Pick the key by `kid` and `alg` together, never by `kid` alone.
 The cache lifetime counts from the fetch, and every fetch replaces the whole
 cached set. A fetch that fails after the lifetime ends refuses the token rather
 than use the old set. An ML-DSA key is cached, picked and denied the same way
-as an Ed25519 key. A hybrid token is verified here by its Ed25519 signature
-alone; the deny-list also refuses it when its `pqc_kid`, the ML-DSA key, is
-denied. The transmitter's JWKS (below) is cached the same way.
+as an Ed25519 key: the [post-quantum check](#hybrid-post-quantum-tokens) picks
+it by the token's signed `pqc_kid` from the same cached set, and an unknown
+`pqc_kid` fetches the set again at most once a minute, as an unknown `kid`
+does. The deny-list refuses a hybrid token when its `pqc_kid`, the ML-DSA key,
+is denied, whatever the `pqc` mode. The transmitter's JWKS (below) is cached
+the same way.
 
 ### Retired keys and the deny-list
 
@@ -331,6 +337,81 @@ restarts fetches the JWKS afresh, which no longer lists a retired key.
 `deniedKids` seeds the list, and `guard.denyKid(kid)` adds a `kid` learned
 another way.
 
+## Hybrid post-quantum tokens
+
+With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005), QAuth signs every
+access token twice: an ordinary Ed25519 JWS, whose signed header carries
+`pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA-65 signature over the
+same bytes. The JWKS publishes the ML-DSA public key beside the Ed25519 one, as
+a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the 4.4 KB
+signature does not travel with it. QAuth hands it out over introspection, as
+`pqc_signature`.
+
+A guard that checks only the Ed25519 signature gains nothing from this: whoever
+can forge Ed25519 sends a token without the `pqc_*` members, and it is
+accepted. The `pqc` option decides what the guard requires. Left unset, it is
+`'required'` while the AS JWKS publishes an `AKP` key, and `'off'` only while
+it publishes none.
+
+| `pqc`        | A token that asserts a post-quantum signature   | A token signed with Ed25519 alone |
+| ------------ | ----------------------------------------------- | --------------------------------- |
+| `'required'` | verified; refused unless its signature is valid | refused                           |
+| `'accept'`   | verified; refused unless its signature is valid | accepted: a downgrade             |
+| `'off'`      | accepted on its Ed25519 signature, as before    | accepted                          |
+
+The default follows the issuer, not this package's version: a guard pointed at
+an issuer that signs hybrid refuses a token signed with Ed25519 alone, and a
+guard pointed at a classical issuer validates exactly as before. `'accept'` is
+for a migration window, while tokens issued before the issuer turned hybrid
+signing on are still in flight (one access token lifetime). The guard logs the
+choice once, at start, as a downgrade. `'off'` checks Ed25519 alone on purpose.
+
+A token whose signed header asserts a post-quantum signature is held to it in
+every mode but `'off'`: it is refused when its detached signature is missing,
+does not verify, is reported by introspection under another algorithm, or when
+no single ML-DSA key of the JWKS matches its `pqc_kid`. A version or algorithm
+the guard does not know is refused, not read as classical. `claims.pqcVerified`
+is `true` exactly when the guard verified the ML-DSA-65 signature.
+
+**The check needs introspection credentials**, in either validation mode: the
+detached signature comes from the introspection endpoint only. In `jwt` mode
+the guard introspects a token only when it must verify its post-quantum half,
+one call per such token, so size the AS's introspection rate limit
+(`INTROSPECT_RATE_LIMIT`) for this resource's traffic. The claims stay those
+of the verified JWT; a token the introspection reports inactive is refused.
+
+```ts
+await app.register(resourceGuardPlugin, {
+  resource: 'https://memory.mcp.example.com',
+  authorizationServer: 'https://auth.example.com',
+  pqc: 'required',
+  introspectionClient: {
+    clientId: process.env.INTROSPECT_CLIENT_ID!,
+    clientSecret: process.env.INTROSPECT_CLIENT_SECRET!,
+  },
+});
+```
+
+- `pqc: 'accept'` or `'required'` without `introspectionClient` does not start
+  (`ResourceGuardConfigError`), nor does either with
+  `introspectionLocalCheck: false`: the check reads the token's verified header
+  and the JWKS.
+- With `pqc` unset and no `introspectionClient`, a guard whose issuer publishes
+  an `AKP` key refuses every token, and logs why once (`logger.error`).
+- In introspection mode, a JWKS outage falls through to the introspection
+  verdict only while the guard checks Ed25519 alone: `pqc: 'off'`, or `pqc`
+  unset before the JWKS was seen to publish an `AKP` key. Otherwise the token
+  is refused, as in `jwt` mode.
+- The ML-DSA-65 signature is verified with
+  [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum),
+  the library QAuth's server verifies it with, behind one module
+  (`src/lib/ml-dsa.ts`); the verify half of QAuth's post-quantum library
+  replaces it there when it ships.
+- Get the JWKS and the introspection answer over a connection a quantum
+  attacker cannot break, as the
+  [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)
+  says: whoever can swap the `AKP` key passes every check here.
+
 ## Configuration
 
 | Option                                      | Type                                                               | Default                                        | Notes                                                                                  |
@@ -346,8 +427,10 @@ another way.
 | `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                              |
 | `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                          |
 | `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256']` |
-| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode                                                                     |
-| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode                                                     |
+| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode, and the detached post-quantum signature                            |
+| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode, and to check post-quantum signatures               |
+| `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                       |
+| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a downgrade or a setup that refuses every token                |
 | `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                    |
 | `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA']`                                    | Pinned to defend against alg-confusion                                                 |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                   |
