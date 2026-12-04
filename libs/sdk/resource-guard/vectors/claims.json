@@ -1,0 +1,13 @@
+{
+  "schema": "qauth-vector-claims/1-rc.0",
+  "sdk": "@qauth-labs/resource-guard",
+  "language": "typescript",
+  "adapter": "adapter.ts",
+  "families": [
+    "jwt/access-token",
+    "resource/bearer-challenge",
+    "resource/metadata",
+    "resource/scope-check"
+  ],
+  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667), and pqc/parallel-hybrid-jws with hybrid verification (#741)."
+}

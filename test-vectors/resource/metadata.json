@@ -1,0 +1,223 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "resource/metadata",
+  "description": "The RFC 9728 protected resource metadata a resource server publishes for itself. input.resource is its resource identifier, an https URL without a fragment, a query or a trailing slash; input.authorization_server is the issuer identifier of the authorization server that protects it; input.required_scopes are the scopes it requires of every token, with no repeats and never offline_access; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes. A configuration whose scopes_supported leaves out a scope of required_scopes is refused: expected is then {\"error\": \"required_scope_not_supported\"}. Otherwise expected.path is the path the document is served at: /.well-known/oauth-protected-resource, followed by the resource identifier's path when it has one other than \"/\". expected.url is the resource's origin (scheme, host, and port when it has one) followed by that path. expected.document is the document, with exactly these members: resource, the resource identifier; authorization_servers, a list holding the authorization server's issuer identifier alone; bearer_methods_supported, [\"header\"]; and scopes_supported, the scopes of scopes_supported in order, a repeat named once where it first appears, and without offline_access, which concerns refresh tokens at the authorization server (MCP authorization, \"Refresh Tokens\"). When that leaves no scope, the document has no scopes_supported member.",
+  "source": "RFC 9728 §2, §3 and §3.1; MCP authorization 2026-07-28, \"Refresh Tokens\". Cases first taken from @qauth-labs/resource-guard's metadata tests.",
+  "cases": [
+    {
+      "id": "resource-without-path",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      },
+      "notes": "RFC 9728 §3.1: a resource identifier with no path is served at the bare well-known path."
+    },
+    {
+      "id": "resource-with-path",
+      "input": {
+        "resource": "https://api.example.com/mcp/notes",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource/mcp/notes",
+        "url": "https://api.example.com/.well-known/oauth-protected-resource/mcp/notes",
+        "document": {
+          "resource": "https://api.example.com/mcp/notes",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      },
+      "notes": "RFC 9728 §3.1: the well-known string goes between the host and the path, so one host can serve several resources."
+    },
+    {
+      "id": "resource-with-one-segment",
+      "input": {
+        "resource": "https://example.com/mcp",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource/mcp",
+        "url": "https://example.com/.well-known/oauth-protected-resource/mcp",
+        "document": {
+          "resource": "https://example.com/mcp",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      }
+    },
+    {
+      "id": "resource-with-port",
+      "input": {
+        "resource": "https://mcp.example.com:8443/mcp",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource/mcp",
+        "url": "https://mcp.example.com:8443/.well-known/oauth-protected-resource/mcp",
+        "document": {
+          "resource": "https://mcp.example.com:8443/mcp",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      }
+    },
+    {
+      "id": "authorization-server-with-path",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com/realms/acme",
+        "required_scopes": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com/realms/acme"],
+          "bearer_methods_supported": ["header"]
+        }
+      },
+      "notes": "The issuer identifier is listed as it is, path included."
+    },
+    {
+      "id": "required-scopes-advertised",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": ["notes:read"]
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"],
+          "scopes_supported": ["notes:read"]
+        }
+      }
+    },
+    {
+      "id": "scopes-supported-advertised",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": ["notes:read"],
+        "scopes_supported": ["notes:read", "notes:write", "notes:delete"]
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"],
+          "scopes_supported": ["notes:read", "notes:write", "notes:delete"]
+        }
+      },
+      "notes": "Every scope the resource understands, not only those it requires of every token."
+    },
+    {
+      "id": "scopes-supported-repeats-dropped",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": [],
+        "scopes_supported": ["notes:read", "notes:write", "notes:read"]
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"],
+          "scopes_supported": ["notes:read", "notes:write"]
+        }
+      }
+    },
+    {
+      "id": "offline-access-not-advertised",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": [],
+        "scopes_supported": ["notes:read", "offline_access", "notes:write"]
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"],
+          "scopes_supported": ["notes:read", "notes:write"]
+        }
+      },
+      "notes": "MCP authorization, \"Refresh Tokens\": a protected resource does not list offline_access."
+    },
+    {
+      "id": "only-offline-access-omits-the-member",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": [],
+        "scopes_supported": ["offline_access"]
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      },
+      "notes": "RFC 9728 §2 makes scopes_supported optional; an empty list would say the resource understands no scope."
+    },
+    {
+      "id": "empty-scopes-supported-omits-the-member",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": [],
+        "scopes_supported": []
+      },
+      "expected": {
+        "path": "/.well-known/oauth-protected-resource",
+        "url": "https://mcp.example.com/.well-known/oauth-protected-resource",
+        "document": {
+          "resource": "https://mcp.example.com",
+          "authorization_servers": ["https://auth.example.com"],
+          "bearer_methods_supported": ["header"]
+        }
+      }
+    },
+    {
+      "id": "scopes-supported-must-hold-every-required-scope",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "authorization_server": "https://auth.example.com",
+        "required_scopes": ["notes:read", "notes:admin"],
+        "scopes_supported": ["notes:read"]
+      },
+      "expected": {
+        "error": "required_scope_not_supported"
+      },
+      "notes": "A client that asked for what the document lists would be refused, so the configuration is."
+    }
+  ]
+}

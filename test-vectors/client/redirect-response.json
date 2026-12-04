@@ -1,0 +1,479 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "client/redirect-response",
+  "description": "The checks a client runs when a redirect login comes back: the authorization response of the authorization code flow (RFC 6749 §4.1.2), its state and the iss parameter of RFC 9207, and the nonce claim of the ID token the code is redeemed for (OpenID Connect Core §3.1.3.7). input.issuer is the issuer identifier of the authorization server the request was sent to, as its metadata gives it, and input.iss_parameter_supported its metadata's authorization_response_iss_parameter_supported (false when absent). input.pending holds the state and the nonce the client sent with the request and kept; an empty one means the client has no pending request to match. input.response holds the parameters of the redirect, decoded; a parameter not sent is no member. input.id_token_claims, when present, is the claims set of the ID token the token endpoint returned for the code, already verified; when absent, the case ends at the authorization response. The checks: pending.state must not be empty, and response.state must equal it, compared as strings, or the error is state_mismatch (an absent response.state included). When response.iss is present it must equal issuer, compared as strings, or the error is iss_mismatch; when it is absent and iss_parameter_supported is true, the error is iss_missing. (No case presents iss from a server that does not advertise it: RFC 9207 §2.4 leaves that to local policy.) Both checks apply to an error response too. An error response that passes them, one with an error parameter (whether or not it also carries a code), is the server's refusal: expected is {\"accepted\": false, \"error\": \"authorization_error\", \"oauth_error\": <its error parameter>}. Otherwise response.code must be present and not empty, or the error is code_missing. When id_token_claims is present, pending.nonce must not be empty, and the claims' nonce must equal it, or the error is nonce_mismatch (an absent nonce claim included). A response that passes is {\"accepted\": true, \"code\": <the code>}; a failed check is {\"accepted\": false, \"error\": <the error>}. Each case is wrong in at most one way, so the order of the checks does not change an outcome.",
+  "source": "RFC 6749 §4.1.2, §4.1.2.1 and §10.12; RFC 9207 §2.4 and §3; OpenID Connect Core 1.0 §3.1.3.7 step 11. The code, state and nonce values are the examples of RFC 6749 §4.1.2 and OpenID Connect Core §3.1.2.1.",
+  "cases": [
+    {
+      "id": "accepted",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": "SplxlOBeZQQYbYS6WxSbIA"
+      }
+    },
+    {
+      "id": "accepted-without-iss-support",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": false,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj"
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": "SplxlOBeZQQYbYS6WxSbIA"
+      },
+      "notes": "An authorization server that does not advertise the iss parameter sends none (RFC 9207 §2.4)."
+    },
+    {
+      "id": "accepted-with-nonce",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        },
+        "id_token_claims": {
+          "iss": "https://as.example.com",
+          "sub": "user-0001",
+          "aud": "s6BhdRkqt3",
+          "iat": 1767225540,
+          "exp": 1767226440,
+          "nonce": "n-0S6_WzA2Mj"
+        }
+      },
+      "expected": {
+        "accepted": true,
+        "code": "SplxlOBeZQQYbYS6WxSbIA"
+      }
+    },
+    {
+      "id": "state-mismatch",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "a-different-state",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "state_mismatch"
+      },
+      "notes": "A response to a request this client did not send, the cross-site request forgery state exists to stop."
+    },
+    {
+      "id": "state-missing",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "state_mismatch"
+      }
+    },
+    {
+      "id": "state-compared-exactly",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "AF0IFJSLDKJ",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "state_mismatch"
+      }
+    },
+    {
+      "id": "iss-missing",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "iss_missing"
+      },
+      "notes": "RFC 9207 §2.4: a response without iss from a server that supports it is rejected."
+    },
+    {
+      "id": "iss-mismatch",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://attacker.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "iss_mismatch"
+      },
+      "notes": "A mix-up: the response comes from another authorization server (RFC 9207 §2.4)."
+    },
+    {
+      "id": "iss-compared-exactly",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com/"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "iss_mismatch"
+      },
+      "notes": "Simple string comparison (RFC 3986 §6.2.1): a trailing slash makes another issuer."
+    },
+    {
+      "id": "error-response",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "access_denied",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "authorization_error",
+        "oauth_error": "access_denied"
+      }
+    },
+    {
+      "id": "error-response-with-description",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "invalid_scope",
+          "error_description": "notes:admin is not available",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "authorization_error",
+        "oauth_error": "invalid_scope"
+      },
+      "notes": "The description is the server's text and not part of the outcome."
+    },
+    {
+      "id": "error-response-state-mismatch",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "access_denied",
+          "state": "a-different-state",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "state_mismatch"
+      },
+      "notes": "An error response is checked like any other before its error is believed."
+    },
+    {
+      "id": "error-response-iss-mismatch",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "access_denied",
+          "state": "af0ifjsldkj",
+          "iss": "https://attacker.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "iss_mismatch"
+      },
+      "notes": "RFC 9207 §2.4: a client must not assume an error comes from the server it sent the request to."
+    },
+    {
+      "id": "error-response-iss-missing",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "access_denied",
+          "state": "af0ifjsldkj"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "iss_missing"
+      }
+    },
+    {
+      "id": "code-missing",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "code_missing"
+      }
+    },
+    {
+      "id": "code-empty",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "code_missing"
+      }
+    },
+    {
+      "id": "nonce-mismatch",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        },
+        "id_token_claims": {
+          "iss": "https://as.example.com",
+          "sub": "user-0001",
+          "aud": "s6BhdRkqt3",
+          "iat": 1767225540,
+          "exp": 1767226440,
+          "nonce": "a-different-nonce"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "nonce_mismatch"
+      },
+      "notes": "OpenID Connect Core §3.1.3.7, step 11."
+    },
+    {
+      "id": "nonce-missing",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        },
+        "id_token_claims": {
+          "iss": "https://as.example.com",
+          "sub": "user-0001",
+          "aud": "s6BhdRkqt3",
+          "iat": 1767225540,
+          "exp": 1767226440
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "nonce_mismatch"
+      },
+      "notes": "A nonce was sent, so the ID token must carry it."
+    },
+    {
+      "id": "pending-state-empty",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "",
+          "iss": "https://as.example.com"
+        },
+        "id_token_claims": {
+          "iss": "https://as.example.com",
+          "sub": "user-0001",
+          "aud": "s6BhdRkqt3",
+          "iat": 1767225540,
+          "exp": 1767226440,
+          "nonce": "n-0S6_WzA2Mj"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "state_mismatch"
+      },
+      "notes": "A client that lost its pending request must not match an empty state."
+    },
+    {
+      "id": "pending-nonce-empty",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": ""
+        },
+        "response": {
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        },
+        "id_token_claims": {
+          "iss": "https://as.example.com",
+          "sub": "user-0001",
+          "aud": "s6BhdRkqt3",
+          "iat": 1767225540,
+          "exp": 1767226440,
+          "nonce": ""
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "nonce_mismatch"
+      },
+      "notes": "An empty kept nonce matches nothing, an empty nonce claim included."
+    },
+    {
+      "id": "error-response-with-code",
+      "input": {
+        "issuer": "https://as.example.com",
+        "iss_parameter_supported": true,
+        "pending": {
+          "state": "af0ifjsldkj",
+          "nonce": "n-0S6_WzA2Mj"
+        },
+        "response": {
+          "error": "access_denied",
+          "code": "SplxlOBeZQQYbYS6WxSbIA",
+          "state": "af0ifjsldkj",
+          "iss": "https://as.example.com"
+        }
+      },
+      "expected": {
+        "accepted": false,
+        "error": "authorization_error",
+        "oauth_error": "access_denied"
+      }
+    }
+  ]
+}

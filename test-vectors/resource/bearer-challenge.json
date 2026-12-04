@@ -1,0 +1,310 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "resource/bearer-challenge",
+  "description": "The challenge a resource server sends when it refuses a request: the status and the WWW-Authenticate header of RFC 6750 §3, with the resource_metadata parameter of RFC 9728 §5.1. The resource server accepts Bearer tokens only. input.resource is its resource identifier, an https URL without a trailing slash; input.required_scopes are the scopes it requires of every token; input.scopes_supported, when present, is every scope it understands, and when absent it is required_scopes; input.operation_scopes are the scopes the refused operation needs on top of required_scopes (step-up), empty when it needs none. These lists hold no repeats. offline_access is never in required_scopes or operation_scopes: it concerns refresh tokens at the authorization server, not the resource (MCP authorization, \"Refresh Tokens\"), and a resource that required it of a token could never name it in a challenge. It may be in scopes_supported. input.refusal says why the request is refused: {\"kind\": \"no_token\", \"authorization\": ...} when it carries no Bearer token, where authorization is its Authorization header value, or null when it has none (another scheme, the Bearer scheme with no token after it and an empty header are each no Bearer token); {\"kind\": \"invalid_token\", \"error_description\": ...} when its token fails validation, with the description the resource server gives (these cases test the challenge a refusal produces; jwt/access-token tests how a token is judged); {\"kind\": \"insufficient_scope\", \"token_scopes\": [...]} when its valid token, which holds token_scopes, lacks a scope the operation needs. expected.status is 401 for no_token and invalid_token, and 403 for insufficient_scope. expected.www_authenticate is \"Bearer \" followed by the parameters that apply, in this order and separated by \", \": error, error_description, scope, resource_metadata; each is name=\"value\". Every value in these cases is made of the characters RFC 6750 §3 allows in error_description and scope (%x20-21 / %x23-5B / %x5D-7E), so none needs escaping; what an SDK does with a description outside that set is not pinned here. error is absent for no_token and is \"invalid_token\" or \"insufficient_scope\" otherwise. error_description is present for invalid_token only. scope is absent for invalid_token; otherwise it lists, separated by single spaces, the required set: for insufficient_scope, and for no_token when operation_scopes is not empty, required_scopes followed by operation_scopes, a scope both hold named once where required_scopes puts it; for no_token when operation_scopes is empty, scopes_supported. offline_access is left out of the list; when nothing is left, scope is absent. resource_metadata is the URL of the resource's RFC 9728 metadata: the resource's origin (scheme, host, and port when it has one), then /.well-known/oauth-protected-resource, then the resource's path when it has one other than \"/\".",
+  "source": "RFC 6750 §3 and §3.1; RFC 9728 §3.1 and §5.1; MCP authorization 2026-07-28, \"Scope Selection Strategy\", \"Step-Up Authorization Flow\" and \"Refresh Tokens\". Cases first taken from @qauth-labs/resource-guard's challenge tests.",
+  "cases": [
+    {
+      "id": "no-token",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": [],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "No Authorization header and no scope to name: only resource_metadata (RFC 9728 §5.1)."
+    },
+    {
+      "id": "no-token-names-required-scopes",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "No error parameter, since no credentials were presented (RFC 6750 §3.1), and the scopes the resource requires."
+    },
+    {
+      "id": "no-token-names-scopes-supported",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "scopes_supported": ["notes:read", "notes:write", "notes:delete"],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read notes:write notes:delete\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "An operation that names no scopes of its own gets every scope the resource understands."
+    },
+    {
+      "id": "no-token-step-up-operation",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:delete"],
+        "scopes_supported": ["notes:read", "notes:write", "notes:delete"],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read notes:delete\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "An operation with scopes of its own gets what it needs, not every supported scope."
+    },
+    {
+      "id": "no-token-operation-repeats-required",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:read", "notes:write"],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read notes:write\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "A scope both lists hold is named once, where required_scopes puts it."
+    },
+    {
+      "id": "no-token-offline-access-not-advertised",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "scopes_supported": ["notes:read", "offline_access"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "no-token-only-offline-access",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": [],
+        "scopes_supported": ["offline_access"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "Nothing left to name, so no scope parameter rather than an empty one."
+    },
+    {
+      "id": "empty-authorization-header",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": ""
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "basic-scheme-is-no-bearer-token",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": "Basic Y2xpZW50OnNlY3JldA=="
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "dpop-scheme-is-no-bearer-token",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": "DPoP throwaway-test-access-token"
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "A resource that accepts Bearer tokens only answers the DPoP scheme as it answers no token: RFC 6750 §3.1 gives an unsupported method no error code."
+    },
+    {
+      "id": "bearer-scheme-without-token",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": "Bearer"
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "bearer-scheme-with-only-spaces",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": "Bearer   "
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer scope=\"notes:read\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "invalid-token",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": [],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "invalid_token",
+          "error_description": "token expired"
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"token expired\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "invalid-token-names-no-scope",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:delete"],
+        "refusal": {
+          "kind": "invalid_token",
+          "error_description": "token expired"
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"token expired\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "The client holds a token already: the remedy is a new one, not a wider scope, so no scope parameter."
+    },
+    {
+      "id": "insufficient-scope",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:delete"],
+        "refusal": {
+          "kind": "insufficient_scope",
+          "token_scopes": ["notes:read"]
+        }
+      },
+      "expected": {
+        "status": 403,
+        "www_authenticate": "Bearer error=\"insufficient_scope\", scope=\"notes:read notes:delete\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      },
+      "notes": "The step-up challenge names the whole set the operation needs, so one new authorization is enough."
+    },
+    {
+      "id": "insufficient-scope-token-holds-none",
+      "input": {
+        "resource": "https://mcp.example.com",
+        "required_scopes": ["notes:read"],
+        "operation_scopes": ["notes:write"],
+        "refusal": {
+          "kind": "insufficient_scope",
+          "token_scopes": []
+        }
+      },
+      "expected": {
+        "status": 403,
+        "www_authenticate": "Bearer error=\"insufficient_scope\", scope=\"notes:read notes:write\", resource_metadata=\"https://mcp.example.com/.well-known/oauth-protected-resource\""
+      }
+    },
+    {
+      "id": "resource-with-path",
+      "input": {
+        "resource": "https://api.example.com/mcp/notes",
+        "required_scopes": [],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer resource_metadata=\"https://api.example.com/.well-known/oauth-protected-resource/mcp/notes\""
+      },
+      "notes": "RFC 9728 §3.1: the well-known string goes between the host and the path."
+    },
+    {
+      "id": "resource-with-port",
+      "input": {
+        "resource": "https://mcp.example.com:8443",
+        "required_scopes": [],
+        "operation_scopes": [],
+        "refusal": {
+          "kind": "no_token",
+          "authorization": null
+        }
+      },
+      "expected": {
+        "status": 401,
+        "www_authenticate": "Bearer resource_metadata=\"https://mcp.example.com:8443/.well-known/oauth-protected-resource\""
+      }
+    }
+  ]
+}

@@ -1,0 +1,165 @@
+{
+  "schema": "qauth-vectors/1-rc.0",
+  "id": "client/token-exchange-request",
+  "description": "The body of an RFC 8693 token exchange request a client sends to the token endpoint. input.subject_token and input.subject_token_type are the subject token and its type. input holds, when the request has them, actor_token and actor_token_type, requested_token_type, resource (a list of resource indicators), audience (a list of logical names) and scope (a list of scopes). expected.body is the request body's parameters, decoded from application/x-www-form-urlencoded, as an object that maps each parameter name to the list of its values in the order they appear: grant_type, \"urn:ietf:params:oauth:grant-type:token-exchange\"; subject_token and subject_token_type; actor_token and actor_token_type when present; requested_token_type when present; one resource parameter for each value of resource and one audience parameter for each value of audience, in order; and one scope parameter holding the scopes separated by single spaces, absent when scope is absent or empty. Values are sent as given. Client authentication is not part of this family: an adapter leaves client_id, client_secret, client_assertion and client_assertion_type out of what it returns (client/private-key-jwt covers the assertion). A request that RFC 8693 §2.1 forbids is not sent: actor_token without actor_token_type gives {\"error\": \"missing_actor_token_type\"}, and actor_token_type without actor_token gives {\"error\": \"actor_token_type_without_actor_token\"}.",
+  "source": "RFC 8693 §2.1; RFC 8707 §2; RFC 6749 §3.3 and Appendix B",
+  "cases": [
+    {
+      "id": "subject-only",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
+        }
+      }
+    },
+    {
+      "id": "subject-token-type-jwt",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:jwt"
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:jwt"]
+        }
+      }
+    },
+    {
+      "id": "with-actor",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "actor_token": "throwaway-test-actor-token",
+        "actor_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "actor_token": ["throwaway-test-actor-token"],
+          "actor_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
+        }
+      },
+      "notes": "Delegation: the actor acts for the subject (RFC 8693 §1.1)."
+    },
+    {
+      "id": "with-resources",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "resource": ["https://mcp.example.com/notes", "https://mcp.example.com/calendar"]
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "resource": ["https://mcp.example.com/notes", "https://mcp.example.com/calendar"]
+        }
+      },
+      "notes": "One resource parameter per value, in order (RFC 8693 §2.1, RFC 8707 §2)."
+    },
+    {
+      "id": "with-audience",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "audience": ["https://partner.example.com"]
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "audience": ["https://partner.example.com"]
+        }
+      }
+    },
+    {
+      "id": "with-scope",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "scope": ["notes:read", "notes:write"]
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "scope": ["notes:read notes:write"]
+        }
+      },
+      "notes": "One scope parameter, the scopes separated by single spaces (RFC 6749 §3.3)."
+    },
+    {
+      "id": "empty-scope-list-sends-none",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "scope": []
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"]
+        }
+      },
+      "notes": "No scope parameter rather than an empty one."
+    },
+    {
+      "id": "requested-token-type",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "requested_token_type": "urn:ietf:params:oauth:token-type:id-jag",
+        "audience": ["https://as.partner.example.com"],
+        "resource": ["https://mcp.partner.example.com"]
+      },
+      "expected": {
+        "body": {
+          "grant_type": ["urn:ietf:params:oauth:grant-type:token-exchange"],
+          "subject_token": ["throwaway-test-subject-token"],
+          "subject_token_type": ["urn:ietf:params:oauth:token-type:access_token"],
+          "requested_token_type": ["urn:ietf:params:oauth:token-type:id-jag"],
+          "audience": ["https://as.partner.example.com"],
+          "resource": ["https://mcp.partner.example.com"]
+        }
+      }
+    },
+    {
+      "id": "actor-token-without-type",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "actor_token": "throwaway-test-actor-token"
+      },
+      "expected": {
+        "error": "missing_actor_token_type"
+      },
+      "notes": "RFC 8693 §2.1: actor_token_type is required when actor_token is present."
+    },
+    {
+      "id": "actor-token-type-without-token",
+      "input": {
+        "subject_token": "throwaway-test-subject-token",
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "actor_token_type": "urn:ietf:params:oauth:token-type:access_token"
+      },
+      "expected": {
+        "error": "actor_token_type_without_actor_token"
+      },
+      "notes": "RFC 8693 §2.1: actor_token_type must not be sent without actor_token."
+    }
+  ]
+}

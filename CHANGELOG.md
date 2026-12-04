@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Every SDK runs the shared test vectors** ([#597], ADR-018 §6). An SDK
+  lists the vector families it runs in `vectors/claims.json`
+  (`qauth-vector-claims/1-rc.0`) and runs them through an adapter, one
+  function per family; a test fails an SDK without a claims file, one that
+  claims a family its adapter has no function for, and each failing case,
+  named by its id with the values that differ. `@qauth-labs/resource-guard`
+  runs `jwt/access-token` and three new resource server sets: Bearer
+  challenges for 401 and 403, RFC 9728 metadata documents and scope checks
+  with step-up. Three client sets wait for the Node SDK: the `state`,
+  `iss` and `nonce` checks of redirect login, `private_key_jwt` assertion
+  claims and token exchange request bodies. `test-vectors:validate` now
+  scans every file, compact JWS headers and payloads included, for a key
+  that is not a throwaway test key, and `test-vectors/SDKS.md` says how to
+  add an SDK or a vector in any language.
 - **Shared test vectors for the parallel hybrid JWS** ([#740]).
   `test-vectors/pqc/parallel-hybrid-jws.json` holds 22 cases, the test-vector
   appendix of `draft-ayan-jose-parallel-hybrid-jws-00`: hybrid and classical
@@ -5263,6 +5277,7 @@ It adds migrations 0068 and 0069.
 [#593]: https://github.com/qauth-labs/qauth/issues/593
 [#595]: https://github.com/qauth-labs/qauth/issues/595
 [#596]: https://github.com/qauth-labs/qauth/issues/596
+[#597]: https://github.com/qauth-labs/qauth/issues/597
 [#599]: https://github.com/qauth-labs/qauth/issues/599
 [#600]: https://github.com/qauth-labs/qauth/issues/600
 [#601]: https://github.com/qauth-labs/qauth/issues/601

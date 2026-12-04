@@ -327,3 +327,8 @@ RFC 8414 (AS Metadata) · MCP Authorization 2026-07-28.
 pnpm nx test resource-guard
 pnpm nx build resource-guard
 ```
+
+`nx test resource-guard` first runs the shared test vectors this package claims in
+`vectors/claims.json`: the RFC 9068 access token checks, Bearer challenges, RFC 9728 metadata and
+scope checks, through `vectors/adapter.ts`
+([test-vectors/SDKS.md](../../../test-vectors/SDKS.md)).

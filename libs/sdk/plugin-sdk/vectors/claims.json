@@ -1,0 +1,7 @@
+{
+  "schema": "qauth-vector-claims/1-rc.0",
+  "sdk": "@qauth-labs/plugin-sdk",
+  "language": "typescript",
+  "families": [],
+  "notes": "The kit for writing auth-server plugins. No vector family covers what a plugin does; its own test kit checks a plugin against the server's contract."
+}

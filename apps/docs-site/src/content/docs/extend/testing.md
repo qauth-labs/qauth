@@ -97,9 +97,19 @@ case's whole `expected` object from the code under test, so a wrong value anywhe
 that case. `pnpm exec nx run test-vectors:validate` checks every file against the `qauth-vectors/1-rc.0`
 format. The `test-vectors` project's `test` target depends on it, so it runs in this tier.
 
+Every SDK in `libs/sdk/` names the vector files it runs in its `vectors/claims.json` and runs them
+through its adapter, one function per file from a case's `input` to the SDK's outcome.
+`@qauth-labs/resource-guard` runs the access token checks, its Bearer challenges, its RFC 9728
+metadata document and its scope checks this way. The SDK vector test in `libs/shared/test-vectors`
+fails an SDK that claims a file its adapter cannot run, and names each failing case by its id and
+the values that differ. The `client/` files, for redirect login and token requests, wait for the
+Node SDK; until then readers written from their descriptions check them. The validator also scans
+every file for a key that is not a throwaway test key.
+
 Vectors are append-only: changing a case's expected result takes a new case id. The
 [`test-vectors` README](../../../../../../test-vectors/README.md) describes the format, how a reader
-in another language uses the files, and the versioning rule.
+in another language uses the files, and the versioning rule;
+[`SDKS.md`](../../../../../../test-vectors/SDKS.md) beside it says how to add an SDK or a vector.
 
 ## Tier 2 — integration (testcontainers)
 

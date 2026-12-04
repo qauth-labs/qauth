@@ -5,7 +5,9 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { readSdkClaims } from './claims';
 import { loadVectors } from './load';
+import { findSdkProjects } from './sdks';
 import {
   findRepositoryRoot,
   listVectorFiles,
@@ -34,7 +36,12 @@ describe('the committed vector files', () => {
     return found;
   }
 
-  it('are each loaded by at least one test', () => {
+  /**
+   * A file counts as run when a test loads it by its literal id, or when an
+   * SDK claims it: sdk-vectors.test.ts runs every claimed family through the
+   * SDK's adapter.
+   */
+  it('are each loaded by at least one test or claimed by an SDK', () => {
     const loaded = new Set<string>();
     for (const file of [...testFiles(join(root, 'apps')), ...testFiles(join(root, 'libs'))]) {
       for (const match of readFileSync(file, 'utf8').matchAll(
@@ -42,6 +49,9 @@ describe('the committed vector files', () => {
       )) {
         loaded.add(match[1]);
       }
+    }
+    for (const { claimsPath } of findSdkProjects(root)) {
+      for (const family of readSdkClaims(claimsPath).families) loaded.add(family);
     }
     const ids = listVectorFiles(root).map(vectorIdForPath);
     expect(ids.filter((id) => !loaded.has(id))).toEqual([]);
