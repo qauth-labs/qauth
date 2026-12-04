@@ -16,13 +16,19 @@ import { describe, expect, it } from 'vitest';
  * hybrid signing is on; `requireJwt` and `verifyRequestAccessToken` make the
  * same check inside the JWT plugin.
  *
- * Every production source file of `apps/` and `libs/` is parsed (syntax only)
- * and every mention of the name `verifyAccessToken` is listed: an identifier
- * (a call, a property read, a destructured binding, an import, a method of a
- * seam), or a string with that value (`jwtUtils['verifyAccessToken']`). Only
- * the classical verifier's own library and the JWT plugin, which builds the
- * own-token check on it, may mention it. A route that reaches for the
- * classical check, however it spells the call, fails here.
+ * `jwtUtils.verifyHybridAccessToken` is not the own-token check either: it
+ * takes the detached signature from its caller, and with `requirePqc: false`
+ * it accepts a token with no post-quantum header on Ed25519 alone.
+ *
+ * Every source file of `apps/` and `libs/` that is not a test is parsed
+ * (syntax only), test helpers under `testing/` included, since some of them
+ * are wired into the app. Every mention of either name is listed: an
+ * identifier (a call, a property read, a destructured binding, an import, a
+ * method of a seam), or a string with that value
+ * (`jwtUtils['verifyAccessToken']`). Only the classical verifier's own library
+ * and the JWT plugin, which builds the own-token check on them, may mention
+ * them. A route that reaches for either check, however it spells the call,
+ * fails here.
  *
  * The scan reads the whole workspace, while this project's Nx `test` target
  * hashes only its own inputs; CI's coverage job runs every unit test on each
@@ -31,12 +37,16 @@ import { describe, expect, it } from 'vitest';
 
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
-/** The name of the classical, Ed25519-only check. */
-const CLASSICAL_CHECK = 'verifyAccessToken';
+/**
+ * The checks that can accept one of the server's own tokens on Ed25519 alone:
+ * the classical check, and the hybrid check whose caller supplies the
+ * signature and the policy.
+ */
+const CLASSICAL_CHECKS = ['verifyAccessToken', 'verifyHybridAccessToken'];
 
 /**
- * Where the classical check may be named: its own library, and the JWT plugin
- * that defines `verifyAccessToken` and builds `verifyOwnAccessToken` on it.
+ * Where those checks may be named: the classical verifier's own library, and
+ * the JWT plugin that defines both and builds `verifyOwnAccessToken` on them.
  */
 const CLASSICAL_HOMES = ['libs/server/jwt/src/', 'libs/fastify/plugins/jwt/src/'];
 
@@ -53,7 +63,7 @@ const OWN_TOKEN_CHECKS: Readonly<Record<string, number>> = {
   'apps/auth-server/src/app/helpers/admin-authority.ts': 1,
 };
 
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out-tsc', 'coverage', 'tmp', 'testing']);
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'out-tsc', 'coverage', 'tmp']);
 
 function productionSources(dir: string): string[] {
   const found: string[] = [];
@@ -136,7 +146,7 @@ describe('the server checks its own tokens with the own-token check only (#1187)
   });
 
   it(
-    'names the classical check nowhere in production code outside its library and the JWT plugin',
+    'names the classical checks nowhere in production code outside their library and the JWT plugin',
     { timeout: 60_000 },
     () => {
       const outside = sources
@@ -144,7 +154,7 @@ describe('the server checks its own tokens with the own-token check only (#1187)
           const file = relative(WORKSPACE_ROOT, path);
           return !CLASSICAL_HOMES.some((home) => file.startsWith(home));
         })
-        .flatMap((path) => mentionsOf(path, CLASSICAL_CHECK));
+        .flatMap((path) => CLASSICAL_CHECKS.flatMap((name) => mentionsOf(path, name)));
       expect(outside).toEqual([]);
     }
   );
@@ -163,14 +173,16 @@ describe('the server checks its own tokens with the own-token check only (#1187)
         'await fastify.jwtUtils.verifyAccessToken(realm, token);',
         "await fastify.jwtUtils['verifyAccessToken'](realm, token);",
         'const { verifyAccessToken } = fastify.jwtUtils;',
+        'await fastify.jwtUtils.verifyHybridAccessToken(realm, hybrid, { requirePqc: false });',
       ].join('\n'),
       ts.ScriptTarget.Latest,
       true
     );
-    expect(mentionsIn(probe, 'probe.ts', CLASSICAL_CHECK)).toEqual([
+    expect(CLASSICAL_CHECKS.flatMap((name) => mentionsIn(probe, 'probe.ts', name))).toEqual([
       'probe.ts:1',
       'probe.ts:2',
       'probe.ts:3',
+      'probe.ts:4',
     ]);
   });
 });
