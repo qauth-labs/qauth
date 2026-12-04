@@ -8,8 +8,10 @@
  * the key at its next JWKS fetch, because the authorization server unpublishes
  * a retired key.
  *
- * The list lives in memory. A process that restarts starts empty and fetches
- * the JWKS afresh, which no longer lists a retired key, so nothing is lost.
+ * The list lives in memory, in one guard of one process: replicas of a
+ * resource server each hold their own. A process that restarts starts empty
+ * and fetches the JWKS afresh, which no longer lists a retired key, so nothing
+ * is lost.
  */
 export class KidDenylist {
   readonly #kids = new Set<string>();
@@ -17,6 +19,10 @@ export class KidDenylist {
 
   /** @param kids `kid`s to deny from the start. */
   constructor(kids: Iterable<string> = []) {
+    // A string is iterable too, and would deny its characters, not the kid.
+    if (typeof kids === 'string') {
+      throw new TypeError('denied kids are a list of kids, not one string');
+    }
     for (const kid of kids) this.deny(kid);
   }
 

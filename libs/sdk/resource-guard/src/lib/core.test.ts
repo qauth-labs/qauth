@@ -124,6 +124,10 @@ describe('ResourceGuard — the JWKS cache rule and the deny-list (#668)', () =>
       /`jwksUnknownKidCooldownMs`/
     );
     expect(() => new ResourceGuard({ ...base, deniedKids: [''] })).toThrow(/deniedKids/);
+    // A kid read from the environment is a string, which would deny its characters.
+    expect(
+      () => new ResourceGuard({ ...base, deniedKids: 'k-2026-01' as unknown as string[] })
+    ).toThrow(/`deniedKids` must be an array/);
   });
 
   it('refuses a token whose kid is denied from the start, or later', async () => {

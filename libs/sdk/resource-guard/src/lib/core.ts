@@ -149,6 +149,9 @@ export class ResourceGuard {
         allowCacheAboveRule: 'dangerouslyAllowJwksCacheAboveFiveMinutes',
       }
     );
+    if (config.deniedKids !== undefined && !Array.isArray(config.deniedKids)) {
+      throw new ResourceGuardConfigError('`deniedKids` must be an array of kid strings');
+    }
     try {
       this.denylist = new KidDenylist(config.deniedKids ?? []);
     } catch {
