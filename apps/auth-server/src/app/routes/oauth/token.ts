@@ -2246,16 +2246,22 @@ async function handleTokenExchange(
 
   // GATE 3 — verify the subject token (EdDSA signature + exp + issuer). It
   // verifies only with the request realm's keys and its issuer is pinned in
-  // `verifyAccessToken` (RFC 9700 mix-up defence), so a token minted by a
+  // `verifyOwnAccessToken` (RFC 9700 mix-up defence), so a token minted by a
   // different AS or by another realm (#490, #491) fails verification here.
+  // With hybrid signing on, its ML-DSA-65 half must verify too (#1187): a
+  // token forged under Ed25519 never becomes a delegated one.
   // Success establishes provenance; an unverifiable / expired / foreign-issuer
   // token is "unacceptable" → invalid_request. Verification reads the realm's
-  // keys from the key store, so any other failure (the store unreachable) is
-  // the server's, not the token's: it propagates and fails the exchange closed.
+  // keys from the key store and the ML-DSA-65 signature from its store, so
+  // any other failure (a store unreachable) is the server's, not the token's:
+  // it propagates and fails the exchange closed.
   const verifyingRealm = tokenRealm(requestRealm(request));
-  let subjectPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyAccessToken>>;
+  let subjectPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>>;
   try {
-    subjectPayload = await fastify.jwtUtils.verifyAccessToken(verifyingRealm, body.subject_token);
+    subjectPayload = await fastify.jwtUtils.verifyOwnAccessToken(
+      verifyingRealm,
+      body.subject_token
+    );
   } catch (error) {
     if (!isTokenRefusal(error)) throw error;
     await emitRequestFailed(ctx, 'invalid_request', 'subject_token_invalid');
@@ -2289,10 +2295,10 @@ async function handleTokenExchange(
   // trust the agent's self-declared identity from an unverified token — the
   // actor identity used in the `act` claim is the authenticated agent's own
   // client_id (below).
-  let actorPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyAccessToken>> | undefined;
+  let actorPayload: Awaited<ReturnType<typeof fastify.jwtUtils.verifyOwnAccessToken>> | undefined;
   if (body.actor_token !== undefined) {
     try {
-      actorPayload = await fastify.jwtUtils.verifyAccessToken(verifyingRealm, body.actor_token);
+      actorPayload = await fastify.jwtUtils.verifyOwnAccessToken(verifyingRealm, body.actor_token);
     } catch (error) {
       if (!isTokenRefusal(error)) throw error;
       await emitRequestFailed(ctx, 'invalid_request', 'actor_token_invalid');

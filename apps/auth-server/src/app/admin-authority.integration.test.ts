@@ -469,11 +469,11 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       expect((await probe(a, ofAToken)).statusCode).toBe(401);
       const { deploymentIssuerKeyResolver } = await import('./helpers/admin-authority');
       const keys = deploymentIssuerKeyResolver(app());
-      await expect(keys.verifyAccessToken(realmA, ofAToken)).resolves.toMatchObject({
+      await expect(keys.verifyOwnAccessToken(realmA, ofAToken)).resolves.toMatchObject({
         iss: realmA.issuer,
         sub: ofA,
       });
-      await expect(keys.verifyAccessToken(realmA, await adminToken(admin))).rejects.toThrow();
+      await expect(keys.verifyOwnAccessToken(realmA, await adminToken(admin))).rejects.toThrow();
 
       const delegated = await app().jwtUtils.signAccessToken(await defaultTokenRealm(), {
         sub: admin,

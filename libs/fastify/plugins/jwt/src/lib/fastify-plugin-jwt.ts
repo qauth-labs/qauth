@@ -524,13 +524,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // with Ed25519 alone, before the switch or by whoever forged it.
         throw new JWTInvalidError('Invalid token: no ML-DSA-65 signature is stored for it');
       }
+      if (stored.pqcAlg !== PQC_ALG_ML_DSA_65) {
+        throw new JWTInvalidError('Invalid token: its stored signature is not ML-DSA-65');
+      }
       try {
         // The stored signature is over the signing input of the token issued
         // under this `jti`: one stored for another token, or a token altered
         // since, does not verify.
         return await verifyRealmHybridToken(
           realm,
-          { token, pqcSignature: stored.pqcSignature, pqcAlg: stored.pqcAlg },
+          { token, pqcSignature: stored.pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 },
           { ...verifyOptions, requirePqc: true }
         );
       } catch (error) {

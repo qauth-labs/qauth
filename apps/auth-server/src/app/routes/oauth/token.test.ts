@@ -13,6 +13,7 @@ import {
   InvalidTargetError,
   JWTInvalidError,
   NotFoundError,
+  PqcSignatureUnavailableError,
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
 } from '@qauth-labs/shared-errors';
@@ -350,7 +351,7 @@ function createFastifyStub() {
       // #275: classical posture — issueAccessToken takes the non-hybrid branch.
       isHybridSigningEnabled: () => false,
       signIdToken: vi.fn(),
-      verifyAccessToken: vi.fn(),
+      verifyOwnAccessToken: vi.fn(),
       generateRefreshToken: vi.fn(),
       hashRefreshToken: vi.fn().mockImplementation((t: string) => `hash:${t}`),
       getAccessTokenLifespan: vi.fn().mockReturnValue(900),
@@ -6082,12 +6083,12 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
 
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    // The issuer is enforced INSIDE verifyAccessToken (RFC 9700): the plugin
+    // The issuer is enforced INSIDE verifyOwnAccessToken (RFC 9700): the plugin
     // pins the issuer of the realm it verifies in (#491). Model that: when the
     // token's `iss` is not the realm's issuer, the mock rejects exactly as
     // jose would, instead of the route doing a manual post-verification
     // issuer comparison.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockImplementation(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockImplementation(
       (realm: { id: string; issuer: string }, _token: string) => {
         if (subjectPayload.iss !== realm.issuer) {
           return Promise.reject(
@@ -6148,7 +6149,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   it('rejects an actor_token whose jti is on the revocation denylist', async () => {
     const { fastify, ctx, subjectPayload } = setupExchangeStub();
     const actorPayload = { ...subjectPayload, jti: 'revoked-actor-jti' };
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockImplementation(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockImplementation(
       (_realm: unknown, token: string) =>
         Promise.resolve(token === 'actor.jwt.token' ? actorPayload : subjectPayload)
     );
@@ -6191,7 +6192,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const result = await invoke(fastify, ctx, exchangeRequest());
 
     // The subject token verifies in the request realm, with its issuer pinned (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: REALM.id, issuer: ISSUER },
       'subject.jwt.token'
     );
@@ -6576,7 +6577,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     // Self-asserted is_agent omitted/false → fail-closed rejection (epic #181).
     const { fastify, ctx } = setupExchangeStub({ isAgent: false });
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(UnauthorizedClientError);
-    expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
@@ -6595,7 +6596,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         exchangeRequest({ subject_token_type: 'urn:ietf:params:oauth:token-type:saml2' })
       )
     ).rejects.toThrow(InvalidRequestError);
-    expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
   });
 
   it('rejects an unsupported requested_token_type (invalid_request)', async () => {
@@ -6611,7 +6612,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
 
   it('rejects an unverifiable subject_token (invalid_request)', async () => {
     const { fastify, ctx } = setupExchangeStub();
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('Invalid JWT token: signature verification failed')
     );
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidRequestError);
@@ -6622,7 +6623,15 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const { fastify, ctx } = setupExchangeStub();
     // Verification reads the realm's keys from the key store; it is down.
     const outage = new Error('connection refused');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(outage);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(outage);
+    await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toBe(outage);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('fails closed, not as invalid_request, when the ML-DSA-65 signature store cannot be read (#1187)', async () => {
+    const { fastify, ctx } = setupExchangeStub();
+    const outage = new PqcSignatureUnavailableError({ cause: new Error('ECONNREFUSED') });
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(outage);
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toBe(outage);
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
@@ -6718,7 +6727,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const { fastify, ctx } = setupExchangeStub();
     // Subject + actor tokens both verify; actor identity in `act` is still the
     // authenticated agent's client_id, not the actor token's self-declaration.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock)
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock)
       .mockResolvedValueOnce({
         sub: 'user-uuid-subject',
         clientId: 'original-app-client',
@@ -6744,12 +6753,12 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
 
     // Both tokens verify in the request realm, its issuer pinned (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenNthCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenNthCalledWith(
       1,
       { id: REALM.id, issuer: ISSUER },
       'subject.jwt.token'
     );
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenNthCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenNthCalledWith(
       2,
       { id: REALM.id, issuer: ISSUER },
       'actor.jwt'
@@ -6789,7 +6798,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     const req = exchangeRequest();
     delete (req.body as Record<string, unknown>).client_secret; // public: no secret
     await expect(invoke(fastify, ctx, req)).rejects.toThrow(InvalidClientError);
-    expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
   });
 
@@ -6797,7 +6806,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     // An ID-token-shaped JWT (no token_use marker, no client_id) verifies by
     // signature but must NOT be accepted as a subject token.
     const { fastify, ctx } = setupExchangeStub();
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-uuid-subject',
       aud: ['https://api.example.com', AGENT_CLIENT_ID],
       iss: ISSUER,
@@ -6813,7 +6822,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidRequestError);
     // Refused because the route verifies in the request realm, whose issuer
     // the plugin pins (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: REALM.id, issuer: ISSUER },
       'subject.jwt.token'
     );
@@ -8020,7 +8029,7 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
 
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-uuid-subject',
       clientId: 'original-app-client',
       scope: opts.subjectScope ?? 'chat.read chat.history',
@@ -8085,7 +8094,7 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     expect(result).not.toHaveProperty('refresh_token');
 
     // The subject token verified in the request realm, its issuer pinned (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: MINT_REALM.id, issuer: AS_ISSUER },
       'subject.jwt.token'
     );
@@ -8567,7 +8576,7 @@ describe('POST /oauth/token — response serialization (union schema, ADR-011)',
         client
       );
       (instance.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
-      (instance.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue({
+      (instance.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
         sub: 'user-uuid-subject',
         clientId: 'original-app-client',
         scope: 'chat.read',

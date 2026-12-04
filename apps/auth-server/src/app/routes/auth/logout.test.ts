@@ -134,7 +134,8 @@ function createFastifyStub() {
     },
     jwtUtils: {
       extractFromHeader: vi.fn(),
-      verifyAccessToken: vi.fn(),
+      verifyOwnAccessToken: vi.fn(),
+      isHybridSigningEnabled: vi.fn(() => false),
       decodeTokenUnsafe: vi.fn(),
     },
     sessionService: sessions.service,
@@ -170,7 +171,7 @@ describe('POST /auth/logout', () => {
   it('revokes all refresh tokens for the user and returns 200 on a valid token', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
 
     await logoutRoute(fastify);
     const handler = ctx.handler;
@@ -180,7 +181,7 @@ describe('POST /auth/logout', () => {
     const result = await handler(logoutRequest(), reply);
 
     // Verified in the request's realm: its keys, its issuer pinned (#491).
-    expect(fastify.jwtUtils.verifyAccessToken).toHaveBeenCalledWith(
+    expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledWith(
       { id: 'realm-1', issuer: 'https://auth.example.com' },
       'valid.access.jwt'
     );
@@ -188,7 +189,7 @@ describe('POST /auth/logout', () => {
       VALID_USER.id,
       'logout'
     );
-    // verifyAccessToken succeeded — must not fall back to the unsafe decode path.
+    // verifyOwnAccessToken succeeded — must not fall back to the unsafe decode path.
     expect(fastify.jwtUtils.decodeTokenUnsafe).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       success: true,
@@ -204,7 +205,7 @@ describe('POST /auth/logout', () => {
     // test for the race).
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
 
     await logoutRoute(fastify);
     const handler = ctx.handler;
@@ -226,7 +227,7 @@ describe('POST /auth/logout', () => {
   describe('hosted browser sessions', () => {
     async function logOut(fastify: FastifyInstance, ctx: TestContext, cookie?: string) {
       (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-      (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
       await logoutRoute(fastify);
       const handler = ctx.handler;
       if (!handler) throw new Error('Handler missing');
@@ -376,7 +377,7 @@ describe('POST /auth/logout', () => {
       enabled: false,
     });
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
 
     await logoutRoute(fastify);
     const handler = ctx.handler;
@@ -400,7 +401,7 @@ describe('POST /auth/logout', () => {
       notValidBefore: disabledAt,
     });
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ iat: Math.floor((disabledAt - 60_000) / 1000) })
     );
 
@@ -426,7 +427,7 @@ describe('POST /auth/logout', () => {
     });
     await signedIn(sessions, 'sess-new');
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ iat: Math.floor((disabledAt - 60_000) / 1000) })
     );
 
@@ -450,7 +451,7 @@ describe('POST /auth/logout', () => {
     const { fastify, ctx } = createFastifyStub();
     const exp = Math.floor(Date.now() / 1000) + 600;
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ jti: 'login-jti-1', exp })
     );
 
@@ -470,7 +471,7 @@ describe('POST /auth/logout', () => {
   it('writes no denylist entry for an expired token (it is already inert)', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('expired.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTExpiredError('Access token has expired')
     );
     (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(
@@ -489,8 +490,8 @@ describe('POST /auth/logout', () => {
   it('still logs out and returns 200 when the access token is EXPIRED (cleanup path, not 401)', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('expired.access.jwt');
-    // verifyAccessToken throws expired; route falls back to the unsafe decode.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    // verifyOwnAccessToken throws expired; route falls back to the unsafe decode.
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTExpiredError('Access token has expired')
     );
     (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(loginClaims());
@@ -511,10 +512,31 @@ describe('POST /auth/logout', () => {
     expect(result).toMatchObject({ success: true, message: 'Successfully logged out' });
   });
 
+  it('refuses an EXPIRED token with hybrid signing on: its ML-DSA-65 half can no longer be checked (#1187)', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    (fastify.jwtUtils.isHybridSigningEnabled as unknown as Mock).mockReturnValue(true);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('expired.access.jwt');
+    const expired = new JWTExpiredError('Access token has expired');
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(expired);
+    (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(loginClaims());
+
+    await logoutRoute(fastify);
+    const handler = ctx.handler;
+    if (!handler) throw new Error('Handler missing');
+
+    await expect(
+      handler(logoutRequest('Bearer expired.access.jwt'), createReply())
+    ).rejects.toBe(expired);
+    // Its claims are never read unchecked, and nothing of the user's ends.
+    expect(fastify.jwtUtils.decodeTokenUnsafe).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
+    expect(fastify.repositories.authorizationCodes.invalidateForUser).not.toHaveBeenCalled();
+  });
+
   it('records the sign-out of an expired token as user.signed_out', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('expired.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTExpiredError('Access token has expired')
     );
     (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(loginClaims());
@@ -537,7 +559,7 @@ describe('POST /auth/logout', () => {
   it('records the sign-out of a valid token as user.signed_out', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(loginClaims());
 
     await logoutRoute(fastify);
     const handler = ctx.handler;
@@ -569,7 +591,7 @@ describe('POST /auth/logout', () => {
     );
 
     // No verification, no revocation when the header is absent.
-    expect(fastify.jwtUtils.verifyAccessToken).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
     expect(fastify.repositories.refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
     expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
@@ -583,7 +605,7 @@ describe('POST /auth/logout', () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('tampered.jwt');
     // A non-expiry verification error (bad signature/malformed) must propagate.
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('Invalid token signature')
     );
 
@@ -606,7 +628,7 @@ describe('POST /auth/logout', () => {
   it("signs out with a live portal token minted before #524, with the system client's id as audience", async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('legacy.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ aud: 'system' })
     );
 
@@ -641,7 +663,7 @@ describe('POST /auth/logout', () => {
   ])('throws (401) and does NOT revoke for a valid token %s', async (_name, overrides) => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('foreign.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims(overrides)
     );
 
@@ -666,7 +688,7 @@ describe('POST /auth/logout', () => {
   ])('throws (401) and does NOT revoke for an EXPIRED token %s', async (_name, overrides) => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('foreign.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTExpiredError('Access token has expired')
     );
     (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(loginClaims(overrides));
@@ -693,12 +715,12 @@ describe('POST /auth/logout', () => {
       const claims = loginClaims({ cnf: { jkt: 'dpop-key-thumbprint' } });
       (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('bound.access.jwt');
       if (expired) {
-        (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+        (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
           new JWTExpiredError('Access token has expired')
         );
         (fastify.jwtUtils.decodeTokenUnsafe as unknown as Mock).mockReturnValue(claims);
       } else {
-        (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(claims);
+        (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(claims);
       }
 
       await logoutRoute(fastify);
@@ -720,7 +742,7 @@ describe('POST /auth/logout', () => {
     const { fastify, ctx } = createFastifyStub();
     const storeDown = new Error('connection terminated');
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ jti: 'login-jti-3', exp: Math.floor(Date.now() / 1000) + 600 })
     );
     (fastify.repositories.refreshTokens.revokeAllForUser as unknown as Mock).mockRejectedValue(
@@ -748,7 +770,7 @@ describe('POST /auth/logout', () => {
   it('throws (401) when the user does not exist, without revoking, and records no user', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('valid.access.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
       loginClaims({ sub: 'ghost-user' })
     );
     (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue(null);
@@ -791,7 +813,7 @@ describe('POST /auth/logout', () => {
 
     const answer = async (sub: string) => {
       emitUserEventMock.mockClear();
-      (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockResolvedValue(
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue(
         loginClaims({ sub })
       );
       const error = await handler(logoutRequest(), createReply()).catch((e: unknown) => e);
@@ -821,7 +843,7 @@ describe('POST /auth/logout', () => {
   it('records a user.sign_out_failed event when logout fails', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue('tampered.jwt');
-    (fastify.jwtUtils.verifyAccessToken as unknown as Mock).mockRejectedValue(
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
       new JWTInvalidError('Invalid token signature')
     );
 
