@@ -98,6 +98,15 @@ auditConfig:
     # spawn comes from a request. Until the lockfile takes a matured 7.1.x, or
     # 2026-12-06, whichever comes first.
     - GHSA-ghv9-86vm-4v8m
+    # cross-spawn >=7.0.4 <7.1.0, high (published 2026-12-04): on Windows,
+    # backslashes before a double quote in an argument are not escaped, so the
+    # argument breaks out of its quotes and injects further arguments. The same
+    # copy (7.0.6), the same dev-only paths and the same fix (7.1.0, held back
+    # by minimumReleaseAge until 2026-12-05) as GHSA-ghv9-86vm-4v8m above: no
+    # image carries it, CI and the images run on Linux, and no argument these
+    # tools spawn comes from a request. Until the lockfile takes a matured
+    # 7.1.x, or 2026-12-06, whichever comes first.
+    - GHSA-m6qr-m48x-3xhh
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
