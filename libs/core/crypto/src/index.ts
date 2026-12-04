@@ -32,12 +32,16 @@ export {
   type CryptoVerificationErrorReason,
 } from './lib/errors';
 export {
+  assertsPqc,
   PQC_AKP_PUBLIC_JWK_MEMBERS,
   PQC_ALG_ML_DSA_65,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
+  PQC_HEADER_MEMBERS,
+  PQC_HEADER_VERSION_MEMBER,
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
+  PQC_PARALLEL_HYBRID_ID,
 } from './lib/hybrid-constants';
 export {
   extractJwsSigningInput,

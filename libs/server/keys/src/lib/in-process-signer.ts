@@ -14,6 +14,8 @@ import {
   PQC_ALG_ML_DSA_65,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
+  PQC_HEADER_VERSION_MEMBER,
+  PQC_PARALLEL_HYBRID_ID,
   type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -925,6 +927,7 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
           alg: 'EdDSA',
           kid: edRecord.kid,
           typ,
+          [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
           [PQC_HEADER_ALG_MEMBER]: PQC_ALG_ML_DSA_65,
           [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
         });

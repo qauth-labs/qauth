@@ -29,6 +29,30 @@
         "cwd": "libs/core/crypto-native"
       },
       "description": "Rust supply-chain gates for the native addon (#277): RustSec advisories plus cargo-deny bans/licenses/sources, covering the aws-lc-sys cmake/cc build-time surface. Requires cargo-audit + cargo-deny."
+    },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/test-vectors/pqc/parallel-hybrid-jws.json"
+      ],
+      "metadata": {
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which cover only this project's files; the first six entries are the inferred defaults re-declared, because setting `inputs` replaces them. The native cross-check reads test-vectors/pqc/parallel-hybrid-jws.json by path (#740), so that file is an input too."
+      }
     }
   }
 }

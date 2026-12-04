@@ -4,5 +4,17 @@
   "sourceRoot": "libs/core/crypto/src",
   "projectType": "library",
   "tags": ["scope:core", "type:utility"],
+  "targets": {
+    "vectors-export": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx src/scripts/export-parallel-hybrid-vectors.ts",
+        "cwd": "libs/core/crypto"
+      },
+      "metadata": {
+        "description": "Write test-vectors/pqc/parallel-hybrid-jws.json, the parallel hybrid JWS vectors (#740), signed by this library from fixed-seed throwaway keys. ML-DSA-65 signing is hedged, so the script keeps every committed case and adds only the ones the file lacks."
+      }
+    }
+  },
   "// targets": "to see all targets run: nx show project core-crypto --web"
 }

@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave when hybrid post-quantum signing (ADR-005) is enabled — what changes, what doesn't, and what to do if you validate the PQC signature.
 sidebar:
   order: 6
-lastVerified: '2026-07-27'
+lastVerified: '2026-12-03'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -48,9 +48,15 @@ ordinary Ed25519 compact JWS: the JWS `alg` stays `EdDSA`, and a stock verifier
 validates it with no changes. The ML-DSA-65 (FIPS 204, NIST Level 3)
 post-quantum signature covers the **identical** JWS signing-input and is carried
 **alongside** the token — never inside the compact string — and delivered
-out-of-band via introspection. Two non-critical protected-header members
-(`pqc_alg`, `pqc_kid`) advertise the PQC signature to verifiers that care; a
-classical verifier ignores them. This is why existing verifiers need no changes.
+out-of-band via introspection. Three non-critical protected-header members
+advertise the PQC signature to verifiers that care: `pqc_ver`, the version of
+the construction (`urn:qauth:jws:parallel-hybrid:v1-rc.0`), `pqc_alg` and
+`pqc_kid`. A classical verifier ignores them. This is why existing verifiers
+need no changes.
+
+The construction is written up as an individual JOSE Internet-Draft,
+`draft-ayan-jose-parallel-hybrid-jws-00` (#740), with the verification rules
+below and test vectors.
 
 ## 1. JWKS: mixed key types (`OKP` + `AKP`)
 
@@ -102,12 +108,12 @@ The post-quantum signature is large. Measured on a representative token
 
 | Artifact                                 | Bytes    | Fits a 4 KB cookie? | Fits a 2 KB URL? |
 | ---------------------------------------- | -------- | ------------------- | ---------------- |
-| Access **bearer** JWS (`.token`)         | **736**  | ✅                  | ✅               |
-| ID-token bearer JWS                      | **592**  | ✅                  | ✅               |
+| Access **bearer** JWS (`.token`)         | **802**  | ✅                  | ✅               |
+| ID-token bearer JWS                      | **658**  | ✅                  | ✅               |
 | Detached **ML-DSA-65** signature         | **4412** | ❌                  | ❌               |
-| Compound (bearer + signature), if inline | **5148** | ❌                  | ❌               |
+| Compound (bearer + signature), if inline | **5214** | ❌                  | ❌               |
 
-Because the signature is detached, the **bearer token stays ~736 bytes** in
+Because the signature is detached, the **bearer token stays ~800 bytes** in
 every channel — it never balloons. The 4412-byte ML-DSA signature is delivered
 out-of-band. Accordingly:
 
@@ -135,9 +141,14 @@ a draft revision cannot silently change the wire shape:
   registry, and is a _fully-specified_ identifier per
   **[RFC 9864](https://www.rfc-editor.org/rfc/rfc9864.html)** — `alg` alone
   determines the operation, with no companion parameter member.
-- The `pqc_alg` / `pqc_kid` protected-header members are **private, unregistered
-  JOSE header parameters**, kept **non-critical** so classical verifiers ignore
-  them.
+- The `pqc_ver` / `pqc_alg` / `pqc_kid` protected-header members are **private,
+  unregistered JOSE header parameters**, kept **non-critical** so classical
+  verifiers ignore them. `pqc_ver` carries the versioned identifier of the
+  construction, `urn:qauth:jws:parallel-hybrid:v1-rc.0` (ADR-018 §5: a release
+  candidate until 1.0). The Internet-Draft `draft-ayan-jose-parallel-hybrid-jws-00`
+  defines all three, and the introspection members `pqc_signature` and `pqc_alg`.
+  The names stay private to QAuth until IANA registers them, which happens only
+  if the draft advances.
 
 > ✅ **Pin corrected (#274, closes review checklist item 1).** The in-code
 > constant was previously named `PQC_JOSE_COMPOSITE_DRAFT` and pointed at
@@ -150,9 +161,11 @@ a draft revision cannot silently change the wire shape:
 > [security review](/reference/records/security/005-pqc-hybrid-signing-review/).
 
 **The AKP key members are stable**: RFC 9964 is a published Standards Track
-RFC, so `kty`/`alg`/`pub` will not change under you. What remains provisional is
-the QAuth-private `pqc_alg` / `pqc_kid` header pair, which is unregistered and
-may change — re-check this guide periodically.
+RFC, so `kty`/`alg`/`pub` will not change under you. The three header members
+are unregistered, but their names and the identifier are fixed by the draft: a
+change to the rules they stand for gets a new `pqc_ver` value, so a verifier
+sees it rather than misreads it. Hybrid tokens signed before #740 carry
+`pqc_alg` and `pqc_kid` without `pqc_ver`.
 
 If QAuth ever adds a true composite path, that is a _separate_ specification —
 [`draft-ietf-jose-pq-composite-sigs`](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/)
@@ -179,20 +192,45 @@ Opt-in, for verifiers that want forward-secure assurance. There is no
 first-party SDK support for this yet (`resource-guard` verifies Ed25519 only), so
 this is a checklist for building it yourself:
 
+- [ ] Treat a token whose signed header carries **any** of `pqc_ver`,
+      `pqc_alg` and `pqc_kid` as asserting a PQC signature, and check all of
+      the rest. Reject it when `pqc_ver` is not
+      `urn:qauth:jws:parallel-hybrid:v1-rc.0` or `pqc_alg` is not `ML-DSA-65`:
+      an unknown version is not a classical token.
+- [ ] Ignore a detached signature you receive for a token whose signed header
+      carries none of the three: nothing the issuer signed vouches for it, so
+      it never satisfies a policy that requires a PQC signature.
 - [ ] Read the `AKP` / `ML-DSA-65` public key from JWKS, selecting it by the
-      token's signed `pqc_kid` header (not any unsigned transport field).
+      token's signed `pqc_kid` header (not any unsigned transport field). With
+      no `pqc_kid`, use the set's only `ML-DSA-65` key; with two, reject.
+- [ ] Get that key over a channel a quantum attacker cannot break: pin it,
+      configure it, or fetch it over a connection authenticated with a
+      post-quantum or hybrid algorithm. A JWKS fetched over TLS with an ECDSA or
+      RSA certificate can be swapped by an attacker who breaks that
+      certificate, AKP key included, and then every check here passes on a
+      forged token. The same holds for the introspection call below.
 - [ ] Obtain the detached ML-DSA-65 signature via **introspection** (the default
       delivery channel, and the only one QAuth's own server implements today).
+      Reject the token when the response's `pqc_alg` differs from the signed
+      `pqc_alg`; never use the response's value in its place.
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
   base64url(payload)` — and verify the ML-DSA-65 signature over those exact
       bytes with the `AKP` public key. (This is the same preimage the Ed25519
       signature covers, so tampering breaks both.)
-- [ ] Decide your **downgrade policy**. Verifying the Ed25519 signature is the
-      classical floor; require the PQC component wherever you expect
-      post-quantum assurance, and treat its absence as a rejection rather than a
-      silent downgrade — a token whose signed header advertises `pqc_alg` but
-      whose detached signature you cannot retrieve should be treated as
-      unverifiable, not as a degraded-but-valid token.
+- [ ] Decide your **downgrade policy**, per issuer, in your configuration.
+      Verifying the Ed25519 signature is the classical floor; require the PQC
+      component wherever you expect post-quantum assurance. Never infer that
+      requirement from the tokens you receive: an attacker who can forge
+      Ed25519 sends a token whose header carries none of the three members, and
+      only a configured requirement rejects it. Treat a missing signature as a
+      rejection rather than a silent downgrade — a token whose signed header
+      carries any of `pqc_ver`, `pqc_alg` and `pqc_kid` but whose detached
+      signature you cannot retrieve is unverifiable, not a degraded-but-valid
+      token, whatever your policy.
+- [ ] Test your verifier against the shared vectors,
+      [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
+      22 cases, each with the outcome the rules above give. The file's
+      `description` states the rules step by step.
 
 ## References
 

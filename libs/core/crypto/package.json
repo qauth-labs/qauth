@@ -11,6 +11,7 @@
   "devDependencies": {
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
+    "tsx": "catalog:",
     "vitest": "catalog:"
   }
 }

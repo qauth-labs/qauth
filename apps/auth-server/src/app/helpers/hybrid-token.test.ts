@@ -4,6 +4,7 @@ import {
   getSignatureBackend,
   type HybridSignedToken,
   PQC_ALG_ML_DSA_65,
+  PQC_PARALLEL_HYBRID_ID,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import {
@@ -14,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { REDIS_KEYS } from '../constants/redis-keys';
 import { getPqcSignature, issueAccessToken } from './hybrid-token';
 
 /**
@@ -145,7 +147,7 @@ describe('#275 — live hybrid issuance', () => {
     await app.close();
   });
 
-  it('hybrid deployment: stamps the SIGNED pqc_alg / pqc_kid protected header', async () => {
+  it('hybrid deployment: stamps the SIGNED pqc_ver / pqc_alg / pqc_kid protected header', async () => {
     const { app, realm, signer } = await buildApp({ hybrid: true });
     const token = await issueAccessToken(app, realm, PAYLOAD);
 
@@ -155,6 +157,8 @@ describe('#275 — live hybrid issuance', () => {
     expect(header['alg']).toBe('EdDSA');
     // Both keys are the realm's own hybrid pair (#491).
     expect(header['kid']).toBe(await activeKid(signer, realm, 'EdDSA'));
+    // The carrier's versioned identifier (#740, ADR-018 §5).
+    expect(header['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID);
     expect(header['pqc_alg']).toBe(PQC_ALG_ML_DSA_65);
     expect(header['pqc_kid']).toBe(await activeKid(signer, realm, 'ML-DSA-65'));
     // Non-critical, so stock verifiers keep working.
@@ -323,5 +327,24 @@ describe('#275 — end-to-end: issue a hybrid token, validate it via introspecti
     await expect(getPqcSignature(classical.app, jti, classicalToken)).resolves.toBeUndefined();
     expect(classical.redis.get).not.toHaveBeenCalled();
     await classical.app.close();
+  });
+
+  it('getPqcSignature still serves a token signed before #740, whose header has no pqc_ver', async () => {
+    // A token in flight across the upgrade carries pqc_alg / pqc_kid only. Its
+    // stored signature must stay retrievable for the token's lifetime; whether
+    // a verifier accepts the old header is the verifier's rule, not the store's.
+    const { app, redis } = await buildApp({ hybrid: true });
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const legacy = `${encode({ alg: 'EdDSA', pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' })}.${encode({ jti: 'jti-legacy' })}.c2ln`;
+    redis.store.set(
+      REDIS_KEYS.PQC_SIGNATURE('jti-legacy'),
+      JSON.stringify({ pqcSignature: 'c2ln', pqcAlg: PQC_ALG_ML_DSA_65 })
+    );
+
+    await expect(getPqcSignature(app, 'jti-legacy', legacy)).resolves.toEqual({
+      pqcSignature: 'c2ln',
+      pqcAlg: PQC_ALG_ML_DSA_65,
+    });
+    await app.close();
   });
 });

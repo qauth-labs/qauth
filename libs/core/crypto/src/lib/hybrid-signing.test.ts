@@ -8,9 +8,12 @@ import {
 } from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import {
+  assertsPqc,
   PQC_ALG_ML_DSA_65,
+  PQC_HEADER_MEMBERS,
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
+  PQC_PARALLEL_HYBRID_ID,
 } from './hybrid-constants';
 import { extractJwsSigningInput, signHybrid, verifyHybrid } from './hybrid-signing';
 import { generateSigningKeyPair } from './key-management';
@@ -55,6 +58,7 @@ describe('hybrid signing (#245) — carrier shape + AC#2 compatibility', () => {
     expect(payload['role']).toBe('admin');
     // The classical verifier sees, and IGNORES, the non-critical PQC members.
     expect(protectedHeader.alg).toBe('EdDSA');
+    expect(protectedHeader['pqc_ver']).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
     expect(protectedHeader['pqc_alg']).toBe('ML-DSA-65');
     expect(protectedHeader['pqc_kid']).toBe('ed-1-mldsa');
     expect(protectedHeader['crit']).toBeUndefined();
@@ -213,7 +217,7 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
         { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
         vopts
       )
-    ).rejects.toThrow(/asserts no pqc_alg/);
+    ).rejects.toThrow(/asserts none/);
   });
 
   it('ignores an unvouched-for PQC signature attached to a token with no signed pqc_alg', async () => {
@@ -241,7 +245,7 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
         { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
         vopts
       )
-    ).rejects.toThrow(/asserts no pqc_alg/);
+    ).rejects.toThrow(/asserts none/);
   });
 
   it('rejects mix-and-match: token A body with token B PQC signature', async () => {
@@ -275,6 +279,87 @@ describe('hybrid signing (#245) — downgrade / stripping / mix-and-match', () =
     expect(() =>
       noble.verify(mlDsa.publicKey, extractJwsSigningInput(tampered.token), sig)
     ).toThrow();
+  });
+});
+
+describe('hybrid signing (#740) — the versioned carrier identifier', () => {
+  const vopts = {
+    requirePqc: false,
+    algorithms: ['EdDSA' as const],
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    enabledSignatureAlgorithms: PQC_ENABLED,
+  };
+
+  /**
+   * A token signed by `ed` with `header` as its extra protected members, and a
+   * real ML-DSA-65 signature over its signing input: only the header differs
+   * from a token signHybrid would make.
+   */
+  async function signedWithHeader(header: Record<string, unknown>) {
+    const { ed, mlDsa } = await makeKeys();
+    const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', { ...signOpts, header });
+    const pqcSignature = Buffer.from(
+      noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
+    ).toString('base64url');
+    return {
+      hybrid: { token, pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 },
+      keys: { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+    };
+  }
+
+  it('is a release-candidate URN in the ADR-018 §5 form', () => {
+    expect(PQC_PARALLEL_HYBRID_ID).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
+    expect(PQC_PARALLEL_HYBRID_ID).toMatch(/^urn:qauth:[a-z]+:[a-z-]+:v1-rc\.\d+$/);
+    expect(PQC_HEADER_MEMBERS).toEqual(['pqc_ver', 'pqc_alg', 'pqc_kid']);
+  });
+
+  it('accepts the header signHybrid writes, built by hand', async () => {
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: 'ML-DSA-65',
+    });
+    await expect(verifyHybrid(hybrid, keys, vopts)).resolves.toMatchObject({ sub: 'u' });
+  });
+
+  it('refuses a signed pqc_alg with no pqc_ver, the header of a token signed before #740', async () => {
+    const { hybrid, keys } = await signedWithHeader({ pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/carries no pqc_ver/);
+  });
+
+  it('refuses a version it does not know, rather than reading the token as classical', async () => {
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_alg: 'ML-DSA-65',
+    });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_ver/);
+  });
+
+  it('refuses a pqc_ver with no pqc_alg: the assertion binds as a whole', async () => {
+    const { hybrid, keys } = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
+      /unsupported signed pqc_alg: undefined/
+    );
+  });
+
+  it('reads a lone pqc_kid as an assertion too, and refuses it', async () => {
+    const { hybrid, keys } = await signedWithHeader({ pqc_kid: 'mldsa-1' });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/carries no pqc_ver/);
+  });
+
+  it('refuses an unsupported pqc_alg under a known version', async () => {
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: 'ML-DSA-87',
+    });
+    await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_alg/);
+  });
+
+  it('assertsPqc looks at every member of the carrier and at nothing else', () => {
+    expect(assertsPqc({ alg: 'EdDSA', kid: 'ed-1', typ: 'at+jwt' })).toBe(false);
+    for (const member of PQC_HEADER_MEMBERS) {
+      expect(assertsPqc({ alg: 'EdDSA', [member]: 'x' })).toBe(true);
+    }
   });
 });
 

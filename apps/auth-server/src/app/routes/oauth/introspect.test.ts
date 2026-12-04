@@ -1276,7 +1276,12 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     return `${encode(header)}.${encode({ sub: userUuid })}.c2ln`;
   }
 
-  const HYBRID_TOKEN = tokenWithHeader({ alg: 'EdDSA', pqc_alg: 'ML-DSA-65', pqc_kid: 'mldsa-1' });
+  const HYBRID_TOKEN = tokenWithHeader({
+    alg: 'EdDSA',
+    pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+    pqc_alg: 'ML-DSA-65',
+    pqc_kid: 'mldsa-1',
+  });
 
   async function introspectValidToken(
     fastify: FastifyInstance,

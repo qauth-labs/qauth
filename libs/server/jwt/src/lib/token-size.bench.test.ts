@@ -133,9 +133,13 @@ describe('token size (ADR-005 / #247)', () => {
     // #283 moved the two bearer figures: the RFC 9068 `typ: at+jwt` member adds
     // 20 base64url chars to every access token's protected header and `typ: JWT`
     // adds 16 to every ID token. `compound` tracks `bearer`.
+    //
+    // #740 moved both bearer figures again: the carrier's versioned identifier,
+    // `"pqc_ver":"urn:qauth:jws:parallel-hybrid:v1-rc.0"`, adds 66 base64url
+    // chars to every hybrid protected header.
     expect(pqcSig).toBe(4412);
-    expect(bearer).toBe(736);
-    expect(idBearer).toBe(592);
-    expect(compound).toBe(5148);
+    expect(bearer).toBe(802);
+    expect(idBearer).toBe(658);
+    expect(compound).toBe(5214);
   });
 });
