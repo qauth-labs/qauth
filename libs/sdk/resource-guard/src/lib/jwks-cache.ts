@@ -21,8 +21,8 @@
  */
 
 import {
-  type CryptoKey,
   createLocalJWKSet,
+  type CryptoKey,
   errors as joseErrors,
   type JSONWebKeySet,
   type JWSHeaderParameters,
