@@ -8,6 +8,7 @@ import {
   JWTExpiredError,
   JWTInvalidError,
   MissingAccessTokenError,
+  PqcSignatureUnavailableError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -22,7 +23,7 @@ import {
 } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { JwtPluginOptions, TokenRealm } from '../types';
+import type { JwtPluginOptions, StoredPqcSignature, TokenRealm } from '../types';
 import { jwtPlugin } from './fastify-plugin-jwt';
 
 /** Operator-enabled algorithm set (SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65). */
@@ -117,6 +118,11 @@ async function buildTestApp(
     refreshTokenLifespan: 86400,
     // Realm A's key came from a key variable, as before #491.
     ...(realms.realmAKeyKid === undefined ? {} : { kidlessKeyIds: [realms.realmAKeyKid] }),
+    // Hybrid signing needs the store of the ML-DSA-65 halves (#1187): an empty
+    // one, unless the test passes its own.
+    ...(options.hybridSigningEnabled === true
+      ? { pqcSignatureLookup: async () => undefined }
+      : {}),
     ...options,
   });
   await registerTestErrorHandler(app);
@@ -1197,6 +1203,274 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
           { requirePqc: true }
         )
       ).rejects.toThrow('PQC verification is not configured on this server');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+/**
+ * THE SERVER CHECKS THE ML-DSA-65 HALF OF ITS OWN TOKENS (ADR-005, #1187).
+ * With hybrid signing on, `verifyOwnAccessToken`, `requireJwt` and
+ * `verifyRequestAccessToken` read the signature stored under the token's `jti`
+ * and verify both halves with `requirePqc`. A token the realm's Ed25519 key
+ * alone signed, which the classical check accepts, is refused: that is the
+ * token an attacker who can forge Ed25519 mints.
+ */
+describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () => {
+  /** The store of the ML-DSA-65 halves, in memory. */
+  function signatureStore() {
+    const entries = new Map<string, StoredPqcSignature>();
+    const lookup = vi.fn(async (jti: string) => entries.get(jti));
+    return { entries, lookup };
+  }
+
+  async function hybridApp(store: ReturnType<typeof signatureStore>) {
+    const realms = await createRealms({ hybridSigning: true });
+    const app = await buildTestApp(realms, {
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: PQC_ENABLED,
+      pqcSignatureLookup: store.lookup,
+    });
+    return { realms, app };
+  }
+
+  /** A hybrid token of `realm`, its ML-DSA-65 half stored under its `jti`, as issuance stores it. */
+  async function issueHybrid(
+    app: FastifyInstance,
+    realm: TokenRealm,
+    store: ReturnType<typeof signatureStore>
+  ): Promise<{ token: string; jti: string; pqcSignature: string }> {
+    const hybrid = await app.jwtUtils.signHybridAccessToken(realm, {
+      sub: 'user-1',
+      clientId: 'client-1',
+    });
+    const jti = String(payload(hybrid.token)['jti']);
+    store.entries.set(jti, { pqcSignature: hybrid.pqcSignature, pqcAlg: hybrid.pqcAlg });
+    return { token: hybrid.token, jti, pqcSignature: hybrid.pqcSignature };
+  }
+
+  /** An access token signed by the realm's Ed25519 key alone, with `claims`. */
+  function ed25519Only(realms: TestRealms, claims: Record<string, unknown>): Promise<string> {
+    const now = Math.floor(Date.now() / 1000);
+    return realms.signer.signer.signJws('local', {
+      realmId: realms.a.id,
+      purpose: 'token_signing',
+      typ: 'at+jwt',
+      claims: { sub: 'user-1', client_id: 'client-1', aud: 'client-1', iat: now, exp: now + 600, ...claims },
+    });
+  }
+
+  function callProtected(app: FastifyInstance, token: string) {
+    return app.inject({
+      method: 'GET',
+      url: '/protected',
+      headers: { authorization: `Bearer ${token}` },
+    });
+  }
+
+  it('refuses to register hybrid signing without the signature store', async () => {
+    const realms = await createRealms({ hybridSigning: true });
+    const app = Fastify({ logger: false });
+    await expect(
+      app.register(jwtPlugin, {
+        signer: realms.signer.signer,
+        requestRealm: () => realms.a,
+        accessTokenLifespan: 900,
+        refreshTokenLifespan: 86400,
+        hybridSigningEnabled: true,
+        enabledSignatureAlgorithms: PQC_ENABLED,
+      })
+    ).rejects.toThrow(/hybridSigningEnabled requires pqcSignatureLookup/);
+    await app.close();
+  });
+
+  it('is the classical check with hybrid signing off, and never reads the store', async () => {
+    const realms = await createRealms();
+    const store = signatureStore();
+    const app = await buildTestApp(realms, { pqcSignatureLookup: store.lookup });
+    try {
+      const token = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      expect((await callProtected(app, token)).statusCode).toBe(200);
+      expect(store.lookup).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('accepts a hybrid token whose stored ML-DSA-65 signature verifies, at every own check', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const { token, jti } = await issueHybrid(app, realms.a, store);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+        jti,
+      });
+      const response = await callProtected(app, token);
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ sub: 'user-1', iss: ISSUER_A });
+      expect(store.lookup).toHaveBeenCalledWith(jti);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("refuses a token of the realm's Ed25519 key alone (no pqc_alg, nothing stored), which the classical check accepts", async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const token = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      expect(header(token)['pqc_alg']).toBeUndefined();
+      // The downgrade every route accepted before #1187.
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toBeDefined();
+
+      const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, token);
+      await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
+      await expect(refused).rejects.toThrow('no ML-DSA-65 signature is stored');
+      expect(store.lookup).toHaveBeenCalledWith(payload(token)['jti']);
+      expect((await callProtected(app, token)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("refuses an Ed25519-only token that reuses a real token's jti: the signature stored there is another token's", async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const real = await issueHybrid(app, realms.a, store);
+      const forged = await ed25519Only(realms, { sub: 'someone-else', jti: real.jti });
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, forged)).resolves.toBeDefined();
+
+      const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, forged);
+      await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
+      await expect(refused).rejects.toThrow('ML-DSA-65 signature does not verify');
+      expect((await callProtected(app, forged)).statusCode).toBe(401);
+      // The real token still passes.
+      expect((await callProtected(app, real.token)).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a hybrid token when the signature stored under its jti is another hybrid token’s', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const first = await issueHybrid(app, realms.a, store);
+      const second = await issueHybrid(app, realms.a, store);
+      const secondStored = store.entries.get(second.jti);
+      if (secondStored === undefined) throw new Error('nothing stored');
+      store.entries.set(first.jti, secondStored);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, first.token)).rejects.toThrow(
+        'ML-DSA-65 signature does not verify'
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a hybrid token whose stored signature was tampered with', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const { token, jti, pqcSignature } = await issueHybrid(app, realms.a, store);
+      const bytes = Buffer.from(pqcSignature, 'base64url');
+      bytes[0] ^= 0xff;
+      store.entries.set(jti, { pqcSignature: bytes.toString('base64url'), pqcAlg: 'ML-DSA-65' });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      expect((await callProtected(app, token)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a token with no jti without reading the store', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const token = await ed25519Only(realms, {});
+      expect(payload(token)['jti']).toBeUndefined();
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
+        'carries no jti'
+      );
+      expect(store.lookup).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('answers an expired token as expired, from its Ed25519 half, without reading the store', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const token = await ed25519Only(realms, { jti: 'expired-1', iat: now - 3600, exp: now - 60 });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTExpiredError
+      );
+      expect(store.lookup).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('fails closed when the store cannot be read: never an Ed25519-only answer', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const { token } = await issueHybrid(app, realms.a, store);
+      const outage = new Error('connection refused');
+      store.lookup.mockRejectedValue(outage);
+
+      const failure = await app.jwtUtils.verifyOwnAccessToken(realms.a, token).then(
+        () => undefined,
+        (error: unknown) => error
+      );
+      expect(failure).toBeInstanceOf(PqcSignatureUnavailableError);
+      expect((failure as Error).cause).toBe(outage);
+      // requireJwt lets it through: the route answers 503, not 200.
+      expect((await callProtected(app, token)).statusCode).toBe(503);
+
+      // An error the store already raised as this one passes as it is.
+      const tagged = new PqcSignatureUnavailableError();
+      store.lookup.mockRejectedValue(tagged);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBe(tagged);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('checks the ML-DSA-65 half under a route issuer rule too (verifyRequestAccessToken, #509)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const request = (token: string) =>
+        ({ headers: { authorization: `Bearer ${token}` } }) as FastifyRequest;
+      const policy = { acceptIssuer: () => true };
+      const { token } = await issueHybrid(app, realms.a, store);
+      await expect(app.verifyRequestAccessToken(request(token), policy)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      const classical = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      await expect(app.verifyRequestAccessToken(request(classical), policy)).rejects.toThrow(
+        'no ML-DSA-65 signature is stored'
+      );
     } finally {
       await app.close();
     }
