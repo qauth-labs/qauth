@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-04
+
+A security release: upgrade every deployment. It fixes two High advisories,
+GHSA-738x-43m3-vv75 and GHSA-4c68-38qp-83xp, through which a caller with no
+account could stall the event loop in the default configuration (see
+Security). It also brings the realm file export and import, webhook
+subscriptions, the cursor-based event API, the act-chain tokens of the admin
+API and the post-quantum check of `@qauth-labs/resource-guard`, with
+migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- The server refuses to start when the OpenSSL that Node.js links is older
+  than 3.5 or lacks X25519MLKEM768. Node.js 26.10 bundles OpenSSL 3.5.8.
+- The `web` role's database user needs `SELECT` and `UPDATE` on
+  `admin_enrolments`; the migration runner applies the grant, and a
+  deployment that applies grants by hand adds it.
+- The realm policy schema steps to `1-rc.3`, and the first boot drops each
+  `admin.workloadIssuers` entry that is an issuer URL alone.
+- **Breaking** only with hybrid signing on (`HYBRID_SIGNING_ENABLED`, off by
+  default): an access token issued while it was off, or by an earlier
+  release, is refused, and so is a hybrid token without `pqc_ver` in a
+  verifier built on `verifyHybrid`.
+- **Breaking** for a host of `@qauth-labs/resource-guard` that sets
+  `jwksCacheTtlMs` above 300000: the guard refuses to start.
+
 ### Added
 
 - **`@qauth-labs/resource-guard` verifies the post-quantum half of a hybrid
@@ -366,6 +391,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)).
 
 ### Security
+
+- **Two security advisories are fixed: an unauthenticated caller could stall
+  the event loop.** Both are open in the default configuration. Upgrade to
+  this release.
+  - High: [GHSA-738x-43m3-vv75](https://github.com/qauth-labs/qauth/security/advisories/GHSA-738x-43m3-vv75)
+    — the request-line log censor took time quadratic in the length of the
+    URL. A 16 KB request line that repeats an Interaction API prefix cost
+    about 60 ms before any rate limit, so about ten requests a second
+    stalled every route of the process. The check now reads the URL once,
+    and it censors the same URLs as before. Affected: `v0.2.0-rc.0` to
+    `v0.2.9`.
+  - High: [GHSA-4c68-38qp-83xp](https://github.com/qauth-labs/qauth/security/advisories/GHSA-4c68-38qp-83xp)
+    — `POST /oauth/authorize` took `dpop_jkt` in any shape from a JSON body
+    and rebuilt its URL with `String()`. An array nested a few thousand
+    levels deep held the event loop for a second or more per request. The
+    rebuilt URL now carries only strings, numbers and flat lists of them.
+    `dpop_jkt` is accepted as a string or repeated up to 10 times, on
+    `/oauth/authorize` and `/ui/consent`, which is all a query string or a
+    form body can carry. A JSON body with any other `dpop_jkt` is now
+    answered `400`. Affected: `v0.1.4-rc.0`, and `v0.2.0-rc.0` to `v0.2.9`.
 
 - **Every TLS connection QAuth makes or accepts names its key exchange, and
   runs the hybrid post-quantum X25519MLKEM768 where the other side can**
@@ -6366,7 +6411,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.9...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.10...HEAD
+[0.2.10]: https://github.com/qauth-labs/qauth/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/qauth-labs/qauth/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/qauth-labs/qauth/compare/v0.2.7...v0.2.8
 [0.2.7]: https://github.com/qauth-labs/qauth/compare/v0.2.6...v0.2.7

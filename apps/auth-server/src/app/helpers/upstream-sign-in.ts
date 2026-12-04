@@ -66,7 +66,7 @@ import {
   type UpstreamLink,
 } from './interaction-record';
 import { ladderEndUserIp } from './password-attempts';
-import { normalizeInternalAuthorizeUrl } from './pending-authorization';
+import { appendAuthorizeParams, normalizeInternalAuthorizeUrl } from './pending-authorization';
 import { realmRateLimitKey } from './realm-rate-limit';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -210,10 +210,7 @@ async function readPending(
 /** The way back of an authorization request: the request itself, at the authorization endpoint. */
 export function authorizeUrlOf(request: InteractionRequest): string {
   const search = new URLSearchParams();
-  for (const [name, value] of Object.entries(request as Record<string, unknown>)) {
-    if (value === undefined || value === null) continue;
-    for (const item of Array.isArray(value) ? value : [value]) search.append(name, String(item));
-  }
+  appendAuthorizeParams(search, request as Record<string, unknown>);
   const url = normalizeInternalAuthorizeUrl(`/oauth/authorize?${search.toString()}`);
   if (url === null) throw new Error('an authorization request that is no authorize URL');
   return url;

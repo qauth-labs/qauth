@@ -418,7 +418,7 @@ export default async function (fastify: FastifyInstance) {
         return redirectToLoginWithPendingAuthorization(
           fastify,
           reply,
-          // `dpop_jkt` is taken in any shape (`dpopJktParamSchema`); only a
+          // `dpop_jkt` may be repeated (`dpopJktParamSchema`); only a
           // single value goes back to /oauth/authorize, which checks it again.
           buildAuthorizeUrl({
             ...query,

@@ -26,7 +26,10 @@ import { resolveBrowserSession } from '../../helpers/browser-session';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
-import { redirectToLoginWithPendingAuthorization } from '../../helpers/pending-authorization';
+import {
+  appendAuthorizeParams,
+  redirectToLoginWithPendingAuthorization,
+} from '../../helpers/pending-authorization';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
 import {
@@ -49,6 +52,10 @@ import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
  * validate again. Never read a parameter back out of it: a second parser does
  * not split every string the way Fastify's does, so it can find a value the
  * schema never saw. Parameters come from the validated `query`.
+ *
+ * Only scalars and flat lists of scalars are carried
+ * ({@link appendAuthorizeParams}), which is all a query string can hold: the
+ * body may be JSON.
  */
 function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   if (request.method !== 'POST') {
@@ -57,14 +64,7 @@ function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   const path = request.url.split('?')[0];
   const body = (request.body ?? {}) as Record<string, unknown>;
   const usp = new URLSearchParams();
-  for (const [key, value] of Object.entries(body)) {
-    if (value === undefined || value === null) continue;
-    if (Array.isArray(value)) {
-      for (const item of value) usp.append(key, String(item));
-    } else {
-      usp.append(key, String(value));
-    }
-  }
+  appendAuthorizeParams(usp, body);
   const qs = usp.toString();
   return qs.length > 0 ? `${path}?${qs}` : path;
 }

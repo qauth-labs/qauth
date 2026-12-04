@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { OAUTH_SCOPE_PARAM_MAX_LENGTH } from '../constants';
 import { redirectUriMatchesRegistered } from '../helpers/oauth-redirect';
@@ -446,6 +447,62 @@ describe('authorizeQuerySchema — max_age', () => {
     expect(maxAgeOf({ toString, valueOf }).success).toBe(false);
     expect(toString).not.toHaveBeenCalled();
     expect(valueOf).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * RFC 9449 §10 `dpop_jkt` on `GET`/`POST /oauth/authorize` and `/ui/consent`.
+ *
+ * Both routes also take a JSON body, and `POST /oauth/authorize` rebuilds its
+ * URL from the body. While the schema took `dpop_jkt` in any shape, `String()`
+ * of an array nested a few thousand levels deep held the event loop for a
+ * second or more. Only what a query string or a form body gives is accepted.
+ */
+describe('authorizeQuerySchema — dpop_jkt', () => {
+  const JKT = '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I';
+  const authorize = {
+    response_type: 'code',
+    client_id: 'c1',
+    redirect_uri: 'https://app.example.com/cb',
+    code_challenge: 'A'.repeat(43),
+    code_challenge_method: 'S256',
+  } as const;
+  const dpopJktOf = (dpop_jkt: unknown) =>
+    authorizeQuerySchema.safeParse({ ...authorize, dpop_jkt });
+
+  it('accepts a string of any length and a repeated parameter, as before', () => {
+    for (const value of [JKT, 'not-a-thumbprint', 'x'.repeat(5000), [JKT, JKT], [JKT], undefined]) {
+      const parsed = dpopJktOf(value);
+      expect(parsed.success, JSON.stringify(value)).toBe(true);
+      expect(parsed.data?.dpop_jkt).toEqual(value);
+    }
+  });
+
+  it('refuses every other shape', () => {
+    const tooMany = Array.from({ length: 11 }, () => JKT);
+    for (const value of [42, true, null, {}, { a: JKT }, [JKT, 1], [[JKT]], tooMany]) {
+      expect(dpopJktOf(value).success, JSON.stringify(value)).toBe(false);
+    }
+  });
+
+  it('refuses a nested array WITHOUT converting it', () => {
+    const toString = vi.fn(() => JKT);
+    // Shaped like the attack: the element sits deep inside nested arrays.
+    let nested: unknown = [{ toString }];
+    for (let i = 0; i < 100; i += 1) nested = [nested, ''];
+
+    expect(dpopJktOf(nested).success).toBe(false);
+    expect(toString).not.toHaveBeenCalled();
+  });
+
+  it('is published as a string, as before', () => {
+    const published = z.toJSONSchema(authorizeQuerySchema, { io: 'input' }) as {
+      properties: Record<string, unknown>;
+    };
+    expect(published.properties['dpop_jkt']).toEqual({
+      type: 'string',
+      description: expect.stringContaining('RFC 9449 §10'),
+    });
   });
 });
 
