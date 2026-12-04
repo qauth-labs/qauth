@@ -459,6 +459,26 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
   still allows on outbound connections. ADR-005 and the design records page
   link it.
 
+- **The post-quantum security review's checklist is re-checked against the
+  code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
+  `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
+  as open, though #279 had closed most of them, and item 2 as done before
+  [#1187] did it. Its §8 is now a table: each item names its code and the
+  test that proves it, or the issue that tracks what is left.
+  - **Done:** items 2 to 7, 9 and 10.
+  - **Open:** item 1 (an independent verifier, [#1201]), item 8 (native
+    builds on every platform and an attestation run on a release tag,
+    [#1196]) and item 11 (the operator runbook, [#1202]). Hybrid signing
+    stays default-off.
+  - **The per-realm keys and the signer**, which the review of 2026-07-18
+    predates, get a section of their own. It finds nothing high or critical.
+    It records that turning hybrid signing on finds no pair in a realm made
+    while it was off: the default realm refuses to boot, and every other
+    realm's hybrid signing fails, until the realm's token keys are a pair,
+    imported through both key variables (the default realm only, with no
+    overlap for the old key) or rotated in. Turning it on by default
+    ([#1195]) has to answer that.
+
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
   logout, token exchange and the admin API's authority check verified the
@@ -5550,6 +5570,11 @@ It adds migrations 0068 and 0069.
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
+[#1193]: https://github.com/qauth-labs/qauth/issues/1193
+[#1195]: https://github.com/qauth-labs/qauth/issues/1195
+[#1196]: https://github.com/qauth-labs/qauth/issues/1196
+[#1201]: https://github.com/qauth-labs/qauth/issues/1201
+[#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
 
 ### Deprecated

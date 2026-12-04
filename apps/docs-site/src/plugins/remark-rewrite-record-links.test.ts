@@ -407,7 +407,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // links (FIPS 203, FIPS 204, FIPS 205 and RFC 9964 in its reading guide)
     // and one bare anchor (the TLS certificates' pointer to the keys QAuth does
     // not hold); and the ADR-005 amendment's link to the inventory (→ ROUTE).
-    expect(extractAllLinks()).toHaveLength(589);
+    //
+    // 589 → 596 with the #1193 re-check of the PQC gate review: five external
+    // links (the four tracking issues it names and the PQC Verifier Guide),
+    // its link to ADR-018 (→ ROUTE), and the ADR-005 amendment's link to the
+    // review (→ ROUTE).
+    expect(extractAllLinks()).toHaveLength(596);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -539,7 +544,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // The crypto inventory (#1188): 282 → 284 external (FIPS 203 and FIPS 204).
     // The rest of the inventory (#1189): 284 → 288 external and 38 → 39 bare
     // anchors. Route, blob and unresolved unchanged by the inventory itself.
-    expect(untouchedExternalOrAnchor).toBe(288 + 39);
+    // The #1193 re-check: 288 → 293 external (issues #1193, #1196, #1201 and
+    // #1202, and the PQC Verifier Guide). Anchors unchanged.
+    expect(untouchedExternalOrAnchor).toBe(293 + 39);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -552,7 +559,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-12-04 #1189 amendment to ADR-005: 235 → 236 route (its link to
     // the crypto inventory, a rendered record). Blob and unresolved unchanged.
-    expect(rewrittenToRoute).toBe(236);
+    //
+    // The 2026-12-04 #1193 re-check: 236 → 238 route (the review → ADR-018,
+    // the ADR-005 amendment → the review). Blob and unresolved unchanged.
+    expect(rewrittenToRoute).toBe(238);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
