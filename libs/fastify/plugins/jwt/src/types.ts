@@ -115,6 +115,24 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    */
   enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
   /**
+   * Read the stored ML-DSA-65 signature of one of this server's hybrid access
+   * tokens, by the token's `jti` (ADR-005, #1187). The server keeps the
+   * detached signature it made at issuance under the `jti`, so it checks both
+   * halves of its own token with no new wire format.
+   *
+   * Required when {@link hybridSigningEnabled} is on: the plugin refuses to
+   * register without it, since with hybrid signing on every check of the
+   * server's own tokens (`verifyOwnAccessToken`, `requireJwt`,
+   * `verifyRequestAccessToken`) needs the ML-DSA-65 half.
+   *
+   * Resolve `undefined` when nothing usable is stored under the `jti`; the
+   * token is then refused. Reject when the store cannot be read: the check
+   * fails closed with `PqcSignatureUnavailableError`, never with an Ed25519-only
+   * fallback. Called only for a token whose Ed25519 signature, expiry and
+   * issuer already verified, so an unsigned token never reaches the store.
+   */
+  pqcSignatureLookup?: (jti: string) => Promise<StoredPqcSignature | undefined>;
+  /**
    * Optional revocation denylist check (RFC 7009). When provided, the
    * `requireJwt` preHandler calls it AFTER a successful signature/issuer
    * verification with the verified token's `jti`; a truthy result rejects the
@@ -147,6 +165,17 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    * read, or not read for 30 s), every token is refused.
    */
   keyDenylist?: KeyDenylistCheck;
+}
+
+/**
+ * The detached ML-DSA-65 half of one of this server's hybrid access tokens, as
+ * the server stored it at issuance under the token's `jti` (ADR-005, #275).
+ */
+export interface StoredPqcSignature {
+  /** The base64url ML-DSA-65 signature over the token's JWS signing input. */
+  readonly pqcSignature: string;
+  /** Its algorithm. The token's Ed25519-signed `pqc_alg` header is the authoritative copy. */
+  readonly pqcAlg: string;
 }
 
 /** What the JWT plugin reads of the `kid` denylist (`createKidDenylist` of the signer's wiring). */
@@ -398,7 +427,14 @@ export interface JwtUtils {
    */
   hashRefreshToken(token: string): string;
   /**
-   * Verify an access token of `realm` and return payload.
+   * Verify an access token of `realm` with its Ed25519 signature alone, and
+   * return payload: the classical check, as any classical verifier makes it.
+   *
+   * The server never checks a token it issued with this one: every route
+   * that accepts one of its own access tokens calls
+   * {@link verifyOwnAccessToken}, which also requires the ML-DSA-65 half
+   * while hybrid signing is on (#1187). A test in the auth-server fails on a
+   * production caller of this method.
    *
    * The token verifies only with one of the realm's verification keys: the
    * one its `kid` names, or, for a token with no `kid` (issued before tokens
@@ -411,6 +447,32 @@ export interface JwtUtils {
    *   it, the audience mismatches, or the issuer mismatches
    */
   verifyAccessToken(
+    realm: TokenRealm,
+    token: string,
+    options?: { audience?: string | string[] }
+  ): Promise<JWTPayload>;
+  /**
+   * Verify an access token of `realm` as the server checks its OWN tokens
+   * (ADR-005, #1187): the one check every route that accepts a token this
+   * server issued makes. `requireJwt` and `verifyRequestAccessToken` make it
+   * too.
+   *
+   * With hybrid signing off it is {@link verifyAccessToken}. With it on, the
+   * Ed25519 check comes first; then the ML-DSA-65 signature the server stored
+   * under the token's `jti` at issuance is read, and both halves are verified
+   * with `requirePqc` ({@link verifyHybridAccessToken}). A token with no
+   * `jti`, with nothing stored under it, or whose stored signature does not
+   * verify over it (a tampered one, or one stored for another token) is
+   * refused: it is not a token this server issued with hybrid signing on. So
+   * is a token issued before hybrid signing was turned on.
+   *
+   * @throws JWTExpiredError if the token has expired; its Ed25519 signature,
+   *   issuer and key verified first
+   * @throws JWTInvalidError on every other refusal
+   * @throws PqcSignatureUnavailableError when the signature store cannot be
+   *   read: never an Ed25519-only answer
+   */
+  verifyOwnAccessToken(
     realm: TokenRealm,
     token: string,
     options?: { audience?: string | string[] }
