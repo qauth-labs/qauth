@@ -1,0 +1,532 @@
+import {
+  requireDockerOrSkip,
+  testPrimaryCredential,
+  truncateDomainTablesStatement,
+} from '@qauth-labs/shared-testing';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { decodeProtectedHeader } from 'jose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  allowConsentScreen,
+  baseEnvironment,
+  bootAuthServer,
+  type BootedAuthServer,
+  decodeJwtClaims,
+  E2E_PASSWORD,
+  E2E_REALM_NAME,
+  type E2eInfrastructure,
+  generateJwtPem,
+  type PemKeyPair,
+  pkcePair,
+  registerPasswordAccount,
+  signInWithPassword,
+  startE2eInfrastructure,
+} from '../testing/e2e-harness';
+import { API_FAMILY_AUDIENCES } from './api-conventions/families';
+import { REDIS_KEYS } from './constants/redis-keys';
+import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
+
+/**
+ * THE SERVER CHECKS THE ML-DSA-65 HALF OF ITS OWN TOKENS (ADR-005, issue
+ * #1187), against a real Postgres and Redis.
+ *
+ * With HYBRID_SIGNING_ENABLED on, every place where the server checks an
+ * access token it issued requires the token's ML-DSA-65 half: introspection,
+ * revocation, logout, token exchange (`subject_token` and `actor_token`) and
+ * the admin API's authority check. A token that verifies under Ed25519 alone
+ * is refused on each of them, in each of the four forms a downgrade takes:
+ *
+ * - minted with the realm's Ed25519 key alone: no `pqc_alg`, no stored
+ *   signature. A token issued while the realm was classical, before the
+ *   switch, looks exactly like this one;
+ * - a real hybrid token whose stored signature is gone;
+ * - a real hybrid token with another token's stored signature under its `jti`;
+ * - a real hybrid token whose stored signature was tampered with.
+ *
+ * A real hybrid token, as the token endpoint issues it, works on every one of
+ * them. With hybrid signing off, the same Ed25519-only token is accepted
+ * everywhere, as before.
+ *
+ * No admin operation is needed to reach the authority check, so the suite
+ * adds the probe route of `admin-authority.integration.test.ts`: the admin
+ * family's guard with the admin issuer rule, then `resolveAdminAuthority`.
+ *
+ * Locally the suite skips when no Docker daemon is reachable; on CI it fails
+ * (`requireDockerOrSkip`).
+ */
+
+const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
+const HYBRID = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
+const MACHINE_ID = 'own-token-machine';
+const MACHINE_SECRET = 'own-token-machine-secret-of-sufficient-length';
+const AGENT_ID = 'own-token-agent';
+const AGENT_SECRET = 'own-token-agent-secret-of-sufficient-length-42';
+const AGENT_REDIRECT_URI = 'https://agent.example.com/callback';
+const AGENT_SCOPES = ['openid', 'notes:read'];
+const ADMIN = API_FAMILY_AUDIENCES.admin;
+const PROBE_PATH = '/admin/v1-rc.0/realms/:realmId/probe';
+
+/** The claims an access token is minted with, as `signAccessToken` takes them. */
+type AccessTokenClaims = Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1];
+
+/** A token that verifies under Ed25519, and the downgrade it stands for. */
+interface Downgrade {
+  readonly name: string;
+  readonly token: string;
+}
+
+/** The claims of `token` to mint a twin with: same subject, client, audience and scope. */
+function claimsOf(token: string): AccessTokenClaims {
+  const claims = decodeJwtClaims(token);
+  return {
+    sub: String(claims['sub']),
+    clientId: String(claims['client_id']),
+    ...(claims['aud'] === undefined ? {} : { aud: claims['aud'] as string | string[] }),
+    ...(typeof claims['scope'] === 'string' ? { scope: claims['scope'] } : {}),
+  };
+}
+
+function jtiOf(token: string): string {
+  return String(decodeJwtClaims(token)['jti']);
+}
+
+function pqcSignatureKey(token: string): string {
+  return REDIS_KEYS.PQC_SIGNATURE(jtiOf(token));
+}
+
+describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () => {
+  let infra: E2eInfrastructure | undefined;
+  let jwt: PemKeyPair | undefined;
+  let booted: BootedAuthServer | undefined;
+  let dockerUp = false;
+
+  beforeAll(async () => {
+    dockerUp = await requireDockerOrSkip();
+    if (!dockerUp) return;
+    infra = await startE2eInfrastructure();
+    jwt = await generateJwtPem();
+  }, 240_000);
+
+  afterAll(async () => {
+    await booted?.close();
+    await infra?.teardown();
+  });
+
+  beforeEach((ctx) => {
+    if (!dockerUp) ctx.skip();
+  });
+
+  /** The variables of a deployment with no key variable (the store holds the keys), plus `extra`. */
+  function noKeyVariables(extra: Record<string, string> = {}): Record<string, string> {
+    if (!infra || !jwt) throw new Error('infrastructure not started');
+    const environment = { ...baseEnvironment(infra, jwt), ...extra };
+    delete environment['JWT_PRIVATE_KEY'];
+    delete environment['JWT_PUBLIC_KEY'];
+    return environment;
+  }
+
+  /**
+   * Boot a first deployment with `extra`, on an empty database: with hybrid
+   * signing on, the key boot step generates the realm's hybrid pair. Seeds the
+   * clients every test uses.
+   */
+  async function bootFresh(extra: Record<string, string>): Promise<void> {
+    if (!infra || !jwt) throw new Error('infrastructure not started');
+    await booted?.close();
+    booted = undefined;
+    const throwaway = await bootAuthServer(baseEnvironment(infra, jwt));
+    await throwaway.app.dbPool.query(truncateDomainTablesStatement());
+    await throwaway.app.redis.flushdb();
+    await throwaway.close();
+
+    booted = await bootAuthServer(noKeyVariables(extra), {
+      // Imported from the module registry the booted app loaded (the harness
+      // resets it per boot), so the errors are the classes its handler knows.
+      routes: async (scope) => {
+        const { requireFamilyToken } = await import('./helpers/family-token');
+        const { adminAuthorityError, adminIssuerResolver, resolveAdminAuthority } =
+          await import('./helpers/admin-authority');
+        scope.get<{ Params: { realmId: string } }>(
+          PROBE_PATH,
+          {
+            preHandler: requireFamilyToken('admin', {
+              issuerResolver: adminIssuerResolver(),
+              subjects: ['user'],
+            }),
+            config: { surface: 'api' },
+          },
+          async (request) => {
+            const claims = request.jwtPayload;
+            if (claims?.iss === undefined) throw new Error('the guard set no claims');
+            const authority = await resolveAdminAuthority(request.server, {
+              iss: claims.iss,
+              sub: claims.sub,
+              scopes: claims.scope,
+              targetRealmId: request.params.realmId,
+            });
+            if (!authority.allowed)
+              throw adminAuthorityError(authority.refusal, request.params.realmId);
+            return { realm: authority.targetRealm.id };
+          }
+        );
+      },
+    });
+    await seedClients();
+  }
+
+  function app(): FastifyInstance {
+    if (!booted) throw new Error('server not booted');
+    return booted.app;
+  }
+
+  async function realm(): Promise<{ id: string }> {
+    const found = await app().repositories.realms.findByName(E2E_REALM_NAME);
+    if (!found) throw new Error(`no realm ${E2E_REALM_NAME}`);
+    return { id: found.id };
+  }
+
+  /** A machine client (client credentials) and an agent client (code flow and token exchange). */
+  async function seedClients(): Promise<void> {
+    const realmId = (await realm()).id;
+    await app().repositories.oauthClients.create({
+      realmId,
+      clientId: MACHINE_ID,
+      clientSecretHash: await app().passwordHasher.hashPassword(MACHINE_SECRET),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'Own-token test machine',
+      redirectUris: [],
+      scopes: ['reports:read'],
+      grantTypes: ['client_credentials'],
+      enabled: true,
+    });
+    await app().repositories.oauthClients.create({
+      realmId,
+      clientId: AGENT_ID,
+      clientSecretHash: await app().passwordHasher.hashPassword(AGENT_SECRET),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'Own-token test agent',
+      redirectUris: [AGENT_REDIRECT_URI],
+      scopes: AGENT_SCOPES,
+      grantTypes: ['authorization_code', TOKEN_EXCHANGE],
+      isAgent: true,
+      enabled: true,
+      requirePkce: true,
+    });
+  }
+
+  /** A token of the machine client, from the token endpoint. */
+  async function machineToken(): Promise<string> {
+    const response = await app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'client_credentials',
+        client_id: MACHINE_ID,
+        client_secret: MACHINE_SECRET,
+        scope: 'reports:read',
+      }).toString(),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<{ access_token: string }>().access_token;
+  }
+
+  /**
+   * A signed-in user with their consent to the agent, the user's access token
+   * for the agent from the code flow (a `subject_token` the agent may
+   * exchange), and the first-party token `/auth/login` mints (which
+   * `/auth/logout` takes).
+   */
+  async function signedInUser(email: string): Promise<{ agentToken: string; loginToken: string }> {
+    const userId = await registerPasswordAccount(app(), email);
+    const jar = await signInWithPassword(app(), email, E2E_PASSWORD);
+    const realmId = (await realm()).id;
+    const agent = await app().repositories.oauthClients.findByClientId(realmId, AGENT_ID);
+    if (!agent) throw new Error('agent client missing');
+    await app().repositories.oauthConsents.upsertGrant(realmId, userId, agent.id, AGENT_SCOPES);
+
+    const pkce = pkcePair();
+    const authorize = await app().inject({
+      method: 'GET',
+      url: `/oauth/authorize?${new URLSearchParams({
+        response_type: 'code',
+        client_id: AGENT_ID,
+        redirect_uri: AGENT_REDIRECT_URI,
+        scope: AGENT_SCOPES.join(' '),
+        code_challenge: pkce.challenge,
+        code_challenge_method: 'S256',
+        state: 'own-token-state',
+      }).toString()}`,
+      headers: { cookie: jar.header() as string },
+    });
+    expect(authorize.statusCode, authorize.body).toBe(302);
+    let location = String(authorize.headers['location']);
+    if (location.startsWith('/ui/consent?')) {
+      location = await allowConsentScreen(app(), jar.header() as string, location);
+    }
+    const code = new URL(location).searchParams.get('code');
+    if (code === null) throw new Error(`authorize returned no code: ${location}`);
+    const exchanged = await app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: AGENT_REDIRECT_URI,
+        client_id: AGENT_ID,
+        client_secret: AGENT_SECRET,
+        code_verifier: pkce.verifier,
+      }).toString(),
+    });
+    expect(exchanged.statusCode, exchanged.body).toBe(200);
+
+    const login = await app().inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { email, password: E2E_PASSWORD },
+    });
+    expect(login.statusCode, login.body).toBe(200);
+    return {
+      agentToken: exchanged.json<{ access_token: string }>().access_token,
+      loginToken: login.json<{ access_token: string }>().access_token,
+    };
+  }
+
+  /** An account of the operator realm with a viewer grant on every realm, and its admin claims. */
+  async function adminClaims(): Promise<AccessTokenClaims> {
+    const realmId = (await realm()).id;
+    const admin = await app().repositories.users.create({ realmId }, testPrimaryCredential());
+    await app().repositories.adminGrants.create({
+      userId: admin.id,
+      role: { kind: 'built-in', name: 'viewer' },
+      targetRealmId: null,
+      createdBy: null,
+    });
+    return {
+      sub: admin.id,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: ADMIN_SCOPE_LIST.join(' '),
+    };
+  }
+
+  /** A token with `claims`, issued as the token endpoint issues one: hybrid while hybrid signing is on. */
+  async function issued(claims: AccessTokenClaims): Promise<string> {
+    // Imported after the boot, so the helper reads the configuration the app
+    // was booted with.
+    const { issueAccessToken } = await import('./helpers/hybrid-token');
+    return issueAccessToken(app(), await realm(), claims);
+  }
+
+  /** A token with `claims`, signed with the realm's Ed25519 key alone. */
+  async function ed25519Only(claims: AccessTokenClaims): Promise<string> {
+    const token = await app().jwtUtils.signAccessToken(await realm(), claims);
+    expect(decodeProtectedHeader(token)).not.toHaveProperty('pqc_alg');
+    expect(await app().redis.get(pqcSignatureKey(token))).toBeNull();
+    return token;
+  }
+
+  /** The four downgrades of a token with `claims`, each valid under Ed25519. */
+  async function downgradesOf(claims: AccessTokenClaims): Promise<Downgrade[]> {
+    const unstored = await issued(claims);
+    await app().redis.del(pqcSignatureKey(unstored));
+
+    const borrower = await issued(claims);
+    const lender = await issued(claims);
+    const lent = await app().redis.get(pqcSignatureKey(lender));
+    if (lent === null) throw new Error('no ML-DSA-65 signature stored for a hybrid token');
+    await app().redis.setex(pqcSignatureKey(borrower), 600, lent);
+
+    const tampered = await issued(claims);
+    const stored = await app().redis.get(pqcSignatureKey(tampered));
+    if (stored === null) throw new Error('no ML-DSA-65 signature stored for a hybrid token');
+    const { pqcSignature, pqcAlg } = JSON.parse(stored) as { pqcSignature: string; pqcAlg: string };
+    const flipped = `${pqcSignature.startsWith('A') ? 'B' : 'A'}${pqcSignature.slice(1)}`;
+    await app().redis.setex(
+      pqcSignatureKey(tampered),
+      600,
+      JSON.stringify({ pqcSignature: flipped, pqcAlg })
+    );
+
+    return [
+      {
+        name: 'Ed25519 alone, no pqc_alg and no stored signature',
+        token: await ed25519Only(claims),
+      },
+      { name: 'no stored signature', token: unstored },
+      { name: "another token's stored signature", token: borrower },
+      { name: 'a tampered stored signature', token: tampered },
+    ];
+  }
+
+  /** RFC 7662 introspection by the machine client. */
+  async function introspect(token: string): Promise<Record<string, unknown>> {
+    const response = await app().inject({
+      method: 'POST',
+      url: '/oauth/introspect',
+      headers: FORM,
+      payload: new URLSearchParams({
+        token,
+        client_id: MACHINE_ID,
+        client_secret: MACHINE_SECRET,
+      }).toString(),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json<Record<string, unknown>>();
+  }
+
+  /** RFC 7009 revocation by the machine client, and whether the token's `jti` is now denylisted. */
+  async function revoke(token: string): Promise<boolean> {
+    const response = await app().inject({
+      method: 'POST',
+      url: '/oauth/revoke',
+      headers: FORM,
+      payload: new URLSearchParams({
+        token,
+        client_id: MACHINE_ID,
+        client_secret: MACHINE_SECRET,
+      }).toString(),
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const { isJtiRevoked } = await import('./helpers/token-revocation');
+    return isJtiRevoked(app(), jtiOf(token));
+  }
+
+  function logout(token: string): Promise<LightMyRequestResponse> {
+    return app().inject({
+      method: 'POST',
+      url: '/auth/logout',
+      headers: { authorization: `Bearer ${token}` },
+    });
+  }
+
+  /** The agent exchanges `subject`, acting with `actor` when given. */
+  function exchange(subject: string, actor?: string): Promise<LightMyRequestResponse> {
+    return app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: TOKEN_EXCHANGE,
+        subject_token: subject,
+        subject_token_type: ACCESS_TOKEN_TYPE,
+        ...(actor === undefined ? {} : { actor_token: actor, actor_token_type: ACCESS_TOKEN_TYPE }),
+        client_id: AGENT_ID,
+        client_secret: AGENT_SECRET,
+        scope: 'notes:read',
+      }).toString(),
+    });
+  }
+
+  async function probe(token: string): Promise<LightMyRequestResponse> {
+    return app().inject({
+      method: 'GET',
+      url: PROBE_PATH.replace(':realmId', (await realm()).id),
+      headers: { authorization: `Bearer ${token}` },
+    });
+  }
+
+  describe('with hybrid signing on', () => {
+    beforeAll(async () => {
+      if (!dockerUp) return;
+      await bootFresh(HYBRID);
+      expect(app().jwtUtils.isHybridSigningEnabled()).toBe(true);
+    }, 120_000);
+
+    it('introspection answers active: false for each downgrade, and active: true for a real hybrid token', async () => {
+      const real = await machineToken();
+      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+
+      for (const { name, token } of await downgradesOf(claimsOf(real))) {
+        expect(await introspect(token), name).toEqual({ active: false });
+      }
+      const answer = await introspect(real);
+      expect(answer).toMatchObject({ active: true, client_id: MACHINE_ID, pqc_alg: 'ML-DSA-65' });
+      expect(typeof answer['pqc_signature']).toBe('string');
+    }, 60_000);
+
+    it('revocation denylists a real hybrid token and none of the downgrades', async () => {
+      const real = await machineToken();
+      for (const { name, token } of await downgradesOf(claimsOf(real))) {
+        expect(await revoke(token), name).toBe(false);
+      }
+      expect(await revoke(real)).toBe(true);
+      expect(await introspect(real)).toEqual({ active: false });
+    }, 60_000);
+
+    it('logout refuses each downgrade, and signs out with a real hybrid token', async () => {
+      const { loginToken } = await signedInUser('own-token-logout@example.test');
+      expect(decodeProtectedHeader(loginToken)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+
+      for (const { name, token } of await downgradesOf(claimsOf(loginToken))) {
+        const refused = await logout(token);
+        expect(refused.statusCode, `${name}: ${refused.body}`).toBe(401);
+      }
+      const response = await logout(loginToken);
+      expect(response.statusCode, response.body).toBe(200);
+    }, 60_000);
+
+    it('token exchange refuses each downgrade as subject_token or actor_token, and takes real hybrid tokens', async () => {
+      const { agentToken } = await signedInUser('own-token-exchange@example.test');
+      const actor = await machineToken();
+
+      for (const { name, token } of await downgradesOf(claimsOf(agentToken))) {
+        const refused = await exchange(token);
+        expect(refused.statusCode, `${name}: ${refused.body}`).toBe(400);
+        expect(refused.json(), name).toMatchObject({ error: 'invalid_request' });
+      }
+      for (const { name, token } of await downgradesOf(claimsOf(actor))) {
+        const refused = await exchange(agentToken, token);
+        expect(refused.statusCode, `${name}: ${refused.body}`).toBe(400);
+        expect(refused.json(), name).toMatchObject({ error: 'invalid_request' });
+      }
+
+      const delegated = await exchange(agentToken, actor);
+      expect(delegated.statusCode, delegated.body).toBe(200);
+      // The delegated token is a hybrid token of the server's own, in turn.
+      const token = delegated.json<{ access_token: string }>().access_token;
+      expect(await introspect(token)).toMatchObject({ active: true });
+    }, 60_000);
+
+    it('the admin API refuses each downgrade, and takes a real hybrid admin token', async () => {
+      const claims = await adminClaims();
+      for (const { name, token } of await downgradesOf(claims)) {
+        const refused = await probe(token);
+        expect(refused.statusCode, `${name}: ${refused.body}`).toBe(401);
+      }
+      const response = await probe(await issued(claims));
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({ realm: (await realm()).id });
+    }, 60_000);
+  });
+
+  describe('with hybrid signing off', () => {
+    beforeAll(async () => {
+      if (!dockerUp) return;
+      await bootFresh({});
+      expect(app().jwtUtils.isHybridSigningEnabled()).toBe(false);
+    }, 120_000);
+
+    it('accepts a token signed with the realm Ed25519 key at every route, as before', async () => {
+      const machine = await ed25519Only(claimsOf(await machineToken()));
+      expect(await introspect(machine)).toMatchObject({ active: true, client_id: MACHINE_ID });
+      expect(await revoke(machine)).toBe(true);
+
+      const { agentToken, loginToken } = await signedInUser('own-token-classical@example.test');
+      const subject = await ed25519Only(claimsOf(agentToken));
+      const actor = await ed25519Only(claimsOf(await machineToken()));
+      const delegated = await exchange(subject, actor);
+      expect(delegated.statusCode, delegated.body).toBe(200);
+
+      const response = await logout(await ed25519Only(claimsOf(loginToken)));
+      expect(response.statusCode, response.body).toBe(200);
+
+      const admin = await probe(await ed25519Only(await adminClaims()));
+      expect(admin.statusCode, admin.body).toBe(200);
+    }, 60_000);
+  });
+});
