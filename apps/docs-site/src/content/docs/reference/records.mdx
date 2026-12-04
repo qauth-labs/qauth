@@ -3,7 +3,7 @@ title: Design records
 description: The ADRs and security review — dated historical documents, rendered from docs/adr/ and docs/security/ in place, plus how to read them.
 sidebar:
   order: 2
-lastVerified: '2026-07-26'
+lastVerified: '2026-12-04'
 ---
 
 import { GITHUB_REPO_BLOB_BASE, RECORDS, findRecord } from '../../../lib/records';
@@ -13,6 +13,7 @@ export const eudiDriftLogHref = `${GITHUB_REPO_BLOB_BASE}/docs/eudi-regulatory-d
 export const specPinLogHref = `${GITHUB_REPO_BLOB_BASE}/docs/spec-pin-log.md`;
 export const oidfRunbookHref = `${GITHUB_REPO_BLOB_BASE}/docs/oidf-op-certification-runbook.md`;
 export const walletInteropHref = `${GITHUB_REPO_BLOB_BASE}/docs/wallet-interop-manual-validation.md`;
+export const cryptoInventoryHref = findRecord('security/crypto-inventory').route;
 
 {/* NOTE TO THE NEXT EDITOR — read before changing how a record link below is written. Every link to a record is built from `RECORDS`/`findRecord` as a JSX-computed href (curly-brace expression), never as ordinary static Markdown-link or quoted-HTML-attribute syntax. That is deliberate; do not simplify it to the ordinary literal form. */}
 
@@ -76,6 +77,15 @@ cross-linked to each other inside the ADR; read the one linked here first, it po
     </li>
   ))}
 </ul>
+
+### The crypto inventory
+
+The <a href={cryptoInventoryHref}>crypto inventory</a> lists every use of RSA and elliptic-curve
+cryptography in QAuth: TLS, encryption to QAuth's keys, the signing keys QAuth holds, the tokens it
+signs, and the keys of clients, wallets, credential issuers and upstream providers that it
+verifies. Each row names its code location, whether it exposes recorded traffic or only lets a
+forger in once forging works, what replaces it and under which standard, what blocks that, and the
+issue that tracks it. ADR-005 links it.
 
 ### The PQC review's core premise is superseded
 
