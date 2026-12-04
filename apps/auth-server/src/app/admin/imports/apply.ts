@@ -66,9 +66,13 @@ export type ImportTransaction = Parameters<
   FastifyInstance['repositories']['adminAuditLog']['appendAdminAudit']
 >[0];
 
-/** Who applies the import: the account the events name. */
+/**
+ * Who applies the import, as the events name it: an admin's account or a
+ * service account's client through the admin API, or the operating-system
+ * user who runs the seed script on the host (`operator_cli`, #533).
+ */
 export interface ImportActor {
-  readonly type: 'user' | 'client';
+  readonly type: 'user' | 'client' | 'operator_cli';
   readonly id: string;
 }
 

@@ -88,7 +88,7 @@ export async function planOfRequest(
   let state: ImportState;
   try {
     state = await readImportState(
-      request,
+      request.server,
       realm,
       { systemClientId: systemClientId(), isCimdClientId },
       options.tx

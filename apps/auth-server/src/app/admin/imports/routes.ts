@@ -18,7 +18,6 @@ import { requestClassification } from '../../plugins/admin-operations';
 import { type ClientCheckContext, clientCheckContext } from '../clients/operations';
 import {
   ADMIN_SECURITY_SCHEME,
-  type AdminChange,
   adminEventActor,
   adminTransaction,
   recordAdminChange,
@@ -31,11 +30,13 @@ import {
   ImportApplyError,
   PlanChangedError,
 } from './apply';
+import { auditedImport } from './audit';
 import { IMPORT_OPERATION_IDS } from './operations';
-import { type ImportPlan, importPlanSchema } from './plan';
+import { importPlanSchema } from './plan';
 import { planOfRequest, REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 import { MAX_IMPORT_CLIENTS } from './state';
 
+export { auditedImport } from './audit';
 export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 
 /**
@@ -156,47 +157,6 @@ function importOperations(
     throw new Error('The registry holds one import operation without the other');
   }
   return { plan, apply };
-}
-
-/**
- * The audit row of an applied import: the plan as it shows (a URL's
- * credentials masked, a secret field only set or not set), each change with
- * what it was, and the clients given a secret, by `client_id`, never the
- * secret.
- */
-export function auditedImport(plan: ImportPlan, applied: AppliedImport): AdminChange {
-  const policies = plan.changes.some((change) => change.section === 'policies');
-  return {
-    change: {
-      before: { policiesVersion: plan.baseVersion },
-      after: {
-        policiesVersion: policies ? plan.baseVersion + 1 : plan.baseVersion,
-        import: {
-          digest: plan.digest,
-          prune: plan.prune,
-          class: plan.class,
-          effects: [...plan.effects],
-          permissions: [...plan.permissions],
-          secretsToSet: [...plan.secretsToSet],
-          warnings: [...plan.warnings],
-          changes: plan.changes.map((change) => ({
-            section: change.section,
-            key: change.key,
-            path: change.path,
-            op: change.op,
-            direction: change.direction,
-            class: change.class,
-            effects: [...change.effects],
-            secret: change.secret,
-            before: change.before,
-            after: change.after,
-          })),
-          clientsGivenASecret: applied.createdClientSecrets.map(({ clientId }) => clientId),
-        },
-      },
-    },
-    annotations: {},
-  } as AdminChange;
 }
 
 /** A refusal of the policy store as the apply answers it. Names no other realm. */

@@ -1,6 +1,6 @@
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
 import { type RealmFileClient, realmFileClientSchema } from '@qauth-labs/realm-file';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 
 import {
   isDynamicallyRegistered,
@@ -8,7 +8,7 @@ import {
   type OAuthClientRecord,
   PRIVATE_JWK_MEMBERS,
 } from '../clients/representation';
-import { readPolicyState, setSecretsOf } from '../realms/operations';
+import { readPolicyStateOf, setSecretsOf } from '../realms/operations';
 import type { ImportState } from './section';
 
 /**
@@ -103,6 +103,15 @@ export function normalizedClientOf(row: OAuthClientRecord): RealmFileClient {
 }
 
 /**
+ * Why a realm file may not name a client that is none of the others the
+ * import keeps out, but that no operator path is known to have written: a row
+ * from before the marker (migration 0023) whose columns could not vouch for
+ * it. The seed script's `--rotate` vouches for such a client (#533), as it
+ * always did, and so brings it under the realm file.
+ */
+export const NOT_PROVISIONED_REASON = 'a client no operator provisioned';
+
+/**
  * Why a realm file may not name `row`, or `undefined` when it is a client the
  * file describes.
  */
@@ -121,7 +130,7 @@ export function unmanagedReason(
   if (context.serviceAccountClients.has(row.id)) {
     return "a service account's client, which the service-accounts command manages";
   }
-  if (!row.provisionedByOperator) return 'a client no operator provisioned';
+  if (!row.provisionedByOperator) return NOT_PROVISIONED_REASON;
   return undefined;
 }
 
@@ -145,16 +154,25 @@ export type ImportReadTransaction = Parameters<
   FastifyInstance['repositories']['oauthClients']['pageByRealm']
 >[3];
 
+/**
+ * What the state is read through: the admin API's server, or the seed
+ * script's process (#533), which holds the same repositories and policy store.
+ */
+export type ImportStateServer = Pick<
+  FastifyInstance,
+  'repositories' | 'policyStore' | 'realmSecretStore'
+>;
+
 /** Every client of the realm `realmId`, read page by page in `tx`. */
 async function everyClient(
-  request: FastifyRequest,
+  server: ImportStateServer,
   realmId: string,
   tx: ImportReadTransaction
 ): Promise<OAuthClientRecord[]> {
   const rows: OAuthClientRecord[] = [];
   let after: { readonly at: number; readonly id: string } | undefined;
   for (;;) {
-    const page = await request.server.repositories.oauthClients.pageByRealm(
+    const page = await server.repositories.oauthClients.pageByRealm(
       realmId,
       { limit: PAGE_SIZE, ...(after === undefined ? {} : { after }) },
       {},
@@ -169,15 +187,16 @@ async function everyClient(
 }
 
 /**
- * The state an import of the realm `realm` is planned against, read in `tx`:
- * the admin handler's transaction, or none in the stages before it, where
- * `realms.imports.apply` reads it to classify the request (#531).
+ * The state an import of the realm `realm` is planned against, read through
+ * `server` in `tx`: the admin handler's transaction, or none in the stages
+ * before it, where `realms.imports.apply` reads it to classify the request
+ * (#531), or the seed script's own (#533).
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
  */
 export async function readImportState(
-  request: FastifyRequest,
+  server: ImportStateServer,
   realm: { readonly id: string; readonly name: string },
   reserved: {
     /** The `client_id` of the realm's system client, whether or not it is provisioned yet. */
@@ -188,9 +207,9 @@ export async function readImportState(
   tx: ImportReadTransaction
 ): Promise<ImportState> {
   const { systemClientId } = reserved;
-  const policies = await readPolicyState(request, realm.id, tx);
-  const rows = await everyClient(request, realm.id, tx);
-  const accounts = await request.server.repositories.serviceAccounts.list(realm.id, tx);
+  const policies = await readPolicyStateOf(server, realm.id, tx);
+  const rows = await everyClient(server, realm.id, tx);
+  const accounts = await server.repositories.serviceAccounts.list(realm.id, tx);
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
