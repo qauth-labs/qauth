@@ -51,8 +51,9 @@ QAuth's own resource-server SDK, performs the PQC signature check for you
 "If you want to validate the post-quantum signature" checklist below.
 
 > The linked [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/)
-> predates live issuance (#275); its own dated note explains the gap. Its
-> findings and the default-off posture are otherwise still current.
+> was re-checked against the code on 2026-12-04 (#1193). Its checklist says,
+> item by item, what is done and what still stands before hybrid signing can
+> be on by default.
 
 ## The design in one paragraph
 
@@ -109,11 +110,12 @@ and skips the `AKP` entry. The `AKP` entry never affects Ed25519 verification.
 The `AKP` entry carries **only** the public key (`pub`); it never contains
 private material (no `priv`, no `d`).
 
-> The auth server publishes the `AKP` entry only while `HYBRID_SIGNING_ENABLED`
-> is on: it hands the ML-DSA seed (`JWT_MLDSA_PRIVATE_KEY`) to the JWT plugin
-> only then. The plugin itself publishes the entry whenever it receives a seed
-> (#246), so a host built on it directly could publish the key without issuing
-> hybrid tokens.
+> The `AKP` entry is the realm's ML-DSA-65 key, the second key of its token
+> key pair. A realm gets the pair only while `HYBRID_SIGNING_ENABLED` is on:
+> generated, or imported from `JWT_MLDSA_PRIVATE_KEY` with `JWT_PRIVATE_KEY`.
+> Turning hybrid signing off does not remove the entry at once. It stays
+> published until a rotation retires the pair and the retired key's retention
+> ends.
 
 ## 2. Token delivery: reference-token / introspection is the default
 
