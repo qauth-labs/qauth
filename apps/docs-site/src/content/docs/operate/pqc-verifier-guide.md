@@ -265,6 +265,12 @@ pointed at a classical issuer validates exactly as before, and the same guard
 starts requiring the PQC signature once the issuer turns hybrid signing on and
 publishes its ML-DSA key.
 
+The rule reads the JWKS, not the issuer's switch: while the JWKS still
+publishes the ML-DSA key, a guard with `pqc` unset keeps refusing tokens
+signed with Ed25519 alone, also after the issuer turns hybrid signing off.
+Before turning it off, set `pqc: 'accept'` on the resource servers' guards, or
+retire the ML-DSA key from the JWKS.
+
 **`'accept'` is a downgrade.** It accepts a token signed with Ed25519 alone, so
 anyone able to forge Ed25519 sends a token without the three header members
 and is accepted. It exists for a migration window: while tokens issued before
@@ -280,10 +286,16 @@ detached signature over introspection only:
 - In `introspection` mode, the response the guard already asks for carries
   `pqc_signature`.
 - In `jwt` mode, the guard introspects a token only when it has to verify its
-  PQC half: one call per hybrid token. Size the server's introspection rate
-  limit (`INTROSPECT_RATE_LIMIT`, 30 per minute per caller by default) for the
-  resource server's traffic. A token the introspection reports inactive is
+  PQC half, and once per token: it keeps the detached signature until the
+  token expires (up to 1,000 tokens) and verifies it again on every request.
+  Size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
+  minute per caller by default) for the distinct hybrid tokens the resource
+  server sees. A token the introspection reports inactive on that call is
   refused.
+- With `introspectionLocalCheck: false`, the guard reads no JWKS: with `pqc`
+  unset it checks no PQC signature itself and relies on the server's
+  introspection verdict, which QAuth gives only after checking the ML-DSA
+  half.
 - `pqc: 'accept'` or `'required'` without `introspectionClient` does not start.
   With `pqc` unset and no credentials, a guard whose issuer publishes an `AKP`
   key refuses every token and logs why.
