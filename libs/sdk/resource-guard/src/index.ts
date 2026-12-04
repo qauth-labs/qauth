@@ -71,7 +71,9 @@ export { JwtValidator, type JwtValidatorOptions } from './lib/jwt-validator.js';
 export type {
   FetchLike,
   IntrospectionClientCredentials,
+  PqcMode,
   ResourceGuardConfig,
+  ResourceGuardLogger,
   SecurityEventsConfig,
   ValidatedToken,
   ValidationMode,

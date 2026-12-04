@@ -166,6 +166,9 @@ export class IntrospectionValidator {
       expiresAt: body.exp,
       issuedAt: body.iat,
       raw: body as unknown as Record<string, unknown>,
+      // The AS's verdict alone: the guard checks the detached post-quantum
+      // signature this body may carry itself (#741).
+      pqcVerified: false,
     };
   }
 }

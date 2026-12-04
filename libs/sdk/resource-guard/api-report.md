@@ -33,6 +33,7 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `missingScopes`
 - `MissingTokenError`
 - `parseScopes`
+- `PqcMode` (type)
 - `PRM_WELL_KNOWN_PREFIX`
 - `ProtectedResourceMetadata` (type)
 - `ReceivedSecurityEvent` (type)
@@ -40,6 +41,7 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `ResourceGuardConfig` (type)
 - `ResourceGuardConfigError`
 - `ResourceGuardError`
+- `ResourceGuardLogger` (type)
 - `SECEVENT_MEDIA_TYPE`
 - `SecurityEventError`
 - `SecurityEventErrorCode` (type)
