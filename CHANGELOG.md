@@ -422,15 +422,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   test that proves it, or the issue that tracks what is left.
   - **Done:** items 2 to 7, 9 and 10.
   - **Open:** item 1 (an independent verifier, [#1201]), item 8 (native
-    builds on every platform and a real attestation run, [#1196]) and item 11
-    (the operator runbook, [#1202]). Hybrid signing stays default-off.
+    builds on every platform and an attestation run on a release tag,
+    [#1196]) and item 11 (the operator runbook, [#1202]). Hybrid signing
+    stays default-off.
   - **The per-realm keys and the signer**, which the review of 2026-07-18
     predates, get a section of their own. It finds nothing high or critical.
     It records that turning hybrid signing on finds no pair in a realm made
-    while it was off: the default realm refuses to boot until both key
-    variables import a new pair, and every other realm's hybrid signing fails
-    until its token keys are rotated. Turning it on by default ([#1195]) has
-    to answer that.
+    while it was off: the default realm refuses to boot, and every other
+    realm's hybrid signing fails, until the realm's token keys are a pair,
+    imported through both key variables (the default realm only, with no
+    overlap for the old key) or rotated in. Turning it on by default
+    ([#1195]) has to answer that.
 
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
