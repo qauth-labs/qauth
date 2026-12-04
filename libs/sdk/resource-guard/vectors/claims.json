@@ -6,6 +6,7 @@
   "families": [
     "jwt/access-token",
     "resource/bearer-challenge",
+    "resource/jwks-cache",
     "resource/metadata",
     "resource/scope-check"
   ],

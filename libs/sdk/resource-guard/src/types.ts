@@ -75,6 +75,8 @@ export type FetchLike = (
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    /** `manual` for a JWKS fetch: a redirect is refused, as jose refuses it. */
+    redirect?: 'error' | 'follow' | 'manual';
   }
 ) => Promise<{
   ok: boolean;
@@ -139,10 +141,46 @@ export interface ResourceGuardConfig {
   jwksUri?: string;
 
   /**
-   * How long (ms) a fetched JWKS may be reused before the next refresh is
-   * allowed. Maps to the jose remote-JWKS cooldown. Defaults to 300_000 (5m).
+   * How long (ms) a fetched JWKS is used before the next lookup fetches it
+   * again. Defaults to 300_000 (5 minutes), the most QAuth's JWKS cache rule
+   * allows (ADR-019 Decision 9). A lower value is allowed. A higher one is
+   * refused with `ResourceGuardConfigError` unless
+   * {@link dangerouslyAllowJwksCacheAboveFiveMinutes} is set, because a key
+   * the AS retires keeps verifying tokens here for as long as the cache lives.
+   * Applies to the token JWKS and to the security-event JWKS alike.
    */
   jwksCacheTtlMs?: number;
+
+  /**
+   * The least time (ms) between a JWKS fetch and a fetch for a token whose
+   * `kid` the cached set lacks: QAuth's rule refetches on an unknown `kid` at
+   * most once a minute. Defaults to 60_000. A token whose `kid` is still
+   * unknown is refused, not retried.
+   */
+  jwksUnknownKidCooldownMs?: number;
+
+  /**
+   * Allow a {@link jwksCacheTtlMs} above 5 minutes. This breaks QAuth's JWKS
+   * cache rule: a retired or compromised key keeps verifying tokens for as
+   * long as the cache lives. Defaults to `false`.
+   */
+  dangerouslyAllowJwksCacheAboveFiveMinutes?: boolean;
+
+  /**
+   * `kid`s to refuse from the start, as if a key-retirement event had named
+   * them. The guard adds to this list as retirement events reach it
+   * (`ResourceGuard.denyKid`, {@link securityEvents}).
+   */
+  deniedKids?: string[];
+
+  /**
+   * Receive QAuth's key-retirement security event, so that a retired key is
+   * refused at once rather than at the next JWKS fetch. Off unless set. The
+   * guard then accepts SETs (RFC 8417) pushed to it (RFC 8935) by the AS's
+   * Shared Signals Framework transmitter; see `ResourceGuard.handleSecurityEventPush`
+   * and the Fastify plugin's `securityEventsPath`.
+   */
+  securityEvents?: SecurityEventsConfig;
 
   /**
    * Introspection endpoint URL. Defaults to `${authorizationServer}/oauth/introspect`,
@@ -191,4 +229,38 @@ export interface ResourceGuardConfig {
    * to apply an SSRF-guarded / instrumented HTTP client.
    */
   fetch?: FetchLike;
+}
+
+/**
+ * Where a guard receives security events from: the Shared Signals Framework
+ * stream its operator created at the QAuth realm, with push delivery to the
+ * guard's endpoint.
+ */
+export interface SecurityEventsConfig {
+  /**
+   * The `client_id` of the stream's receiver: QAuth puts it in every SET's
+   * `aud`, and a SET for another audience is refused.
+   */
+  audience: string;
+
+  /**
+   * The transmitter's JWKS, which holds the SET signing keys and none of the
+   * token keys. Defaults to `${authorizationServer}/ssf/jwks.json`, the
+   * `jwks_uri` of QAuth's `/.well-known/ssf-configuration`.
+   */
+  jwksUri?: string;
+
+  /**
+   * Accepted SET signature algorithms. Defaults to `['EdDSA', 'RS256']`, the
+   * algorithms of QAuth's `event_signing` keys.
+   */
+  allowedAlgorithms?: string[];
+
+  /**
+   * The exact `Authorization` header value the stream sends with every push:
+   * its `authorization_header`, such as `Bearer <a long random secret>`. A
+   * push without it is refused before its SET is read. Recommended, so that
+   * no one else can make the guard fetch the transmitter's JWKS.
+   */
+  authorizationHeader?: string;
 }

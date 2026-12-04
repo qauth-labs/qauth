@@ -805,9 +805,9 @@ one rule (ADR-019 Decision 9):
   signed must stop verifying then.
 
 Pick the key by `kid` and `alg` together, never by `kid` alone.
-`@qauth-labs/resource-guard` follows the rule by default: its `jwksCacheTtlMs`
-is 5 minutes, which is also the least time between two fetches, and each fetch
-replaces the whole cached set. The
+`@qauth-labs/resource-guard` follows the rule by default: it caches the JWKS
+for 5 minutes, fetches it again for an unknown `kid` at most once a minute, and
+each fetch replaces the whole cached set. The
 [OAuth 2.1 flow](/integrate/oauth-flow/#caching-the-jwks) page has the
 details.
 
@@ -816,7 +816,8 @@ cache, so a rotation through the store will change nothing for a relying party
 that follows the rule. A key replaced through its variable, or retired in an
 emergency, leaves the JWKS at once: such a relying party refuses the old key's
 tokens within 5 minutes, and an SSF receiver can drop it on the
-`key.emergency_retired` security event.
+`key.emergency_retired` security event, as `resource-guard` does at once when
+its `securityEvents` option names its stream.
 
 The token keys sign
 [back-channel logout tokens](/integrate/oauth-flow/#back-channel-logout) too,

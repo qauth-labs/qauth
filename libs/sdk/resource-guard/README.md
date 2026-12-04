@@ -26,6 +26,9 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
 - **No token passthrough**: tokens not audience-bound to this resource
   (**RFC 8707**) are rejected, and the inbound token is never forwarded upstream
 - **Step-up** `403 insufficient_scope` scope challenges for incremental consent
+- **QAuth's JWKS cache rule** by default, and **retired keys dropped**: at the
+  next JWKS fetch, or at once when QAuth's key-retirement security event
+  reaches the guard (see [The JWKS cache rule](#the-jwks-cache-rule))
 
 It ships both a **Fastify 5 plugin** and a **framework-agnostic core**
 (`ResourceGuard`) for non-Fastify hosts.
@@ -186,11 +189,11 @@ server → 200  ✅  (resource-guard verified signature, issuer, audience, scope
 
 ### `jwt` (default, recommended)
 
-Verifies the bearer locally against the QAuth JWKS using `jose`
-(`createRemoteJWKSet`). Checks the EdDSA signature, `iss`, `exp`, and that
-`aud` contains this resource. No per-request call to the AS. The JWKS is cached
-in-process; control freshness with `jwksCacheTtlMs` (default 5 min) so rotated
-AS keys are picked up automatically.
+Verifies the bearer locally against the QAuth JWKS using `jose`. Checks the
+EdDSA signature, `iss`, `exp`, and that `aud` contains this resource. No
+per-request call to the AS. The JWKS is cached in-process by
+[QAuth's JWKS cache rule](#the-jwks-cache-rule), so a rotated AS key is picked
+up and a retired one dropped without a restart.
 
 ### `introspection` (RFC 7662)
 
@@ -224,23 +227,132 @@ Even though QAuth only returns `active: true` to an audience-authoritative
 introspection client, `resource-guard` re-checks `aud` locally as defence-in-depth,
 so the no-passthrough guarantee never depends solely on AS-side configuration.
 
+## The JWKS cache rule
+
+A relying party or resource server that verifies QAuth's tokens itself follows
+one rule
+([ADR-019 Decision 9](../../../docs/adr/019-deployment-topology-and-trust-boundaries.md)):
+
+- **Cache the JWKS for at most 5 minutes.** `/.well-known/jwks.json` answers
+  `Cache-Control: public, max-age=300`.
+- **Fetch it again when a token names a `kid` the cached set lacks, at most
+  once a minute.** A token whose `kid` is still unknown after that fetch is
+  refused, not retried.
+- **Drop every key the JWKS no longer lists.** A key leaves the JWKS when its
+  retention ends, or when it is retired as compromised; a token it signed must
+  stop verifying then.
+
+Pick the key by `kid` and `alg` together, never by `kid` alone.
+
+`resource-guard` follows the rule by default:
+
+| Option                                      | Default  | What it may be                                                                    |
+| ------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `jwksCacheTtlMs`                            | `300000` | Lower. Above 5 minutes it is refused, unless the next option is set               |
+| `dangerouslyAllowJwksCacheAboveFiveMinutes` | `false`  | `true` keeps a longer cache on purpose: a retired key verifies for that long      |
+| `jwksUnknownKidCooldownMs`                  | `60000`  | Lower. A cold cache's first fetch counts, so an unknown `kid` never fetches twice |
+
+The cache lifetime counts from the fetch, and every fetch replaces the whole
+cached set. A fetch that fails after the lifetime ends refuses the token rather
+than use the old set. An ML-DSA key is cached, picked and denied the same way
+as an Ed25519 key. A hybrid token is verified here by its Ed25519 signature
+alone; the deny-list also refuses it when its `pqc_kid`, the ML-DSA key, is
+denied. The transmitter's JWKS (below) is cached the same way.
+
+### Retired keys and the deny-list
+
+When an operator retires a key that may be compromised, QAuth takes it out of
+the JWKS at once and sends a `key-emergency-retired` security event naming its
+`kid` on every event route
+([Emergency retirement](https://docs.qauth.dev/operate/keys/#emergency-retirement)).
+The guard drops the key either way:
+
+- **Without the event**, at its next JWKS fetch, within the cache lifetime: 5
+  minutes at most.
+- **With the event**, at once. The guard puts the `kid` on its deny-list, and
+  from then on a token whose header names it, in `kid` or, for a hybrid token,
+  in `pqc_kid`, is refused before any fetch, whatever a JWKS lists.
+
+To receive the event, give the guard a stream at the realm's Shared Signals
+Framework transmitter
+([SSF transmitter](https://docs.qauth.dev/operate/ssf-transmitter/)): a receiver
+client with `ssf:stream` creates it with push delivery to the guard's endpoint
+and an `authorization_header`:
+
+```json
+{
+  "events_requested": ["urn:qauth:secevent:key-emergency-retired:v1-rc.0"],
+  "delivery": {
+    "method": "urn:ietf:rfc:8935",
+    "endpoint_url": "https://memory.mcp.example.com/ssf/events",
+    "authorization_header": "Bearer <a long random secret>"
+  }
+}
+```
+
+Then point the guard at it. `securityEventsPath` makes the Fastify plugin
+serve the endpoint:
+
+```ts
+await app.register(resourceGuardPlugin, {
+  resource: 'https://memory.mcp.example.com',
+  authorizationServer: 'https://auth.example.com',
+  securityEvents: {
+    // The receiver client's client_id: QAuth puts it in every SET's `aud`.
+    audience: 'memory-mcp-receiver',
+    // The stream's authorization_header, checked on every push.
+    authorizationHeader: process.env.SSF_PUSH_AUTHORIZATION!,
+  },
+  securityEventsPath: '/ssf/events',
+});
+```
+
+On another framework, mount `guard.handleSecurityEventPush({ body,
+contentType, authorization })` at a `POST` route and send back the
+`statusCode`, `contentType` and `body` it returns.
+
+A pushed Security Event Token (RFC 8417) is acted on only when its signature
+verifies with a key of the transmitter's JWKS (`${authorizationServer}/ssf/jwks.json`
+by default, which holds no token key), its `typ` is `secevent+jwt`, its `iss`
+is the authorization server and its `aud` is `securityEvents.audience`. The
+endpoint answers as RFC 8935 asks: `202` when it accepts the SET, `400` with an
+`{"err", "description"}` object when it refuses it (a forged SET changes
+nothing), and `503` when the transmitter's JWKS cannot be fetched, so QAuth
+retries. An event the guard does not act on is accepted and ignored.
+
+The deny-list lives in memory, in one guard of one process. A resource server
+that runs several replicas behind one endpoint denies the key at once only on
+the replica the push reached; the others drop it at their next JWKS fetch,
+within 5 minutes. To deny it everywhere at once, give each replica a stream of
+its own, with its own `endpoint_url`, or take the `kid`s from
+`guard.receiveSecurityEvent(set)`, which returns them as `retiredKids`, and
+pass each to `guard.denyKid(kid)` on the other replicas. A process that
+restarts fetches the JWKS afresh, which no longer lists a retired key.
+`deniedKids` seeds the list, and `guard.denyKid(kid)` adds a `kid` learned
+another way.
+
 ## Configuration
 
-| Option                    | Type                         | Default                                        | Notes                                                               |
-| ------------------------- | ---------------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
-| `resource`                | `string` (required)          | —                                              | Resource identifier; `aud` tokens must carry (RFC 8707)             |
-| `authorizationServer`     | `string` (required)          | —                                              | QAuth issuer identifier                                             |
-| `requiredScopes`          | `string[]`                   | `[]`                                           | Default scopes for any protected route                              |
-| `scopesSupported`         | `string[]`                   | `requiredScopes`                               | Every scope the resource understands; advertised, never required    |
-| `validationMode`          | `'jwt' \| 'introspection'`   | `'jwt'`                                        | Token-validation strategy                                           |
-| `jwksUri`                 | `string`                     | `${authorizationServer}/.well-known/jwks.json` | Both modes: introspection verifies locally first                    |
-| `jwksCacheTtlMs`          | `number`                     | `300000`                                       | JWKS cache/cooldown                                                 |
-| `introspectionEndpoint`   | `string`                     | `${authorizationServer}/oauth/introspect`      | Introspection mode                                                  |
-| `introspectionClient`     | `{ clientId, clientSecret }` | —                                              | **Required** in introspection mode                                  |
-| `introspectionLocalCheck` | `boolean`                    | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens |
-| `allowedAlgorithms`       | `string[]`                   | `['EdDSA']`                                    | Pinned to defend against alg-confusion                              |
-| `metadataCacheControl`    | `string`                     | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                |
-| `fetch`                   | `FetchLike`                  | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                            |
+| Option                                      | Type                                                               | Default                                        | Notes                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `resource`                                  | `string` (required)                                                | —                                              | Resource identifier; `aud` tokens must carry (RFC 8707)                                |
+| `authorizationServer`                       | `string` (required)                                                | —                                              | QAuth issuer identifier                                                                |
+| `requiredScopes`                            | `string[]`                                                         | `[]`                                           | Default scopes for any protected route                                                 |
+| `scopesSupported`                           | `string[]`                                                         | `requiredScopes`                               | Every scope the resource understands; advertised, never required                       |
+| `validationMode`                            | `'jwt' \| 'introspection'`                                         | `'jwt'`                                        | Token-validation strategy                                                              |
+| `jwksUri`                                   | `string`                                                           | `${authorizationServer}/.well-known/jwks.json` | Both modes: introspection verifies locally first                                       |
+| `jwksCacheTtlMs`                            | `number`                                                           | `300000`                                       | JWKS cache lifetime; at most 5 minutes (see above)                                     |
+| `jwksUnknownKidCooldownMs`                  | `number`                                                           | `60000`                                        | Least time between fetches for an unknown `kid`                                        |
+| `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                              |
+| `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                          |
+| `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256']` |
+| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode                                                                     |
+| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode                                                     |
+| `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                    |
+| `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA']`                                    | Pinned to defend against alg-confusion                                                 |
+| `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                   |
+| `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                       |
+| `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                                               |
 
 ## Framework-agnostic core
 
@@ -268,6 +380,9 @@ try {
 - `guard.getProtectedResourceMetadata()` — the RFC 9728 document to serve.
 - `guard.getMetadataPath()` / `getMetadataUrl()` — well-known path / absolute URL.
 - `guard.assertScopes(claims, ['mcp:write'])` — mid-handler step-up check.
+- `guard.handleSecurityEventPush({ body, contentType, authorization })` — the
+  security-event endpoint's answer (see [Retired keys](#retired-keys-and-the-deny-list)).
+- `guard.denyKid(kid)` / `guard.isKidDenied(kid)` / `guard.deniedKids()` — the deny-list.
 
 ## Security model
 
@@ -300,6 +415,9 @@ try {
   requirement that servers account for hierarchies is satisfied by construction.
   A host whose own vocabulary _is_ hierarchical must list the implied scopes
   itself in `requiredScopes` / `requireScopes(...)`.
+- **Retired keys.** The JWKS is cached by QAuth's rule, so a key the AS
+  unpublishes stops verifying within 5 minutes, and a verified key-retirement
+  event denies it at once. A denied `kid` is refused whatever a JWKS lists.
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed
   tokens, and unknown signing keys all fail validation. Error reasons are short
   and non-sensitive; **the token is never echoed** in a challenge or a log.

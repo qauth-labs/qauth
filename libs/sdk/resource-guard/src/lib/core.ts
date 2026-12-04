@@ -23,7 +23,9 @@ import {
   type ResourceGuardError,
 } from './errors.js';
 import { IntrospectionValidator } from './introspection-validator.js';
+import { JwksCache, type JwksCacheTiming, resolveJwksCacheTiming } from './jwks-cache.js';
 import { JwtValidator } from './jwt-validator.js';
+import { KidDenylist } from './kid-denylist.js';
 import {
   buildProtectedResourceMetadata,
   metadataPathForResource,
@@ -31,6 +33,12 @@ import {
   type ProtectedResourceMetadata,
 } from './metadata.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
+import {
+  type ReceivedSecurityEvent,
+  type SecurityEventPushRequest,
+  type SecurityEventPushResponse,
+  SecurityEventReceiver,
+} from './security-events.js';
 
 function stripTrailingSlash(value: string): string {
   return value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value;
@@ -109,6 +117,11 @@ export class ResourceGuard {
   private readonly scopesSupported: readonly string[];
   private readonly validator: TokenValidator;
   private readonly metadata: ProtectedResourceMetadata;
+  /** The `kid`s no key set of this guard may verify with (#668). */
+  private readonly denylist: KidDenylist;
+  /** How every JWKS of this guard is cached: QAuth's rule unless lowered. */
+  private readonly jwksTiming: JwksCacheTiming;
+  private readonly securityEventReceiver: SecurityEventReceiver | undefined;
 
   constructor(config: ResourceGuardConfig) {
     if (!config.resource) {
@@ -124,7 +137,28 @@ export class ResourceGuard {
     this.scopesSupported = resolveScopesSupported(config.scopesSupported, this.requiredScopes);
     this.validationMode = config.validationMode ?? 'jwt';
 
+    this.jwksTiming = resolveJwksCacheTiming(
+      {
+        cacheTtlMs: config.jwksCacheTtlMs,
+        unknownKidCooldownMs: config.jwksUnknownKidCooldownMs,
+        allowCacheAboveRule: config.dangerouslyAllowJwksCacheAboveFiveMinutes,
+      },
+      {
+        cacheTtlMs: 'jwksCacheTtlMs',
+        unknownKidCooldownMs: 'jwksUnknownKidCooldownMs',
+        allowCacheAboveRule: 'dangerouslyAllowJwksCacheAboveFiveMinutes',
+      }
+    );
+    if (config.deniedKids !== undefined && !Array.isArray(config.deniedKids)) {
+      throw new ResourceGuardConfigError('`deniedKids` must be an array of kid strings');
+    }
+    try {
+      this.denylist = new KidDenylist(config.deniedKids ?? []);
+    } catch {
+      throw new ResourceGuardConfigError('`deniedKids` must hold non-empty strings');
+    }
     this.validator = this.buildValidator(config);
+    this.securityEventReceiver = this.buildSecurityEventReceiver(config);
 
     this.metadata = buildProtectedResourceMetadata({
       resource: this.resource,
@@ -189,14 +223,112 @@ export class ResourceGuard {
       issuer: this.authorizationServer,
       audience: this.resource,
       allowedAlgorithms: config.allowedAlgorithms,
-      cacheTtlMs: config.jwksCacheTtlMs,
+      // Checked against the rule above, under the config's own names.
+      cacheTtlMs: this.jwksTiming.maxAgeMs,
+      unknownKidCooldownMs: this.jwksTiming.unknownKidCooldownMs,
+      dangerouslyAllowJwksCacheAboveFiveMinutes: config.dangerouslyAllowJwksCacheAboveFiveMinutes,
+      denylist: this.denylist,
       // #283 rollout switch. Default-off here mirrors the validator's own
       // default; a wrong `typ` is rejected either way.
       requireAccessTokenTyp: config.requireAccessTokenTyp === true,
-      // The injectable FetchLike is API-compatible with what jose calls; the
-      // cast is safe because we only use `(url, init) => Promise<Response-ish>`.
-      fetch: config.fetch as never,
+      fetch: config.fetch,
     });
+  }
+
+  private buildSecurityEventReceiver(
+    config: ResourceGuardConfig
+  ): SecurityEventReceiver | undefined {
+    const events = config.securityEvents;
+    if (events === undefined) {
+      return undefined;
+    }
+    if (typeof events.audience !== 'string' || events.audience.length === 0) {
+      throw new ResourceGuardConfigError(
+        "`securityEvents.audience` is required: the client_id of the stream receiver, which QAuth puts in every SET's aud"
+      );
+    }
+    if (events.authorizationHeader !== undefined && events.authorizationHeader.length === 0) {
+      throw new ResourceGuardConfigError('`securityEvents.authorizationHeader` must not be empty');
+    }
+    return new SecurityEventReceiver({
+      issuer: this.authorizationServer,
+      audience: events.audience,
+      algorithms: events.allowedAlgorithms ?? ['EdDSA', 'RS256'],
+      // The transmitter's keys, kept by the same rule and the same deny-list
+      // as the token keys.
+      jwks: new JwksCache({
+        url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
+        timing: this.jwksTiming,
+        denylist: this.denylist,
+        fetch: config.fetch,
+      }),
+      denylist: this.denylist,
+      authorization: events.authorizationHeader,
+    });
+  }
+
+  /** Whether this guard receives security events (`securityEvents` is configured). */
+  get acceptsSecurityEvents(): boolean {
+    return this.securityEventReceiver !== undefined;
+  }
+
+  /**
+   * Refuse every token whose header names `kid`, at once, whatever a JWKS
+   * lists, and drop the key from every key set this guard caches. A verified
+   * key-retirement event does this by itself; call it to act on a retirement
+   * learned another way.
+   *
+   * @returns whether the `kid` was newly denied.
+   */
+  denyKid(kid: string): boolean {
+    return this.denylist.deny(kid);
+  }
+
+  /** Whether `kid` is on this guard's deny-list. */
+  isKidDenied(kid: string): boolean {
+    return this.denylist.has(kid);
+  }
+
+  /** The `kid`s on this guard's deny-list, in the order they were denied. */
+  deniedKids(): string[] {
+    return this.denylist.list();
+  }
+
+  /**
+   * Verify a compact Security Event Token from QAuth and act on it: a
+   * key-retirement event (`urn:qauth:secevent:key-emergency-retired:v1-rc.0`)
+   * puts its `kid` on the deny-list at once. The SET must verify with a key
+   * of the transmitter's JWKS, carry `typ: secevent+jwt`, the AS as `iss` and
+   * `securityEvents.audience` in `aud`. Any other event that verifies is
+   * accepted and ignored.
+   *
+   * @throws {SecurityEventError} when the SET is refused; nothing changed.
+   * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
+   */
+  receiveSecurityEvent(set: string): Promise<ReceivedSecurityEvent> {
+    return this.requireSecurityEvents().receive(set);
+  }
+
+  /**
+   * The handler to mount at the endpoint the AS pushes SETs to (RFC 8935):
+   * give it the request's body, `Content-Type` and `Authorization`, and send
+   * back the answer it returns. 202 accepts the SET; a refusal is a 400 with
+   * an RFC 8935 error object, or a 503 when the transmitter's JWKS cannot be
+   * fetched, so the AS retries.
+   *
+   * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
+   */
+  handleSecurityEventPush(request: SecurityEventPushRequest): Promise<SecurityEventPushResponse> {
+    return this.requireSecurityEvents().handlePush(request);
+  }
+
+  private requireSecurityEvents(): SecurityEventReceiver {
+    if (this.securityEventReceiver === undefined) {
+      throw new ResourceGuardConfigError(
+        'this guard receives no security events: configure `securityEvents`'
+      );
+    }
+    return this.securityEventReceiver;
   }
 
   /** The RFC 9728 PRM document for this resource. */

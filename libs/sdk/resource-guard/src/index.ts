@@ -30,6 +30,21 @@ export {
   ResourceGuardError,
 } from './lib/errors.js';
 
+// The JWKS cache rule (ADR-019 Decision 9) and the `kid` deny-list (#668).
+export { JWKS_CACHE_MAX_AGE_MS, JWKS_UNKNOWN_KID_COOLDOWN_MS } from './lib/jwks-cache.js';
+export { KidDenylist } from './lib/kid-denylist.js';
+
+// Security events: QAuth's key-retirement SET, pushed over RFC 8935 (#668).
+export {
+  KEY_EMERGENCY_RETIRED_EVENT,
+  type ReceivedSecurityEvent,
+  SECEVENT_MEDIA_TYPE,
+  SecurityEventError,
+  type SecurityEventErrorCode,
+  type SecurityEventPushRequest,
+  type SecurityEventPushResponse,
+} from './lib/security-events.js';
+
 // RFC 9728 metadata helpers.
 export {
   buildProtectedResourceMetadata,
@@ -57,6 +72,7 @@ export type {
   FetchLike,
   IntrospectionClientCredentials,
   ResourceGuardConfig,
+  SecurityEventsConfig,
   ValidatedToken,
   ValidationMode,
 } from './types.js';

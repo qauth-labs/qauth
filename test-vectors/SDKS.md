@@ -213,6 +213,7 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 | `resource/bearer-challenge`     | `resource-guard`                                                                                         |
 | `resource/metadata`             | `resource-guard`                                                                                         |
 | `resource/scope-check`          | `resource-guard`                                                                                         |
+| `resource/jwks-cache`           | `resource-guard`                                                                                         |
 | `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                             |
 | `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                             |
 | `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                             |

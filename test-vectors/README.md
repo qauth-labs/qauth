@@ -30,6 +30,7 @@ test-vectors/
 | `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
 | `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
 | `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
+| `resource/jwks-cache.json`           | The JWKS cache rule on a fake clock, and the `kid` deny-list                       | ADR-019 Decision 9 (#668); fixed-seed throwaway Ed25519 keys        |
 | `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response               | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597) |
 | `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                      | RFC 7523 §3, RFC 10070 (#597)                                       |
 | `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                     | RFC 8693 §2.1 (#597)                                                |
@@ -44,7 +45,7 @@ too, in `libs/shared/interaction-client`.
 
 Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
 through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and
-the three `resource/` files. No client SDK exists yet; `libs/shared/test-vectors` checks the three
+the four `resource/` files. No client SDK exists yet; `libs/shared/test-vectors` checks the three
 `client/` files with readers written from their descriptions until one does. [SDKS.md](./SDKS.md)
 says how an SDK runs the vectors, in any language, and which families each runs.
 
@@ -152,18 +153,19 @@ TypeScript tests read a file with `loadVectors(id)` from `@qauth-labs/shared-tes
 (`libs/shared/test-vectors`), which validates it first. A test fails when a committed vector file is
 loaded by no test and claimed by no SDK.
 
-Four of the generated files have their generators in `generators/`. None runs at test time; run one
+Five of the generated files have their generators in `generators/`. None runs at test time; run one
 by hand after adding a case, and commit what it writes:
 
 ```bash
 node test-vectors/generators/access-token.mjs
 node test-vectors/generators/dpop-proof.mjs
+node test-vectors/generators/jwks-cache.mjs
 node test-vectors/generators/proof-of-work.mjs
 node test-vectors/generators/webhooks-signature.mjs <path to the standardwebhooks@1.1.1 package>
 ```
 
-`access-token.mjs` and `dpop-proof.mjs` derive their keys from fixed seeds and rewrite the committed
-files byte for byte; `dpop-proof.mjs` copies the RFC 9449 proofs from the RFC. `proof-of-work.mjs`
+`access-token.mjs`, `dpop-proof.mjs` and `jwks-cache.mjs` derive their keys from fixed seeds and
+rewrite the committed files byte for byte; `dpop-proof.mjs` copies the RFC 9449 proofs from the RFC. `proof-of-work.mjs`
 searches nonces from the same start on every run, so it rewrites its file byte for byte too.
 `webhooks-signature.mjs` refuses any version of the reference library other than the pinned one;
 its header says how to fetch it.

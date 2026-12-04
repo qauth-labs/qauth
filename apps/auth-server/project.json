@@ -48,11 +48,12 @@
         "^default",
         "{workspaceRoot}/stable-surface/openapi.json",
         "{workspaceRoot}/apps/docs-site/public/openapi.json",
-        "{workspaceRoot}/apps/developer-portal/src/**/*"
+        "{workspaceRoot}/apps/developer-portal/src/**/*",
+        "{workspaceRoot}/libs/sdk/resource-guard/src/**/*"
       ],
       "description": "Run the Docker-backed wallet-federation E2E suite (testcontainers Postgres + Redis). Requires a running Docker daemon.",
       "metadata": {
-        "description": "Besides the shared `integration` inputs (nx.json), the admin-listener and egress-allowlist suites read the published OpenAPI documents stable-surface/openapi.json and apps/docs-site/public/openapi.json, and the account and developer API suite imports the developer portal's auth-server client from apps/developer-portal/src by path. CI selects this target by its inputs (#1044), so each is named here."
+        "description": "Besides the shared `integration` inputs (nx.json), the admin-listener and egress-allowlist suites read the published OpenAPI documents stable-surface/openapi.json and apps/docs-site/public/openapi.json, the account and developer API suite imports the developer portal's auth-server client from apps/developer-portal/src by path, and the resource-guard key-retirement suite (#668) loads the resource-guard SDK from libs/sdk/resource-guard/src by path, since an app may not depend on an SDK. CI selects this target by its inputs (#1044), so each is named here."
       }
     },
     "typecheck": {

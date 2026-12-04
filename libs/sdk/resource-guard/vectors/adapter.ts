@@ -87,6 +87,63 @@ function reasonOf(reason: string): string {
   return `unclassified: ${reason}`;
 }
 
+/**
+ * resource/jwks-cache: the JWKS cache rule and the deny-list, step by step on
+ * the guard's defaults, with the clock at each step's `at` and a JWKS
+ * endpoint that serves what the last `serve` step gave and counts fetches.
+ */
+async function jwksCache(input: JsonObject): Promise<JsonObject> {
+  let served: unknown = { keys: [] };
+  let fetches = 0;
+  const guard = new ResourceGuard({
+    resource: input['audience'] as string,
+    authorizationServer: input['issuer'] as string,
+    jwksUri: 'https://jwks.vectors.invalid/jwks.json',
+    requireAccessTokenTyp: true,
+    fetch: async () => {
+      fetches += 1;
+      const body = structuredClone(served);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => body,
+        text: async () => JSON.stringify(body),
+      };
+    },
+  });
+  const results: JsonObject[] = [];
+  try {
+    for (const step of input['steps'] as JsonObject[]) {
+      vi.setSystemTime((step['at'] as number) * 1000);
+      if ('serve' in step) {
+        served = step['serve'];
+      } else if ('deny' in step) {
+        guard.denyKid(step['deny'] as string);
+      } else if ('verify' in step) {
+        try {
+          await guard.authenticate(`Bearer ${step['verify'] as string}`);
+          results.push({ valid: true, fetches });
+        } catch (error) {
+          if (!(error instanceof InvalidTokenError)) throw error;
+          results.push({ valid: false, reason: keyReasonOf(error.reason), fetches });
+        }
+      } else {
+        throw new Error(`unknown step ${JSON.stringify(step)}`);
+      }
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  return { results };
+}
+
+/** Which refusal of resource/jwks-cache an `InvalidTokenError` reason stands for. */
+function keyReasonOf(reason: string): string {
+  if (reason === 'signing key is denied') return 'denied_kid';
+  if (reason === 'no matching signing key') return 'unknown_kid';
+  return `unclassified: ${reason}`;
+}
+
 /** resource/bearer-challenge: the status and `WWW-Authenticate` of a refusal. */
 async function bearerChallenge(input: JsonObject): Promise<JsonObject> {
   const guard = new ResourceGuard({
@@ -173,6 +230,7 @@ async function scopeCheck(input: JsonObject): Promise<JsonObject> {
 export const adapters: Readonly<Record<string, (input: JsonObject) => Promise<JsonObject>>> = {
   'jwt/access-token': accessToken,
   'resource/bearer-challenge': bearerChallenge,
+  'resource/jwks-cache': jwksCache,
   'resource/metadata': metadata,
   'resource/scope-check': scopeCheck,
 };
