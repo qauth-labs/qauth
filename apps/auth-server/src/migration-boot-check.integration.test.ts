@@ -198,6 +198,7 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
     const url = await databaseBehind(ctx);
     const waitMs = 1500;
 
+    const startedAt = Date.now();
     const server = await startServer(url, waitMs);
     const code = await server.exited;
     const exitedAt = Date.now();
@@ -216,10 +217,13 @@ describe('migration check at boot (src/main.ts, testcontainers Postgres)', () =>
       `The database lacks 1 migration this release needs: ${LAST}. Waited 1.5 s for the ` +
         'migration runner. Run it against this database, then start the server again.'
     );
-    // It waited the limit, and not much longer.
-    const waited = exitedAt - (warning?.time ?? exitedAt);
-    expect(waited).toBeGreaterThanOrEqual(waitMs - 100);
-    expect(waited).toBeLessThan(waitMs + 10_000);
+    // It waited the limit, and not much longer. The limit counts from the
+    // check's first look at the database, which the warning follows, so the
+    // time since the warning falls short of it by that look: on a loaded
+    // runner, by more than 100 ms. The time since the spawn, which comes
+    // before the first look, never does.
+    expect(exitedAt - startedAt).toBeGreaterThanOrEqual(waitMs);
+    expect(exitedAt - (warning?.time ?? exitedAt)).toBeLessThan(waitMs + 10_000);
     expect(listening(server)()).toBe(false);
   });
 
