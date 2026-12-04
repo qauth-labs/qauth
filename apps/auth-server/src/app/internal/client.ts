@@ -2,10 +2,11 @@ import type { ClientRequest, IncomingHttpHeaders, IncomingMessage } from 'node:h
 import { Agent, request as httpsRequest } from 'node:https';
 import { createSecureContext, type PeerCertificate, type SecureContext } from 'node:tls';
 
+import { observeTlsConnections } from '@qauth-labs/core-crypto';
 import { parsePeerSan, type PeerSan } from '@qauth-labs/server-config';
 
 import { certificateSans, holdsSan } from './peer-certificate';
-import { INTERNAL_TLS_VERSION } from './tls-files';
+import { INTERNAL_TLS_VERSION, internalTlsGroups } from './tls-files';
 
 /**
  * THE INTERNAL CLIENT (ADR-019 Decision 8, issue #496).
@@ -19,6 +20,8 @@ import { INTERNAL_TLS_VERSION } from './tls-files';
  *
  * - `https` only, TLS 1.3 only, with this process's certificate and key
  *   (mutual TLS) and only the CA file's certificates trusted;
+ * - the hybrid post-quantum key exchange X25519MLKEM768 alone, as the
+ *   listener's (#1188), or with X25519 too under `allowX25519Downgrade`;
  * - the server is known by a subject alternative name of its certificate,
  *   `expectedServerSan`, a DNS name or a URI such as a SPIFFE ID, and the
  *   connection is refused before any byte of the request is sent when the
@@ -77,6 +80,17 @@ export interface InternalClientOptions {
   readonly maxResponseBytes?: number;
   /** {@link DEFAULT_INTERNAL_MAX_SOCKETS} unless set. */
   readonly maxSockets?: number;
+  /**
+   * INTERNAL_TLS_ALLOW_X25519_DOWNGRADE: offer X25519 besides X25519MLKEM768,
+   * for a server that cannot do the hybrid key exchange. Off unless set.
+   */
+  readonly allowX25519Downgrade?: boolean;
+  /**
+   * Called with each new connection's TLS socket once its handshake is done,
+   * such as to record the key exchange it negotiated
+   * (`createTlsKeyExchangeRecorder`).
+   */
+  readonly onSecureConnection?: (socket: unknown) => void;
 }
 
 /** The certificate, key and CA of the client's side of mutual TLS. */
@@ -239,6 +253,8 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
     DEFAULT_INTERNAL_MAX_SOCKETS,
     'maxSockets'
   );
+  const groups = internalTlsGroups(options.allowX25519Downgrade === true);
+  const { onSecureConnection } = options;
 
   const checkServerIdentity = (_host: string, certificate: PeerCertificate): Error | undefined =>
     holdsSan(certificateSans(certificate.subjectaltname), expected)
@@ -261,6 +277,7 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
         ca: credentials.ca,
         minVersion: INTERNAL_TLS_VERSION,
         maxVersion: INTERNAL_TLS_VERSION,
+        ecdhCurve: groups,
       });
     } catch {
       throw new TypeError(
@@ -278,15 +295,19 @@ export function createInternalClient(options: InternalClientOptions): InternalCl
       // session is resumed past a rotation or a credential reload.
       maxCachedSessions: 0,
     };
+    const observed = (agent: Agent): Agent =>
+      onSecureConnection === undefined ? agent : observeTlsConnections(agent, onSecureConnection);
     return {
-      agent: new Agent({
-        ...tls,
-        keepAlive: true,
-        maxSockets,
-        maxFreeSockets: maxSockets,
-        timeout: IDLE_SOCKET_TIMEOUT_MS,
-      }),
-      fresh: new Agent({ ...tls, keepAlive: false, maxSockets }),
+      agent: observed(
+        new Agent({
+          ...tls,
+          keepAlive: true,
+          maxSockets,
+          maxFreeSockets: maxSockets,
+          timeout: IDLE_SOCKET_TIMEOUT_MS,
+        })
+      ),
+      fresh: observed(new Agent({ ...tls, keepAlive: false, maxSockets })),
       active: 0,
       retired: false,
     };

@@ -3,6 +3,11 @@ import { readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createSecureContext, rootCertificates, type SecureContextOptions } from 'node:tls';
 
+import {
+  INTERNAL_TLS_GROUPS,
+  INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE,
+} from '@qauth-labs/core-crypto';
+
 /**
  * THE INTERNAL TLS FILES (ADR-019 Decision 8, issue #496).
  *
@@ -14,7 +19,10 @@ import { createSecureContext, rootCertificates, type SecureContextOptions } from
  * with no restart ({@link watchInternalTlsFiles}).
  *
  * Internal traffic is TLS 1.3 only (RFC 8446): both ends are QAuth's own, so
- * no older peer needs a fallback.
+ * no older peer needs a fallback. For the same reason its key exchange is the
+ * hybrid post-quantum X25519MLKEM768 alone (#1188): a peer that offers no
+ * other fails the handshake, unless INTERNAL_TLS_ALLOW_X25519_DOWNGRADE lets
+ * X25519 in ({@link internalTlsGroups}).
  */
 
 /** The three files, by path. */
@@ -55,14 +63,31 @@ export class InternalTlsFileError extends Error {
   }
 }
 
-/** The secure context options of internal traffic: the material, TLS 1.3 only. */
-export function internalSecureContextOptions(material: InternalTlsMaterial): SecureContextOptions {
+/**
+ * The TLS groups of internal traffic, on the listener and on the client
+ * alike: X25519MLKEM768 alone, or, with `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE`,
+ * X25519MLKEM768 first and X25519 for a peer that offers nothing else.
+ */
+export function internalTlsGroups(allowX25519Downgrade = false): string {
+  return allowX25519Downgrade ? INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE : INTERNAL_TLS_GROUPS;
+}
+
+/**
+ * The secure context options of internal traffic: the material, TLS 1.3
+ * only, and `groups` as the key exchange, {@link internalTlsGroups}'s pinned
+ * hybrid group unless set.
+ */
+export function internalSecureContextOptions(
+  material: InternalTlsMaterial,
+  groups: string = internalTlsGroups()
+): SecureContextOptions {
   return {
     cert: material.cert,
     key: material.key,
     ca: material.ca,
     minVersion: INTERNAL_TLS_VERSION,
     maxVersion: INTERNAL_TLS_VERSION,
+    ecdhCurve: groups,
   };
 }
 

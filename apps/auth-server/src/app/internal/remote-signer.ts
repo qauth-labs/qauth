@@ -1,3 +1,4 @@
+import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
 import {
   createRemoteSigner,
   DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
@@ -41,6 +42,8 @@ export interface RemoteSignerTls {
   readonly material: InternalTlsMaterial;
   /** How often the files are read again; the default of `tls-files.ts` unless set. */
   readonly reloadIntervalMs?: number;
+  /** INTERNAL_TLS_ALLOW_X25519_DOWNGRADE: offer X25519 besides X25519MLKEM768. Off unless set. */
+  readonly allowX25519Downgrade?: boolean;
 }
 
 /** Where the signer service is and how this process reaches it. */
@@ -138,6 +141,13 @@ export function createAppRemoteSigner(
     // client's is the same, so neither waits past it.
     timeoutMs: settings.limits?.attemptTimeoutMs ?? DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS,
     maxResponseBytes: SIGNER_MAX_ANSWER_BYTES,
+    allowX25519Downgrade: settings.tls.allowX25519Downgrade === true,
+    // One line at the first connection, and one more only when the signer
+    // service's key exchange changes (#1188).
+    onSecureConnection: createTlsKeyExchangeRecorder('The signer service', {
+      info: (message) => log.info(message),
+      warn: (message) => log.warn(message),
+    }),
   });
   const transport: SignerTransport = {
     async send({ path, body, signal }) {
