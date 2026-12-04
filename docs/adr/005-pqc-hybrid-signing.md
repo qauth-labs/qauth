@@ -76,6 +76,8 @@
 > - Hybrid signing stays default-off. This check was a precondition for turning it on by default: without it, hybrid on by default protects nothing.
 >
 > **Amendment (2026-12-04, #1189): the crypto inventory.** This record plans the post-quantum move for token signing alone. QAuth uses RSA and elliptic curves in many other places: TLS, OID4VP response encryption, the OpenID Federation and OID4VP verifier keys, client and upstream assertions, DPoP, passkeys, wallet credentials and release signing. The [crypto inventory](../security/crypto-inventory.md) lists every use, with its code location, its exposure, its replacement and that replacement's standard, what blocks it, and its issue. Retroactive confidentiality comes first: traffic recorded today can be decrypted once its key exchange breaks. Long-lived signing keys follow, then short-lived tokens, then the uses QAuth does not control. Nothing in this record's decisions changes.
+>
+> **Amendment (2026-12-04, #1193): the pre-default-on checklist is re-checked.** The [security gate review](../security/005-pqc-hybrid-signing-review.md) §8 now gives each item its code and its test on `main`: items 2 to 7, 9 and 10 are done, and items 1 (an independent verifier, #1201), 8 (native builds and a real attestation run, #1196) and 11 (the operator runbook, #1202) stay open. Its §11 reviews the per-realm keys and the signer, and hybrid signing stays default-off.
 
 ## Context
 
