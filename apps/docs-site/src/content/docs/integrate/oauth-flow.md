@@ -515,9 +515,12 @@ verifies tokens locally follows three rules:
 
 Pick the key by `kid` and `alg` together, never by `kid` alone: the JWKS of a
 realm with hybrid signing holds an `OKP` and an `AKP` key, and retired keys sit
-beside active ones. `resource-guard` follows these rules with its default
-`jwksCacheTtlMs` of 5 minutes, which is also the least time between two
-fetches.
+beside active ones. `resource-guard` follows these rules by default: it
+caches the JWKS for 5 minutes (`jwksCacheTtlMs`), fetches it again for an
+unknown `kid` at most once a minute (`jwksUnknownKidCooldownMs`), and replaces
+the whole cached set at each fetch. Given a stream with its `securityEvents`
+option, it also takes the `key.emergency_retired` event and refuses the key's
+tokens at once.
 
 A rotation through QAuth's key store then changes nothing for users or relying
 parties: the new key is in the JWKS before it signs, and the old one stays in it, and keeps verifying at
