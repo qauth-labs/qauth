@@ -1,0 +1,5 @@
+{
+  "manifest": "libs/fastify/realm-file/fixtures/seed-manifests/protected-resource.json",
+  "realm": "master",
+  "clients": []
+}

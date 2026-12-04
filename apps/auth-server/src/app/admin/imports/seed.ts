@@ -1,0 +1,596 @@
+import { randomBytes } from 'node:crypto';
+
+import {
+  type CimdGrantResult,
+  type ResourceSeedResult,
+  seedCimdClientGrant,
+  seedProtectedResource,
+  seedSystemClient,
+  type SystemClientResult,
+  unusableSecretHash,
+} from '@qauth-labs/fastify-plugin-db';
+import type { RealmFile, RealmFileClient } from '@qauth-labs/realm-file';
+import { SECURITY_EFFECTS } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
+
+import type { BreakGlassOperator } from '../../helpers/break-glass';
+import { updateRealmPolicies } from '../../helpers/realm-policy-update';
+import {
+  applyPlan,
+  type ApplyPlanDependencies,
+  type CreatedClientSecret,
+  type ImportActor,
+  type ImportClientEvent,
+  type ImportTransaction,
+} from './apply';
+import { importRecordOf, policiesVersionAfter } from './audit';
+import { authenticatesWithSecret, storedClientOf } from './client-fields';
+import { IMPORT_OPERATION_IDS } from './operations';
+import { type ImportPlan, planImport } from './plan';
+import type { ImportState } from './section';
+import {
+  type ImportStateServer,
+  normalizedClientOf,
+  NOT_PROVISIONED_REASON,
+  readImportState,
+} from './state';
+
+/**
+ * THE SEED SCRIPT'S RUN (issue #533, ADR-018 §5, ADR-020 §2):
+ * `db:seed-oauth-clients` reads a realm file (the seed manifest is one, a
+ * subset of the format) and applies it to the realm it names, directly on the
+ * database, as a host-level action no API reaches. Everything but the
+ * process's wiring (`helpers/seed-oauth-clients-command.ts`) is here.
+ *
+ * - **`policies` and `clients` go through the import** (`planImport`,
+ *   `applyPlan`), as the admin API's apply does, without its authorization:
+ *   whoever holds the host and the database credentials stands outside it,
+ *   and every run is recorded instead.
+ * - **Which clients.** By default the run creates each client the realm
+ *   lacks and skips each it holds, whoever manages it. `--rotate` and
+ *   `--sync` converge each listed client the operator manages on its entry;
+ *   `--rotate` also gives it a new secret, `--sync` keeps its secret. Neither
+ *   takes over a client no realm file manages (a developer's, a
+ *   self-registered or CIMD client, the system client, a service account's):
+ *   such an entry is refused, and the rest is applied. The one exception is
+ *   the one the seed always made: `--rotate` vouches for a client no operator
+ *   path is known to have written ({@link NOT_PROVISIONED_REASON}), marks it
+ *   provisioned by the operator, and converges it. An entry whose stored
+ *   client limits `client_credentials_scopes` and that lists none is refused
+ *   too (#891): converging it would lift the limit.
+ * - **The other sections** (`cimd_clients`, `resources`, `system_client`),
+ *   which the import does not plan yet, are applied as the seed always
+ *   applied them, each entry converged on the file.
+ * - **One transaction.** The whole run commits, or nothing does. A secret is
+ *   generated here, printed once by the command after the commit, and never
+ *   stored, logged or audited: only its Argon2id hash is stored.
+ * - **One audit row** in the realm's admin audit log (API-06): actor kind
+ *   `host_operator`, the operating-system user, its uid and the host, the
+ *   command and its arguments, the plan as an import records it, and what the
+ *   run did beside it. A dry run (`--dry-run`) plans, writes that row as
+ *   `realms.imports.plan`, and changes nothing else.
+ */
+
+/** The command the audit row names. */
+export const SEED_COMMAND = 'db:seed-oauth-clients';
+
+/** How a run treats a client the realm holds already. */
+export const SEED_MODES = Object.freeze(['create', 'rotate', 'sync'] as const);
+
+/**
+ * `create`: skip it. `rotate`: converge it on its entry and give it a new
+ * secret. `sync`: converge it on its entry, its secret kept.
+ */
+export type SeedMode = (typeof SEED_MODES)[number];
+
+/** Why a `clients` entry was refused, with nothing written for it. */
+export interface SeedRefusal {
+  readonly clientId: string;
+  /**
+   * `unmanaged`: the realm holds the client, and no realm file manages it.
+   * `reserved`: the realm lacks it, and its `client_id` is kept for a client
+   * no realm file manages. `client_credentials_scopes_dropped`: the stored
+   * client limits the scopes `client_credentials` may issue, and the entry
+   * does not.
+   */
+  readonly kind: 'unmanaged' | 'reserved' | 'client_credentials_scopes_dropped';
+  readonly reason: string;
+}
+
+/** What a run does with each `clients` entry. */
+export interface SeedSelection {
+  /** The entries the import plans, in the file's order: those created, then converged. */
+  readonly planned: readonly RealmFileClient[];
+  /** The entries the realm lacks, which the run creates. */
+  readonly created: readonly string[];
+  /** The entries the realm holds, which `--rotate` or `--sync` converges. */
+  readonly converged: readonly string[];
+  /** The entries the realm holds, which a run without either skips. */
+  readonly skipped: readonly string[];
+  readonly refused: readonly SeedRefusal[];
+}
+
+/**
+ * The entries `--rotate` vouches for: the realm holds the client, and its
+ * only reason to stay out of a realm file is that no operator path is known
+ * to have written it.
+ */
+export function vouchableClients(
+  state: ImportState,
+  clients: readonly RealmFileClient[],
+  mode: SeedMode
+): string[] {
+  if (mode !== 'rotate') return [];
+  return clients
+    .map((entry) => entry.client_id)
+    .filter((clientId) => state.unmanagedClients.get(clientId) === NOT_PROVISIONED_REASON);
+}
+
+/** `state` with the clients `vouched` among those the operator manages. */
+export function withVouchedClients(
+  state: ImportState,
+  vouched: readonly RealmFileClient[]
+): ImportState {
+  if (vouched.length === 0) return state;
+  const ids = new Set(vouched.map((entry) => entry.client_id));
+  return {
+    ...state,
+    clients: [...state.clients, ...vouched],
+    unmanagedClients: new Map(
+      [...state.unmanagedClients].filter(([clientId]) => !ids.has(clientId))
+    ),
+  };
+}
+
+/** Which `clients` entries a run in `mode` plans, skips and refuses, against `state`. */
+export function selectSeedClients(
+  state: ImportState,
+  clients: readonly RealmFileClient[],
+  mode: SeedMode
+): SeedSelection {
+  const managed = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
+  const created: RealmFileClient[] = [];
+  const converged: RealmFileClient[] = [];
+  const skipped: string[] = [];
+  const refused: SeedRefusal[] = [];
+  for (const entry of clients) {
+    const clientId = entry.client_id;
+    const stored = managed.get(clientId);
+    const unmanaged = state.unmanagedClients.get(clientId);
+    if (stored === undefined && unmanaged === undefined) {
+      const reserved = state.reservedClientId(clientId);
+      if (reserved === undefined) created.push(entry);
+      else refused.push({ clientId, kind: 'reserved', reason: reserved });
+    } else if (mode === 'create') {
+      skipped.push(clientId);
+    } else if (stored === undefined) {
+      refused.push({ clientId, kind: 'unmanaged', reason: unmanaged as string });
+    } else if (
+      stored.client_credentials_scopes !== undefined &&
+      entry.client_credentials_scopes === undefined
+    ) {
+      refused.push({
+        clientId,
+        kind: 'client_credentials_scopes_dropped',
+        reason: 'the client limits client_credentials_scopes, and the entry does not',
+      });
+    } else {
+      converged.push(entry);
+    }
+  }
+  return {
+    planned: [...created, ...converged],
+    created: created.map((entry) => entry.client_id),
+    converged: converged.map((entry) => entry.client_id),
+    skipped,
+    refused,
+  };
+}
+
+/**
+ * The file the import plans: the realm, its `policies`, and the `clients`
+ * entries `selection` plans. The import does not plan the other sections;
+ * the run applies them beside it.
+ */
+export function seedPlanFile(file: RealmFile, selection: SeedSelection): RealmFile {
+  return {
+    format: file.format,
+    realm: file.realm,
+    ...(file.policies === undefined ? {} : { policies: file.policies }),
+    ...(file.clients === undefined ? {} : { clients: [...selection.planned] }),
+  };
+}
+
+/** A client `--rotate` gave a new secret, or, when it authenticates without one, a hash no secret matches. */
+export interface RotatedClient {
+  readonly id: string;
+  readonly clientId: string;
+  /** The new secret, printed once; absent for a client that authenticates without one. */
+  readonly clientSecret?: string;
+  /** How a client with no secret authenticates (`private_key_jwt`, `none`). */
+  readonly authenticatesWith?: string;
+}
+
+/** A client whose first-party profile the run changed (`client.first_party_changed`). */
+export interface FirstPartyChange {
+  readonly clientId: string;
+  /** The refresh tokens revoked because the profile was removed. */
+  readonly revokedTokenCount: number;
+}
+
+/** Who runs the seed, where, and with which arguments, as its audit row records them. */
+export interface SeedRun {
+  /** A fresh id: the audit row's trace id. */
+  readonly id: string;
+  readonly arguments: readonly string[];
+  readonly operator: BreakGlassOperator;
+}
+
+/** What {@link runSeed} takes. */
+export interface SeedOptions {
+  readonly file: RealmFile;
+  readonly mode: SeedMode;
+  /** Plan, record the run, and change nothing else. */
+  readonly dryRun: boolean;
+  /** The `client_id` of the realm's system client (`SYSTEM_CLIENT_ID`, `system` by default). */
+  readonly systemClientId: string;
+  /** Whether a `client_id` is a CIMD one. */
+  readonly isCimdClientId: (clientId: string) => boolean;
+  readonly run: SeedRun;
+}
+
+/** What a run did, or in a dry run would do. */
+export interface SeedResult {
+  readonly status: 'planned' | 'applied';
+  readonly realm: { readonly id: string; readonly name: string };
+  readonly mode: SeedMode;
+  readonly plan: ImportPlan;
+  readonly selection: SeedSelection;
+  /** The clients `--rotate` vouched for: marked provisioned by the operator, then converged. */
+  readonly vouched: readonly string[];
+  /** The secret of each client created that authenticates with one, in the plan's order. */
+  readonly createdClientSecrets: readonly CreatedClientSecret[];
+  /** The clients created that authenticate without a secret, with how they do. */
+  readonly createdWithoutSecret: readonly { clientId: string; authenticatesWith: string }[];
+  /** `--rotate`: each converged client, with its new secret when it authenticates with one. */
+  readonly rotated: readonly RotatedClient[];
+  readonly firstPartyChanges: readonly FirstPartyChange[];
+  /** `--sync`: the converged clients that now authenticate with a secret they do not hold. */
+  readonly needSecret: readonly string[];
+  /** Applied runs only: what each `cimd_clients` entry did. */
+  readonly cimdGrants: readonly CimdGrantResult[];
+  /** Applied runs only: what each `resources` entry did. */
+  readonly resources: readonly ResourceSeedResult[];
+  /** Applied runs with a `system_client` section only. */
+  readonly systemClient?: SystemClientResult;
+}
+
+/** What a run reads and writes through: the seed process's plugins. */
+export type SeedServer = ImportStateServer & Pick<FastifyInstance, 'db' | 'passwordHasher'>;
+
+/** The realm the file names does not exist. */
+export class SeedRealmNotFoundError extends Error {
+  constructor(readonly realm: string) {
+    super(`Realm "${realm}" not found`);
+    this.name = 'SeedRealmNotFoundError';
+  }
+}
+
+/** The admin audit log's entry type. */
+type AdminAuditEntry = Parameters<
+  FastifyInstance['repositories']['adminAuditLog']['appendAdminAudit']
+>[1];
+
+/** A JSON object, as a diff holds it. */
+type JsonObject = NonNullable<NonNullable<AdminAuditEntry['diff']>['change']['after']>;
+
+/** Whether an entry of another section changed the realm. */
+function sectionsChanged(result: Pick<SeedResult, 'cimdGrants' | 'resources' | 'systemClient'>) {
+  const changed = (status: string) => status === 'created' || status === 'updated';
+  return (
+    result.cimdGrants.some((grant) => changed(grant.status)) ||
+    result.resources.some((resource) => changed(resource.status)) ||
+    (result.systemClient !== undefined && changed(result.systemClient.status))
+  );
+}
+
+/**
+ * The class and effects of a run's audit row, as the admin API's apply
+ * classifies an import (`classifyImportApply`): a run that changes nothing
+ * is a read, one whose changes are all writes a write, and any other a
+ * security operation with the effect `import` beside its changes'. A new
+ * secret, a vouched client and an entry of another section changed are
+ * security changes that alter who receives tokens (`token-content`).
+ */
+export function seedClassification(result: SeedResult): {
+  operationClass: AdminAuditEntry['operationClass'];
+  effects: string[];
+} {
+  if (result.status === 'planned') return { operationClass: 'read', effects: [] };
+  const beside = result.rotated.length > 0 || result.vouched.length > 0 || sectionsChanged(result);
+  if (result.plan.changes.length === 0 && !beside) return { operationClass: 'read', effects: [] };
+  if (result.plan.class !== 'security' && !beside) return { operationClass: 'write', effects: [] };
+  return {
+    operationClass: 'security',
+    effects: SECURITY_EFFECTS.filter(
+      (effect) =>
+        effect === 'import' ||
+        result.plan.effects.includes(effect) ||
+        (beside && effect === 'token-content')
+    ),
+  };
+}
+
+/**
+ * The admin audit row of a run: who ran the seed with which arguments on
+ * which host, the plan as an import records it, and what the run did beside
+ * it. Never a secret: a client given one is named by its `client_id`.
+ */
+export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntry {
+  const { operator } = run;
+  const { operationClass, effects } = seedClassification(result);
+  const applied = result.status === 'applied';
+  const givenASecret = [
+    ...result.createdClientSecrets.map(({ clientId }) => clientId),
+    ...result.rotated.filter((r) => r.clientSecret !== undefined).map((r) => r.clientId),
+  ];
+  const after = {
+    run: {
+      command: SEED_COMMAND,
+      arguments: [...run.arguments],
+      operatingSystemUser: {
+        name: operator.name,
+        uid: operator.uid,
+        loginUid: operator.loginUid,
+        sudoUser: operator.sudoUser,
+      },
+      host: operator.host,
+    },
+    policiesVersion: applied ? policiesVersionAfter(result.plan) : result.plan.baseVersion,
+    import: importRecordOf(result.plan, applied ? givenASecret : []),
+    seed: {
+      mode: result.mode,
+      dryRun: !applied,
+      created: [...result.selection.created],
+      converged: [...result.selection.converged],
+      skipped: [...result.selection.skipped],
+      refused: result.selection.refused.map(({ clientId, kind }) => ({ clientId, kind })),
+      vouched: [...result.vouched],
+      rotated: result.rotated.map(({ clientId }) => clientId),
+      cimdClients: result.cimdGrants.map(({ clientId, status }) => ({ clientId, status })),
+      resources: result.resources.map(({ resource, status }) => ({ resource, status })),
+      ...(result.systemClient === undefined
+        ? {}
+        : { systemClient: { status: result.systemClient.status } }),
+    },
+  };
+  return {
+    realmId: result.realm.id,
+    actorKind: 'host_operator',
+    actorId: operator.name,
+    actorRealmId: null,
+    actChain: null,
+    operationId: applied ? IMPORT_OPERATION_IDS.apply : IMPORT_OPERATION_IDS.plan,
+    operationClass,
+    effects,
+    outcome: 'succeeded',
+    diff: {
+      change: { before: { policiesVersion: result.plan.baseVersion }, after: after as JsonObject },
+      annotations: {},
+    },
+    approvals: [],
+    requestDigest: null,
+    traceId: run.id,
+  };
+}
+
+/** A new client secret: 32 random bytes, hex, as the import makes one. */
+const newSecret = (): string => randomBytes(32).toString('hex');
+
+/** The method of a client that authenticates without a secret. */
+const methodOf = (entry: RealmFileClient): string =>
+  storedClientOf(entry).token_endpoint_auth_method as string;
+
+/** What `applyPlan` writes with in the seed's transaction, each event recorded as `actor`'s. */
+function seedApplyDependencies(
+  server: SeedServer,
+  realmId: string,
+  firstPartyChanges: FirstPartyChange[]
+): ApplyPlanDependencies {
+  return {
+    repositories: server.repositories,
+    // A refused document is answered as the admin API answers it: each
+    // field at fault, by its pointer into the policies.
+    policyStore: {
+      update: (id, patch, options) => updateRealmPolicies(server, id, patch, options),
+    },
+    hashSecret: (secret) => server.passwordHasher.hashPassword(secret),
+    emit: async (tx, event: ImportClientEvent, actor: ImportActor) => {
+      if (event.type === 'urn:qauth:event:client.first_party_changed:v1-rc.0') {
+        firstPartyChanges.push({
+          clientId: event.clientId,
+          revokedTokenCount: event.data.revokedTokenCount,
+        });
+      }
+      await server.repositories.events.emit(tx, {
+        type: event.type,
+        realm: realmId,
+        actor,
+        subject: { type: 'client', id: event.clientId },
+        client: { id: event.clientId },
+        data: event.data,
+      } as never);
+    },
+  };
+}
+
+/**
+ * `--rotate`: give each converged client a new secret, or a hash no secret
+ * matches when it authenticates without one, and record a rotated secret as
+ * `client.secret_rotated`. After the plan is applied, so the method is the
+ * entry's.
+ */
+async function rotateSecrets(
+  server: SeedServer,
+  tx: ImportTransaction,
+  realmId: string,
+  entries: readonly RealmFileClient[],
+  actor: ImportActor
+): Promise<RotatedClient[]> {
+  const rotated: RotatedClient[] = [];
+  for (const entry of entries) {
+    const clientId = entry.client_id;
+    const row = await server.repositories.oauthClients.findByClientId(realmId, clientId, tx);
+    if (row === undefined) throw new Error(`The client ${clientId} is gone`);
+    if (authenticatesWithSecret(storedClientOf(entry))) {
+      const clientSecret = newSecret();
+      const clientSecretHash = await server.passwordHasher.hashPassword(clientSecret);
+      await server.repositories.oauthClients.update(realmId, row.id, { clientSecretHash }, tx);
+      await server.repositories.events.emit(tx, {
+        type: 'urn:qauth:event:client.secret_rotated:v1-rc.0',
+        realm: realmId,
+        actor,
+        subject: { type: 'client', id: clientId },
+        client: { id: clientId },
+        data: {},
+      });
+      rotated.push({ id: row.id, clientId, clientSecret });
+    } else {
+      await server.repositories.oauthClients.update(
+        realmId,
+        row.id,
+        { clientSecretHash: unusableSecretHash() },
+        tx
+      );
+      rotated.push({ id: row.id, clientId, authenticatesWith: methodOf(entry) });
+    }
+  }
+  return rotated;
+}
+
+/**
+ * Run the seed: read the realm, select the entries, plan, and unless it is a
+ * dry run apply, in one transaction with the run's audit row.
+ *
+ * @throws SeedRealmNotFoundError when the file's realm does not exist
+ * @throws PlanChangedError, ImportApplyError, the policy store's and the
+ *   repositories' errors: nothing is changed
+ */
+export async function runSeed(server: SeedServer, options: SeedOptions): Promise<SeedResult> {
+  const { file, mode, run } = options;
+  const actor: ImportActor = { type: 'operator_cli', id: run.operator.name };
+  const reserved = {
+    systemClientId: options.systemClientId,
+    isCimdClientId: options.isCimdClientId,
+  };
+  return server.db.transaction(async (tx) => {
+    const realm = await server.repositories.realms.findByName(file.realm, tx);
+    if (realm === undefined) throw new SeedRealmNotFoundError(file.realm);
+    const target = { id: realm.id, name: realm.name };
+    const clients = file.clients ?? [];
+
+    // --rotate vouches for a client no operator path is known to have
+    // written: read it as the operator's, and mark it so once the run applies.
+    const read = await readImportState(server, target, reserved, tx);
+    const vouchable = vouchableClients(read, clients, mode);
+    const vouchedRows = [];
+    for (const clientId of vouchable) {
+      const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
+      if (row !== undefined) vouchedRows.push(row);
+    }
+    const state = withVouchedClients(read, vouchedRows.map(normalizedClientOf));
+    const selection = selectSeedClients(state, clients, mode);
+    const converged = new Set(selection.converged);
+    const vouched = vouchedRows.filter((row) => converged.has(row.clientId));
+    const plan = planImport(state, seedPlanFile(file, selection), { prune: false });
+
+    const byId = new Map(clients.map((entry) => [entry.client_id, entry] as const));
+    const createdWithoutSecret = selection.created
+      .map((clientId) => byId.get(clientId) as RealmFileClient)
+      .filter((entry) => !authenticatesWithSecret(storedClientOf(entry)))
+      .map((entry) => ({ clientId: entry.client_id, authenticatesWith: methodOf(entry) }));
+    const needSecret =
+      mode === 'sync'
+        ? plan.changes
+            .filter((change) => change.op === 'update' && change.needsSecret)
+            .map((change) => change.key as string)
+        : [];
+
+    const base = {
+      realm: target,
+      mode,
+      plan,
+      selection,
+      vouched: vouched.map((row) => row.clientId),
+      createdWithoutSecret,
+      needSecret,
+    };
+    if (options.dryRun) {
+      const result: SeedResult = {
+        ...base,
+        status: 'planned',
+        createdClientSecrets: [],
+        rotated: [],
+        firstPartyChanges: [],
+        cimdGrants: [],
+        resources: [],
+      };
+      await server.repositories.adminAuditLog.appendAdminAudit(tx, seedAuditEntry(result, run));
+      return result;
+    }
+
+    for (const row of vouched) {
+      await server.repositories.oauthClients.update(
+        realm.id,
+        row.id,
+        { provisionedByOperator: true },
+        tx
+      );
+    }
+    const firstPartyChanges: FirstPartyChange[] = [];
+    const applied = await applyPlan(
+      tx,
+      plan,
+      actor,
+      seedApplyDependencies(server, realm.id, firstPartyChanges)
+    );
+    const rotated =
+      mode === 'rotate'
+        ? await rotateSecrets(
+            server,
+            tx,
+            realm.id,
+            selection.converged.map((clientId) => byId.get(clientId) as RealmFileClient),
+            actor
+          )
+        : [];
+
+    // The sections the import does not plan yet, after the clients they may
+    // name, each entry converged on the file, the system client last.
+    const cimdGrants: CimdGrantResult[] = [];
+    for (const spec of file.cimd_clients ?? []) {
+      cimdGrants.push(await seedCimdClientGrant(tx, realm.id, spec));
+    }
+    const resources: ResourceSeedResult[] = [];
+    for (const spec of file.resources ?? []) {
+      resources.push(await seedProtectedResource(tx, realm.id, spec));
+    }
+    const systemClient =
+      file.system_client === undefined
+        ? undefined
+        : await seedSystemClient(tx, realm.name, file.system_client);
+
+    const result: SeedResult = {
+      ...base,
+      status: 'applied',
+      createdClientSecrets: applied.createdClientSecrets,
+      rotated,
+      firstPartyChanges,
+      cimdGrants,
+      resources,
+      ...(systemClient === undefined ? {} : { systemClient }),
+    };
+    await server.repositories.adminAuditLog.appendAdminAudit(tx, seedAuditEntry(result, run));
+    return result;
+  });
+}

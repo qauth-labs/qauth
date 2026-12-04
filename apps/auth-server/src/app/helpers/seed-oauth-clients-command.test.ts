@@ -1,0 +1,287 @@
+import { createHash } from 'node:crypto';
+
+import { parseRealmFile } from '@qauth-labs/realm-file';
+import { describe, expect, it } from 'vitest';
+
+import type { SeedResult } from '../admin/imports/seed';
+import {
+  parseSeedArguments,
+  parseSeedFile,
+  reportSeed,
+  runSeedProcess,
+  SEED_EXIT,
+  SeedFileError,
+  SeedUsageError,
+} from './seed-oauth-clients-command';
+
+/**
+ * The seed command's arguments, the file it reads and the report it prints
+ * (#533), without a database: a run's result is built by hand.
+ */
+
+const CLIENT = { client_id: 'svc', name: 'Service', grant_types: ['client_credentials'] };
+
+/** The issues a file is refused with, or `undefined` when it is taken. */
+function issuesOf(raw: unknown, environ: Record<string, string> = {}) {
+  try {
+    parseSeedFile(raw, environ);
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof SeedFileError)) throw error;
+    return { exitCode: error.exitCode, issues: error.issues };
+  }
+}
+
+describe('parseSeedArguments', () => {
+  it('keeps the arguments the seed always took', () => {
+    expect(parseSeedArguments(['--manifest=/etc/qauth/clients.json'])).toEqual({
+      manifestPath: '/etc/qauth/clients.json',
+      mode: 'create',
+      dryRun: false,
+    });
+    expect(parseSeedArguments(['clients.json', '--rotate'])).toEqual({
+      manifestPath: 'clients.json',
+      mode: 'rotate',
+      dryRun: false,
+    });
+  });
+
+  it('takes --sync and --dry-run', () => {
+    expect(parseSeedArguments(['--manifest', 'a.json', '--sync', '--dry-run'])).toEqual({
+      manifestPath: 'a.json',
+      mode: 'sync',
+      dryRun: true,
+    });
+    expect(parseSeedArguments(['-h'])).toBe('help');
+  });
+
+  it.each([
+    [[]],
+    [['--manifest=']],
+    [['a.json', 'b.json']],
+    [['a.json', '--rotate', '--sync']],
+    [['a.json', '--force']],
+  ])('refuses %j', (argv) => {
+    expect(() => parseSeedArguments(argv)).toThrow(SeedUsageError);
+  });
+});
+
+describe('parseSeedFile', () => {
+  it('reads a seed manifest written for an earlier release as a realm file', () => {
+    const file = parseSeedFile({ realm: 'master', clients: [CLIENT] }, {});
+    expect(file.format).toBe('urn:qauth:realm-file:v1-rc.0');
+    expect(file.clients?.[0]).toMatchObject(CLIENT);
+  });
+
+  it('takes the realm file beside the manifest: policies and a client environment', () => {
+    expect(
+      issuesOf({ realm: 'master', clients: [{ ...CLIENT, environment: 'staging' }] })
+    ).toBeUndefined();
+  });
+
+  it('refuses an unknown field', () => {
+    expect(issuesOf({ realm: 'master', clients: [{ ...CLIENT, scope: 'read' }] })).toEqual({
+      exitCode: SEED_EXIT.failed,
+      issues: [expect.objectContaining({ pointer: '/clients/0/scope' })],
+    });
+    expect(issuesOf({ realm: 'master', clients: [CLIENT], extra: true })?.issues).toEqual([
+      expect.objectContaining({ pointer: '/extra' }),
+    ]);
+  });
+
+  it('refuses a secret value, and never quotes it', () => {
+    const refused = issuesOf({
+      realm: 'master',
+      clients: [{ ...CLIENT, client_secret: 'hunter2-secret-value' }],
+    });
+    expect(refused?.issues).toEqual([
+      expect.objectContaining({ pointer: '/clients/0/client_secret' }),
+    ]);
+    expect(JSON.stringify(refused)).not.toContain('hunter2-secret-value');
+
+    const credentials = issuesOf({
+      realm: 'master',
+      clients: [
+        {
+          ...CLIENT,
+          grant_types: ['authorization_code'],
+          redirect_uris: ['https://user:p4ssw0rd@app.example.com/callback'],
+        },
+      ],
+    });
+    expect(credentials?.issues.map((issue) => issue.pointer)).toEqual([
+      '/clients/0/redirect_uris/0',
+    ]);
+    expect(JSON.stringify(credentials)).not.toContain('p4ssw0rd');
+  });
+
+  it('refuses a file that lists nothing, as the seed always did', () => {
+    expect(issuesOf({ realm: 'master' })?.issues).toEqual([
+      expect.objectContaining({ pointer: '/clients' }),
+    ]);
+  });
+
+  it('refuses the system client under clients, with the usage exit code', () => {
+    expect(issuesOf({ realm: 'master', clients: [{ ...CLIENT, client_id: 'system' }] })).toEqual({
+      exitCode: SEED_EXIT.usage,
+      issues: [expect.objectContaining({ pointer: '/clients/0/client_id' })],
+    });
+    expect(
+      issuesOf(
+        { realm: 'master', clients: [{ ...CLIENT, client_id: 'portal' }] },
+        { SYSTEM_CLIENT_ID: 'portal' }
+      )?.exitCode
+    ).toBe(SEED_EXIT.usage);
+  });
+});
+
+/** The lines a report printed, by stream. */
+function captured() {
+  const out: string[] = [];
+  const err: string[] = [];
+  return {
+    out,
+    err,
+    io: { out: (line: string) => out.push(line), err: (line: string) => err.push(line) },
+  };
+}
+
+const FILE = parseRealmFile({
+  realm: 'master',
+  clients: [
+    CLIENT,
+    {
+      ...CLIENT,
+      client_id: 'jwt',
+      token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://jwt.example.com/jwks.json',
+    },
+    { ...CLIENT, client_id: 'kept' },
+  ],
+});
+
+/** A result of a run of FILE: `svc` and `jwt` created, `kept` rotated. */
+function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
+  return {
+    status: 'applied',
+    realm: { id: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f', name: 'master' },
+    mode: 'rotate',
+    plan: {
+      realmId: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f',
+      baseVersion: 1,
+      prune: false,
+      digest: 'd'.repeat(43),
+      class: 'write',
+      effects: [],
+      permissions: [],
+      scopes: [],
+      approvalRequired: false,
+      secretsToSet: [],
+      warnings: [],
+      changes: [],
+    },
+    selection: {
+      planned: [],
+      created: ['svc', 'jwt'],
+      converged: ['kept'],
+      skipped: [],
+      refused: [],
+    },
+    vouched: [],
+    createdClientSecrets: [{ id: 'row-svc', clientId: 'svc', clientSecret: 'svc-secret' }],
+    createdWithoutSecret: [{ clientId: 'jwt', authenticatesWith: 'private_key_jwt' }],
+    rotated: [{ id: 'row-kept', clientId: 'kept', clientSecret: 'kept-secret' }],
+    firstPartyChanges: [],
+    needSecret: [],
+    cimdGrants: [],
+    resources: [],
+    ...edit,
+  };
+}
+
+describe('reportSeed', () => {
+  it('keeps the secret block a reader of the report takes a secret from', () => {
+    const { out, io } = captured();
+    expect(reportSeed(resultOf(), FILE, io)).toBe(SEED_EXIT.done);
+    const text = out.join('\n');
+    expect(text).toContain('\nSeeded realm "master": 2 created, 1 rotated, 0 skipped.\n');
+    const fingerprint = createHash('sha256').update('svc-secret').digest('hex').slice(0, 8);
+    expect(out.slice(out.indexOf('  svc'), out.indexOf('  svc') + 4)).toEqual([
+      '  svc',
+      '    secret:      svc-secret',
+      `    fingerprint: ${fingerprint}`,
+      '    action:      created',
+    ]);
+    expect(out).toContain('    action:      rotated');
+    // A secretless client is one line, never a block a reader could take the next secret from.
+    expect(out).toContain('  jwt: created, no secret (authenticates with private_key_jwt)');
+    expect(out).not.toContain('  jwt');
+  });
+
+  it('says --sync converged without counting a rotation', () => {
+    const { out, io } = captured();
+    reportSeed(resultOf({ mode: 'sync', rotated: [] }), FILE, io);
+    expect(out.join('\n')).toContain('Seeded realm "master": 2 created, 1 synced, 0 skipped.');
+  });
+
+  it('names every refused entry on stderr and exits 1', () => {
+    const { err, io } = captured();
+    const code = reportSeed(
+      resultOf({
+        selection: {
+          planned: [],
+          created: [],
+          converged: [],
+          skipped: [],
+          refused: [
+            { clientId: 'dev-app', kind: 'unmanaged', reason: 'a client a developer owns' },
+            { clientId: 'limited', kind: 'client_credentials_scopes_dropped', reason: '' },
+          ],
+        },
+        createdClientSecrets: [],
+        createdWithoutSecret: [],
+        rotated: [],
+      }),
+      FILE,
+      io
+    );
+    expect(code).toBe(SEED_EXIT.failed);
+    expect(err.join('\n')).toContain('dev-app (a client a developer owns)');
+    expect(err.join('\n')).toContain('client_credentials_scopes');
+  });
+
+  it('prints the plan of a dry run and says nothing changed', () => {
+    const { out, io } = captured();
+    expect(
+      reportSeed(resultOf({ status: 'planned', createdClientSecrets: [], rotated: [] }), FILE, io)
+    ).toBe(SEED_EXIT.done);
+    const text = out.join('\n');
+    expect(text).toContain('Import plan for realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f');
+    expect(text).toContain('A new secret for: kept');
+    expect(text).toContain('Nothing was changed.');
+    expect(text).not.toContain('secret:');
+  });
+});
+
+describe('runSeedProcess', () => {
+  it('stops at a usage error, a missing DATABASE_URL or an invalid file, before it connects', async () => {
+    const usage = captured();
+    expect(await runSeedProcess(['--rotate', '--sync', 'a.json'], {}, usage.io)).toBe(
+      SEED_EXIT.usage
+    );
+
+    const noDatabase = captured();
+    expect(await runSeedProcess(['a.json'], {}, noDatabase.io)).toBe(SEED_EXIT.usage);
+    expect(noDatabase.err).toEqual(['DATABASE_URL must be set in the environment.']);
+
+    const missing = captured();
+    expect(
+      await runSeedProcess(
+        ['/nonexistent/qauth-seed.json'],
+        { DATABASE_URL: 'postgres://h/db' },
+        missing.io
+      )
+    ).toBe(SEED_EXIT.failed);
+    expect(missing.err[0]).toContain('not a valid realm file');
+  });
+});
