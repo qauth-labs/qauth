@@ -278,7 +278,9 @@ describe('qauth realm import', () => {
       reason: 'Ticket OPS-532',
     });
     expect(result.stdout()).toContain(`Approve it at: ${approval('pending').approvalUrl}`);
-    expect(result.stdout()).toContain(`run the import again with --approval ${APPROVAL_ID}`);
+    expect(result.stdout()).toContain(
+      `run the import again with --approval ${APPROVAL_ID}; add --wait to wait for it there.`
+    );
   });
 
   it('applies with --approval once the approval is given', async () => {
@@ -425,6 +427,7 @@ describe('qauth realm import', () => {
     );
     expect(result.code).toBe(EXIT.ok);
     expect(result.stdout().split(SECRET)).toHaveLength(2);
+    expect(result.stdout()).toContain('Standard output is not a terminal');
   });
 
   it("prints a created client's secret once, in a labeled block on stdout, and writes no file", async () => {
@@ -452,6 +455,7 @@ describe('qauth realm import', () => {
     expect(result.code).toBe(EXIT.ok);
     const stdout = result.stdout();
     expect(stdout.split(SECRET)).toHaveLength(2);
+    expect(stdout).not.toContain('Standard output is not a terminal');
     expect(stdout).toMatch(
       new RegExp(
         `----- BEGIN QAUTH CLIENT SECRETS -----\nclient_id: billing\nid: 0193a1b2-0000-7000-8000-000000000001\nclient_secret: ${SECRET}\n----- END QAUTH CLIENT SECRETS -----\n$`

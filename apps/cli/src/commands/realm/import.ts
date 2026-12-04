@@ -224,8 +224,14 @@ function reportApplied(runtime: Runtime, result: ApplyResult): void {
   const lines = [
     '',
     'Client secrets of the clients this import created, shown this once: QAuth stores',
-    'only their hash, and no file or log holds them. Put each in your secret store now;',
-    'a lost secret is rotated, never shown again.',
+    'only their hash. Put each in your secret store now; a lost secret is rotated,',
+    'never shown again.',
+    ...(runtime.stdoutIsTerminal
+      ? []
+      : [
+          'Standard output is not a terminal: wherever it goes, such as a CI log or a file,',
+          'now holds these secrets. Remove them from there once they are stored.',
+        ]),
     '----- BEGIN QAUTH CLIENT SECRETS -----',
   ];
   secrets.forEach((secret, index) => {
@@ -301,7 +307,7 @@ async function applyPlan(
     announce(runtime, approval);
     if (!context.wait) {
       runtime.stdout(
-        `Once it is approved, run the import again with --approval ${approval.id}, or run it with --wait.\n`
+        `Once it is approved, run the import again with --approval ${approval.id}; add --wait to wait for it there.\n`
       );
       return EXIT.approvalRequired;
     }
