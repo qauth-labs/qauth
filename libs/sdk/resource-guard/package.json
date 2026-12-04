@@ -55,6 +55,7 @@
     }
   },
   "dependencies": {
+    "@noble/post-quantum": "catalog:",
     "fastify-plugin": "catalog:",
     "jose": "catalog:"
   },

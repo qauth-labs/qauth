@@ -15,11 +15,11 @@
  * nothing, whatever the set lists, from the moment it is denied.
  *
  * One cache serves every key the set holds, the classical (Ed25519) and the
- * ML-DSA key alike: a key is picked by `kid` and `alg` together, through
- * jose's local key set, and the rule and the deny-list apply to both the same
- * way (SDK-06, #741). A hybrid token is verified here by its Ed25519
- * signature alone; the deny-list also refuses it by its ML-DSA key's
- * `pqc_kid`.
+ * ML-DSA key alike, and the rule and the deny-list apply to both the same way
+ * (SDK-05, #741). A key is picked by `kid` and `alg` together: a classical
+ * key through jose's local key set ({@link JwksCache.resolve}), an ML-DSA key
+ * (`kty: AKP`, RFC 9964) by {@link JwksCache.resolveAkpKey}, which hands the
+ * public JWK to the guard's ML-DSA verifier.
  */
 
 import {
@@ -27,6 +27,7 @@ import {
   type CryptoKey,
   errors as joseErrors,
   type JSONWebKeySet,
+  type JWK,
   type JWSHeaderParameters,
 } from 'jose';
 
@@ -159,7 +160,41 @@ export class JwksCache {
    * @throws jose's `JWKSNoMatchingKey` when no key matches after the fetches
    *   the rule allows, and the fetch's error when the set cannot be fetched.
    */
-  async resolve(alg: string | undefined, kid: string | undefined): Promise<CryptoKey> {
+  resolve(alg: string | undefined, kid: string | undefined): Promise<CryptoKey> {
+    return this.#resolveWith(kid, () => this.#lookup(alg, kid));
+  }
+
+  /**
+   * The ML-DSA public key (`kty: AKP`, RFC 9964) of `alg` named `kid`, as the
+   * set publishes it, by the same rule as {@link resolve}: the set is fetched
+   * first when it has expired, and again for an unknown `kid` when the rule
+   * allows. Without `kid`, the set's only usable key of `alg`.
+   *
+   * A key is usable when its `alg` is `alg`, its `use` (if any) is `sig`, its
+   * `key_ops` (if any) allow `verify`, it carries `pub` and no `priv`, and its
+   * `kid` is not denied.
+   *
+   * @throws {DeniedKidError} when `kid` is on the deny-list, before any fetch.
+   * @throws jose's `JWKSNoMatchingKey` when no usable key matches after the
+   *   fetches the rule allows, `JWKSMultipleMatchingKeys` when more than one
+   *   does, and the fetch's error when the set cannot be fetched.
+   */
+  resolveAkpKey(alg: string, kid: string | undefined): Promise<JWK> {
+    return this.#resolveWith(kid, () => this.#lookupAkp(alg, kid));
+  }
+
+  /**
+   * Whether the set last fetched publishes an ML-DSA key (any `kty: AKP`
+   * entry), denied ones included; `undefined` before the first fetch
+   * succeeds. A failed fetch leaves the answer of the last set that was
+   * fetched.
+   */
+  publishesAkpKey(): boolean | undefined {
+    return this.#keys === undefined ? undefined : this.#keys.keys.some((key) => key.kty === 'AKP');
+  }
+
+  /** Look a key up by `lookup`, fetching the set as the rule allows. */
+  async #resolveWith<T>(kid: string | undefined, lookup: () => Promise<T>): Promise<T> {
     if (kid !== undefined && this.#denylist.has(kid)) {
       throw new DeniedKidError(kid);
     }
@@ -167,7 +202,7 @@ export class JwksCache {
       await this.#reload();
     }
     try {
-      return await this.#lookup(alg, kid);
+      return await lookup();
     } catch (error) {
       if (!(error instanceof joseErrors.JWKSNoMatchingKey)) throw error;
       if (this.#pending !== undefined) {
@@ -178,7 +213,7 @@ export class JwksCache {
       } else {
         throw error;
       }
-      return this.#lookup(alg, kid);
+      return lookup();
     }
   }
 
@@ -205,6 +240,31 @@ export class JwksCache {
       throw new DeniedKidError(kid);
     }
     return this.#localSet()({ alg, ...(kid === undefined ? {} : { kid }) });
+  }
+
+  async #lookupAkp(alg: string, kid: string | undefined): Promise<JWK> {
+    if (kid !== undefined && this.#denylist.has(kid)) {
+      throw new DeniedKidError(kid);
+    }
+    const candidates = (this.#keys?.keys ?? []).filter(
+      (key) =>
+        key.kty === 'AKP' &&
+        key.alg === alg &&
+        (kid === undefined || key.kid === kid) &&
+        (key.use === undefined || key.use === 'sig') &&
+        (key.key_ops === undefined ||
+          (Array.isArray(key.key_ops) && key.key_ops.includes('verify'))) &&
+        typeof key.pub === 'string' &&
+        key.priv === undefined &&
+        !this.#denylist.has(key.kid)
+    );
+    if (candidates.length === 0) {
+      throw new joseErrors.JWKSNoMatchingKey();
+    }
+    if (candidates.length > 1) {
+      throw new joseErrors.JWKSMultipleMatchingKeys();
+    }
+    return structuredClone(candidates[0] as JWK);
   }
 
   /** The cached set without its denied keys, rebuilt when the deny-list changed. */

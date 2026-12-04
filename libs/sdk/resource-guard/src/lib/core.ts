@@ -2,8 +2,9 @@
  * Framework-agnostic core of `resource-guard`.
  *
  * `ResourceGuard` encapsulates everything that does not depend on a web framework:
- * config resolution, validator selection (JWT vs introspection), bearer
- * extraction, the RFC 9728 metadata document, and scope enforcement / step-up.
+ * config resolution, validator selection (JWT vs introspection), the
+ * post-quantum check of a hybrid token (`pqc.ts`), bearer extraction, the
+ * RFC 9728 metadata document, and scope enforcement / step-up.
  * The Fastify plugin is a thin adapter over this; other frameworks can wrap it
  * identically.
  *
@@ -13,7 +14,14 @@
  * a token minted for another resource cannot be replayed here.
  */
 
-import type { ResourceGuardConfig, ValidatedToken, ValidationMode } from '../types.js';
+import type {
+  IntrospectionClientCredentials,
+  PqcMode,
+  ResourceGuardConfig,
+  ResourceGuardLogger,
+  ValidatedToken,
+  ValidationMode,
+} from '../types.js';
 import { challengeForError } from './challenge.js';
 import {
   InsufficientScopeError,
@@ -24,7 +32,7 @@ import {
 } from './errors.js';
 import { IntrospectionValidator } from './introspection-validator.js';
 import { JwksCache, type JwksCacheTiming, resolveJwksCacheTiming } from './jwks-cache.js';
-import { JwtValidator } from './jwt-validator.js';
+import { AccessTokenVerifier, type VerifiedAccessToken } from './jwt-validator.js';
 import { KidDenylist } from './kid-denylist.js';
 import {
   buildProtectedResourceMetadata,
@@ -32,6 +40,7 @@ import {
   metadataUrlForResource,
   type ProtectedResourceMetadata,
 } from './metadata.js';
+import { configuredPqcMode, DetachedSignatureCache, PqcPolicy } from './pqc.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
 import {
   type ReceivedSecurityEvent,
@@ -122,6 +131,7 @@ export class ResourceGuard {
   /** How every JWKS of this guard is cached: QAuth's rule unless lowered. */
   private readonly jwksTiming: JwksCacheTiming;
   private readonly securityEventReceiver: SecurityEventReceiver | undefined;
+  private readonly logger: ResourceGuardLogger;
 
   constructor(config: ResourceGuardConfig) {
     if (!config.resource) {
@@ -136,6 +146,7 @@ export class ResourceGuard {
     this.requiredScopes = config.requiredScopes ?? [];
     this.scopesSupported = resolveScopesSupported(config.scopesSupported, this.requiredScopes);
     this.validationMode = config.validationMode ?? 'jwt';
+    this.logger = config.logger ?? console;
 
     this.jwksTiming = resolveJwksCacheTiming(
       {
@@ -168,18 +179,14 @@ export class ResourceGuard {
   }
 
   private buildValidator(config: ResourceGuardConfig): TokenValidator {
+    const pqcMode = configuredPqcMode(config.pqc);
     if (this.validationMode === 'introspection') {
       if (!config.introspectionClient) {
         throw new ResourceGuardConfigError(
           'introspection mode requires `introspectionClient` credentials (RFC 7662 client auth)'
         );
       }
-      const introspection = new IntrospectionValidator({
-        endpoint: config.introspectionEndpoint ?? `${this.authorizationServer}/oauth/introspect`,
-        audience: this.resource,
-        client: config.introspectionClient,
-        fetch: config.fetch,
-      });
+      const introspection = this.buildIntrospectionValidator(config, config.introspectionClient);
       // Verify locally BEFORE introspecting. The AS only ever reports a token
       // active after verifying it as a JWT it signed, so a bearer the JWKS
       // cannot verify can never be active and is refused here without an
@@ -194,31 +201,112 @@ export class ResourceGuard {
       // `introspectionLocalCheck: false` turns the gate off for an AS that
       // issues opaque tokens. A JWKS outage is not a verdict on the token, so
       // it falls through to the authoritative introspection call rather than
-      // answering 401 for every caller.
+      // answering 401 for every caller — while the guard checks Ed25519
+      // alone: a post-quantum check needs the verified header and the ML-DSA
+      // key, and the outage gives neither (#741).
       if (config.introspectionLocalCheck === false) {
+        if (pqcMode !== undefined && pqcMode !== 'off') {
+          throw new ResourceGuardConfigError(
+            `\`pqc: '${pqcMode}'\` needs the local check: it verifies a hybrid token's post-quantum ` +
+              'signature against its verified header and the AS JWKS, which ' +
+              '`introspectionLocalCheck: false` leaves unread'
+          );
+        }
         return introspection;
       }
-      const local = this.buildJwtValidator(config);
+      const local = this.buildAccessTokenVerifier(config);
+      const pqc = this.buildPqcPolicy(pqcMode, local);
       return {
         validate: async (token) => {
+          let verified: VerifiedAccessToken;
           try {
-            await local.validate(token);
+            verified = await local.verify(token);
           } catch (error) {
-            if (!(error instanceof InvalidTokenError && error.jwksUnavailable)) {
+            if (
+              !(error instanceof InvalidTokenError && error.jwksUnavailable) ||
+              !pqc.allowsUnverifiedFallthrough()
+            ) {
               throw error;
             }
+            return introspection.validate(token);
           }
-          return introspection.validate(token);
+          // Steps the header alone decides come first, so a token they refuse
+          // spends no introspection call.
+          const assertion = pqc.assess(verified.protectedHeader);
+          const introspected = await introspection.validate(token);
+          if (assertion === null) {
+            return introspected;
+          }
+          await pqc.verify(token, assertion, introspected.raw);
+          return { ...introspected, pqcVerified: true };
         },
       };
     }
 
     // Default: local JWT verification against the AS JWKS.
-    return this.buildJwtValidator(config);
+    const local = this.buildAccessTokenVerifier(config);
+    if (pqcMode === 'off') {
+      // The Ed25519 signature alone, exactly as before #741.
+      return { validate: async (token) => (await local.verify(token)).token };
+    }
+    if (pqcMode !== undefined && !config.introspectionClient) {
+      throw new ResourceGuardConfigError(
+        `\`pqc: '${pqcMode}'\` requires \`introspectionClient\` credentials: the AS hands out a ` +
+          "hybrid token's detached post-quantum signature over introspection only"
+      );
+    }
+    // The detached signature comes from introspection in this mode too, for
+    // a token that asserts one, once per token: it is kept until the token
+    // expires and verified again on every request. The claims stay those of
+    // the verified JWT.
+    const introspection = config.introspectionClient
+      ? this.buildIntrospectionValidator(config, config.introspectionClient)
+      : undefined;
+    const signatures = new DetachedSignatureCache();
+    const pqc = this.buildPqcPolicy(pqcMode, local);
+    return {
+      validate: async (token) => {
+        const verified = await local.verify(token);
+        if (introspection === undefined && pqc.mode() !== 'off') {
+          pqc.reportNoSignatureSource();
+        }
+        const assertion = pqc.assess(verified.protectedHeader);
+        if (assertion === null) {
+          return verified.token;
+        }
+        if (introspection === undefined) {
+          // No source for the detached signature: refused as missing.
+          await pqc.verify(token, assertion, undefined);
+          return { ...verified.token, pqcVerified: true };
+        }
+        const key = await signatures.keyOf(token);
+        const kept = signatures.get(key);
+        const transport =
+          kept ??
+          (await signatures.fetchOnce(key, async () => (await introspection.validate(token)).raw));
+        await pqc.verify(token, assertion, transport);
+        if (kept === undefined) {
+          signatures.set(key, transport, verified.token.expiresAt);
+        }
+        return { ...verified.token, pqcVerified: true };
+      },
+    };
   }
 
-  private buildJwtValidator(config: ResourceGuardConfig): JwtValidator {
-    return new JwtValidator({
+  private buildIntrospectionValidator(
+    config: ResourceGuardConfig,
+    client: IntrospectionClientCredentials
+  ): IntrospectionValidator {
+    return new IntrospectionValidator({
+      endpoint: config.introspectionEndpoint ?? `${this.authorizationServer}/oauth/introspect`,
+      audience: this.resource,
+      client,
+      fetch: config.fetch,
+    });
+  }
+
+  private buildAccessTokenVerifier(config: ResourceGuardConfig): AccessTokenVerifier {
+    return new AccessTokenVerifier({
       jwksUri: config.jwksUri ?? `${this.authorizationServer}/.well-known/jwks.json`,
       issuer: this.authorizationServer,
       audience: this.resource,
@@ -233,6 +321,11 @@ export class ResourceGuard {
       requireAccessTokenTyp: config.requireAccessTokenTyp === true,
       fetch: config.fetch,
     });
+  }
+
+  /** The post-quantum check over the classical check's key set, so one cache rule and one deny-list cover both keys. */
+  private buildPqcPolicy(mode: PqcMode | undefined, local: AccessTokenVerifier): PqcPolicy {
+    return new PqcPolicy({ configured: mode, jwks: local.jwks, logger: this.logger });
   }
 
   private buildSecurityEventReceiver(
@@ -374,7 +467,10 @@ export class ResourceGuard {
    *   and the error's message says so. The challenge names `requiredScopes`
    *   and `scopes`, or `scopesSupported` when `scopes` is empty.
    * @throws {InvalidTokenError} when validation fails (→ 401 `invalid_token`),
-   *   a sender-constrained (`cnf`-carrying) token included.
+   *   a sender-constrained (`cnf`-carrying) token included, and a token the
+   *   post-quantum check refuses (`pqc`, #741).
+   * @throws {IntrospectionError} when the introspection call itself fails:
+   *   in `introspection` mode, or for a hybrid token's detached signature.
    * @throws {InsufficientScopeError} when scopes are insufficient
    *   (→ 403 `insufficient_scope` step-up challenge).
    */

@@ -52,6 +52,39 @@ export interface ValidatedToken {
    * Provided for advanced callers; prefer the normalised fields above.
    */
   raw: Record<string, unknown>;
+  /**
+   * Whether the guard verified the token's post-quantum half: the ML-DSA-65
+   * signature of a hybrid token, over the same signing input as its Ed25519
+   * signature (#741, ADR-005). `false` when the guard checked the Ed25519
+   * signature alone: with `pqc: 'off'`, for a token that asserts no
+   * post-quantum signature under `pqc: 'accept'`, and from a
+   * {@link JwtValidator} or {@link IntrospectionValidator} used on its own.
+   */
+  pqcVerified: boolean;
+}
+
+/**
+ * Whether the guard checks the post-quantum half of a hybrid token (#741).
+ *
+ * A hybrid token is an ordinary Ed25519 JWS whose signed header carries
+ * `pqc_ver`, `pqc_alg` and `pqc_kid`; its ML-DSA-65 signature is detached,
+ * and QAuth delivers it over introspection (ADR-005).
+ *
+ * - `off` — the Ed25519 signature alone, as before #741. The post-quantum
+ *   members are ignored.
+ * - `accept` — a token whose signed header asserts a post-quantum signature
+ *   must come with a valid one; a token that asserts none is accepted on its
+ *   Ed25519 signature. This is a downgrade: anyone able to forge Ed25519
+ *   sends a token that asserts none. Use it only while an issuer that now
+ *   signs hybrid still has classical tokens in flight.
+ * - `required` — every token must come with a valid post-quantum signature.
+ */
+export type PqcMode = 'off' | 'accept' | 'required';
+
+/** Where the guard reports what an operator must know: a downgrade it was told to allow, or a setup that refuses every token. */
+export interface ResourceGuardLogger {
+  warn(message: string): void;
+  error(message: string): void;
 }
 
 /**
@@ -184,7 +217,9 @@ export interface ResourceGuardConfig {
 
   /**
    * Introspection endpoint URL. Defaults to `${authorizationServer}/oauth/introspect`,
-   * matching the QAuth AS contract. Only used in `introspection` mode.
+   * matching the QAuth AS contract. Used in `introspection` mode, and in
+   * `jwt` mode to fetch a hybrid token's detached post-quantum signature
+   * (see {@link pqc}).
    */
   introspectionEndpoint?: string;
 
@@ -199,14 +234,56 @@ export interface ResourceGuardConfig {
 
   /**
    * Confidential credentials for the introspection endpoint. REQUIRED in
-   * `introspection` mode (RFC 7662 mandates client authentication).
+   * `introspection` mode (RFC 7662 mandates client authentication), and in
+   * `jwt` mode whenever the guard checks post-quantum signatures (see
+   * {@link pqc}): the AS delivers a hybrid token's detached signature over
+   * introspection only.
    */
   introspectionClient?: IntrospectionClientCredentials;
 
   /**
+   * Whether to check the post-quantum (ML-DSA-65) half of a hybrid token
+   * (#741); see {@link PqcMode}.
+   *
+   * Left unset, the issuer decides: `required` while the AS JWKS publishes an
+   * ML-DSA key (`kty: AKP`), and `off` only while it publishes none. A guard
+   * pointed at a hybrid issuer then refuses a token signed with Ed25519 alone.
+   * Set `accept` to take such tokens during a migration (the guard logs the
+   * choice once, at start), or `off` to check Ed25519 alone.
+   *
+   * The ML-DSA signature is detached from the token, and the AS hands it out
+   * over introspection: checking it needs {@link introspectionClient} in
+   * either validation mode. In `jwt` mode it costs one introspection call
+   * per hybrid token it does not hold: the signature is kept until the token
+   * expires (up to 1,000 tokens) and verified again on every request, and
+   * concurrent requests with a new token share one call. The ML-DSA key is taken from the AS JWKS by the
+   * token's signed `pqc_kid`, by the same cache rule and deny-list as the
+   * Ed25519 key.
+   *
+   * `accept` and `required` refuse to start without `introspectionClient`,
+   * and with `introspectionLocalCheck: false`: the check needs the token's
+   * verified header and the AS JWKS. With `introspectionLocalCheck: false`
+   * and `pqc` unset, the guard reads no JWKS, checks no post-quantum
+   * signature and relies on the introspection verdict.
+   *
+   * The default reads the JWKS, not the issuer's switch: while the JWKS
+   * still publishes an `AKP` key, a token signed with Ed25519 alone is
+   * refused, also after the issuer turns hybrid signing off.
+   */
+  pqc?: PqcMode;
+
+  /**
+   * Where the guard reports what an operator must know (a `pqc: 'accept'`
+   * downgrade, or a setup that refuses every token). Defaults to `console`;
+   * the Fastify plugin passes its own logger.
+   */
+  logger?: ResourceGuardLogger;
+
+  /**
    * Accepted JWT signature algorithms. Defaults to `['EdDSA']` — the only
-   * algorithm QAuth signs with (Ed25519). Constrained to defend against
-   * algorithm-confusion attacks.
+   * algorithm QAuth signs a token's JWS with (Ed25519; a hybrid token's
+   * ML-DSA-65 signature is detached, see {@link pqc}). Constrained to defend
+   * against algorithm-confusion attacks.
    */
   allowedAlgorithms?: string[];
 

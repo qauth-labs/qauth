@@ -1446,6 +1446,9 @@ importers:
 
   libs/sdk/resource-guard:
     dependencies:
+      '@noble/post-quantum':
+        specifier: 'catalog:'
+        version: 0.7.1
       fastify-plugin:
         specifier: 'catalog:'
         version: 6.0.1
