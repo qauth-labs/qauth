@@ -15,9 +15,11 @@
  * nothing, whatever the set lists, from the moment it is denied.
  *
  * One cache serves every key the set holds, the classical (Ed25519) and the
- * ML-DSA key of a hybrid token alike: a key is picked by `kid` and `alg`
- * together, through jose's local key set, and the rule and the deny-list apply
- * to both the same way (SDK-06, #741).
+ * ML-DSA key alike: a key is picked by `kid` and `alg` together, through
+ * jose's local key set, and the rule and the deny-list apply to both the same
+ * way (SDK-06, #741). A hybrid token is verified here by its Ed25519
+ * signature alone; the deny-list also refuses it by its ML-DSA key's
+ * `pqc_kid`.
  */
 
 import {
@@ -231,7 +233,12 @@ export class JwksCache {
     try {
       response = await this.#fetch(this.#url, {
         method: 'GET',
-        headers: { accept: 'application/jwk-set+json, application/json' },
+        // An HTTP cache between the guard and the authorization server must
+        // not answer with a set the server has since changed.
+        headers: {
+          accept: 'application/jwk-set+json, application/json',
+          'cache-control': 'no-cache',
+        },
         signal: AbortSignal.timeout(JWKS_FETCH_TIMEOUT_MS),
         redirect: 'manual',
       });

@@ -280,7 +280,11 @@ describe('the JWKS cache rule', () => {
   it('refuses a redirect from the JWKS endpoint, as jose does', async () => {
     const endpoint = jwksEndpoint(k1);
     await validatorFor(endpoint).validate(await tokenOf(k1));
-    expect(endpoint.inits[0]).toMatchObject({ method: 'GET', redirect: 'manual' });
+    expect(endpoint.inits[0]).toMatchObject({
+      method: 'GET',
+      redirect: 'manual',
+      headers: { 'cache-control': 'no-cache' },
+    });
   });
 });
 
