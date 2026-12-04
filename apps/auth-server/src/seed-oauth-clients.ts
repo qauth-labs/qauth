@@ -17,16 +17,23 @@
  * ```console
  * # From the repository root (relative paths are read from libs/infra/db):
  * pnpm nx run infra-db:db:seed-oauth-clients -- --manifest=/abs/path/clients.json [--rotate | --sync] [--dry-run]
- * # From apps/auth-server in a checkout, or /app in the auth-server image:
+ * # From apps/auth-server in a checkout:
  * pnpm exec tsx src/seed-oauth-clients.ts --manifest=/abs/path/clients.json
+ * # From /app in the auth-server image, whose tsx is global:
+ * tsx src/seed-oauth-clients.ts --manifest=/abs/path/clients.json
  * ```
  *
  * The run and its report are `app/admin/imports/seed.ts` and
  * `app/helpers/seed-oauth-clients-command.ts`.
  */
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { runSeedProcess } from './app/helpers/seed-oauth-clients-command';
+
+// The repository's root in a checkout. The image holds no workspace, so no
+// .env is read there: the container's environment is the configuration.
+const checkout = resolve(__dirname, '../../..');
 
 runSeedProcess(
   process.argv.slice(2),
@@ -36,7 +43,7 @@ runSeedProcess(
     err: (line) => process.stderr.write(`${line}\n`),
   },
   // The repository's .env, which the seed always read in a checkout.
-  { envFile: resolve(__dirname, '../../../.env') }
+  existsSync(join(checkout, 'pnpm-workspace.yaml')) ? { envFile: join(checkout, '.env') } : {}
 ).then(
   (code) => {
     process.exitCode = code;

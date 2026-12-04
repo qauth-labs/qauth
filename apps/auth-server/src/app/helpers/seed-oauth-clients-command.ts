@@ -14,23 +14,24 @@ import { passwordPlugin } from '@qauth-labs/fastify-plugin-password';
 import {
   createRealmSecretStoreOfRealms,
   defaultsFromEnv,
-  type RealmSecretCipher,
   realmPolicyPlugin,
+  type RealmSecretCipher,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { type RealmFile, type RealmFileIssue, safeParseRealmFile } from '@qauth-labs/realm-file';
 import Fastify from 'fastify';
 
+import { storedClientOf } from '../admin/imports/client-fields';
 import { renderPlan } from '../admin/imports/render';
+import { ImportPlanError } from '../admin/imports/section';
 import {
+  recordFailedSeed,
   runSeed,
   SEED_COMMAND,
   type SeedMode,
   SeedRealmNotFoundError,
   type SeedResult,
 } from '../admin/imports/seed';
-import { ImportPlanError } from '../admin/imports/section';
 import { NOT_PROVISIONED_REASON } from '../admin/imports/state';
-import { storedClientOf } from '../admin/imports/client-fields';
 import { ADMIN_ROLE_CATALOG } from './admin-roles';
 import { UnprocessableContentError } from './api-request-errors';
 import type { BreakGlassOperator } from './break-glass';
@@ -51,7 +52,10 @@ import { hostOperator } from './break-glass-host';
 /** Exit codes. */
 export const SEED_EXIT = Object.freeze({
   done: 0,
-  /** Refused or failed: nothing changed, or an entry was refused and the rest applied. */
+  /**
+   * Refused or failed: nothing changed, or the rest was applied and an entry
+   * was refused or (`--sync`) left needing a secret it does not hold.
+   */
   failed: 1,
   /** A usage error, no `DATABASE_URL`, or the system client under `clients`: nothing was read or written. */
   usage: 2,
@@ -73,8 +77,8 @@ secret: a client that authenticates with one gets a new secret, printed once.
   --dry-run          Print the plan, change nothing (the run is still recorded).
 
 Every run is recorded in the realm's admin audit log, with the operating-system user and the host.
-Exit codes: 0 done, 1 refused or failed (an entry refused, the rest applied; or nothing changed),
-2 a usage error or no DATABASE_URL.`;
+Exit codes: 0 done, 1 refused or failed (an entry refused or left needing a secret, the rest
+applied; or nothing changed), 2 a usage error or no DATABASE_URL.`;
 
 /** Arguments the command does not take; the message ends with the usage. */
 export class SeedUsageError extends Error {
@@ -156,7 +160,10 @@ export function systemClientIdOf(environ: Readonly<Record<string, string | undef
  * Parse the file's JSON as a realm file. A file with nothing to apply is
  * refused, as the seed manifest always was; so is a `clients` entry for the
  * system client, which only `system_client` and the migration runner
- * provision (#631): an entry would rewrite it as an ordinary client.
+ * provision (#631): an entry would rewrite it as an ordinary client. Both
+ * the deployment's id (`SYSTEM_CLIENT_ID`) and the one `system_client`
+ * names are the system client's, so a file that names another cannot free
+ * the deployment's for `clients`.
  *
  * @throws SeedFileError
  */
@@ -178,9 +185,14 @@ export function parseSeedFile(
       },
     ]);
   }
-  const systemClientId = file.system_client?.client_id ?? systemClientIdOf(environ);
-  const index = (file.clients ?? []).findIndex((entry) => entry.client_id === systemClientId);
+  const systemClientIds = new Set([systemClientIdOf(environ)]);
+  if (file.system_client?.client_id !== undefined) {
+    systemClientIds.add(file.system_client.client_id);
+  }
+  const clients = file.clients ?? [];
+  const index = clients.findIndex((entry) => systemClientIds.has(entry.client_id));
   if (index >= 0) {
+    const systemClientId = clients[index]?.client_id;
     throw new SeedFileError(
       [
         {
@@ -192,6 +204,19 @@ export function parseSeedFile(
     );
   }
   return file;
+}
+
+/** Record a run that failed, and say whether it is recorded. */
+async function reportFailedRun(record: () => Promise<boolean>, io: SeedIo): Promise<void> {
+  try {
+    if (await record()) io.err('The failed run is recorded in the admin audit log.');
+  } catch (error) {
+    io.err(
+      `The failed run could not be recorded in the admin audit log: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
 }
 
 /** Where the command writes. */
@@ -362,6 +387,15 @@ function reportClients(result: SeedResult, io: SeedIo): void {
     );
   }
 
+  if (result.secretRetired.length > 0) {
+    io.out(
+      'Secret retired (the client now authenticates without one, so no secret it held lets it ' +
+        'in):\n  ' +
+        result.secretRetired.join(', ') +
+        '\n'
+    );
+  }
+
   if (skipped.length > 0) {
     io.out(
       'Skipped (already exist; pass --rotate to re-issue secrets, or --sync to converge them on ' +
@@ -436,6 +470,9 @@ function reportDryRun(result: SeedResult, file: RealmFile, io: SeedIo): void {
   if (result.vouched.length > 0) {
     io.out(`  Vouched for, as provisioned by the operator: ${result.vouched.join(', ')}`);
   }
+  if (result.secretRetired.length > 0) {
+    io.out(`  Secret retired (now authenticates without one): ${result.secretRetired.join(', ')}`);
+  }
   if (skipped.length > 0) io.out(`  Skipped (already exist): ${skipped.join(', ')}`);
   const beside = [
     ...(file.cimd_clients ?? []).map((entry) => `cimd_clients ${entry.client_id}`),
@@ -493,7 +530,9 @@ export function reportSeed(result: SeedResult, file: RealmFile, io: SeedIo): num
     }
   }
   for (const warning of result.plan.warnings) io.err(`Warning: ${warning}`);
-  return refused ? SEED_EXIT.failed : SEED_EXIT.done;
+  // A client --sync left needing a secret it does not hold cannot
+  // authenticate: the run is applied, and fails as a refused entry does.
+  return refused || result.needSecret.length > 0 ? SEED_EXIT.failed : SEED_EXIT.done;
 }
 
 /**
@@ -631,6 +670,11 @@ export async function runSeedProcess(
     });
     await server.register(passwordPlugin, {});
     await server.ready();
+    const run = {
+      id: randomUUID(),
+      arguments: [...argv],
+      operator: (options.operator ?? (() => hostOperator(environ)))(),
+    };
     let result: SeedResult;
     try {
       result = await runSeed(server, {
@@ -639,11 +683,7 @@ export async function runSeedProcess(
         dryRun: command.dryRun,
         systemClientId: file.system_client?.client_id ?? systemClientIdOf(environ),
         isCimdClientId: isCimdClientIdShape,
-        run: {
-          id: randomUUID(),
-          arguments: [...argv],
-          operator: (options.operator ?? (() => hostOperator(environ)))(),
-        },
+        run,
       });
     } catch (error) {
       if (error instanceof SeedRealmNotFoundError) {
@@ -664,6 +704,15 @@ export async function runSeedProcess(
             : [];
       for (const issue of issues) io.err(`  ${issue.pointer || '/'}: ${issue.message}`);
       io.err('Nothing was changed.');
+      await reportFailedRun(
+        () =>
+          recordFailedSeed(
+            server,
+            { file, mode: command.mode, dryRun: command.dryRun, run },
+            error
+          ),
+        io
+      );
       return SEED_EXIT.failed;
     }
     return reportSeed(result, file, io);

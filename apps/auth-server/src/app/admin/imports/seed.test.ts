@@ -15,9 +15,11 @@ import { applyPlan, type ApplyPlanDependencies, type ImportTransaction } from '.
 import { planImport } from './plan';
 import type { ImportState } from './section';
 import {
+  retiredSecretClients,
   SEED_COMMAND,
   seedAuditEntry,
   seedClassification,
+  seedFailureAuditEntry,
   seedPlanFile,
   type SeedResult,
   type SeedRun,
@@ -130,6 +132,35 @@ describe('selectSeedClients', () => {
     expect(selectSeedClients(STATE, [LIMITED], 'sync').converged).toEqual(['limited']);
   });
 
+  it('retires, under --sync, the secret of a converged client its entry moves off a secret', () => {
+    const keys = { jwks_uri: 'https://kept.example.com/jwks.json' };
+    const moved = entry({
+      client_id: 'kept',
+      token_endpoint_auth_method: 'private_key_jwt',
+      ...keys,
+    });
+    const keyed = entry({
+      client_id: 'keyed',
+      token_endpoint_auth_method: 'private_key_jwt',
+      ...keys,
+    });
+    const state = stateOf([KEPT, keyed]);
+    const clients = [moved, keyed, entry({ client_id: 'new', token_endpoint_auth_method: 'none' })];
+    expect(
+      retiredSecretClients(state, clients, selectSeedClients(state, clients, 'sync'), 'sync')
+    ).toEqual(['kept']);
+    // --rotate writes a hash no secret matches for every such client itself;
+    // the default converges nothing.
+    for (const mode of ['rotate', 'create'] as const) {
+      expect(
+        retiredSecretClients(state, clients, selectSeedClients(state, clients, mode), mode)
+      ).toEqual([]);
+    }
+    expect(
+      retiredSecretClients(state, [KEPT], selectSeedClients(state, [KEPT], 'sync'), 'sync')
+    ).toEqual([]);
+  });
+
   it('lets --rotate alone vouch for a client no operator path is known to have written', () => {
     const orphan = entry({ client_id: 'orphan' });
     expect(vouchableClients(STATE, [orphan, file[2]], 'rotate')).toEqual(['orphan']);
@@ -204,6 +235,7 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
     rotated: [{ id: 'row-kept', clientId: 'kept', clientSecret: 'secret-kept' }],
     firstPartyChanges: [],
     needSecret: [],
+    secretRetired: [],
     cimdGrants: [],
     resources: [],
     ...edit,
@@ -255,11 +287,37 @@ describe('seedAuditEntry', () => {
       operationClass: 'read',
       effects: [],
     });
-    expect(
-      (entry.diff?.change.after as Record<string, Record<string, unknown>>)['seed']
-    ).toMatchObject({
-      dryRun: true,
+    const after = entry.diff?.change.after as Record<string, Record<string, unknown>> | undefined;
+    expect(after?.['seed']).toMatchObject({ dryRun: true });
+  });
+
+  it('records a failed run as failed, with who ran it and the name of the error only', () => {
+    const failed = seedFailureAuditEntry(
+      REALM,
+      { mode: 'sync', dryRun: false, run: RUN },
+      'SeedPoliciesNotStoredError'
+    );
+    expect(failed).toMatchObject({
+      realmId: REALM,
+      actorKind: 'host_operator',
+      actorId: 'deploy',
+      actorRealmId: null,
+      operationId: 'realms.imports.apply',
+      operationClass: 'security',
+      effects: ['import'],
+      outcome: 'failed',
+      traceId: RUN.id,
     });
+    const after = failed.diff?.change.after as Record<string, Record<string, unknown>> | undefined;
+    expect(after?.['run']).toMatchObject({ command: SEED_COMMAND, host: 'db-host-1' });
+    expect(after?.['seed']).toEqual({
+      mode: 'sync',
+      dryRun: false,
+      failure: 'SeedPoliciesNotStoredError',
+    });
+    expect(
+      seedFailureAuditEntry(REALM, { mode: 'create', dryRun: true, run: RUN }, 'Error')
+    ).toMatchObject({ operationId: 'realms.imports.plan', operationClass: 'read', effects: [] });
   });
 
   it('classifies a run as the admin API classifies an import, a new secret a security change', () => {
@@ -272,6 +330,10 @@ describe('seedAuditEntry', () => {
     expect(
       seedClassification({ ...empty, rotated: [{ id: 'r', clientId: 'kept', clientSecret: 's' }] })
     ).toEqual({
+      operationClass: 'security',
+      effects: ['token-content', 'import'],
+    });
+    expect(seedClassification({ ...empty, secretRetired: ['kept'] })).toEqual({
       operationClass: 'security',
       effects: ['token-content', 'import'],
     });

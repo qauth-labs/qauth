@@ -133,6 +133,22 @@ describe('parseSeedFile', () => {
       )?.exitCode
     ).toBe(SEED_EXIT.usage);
   });
+
+  it('keeps the system client of the deployment out of clients when system_client names another', () => {
+    const file = {
+      realm: 'master',
+      system_client: {
+        client_id: 'portal2',
+        redirect_uris: ['https://portal.example.com/callback'],
+        jwks_uri: 'https://portal.example.com/jwks.json',
+      },
+      clients: [{ ...CLIENT, client_id: 'system' }],
+    };
+    expect(issuesOf(file)).toEqual({
+      exitCode: SEED_EXIT.usage,
+      issues: [expect.objectContaining({ pointer: '/clients/0/client_id' })],
+    });
+  });
 });
 
 /** The lines a report printed, by stream. */
@@ -193,6 +209,7 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
     rotated: [{ id: 'row-kept', clientId: 'kept', clientSecret: 'kept-secret' }],
     firstPartyChanges: [],
     needSecret: [],
+    secretRetired: [],
     cimdGrants: [],
     resources: [],
     ...edit,
@@ -218,10 +235,20 @@ describe('reportSeed', () => {
     expect(out).not.toContain('  jwt');
   });
 
-  it('says --sync converged without counting a rotation', () => {
+  it('says --sync converged without counting a rotation, and names a retired secret', () => {
     const { out, io } = captured();
-    reportSeed(resultOf({ mode: 'sync', rotated: [] }), FILE, io);
-    expect(out.join('\n')).toContain('Seeded realm "master": 2 created, 1 synced, 0 skipped.');
+    reportSeed(resultOf({ mode: 'sync', rotated: [], secretRetired: ['kept'] }), FILE, io);
+    const text = out.join('\n');
+    expect(text).toContain('Seeded realm "master": 2 created, 1 synced, 0 skipped.');
+    expect(text).toMatch(/Secret retired \(.*\):\n {2}kept\n/);
+  });
+
+  it('exits 1 when --sync leaves a client needing a secret it does not hold', () => {
+    const { err, io } = captured();
+    expect(
+      reportSeed(resultOf({ mode: 'sync', rotated: [], needSecret: ['kept'] }), FILE, io)
+    ).toBe(SEED_EXIT.failed);
+    expect(err.join('\n')).toContain('--rotate');
   });
 
   it('names every refused entry on stderr and exits 1', () => {

@@ -61,14 +61,25 @@ import {
  * - **The other sections** (`cimd_clients`, `resources`, `system_client`),
  *   which the import does not plan yet, are applied as the seed always
  *   applied them, each entry converged on the file.
- * - **One transaction.** The whole run commits, or nothing does. A secret is
- *   generated here, printed once by the command after the commit, and never
- *   stored, logged or audited: only its Argon2id hash is stored.
+ * - **A secret no entry uses is retired.** A client converged onto a method
+ *   without a secret gets a hash no secret matches in place of its old one
+ *   (#1138): `--rotate` writes one for every such client, `--sync` for each
+ *   that moves off a secret, so no secret it held lets it in if a later file
+ *   moves it back.
+ * - **Policies need a stored document.** A file with `policies` is refused
+ *   on a realm whose policies are not stored yet (one no auth server has
+ *   booted against): every field the file leaves out would take this
+ *   process's environment, not the server's.
+ * - **One transaction**, at READ COMMITTED as the operator paths it calls
+ *   expect. The whole run commits, or nothing does. A secret is generated
+ *   here, printed once by the command after the commit, and never stored,
+ *   logged or audited: only its Argon2id hash is stored.
  * - **One audit row** in the realm's admin audit log (API-06): actor kind
  *   `host_operator`, the operating-system user, its uid and the host, the
  *   command and its arguments, the plan as an import records it, and what the
  *   run did beside it. A dry run (`--dry-run`) plans, writes that row as
- *   `realms.imports.plan`, and changes nothing else.
+ *   `realms.imports.plan`, and changes nothing else. A run that fails writes
+ *   a `failed` row in a transaction of its own ({@link recordFailedSeed}).
  */
 
 /** The command the audit row names. */
@@ -201,6 +212,34 @@ export function seedPlanFile(file: RealmFile, selection: SeedSelection): RealmFi
   };
 }
 
+/**
+ * `--sync`: the converged clients whose stored client authenticates with a
+ * secret and whose entry authenticates without one. The import keeps a
+ * client's secret hash, so the run retires the secret, as the seed always
+ * did for a client without one (#1138). `--rotate` retires it with every
+ * converged client's, and the default creates only.
+ */
+export function retiredSecretClients(
+  state: ImportState,
+  clients: readonly RealmFileClient[],
+  selection: SeedSelection,
+  mode: SeedMode
+): string[] {
+  if (mode !== 'sync') return [];
+  const stored = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
+  const listed = new Map(clients.map((entry) => [entry.client_id, entry] as const));
+  return selection.converged.filter((clientId) => {
+    const was = stored.get(clientId);
+    const now = listed.get(clientId);
+    return (
+      was !== undefined &&
+      now !== undefined &&
+      authenticatesWithSecret(storedClientOf(was)) &&
+      !authenticatesWithSecret(storedClientOf(now))
+    );
+  });
+}
+
 /** A client `--rotate` gave a new secret, or, when it authenticates without one, a hash no secret matches. */
 export interface RotatedClient {
   readonly id: string;
@@ -257,12 +296,30 @@ export interface SeedResult {
   readonly firstPartyChanges: readonly FirstPartyChange[];
   /** `--sync`: the converged clients that now authenticate with a secret they do not hold. */
   readonly needSecret: readonly string[];
+  /** `--sync`: the converged clients moved off a secret, whose secret is retired. */
+  readonly secretRetired: readonly string[];
   /** Applied runs only: what each `cimd_clients` entry did. */
   readonly cimdGrants: readonly CimdGrantResult[];
   /** Applied runs only: what each `resources` entry did. */
   readonly resources: readonly ResourceSeedResult[];
   /** Applied runs with a `system_client` section only. */
   readonly systemClient?: SystemClientResult;
+}
+
+/**
+ * The file has `policies`, and the realm's policies are not stored yet: the
+ * fields the file leaves out would be filled from the seed process's
+ * environment and stored, where the auth server fills them from its own when
+ * it boots.
+ */
+export class SeedPoliciesNotStoredError extends Error {
+  constructor(readonly realm: string) {
+    super(
+      `Realm "${realm}" has no stored policies yet. Start the auth server once against this ` +
+        "database (it stores each realm's policies at boot), then run the seed again."
+    );
+    this.name = 'SeedPoliciesNotStoredError';
+  }
 }
 
 /** What a run reads and writes through: the seed process's plugins. */
@@ -299,15 +356,20 @@ function sectionsChanged(result: Pick<SeedResult, 'cimdGrants' | 'resources' | '
  * classifies an import (`classifyImportApply`): a run that changes nothing
  * is a read, one whose changes are all writes a write, and any other a
  * security operation with the effect `import` beside its changes'. A new
- * secret, a vouched client and an entry of another section changed are
- * security changes that alter who receives tokens (`token-content`).
+ * secret, a retired one, a vouched client and an entry of another section
+ * changed are security changes that alter who receives tokens
+ * (`token-content`).
  */
 export function seedClassification(result: SeedResult): {
   operationClass: AdminAuditEntry['operationClass'];
   effects: string[];
 } {
   if (result.status === 'planned') return { operationClass: 'read', effects: [] };
-  const beside = result.rotated.length > 0 || result.vouched.length > 0 || sectionsChanged(result);
+  const beside =
+    result.rotated.length > 0 ||
+    result.secretRetired.length > 0 ||
+    result.vouched.length > 0 ||
+    sectionsChanged(result);
   if (result.plan.changes.length === 0 && !beside) return { operationClass: 'read', effects: [] };
   if (result.plan.class !== 'security' && !beside) return { operationClass: 'write', effects: [] };
   return {
@@ -318,6 +380,22 @@ export function seedClassification(result: SeedResult): {
         result.plan.effects.includes(effect) ||
         (beside && effect === 'token-content')
     ),
+  };
+}
+
+/** Who ran the seed with which arguments on which host, as its audit row records it. */
+function runRecordOf(run: SeedRun) {
+  const { operator } = run;
+  return {
+    command: SEED_COMMAND,
+    arguments: [...run.arguments],
+    operatingSystemUser: {
+      name: operator.name,
+      uid: operator.uid,
+      loginUid: operator.loginUid,
+      sudoUser: operator.sudoUser,
+    },
+    host: operator.host,
   };
 }
 
@@ -335,17 +413,7 @@ export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntr
     ...result.rotated.filter((r) => r.clientSecret !== undefined).map((r) => r.clientId),
   ];
   const after = {
-    run: {
-      command: SEED_COMMAND,
-      arguments: [...run.arguments],
-      operatingSystemUser: {
-        name: operator.name,
-        uid: operator.uid,
-        loginUid: operator.loginUid,
-        sudoUser: operator.sudoUser,
-      },
-      host: operator.host,
-    },
+    run: runRecordOf(run),
     policiesVersion: applied ? policiesVersionAfter(result.plan) : result.plan.baseVersion,
     import: importRecordOf(result.plan, applied ? givenASecret : []),
     seed: {
@@ -357,6 +425,7 @@ export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntr
       refused: result.selection.refused.map(({ clientId, kind }) => ({ clientId, kind })),
       vouched: [...result.vouched],
       rotated: result.rotated.map(({ clientId }) => clientId),
+      secretRetired: [...result.secretRetired],
       cimdClients: result.cimdGrants.map(({ clientId, status }) => ({ clientId, status })),
       resources: result.resources.map(({ resource, status }) => ({ resource, status })),
       ...(result.systemClient === undefined
@@ -382,6 +451,64 @@ export function seedAuditEntry(result: SeedResult, run: SeedRun): AdminAuditEntr
     requestDigest: null,
     traceId: run.id,
   };
+}
+
+/**
+ * The admin audit row of a run that failed, as the admin API records a call
+ * that failed (`failed`): the run's own row rolled back with everything it
+ * wrote, so this one records who ran the seed with which arguments on which
+ * host, the mode, and the name of the error, never its message. An apply is
+ * recorded as the security operation it would have been, a dry run as a read.
+ */
+export function seedFailureAuditEntry(
+  realmId: string,
+  options: Pick<SeedOptions, 'mode' | 'dryRun' | 'run'>,
+  failure: string
+): AdminAuditEntry {
+  const { run } = options;
+  const after = {
+    run: runRecordOf(run),
+    seed: { mode: options.mode, dryRun: options.dryRun, failure },
+  };
+  return {
+    realmId,
+    actorKind: 'host_operator',
+    actorId: run.operator.name,
+    actorRealmId: null,
+    actChain: null,
+    operationId: options.dryRun ? IMPORT_OPERATION_IDS.plan : IMPORT_OPERATION_IDS.apply,
+    operationClass: options.dryRun ? 'read' : 'security',
+    effects: options.dryRun ? [] : ['import'],
+    outcome: 'failed',
+    diff: { change: { before: {}, after: after as JsonObject }, annotations: {} },
+    approvals: [],
+    requestDigest: null,
+    traceId: run.id,
+  };
+}
+
+/**
+ * Record a run that failed in a transaction of its own (every run is
+ * recorded, #533). A run whose realm does not exist records nothing: the
+ * audit log is the realm's.
+ *
+ * @returns whether a row was written
+ */
+export async function recordFailedSeed(
+  server: SeedServer,
+  options: Pick<SeedOptions, 'file' | 'mode' | 'dryRun' | 'run'>,
+  error: unknown
+): Promise<boolean> {
+  const failure = error instanceof Error ? error.name : 'Error';
+  return server.db.transaction(async (tx) => {
+    const realm = await server.repositories.realms.findByName(options.file.realm, tx);
+    if (realm === undefined) return false;
+    await server.repositories.adminAuditLog.appendAdminAudit(
+      tx,
+      seedFailureAuditEntry(realm.id, options, failure)
+    );
+    return true;
+  });
 }
 
 /** A new client secret: 32 random bytes, hex, as the import makes one. */
@@ -468,11 +595,16 @@ async function rotateSecrets(
   return rotated;
 }
 
+/** The run's isolation level. */
+const READ_COMMITTED = { isolationLevel: 'read committed' } as const;
+
 /**
  * Run the seed: read the realm, select the entries, plan, and unless it is a
  * dry run apply, in one transaction with the run's audit row.
  *
  * @throws SeedRealmNotFoundError when the file's realm does not exist
+ * @throws SeedPoliciesNotStoredError when the file has `policies` and the
+ *   realm's are not stored yet
  * @throws PlanChangedError, ImportApplyError, the policy store's and the
  *   repositories' errors: nothing is changed
  */
@@ -483,6 +615,9 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
     systemClientId: options.systemClientId,
     isCimdClientId: options.isCimdClientId,
   };
+  // READ COMMITTED, as each operator path the run calls opens its own when it
+  // runs alone: a revocation reads the tokens committed while it waited for
+  // the client's lock (`provisionSystemClient`, a first-party profile removed).
   return server.db.transaction(async (tx) => {
     const realm = await server.repositories.realms.findByName(file.realm, tx);
     if (realm === undefined) throw new SeedRealmNotFoundError(file.realm);
@@ -491,7 +626,18 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
 
     // --rotate vouches for a client no operator path is known to have
     // written: read it as the operator's, and mark it so once the run applies.
-    const read = await readImportState(server, target, reserved, tx);
+    // Only the clients the file names: the plan prunes nothing, so it reads
+    // no other, and a realm with more clients than an import reads is seeded.
+    const read = await readImportState(
+      server,
+      target,
+      reserved,
+      tx,
+      clients.map((entry) => entry.client_id)
+    );
+    if (file.policies !== undefined && read.policiesVersion === 0) {
+      throw new SeedPoliciesNotStoredError(realm.name);
+    }
     const vouchable = vouchableClients(read, clients, mode);
     const vouchedRows = [];
     for (const clientId of vouchable) {
@@ -515,6 +661,7 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
             .filter((change) => change.op === 'update' && change.needsSecret)
             .map((change) => change.key as string)
         : [];
+    const secretRetired = retiredSecretClients(state, clients, selection, mode);
 
     const base = {
       realm: target,
@@ -524,6 +671,7 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
       vouched: vouched.map((row) => row.clientId),
       createdWithoutSecret,
       needSecret,
+      secretRetired,
     };
     if (options.dryRun) {
       const result: SeedResult = {
@@ -564,6 +712,16 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
             actor
           )
         : [];
+    for (const clientId of secretRetired) {
+      const row = await server.repositories.oauthClients.findByClientId(realm.id, clientId, tx);
+      if (row === undefined) throw new Error(`The client ${clientId} is gone`);
+      await server.repositories.oauthClients.update(
+        realm.id,
+        row.id,
+        { clientSecretHash: unusableSecretHash() },
+        tx
+      );
+    }
 
     // The sections the import does not plan yet, after the clients they may
     // name, each entry converged on the file, the system client last.
@@ -592,5 +750,5 @@ export async function runSeed(server: SeedServer, options: SeedOptions): Promise
     };
     await server.repositories.adminAuditLog.appendAdminAudit(tx, seedAuditEntry(result, run));
     return result;
-  });
+  }, READ_COMMITTED);
 }

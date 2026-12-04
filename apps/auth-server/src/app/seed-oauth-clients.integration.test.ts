@@ -28,7 +28,12 @@ import {
  * - `--dry-run` prints the plan and changes nothing but its audit row.
  * - A file's `policies` are applied, through the policy store.
  * - Each run writes one admin audit row, actor kind `host_operator`, with
- *   the operating-system user and the host.
+ *   the operating-system user and the host; a run that fails, a `failed`
+ *   row of its own.
+ * - What the seed always kept: a client that authenticates without a secret
+ *   gets none (#1138), an entry may not lift a stored
+ *   `client_credentials_scopes` (#891), and only `--rotate` takes on a client
+ *   no operator path is known to have written.
  *
  * Every test names clients of its own, so the realm the server booted with
  * serves them all. Locally the suite skips when no Docker daemon is
@@ -263,6 +268,126 @@ describe('db:seed-oauth-clients on the realm file (#533)', () => {
     expect(after?.client_secret_hash).toBe(before?.client_secret_hash);
   });
 
+  it('--sync retires the secret of a client its entry moves off a secret', async () => {
+    const id = clientId('retired');
+    const created = await seed({ realm: E2E_REALM_NAME, clients: [entry(id)] });
+    const secret = printedSecret(created.stdout, id);
+    expect(secret).toBeDefined();
+
+    const run = await seed(
+      {
+        realm: E2E_REALM_NAME,
+        clients: [
+          entry(id, {
+            token_endpoint_auth_method: 'private_key_jwt',
+            jwks_uri: 'https://worker.example.com/jwks.json',
+          }),
+        ],
+      },
+      '--sync'
+    );
+    expect(run.code, run.stderr).toBe(0);
+    expect(run.stdout).toContain(`Secret retired`);
+    const after = await clientRow(id);
+    expect(
+      await app().passwordHasher.verifyPassword(after?.client_secret_hash ?? '', secret ?? '')
+    ).toBe(false);
+    const seedSection = (await auditRows()).at(-1)?.masked_diff.after['seed'];
+    expect(seedSection?.['secretRetired']).toEqual([id]);
+  });
+
+  it('creates a private_key_jwt and a public client with no secret, and --rotate replaces their hash (#1138)', async () => {
+    const keyed = clientId('keyed');
+    const spa = clientId('spa');
+    const file = {
+      realm: E2E_REALM_NAME,
+      clients: [
+        entry(keyed, {
+          token_endpoint_auth_method: 'private_key_jwt',
+          jwks_uri: 'https://worker.example.com/jwks.json',
+        }),
+        entry(spa, {
+          grant_types: ['authorization_code'],
+          redirect_uris: ['https://spa.example.com/callback'],
+          token_endpoint_auth_method: 'none',
+        }),
+      ],
+    };
+
+    const created = await seed(file);
+    expect(created.code, created.stderr).toBe(0);
+    expect(created.stdout).not.toContain('secret:');
+    expect(created.stdout).toContain(
+      `  ${keyed}: created, no secret (authenticates with private_key_jwt)`
+    );
+    expect(created.stdout).toContain(`  ${spa}: created, no secret (authenticates with none)`);
+    const before = await clientRow(keyed);
+
+    const rotated = await seed(file, '--rotate');
+    expect(rotated.code, rotated.stderr).toBe(0);
+    expect(rotated.stdout).not.toContain('secret:');
+    expect(rotated.stdout).toContain(
+      `  ${keyed}: rotated, no secret (authenticates with private_key_jwt)`
+    );
+    const after = await clientRow(keyed);
+    expect(after?.client_secret_hash).toMatch(/^\$argon2id\$/);
+    expect(after?.client_secret_hash).not.toBe(before?.client_secret_hash);
+  });
+
+  it('refuses an entry that would lift a stored client_credentials_scopes, and writes one that names it (#891)', async () => {
+    const id = clientId('limited');
+    const limited = entry(id, {
+      scopes: ['reports:read', 'reports:write'],
+      client_credentials_scopes: ['reports:read'],
+    });
+    await seed({ realm: E2E_REALM_NAME, clients: [limited] });
+    const before = await clientRow(id);
+
+    const unlimited = entry(id, { scopes: ['reports:read', 'reports:write'] });
+    for (const flag of ['--sync', '--rotate']) {
+      const refused = await seed(
+        { realm: E2E_REALM_NAME, clients: [{ ...unlimited, name: 'Lifted' }] },
+        flag
+      );
+      expect(refused.code, flag).toBe(1);
+      expect(refused.stderr).toContain(id);
+      expect(refused.stderr).toContain('client_credentials_scopes');
+      expect(refused.stdout).not.toContain('secret:');
+      expect(await clientRow(id)).toEqual(before);
+    }
+
+    const synced = await seed(
+      { realm: E2E_REALM_NAME, clients: [{ ...limited, name: 'Kept limit' }] },
+      '--sync'
+    );
+    expect(synced.code, synced.stderr).toBe(0);
+    expect((await clientRow(id))?.name).toBe('Kept limit');
+  });
+
+  it('refuses a client no operator path is known to have written under --sync, and --rotate vouches for it', async () => {
+    const id = clientId('orphan');
+    await seed({ realm: E2E_REALM_NAME, clients: [entry(id)] });
+    await app().dbPool.query(
+      `UPDATE oauth_clients SET provisioned_by_operator = false
+        WHERE realm_id = $1 AND client_id = $2`,
+      [realmId, id]
+    );
+    const renamed = { realm: E2E_REALM_NAME, clients: [entry(id, { name: 'Vouched' })] };
+
+    const refused = await seed(renamed, '--sync');
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain(id);
+    expect(await clientRow(id)).toMatchObject({
+      name: 'Report worker',
+      provisioned_by_operator: false,
+    });
+
+    const vouched = await seed(renamed, '--rotate');
+    expect(vouched.code, vouched.stderr).toBe(0);
+    expect(vouched.stdout).toContain('Vouched for');
+    expect(await clientRow(id)).toMatchObject({ name: 'Vouched', provisioned_by_operator: true });
+  });
+
   it('--dry-run prints the plan and changes nothing', async () => {
     const id = clientId('planned');
     const state = await realmState();
@@ -306,14 +431,70 @@ describe('db:seed-oauth-clients on the realm file (#533)', () => {
 
     const snapshot = await app().policyStore.get(realmId);
     expect(snapshot?.version).toBe(read.policiesVersion + 1);
-    expect(
-      (snapshot?.policies as Record<string, Record<string, unknown>>)['password']?.['minLength']
-    ).toBe(minLength);
-    const audit = await auditRows();
-    const row = audit[audit.length - 1];
-    expect(row?.operation_id).toBe('realms.imports.apply');
-    expect(row?.masked_diff.after['import']?.['changes']).toEqual([
+    const stored = snapshot?.policies as Record<string, Record<string, unknown>> | undefined;
+    expect(stored?.['password']?.['minLength']).toBe(minLength);
+    const row = (await auditRows()).at(-1);
+    if (row === undefined) throw new Error('no audit row');
+    expect(row.operation_id).toBe('realms.imports.apply');
+    expect(row.masked_diff.after['import']?.['changes']).toEqual([
       expect.objectContaining({ section: 'policies', path: 'password.minLength' }),
     ]);
+  });
+
+  it('refuses policies on a realm whose policies are not stored, and records the failed run', async () => {
+    const { readImportState } = await import('./admin/imports/state');
+    const { POLICIES_SECTION } = await import('./admin/imports/policies-section');
+    const read = await readImportState(
+      app(),
+      { id: realmId, name: E2E_REALM_NAME },
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined
+    );
+    const policies = POLICIES_SECTION.export(read) as Record<string, Record<string, unknown>>;
+    // A realm no server has booted against, as CI's seeding step makes one.
+    const name = `seed-bare-${++suffix}`;
+    const { rows } = await app().dbPool.query<{ id: string }>(
+      'INSERT INTO realms (name) VALUES ($1) RETURNING id',
+      [name]
+    );
+    const bare = rows[0]?.id ?? '';
+    const state = async () =>
+      (
+        await app().dbPool.query<{ text: string }>(
+          `SELECT r::text AS text FROM realms r WHERE r.id = $1`,
+          [bare]
+        )
+      ).rows[0]?.text;
+    const before = await state();
+
+    const run = await seed({ realm: name, policies });
+    expect(run.code).toBe(1);
+    expect(run.stderr).toContain('has no stored policies yet');
+    expect(run.stderr).toContain('The failed run is recorded in the admin audit log.');
+    expect(await state()).toBe(before);
+
+    const { rows: audit } = await app().dbPool.query<AuditRow & { readonly outcome: string }>(
+      `SELECT actor_kind, actor_id, actor_realm_id, operation_id, operation_class, effects,
+              masked_diff, trace_id, outcome
+         FROM admin_audit_log WHERE realm_id = $1 ORDER BY seq`,
+      [bare]
+    );
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      actor_kind: 'host_operator',
+      actor_id: OPERATOR.name,
+      actor_realm_id: null,
+      operation_id: 'realms.imports.apply',
+      outcome: 'failed',
+    });
+    expect(audit[0]?.masked_diff.after['seed']).toMatchObject({
+      mode: 'create',
+      dryRun: false,
+      failure: 'SeedPoliciesNotStoredError',
+    });
+    expect(audit[0]?.masked_diff.after['run']).toMatchObject({
+      operatingSystemUser: { name: OPERATOR.name, uid: OPERATOR.uid },
+      host: OPERATOR.host,
+    });
   });
 });
