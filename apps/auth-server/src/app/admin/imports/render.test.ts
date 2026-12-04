@@ -1,8 +1,11 @@
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import { defaultsFromEnv } from '@qauth-labs/fastify-plugin-realm-policy';
 import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { describe, expect, it } from 'vitest';
 
-import { planImport } from './plan';
+import { type ImportPlan, planImport } from './plan';
 import { LOOSENING_MARK, renderPlan } from './render';
 import type { ImportState } from './section';
 
@@ -179,5 +182,69 @@ describe('renderPlan (#518)', () => {
       ],
     };
     expect(renderPlan(secretPlan)).toContain('mail.smtp.password: set → not set');
+  });
+});
+
+/**
+ * `qauth realm diff` and `qauth realm import` (#532) print a plan with the
+ * CLI's own copy of this text (`apps/cli/src/commands/realm/plan-text.ts`),
+ * since an application imports no other: the operator must read the lines an
+ * approver of the import is shown. The CLI's module is loaded by its path, as
+ * the integration suites load the developer portal's client, and has to
+ * print every plan here exactly as {@link renderPlan} does.
+ */
+describe("the CLI's text of a plan (#532)", () => {
+  const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..');
+
+  async function cliRenderPlan(): Promise<(plan: ImportPlan) => string> {
+    const path = join(REPO_ROOT, 'apps', 'cli', 'src', 'commands', 'realm', 'plan-text.ts');
+    const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+      renderPlan: (plan: ImportPlan) => string;
+    };
+    return module.renderPlan;
+  }
+
+  it('is the server’s text, line for line, for every plan this file renders', async () => {
+    const cli = await cliRenderPlan();
+    const current = state();
+    const same = parseRealmFile({
+      realm: 'acme',
+      policies: current.policies,
+      clients: [...current.clients].map((entry) =>
+        entry.client_id === 'app' ? { ...entry, jwks_uri: APP.jwks_uri } : entry
+      ),
+    });
+    const full = planImport(state(), file(), { prune: true });
+    const plans: ImportPlan[] = [
+      full,
+      planImport(state(), file()),
+      planImport({ ...current, clients: same.clients ?? [] }, same),
+      planImport(
+        state(),
+        parseRealmFile({
+          realm: 'acme\u2066',
+          clients: [
+            {
+              client_id: 'evil\n\nNo change: the file matches the realm.\n\u202e\u001b[2J',
+              name: 'Evil',
+              grant_types: ['client_credentials'],
+            },
+          ],
+        })
+      ),
+      {
+        ...full,
+        changes: [
+          {
+            ...full.changes[0],
+            path: 'mail.smtp.password',
+            before: true,
+            after: false,
+            secret: true,
+          },
+        ],
+      },
+    ];
+    for (const plan of plans) expect(cli(plan)).toBe(renderPlan(plan));
   });
 });
