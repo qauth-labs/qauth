@@ -384,9 +384,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clients, passkeys, wallets, credential issuers and upstream providers that
   QAuth checks. Each row names its code location, its exposure, its
   replacement and that replacement's standard, what blocks it, and its issue.
-  It records that ID tokens are RS256 on a realm with an RS256 key, as the
-  default realm gets at its first boot, and are never hybrid, and it flags the
-  planned RS256 access tokens of #1177. ADR-005 and the design records page
+  It records that ID tokens are RS256 on a realm with an RS256 key, which the
+  default realm gets at its first boot unless a key variable supplies its
+  token key, and are never hybrid. It flags the planned RS256 access tokens of
+  #1177, and the TLS 1.2 RSA key transport that Node's default cipher list
+  still allows on outbound connections. ADR-005 and the design records page
   link it.
 
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
