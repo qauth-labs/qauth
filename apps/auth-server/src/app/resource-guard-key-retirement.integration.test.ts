@@ -166,11 +166,17 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
   /**
    * A deployment that sets no key variable, plus `extra`: the store holds the
    * keys. A key variable that holds a compromised key refuses the boot, so
-   * no test here sets one.
+   * no test here sets one. A failed push is retried within seconds, as in
+   * the SSF suites, rather than after the default 30.
    */
   function variables(extra: Record<string, string> = {}): Record<string, string> {
     if (!infra || !jwt) throw new Error('infrastructure not started');
-    const environment: Record<string, string> = { ...baseEnvironment(infra, jwt), ...extra };
+    const environment: Record<string, string> = {
+      ...baseEnvironment(infra, jwt),
+      EVENT_DELIVERY_RETRY_INITIAL_DELAY: '1',
+      EVENT_DELIVERY_RETRY_MAX_DELAY: '2',
+      ...extra,
+    };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
     return environment;
@@ -366,7 +372,8 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
       },
     });
     expect(created.statusCode, created.body).toBe(201);
-    expect(created.json<{ events_delivered: string[] }>().events_delivered).toEqual([KEY_RETIRED]);
+    const stream = created.json<{ stream_id: string; events_delivered: string[] }>();
+    expect(stream.events_delivered).toEqual([KEY_RETIRED]);
 
     // The resource server: the rule's 5-minute cache, and the endpoint the
     // stream pushes to, mounted as a host mounts the guard's handler.
@@ -407,11 +414,20 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
 
     await retireOnNode(app, kid);
 
-    await vi.waitFor(() => expect(guard.isKidDenied(kid)).toBe(true), {
+    /** What the transmitter and the guard did, for a failure's message. */
+    const delivery = async (): Promise<string> => {
+      const { rows } = await app.dbPool.query(
+        `SELECT status, attempt_count, last_status_code, last_error_class FROM event_deliveries
+         WHERE destination_kind = 'ssf' AND destination_id = $1`,
+        [stream.stream_id]
+      );
+      return JSON.stringify({ answers, pushes: endpoint.requests.length, deliveries: rows });
+    };
+    await vi.waitFor(async () => expect(guard.isKidDenied(kid), await delivery()).toBe(true), {
       timeout: DELIVERY_BOUND_MS,
       interval: 100,
     });
-    expect(answers).toEqual([202]);
+    expect(answers, await delivery()).toEqual([202]);
     expect(endpoint.requests).toHaveLength(1);
     expect(endpoint.requests[0]?.headers['content-type']).toBe('application/secevent+jwt');
 
