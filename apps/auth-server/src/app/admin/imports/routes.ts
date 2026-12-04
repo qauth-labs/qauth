@@ -15,6 +15,7 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { updateRealmPolicies } from '../../helpers/realm-policy-update';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { type ClientCheckContext, clientCheckContext } from '../clients/operations';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -226,9 +227,14 @@ function storeRefusal(error: unknown, realmId: string): unknown {
 }
 
 /** What `applyPlan` writes with, in the admin handler of `request`. */
-function applyDependencies(request: FastifyRequest, realmId: string): ApplyPlanDependencies {
+function applyDependencies(
+  request: FastifyRequest,
+  realmId: string,
+  clientChecks: ClientCheckContext
+): ApplyPlanDependencies {
   const fastify = request.server;
   return {
+    clientChecks,
     repositories: fastify.repositories,
     policyStore: {
       update: async (id, patch, options) => {
@@ -334,7 +340,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
           tx,
           plan,
           adminEventActor(caller),
-          applyDependencies(request, realm.id)
+          applyDependencies(request, realm.id, await clientCheckContext(request, realm))
         );
       } catch (error) {
         throw storeRefusal(error, realm.id);

@@ -6,6 +6,8 @@ import { urlCredentialPaths } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import type { ClientCheckContext } from '../clients/operations';
+import { adminMembersOf, changedClientProblems } from './client-checks';
 import {
   authenticatesWithSecret,
   IMPORT_CLIENT_FIELDS,
@@ -120,6 +122,13 @@ export interface ApplyPlanDependencies {
   hashSecret(secret: string): Promise<string>;
   /** Record `event` in `tx`, as `actor`'s. */
   emit(tx: ImportTransaction, event: ImportClientEvent, actor: ImportActor): Promise<void>;
+  /**
+   * The context of the checks `clients.update` makes, which each changed
+   * client passes again as it will be stored, read under its lock: the admin
+   * API's apply gives it (ADR-019 Decision 11). A host tool, which those
+   * checks do not bind, gives none.
+   */
+  readonly clientChecks?: ClientCheckContext;
 }
 
 /** A client secret the import generated: answered once, never stored. */
@@ -475,6 +484,21 @@ class PlanApplication {
     }));
     if (!isDeepStrictEqual(comparableChanges(replanned), comparableChanges(changes))) {
       throw new PlanChangedError(`the client ${clientId} changed`);
+    }
+    // The plan's check read the row outside this lock, and a member no
+    // import writes (the client's own token lifetime) may have moved since
+    // without changing the plan: the client as it will be stored passes the
+    // checks clients.update makes, or nothing is written.
+    if (this.deps.clientChecks !== undefined) {
+      const named = adminMembersOf(changes.map((change) => change.path));
+      const problems = changedClientProblems(after, row, named, this.deps.clientChecks);
+      if (problems.length > 0) {
+        throw new ImportApplyError(
+          `The client ${clientId} fails the checks clients.update makes: ${problems
+            .map((problem) => problem.message)
+            .join('; ')}`
+        );
+      }
     }
     const updated = await this.deps.repositories.oauthClients.updateByImport(
       this.realmId,

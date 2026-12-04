@@ -138,10 +138,17 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   }
   // A client the import writes passes the checks clients.create and
   // clients.update make, and changes no member no admin operation writes:
-  // the import grants nothing the single operations would not.
+  // the import grants nothing the single operations would not. A changed
+  // client's row is read in the same transaction as the plan.
   const refused = [
     ...unwritableMemberProblems(file, plan),
-    ...(await importedClientProblems(request, caller.targetRealm, file, plan)),
+    ...(await importedClientProblems(
+      request,
+      caller.targetRealm,
+      file,
+      plan,
+      request.adminPipeline?.transaction
+    )),
   ];
   if (refused.length > 0) {
     throw new UnprocessableContentError(refused, CLIENT_SETTINGS_REFUSED_MESSAGE);

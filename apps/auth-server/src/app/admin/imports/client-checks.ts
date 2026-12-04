@@ -5,12 +5,19 @@ import type { FastifyRequest } from 'fastify';
 
 import type { UnprocessableField } from '../../helpers/api-request-errors';
 import type { RealmRow } from '../../helpers/request-realm';
-import { clientCheckContext, clientSettingsProblems } from '../clients/operations';
+import type { ClientFieldProblem } from '../clients/fields';
+import {
+  type ClientCheckContext,
+  clientCheckContext,
+  clientSettingsProblems,
+} from '../clients/operations';
+import { type AdminClient, adminClientOf, type OAuthClientRecord } from '../clients/representation';
 import {
   adminViewOf,
   IMPORT_CLIENT_FIELDS,
   type ImportClientField,
   type ImportClientFieldName,
+  type StoredClient,
   storedClientOf,
 } from './client-fields';
 import type { ImportPlan } from './plan';
@@ -24,7 +31,10 @@ import type { ImportPlan } from './plan';
  * without the response type it needs, first-party trust its rules refuse. A
  * created client is checked whole; a changed one on the members the plan
  * changes and the rules across them, as an update is, so a stored value an
- * earlier release allowed does not block an unrelated change.
+ * earlier release allowed does not block an unrelated change. A changed
+ * client is checked as it will be stored: the members no realm-file member
+ * writes (its owner, how it registered, its own token lifetimes) are the
+ * stored row's, so a rule that reads one reads its value, not a placeholder.
  */
 
 /** A realm-file member by the admin representation's member it maps to. */
@@ -33,6 +43,53 @@ const MEMBER_OF_ADMIN = new Map(
     ([name, field]) => (field.admin === undefined ? [] : [[field.admin as string, name] as const])
   )
 );
+
+/** The admin representation's members the changes of the realm-file members `paths` name. */
+export function adminMembersOf(paths: Iterable<string>): Set<string> {
+  const names = new Set<string>();
+  for (const path of paths) {
+    const admin = (
+      IMPORT_CLIENT_FIELDS[path as ImportClientFieldName] as ImportClientField | undefined
+    )?.admin;
+    if (admin !== undefined) names.add(admin);
+  }
+  return names;
+}
+
+/**
+ * The admin representation of `client` as it will be stored over `row`, the
+ * client the realm holds: the members the client field table maps from
+ * `client`, every other one as the row keeps it, since no import writes it.
+ * `clients.update` checks the stored client with its patch applied; an
+ * import checks this.
+ */
+export function changedClientView(client: StoredClient, row: OAuthClientRecord): AdminClient {
+  const mapped = adminViewOf(client) as unknown as Record<string, unknown>;
+  const view: Record<string, unknown> = { ...adminClientOf(row) };
+  for (const field of Object.values(IMPORT_CLIENT_FIELDS) as ImportClientField[]) {
+    if (field.admin !== undefined) view[field.admin] = mapped[field.admin];
+  }
+  return view as unknown as AdminClient;
+}
+
+/**
+ * What the checks `clients.update` makes refuse of `client`, a changed client
+ * as it will be stored over `row`, whose changes name the admin members
+ * `named`: each a JSON Pointer into the admin representation, empty when
+ * nothing. The import's apply runs it at plan time and again under the row's
+ * lock, before it writes the client.
+ */
+export function changedClientProblems(
+  client: StoredClient,
+  row: OAuthClientRecord,
+  named: ReadonlySet<string>,
+  context: ClientCheckContext
+): ClientFieldProblem[] {
+  return clientSettingsProblems(
+    { client: changedClientView(client, row), named: new Set(named), problems: [] },
+    context
+  );
+}
 
 /** A pointer into the admin representation as one into the file's client entry at `index`. */
 function filePointerOf(pointer: string, index: number): string {
@@ -45,44 +102,52 @@ function filePointerOf(pointer: string, index: number): string {
 /**
  * What the admin API's client checks refuse of the clients `plan` creates or
  * changes, each a JSON Pointer into the request's body: empty when nothing.
+ * A changed client's stored row is read in `tx`, the handler's transaction
+ * when there is one; one gone meanwhile is not checked, since the apply then
+ * answers that the plan changed.
  */
 export async function importedClientProblems(
   request: FastifyRequest,
   realm: RealmRow,
   file: RealmFile,
-  plan: ImportPlan
+  plan: ImportPlan,
+  tx?: Parameters<FastifyRequest['server']['repositories']['oauthClients']['findByClientId']>[2]
 ): Promise<UnprocessableField[]> {
   const entries = file.clients ?? [];
-  const changed = new Map<string, Set<string>>();
+  const changed = new Map<string, string[]>();
   const created = new Set<string>();
   for (const change of plan.changes) {
     if (change.section !== 'clients' || change.key === null) continue;
     if (change.op === 'create') created.add(change.key);
     if (change.op !== 'update') continue;
-    const admin = (
-      IMPORT_CLIENT_FIELDS[change.path as ImportClientFieldName] as ImportClientField | undefined
-    )?.admin;
-    const names = changed.get(change.key) ?? new Set<string>();
-    if (admin !== undefined) names.add(admin);
-    changed.set(change.key, names);
+    changed.set(change.key, [...(changed.get(change.key) ?? []), change.path]);
   }
   if (created.size === 0 && changed.size === 0) return [];
 
   const context = await clientCheckContext(request, realm);
+  const clients = request.server.repositories.oauthClients;
   const problems: UnprocessableField[] = [];
-  entries.forEach((entry, index) => {
-    const isNew = created.has(entry.client_id);
-    const named = changed.get(entry.client_id);
-    if (!isNew && named === undefined) return;
-    const applied = {
-      client: adminViewOf(storedClientOf(entry)),
-      named: named ?? new Set<string>(),
-      problems: [],
-    };
-    for (const problem of clientSettingsProblems(applied, context, isNew)) {
+  for (const [index, entry] of entries.entries()) {
+    const paths = changed.get(entry.client_id);
+    let found: ClientFieldProblem[];
+    if (created.has(entry.client_id)) {
+      const applied = {
+        client: adminViewOf(storedClientOf(entry)),
+        named: new Set<string>(),
+        problems: [],
+      };
+      found = clientSettingsProblems(applied, context, true);
+    } else if (paths !== undefined) {
+      const row = await clients.findByClientId(realm.id, entry.client_id, tx);
+      if (row === undefined) continue;
+      found = changedClientProblems(storedClientOf(entry), row, adminMembersOf(paths), context);
+    } else {
+      continue;
+    }
+    for (const problem of found) {
       problems.push({ pointer: filePointerOf(problem.pointer, index), message: problem.message });
     }
-  });
+  }
   return problems;
 }
 

@@ -457,6 +457,30 @@ describe('applying a realm-file import (#531, real containers)', () => {
     expect(await stored(realm.id)).toEqual(before);
   });
 
+  // The client checks read a changed client as it will be stored: its own
+  // token lifetime is no realm-file member, and stays the row's.
+  it("refuses with 422 an environment change that leaves a client's own token lifetime longer than the realm's, and changes nothing", async () => {
+    const realm = await tenant('kilo');
+    // Two hours: within development's 8, beyond production's 15 minutes.
+    await operatorClient(realm.id, {
+      environment: 'development',
+      accessTokenLifespanSeconds: 7200,
+    });
+    const securityAdmin = await adminOf(realm.id, 'security-admin');
+    const promoted = editClient(await exported(realm.id, securityAdmin), 'portal', (entry) => ({
+      ...entry,
+      environment: 'production',
+    }));
+    const planned = await plan(realm.id, securityAdmin, promoted);
+    expect(planned.changes.map((change) => change.path)).toEqual(['environment']);
+
+    const before = await stored(realm.id);
+    const refused = await apply(realm.id, securityAdmin, promoted, planned.digest);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.body).toContain('accessTokenLifespanSeconds is longer than the realm');
+    expect(await stored(realm.id)).toEqual(before);
+  });
+
   // Acceptance criterion 4 of #531.
   it('refuses the whole import with 403 when the caller lacks the permission of one change', async () => {
     const realm = await tenant('delta');

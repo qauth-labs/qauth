@@ -3,6 +3,7 @@ import { parseRealmFile, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
+import type { ClientCheckContext } from '../clients/operations';
 import type { OAuthClientRecord } from '../clients/representation';
 import {
   applyPlan,
@@ -47,6 +48,13 @@ const WORKER = {
   client_credentials_scopes: ['reports:read'],
   token_endpoint_auth_method: 'private_key_jwt',
   jwks_uri: 'https://worker.example.com/jwks.json',
+};
+
+/** The checks' context of a realm whose production clients get 15 minutes, development ones 8 hours. */
+const CLIENT_CHECKS: ClientCheckContext = {
+  customSchemes: [],
+  realmAccessLifetime: (environment) => (environment === 'development' ? 28_800 : 900),
+  realmRefreshLifetime: 2_592_000,
 };
 
 let ids = 0;
@@ -254,8 +262,8 @@ class FakeRealm {
     };
   }
 
-  apply(plan: ImportPlan) {
-    return applyPlan(TX, plan, ACTOR, this.dependencies());
+  apply(plan: ImportPlan, clientChecks?: ClientCheckContext) {
+    return applyPlan(TX, plan, ACTOR, { ...this.dependencies(), clientChecks });
   }
 }
 
@@ -398,6 +406,37 @@ describe('applyPlan (#531)', () => {
 
     await expect(realm.apply(plan)).rejects.toThrow('the client app changed');
     expect(realm.writes.map(([what]) => what)).toEqual(['lock']);
+  });
+
+  it('refuses a changed client that fails the checks clients.update makes as it will be stored, before writing it', async () => {
+    // The client's own lifetime is no realm-file member, so the file cannot
+    // show it: moved to production, the client would keep two hours, longer
+    // than the realm's 15 minutes for production.
+    const realm = new FakeRealm([
+      rowOf(APP, { environment: 'development', accessTokenLifespanSeconds: 7200 }),
+    ]);
+    const plan = realm.plan({ clients: [{ ...APP, environment: 'production' }] });
+    expect(plan.changes.map((change) => change.path)).toEqual(['environment']);
+
+    await expect(realm.apply(plan, CLIENT_CHECKS)).rejects.toThrow(
+      "The client app fails the checks clients.update makes: accessTokenLifespanSeconds is longer than the realm's access token lifetime for this environment, 900 seconds"
+    );
+    await expect(realm.apply(plan, CLIENT_CHECKS)).rejects.toBeInstanceOf(ImportApplyError);
+    expect(realm.writes.map(([what]) => what)).toEqual(['lock', 'lock']);
+
+    // Within the production lifetime the same plan applies.
+    const stored = realm.clients.get('app') as OAuthClientRecord;
+    realm.clients.set('app', { ...stored, accessTokenLifespanSeconds: 600 });
+    await realm.apply(plan, CLIENT_CHECKS);
+    expect(realm.clients.get('app')?.environment).toBe('production');
+  });
+
+  it('leaves the checks of clients.update to the caller that gives them: a host tool gives none', async () => {
+    const realm = new FakeRealm([
+      rowOf(APP, { environment: 'development', accessTokenLifespanSeconds: 7200 }),
+    ]);
+    await realm.apply(realm.plan({ clients: [{ ...APP, environment: 'production' }] }));
+    expect(realm.clients.get('app')?.environment).toBe('production');
   });
 
   it('refuses a client the plan deletes that moved, and one that is gone', async () => {
