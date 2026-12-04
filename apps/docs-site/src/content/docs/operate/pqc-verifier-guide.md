@@ -119,19 +119,25 @@ private material (no `priv`, no `d`).
 
 ## 2. Token delivery: reference-token / introspection is the default
 
-The post-quantum signature is large. Measured on a representative token
-(`libs/server/jwt/src/lib/token-size.bench.test.ts`, #247):
+The post-quantum signature is large. Measured on 2026-12-04 on representative
+tokens signed by a realm's own keys, with hybrid signing on
+(`apps/auth-server/src/app/token-size.bench.test.ts`, #1194):
 
-| Artifact                                 | Bytes    | Fits a 4 KB cookie? | Fits a 2 KB URL? |
-| ---------------------------------------- | -------- | ------------------- | ---------------- |
-| Access **bearer** JWS (`.token`)         | **802**  | ✅                  | ✅               |
-| ID-token bearer JWS                      | **658**  | ✅                  | ✅               |
-| Detached **ML-DSA-65** signature         | **4412** | ❌                  | ❌               |
-| Compound (bearer + signature), if inline | **5214** | ❌                  | ❌               |
+| Artifact                                    | Bytes    | Fits a 4 KB cookie? | Fits a 2 KB URL? |
+| ------------------------------------------- | -------- | ------------------- | ---------------- |
+| User access **bearer** JWS                  | **1007** | ✅                  | ✅               |
+| Agent access **bearer** JWS, `act` chain    | **970**  | ✅                  | ✅               |
+| ID token (classical, EdDSA)                 | **704**  | ✅                  | ✅               |
+| Detached **ML-DSA-65** signature            | **4412** | ❌                  | ❌               |
+| Compound (bearer + signature), if inline    | **5419** | ❌                  | ❌               |
+| Introspection response with `pqc_signature` | **4747** | —                   | —                |
+| Realm JWKS, one active and one retired pair | **5742** | —                   | —                |
 
-Because the signature is detached, the **bearer token stays ~800 bytes** in
+Because the signature is detached, the **bearer token stays about 1 KB** in
 every channel — it never balloons. The 4412-byte ML-DSA signature is delivered
-out-of-band. Accordingly:
+out-of-band, in the introspection response. ADR-005 (the #1194 amendment)
+gives the full table, the store's memory per live token and the budgets the
+bench holds each number to. Accordingly:
 
 - **`PQC_TOKEN_DELIVERY=reference`, the only delivery QAuth has:** the bearer
   token is validated normally; the PQC component is retrieved and checked via

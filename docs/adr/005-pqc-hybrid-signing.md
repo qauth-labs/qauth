@@ -25,6 +25,8 @@
 > | Detached ML-DSA-65 sig (`.pqcSignature`)     | **4412** | ❌ over     | ❌ over  | fits (54%)      |
 > | Compound if inlined (`token`+`pqcSignature`) | **5214** | ❌ over     | ❌ over  | fits (reckless) |
 >
+> **[Measured 2026-07-18 with the JWT library's hybrid helpers and fixed test keys, a path no route uses since the realm signer (#491). The 2026-12-04 amendment (#1194) below measures the per-realm signer path again; this table stays as it was measured.]**
+>
 > The bearer figures include the `pqc_ver` member that #740 added (66 bytes; the 2026-12-03 amendment below). The detached design (#245) keeps the **bearer token a plain ~800 B Ed25519 JWS** in every channel; the fixed ~4412 B ML-DSA-65 signature (3309 raw bytes) is the only large artifact and alone overflows a cookie and a URL. **Decision:** `PQC_TOKEN_DELIVERY` selects delivery when hybrid is on; **`reference` (introspection-first, RFC 7662) is the DEFAULT**, so the PQC material travels in an introspection POST body with no header/cookie ceiling. `self-contained` is permitted only with an explicit `PQC_SELF_CONTAINED_ACK=true` (large-buffer, header-only deployments) — enforced fail-fast in `cryptoEnvSchema`, so **no deployment can silently ship tokens that break header/cookie limits** (AC#3). **[Superseded in part — see the 2026-11-12 amendment (#875): `self-contained` was never built, and is refused until it is.]** Introspection is confirmed as the correct PQC-delivery channel; wiring live hybrid issuance + returning the PQC component from `/introspect` is the #248/#249 integration, gated on the security review.
 >
 > **Amendment (2026-07-18, #248) — SECURITY-GATE OUTCOME (VERDICT: CONDITIONAL PASS):** A three-dimension `auth-specialist` security review of the merged PQC surface (#243–247) — construction/downgrade/tamper/confusion, key-lifecycle/backend-swap, and supply-chain/standards/config-gate, with adversarial re-verification of every high/critical claim — found **zero confirmed HIGH/CRITICAL defects**. Independently verified: both signatures cover a byte-identical JWS signing-input that includes the Ed25519-signed `pqc_alg`/`pqc_kid`; `requirePqc=true` provably rejects a stripped PQC signature; private seeds are non-extractable by default and never reach a public path (JWKS is public-only, type-guarded); verify is fail-closed with a single error vocabulary; `aws-lc-rs` is exact-pinned (`=1.17.3`, committed `Cargo.lock`) with no download-and-execute vector; and the config gate genuinely fails fast (default OFF, PQC opt-in). The capability is cryptographically sound, but **`HYBRID_SIGNING_ENABLED` stays default-OFF everywhere pending the pre-default-on checklist** in [`docs/security/005-pqc-hybrid-signing-review.md`](../security/005-pqc-hybrid-signing-review.md). 13 non-blocking findings (4 MEDIUM, 4 LOW, 5 INFO) are logged there; the load-bearing ones before default-on: ~~**correct the JOSE draft pin**~~ (**DONE, #274** — re-pinned to `PQC_JOSE_MLDSA_SPEC = 'RFC 9964'`, the published successor to `draft-ietf-cose-dilithium`, plus `PQC_JOSE_ALG_POLICY_SPEC = 'RFC 9864'`; no wire change); **make downgrade resistance issuer-signed** (treat the signed `pqc_alg` as binding when live verification is wired, #249); **route the PQC backend through the operator `getSignatureBackend` allowlist**; **unify `MlDsaKey.material()` across the noble/native backends**; and **establish a reproducible/attested native-build channel** before enabling the native backend anywhere. None block merging the surface; each gates the first default-on deployment.
@@ -78,6 +80,44 @@
 > **Amendment (2026-12-04, #1189): the crypto inventory.** This record plans the post-quantum move for token signing alone. QAuth uses RSA and elliptic curves in many other places: TLS, OID4VP response encryption, the OpenID Federation and OID4VP verifier keys, client and upstream assertions, DPoP, passkeys, wallet credentials and release signing. The [crypto inventory](../security/crypto-inventory.md) lists every use, with its code location, its exposure, its replacement and that replacement's standard, what blocks it, and its issue. Retroactive confidentiality comes first: traffic recorded today can be decrypted once its key exchange breaks. Long-lived signing keys follow, then short-lived tokens, then the uses QAuth does not control. Nothing in this record's decisions changes.
 >
 > **Amendment (2026-12-04, #1193): the pre-default-on checklist is re-checked.** The [security gate review](../security/005-pqc-hybrid-signing-review.md) §8 now gives each item its code and its test on `main`: items 2 to 7, 9 and 10 are done, and items 1 (an independent verifier, #1201), 8 (native builds and an attestation run on a release tag, #1196) and 11 (the operator runbook, #1202) stay open. Its §11 reviews the per-realm keys and the signer, and hybrid signing stays default-off.
+>
+> **Amendment (2026-12-04, #1194): the sizes, measured again on the per-realm signer path.** The #247 table above was measured on 2026-07-18. Since then every token is signed by the realm signer with the realm's own keys and issuer (#491), a hybrid token carries `pqc_ver` (#740), an access token carries `client_name` (#1148) and `auth_time` and `amr` (#662), and the JWKS publishes a retired key until its retention ends (#492). Turning hybrid signing on by default (#1195) needs the numbers of that path, for the upgrade note, the operator runbook (#1202) and the request-header question.
+>
+> - **The bench** is now `apps/auth-server/src/app/token-size.bench.test.ts`; it was `libs/server/jwt/src/lib/token-size.bench.test.ts`. It signs through the realm signer and the JWT plugin, stores the signature with `issueAccessToken`, asks the `/oauth/introspect` route, and reads the realm JWKS before and after a rotation. It moved because the key custody guard (ADR-019 Decision 9) keeps the in-process signer out of the JWT library.
+> - **The tokens.** A user token from the authorization code grant, with email, `client_name`, six scopes, `auth_time` and `amr`; an agent token from token exchange, with `client_name` and an `act` chain of depth 2; and the ID token of the user's sign-in, with `name`, `nonce`, `auth_time`, `amr` and `sid`. The realm's issuer is `https://acme.auth.example.com`.
+>
+> Measured 2026-12-04, hybrid signing on. What travels with a request (bytes):
+>
+> | Artifact                                     | Bytes              | Budget | 4 KB cookie | 2 KB URL | 8 KB header |
+> | -------------------------------------------- | ------------------ | ------ | ----------- | -------- | ----------- |
+> | User access token (bearer JWS)               | **1007**           | 1280   | ✅          | ✅       | ✅          |
+> | Agent access token, `act` chain of depth 2   | **970**            | 1280   | ✅          | ✅       | ✅          |
+> | ID token, EdDSA (classical)                  | **704**            | 896    | ✅          | ✅       | ✅          |
+> | ID token, RS256 (classical)                  | **960**            | 1280   | ✅          | ✅       | ✅          |
+> | Detached ML-DSA-65 signature                 | **4412**           | fixed  | ❌ over     | ❌ over  | fits (54%)  |
+> | Detached ML-DSA-87 signature (#1198)         | 6170, not measured | —      | ❌ over     | ❌ over  | fits (75%)  |
+> | User token + ML-DSA-65 signature, if inlined | **5419**           | —      | ❌ over     | ❌ over  | fits (66%)  |
+>
+> What the server answers and keeps (bytes):
+>
+> | Artifact                                               | Bytes     | Budget |
+> | ------------------------------------------------------ | --------- | ------ |
+> | Introspection response, user token                     | **4747**  | 5120   |
+> | Introspection response, agent token                    | **4728**  | 5120   |
+> | Realm JWKS, one active hybrid pair                     | **2876**  | 3584   |
+> | Realm JWKS, one active and one retired hybrid pair     | **5742**  | 7168   |
+> | Store entry per live access token (key 50, value 4452) | **4502**  | 5120   |
+> | Store entries for 10 000 live access tokens            | 42.9 MiB  | —      |
+> | Store entries for 100 000 live access tokens           | 429.3 MiB | —      |
+>
+> - **The bearer token** grew from 802 to 1007 bytes and is still a plain Ed25519 JWS under every ceiling. The agent token is smaller than the user token: it carries no email and no sign-in claims. Each further `act` level adds about 70 bytes, so the deepest chain token exchange issues (`MAX_DELEGATION_DEPTH`, 4) stays inside the budget.
+> - **ID tokens stay classical** (the #1187 amendment), so they carry no `pqc_*` member. The 658 bytes of the #247 table were a hybrid ID token, which no route signs.
+> - **Introspection.** A resource server that checks the post-quantum half receives about 4.7 KB per call, almost all of it the signature. It travels in a response body, which no header or cookie ceiling limits.
+> - **The JWKS.** Each hybrid pair adds about 2.9 KB: the ML-DSA-65 public key is 1952 bytes, 2603 base64url characters. Through a rotation's retention window (14 days by default) the realm JWKS holds two pairs.
+> - **The store.** Each live hybrid access token keeps one entry, `pqc-signature:<jti>`, for as long as the token lives. The memory above is for the entries alone: Redis adds its own overhead per key and rounds each allocation up to a size class of its allocator. An operator sizes Redis with `MEMORY USAGE` on a sample key of their own instance. A deployment with hybrid signing off writes no such entry.
+> - **ML-DSA-87 (#1198).** Its signature is 4627 bytes (FIPS 204, Table 2), 6170 base64url characters: 1758 bytes more than ML-DSA-65 in every introspection response and every store entry. The row is computed, not measured: the realm signer cannot sign with ML-DSA-87 until #1198, and the bench measures it then.
+> - **The budgets.** The bench prints every number above and fails when one passes its budget. A change that passes one measures again and adds a dated table here; the earlier tables stay as they were measured.
+> - Hybrid signing stays default-off. Nothing in this record's decisions changes.
 
 ## Context
 
