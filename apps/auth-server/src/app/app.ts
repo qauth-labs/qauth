@@ -77,6 +77,7 @@ import {
   type EventTelemetry,
   eventTelemetrySettings,
 } from './helpers/event-telemetry';
+import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
@@ -95,7 +96,6 @@ import { realmIssuer, tokenRealm } from './helpers/realm-url';
 import { releaseVersion } from './helpers/release-version';
 import { requestRealm } from './helpers/request-realm';
 import { giveSystemClientsTheDeveloperAudience } from './helpers/system-client-boot';
-import { lookupPqcSignature } from './helpers/hybrid-token';
 import { isJtiRevoked } from './helpers/token-revocation';
 import { createUnavailableSigner } from './helpers/unavailable-signer';
 import { logUnshowableRedirectUris } from './helpers/unshowable-redirect-uris';
