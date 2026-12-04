@@ -1249,7 +1249,10 @@ describe('POST /oauth/introspect route', () => {
 
     it.each([
       ['nothing is stored for it', 'Invalid token: no ML-DSA-65 signature is stored for it'],
-      ['its stored signature does not verify', 'Invalid token: its ML-DSA-65 signature does not verify'],
+      [
+        'its stored signature does not verify',
+        'Invalid token: its ML-DSA-65 signature does not verify',
+      ],
     ])('reports a token as inactive when %s', async (_case, message) => {
       const { result, request, client } = await introspectRefused(new JWTInvalidError(message));
       expect(result).toEqual({ active: false });

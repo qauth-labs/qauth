@@ -524,9 +524,9 @@ describe('POST /auth/logout', () => {
     const handler = ctx.handler;
     if (!handler) throw new Error('Handler missing');
 
-    await expect(
-      handler(logoutRequest('Bearer expired.access.jwt'), createReply())
-    ).rejects.toBe(expired);
+    await expect(handler(logoutRequest('Bearer expired.access.jwt'), createReply())).rejects.toBe(
+      expired
+    );
     // Its claims are never read unchecked, and nothing of the user's ends.
     expect(fastify.jwtUtils.decodeTokenUnsafe).not.toHaveBeenCalled();
     expect(fastify.repositories.refreshTokens.revokeAllForUser).not.toHaveBeenCalled();
