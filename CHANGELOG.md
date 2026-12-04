@@ -39,7 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   audience, and denies the event's `kid` at once. `handleSecurityEventPush`
   answers the push for any framework, and the Fastify plugin's
   `securityEventsPath` mounts it at a route. The new vector family
-  `resource/jwks-cache` runs the rule on a fake clock.
+  `resource/jwks-cache` runs the rule on a fake clock. **Breaking** for a
+  host that set `jwksCacheTtlMs` above 300000: the guard refuses to start
+  until it is lowered or the loud option is set. `JwtValidator`'s `fetch`
+  option is now the guard's `FetchLike`.
 - **Shared test vectors for the parallel hybrid JWS** ([#740]).
   `test-vectors/pqc/parallel-hybrid-jws.json` holds 22 cases, the test-vector
   appendix of `draft-ayan-jose-parallel-hybrid-jws-00`: hybrid and classical

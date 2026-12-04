@@ -254,9 +254,10 @@ Pick the key by `kid` and `alg` together, never by `kid` alone.
 
 The cache lifetime counts from the fetch, and every fetch replaces the whole
 cached set. A fetch that fails after the lifetime ends refuses the token rather
-than use the old set. The ML-DSA key of a hybrid token is found in the same
-set, by the same rule and the same deny-list, as the Ed25519 key. The
-transmitter's JWKS (below) is cached the same way.
+than use the old set. An ML-DSA key is cached, picked and denied the same way
+as an Ed25519 key. A hybrid token is verified here by its Ed25519 signature
+alone; the deny-list also refuses it when its `pqc_kid`, the ML-DSA key, is
+denied. The transmitter's JWKS (below) is cached the same way.
 
 ### Retired keys and the deny-list
 
@@ -319,9 +320,16 @@ endpoint answers as RFC 8935 asks: `202` when it accepts the SET, `400` with an
 nothing), and `503` when the transmitter's JWKS cannot be fetched, so QAuth
 retries. An event the guard does not act on is accepted and ignored.
 
-The deny-list lives in memory: a process that restarts fetches the JWKS afresh,
-which no longer lists a retired key. `deniedKids` seeds it, and
-`guard.denyKid(kid)` adds a `kid` learned another way.
+The deny-list lives in memory, in one guard of one process. A resource server
+that runs several replicas behind one endpoint denies the key at once only on
+the replica the push reached; the others drop it at their next JWKS fetch,
+within 5 minutes. To deny it everywhere at once, give each replica a stream of
+its own, with its own `endpoint_url`, or take the `kid`s from
+`guard.receiveSecurityEvent(set)`, which returns them as `retiredKids`, and
+pass each to `guard.denyKid(kid)` on the other replicas. A process that
+restarts fetches the JWKS afresh, which no longer lists a retired key.
+`deniedKids` seeds the list, and `guard.denyKid(kid)` adds a `kid` learned
+another way.
 
 ## Configuration
 
