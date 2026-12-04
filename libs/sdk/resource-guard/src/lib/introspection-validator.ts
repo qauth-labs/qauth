@@ -20,6 +20,17 @@ import { IntrospectionError, InvalidTokenError } from './errors.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
+/**
+ * How long an introspection call may take, the response body included, in
+ * milliseconds: as long as a JWKS fetch may (`jwks-cache.ts`). A stalled AS
+ * fails the request with an {@link IntrospectionError} rather than holding it.
+ */
+export const INTROSPECTION_TIMEOUT_MS = 5_000;
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === 'TimeoutError';
+}
+
 export interface IntrospectionValidatorOptions {
   /** Full URL of the AS introspection endpoint. */
   endpoint: string;
@@ -95,6 +106,8 @@ export class IntrospectionValidator {
    * Reasons are short and non-sensitive; the token is never echoed.
    */
   async validate(token: string): Promise<ValidatedToken> {
+    // One deadline for the request and the body read alike.
+    const signal = AbortSignal.timeout(INTROSPECTION_TIMEOUT_MS);
     let response: Awaited<ReturnType<FetchLike>>;
     try {
       response = await this.fetchImpl(this.endpoint, {
@@ -109,10 +122,14 @@ export class IntrospectionValidator {
           token,
           token_type_hint: 'access_token',
         }).toString(),
+        signal,
       });
     } catch (err) {
       // Network / transport failure: the AS could not be reached. This is an
       // RS-side operational fault, not an invalid token — surface as 5xx.
+      if (isTimeout(err)) {
+        throw new IntrospectionError('introspection request timed out');
+      }
       throw new IntrospectionError(
         `introspection endpoint unreachable: ${err instanceof Error ? err.message : String(err)}`
       );
@@ -130,10 +147,12 @@ export class IntrospectionValidator {
     let body: IntrospectionResponse;
     try {
       body = (await response.json()) as IntrospectionResponse;
-    } catch {
+    } catch (err) {
       // A 2xx with an unparseable body is a broken/misbehaving AS — again an
       // operational fault rather than an invalid token.
-      throw new IntrospectionError('malformed introspection response');
+      throw new IntrospectionError(
+        isTimeout(err) ? 'introspection request timed out' : 'malformed introspection response'
+      );
     }
 
     if (!body.active) {
