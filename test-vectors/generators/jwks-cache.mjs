@@ -122,7 +122,12 @@ const cases = [
       verify(400, byK1),
       verify(401, byK2),
     ],
-    expected: [valid(1), invalid('denied_kid', 1), invalid('denied_kid', 1), invalid('unknown_kid', 2)],
+    expected: [
+      valid(1),
+      invalid('denied_kid', 1),
+      invalid('denied_kid', 1),
+      invalid('unknown_kid', 2),
+    ],
     notes:
       'Key 1 is denied at T0 + 10, while the cached set and the endpoint still list it: its token is refused at once, and at T0 + 400, past the set’s lifetime, before any fetch. The token of key 2 at T0 + 401 fetches the expired set as usual.',
   },
