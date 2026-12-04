@@ -1070,6 +1070,34 @@ describe('counting and logging', () => {
     expect(serverA.connections).toBe(0);
   });
 
+  it('counts a key exchange it cannot tell as unknown, and a name it does not know as other', async () => {
+    const egress = client();
+    const answer = (keyExchange: string | undefined) => {
+      network.current = {
+        ...net.transport,
+        exchange: async () => ({
+          kind: 'response',
+          status: 204,
+          headers: {},
+          body: Buffer.alloc(0),
+          location: undefined,
+          keyExchange,
+        }),
+      };
+    };
+
+    answer(undefined);
+    await get('https://api.egress.test/', {}, egress);
+    answer('X25519-not-a-group');
+    await get('https://api.egress.test/', {}, egress);
+    answer('constructor');
+    await get('https://api.egress.test/', {}, egress);
+    answer('unknown');
+    await get('https://api.egress.test/', {}, egress);
+
+    expect(egress.keyExchanges()).toEqual({ test: { unknown: 1, other: 3 } });
+  });
+
   it('keeps headers and query strings out of error messages', async () => {
     serverA.handler = redirect('https://10.0.0.7/x?secret=1');
     const err = await refusal(

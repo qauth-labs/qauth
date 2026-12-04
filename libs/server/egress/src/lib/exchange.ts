@@ -77,6 +77,12 @@ export type ExchangeOutcome =
       readonly body: Uint8Array;
       /** The `Location` of a redirect, which the caller decides whether to follow. */
       readonly location: string | undefined;
+      /**
+       * The TLS group the handshake negotiated, such as `X25519MLKEM768` or
+       * `X25519`, `none` with no ephemeral key (RSA key transport in TLS
+       * 1.2), or `undefined` when it cannot be told (#1188).
+       */
+      readonly keyExchange?: string | undefined;
     }
   | {
       readonly kind: 'failed';
@@ -129,6 +135,45 @@ let tlsDefaults: TlsDefaults = {
   minVersion: tls.DEFAULT_MIN_VERSION,
   maxVersion: tls.DEFAULT_MAX_VERSION,
 };
+
+/**
+ * The TLS groups an exchange offers (#1188): the hybrid post-quantum
+ * X25519MLKEM768 first, with key shares for it and for X25519, then the
+ * classical groups a server without ML-KEM may pick. Set on every exchange,
+ * so the order depends on neither OpenSSL's default list nor the fetch
+ * process's environment. The finite-field groups are left out, as DHE is
+ * from the cipher list below, and X448.
+ *
+ * `PREFERRED_TLS_GROUPS` of `@qauth-labs/core-crypto`, which this file cannot
+ * import; `key-exchange.test.ts` holds the two equal.
+ */
+export const EGRESS_TLS_GROUPS = '*X25519MLKEM768:*X25519:P-256:P-384:P-521';
+
+/** Longest TLS group name an outcome carries, in bytes; OpenSSL's are under 32. */
+export const MAX_KEY_EXCHANGE_BYTES = 64;
+
+/** A TLS group name as OpenSSL writes them: `X25519MLKEM768`, `prime256v1`, `ffdhe2048`. */
+export const KEY_EXCHANGE_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
+
+/**
+ * The group a client socket's handshake negotiated, from
+ * `getEphemeralKeyInfo()`: its name, `none` when the key exchange had no
+ * ephemeral key, or `undefined` when it cannot be told or is no name
+ * {@link KEY_EXCHANGE_NAME} takes. As `negotiatedTlsGroup` of
+ * `@qauth-labs/core-crypto`.
+ */
+function negotiatedGroup(socket: tls.TLSSocket): string | undefined {
+  let info: unknown;
+  try {
+    info = socket.getEphemeralKeyInfo();
+  } catch {
+    return undefined;
+  }
+  if (info === null || typeof info !== 'object') return undefined;
+  const name = (info as { name?: unknown }).name;
+  if (typeof name === 'string') return KEY_EXCHANGE_NAME.test(name) ? name : undefined;
+  return Object.keys(info).length === 0 ? 'none' : undefined;
+}
 
 /**
  * Cipher list. Finite-field DHE is left out: a host can name a 10 000-bit
@@ -285,6 +330,7 @@ export function exchange(
         // against the address.
         ...(job.literalFamily === 0 ? { servername: job.hostname } : {}),
         ciphers: egressCiphers(),
+        ecdhCurve: EGRESS_TLS_GROUPS,
         minVersion: tlsDefaults.minVersion,
         maxVersion: tlsDefaults.maxVersion,
         ALPNProtocols: ['http/1.1'],
@@ -311,8 +357,10 @@ export function exchange(
         // event trips an assertion in Node's HTTP client, an uncaught exception.
         if (wireBytes > maxWireBytes) process.nextTick(() => finish(tooLarge()));
       });
+      let keyExchange: string | undefined;
       secure.once('secureConnect', () => {
         clearTimeout(connectTimer);
+        keyExchange = negotiatedGroup(secure);
         if (!settled) onSecured?.();
       });
 
@@ -352,6 +400,7 @@ export function exchange(
               headers: resHeaders,
               body: Buffer.alloc(0),
               location,
+              keyExchange,
             });
             return;
           }
@@ -380,6 +429,7 @@ export function exchange(
               headers: resHeaders,
               body: Buffer.concat(chunks),
               location: undefined,
+              keyExchange,
             })
           );
           res.on('error', (err) => failed(err.message));
@@ -470,10 +520,19 @@ export const MAX_FAILURE_PAYLOAD_BYTES = 4 + 1 + 2 + MAX_FAILURE_MESSAGE_BYTES;
 /**
  * The largest payload of a `response` frame without its body: id, status,
  * header count, each header with the lengths of its name and value, the
- * location's flag, length and bytes.
+ * location's flag, length and bytes, and the key exchange's length and name.
  */
 export const MAX_RESPONSE_FIELDS_BYTES =
-  4 + 2 + 2 + MAX_RESPONSE_HEADERS * 4 + MAX_HEADER_BYTES + 1 + 2 + MAX_LOCATION_BYTES;
+  4 +
+  2 +
+  2 +
+  MAX_RESPONSE_HEADERS * 4 +
+  MAX_HEADER_BYTES +
+  1 +
+  2 +
+  MAX_LOCATION_BYTES +
+  1 +
+  MAX_KEY_EXCHANGE_BYTES;
 
 /** A frame of `type` with `parts` as its payload: the buffers to write, in order. */
 export function encodeFrame(type: number, parts: readonly Uint8Array[] = []): Uint8Array[] {
@@ -637,8 +696,10 @@ function utf8Prefix(text: string, maxBytes: number): Buffer {
  *   for each header the length of its name (u16), the name, the length of its
  *   value (u16) and the value, in Latin-1 as Node gives them; whether there is
  *   a location (u8, 0 or 1) and, when there is, its length (u16) and the
- *   location in Latin-1; then the body, to the end of the frame. The exchange
- *   has held the fields to their bounds ({@link responseHeadProblem}).
+ *   location in Latin-1; the length of the key exchange's group name (u8, 0
+ *   when it is not known) and the name in ASCII; then the body, to the end of
+ *   the frame. The exchange has held the fields to their bounds
+ *   ({@link responseHeadProblem}, {@link KEY_EXCHANGE_NAME}).
  */
 export function encodeOutcome(id: number, outcome: ExchangeOutcome): Uint8Array[] {
   if (outcome.kind === 'failed') {
@@ -653,7 +714,12 @@ export function encodeOutcome(id: number, outcome: ExchangeOutcome): Uint8Array[
   }
   const entries = Object.entries(outcome.headers);
   const { location } = outcome;
-  let length = 4 + 2 + 2 + 1 + (location === undefined ? 0 : 2 + location.length);
+  const keyExchange =
+    outcome.keyExchange !== undefined && KEY_EXCHANGE_NAME.test(outcome.keyExchange)
+      ? outcome.keyExchange
+      : '';
+  let length =
+    4 + 2 + 2 + 1 + (location === undefined ? 0 : 2 + location.length) + 1 + keyExchange.length;
   for (const [name, value] of entries) length += 2 + name.length + 2 + value.length;
   const fields = Buffer.alloc(length);
   let at = fields.writeUInt32BE(id, 0);
@@ -668,8 +734,10 @@ export function encodeOutcome(id: number, outcome: ExchangeOutcome): Uint8Array[
   at = fields.writeUInt8(location === undefined ? 0 : 1, at);
   if (location !== undefined) {
     at = fields.writeUInt16BE(location.length, at);
-    fields.write(location, at, 'latin1');
+    at += fields.write(location, at, 'latin1');
   }
+  at = fields.writeUInt8(keyExchange.length, at);
+  fields.write(keyExchange, at, 'latin1');
   return encodeFrame(FRAME.response, [fields, outcome.body]);
 }
 

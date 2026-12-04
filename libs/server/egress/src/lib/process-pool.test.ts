@@ -252,6 +252,8 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
       status: 200,
       location: undefined,
       headers: { 'content-type': 'text/plain', 'cache-control': 'max-age=60' },
+      // The fixture keeps OpenSSL's default groups, which take the hybrid one (#1188).
+      keyExchange: 'X25519MLKEM768',
     });
     expect(text(outcome)).toBe('ok');
     expect(okRequests).toEqual([{ url: '/doc?x=1', host: `ok.egress.test:${okPort}`, body: '' }]);
@@ -886,7 +888,9 @@ describe('the channel from a fetch process', () => {
         undefined,
       ]);
       expect(MAX_FAILURE_PAYLOAD_BYTES).toBe(4 + 1 + 2 + 2048);
-      expect(MAX_RESPONSE_FIELDS_BYTES).toBe(4 + 2 + 2 + 100 * 4 + 16 * 1024 + 1 + 2 + 8 * 1024);
+      expect(MAX_RESPONSE_FIELDS_BYTES).toBe(
+        4 + 2 + 2 + 100 * 4 + 16 * 1024 + 1 + 2 + 8 * 1024 + 1 + 64
+      );
     });
   });
 
@@ -924,6 +928,8 @@ describe('the channel from a fetch process', () => {
       count = headers.length,
       locationFlag,
       location,
+      keyExchange = '',
+      keyExchangeLength = keyExchange.length,
       body = Buffer.alloc(2),
     }: {
       id?: number;
@@ -932,6 +938,8 @@ describe('the channel from a fetch process', () => {
       count?: number;
       locationFlag?: number;
       location?: string;
+      keyExchange?: string;
+      keyExchangeLength?: number;
       body?: Buffer;
     } = {}): Frame => {
       const parts = [u32(id), u16(status), u16(count)];
@@ -941,6 +949,7 @@ describe('the channel from a fetch process', () => {
       }
       parts.push(Buffer.from([locationFlag ?? (location === undefined ? 0 : 1)]));
       if (location !== undefined) parts.push(u16(location.length), Buffer.from(location, 'latin1'));
+      parts.push(Buffer.from([keyExchangeLength]), Buffer.from(keyExchange, 'latin1'));
       parts.push(body);
       return { type: FRAME.response, payload: Buffer.concat(parts) };
     };
@@ -974,6 +983,7 @@ describe('the channel from a fetch process', () => {
         headers: { a: 'b', 'content-type': 'text/plain; charset=é' },
         body: Buffer.from('ok'),
         location: undefined,
+        keyExchange: 'X25519MLKEM768',
       };
       expect(parse(encoded(encodeOutcome(7, answered)))).toEqual({
         type: 'outcome',
@@ -1060,6 +1070,13 @@ describe('the channel from a fetch process', () => {
       ],
       ['a location with a line break', response({ location: '/a\r\nx-forged: 1' })],
       ['a location flag that is neither 0 nor 1', response({ locationFlag: 2 })],
+      // The key exchange's group name (#1188).
+      ['a key exchange that is not a group name', response({ keyExchange: 'X25519 <b>' })],
+      ['a key exchange above 64 bytes', response({ keyExchange: 'X'.repeat(65) })],
+      [
+        'a key exchange longer than the frame',
+        response({ keyExchange: 'X25519', keyExchangeLength: 9, body: Buffer.alloc(0) }),
+      ],
       // Every bound, each one past its cap.
       ['more than 100 headers', response({ headers: headersOf(101) })],
       ['a header name above 256 bytes', response({ headers: [['n'.repeat(257), 'v']] })],

@@ -106,15 +106,46 @@ export interface EgressCounter {
   inc(labels: EgressCounterLabels): void;
 }
 
+/**
+ * TLS key exchanges of the client's connections since it was created (#1188):
+ * by purpose, then by the group each handshake negotiated, one of
+ * {@link EGRESS_KEY_EXCHANGE_LABELS}.
+ */
+export type EgressKeyExchangeCounts = Record<string, Record<string, number>>;
+
+/**
+ * What the group of a connection is counted as: a group egress offers
+ * (`EGRESS_TLS_GROUPS`, OpenSSL's names), `none` for a TLS 1.2 key exchange
+ * with no ephemeral key (RSA key transport), `unknown` when it cannot be
+ * told, and `other` for any other name, so a fetch process cannot add labels
+ * of its own.
+ */
+export const EGRESS_KEY_EXCHANGE_LABELS = [
+  'X25519MLKEM768',
+  'X25519',
+  'prime256v1',
+  'secp384r1',
+  'secp521r1',
+  'none',
+  'unknown',
+  'other',
+] as const;
+
 /** The part of a pino-style logger the client uses. */
 export interface EgressLogger {
   warn(fields: Record<string, unknown>, message: string): void;
+  /** Gets the line about a server whose key exchange is classical only, when there is one. */
+  info?(fields: Record<string, unknown>, message: string): void;
 }
 
 export interface EgressClientOptions {
   /** Caps of every call, over {@link DEFAULT_EGRESS_LIMITS}. */
   limits?: Partial<EgressLimits>;
-  /** Gets one line per blocked or failed call: purpose, source, realm, host and reason. */
+  /**
+   * Gets one line per blocked or failed call: purpose, source, realm, host and
+   * reason; and, at `info`, one per hour for each purpose and host whose TLS
+   * key exchange is classical only.
+   */
   logger?: EgressLogger;
   /** Also counts blocked and failed calls, besides {@link EgressClient.counts}. */
   counter?: EgressCounter;
@@ -145,6 +176,12 @@ export interface EgressClient {
   ): Promise<ValidatedDestination>;
   /** Blocked and failed calls since the client was created, by purpose. */
   counts(): EgressCounts;
+  /**
+   * The TLS key exchange of every connection the client made, by purpose and
+   * negotiated group (#1188): a remote server without ML-KEM still answers,
+   * over a classical group, and is counted here.
+   */
+  keyExchanges(): EgressKeyExchangeCounts;
 }
 
 const PURPOSE_PATTERN = /^[a-z][a-z0-9_.:-]{0,63}$/;
@@ -248,6 +285,22 @@ function withinDeadline<T>(work: Promise<T>, signal: AbortSignal, host: string):
   });
 }
 
+const KNOWN_KEY_EXCHANGES: ReadonlySet<string> = new Set(EGRESS_KEY_EXCHANGE_LABELS);
+
+/** The label a connection whose handshake negotiated `group` is counted under. */
+function keyExchangeLabel(group: string | undefined): string {
+  if (group === undefined) return 'unknown';
+  return KNOWN_KEY_EXCHANGES.has(group) && group !== 'unknown' && group !== 'other'
+    ? group
+    : 'other';
+}
+
+/** How often the client logs that one purpose's calls to one host are classical only. */
+const CLASSICAL_LOG_INTERVAL_MS = 60 * 60 * 1000;
+
+/** Purpose and host pairs remembered for {@link CLASSICAL_LOG_INTERVAL_MS}, at most. */
+const CLASSICAL_LOG_ENTRIES = 1024;
+
 /** Either permit, or `undefined` when neither exists. */
 function eitherPermit(
   a: AddressPermit | undefined,
@@ -296,6 +349,44 @@ function buildEgressClient(
   // A Map, not an object: a purpose such as `constructor` must not reach a
   // prototype.
   const counts = new Map<string, EgressCounts[string]>();
+  const keyExchangeCounts = new Map<string, Map<string, number>>();
+  /** When each purpose and host was last logged as classical only. */
+  const classicalLogged = new Map<string, number>();
+
+  /**
+   * Count the key exchange of one connection, and log a classical one: the
+   * host only, never the URL, once an hour for each purpose and host.
+   */
+  const recordKeyExchange = (
+    purpose: string,
+    source: EgressSource,
+    realm: string | undefined,
+    host: string,
+    group: string | undefined
+  ): void => {
+    const label = keyExchangeLabel(group);
+    let byGroup = keyExchangeCounts.get(purpose);
+    if (byGroup === undefined) {
+      byGroup = new Map();
+      keyExchangeCounts.set(purpose, byGroup);
+    }
+    byGroup.set(label, (byGroup.get(label) ?? 0) + 1);
+
+    if (label === 'X25519MLKEM768' || label === 'unknown' || options.logger?.info === undefined) {
+      return;
+    }
+    const key = `${purpose} ${host}`;
+    const now = Date.now();
+    const last = classicalLogged.get(key);
+    if (last !== undefined && now - last < CLASSICAL_LOG_INTERVAL_MS) return;
+    if (last === undefined && classicalLogged.size >= CLASSICAL_LOG_ENTRIES)
+      classicalLogged.clear();
+    classicalLogged.set(key, now);
+    options.logger.info(
+      { purpose, source, ...(realm === undefined ? {} : { realm }), host, keyExchange: label },
+      'egress TLS key exchange is classical only: the server offers no X25519MLKEM768'
+    );
+  };
 
   /** Count, log and convert a refusal or failure into the error the caller gets. */
   const report = (
@@ -412,6 +503,7 @@ function buildEgressClient(
           if (result.kind === 'failed') {
             throw new EgressFailure(result.reason, 'failed', result.message);
           }
+          recordKeyExchange(purpose, source, realm, target.hostname, result.keyExchange);
           if (result.location === undefined) {
             const { body: bytes } = result;
             return {
@@ -512,7 +604,12 @@ function buildEgressClient(
       [...counts].map(([purpose, entry]) => [purpose, { ...entry, reasons: { ...entry.reasons } }])
     );
 
-  return { request, validateDestination, counts: snapshot };
+  const keyExchanges = (): EgressKeyExchangeCounts =>
+    Object.fromEntries(
+      [...keyExchangeCounts].map(([purpose, byGroup]) => [purpose, Object.fromEntries(byGroup)])
+    );
+
+  return { request, validateDestination, counts: snapshot, keyExchanges };
 }
 
 /**
@@ -583,5 +680,6 @@ export function createTestEgressClient(options: EgressClientOptions = {}): Egres
       return client.validateDestination(url, validateOptions);
     },
     counts: () => client.counts(),
+    keyExchanges: () => client.keyExchanges(),
   };
 }

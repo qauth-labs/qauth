@@ -152,6 +152,7 @@ function fakeProviderEgress(providers: readonly FakeProvider[]): () => EgressCli
       return { url: parsed.href, host: parsed.hostname, port: 443, addresses: ['192.0.2.10'] };
     },
     counts: () => ({}),
+    keyExchanges: () => ({}),
   });
 }
 
