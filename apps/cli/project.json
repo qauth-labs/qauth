@@ -1,0 +1,45 @@
+{
+  "name": "cli",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/cli/src",
+  "projectType": "application",
+  "tags": ["scope:app"],
+  "targets": {
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": ["default", "^default", { "externalDependencies": ["@typescript/native-preview"] }],
+      "options": {
+        "command": "tsgo -p tsconfig.app.json --noEmit",
+        "cwd": "apps/cli"
+      },
+      "metadata": {
+        "description": "Declared here for the same reason as auth-server's: @nx/js/typescript (Nx 24) infers no `typecheck` target for a project whose @nx/esbuild build type-checks it. Same command shape, inputs and compiler (tsgo) as the inferred targets."
+      }
+    },
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "platform": "node",
+        "outputPath": "dist/apps/cli",
+        "outputFileName": "qauth.js",
+        "format": ["cjs"],
+        "bundle": true,
+        "thirdParty": true,
+        "main": "apps/cli/src/main.ts",
+        "tsConfig": "apps/cli/tsconfig.app.json",
+        "esbuildOptions": {
+          "sourcemap": false,
+          "banner": { "js": "#!/usr/bin/env node" },
+          "outExtension": {
+            ".js": ".js"
+          }
+        }
+      },
+      "metadata": {
+        "description": "Bundle the operator CLI (#532) into one file, dist/apps/cli/qauth.js, which Node runs alone: `node dist/apps/cli/qauth.js realm export --realm <id>`. It uses nothing but Node's own modules (`node:util` parseArgs, `node:crypto`, `fetch`), so the bundle holds no third-party code. The package is private to the workspace; publishing it is a release decision."
+      }
+    }
+  }
+}

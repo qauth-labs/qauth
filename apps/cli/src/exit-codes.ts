@@ -1,0 +1,22 @@
+/**
+ * The exit codes of `qauth` (#532). A script branches on them, so each keeps
+ * its meaning: a command that cannot finish its work exits 1, never 0.
+ */
+export const EXIT = Object.freeze({
+  /** The command did what it was asked. */
+  ok: 0,
+  /** The command failed: the server refused it, or it could not reach the server. */
+  error: 1,
+  /** The arguments are wrong; nothing was sent. */
+  usage: 2,
+  /**
+   * An import needs an approval: it was filed, its page's URL printed, and
+   * nothing was applied. Approve it, then run the import again with
+   * `--approval <id>`, or run it with `--wait`.
+   */
+  approvalRequired: 3,
+  /** `realm diff --exit-code`: the plan is not empty. */
+  changesPending: 4,
+} as const);
+
+export type ExitCode = (typeof EXIT)[keyof typeof EXIT];

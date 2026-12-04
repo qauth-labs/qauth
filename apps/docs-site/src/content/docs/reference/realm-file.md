@@ -3,16 +3,17 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-03'
+lastVerified: '2026-12-04'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
 [policies](/reference/realm-policies/), the clients the operator manages, the
 scopes granted to Client ID Metadata Document (CIMD) clients, the protected
 resources it registers and the developer portal's system client. It holds no
-secret value. The admin API exports it, the admin API and the CLI will import
-it, and the CLI will export it too; an import first shows a dry-run diff of
-every change, authorized change by change
+secret value. The admin API exports and imports it, and the `qauth` command
+line does both through the admin API
+([Realm files from the command line](/operate/realm-file/)); an import first
+shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
 for the `policies` and `clients` sections ([The export](#the-export),

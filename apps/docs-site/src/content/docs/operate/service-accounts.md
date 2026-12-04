@@ -212,6 +212,8 @@ No path stores or takes an admin credential that outlives a few minutes:
 
 - [CI token exchange](/operate/ci-token-exchange/) — a CI job's workload
   token for a service account's admin token, with no stored credential.
+- [Realm files from the command line](/operate/realm-file/) — the `qauth`
+  CLI, which signs in as a service account with its key file.
 - [Topology](/operate/topology/#the-operator-realm) — the operator realm.
 - [Upgrades](/operate/upgrades/#service-accounts-and-the-admin-audience-needs-private_key_jwt)
   — migration 0078, its grants, and the `private_key_jwt` rule.
