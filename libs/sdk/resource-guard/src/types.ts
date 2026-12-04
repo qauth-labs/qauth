@@ -253,14 +253,21 @@ export interface ResourceGuardConfig {
    *
    * The ML-DSA signature is detached from the token, and the AS hands it out
    * over introspection: checking it needs {@link introspectionClient} in
-   * either validation mode, and costs one introspection call per hybrid
-   * token in `jwt` mode. The ML-DSA key is taken from the AS JWKS by the
+   * either validation mode. In `jwt` mode it costs one introspection call
+   * per distinct hybrid token: the signature is kept until the token expires
+   * and verified again on every request. The ML-DSA key is taken from the AS JWKS by the
    * token's signed `pqc_kid`, by the same cache rule and deny-list as the
    * Ed25519 key.
    *
    * `accept` and `required` refuse to start without `introspectionClient`,
    * and with `introspectionLocalCheck: false`: the check needs the token's
-   * verified header and the AS JWKS.
+   * verified header and the AS JWKS. With `introspectionLocalCheck: false`
+   * and `pqc` unset, the guard reads no JWKS, checks no post-quantum
+   * signature and relies on the introspection verdict.
+   *
+   * The default reads the JWKS, not the issuer's switch: while the JWKS
+   * still publishes an `AKP` key, a token signed with Ed25519 alone is
+   * refused, also after the issuer turns hybrid signing off.
    */
   pqc?: PqcMode;
 

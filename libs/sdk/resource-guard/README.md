@@ -376,9 +376,14 @@ is `true` exactly when the guard verified the ML-DSA-65 signature.
 **The check needs introspection credentials**, in either validation mode: the
 detached signature comes from the introspection endpoint only. In `jwt` mode
 the guard introspects a token only when it must verify its post-quantum half,
-one call per such token, so size the AS's introspection rate limit
-(`INTROSPECT_RATE_LIMIT`) for this resource's traffic. The claims stay those
-of the verified JWT; a token the introspection reports inactive is refused.
+and only once: it keeps the detached signature, under a digest of the token,
+until the token expires (up to 1,000 tokens), and verifies it again on every
+request against the JWKS key of that moment. That is one call per distinct
+hybrid token, not per request, so size the AS's introspection rate limit
+(`INTROSPECT_RATE_LIMIT`) for the distinct tokens this resource sees. The
+claims stay those of the verified JWT. A token the introspection reports
+inactive on that call is refused; one revoked after it is accepted until it
+expires, as every token is in `jwt` mode.
 
 ```ts
 await app.register(resourceGuardPlugin, {
@@ -398,6 +403,15 @@ await app.register(resourceGuardPlugin, {
   and the JWKS.
 - With `pqc` unset and no `introspectionClient`, a guard whose issuer publishes
   an `AKP` key refuses every token, and logs why once (`logger.error`).
+- With `introspectionLocalCheck: false` the guard reads no JWKS, so with `pqc`
+  unset it checks no post-quantum signature (`pqcVerified` stays `false`) and
+  relies on the introspection verdict; QAuth's introspection checks the
+  ML-DSA half itself before it answers `active`.
+- The default reads the JWKS, not the issuer's switch. While the AS JWKS still
+  publishes its ML-DSA key, a guard with `pqc` unset refuses tokens signed
+  with Ed25519 alone, also after the issuer turns hybrid signing off. Before
+  turning it off, set `pqc: 'accept'` on the guards, or retire the ML-DSA key
+  from the JWKS.
 - In introspection mode, a JWKS outage falls through to the introspection
   verdict only while the guard checks Ed25519 alone: `pqc: 'off'`, or `pqc`
   unset before the JWKS was seen to publish an `AKP` key. Otherwise the token

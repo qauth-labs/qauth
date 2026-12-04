@@ -21,7 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   held to it in every mode but `'off'`. The signature comes from
   introspection, where QAuth delivers it, so the check needs
   `introspectionClient` in either validation mode; in `jwt` mode the guard
-  introspects only the tokens whose post-quantum half it checks. The ML-DSA
+  introspects only the tokens whose post-quantum half it checks, once per
+  token, and keeps the signature until the token expires. The ML-DSA
   key is picked from the JWKS by the signed `pqc_kid`, under the same cache
   rule and deny-list as the Ed25519 key. A validated token carries
   `pqcVerified`, and the guard takes a `logger`. Verification goes through
