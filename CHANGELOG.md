@@ -367,6 +367,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Two security advisories are fixed: an unauthenticated caller could stall
+  the event loop.** Both are open in the default configuration. Upgrade to
+  this release.
+  - High: [GHSA-738x-43m3-vv75](https://github.com/qauth-labs/qauth/security/advisories/GHSA-738x-43m3-vv75)
+    — the request-line log censor took time quadratic in the length of the
+    URL. A 16 KB request line that repeats an Interaction API prefix cost
+    about 60 ms before any rate limit, so about ten requests a second
+    stalled every route of the process. The check now reads the URL once,
+    and it censors the same URLs as before. Affected: `v0.2.0-rc.0` to
+    `v0.2.9`.
+  - High: [GHSA-4c68-38qp-83xp](https://github.com/qauth-labs/qauth/security/advisories/GHSA-4c68-38qp-83xp)
+    — `POST /oauth/authorize` took `dpop_jkt` in any shape from a JSON body
+    and rebuilt its URL with `String()`. An array nested a few thousand
+    levels deep held the event loop for a second or more per request. The
+    rebuilt URL now carries only strings, numbers and flat lists of them.
+    `dpop_jkt` is accepted as a string or repeated up to 10 times, on
+    `/oauth/authorize` and `/ui/consent`, which is all a query string or a
+    form body can carry. A JSON body with any other `dpop_jkt` is now
+    answered `400`. Affected: `v0.1.4-rc.0`, and `v0.2.0-rc.0` to `v0.2.9`.
+
 - **Every TLS connection QAuth makes or accepts names its key exchange, and
   runs the hybrid post-quantum X25519MLKEM768 where the other side can**
   ([#1188], ADR-005). Traffic recorded today can be decrypted once its key
