@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave when hybrid post-quantum signing (ADR-005) is enabled — what changes, what doesn't, and what to do if you validate the PQC signature.
 sidebar:
   order: 6
-lastVerified: '2026-12-03'
+lastVerified: '2026-12-04'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -15,6 +15,10 @@ anything — you need to do.
 > so the bearer token stays an ordinary `EdDSA` JWS that stock JOSE libraries
 > validate byte-for-byte. Read on only if you want to _additionally_ validate
 > the post-quantum signature.
+>
+> **On `@qauth-labs/resource-guard`, the guard validates it for you** once the
+> issuer publishes an ML-DSA key, and then needs introspection credentials:
+> see [Verifying with `resource-guard`](#5-verifying-with-resource-guard).
 
 ## Current status (read this first)
 
@@ -40,11 +44,11 @@ signing was turned on, and one whose stored signature is gone. So
 introspection hands out a `pqc_signature` only beside an `active: true` that
 has checked it.
 
-What is _not_ shipped yet: a first-party SDK that performs the PQC signature
-check for you. [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md),
-QAuth's own resource-server SDK, verifies the classical Ed25519 signature only.
-The "If you want to validate the post-quantum signature" checklist below is
-something you implement yourself today.
+[`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md),
+QAuth's own resource-server SDK, performs the PQC signature check for you
+(#741): its `pqc` option is described in
+[section 5](#5-verifying-with-resource-guard). Another verifier follows the
+"If you want to validate the post-quantum signature" checklist below.
 
 > The linked [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/)
 > predates live issuance (#275); its own dated note explains the gap. Its
@@ -198,9 +202,10 @@ That's it. Your integration is unaffected by the rollout.
 
 ### If you want to validate the post-quantum signature
 
-Opt-in, for verifiers that want forward-secure assurance. There is no
-first-party SDK support for this yet (`resource-guard` verifies Ed25519 only), so
-this is a checklist for building it yourself:
+Opt-in, for verifiers that want forward-secure assurance. On
+`@qauth-labs/resource-guard`, the guard does all of this
+([section 5](#5-verifying-with-resource-guard)). For any other verifier, this
+is a checklist for building it yourself:
 
 - [ ] Treat a token whose signed header carries **any** of `pqc_ver`,
       `pqc_alg` and `pqc_kid` as asserting a PQC signature, and check all of
@@ -242,6 +247,54 @@ this is a checklist for building it yourself:
       22 cases, each with the outcome the rules above give. The file's
       `description` states the rules step by step.
 
+## 5. Verifying with `resource-guard`
+
+[`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md#hybrid-post-quantum-tokens)
+runs the checklist above itself. Its `pqc` option sets the downgrade policy:
+
+| `pqc`        | A token whose signed header asserts a PQC signature | A token signed with Ed25519 alone |
+| ------------ | --------------------------------------------------- | --------------------------------- |
+| `'required'` | verified; refused unless the signature is valid     | refused                           |
+| `'accept'`   | verified; refused unless the signature is valid     | accepted                          |
+| `'off'`      | accepted on its Ed25519 signature                   | accepted                          |
+
+**Left unset, `pqc` follows the issuer**: `'required'` while the issuer's JWKS
+publishes an `AKP` key, and `'off'` only while it publishes none. The guard
+reads this from the JWKS it already fetches for the Ed25519 key, so a guard
+pointed at a classical issuer validates exactly as before, and the same guard
+starts requiring the PQC signature once the issuer turns hybrid signing on and
+publishes its ML-DSA key.
+
+**`'accept'` is a downgrade.** It accepts a token signed with Ed25519 alone, so
+anyone able to forge Ed25519 sends a token without the three header members
+and is accepted. It exists for a migration window: while tokens issued before
+hybrid signing was turned on are still in flight, which is one access token
+lifetime (`ACCESS_TOKEN_LIFESPAN`, 900 seconds by default). The guard logs the
+choice once, at start. A token that does assert a PQC signature is held to it
+in `'accept'` mode as in `'required'` mode.
+
+**The guard needs introspection credentials** (`introspectionClient`) to check
+the PQC signature, in both of its validation modes, because QAuth delivers the
+detached signature over introspection only:
+
+- In `introspection` mode, the response the guard already asks for carries
+  `pqc_signature`.
+- In `jwt` mode, the guard introspects a token only when it has to verify its
+  PQC half: one call per hybrid token. Size the server's introspection rate
+  limit (`INTROSPECT_RATE_LIMIT`, 30 per minute per caller by default) for the
+  resource server's traffic. A token the introspection reports inactive is
+  refused.
+- `pqc: 'accept'` or `'required'` without `introspectionClient` does not start.
+  With `pqc` unset and no credentials, a guard whose issuer publishes an `AKP`
+  key refuses every token and logs why.
+
+The guard takes the ML-DSA key from the JWKS by the token's signed `pqc_kid`,
+under the same cache rule and deny-list as the Ed25519 key: at most 5 minutes
+old, fetched again for an unknown `pqc_kid` at most once a minute. A validated
+token's `pqcVerified` is `true` exactly when the guard verified the ML-DSA-65
+signature. The guard passes the shared vectors,
+`test-vectors/pqc/parallel-hybrid-jws.json`, in both validation modes.
+
 ## References
 
 - [ADR-005: Post-Quantum Hybrid Signing](/reference/records/adr/005-pqc-hybrid-signing/) — the
@@ -251,5 +304,6 @@ this is a checklist for building it yourself:
 - [OAuth 2.1 Flow → Introspection](/integrate/oauth-flow/#token-introspection-rfc-7662) — the introspection endpoint
   used as the PQC delivery channel.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) —
-  the resource-server SDK that performs (classical) token validation.
+  the resource-server SDK, which validates the Ed25519 and, with `pqc`, the
+  ML-DSA-65 signature.
 - [Keys](/operate/keys/) — generating the ML-DSA seed this feature needs.
