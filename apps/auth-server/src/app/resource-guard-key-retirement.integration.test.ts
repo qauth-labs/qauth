@@ -79,6 +79,8 @@ const OPERATOR = 'guard-retirement-operator';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const PUSH = 'urn:ietf:rfc:8935';
 const KEY_RETIRED = 'urn:qauth:secevent:key-emergency-retired:v1-rc.0';
+/** The event store type an emergency retirement records, once per retired `kid`. */
+const KEY_RETIRED_EVENT_TYPE = 'urn:qauth:event:key.emergency_retired:v1-rc.0';
 /** A public address the fixture DNS hands out for the guard's endpoint. */
 const GUARD_ADDRESS = '93.184.215.14';
 const GUARD_HOST = 'guard.egress.test';
@@ -421,7 +423,26 @@ describe('resource-guard and an emergency key retirement (#668)', () => {
          WHERE destination_kind = 'ssf' AND destination_id = $1`,
         [stream.stream_id]
       );
-      return JSON.stringify({ answers, pushes: endpoint.requests.length, deliveries: rows });
+      const state = async (text: string, values: unknown[] = []) =>
+        (await app.dbPool.query(text, values)).rows;
+      return JSON.stringify({
+        answers,
+        pushes: endpoint.requests.length,
+        deliveries: rows,
+        streamRealm: realm,
+        retirements: await state(
+          `SELECT realm_id::text, xid::text, seq::text FROM events WHERE type = $1`,
+          [KEY_RETIRED_EVENT_TYPE]
+        ),
+        positions: await state(
+          `SELECT realm_id::text, destination_kind, xid::text, seq::text FROM event_delivery_positions`
+        ),
+        horizon: await state(`SELECT pg_snapshot_xmin(pg_current_snapshot())::text AS xmin`),
+        open: await state(
+          `SELECT usename, state, backend_xid::text, backend_xmin::text, left(query, 100) AS query
+           FROM pg_stat_activity WHERE backend_xid IS NOT NULL OR backend_xmin IS NOT NULL`
+        ),
+      });
     };
     await vi.waitFor(async () => expect(guard.isKidDenied(kid), await delivery()).toBe(true), {
       timeout: DELIVERY_BOUND_MS,
