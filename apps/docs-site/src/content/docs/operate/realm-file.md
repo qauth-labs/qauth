@@ -1,0 +1,313 @@
+---
+title: Realm files from the command line
+description: Export a realm as a realm file, see what a changed file would do, and import it with the qauth command line, from a laptop or from a CI job, as a service account of the admin API.
+sidebar:
+  order: 16
+lastVerified: '2026-12-04'
+---
+
+The `qauth` command line keeps a realm's configuration in a file you can
+review: it exports a realm as a [realm file](/reference/realm-file/), shows
+what importing a changed file would do, and imports it.
+
+It is a client of the admin API like any other. Every call is authorized,
+approved and audited as another caller's would be: the CLI holds no key of
+QAuth's, gets no right an admin token does not carry, and cannot approve
+anything. It signs in as a [service account](/operate/service-accounts/),
+with the service account's private key on a laptop, or with a CI platform's
+workload token in a CI job ([CI token exchange](/operate/ci-token-exchange/)).
+
+## Build it
+
+The CLI is part of the QAuth repository and is not published as a package.
+Build it from the release your server runs, with Node.js 26:
+
+```console
+pnpm install --frozen-lockfile
+pnpm nx build cli
+node dist/apps/cli/qauth.js --help
+```
+
+The build is one file, `dist/apps/cli/qauth.js`, with no dependency to
+install beside it: copy it where you run it. The examples below write
+`qauth` for `node dist/apps/cli/qauth.js`.
+
+## Connect it
+
+Each setting comes from a flag or, without it, from an environment variable:
+
+| Flag          | Environment            | What it is                                                                                                           |
+| ------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `--admin-url` | `QAUTH_ADMIN_URL`      | The admin listener's URL, as its `ADMIN_API_BASE_URL` names it.                                                      |
+| `--issuer`    | `QAUTH_ISSUER`         | The operator realm's issuer. The CLI reads its discovery document for the token endpoint.                            |
+| `--key-file`  | `QAUTH_KEY_FILE`       | The service account's private key, a JSON Web Key.                                                                   |
+| `--client-id` | `QAUTH_CLIENT_ID`      | The service account's `client_id`, with a key file.                                                                  |
+| —             | `QAUTH_WORKLOAD_TOKEN` | A CI platform's workload token, exchanged once. Only from the environment: a process's arguments are seen by others. |
+
+Give one credential: a key file with its `client_id`, or a workload token.
+
+- Both URLs must be `https`, or plain `http` to this machine (`localhost`,
+  `127.0.0.1`, `[::1]`): a token travels over TLS. A redirect is refused, and
+  the discovery document must name the issuer exactly as given.
+- Each run makes a new DPoP key (EC P-256) and keeps it in memory. The token
+  it gets is bound to that key, and each call carries a fresh proof of it
+  (RFC 9449).
+- `export` and `diff` ask for `qauth:admin:read`; `import` asks for
+  `qauth:admin:read`, `qauth:admin:write` and `qauth:admin:security`. The
+  token carries those the service account's grants reach, and the admin API
+  decides each call by them.
+- With a key file, the CLI asks for a new token when its token runs out.
+  A workload token is exchanged once: when the admin token it gave runs out,
+  run the command again with a new workload token.
+
+## The service account's key file
+
+The key file holds the service account's private key, as a JWK or as a JWK
+Set with that one key. Its public half is what the service account's client
+lists. The CLI signs a client assertion with it for each token (RFC 7523,
+`private_key_jwt`) and sends only the signature.
+
+- The key's `alg` names its algorithm. Without one, its type decides: EC
+  P-256 `ES256`, P-384 `ES384`, P-521 `ES512`, Ed25519 `EdDSA`, RSA `RS256`.
+- Its `kid`, when it has one, goes in each assertion's header, so the server
+  picks the right key from the client's set.
+- Keep the file readable by its owner alone. The CLI warns when other users
+  of the machine can read it, and no message of the CLI ever quotes it.
+
+To make a key pair, keep the private half and print the public JWK Set:
+
+```console
+node -e '
+const { generateKeyPairSync } = require("node:crypto");
+const { writeFileSync } = require("node:fs");
+const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const kid = "realm-admin-1";
+writeFileSync("realm-admin.key.json",
+  JSON.stringify({ ...privateKey.export({ format: "jwk" }), alg: "ES256", kid }),
+  { mode: 0o600 });
+console.log(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), alg: "ES256", kid }] }));
+' > realm-admin.jwks.json
+```
+
+Then create the service account on a host that holds the database
+credentials, with that public set and the grants it needs on the realms you
+manage ([Create one](/operate/service-accounts/#create-one)): `viewer` for
+`export` and `diff`, `editor` to import display-only changes, and
+`security-admin` to file imports with a security change.
+
+## From a laptop
+
+Export the realm, change the file, see the plan, then import it:
+
+```console
+export QAUTH_ADMIN_URL=https://admin.internal.example.com
+export QAUTH_ISSUER=https://auth.example.com
+export QAUTH_CLIENT_ID=realm-admin
+export QAUTH_KEY_FILE=~/.config/qauth/realm-admin.key.json
+REALM=0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
+
+qauth realm export --realm $REALM --out acme.realm.json
+# edit acme.realm.json, and commit it where it is reviewed
+qauth realm diff --realm $REALM --file acme.realm.json
+qauth realm import --realm $REALM --file acme.realm.json
+```
+
+`export` writes the realm file as the admin API answers it
+([The export](/reference/realm-file/#the-export)), to standard output or to
+`--out`. It holds no secret, and two exports of the same state are the same
+bytes.
+
+`diff` sends the file to the admin API's dry run and prints the plan; it
+applies nothing ([The import plan](/reference/realm-file/#the-import-plan)).
+The plan's head names its digest and what applying it needs. Each change
+line starts with `!` when it loosens, then `+` for an item created, `-` for
+one deleted, `~` for a field changed, and ends with its direction, its class
+and its effects in brackets:
+
+```text
+Import plan for realm 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
+Base: policies version 7; prune: no, items the file leaves out stay
+Digest: 3K5mQ…
+Needs: write, with no approval; scopes …; permissions …
+1 change: 0 loosening (marked !), 0 tightening, 1 neutral
+
+clients (1)
+  ~ portal name: "Portal" → "Customer portal"  [neutral; write]
+```
+
+A change that adds a redirect URI would read
+`! ~ portal redirect_uris: [...] → [...]  [loosening; security: ...]`, and
+make the whole plan a security change.
+
+- `--prune` plans deleting what the realm has and the file leaves out;
+  without it nothing is deleted.
+- `--json` prints the plan exactly as the admin API answers it.
+- `--exit-code` exits 4 when the plan is not empty.
+
+`import` runs the same dry run, prints the plan, then applies exactly that
+plan, naming its digest. When the realm changed between the two, nothing is
+applied (`plan_changed`): run the import again to plan against the realm as
+it stands. A plan with no change applies nothing.
+
+### When the import needs an approval
+
+A plan of neutral client fields, such as a client's `name`, is a write and
+applies at once. A plan with a security change needs a human admin's
+approval, since a service account never approves
+([Security operations need a human](/operate/service-accounts/#security-operations-need-a-human)):
+
+1. The CLI files the approval for exactly this apply, prints its id and the
+   approval page's URL, and exits 3.
+2. A human admin who may approve on the realm opens the page, reads the plan
+   and approves with a fresh passkey; a second, different admin too where
+   the realm makes one mandatory.
+3. Run the import again with `--approval <id>`. The approval binds to the
+   apply's body, so it holds for the same file and the same plan only.
+
+With `--wait`, the CLI does not exit at step 1: it reads the approval every
+five seconds and applies once it is approved. An approval lives five
+minutes; when it is declined, withdrawn or expires first, the import exits 1
+and applies nothing. `--reason <text>` is shown to the approver, as quoted
+text: name the change, the ticket or the commit.
+
+```console
+qauth realm import --realm $REALM --file acme.realm.json --wait \
+  --reason "Allow the portal's second callback, ticket OPS-532"
+```
+
+### Client secrets
+
+A client the import creates that authenticates with a secret
+(`client_secret_basic` or `client_secret_post`) gets a new secret. QAuth
+stores only its hash, and answers it once. The CLI prints it once, to
+standard output, in a labeled block, and writes it to no file:
+
+```text
+----- BEGIN QAUTH CLIENT SECRETS -----
+client_id: billing
+id: 0190f1d3-1a2b-7c3d-9e4f-5a6b7c8d9e0f
+client_secret: 9f2c…
+----- END QAUTH CLIENT SECRETS -----
+```
+
+Put each in your secret store as soon as it is shown: it is never shown
+again. A CI job's log keeps what the job prints, so create clients that
+authenticate with a secret from a laptop, or give the clients a CI job
+creates `private_key_jwt`, which needs no secret.
+
+## Exit codes
+
+| Code | Meaning                                                                     |
+| ---- | --------------------------------------------------------------------------- |
+| 0    | Done: the export written, the plan shown, or the import applied.            |
+| 1    | An error: refused by the server, unreachable, declined or expired approval. |
+| 2    | A usage error: a missing or malformed flag. The command's usage follows.    |
+| 3    | The import needs an approval: its URL is printed, and nothing was applied.  |
+| 4    | `diff --exit-code` found changes: the realm differs from the file.          |
+
+## In a CI job
+
+A CI job needs no key: it exchanges its CI platform's workload token for the
+service account's admin token
+([CI token exchange](/operate/ci-token-exchange/)). Before the first run:
+
+- the service account exists, with the grants the job needs on the realm
+  ([Create one](/operate/service-accounts/#create-one));
+- the operator realm's `admin.workloadIssuers` maps the job's workload
+  tokens to it ([Add a workload issuer](/operate/ci-token-exchange/#add-a-workload-issuer)).
+  Pin the subject to the protected branch the job runs on: a pull request's
+  job gets another subject, and imports nothing.
+
+On any CI platform the job is the same two commands, each given a new
+workload token in `QAUTH_WORKLOAD_TOKEN`, since each token is exchanged
+once:
+
+- on the protected branch, when the file changes:
+  `qauth realm import --realm <id> --file <file> --wait`, which waits for
+  the approval when the plan needs one;
+- on a schedule: `qauth realm diff --realm <id> --file <file> --exit-code`,
+  which fails the job with exit code 4 when the realm drifted from the file.
+
+**Example, GitHub Actions:** the realm file is `acme.realm.json` in a
+repository `acme/realms`. A push to `main` that changes it imports it, then
+checks it; an hourly run only checks it. Each step asks for its own
+workload token:
+
+```yaml
+name: realm
+on:
+  push:
+    branches: [main]
+    paths: [acme.realm.json]
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  QAUTH_ADMIN_URL: https://admin.internal.example.com
+  QAUTH_ISSUER: https://auth.example.com
+  REALM_ID: 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
+
+jobs:
+  realm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: qauth-labs/qauth
+          ref: v0.3.0 # the release your server runs
+          path: qauth
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: qauth/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Build the CLI
+        working-directory: qauth
+        run: pnpm install --frozen-lockfile && pnpm nx build cli
+      - name: Import the realm file
+        if: github.event_name == 'push'
+        run: |
+          workload_token() {
+            curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
+          }
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/dist/apps/cli/qauth.js \
+            realm import --realm "$REALM_ID" --file acme.realm.json --wait \
+            --reason "Merged in ${{ github.repository }} at ${{ github.sha }}"
+      - name: Check the realm against the file
+        run: |
+          workload_token() {
+            curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
+          }
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/dist/apps/cli/qauth.js \
+            realm diff --realm "$REALM_ID" --file acme.realm.json --exit-code
+```
+
+In this example, the entry in `admin.workloadIssuers` names the issuer
+`https://token.actions.githubusercontent.com`, the audience
+`https://auth.example.com/ci`, the subject
+`repo:acme/realms:ref:refs/heads/main` and the service account.
+
+On every platform, an import with a security change prints the approval
+page's URL in the job's log and waits for it; a human admin approves it
+there, and the job goes on. When no one approves within five minutes, the
+job fails and nothing is applied: run it again to file a new approval.
+
+## See also
+
+- [Realm file](/reference/realm-file/) — the format, the export, the import
+  plan and how an import is applied.
+- [Service accounts](/operate/service-accounts/) — create one, its grants,
+  and how its security operations are approved.
+- [CI token exchange](/operate/ci-token-exchange/) — a CI job's workload
+  token for a service account's admin token.
+- [Security operations](/reference/security-operations/) — which admin
+  operations need an approval.

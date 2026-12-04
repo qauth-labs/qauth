@@ -126,6 +126,27 @@ migrations 0082 to 0084, which are safe during a rolling upgrade. Read the
   no service account and was read by nothing; a node of the previous
   release refuses a realm's policies once an entry is added
   ([CI token exchange](https://docs.qauth.dev/operate/ci-token-exchange/)).
+- **The `qauth` operator command line, with realm file commands** ([#532],
+  ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
+  `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
+  with no dependency beside it. It is a client of the admin API: it gets an
+  admin token as a service account, with a client assertion signed by the
+  service account's key file (`private_key_jwt`) or by exchanging a CI
+  workload token (`QAUTH_WORKLOAD_TOKEN`, exchanged once), bound to a DPoP
+  key it makes for each run, and sends every call with a fresh proof.
+  `qauth realm export` writes a realm's realm file; `qauth realm diff`
+  prints the dry run's plan, each change marked tightening, loosening or
+  neutral, or with `--json` the plan as the API answers it, and with
+  `--exit-code` exits 4 when the plan is not empty; `qauth realm import`
+  runs the dry run, prints the plan and applies it by its digest. A plan
+  with a security change files its approval, prints the approval page's URL
+  and exits 3; `--approval <id>` applies once it is approved, and `--wait`
+  reads the approval until it is approved, declined or expired. The secret
+  of a client the import creates is printed once, to standard output, in a
+  labeled block, and written to no file. Exit codes: 0 success, 1 error,
+  2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
+  must be `https`, or `http` to this machine
+  ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
 - **A realm-file import applies, authorized change by change** ([#531],
   ADR-018 §5, ADR-019 Decisions 7 and 11). The admin API's new
   `POST /admin/v1-rc.0/realms/{realmId}/imports/apply` takes the dry run's
@@ -5450,6 +5471,7 @@ It adds migrations 0068 and 0069.
 [#529]: https://github.com/qauth-labs/qauth/issues/529
 [#530]: https://github.com/qauth-labs/qauth/issues/530
 [#531]: https://github.com/qauth-labs/qauth/issues/531
+[#532]: https://github.com/qauth-labs/qauth/issues/532
 [#534]: https://github.com/qauth-labs/qauth/issues/534
 [#535]: https://github.com/qauth-labs/qauth/issues/535
 [#536]: https://github.com/qauth-labs/qauth/issues/536

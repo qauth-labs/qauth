@@ -279,6 +279,9 @@ the log naming the issuer and subject that matched.
 
 - [Service accounts](/operate/service-accounts/) — create one, its grants,
   and how to disable it.
+- [Realm files from the command line](/operate/realm-file/) — the `qauth`
+  CLI in a CI job, with a workload token: import a realm file, and check a
+  realm for drift.
 - [Realm policies](/reference/realm-policies/#admin) — `admin.workloadIssuers`.
 - [Upgrades](/operate/upgrades/#workload-issuers-name-their-audience-subject-and-service-account)
   — the realm policy schema `1-rc.3`.
