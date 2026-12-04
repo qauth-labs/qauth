@@ -130,6 +130,34 @@ export function isPendingAuthorizationHandle(value: unknown): value is string {
 }
 
 /**
+ * Append the members of an authorization request to `search`, as a query
+ * string carries them: a string as it is, a number or a boolean (a JSON body's
+ * `max_age`) spelled out, and each item of a flat list the same way. Anything
+ * else, a nested list or an object, is left out and never converted:
+ * `String()` of an array nested a few thousand levels deep walks every level
+ * and held the event loop for a second or more. The URL built from `search`
+ * is only forwarded, for the authorization endpoint to validate again.
+ */
+export function appendAuthorizeParams(
+  search: URLSearchParams,
+  params: Readonly<Record<string, unknown>>
+): void {
+  for (const [name, value] of Object.entries(params)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      const forwarded = forwardedValue(item);
+      if (forwarded !== undefined) search.append(name, forwarded);
+    }
+  }
+}
+
+/** One value as {@link appendAuthorizeParams} carries it, or `undefined`. */
+function forwardedValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
+/**
  * Normalize a candidate to the canonical relative `/oauth/authorize[?…]` form,
  * or return `null` when it is not one.
  *
