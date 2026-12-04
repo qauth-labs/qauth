@@ -1,3 +1,4 @@
+import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 
@@ -79,6 +80,17 @@ export function createDatabase(config: DatabaseConfig): DatabaseInstance {
   pool.on('error', (error) => {
     logger.error(`PostgreSQL: idle client error: ${error.message}`);
   });
+
+  // Over TLS (an `sslmode` in the connection string), the group each new
+  // connection's key exchange negotiated (#1188): logged once, and again only
+  // when the server's answer changes; a classical one is a warning. pg takes
+  // its TLS settings from the connection string, so the group list is the
+  // process default the server sets at boot.
+  const recordKeyExchange = createTlsKeyExchangeRecorder('PostgreSQL', {
+    info: (message) => logger.info(message),
+    warn: (message) => logger.warn(message),
+  });
+  pool.on('connect', (client) => recordKeyExchange(client.connection.stream));
 
   // Create Drizzle database instance
   const db = drizzle(pool);

@@ -65,6 +65,15 @@ describe('main.ts security invariants', () => {
       /server\.addHook\(\s*'onRequest'\s*,\s*answerUnknownRouteBeforeBody\s*\)/
     );
   });
+
+  // Behaviour is tested in `app/tls-key-exchange.test.ts`; this pins that the
+  // boot runs it before any TLS connection opens (#1188).
+  it('checks the hybrid TLS key exchange before the internal listener and the database', () => {
+    const boot = mainCode.indexOf('bootTlsKeyExchange(');
+    expect(boot).toBeGreaterThan(-1);
+    expect(boot).toBeLessThan(mainCode.indexOf('internalListenerPlan(env)'));
+    expect(boot).toBeLessThan(mainCode.indexOf('awaitDatabaseMigrations('));
+  });
 });
 
 /**

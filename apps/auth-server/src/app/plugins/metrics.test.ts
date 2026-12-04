@@ -213,6 +213,43 @@ describe('event telemetry drop counter (#541)', () => {
   });
 });
 
+describe('egress TLS key exchange counter (#1188)', () => {
+  it("serves the egress client's counts by purpose and group, marking the post-quantum ones", async () => {
+    const keyExchanges = { jwks: { X25519MLKEM768: 4 }, webhook: { X25519MLKEM768: 1, X25519: 2 } };
+    const app = Fastify({ logger: false });
+    app.decorate('egress', {
+      keyExchanges: () => keyExchanges,
+    } as unknown as FastifyInstance['egress']);
+    await app.register(metricsPlugin);
+    await app.register(metricsRoute);
+
+    const first = await app.inject({ method: 'GET', url: '/metrics' });
+    keyExchanges.webhook.X25519 = 3;
+    const second = await app.inject({ method: 'GET', url: '/metrics' });
+
+    expect(first.body).toContain('# TYPE qauth_egress_tls_key_exchanges_total counter');
+    expect(first.body).toMatch(
+      /^qauth_egress_tls_key_exchanges_total\{purpose="jwks",group="X25519MLKEM768",post_quantum="true",app="auth-server"\} 4$/m
+    );
+    expect(first.body).toMatch(
+      /^qauth_egress_tls_key_exchanges_total\{purpose="webhook",group="X25519",post_quantum="false",app="auth-server"\} 2$/m
+    );
+    expect(second.body).toMatch(
+      /^qauth_egress_tls_key_exchanges_total\{purpose="webhook",group="X25519",post_quantum="false",app="auth-server"\} 3$/m
+    );
+    await app.close();
+  });
+
+  it('is absent without the egress client', async () => {
+    const app = await buildApp();
+
+    const res = await app.inject({ method: 'GET', url: '/metrics' });
+
+    expect(res.body).not.toContain('qauth_egress_tls_key_exchanges_total');
+    await app.close();
+  });
+});
+
 describe('metrics + request-id', () => {
   it('exposes /metrics in Prometheus text format with the auth counters', async () => {
     const app = await buildApp();

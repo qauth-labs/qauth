@@ -48,6 +48,7 @@ import {
   describeCertificate,
   internalSecureContextOptions,
   type InternalTlsFiles,
+  internalTlsGroups,
   type InternalTlsMaterial,
   watchInternalTlsFiles,
 } from './tls-files';
@@ -65,9 +66,11 @@ import {
  * decorators with {@link installInternalApi}, and `main.ts` listens on it
  * once the app is ready. It closes with the public listener.
  *
- * With the internal TLS files it serves mutual TLS, TLS 1.3 only: the
+ * With the internal TLS files it serves mutual TLS, TLS 1.3 only, with the
+ * hybrid post-quantum key exchange X25519MLKEM768 alone (#1188): the
  * handshake fails for a client that presents no certificate or one the CA
- * file did not issue. A peer that passes is known by a subject alternative
+ * file did not issue, and for one that offers no X25519MLKEM768 key exchange
+ * unless INTERNAL_TLS_ALLOW_X25519_DOWNGRADE lets X25519 in. A peer that passes is known by a subject alternative
  * name of its certificate: INTERNAL_PEER_ROLES maps it to the role it calls
  * as, `request.peerRole`, and a request from a peer with no role is refused
  * with 403 before any route, or the 404 of a path no route serves, is
@@ -140,6 +143,11 @@ export interface InternalServerTls {
   readonly material: InternalTlsMaterial;
   /** How often the files are read again; the default of `tls-files.ts` unless set. */
   readonly reloadIntervalMs?: number;
+  /**
+   * INTERNAL_TLS_ALLOW_X25519_DOWNGRADE: accept a peer that offers the
+   * classical X25519 key exchange alone. Off unless set.
+   */
+  readonly allowX25519Downgrade?: boolean;
 }
 
 /** Options for {@link createInternalServer}. */
@@ -458,6 +466,20 @@ function isCertificateRefusal(
 }
 
 /**
+ * A refused connection whose client offered no key exchange the listener
+ * takes: under the pinned X25519MLKEM768, a peer built without ML-KEM, such
+ * as an older metrics scraper.
+ */
+function isKeyExchangeRefusal(error: Error): boolean {
+  const code = (error as NodeJS.ErrnoException).code ?? '';
+  return (
+    code === 'ERR_SSL_NO_SUITABLE_KEY_SHARE' ||
+    code === 'ERR_SSL_NO_SHARED_GROUPS' ||
+    /no suitable key share|no shared groups/i.test(error.message)
+  );
+}
+
+/**
  * Build the internal listener's Fastify instance, with the server-wide rules
  * of `main.ts`'s public instance and the admin listener's:
  *
@@ -471,6 +493,8 @@ function isCertificateRefusal(
  * - no proxy is trusted, and no route is chosen by host;
  * - with `tls`, a client certificate the CA file issued is required at the
  *   handshake, and the files are read again while the listener listens;
+ * - with `tls`, the key exchange is X25519MLKEM768 alone, or with X25519 too
+ *   under `tls.allowX25519Downgrade`;
  * - every request is checked for its peer's role before anything else, and
  *   for a certificate that expired or TLS files replaced since its connection
  *   was made; each 403 closes its connection;
@@ -480,6 +504,7 @@ function isCertificateRefusal(
  */
 export function createInternalServer(options: InternalServerOptions): FastifyInstance {
   const { tls } = options;
+  const groups = internalTlsGroups(tls?.allowX25519Downgrade === true);
   const deadline = requestDeadlineOptions(env.REQUEST_TIMEOUT_MS);
   const server = Fastify({
     ...(options.loggerInstance === undefined
@@ -489,7 +514,7 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
       ? {}
       : {
           https: {
-            ...internalSecureContextOptions(tls.material),
+            ...internalSecureContextOptions(tls.material, groups),
             requestCert: true,
             rejectUnauthorized: true,
             // Node's default is 120 s: a connection that never completes its
@@ -548,7 +573,15 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
           ? {}
           : { authorizationError: String(socket.authorizationError) }),
       };
-      if (isCertificateRefusal(error, socket)) {
+      if (isKeyExchangeRefusal(error)) {
+        const suppressed = refusalLog.take('key_exchange', Date.now());
+        if (suppressed !== undefined) {
+          server.log.warn(
+            { ...fields, suppressed, groups },
+            'Refused an internal TLS connection at the handshake: the peer offers no X25519MLKEM768 key exchange; upgrade the peer to one that does (OpenSSL 3.5, Go 1.24 or later), or set INTERNAL_TLS_ALLOW_X25519_DOWNGRADE=true while it cannot'
+          );
+        }
+      } else if (isCertificateRefusal(error, socket)) {
         // At most one line a minute per reason: a TLS health check that
         // presents no certificate would otherwise write one per probe.
         const reason = String(
@@ -577,7 +610,7 @@ export function createInternalServer(options: InternalServerOptions): FastifyIns
           // generation now: the idle ones close, and the next request on a
           // busy one is refused with 403 and closes it, so each peer
           // connects again under the new files.
-          tlsServer.setSecureContext(internalSecureContextOptions(material));
+          tlsServer.setSecureContext(internalSecureContextOptions(material, groups));
           generations.bump();
           server.server.closeIdleConnections();
           server.log.info(

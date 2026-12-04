@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
 import type { AddressInfo, Socket } from 'node:net';
-import { getCACertificates, setDefaultCACertificates } from 'node:tls';
+import { getCACertificates, type SecureVersion, setDefaultCACertificates } from 'node:tls';
 
 import { createTestCertificate } from './test-certificate';
 
@@ -25,13 +25,22 @@ export interface LocalHttpsFixture {
 
 export type LocalFixtureHandler = (req: IncomingMessage, body: Buffer, res: ServerResponse) => void;
 
+/** How the fixture's TLS differs from Node's defaults. */
+export interface LocalFixtureTls {
+  /** The groups the server takes, an OpenSSL group list such as `X25519` (#1188). */
+  readonly ecdhCurve?: string;
+  /** The highest TLS version the server speaks. */
+  readonly maxVersion?: SecureVersion;
+}
+
 const answerOk: LocalFixtureHandler = (_req, _body, res) => {
   res.writeHead(200, { 'content-type': 'text/plain' });
   res.end('local fixture');
 };
 
 export async function startLocalHttpsFixture(
-  handler: LocalFixtureHandler = answerOk
+  handler: LocalFixtureHandler = answerOk,
+  tlsOptions: LocalFixtureTls = {}
 ): Promise<LocalHttpsFixture> {
   const ca = createTestCertificate({ subject: 'egress local fixture CA' });
   const leaf = createTestCertificate({ subject: 'localhost', issuer: ca, dnsNames: ['localhost'] });
@@ -39,7 +48,7 @@ export async function startLocalHttpsFixture(
   const requests: LocalHttpsFixture['requests'] = [];
   const sockets = new Set<Socket>();
   const state = { connections: 0, handler };
-  const server = createServer({ key: leaf.keyPem, cert: leaf.pem }, (req, res) => {
+  const server = createServer({ key: leaf.keyPem, cert: leaf.pem, ...tlsOptions }, (req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
     req.on('end', () => {

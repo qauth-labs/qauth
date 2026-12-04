@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
+import { Agent as HttpsAgent } from 'node:https';
 import { type AddressInfo, createServer as createTcpServer, type Socket } from 'node:net';
 
 import { type DecryptCommandInput, type EncryptCommandInput, KMSClient } from '@aws-sdk/client-kms';
@@ -16,6 +17,7 @@ import { createAwsKmsKekProvider, createKekProvider } from './aws-kms-kek-provid
 import {
   KMS_CONNECTION_TIMEOUT_MS,
   KMS_MAX_ATTEMPTS,
+  KMS_MAX_SOCKETS,
   KMS_REQUEST_TIMEOUT_MS,
   kmsClientConfig,
   kmsOperationsOf,
@@ -168,12 +170,26 @@ describe('the KMS client configuration', () => {
         connectionTimeout: 2_000,
         requestTimeout: 3_000,
         throwOnRequestTimeout: true,
+        httpsAgent: expect.any(HttpsAgent),
       },
     });
     expect(config).not.toHaveProperty('credentials');
     expect([KMS_MAX_ATTEMPTS, KMS_CONNECTION_TIMEOUT_MS, KMS_REQUEST_TIMEOUT_MS]).toEqual([
       3, 2_000, 3_000,
     ]);
+  });
+
+  it('prefers the hybrid post-quantum key exchange over a kept-alive HTTPS agent (#1188)', () => {
+    const { requestHandler } = kmsClientConfig('eu-central-1') as {
+      requestHandler: { httpsAgent: HttpsAgent };
+    };
+
+    expect(requestHandler.httpsAgent.options).toMatchObject({
+      keepAlive: true,
+      maxSockets: KMS_MAX_SOCKETS,
+      ecdhCurve: '*X25519MLKEM768:*X25519:P-256:P-384:P-521',
+    });
+    expect(KMS_MAX_SOCKETS).toBe(50);
   });
 });
 

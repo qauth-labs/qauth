@@ -247,6 +247,19 @@ export const internalListenerEnvSchema = z.object({
   /** Peer SAN → the role it calls the internal listener as (or `metrics`), as a JSON object. */
   INTERNAL_PEER_ROLES: z.string().optional().transform(parseInternalPeerRoles),
   /**
+   * A downgrade (#1188): let the internal listener and the internal client
+   * fall back to the classical X25519 key exchange with a peer that cannot do
+   * the hybrid post-quantum X25519MLKEM768, such as a metrics scraper built
+   * without ML-KEM. Off by default: internal traffic is X25519MLKEM768 only,
+   * and a peer that offers nothing else fails the handshake.
+   */
+  INTERNAL_TLS_ALLOW_X25519_DOWNGRADE: blankAsUnset(
+    z
+      .enum(['true', 'false', '1', '0'])
+      .default('false')
+      .transform((value) => value === 'true' || value === '1')
+  ),
+  /**
    * The SAN the signer service's certificate must hold (#497), a DNS name or
    * a URI such as a SPIFFE ID, for a process that calls the signer at
    * `SIGNER_URL`: the URL's host name when unset.

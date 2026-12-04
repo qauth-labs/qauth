@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
 import { isKeyCustodyError, KeyDecryptionError, UnknownKekRefError } from '@qauth-labs/server-keys';
 import {
   DATA_KEY_BYTES,
@@ -29,6 +30,7 @@ import {
 } from './https-transport';
 import { formatKekRef, parseKekRef, transitKeyPath } from './kek-ref';
 import {
+  ADDR_VARIABLE,
   readVaultSettings,
   SECRET_ID_FILE_VARIABLE,
   TOKEN_FILE_VARIABLE,
@@ -443,7 +445,8 @@ export interface VaultKekProviderDependencies {
  * Reads the `KEK_VAULT_*` settings (`settings.ts`), checks the token or
  * secret ID file and the CA file, and creates the HTTPS client. It makes no
  * Vault call, so a Vault outage does not stop the boot; the first wrap or
- * unwrap logs in.
+ * unwrap logs in. A connection to Vault whose key exchange is classical only,
+ * not X25519MLKEM768, is a warning (#1188).
  *
  * @throws InvalidConfigurationError when a setting is missing or invalid
  */
@@ -463,6 +466,10 @@ export function createKekProviderWith(
       createHttpsTransport({
         origin: settings.address,
         ...(settings.caCertificates !== undefined ? { ca: settings.caCertificates } : {}),
+        onSecureConnection: createTlsKeyExchangeRecorder('Vault', {
+          info: () => undefined,
+          warn: (message) => context.warn({ variable: ADDR_VARIABLE, message }),
+        }),
       }),
     ...(settings.namespace !== undefined ? { namespace: settings.namespace } : {}),
     ...(dependencies.clock !== undefined ? { clock: dependencies.clock } : {}),

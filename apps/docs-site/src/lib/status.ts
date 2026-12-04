@@ -173,6 +173,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
   },
   {
+    id: 'pqc-tls-key-exchange',
+    feature: 'PQC / hybrid TLS key exchange',
+    state: 'shipped',
+    summary:
+      "Every TLS connection QAuth makes or accepts names its key exchange groups (#1188). The internal mTLS listener and its client pin X25519MLKEM768 alone, with `INTERNAL_TLS_ALLOW_X25519_DOWNGRADE` (off) for a peer without it; egress, Postgres, Redis, SMTP and the KMS and Vault key adapters prefer it and fall back to classical groups. Egress counts every connection by negotiated group and logs a classical host once an hour; Postgres and Redis log the group they get, and the key adapters warn of a classical one. SMTP's group is checked from outside: the mail library exposes no connection to read it from. The server refuses to start on an OpenSSL older than 3.5 or one without ML-KEM. The TLS terminator in front of the public and admin listeners is the operator's: the TLS key exchange guide configures it and checks it from outside.",
+  },
+  {
     id: 'wallet-federation',
     feature: 'Wallet federation / OID4VP',
     state: 'partial',

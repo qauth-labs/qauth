@@ -17,12 +17,14 @@ import {
   FETCH_PROCESS_TAG,
   FRAME,
   type FromFetchProcess,
+  KEY_EXCHANGE_NAME,
   MAX_FAILURE_MESSAGE_BYTES,
   MAX_FAILURE_PAYLOAD_BYTES,
   MAX_FRAME_PAYLOAD_BYTES,
   MAX_HEADER_BYTES,
   MAX_HEADER_NAME_BYTES,
   MAX_HEADER_VALUE_BYTES,
+  MAX_KEY_EXCHANGE_BYTES,
   MAX_LOCATION_BYTES,
   MAX_RESPONSE_FIELDS_BYTES,
   MAX_RESPONSE_HEADERS,
@@ -380,12 +382,31 @@ function parseResponse(payload: Buffer, id: number, job: ExchangeJob): ExchangeM
     return undefined;
   }
 
+  // The group the handshake negotiated: a short ASCII name, or none.
+  if (!has(1)) return undefined;
+  const keyExchangeLength = payload.readUInt8(at);
+  at += 1;
+  let keyExchange: string | undefined;
+  if (keyExchangeLength > 0) {
+    if (keyExchangeLength > MAX_KEY_EXCHANGE_BYTES || !has(keyExchangeLength)) return undefined;
+    keyExchange = payload.toString('latin1', at, at + keyExchangeLength);
+    at += keyExchangeLength;
+    if (!KEY_EXCHANGE_NAME.test(keyExchange)) return undefined;
+  }
+
   // The rest is the body.
   if (payload.length - at > job.maxResponseBytes) return undefined;
   return {
     type: 'outcome',
     id,
-    outcome: { kind: 'response', status, headers, body: payload.subarray(at), location },
+    outcome: {
+      kind: 'response',
+      status,
+      headers,
+      body: payload.subarray(at),
+      location,
+      keyExchange,
+    },
   };
 }
 

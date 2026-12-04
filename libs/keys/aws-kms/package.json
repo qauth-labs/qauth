@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "dependencies": {
     "@aws-sdk/client-kms": "catalog:",
+    "@qauth-labs/core-crypto": "workspace:*",
     "@qauth-labs/server-keys": "workspace:*",
     "@qauth-labs/shared-errors": "workspace:*",
     "tslib": "catalog:"

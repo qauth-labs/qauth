@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { createTlsKeyExchangeRecorder } from '@qauth-labs/core-crypto';
 import {
   isKeyCustodyError,
   KekUnavailableError,
@@ -21,7 +22,7 @@ import { encryptionContextOf } from './encryption-context';
 import { kmsErrorName, toKeyCustodyError } from './errors';
 import { formatKekRef, parseKekRef } from './kek-ref';
 import { createKmsClient, type KmsOperations, kmsOperationsOf } from './kms-client';
-import { AWS_KMS_KEK_PROVIDER, readAwsKmsSettings } from './settings';
+import { AWS_KMS_KEK_PROVIDER, readAwsKmsSettings, REGION_VARIABLE } from './settings';
 
 /** What {@link createAwsKmsKekProvider} needs. */
 export interface AwsKmsKekProviderOptions {
@@ -195,7 +196,8 @@ export function createAwsKmsKekProvider(options: AwsKmsKekProviderOptions): KekP
  *
  * Reads `KEK_AWS_KMS_KEY_ID` and `KEK_AWS_REGION` (`settings.ts`) and creates
  * the KMS client. It makes no KMS call, so a KMS outage does not stop the
- * boot; the first wrap or unwrap reaches KMS.
+ * boot; the first wrap or unwrap reaches KMS. A connection to KMS whose key
+ * exchange is classical only, not X25519MLKEM768, is a warning (#1188).
  *
  * @throws InvalidConfigurationError when a setting is missing or invalid
  */
@@ -203,8 +205,12 @@ export const createKekProvider: KekProviderModule['createKekProvider'] = (
   context: KekProviderContext
 ) => {
   const settings = readAwsKmsSettings(context.env, context.warn);
+  const recordKeyExchange = createTlsKeyExchangeRecorder('KMS', {
+    info: () => undefined,
+    warn: (message) => context.warn({ variable: REGION_VARIABLE, message }),
+  });
   return createAwsKmsKekProvider({
     keyArn: settings.keyArn,
-    kms: kmsOperationsOf(createKmsClient(settings.region)),
+    kms: kmsOperationsOf(createKmsClient(settings.region, recordKeyExchange)),
   });
 };

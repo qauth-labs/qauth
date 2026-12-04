@@ -1,3 +1,4 @@
+import { isPostQuantumTlsGroup } from '@qauth-labs/core-crypto';
 import { hasRepository } from '@qauth-labs/fastify-plugin-db';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
@@ -218,6 +219,32 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
             fastify.log.warn({ err: error }, 'Could not read the oldest event ages for /metrics');
             for (const category of ['user', 'admin'] as const) {
               this.set({ category }, Number.NaN);
+            }
+          }
+        },
+      });
+    }
+
+    // The TLS key exchange of each connection the egress client made (#1188),
+    // by the call's purpose and the group the handshake negotiated. A remote
+    // server without ML-KEM still answers, over a classical group, and shows
+    // here with `post_quantum="false"`. Read from the client's own counts at
+    // each scrape: the egress plugin, registered before this one, made the
+    // client before the registry existed.
+    if (fastify.hasDecorator('egress')) {
+      new Counter({
+        name: 'qauth_egress_tls_key_exchanges_total',
+        help: 'TLS connections the egress client made, by purpose and negotiated key exchange group.',
+        labelNames: ['purpose', 'group', 'post_quantum'] as const,
+        registers: [registry],
+        collect() {
+          this.reset();
+          for (const [purpose, byGroup] of Object.entries(fastify.egress.keyExchanges())) {
+            for (const [group, count] of Object.entries(byGroup)) {
+              this.inc(
+                { purpose, group, post_quantum: String(isPostQuantumTlsGroup(group)) },
+                count
+              );
             }
           }
         },

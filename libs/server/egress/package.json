@@ -8,6 +8,7 @@
     "tslib": "catalog:"
   },
   "devDependencies": {
+    "@qauth-labs/core-crypto": "workspace:*",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "vitest": "catalog:"

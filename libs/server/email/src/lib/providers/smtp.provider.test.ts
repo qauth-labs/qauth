@@ -72,7 +72,11 @@ describe('SmtpEmailProvider', () => {
       auth: config.auth,
       requireTLS: true,
       servername: 'smtp.example.com',
-      tls: { rejectUnauthorized: true, servername: 'smtp.example.com' },
+      tls: {
+        rejectUnauthorized: true,
+        ecdhCurve: '*X25519MLKEM768:*X25519:P-256:P-384:P-521',
+        servername: 'smtp.example.com',
+      },
     });
   });
 
@@ -148,7 +152,13 @@ describe('SmtpEmailProvider', () => {
       (await new SmtpEmailProvider({ ...allowed, host: '127.0.0.1' }).sendEmail(message)).success
     ).toBe(true);
     expect(createTransport()).toHaveBeenLastCalledWith(
-      expect.objectContaining({ host: '127.0.0.1', tls: { rejectUnauthorized: true } })
+      expect.objectContaining({
+        host: '127.0.0.1',
+        tls: {
+          rejectUnauthorized: true,
+          ecdhCurve: '*X25519MLKEM768:*X25519:P-256:P-384:P-521',
+        },
+      })
     );
 
     createTransport().mockClear();

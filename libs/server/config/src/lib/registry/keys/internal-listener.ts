@@ -37,4 +37,14 @@ export const INTERNAL_LISTENER_KEYS = defineKeys([
     since: '0.2.0',
     docs: 'A JSON object from a subject alternative name of a peer\'s certificate, a URI such as a SPIFFE ID or a DNS name, to the service role the peer calls the internal listener as, or to `metrics` for a metrics scraper, which may read `GET /internal/metrics` only, such as `{"spiffe://example.org/qauth/web":"web","spiffe://example.org/prometheus":"metrics"}`; the listener answers `403` to a peer whose certificate names no SAN here, and to one whose role a route\'s module does not admit; `signer` is refused, as the signer never calls as a peer, and with the internal TLS files the listener refuses to start without one.',
   },
+  {
+    name: 'INTERNAL_TLS_ALLOW_X25519_DOWNGRADE',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'server',
+    default: 'false',
+    since: '0.3.0',
+    docs: 'A downgrade: let the internal listener and the internal client fall back to the classical X25519 key exchange with a peer that cannot do the hybrid post-quantum X25519MLKEM768, such as a metrics scraper built without ML-KEM; off, internal traffic is X25519MLKEM768 only and such a peer fails the handshake, and on, traffic recorded from that peer can be decrypted once X25519 is broken.',
+  },
 ]);

@@ -26,6 +26,7 @@ import {
   servesApiDocs,
   signerClientTlsFiles,
 } from './app/service-roles';
+import { bootTlsKeyExchange } from './app/tls-key-exchange';
 import { env, envDeprecationWarnings, envExperimentalWarnings } from './config/env';
 import { buildLoggerOptions } from './config/logger';
 
@@ -184,6 +185,15 @@ async function start() {
       server.log.warn({ variable: experimental.variable }, experimental.message);
     }
 
+    // The TLS key exchange (#1188), before any TLS connection opens: a
+    // Node.js whose OpenSSL is older than 3.5 or lacks the hybrid
+    // post-quantum X25519MLKEM768 stops here. From here on every TLS context
+    // that names no group list of its own gets QAuth's.
+    bootTlsKeyExchange({
+      log: server.log,
+      allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+    });
+
     // The internal listener, before anything waits on the database: a
     // process whose roles split and that would serve the signer or its
     // metrics without mutual TLS stops here, naming each setting it lacks,
@@ -211,7 +221,13 @@ async function start() {
           : { plainHttpPeerRole: internalPlan.plainHttpPeerRole }),
         ...(internalPlan.tls === undefined || internalMaterial === undefined
           ? {}
-          : { tls: { files: internalPlan.tls, material: internalMaterial } }),
+          : {
+              tls: {
+                files: internalPlan.tls,
+                material: internalMaterial,
+                allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+              },
+            }),
       });
     }
 
@@ -232,6 +248,7 @@ async function start() {
                 readInternalTlsFiles(signerTls, {
                   onWarning: (message) => server.log.warn({ component: 'signer-client' }, message),
                 }),
+              allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
             },
           };
 

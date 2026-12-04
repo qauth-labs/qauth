@@ -17,6 +17,7 @@ export { hostForLog } from './lib/destination';
 export {
   createEgressClient,
   createTestEgressClient,
+  EGRESS_KEY_EXCHANGE_LABELS,
   EGRESS_METHODS,
   type EgressClient,
   type EgressClientOptions,
@@ -24,6 +25,7 @@ export {
   type EgressCounterLabels,
   type EgressCounts,
   type EgressDestinationOptions,
+  type EgressKeyExchangeCounts,
   type EgressLogger,
   type EgressMethod,
   type EgressRequest,
@@ -36,6 +38,7 @@ export {
   type EgressOutcome,
   isEgressError,
 } from './lib/errors';
+export { EGRESS_TLS_GROUPS } from './lib/exchange';
 export { DEFAULT_EGRESS_LIMITS, type EgressLimits } from './lib/limits';
 export { type EgressPoolStats, egressPoolStats } from './lib/process-pool';
 export { EGRESS_SOURCES, type EgressSource } from './lib/source';

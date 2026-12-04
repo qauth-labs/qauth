@@ -96,3 +96,21 @@ export {
   type VerifyOptions,
   verifyWithHeader,
 } from './lib/signing';
+export {
+  createTlsKeyExchangeRecorder,
+  describeTlsKeyExchange,
+  HYBRID_TLS_GROUP,
+  INTERNAL_TLS_GROUPS,
+  INTERNAL_TLS_GROUPS_WITH_X25519_DOWNGRADE,
+  isPostQuantumTlsGroup,
+  MIN_OPENSSL_VERSION,
+  negotiatedTlsGroup,
+  NODE_TLS_STACK,
+  observeTlsConnections,
+  PREFERRED_TLS_GROUPS,
+  QAUTH_TLS_GROUP_LISTS,
+  type TlsKeyExchangeDescription,
+  type TlsKeyExchangeLogger,
+  tlsKeyExchangeProblem,
+  type TlsStackProbe,
+} from './lib/tls-key-exchange';

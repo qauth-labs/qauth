@@ -107,6 +107,23 @@ const behave = {
     ready();
     channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from('ok')])));
   },
+  // A response whose key exchange is a group name, then one that is not, then
+  // one longer than a name may be (#1188).
+  'named.hostile.test': (id) => {
+    ready();
+    secured(id);
+    channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from([14]), Buffer.from('X25519MLKEM768'), Buffer.from('ok')])));
+  },
+  'badname.hostile.test': (id) => {
+    ready();
+    secured(id);
+    channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from([8]), Buffer.from('X25519<>'), Buffer.from('ok')])));
+  },
+  'longname.hostile.test': (id) => {
+    ready();
+    secured(id);
+    channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from([200]), Buffer.alloc(200, 0x41), Buffer.from('ok')])));
+  },
   // A well-formed answer, then a frame while idle.
   'idle.hostile.test': (id, job) => {
     ready();
@@ -249,6 +266,8 @@ describe(
       ['a ready frame with a payload', 'ready.hostile.test', OVERSIZED],
       ['a failure above its cap', 'failure.hostile.test', OVERSIZED],
       ['a response before the TLS handshake was reported', 'early.hostile.test', INVALID],
+      ['a key exchange that is not a group name', 'badname.hostile.test', INVALID],
+      ['a key exchange longer than a group name', 'longname.hostile.test', INVALID],
     ])('kills a process that sends %s, and fails its call', async (_case, host, what) => {
       hostile.program = HOSTILE_PROGRAM;
       const fetches = pool();
@@ -257,6 +276,21 @@ describe(
       );
       await until(() => fetches.stats().processes === 0);
       expectKilledByPool(hostile.children[0]);
+    });
+
+    it("takes the key exchange a process names, as the response's", async () => {
+      hostile.program = HOSTILE_PROGRAM;
+      const fetches = pool();
+      const outcome = await fetches.exchange(
+        job('named.hostile.test'),
+        AbortSignal.timeout(CALL_MS)
+      );
+      expect(outcome).toMatchObject({
+        kind: 'response',
+        status: 200,
+        keyExchange: 'X25519MLKEM768',
+      });
+      expect(outcome.kind === 'response' && Buffer.from(outcome.body).toString()).toBe('ok');
     });
 
     it('kills a process that sends a frame while it runs no exchange', async () => {
