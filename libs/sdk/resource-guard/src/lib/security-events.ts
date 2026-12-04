@@ -227,6 +227,11 @@ function eventsOf(payload: JWTPayload): Array<[string, Record<string, unknown>]>
 
 /** The RFC 8935 refusal for a failed SET verification. */
 function refusalOf(error: unknown): SecurityEventError {
+  // jose's JWTExpired is not a JWTClaimValidationFailed: an expired SET is
+  // refused, not retried.
+  if (error instanceof joseErrors.JWTExpired) {
+    return new SecurityEventError('invalid_request', 'the SET has expired');
+  }
   if (error instanceof joseErrors.JWTClaimValidationFailed) {
     if (error.claim === 'iss') {
       return new SecurityEventError('invalid_issuer', 'the SET is not from the expected issuer');

@@ -98,6 +98,7 @@ interface SetOptions {
   readonly typ?: string;
   readonly iss?: string;
   readonly aud?: string;
+  readonly exp?: number;
   readonly events?: Record<string, unknown>;
 }
 
@@ -115,6 +116,7 @@ async function securityEventToken(kid: string, options: SetOptions = {}): Promis
         initiating_entity: 'admin',
       },
     },
+    ...(options.exp === undefined ? {} : { exp: options.exp }),
   })
     .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: options.typ ?? 'secevent+jwt' })
     .setIssuer(options.iss ?? ISSUER)
@@ -180,6 +182,7 @@ describe('a key-retirement security event', () => {
     ['another issuer', { iss: 'https://evil.example.com' }, 'invalid_issuer'],
     ['another receiver', { aud: 'another-receiver' }, 'invalid_audience'],
     ['a typ that is not secevent+jwt', { typ: 'at+jwt' }, 'invalid_request'],
+    ['an expired SET', { exp: Math.floor(Date.now() / 1000) - 60 }, 'invalid_request'],
   ] as const)('is refused from %s, and denies nothing', async (_case, options, err) => {
     const guard = guardFor(authorizationServer());
     const error = await refusalOf(
