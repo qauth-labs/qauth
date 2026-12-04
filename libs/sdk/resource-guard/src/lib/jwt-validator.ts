@@ -149,14 +149,28 @@ export class JwtValidator {
    * The key for a token's protected header. A hybrid token names its ML-DSA
    * key in `pqc_kid` as well (#741): a token naming a denied key there is
    * refused too, since the two keys of a hybrid pair retire together and
-   * their two retirement events may arrive apart.
+   * their two retirement events may arrive apart. It is checked before the
+   * lookup, so a denied key fetches nothing, and again after it, since a
+   * retirement event may land while the lookup waits on a fetch (the cache
+   * checks `kid` again itself).
    */
-  private readonly getKey = (header: JWSHeaderParameters) => {
+  private readonly getKey = async (header: JWSHeaderParameters) => {
     const pqcKid = header['pqc_kid'];
-    if (typeof pqcKid === 'string' && this.denylist.has(pqcKid)) {
-      throw new DeniedKidError(pqcKid);
+    const refuseDeniedPqcKid = (): void => {
+      if (typeof pqcKid === 'string' && this.denylist.has(pqcKid)) {
+        throw new DeniedKidError(pqcKid);
+      }
+    };
+    refuseDeniedPqcKid();
+    let key: Awaited<ReturnType<JwksCache['getKey']>>;
+    try {
+      key = await this.jwks.getKey(header);
+    } catch (error) {
+      refuseDeniedPqcKid();
+      throw error;
     }
-    return this.jwks.getKey(header);
+    refuseDeniedPqcKid();
+    return key;
   };
 
   /**

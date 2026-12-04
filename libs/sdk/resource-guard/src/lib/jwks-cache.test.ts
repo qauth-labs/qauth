@@ -325,6 +325,27 @@ describe('the kid deny-list', () => {
     expect(endpoint.fetches).toBe(0);
   });
 
+  it.each([
+    ['answers', false],
+    ['fails', true],
+  ] as const)(
+    'refuses a hybrid token whose pqc_kid is denied while the JWKS fetch is in flight, and the fetch %s',
+    async (_case, failing) => {
+      const endpoint = jwksEndpoint(k1);
+      endpoint.failing = failing;
+      const denylist = new KidDenylist();
+      // The retirement event lands after the first check, while the lookup waits on the fetch.
+      const fetch: FetchLike = async (url, init) => {
+        denylist.deny('pqc-key-1');
+        return endpoint.fetch(url, init);
+      };
+      const validator = validatorFor(endpoint, { denylist, fetch });
+      const hybrid = await tokenOf(k1, { pqc_kid: 'pqc-key-1' });
+      expect(await refusal(validator.validate(hybrid))).toBe('signing key is denied');
+      expect(endpoint.fetches).toBe(1);
+    }
+  );
+
   it('is not a verdict on the key set', async () => {
     const denylist = new KidDenylist([k1.kid]);
     const error = await validatorFor(jwksEndpoint(k1), { denylist })
