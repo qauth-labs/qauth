@@ -30,6 +30,16 @@ Ed25519 (or RS256, when configured) — only access tokens can carry the PQC
 signature. This guide describes the behavior you will observe **once an
 operator enables hybrid signing**.
 
+With hybrid signing on, the server checks the post-quantum half of its own
+access tokens wherever it checks one: introspection, revocation, logout, token
+exchange, userinfo, the admin API and every other API it guards. It reads the
+ML-DSA-65 signature it stored under the token's `jti`. A token with no valid
+stored signature is refused, and introspection reports it `active: false`.
+That covers a token signed with Ed25519 alone, one issued before hybrid
+signing was turned on, and one whose stored signature is gone. So
+introspection hands out a `pqc_signature` only beside an `active: true` that
+has checked it.
+
 What is _not_ shipped yet: a first-party SDK that performs the PQC signature
 check for you. [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md),
 QAuth's own resource-server SDK, verifies the classical Ed25519 signature only.

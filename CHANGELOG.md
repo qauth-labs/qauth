@@ -322,6 +322,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still returns its detached signature. Hybrid signing stays off by default
   ([PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)).
 
+### Security
+
+- **With hybrid signing on, the server requires the ML-DSA-65 half of its own
+  access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
+  logout, token exchange and the admin API's authority check verified the
+  server's own tokens under Ed25519 alone. So hybrid signing protected
+  nothing against an attacker who can forge Ed25519: a forged token with no
+  `pqc_alg` passed all of them, the admin API included. Introspection even
+  handed out the stored `pqc_signature` beside an `active: true` decided on
+  Ed25519.
+  - **The new check.** `jwtUtils.verifyOwnAccessToken` reads the signature
+    stored under the token's `jti` and verifies both halves. These routes
+    use it, and so do `requireJwt` and `verifyRequestAccessToken`, which
+    guard userinfo and every API family. A token without a valid stored
+    signature is refused: introspection reports it `active: false`.
+  - **Store outages.** A signature store that cannot be read fails closed.
+    Introspection answers `active: false`, and the other routes answer `503`.
+    Each outage writes an error-level `pqc_signature_store_unavailable` log
+    line.
+  - **A test** fails on any new production caller of the classical check.
+  - **What stays classical.** ID tokens, logout tokens and Security Event
+    Tokens; ADR-005 records why.
+  - **Breaking** with hybrid signing on:
+    - an access token issued while hybrid signing was off is refused;
+    - a hybrid token of a previous release, which has no `pqc_ver`, is
+      refused;
+    - `/auth/logout` refuses an expired access token.
+
+    Clients refresh. Hybrid signing stays off by default
+    ([upgrade note](https://docs.qauth.dev/operate/upgrades/#hybrid-signing-checks-the-post-quantum-half-of-the-servers-own-tokens)).
+
 ## [0.2.9] - 2026-11-16
 
 A patch release with no breaking change of the stable surface, no migration
@@ -5379,6 +5410,7 @@ It adds migrations 0068 and 0069.
 [#1144]: https://github.com/qauth-labs/qauth/issues/1144
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
+[#1187]: https://github.com/qauth-labs/qauth/issues/1187
 
 ### Deprecated
 

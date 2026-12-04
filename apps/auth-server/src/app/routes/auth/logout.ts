@@ -43,7 +43,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          "Log out the current user. Ends the user's hosted browser sessions, revokes all refresh tokens and unredeemed authorization codes for the user, and the access token presented. Accepts expired access tokens.",
+          "Log out the current user. Ends the user's hosted browser sessions, revokes all refresh tokens and unredeemed authorization codes for the user, and the access token presented. Accepts expired access tokens while hybrid signing is off.",
         tags: ['Auth'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400, 401],
