@@ -289,8 +289,8 @@ wire_suite() {
   local output secret
   run docker exec "$POSTGRES" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
     -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING" >/dev/null
-  output="$(cd "$REPO_ROOT" && DATABASE_URL="$HOST_DATABASE_URL" pnpm --dir libs/infra/db exec tsx \
-    src/scripts/seed-oauth-clients.ts --manifest="$REPO_ROOT/apps/wire-suite/seed/clients.json")"
+  output="$(cd "$REPO_ROOT" && DATABASE_URL="$HOST_DATABASE_URL" pnpm --dir apps/auth-server exec tsx \
+    src/seed-oauth-clients.ts --manifest="$REPO_ROOT/apps/wire-suite/seed/clients.json")"
   secret="$(printf '%s\n' "$output" \
     | awk '/^  wire-confidential$/ { found = 1; next } found && $1 == "secret:" { print $2; exit }')"
   if [ -z "$secret" ]; then

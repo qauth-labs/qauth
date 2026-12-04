@@ -691,7 +691,7 @@ jobs:
           set -euo pipefail
           docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
             -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
-          seed_output="$(pnpm --dir libs/infra/db exec tsx src/scripts/seed-oauth-clients.ts \
+          seed_output="$(pnpm --dir apps/auth-server exec tsx src/seed-oauth-clients.ts \
             --manifest="$PWD/apps/wire-suite/seed/clients.json")"
           secret="$(printf '%s\n' "$seed_output" \
             | awk '/^  wire-confidential$/ { found = 1; next } found && $1 == "secret:" { print $2; exit }')"
