@@ -1,5 +1,7 @@
 import { Agent, request as httpsRequest } from 'node:https';
 
+import { observeTlsConnections, PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
+
 /**
  * One HTTPS exchange with Vault (ADR-019 Decision 9, #578).
  *
@@ -12,6 +14,8 @@ import { Agent, request as httpsRequest } from 'node:https';
  *
  * - TLS always, with certificate and host name checks that cannot be turned
  *   off. `KEK_VAULT_CA_CERT_FILE` replaces Node's CA store for these calls.
+ *   The key exchange prefers the hybrid post-quantum X25519MLKEM768, which
+ *   Vault offers from 1.20 on (#1188).
  * - One deadline per request, connection and TLS handshake included, so a
  *   Vault that stops answering fails the call instead of holding the signer.
  * - A cap on the answer's size, {@link MAX_RESPONSE_BYTES} unless the request
@@ -63,6 +67,11 @@ export interface HttpsTransportOptions {
   readonly ca?: string;
   /** Replaces {@link VAULT_REQUEST_TIMEOUT_MS}, for tests. */
   readonly timeoutMs?: number;
+  /**
+   * Gets each new connection once its TLS handshake is done, to record the
+   * group its key exchange negotiated.
+   */
+  readonly onSecureConnection?: (socket: unknown) => void;
 }
 
 /** Why a request failed without an answer, with a code like Node's own. */
@@ -98,11 +107,16 @@ export function createHttpsTransport(options: HttpsTransportOptions): VaultTrans
   const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1');
   const port = url.port === '' ? 443 : Number(url.port);
   const timeoutMs = options.timeoutMs ?? VAULT_REQUEST_TIMEOUT_MS;
-  const agent = new Agent({
+  const keptAlive = new Agent({
     keepAlive: true,
     maxSockets: 16,
+    ecdhCurve: PREFERRED_TLS_GROUPS,
     ...(options.ca !== undefined ? { ca: options.ca } : {}),
   });
+  const agent =
+    options.onSecureConnection === undefined
+      ? keptAlive
+      : observeTlsConnections(keptAlive, options.onSecureConnection);
 
   return (request) =>
     new Promise<VaultHttpResponse>((resolve, reject) => {

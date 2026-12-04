@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { negotiatedTlsGroup } from '@qauth-labs/core-crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
@@ -69,7 +70,7 @@ async function serve(
     seen: Seen,
     reply: (status: number, body?: string, headers?: Record<string, string>) => void
   ) => void,
-  identity: { key: string; cert: string } = { key, cert }
+  identity: { key: string; cert: string; ecdhCurve?: string } = { key, cert }
 ): Promise<{ origin: string; seen: Seen[] }> {
   const seen: Seen[] = [];
   const server = createServer(identity, (request, response) => {
@@ -203,6 +204,40 @@ describe('the HTTPS transport to Vault', () => {
       'content-length': String(REQUEST.body?.length),
       accept: 'application/json',
     });
+  });
+
+  it('negotiates X25519MLKEM768 with a server that offers it, and reports each new connection (#1188)', async () => {
+    const { origin } = await serve((_seen, reply) => reply(204));
+    const groups: (string | undefined)[] = [];
+    const transport = createHttpsTransport({
+      origin,
+      ca,
+      onSecureConnection: (socket) => groups.push(negotiatedTlsGroup(socket)),
+    });
+
+    await transport(REQUEST);
+    await transport(REQUEST);
+
+    // The second request reuses the kept-alive connection.
+    expect(groups).toEqual(['X25519MLKEM768']);
+  });
+
+  it('still reaches a server without ML-KEM, over X25519, and says so', async () => {
+    const { origin } = await serve((_seen, reply) => reply(204), {
+      key,
+      cert,
+      ecdhCurve: 'X25519',
+    });
+    const groups: (string | undefined)[] = [];
+
+    const answer = await createHttpsTransport({
+      origin,
+      ca,
+      onSecureConnection: (socket) => groups.push(negotiatedTlsGroup(socket)),
+    })(REQUEST);
+
+    expect(answer.status).toBe(204);
+    expect(groups).toEqual(['X25519']);
   });
 
   it('reaches 127.0.0.1 by address too', async () => {

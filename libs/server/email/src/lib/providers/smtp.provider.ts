@@ -1,3 +1,4 @@
+import { PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
 import type { Transporter } from 'nodemailer';
 import nodemailer from 'nodemailer';
 
@@ -41,9 +42,12 @@ export class SmtpEmailProvider implements EmailProvider {
       // operator allows a plaintext relay; a realm setting never can.
       requireTLS: this.config.secure ? false : !this.connection.allowPlaintext,
       ...(servername === undefined ? {} : { servername }),
-      // The certificate is checked, against the host name when it is one.
+      // The certificate is checked, against the host name when it is one,
+      // and the key exchange prefers the hybrid post-quantum X25519MLKEM768
+      // (#1188), whether TLS starts at once or after STARTTLS.
       tls: {
         rejectUnauthorized: true,
+        ecdhCurve: PREFERRED_TLS_GROUPS,
         ...(servername === undefined ? {} : { servername }),
       },
     });

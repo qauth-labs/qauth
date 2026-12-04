@@ -1,3 +1,4 @@
+import { createTlsKeyExchangeRecorder, PREFERRED_TLS_GROUPS } from '@qauth-labs/core-crypto';
 import Redis, { RedisOptions } from 'ioredis';
 
 import type { CacheClient, Logger, RedisConfig } from '../types';
@@ -83,14 +84,30 @@ export function createRedisConnection(config: RedisConfig): CacheClient {
   redisOptions.commandTimeout = mergedConfig.commandTimeout;
   redisOptions.lazyConnect = mergedConfig.lazyConnect;
 
+  // A `rediss://` URL speaks TLS: the key exchange prefers the hybrid
+  // post-quantum X25519MLKEM768 (#1188). Set only then, as a `tls` option
+  // turns TLS on whatever the URL says.
+  if (mergedConfig.url?.startsWith('rediss://') === true) {
+    redisOptions.tls = { ecdhCurve: PREFERRED_TLS_GROUPS };
+  }
+
   // Create Redis instance
   const redis = mergedConfig.url
     ? new Redis(mergedConfig.url, redisOptions)
     : new Redis(redisOptions);
 
+  // Over TLS, the group each connection's key exchange negotiated: logged
+  // once, and again only when the server's answer changes; a classical one
+  // is a warning.
+  const recordKeyExchange = createTlsKeyExchangeRecorder('Redis', {
+    info: (message) => logger.info(message),
+    warn: (message) => logger.warn(message),
+  });
+
   // Connection event handlers for logging
   redis.on('connect', () => {
     logger.info('Redis: Connected');
+    recordKeyExchange(redis.stream);
   });
 
   redis.on('ready', () => {

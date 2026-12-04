@@ -38,3 +38,49 @@ describe('createRedisConnection logger injection (F-13)', () => {
     expect(logger.error).toHaveBeenCalledWith('Redis: Connection error:', expect.any(Error));
   });
 });
+
+describe('createRedisConnection TLS key exchange (#1188)', () => {
+  let client: CacheClient | undefined;
+
+  afterEach(() => {
+    client?.disconnect();
+    client = undefined;
+  });
+
+  it('prefers X25519MLKEM768 on a rediss:// URL, and leaves TLS off on redis://', () => {
+    const tls = createRedisConnection({ url: 'rediss://cache.example.test:6380/0' });
+    const plain = createRedisConnection({ url: 'redis://cache.example.test:6379/0' });
+
+    expect(tls.options.tls).toEqual({ ecdhCurve: '*X25519MLKEM768:*X25519:P-256:P-384:P-521' });
+    expect(plain.options.tls).toBeUndefined();
+    tls.disconnect();
+    plain.disconnect();
+  });
+
+  it('logs the group each connection negotiated, warning of a classical one', () => {
+    const logger = createSpyLogger();
+    client = createRedisConnection({ url: 'rediss://cache.example.test:6380/0', logger });
+    const connectOver = (info: unknown) => {
+      Object.defineProperty(client, 'stream', {
+        value: { getEphemeralKeyInfo: () => info },
+        configurable: true,
+      });
+      client?.emit('connect');
+    };
+
+    connectOver({ type: 'TLSGroup', name: 'X25519MLKEM768' });
+    connectOver({ type: 'TLSGroup', name: 'X25519MLKEM768' });
+    connectOver({ type: 'ECDH', name: 'X25519', size: 253 });
+
+    expect(logger.info).toHaveBeenCalledWith(
+      'Redis: TLS key exchange X25519MLKEM768, hybrid post-quantum'
+    );
+    expect(
+      vi.mocked(logger.info).mock.calls.filter(([line]) => String(line).includes('key exchange'))
+    ).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(logger.warn).mock.calls[0]?.[0])).toMatch(
+      /^Redis: TLS key exchange X25519, classical only/
+    );
+  });
+});
