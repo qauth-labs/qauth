@@ -191,9 +191,15 @@ client_secret: 9f2c…
 ```
 
 Put each in your secret store as soon as it is shown: it is never shown
-again. A CI job's log keeps what the job prints, so create clients that
-authenticate with a secret from a laptop, or give the clients a CI job
-creates `private_key_jwt`, which needs no secret.
+again.
+
+The CLI prints a secret only to a terminal, where it is seen and not kept.
+When standard output is not one, such as a CI job's log, a pipe or a file,
+an import whose plan creates such a client applies nothing and exits 1,
+unless `--print-secrets` says the output may hold a secret. A CI log keeps
+what the job prints: create clients that authenticate with a secret from a
+laptop, or give the clients a CI job creates `private_key_jwt`, which needs
+no secret.
 
 ## Exit codes
 
@@ -217,6 +223,12 @@ service account's admin token
   tokens to it ([Add a workload issuer](/operate/ci-token-exchange/#add-a-workload-issuer)).
   Pin the subject to the protected branch the job runs on: a pull request's
   job gets another subject, and imports nothing.
+- The subject names the branch, not the job: every job that runs on that
+  branch and may ask for a workload token with the entry's audience gets
+  the same subject, whatever started it (a push, a schedule, a comment, a
+  manual run or another workflow's end). Let only this job ask for workload
+  tokens, and let it run nothing it does not need: build the CLI in a job
+  that cannot ask for one.
 
 On any CI platform the job is the same two commands, each given a new
 workload token in `QAUTH_WORKLOAD_TOKEN`, since each token is exchanged
@@ -230,8 +242,9 @@ once:
 
 **Example, GitHub Actions:** the realm file is `acme.realm.json` in a
 repository `acme/realms`. A push to `main` that changes it imports it, then
-checks it; an hourly run only checks it. Each step asks for its own
-workload token:
+checks it; an hourly run only checks it. The job `cli` builds the CLI and
+cannot ask for a workload token; the job `realm` can, and runs only the CLI
+and the platform's own steps. Each step asks for its own workload token:
 
 ```yaml
 name: realm
@@ -244,7 +257,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 env:
   QAUTH_ADMIN_URL: https://admin.internal.example.com
@@ -252,25 +264,39 @@ env:
   REALM_ID: 0190f1d2-6a3b-7c4d-8e5f-a6b7c8d9e0f1
 
 jobs:
-  realm:
+  cli:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           repository: qauth-labs/qauth
           ref: v0.3.0 # the release your server runs
-          path: qauth
       - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: qauth/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      - name: Build the CLI
-        working-directory: qauth
-        run: pnpm install --frozen-lockfile && pnpm nx build cli
+      - run: pnpm install --frozen-lockfile && pnpm nx build cli
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qauth-cli
+          path: dist/apps/cli/qauth.js
+
+  realm:
+    needs: cli
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: qauth-cli
+          path: qauth
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
       - name: Import the realm file
         if: github.event_name == 'push'
         run: |
@@ -278,7 +304,7 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/dist/apps/cli/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
             realm import --realm "$REALM_ID" --file acme.realm.json --wait \
             --reason "Merged in ${{ github.repository }} at ${{ github.sha }}"
       - name: Check the realm against the file
@@ -287,7 +313,7 @@ jobs:
             curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
               "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://auth.example.com/ci" | jq -r .value
           }
-          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/dist/apps/cli/qauth.js \
+          QAUTH_WORKLOAD_TOKEN=$(workload_token) node qauth/qauth.js \
             realm diff --realm "$REALM_ID" --file acme.realm.json --exit-code
 ```
 
