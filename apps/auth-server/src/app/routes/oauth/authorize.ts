@@ -26,7 +26,10 @@ import { resolveBrowserSession } from '../../helpers/browser-session';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
-import { redirectToLoginWithPendingAuthorization } from '../../helpers/pending-authorization';
+import {
+  appendAuthorizeParams,
+  redirectToLoginWithPendingAuthorization,
+} from '../../helpers/pending-authorization';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { createPromptRefusal } from '../../helpers/registration';
 import {
@@ -35,17 +38,6 @@ import {
 } from '../../helpers/upstream-providers';
 import { emitUserEvent } from '../../helpers/user-events';
 import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
-
-/**
- * A body value as the rebuilt authorize URL carries it: a string as it is, a
- * number or a boolean (a JSON body's `max_age`) spelled out, and nothing for
- * anything else, so no structure is ever converted.
- */
-function forwardedValue(value: unknown): string | undefined {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return undefined;
-}
 
 /**
  * The authorize request expressed as a URL with its parameters in the query
@@ -61,10 +53,9 @@ function forwardedValue(value: unknown): string | undefined {
  * not split every string the way Fastify's does, so it can find a value the
  * schema never saw. Parameters come from the validated `query`.
  *
- * Only scalars and flat lists of scalars are carried ({@link forwardedValue}),
- * which is all a query string can hold. The body may be JSON, and `String()`
- * of a nested array or an object walks the whole structure: an array nested a
- * few thousand levels deep held the event loop for a second or more.
+ * Only scalars and flat lists of scalars are carried
+ * ({@link appendAuthorizeParams}), which is all a query string can hold: the
+ * body may be JSON.
  */
 function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   if (request.method !== 'POST') {
@@ -73,12 +64,7 @@ function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   const path = request.url.split('?')[0];
   const body = (request.body ?? {}) as Record<string, unknown>;
   const usp = new URLSearchParams();
-  for (const [key, value] of Object.entries(body)) {
-    for (const item of Array.isArray(value) ? value : [value]) {
-      const forwarded = forwardedValue(item);
-      if (forwarded !== undefined) usp.append(key, forwarded);
-    }
-  }
+  appendAuthorizeParams(usp, body);
   const qs = usp.toString();
   return qs.length > 0 ? `${path}?${qs}` : path;
 }

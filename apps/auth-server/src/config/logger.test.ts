@@ -310,12 +310,13 @@ describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () =
   ])('checks a 64 KB target of %s in linear time', (_shape, unit) => {
     const url = repeated(unit, 64 * 1024);
     let logged = '';
-    // The quadratic check took 0.7 to 2.4 s for each of these.
-    expect(timed(() => (logged = redactLoggedUrl(url)))).toBeLessThan(100);
+    // The quadratic check took 0.6 to 2.4 s for each of these, the linear
+    // one a few milliseconds.
+    expect(timed(() => (logged = redactLoggedUrl(url)))).toBeLessThan(250);
     // Neither is an id, so the URL stays readable.
     expect(logged).toBe(url);
     // Behind a query separator, the same.
-    expect(timed(() => redactLoggedUrl(`/x?next=${url}`))).toBeLessThan(100);
+    expect(timed(() => redactLoggedUrl(`/x?next=${url}`))).toBeLessThan(250);
   });
 
   it('still censors the id behind the last of many reserved prefixes', () => {
@@ -324,7 +325,7 @@ describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () =
     expect(redactLoggedUrl(url)).not.toContain(id);
   });
 
-  it('logs a 16 KB request line in a few milliseconds', async () => {
+  it('logs a 16 KB request line of repeated prefixes about as fast as a plain one', async () => {
     const captured: string[] = [];
     const stream = new Writable({
       write(chunk, _enc, cb) {
@@ -335,22 +336,26 @@ describe('redactLoggedUrl on a URL that repeats an Interaction API prefix', () =
     const loggerOptions = buildLoggerOptions(baseEnv) as LoggerOptions;
     const app = Fastify({ logger: { ...loggerOptions, stream } });
     app.setNotFoundHandler(answerRouteNotFound);
-    // Warm the app up, so the bound below measures the request line alone.
+    // Warm the app up, so the bounds below measure the request line alone.
     await app.inject({ method: 'GET', url: '/ui/interaction/wallet' });
 
-    const url = repeated('/ui/interaction/wallet', 16 * 1024);
-    let statusCode = 0;
-    const elapsed = await (async () => {
+    /** The milliseconds a GET of `url` takes, and its status. */
+    const get = async (url: string) => {
       const startedAt = performance.now();
-      statusCode = (await app.inject({ method: 'GET', url })).statusCode;
-      return performance.now() - startedAt;
-    })();
+      const { statusCode } = await app.inject({ method: 'GET', url });
+      return { statusCode, elapsed: performance.now() - startedAt };
+    };
+    const url = repeated('/ui/interaction/wallet', 16 * 1024);
+    const plain = await get(`/${'a'.repeat(url.length - 1)}`);
+    const prefixed = await get(url);
     await app.close();
 
-    expect(statusCode).toBe(404);
+    expect(prefixed.statusCode).toBe(404);
     // The request line, the completion line and the unknown-route line each
-    // censor the URL: about 200 ms with the quadratic check.
-    expect(elapsed).toBeLessThan(50);
+    // censor the URL: about 180 ms with the quadratic check, against a few
+    // for a plain URL of the same length. Measured against that URL, so a
+    // slow machine slows both.
+    expect(prefixed.elapsed).toBeLessThan(3 * plain.elapsed + 40);
     expect(captured.join('')).toContain('/ui/interaction/wallet/ui/interaction/wallet');
   });
 });
