@@ -23,6 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scans every file, compact JWS headers and payloads included, for a key
   that is not a throwaway test key, and `test-vectors/SDKS.md` says how to
   add an SDK or a vector in any language.
+- **`@qauth-labs/resource-guard` follows the JWKS cache rule and drops
+  retired keys** ([#668], ADR-019 Decision 9). The guard caches the JWKS for
+  at most 5 minutes, fetches it again for an unknown `kid` at most once a
+  minute, and replaces the whole set at every fetch, so a key the
+  authorization server unpublished stops verifying at the next fetch. The
+  rule's numbers are the defaults: `jwksCacheTtlMs` and
+  `jwksUnknownKidCooldownMs` may be lowered, and a cache above 5 minutes is
+  refused unless `dangerouslyAllowJwksCacheAboveFiveMinutes` is set. A token
+  whose `kid` (or a hybrid token's `pqc_kid`) is on the guard's deny-list is
+  refused before any fetch; `deniedKids` seeds it and `denyKid` adds to it.
+  With `securityEvents` set, the guard takes the `key-emergency-retired`
+  security event a stream of the authorization server pushes (RFC 8935): it
+  checks the event's signature against the SSF JWKS, its issuer and
+  audience, and denies the event's `kid` at once. `handleSecurityEventPush`
+  answers the push for any framework, and the Fastify plugin's
+  `securityEventsPath` mounts it at a route. The new vector family
+  `resource/jwks-cache` runs the rule on a fake clock.
 - **Shared test vectors for the parallel hybrid JWS** ([#740]).
   `test-vectors/pqc/parallel-hybrid-jws.json` holds 22 cases, the test-vector
   appendix of `draft-ayan-jose-parallel-hybrid-jws-00`: hybrid and classical
@@ -5373,6 +5390,7 @@ It adds migrations 0068 and 0069.
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
+[#668]: https://github.com/qauth-labs/qauth/issues/668
 [#670]: https://github.com/qauth-labs/qauth/issues/670
 [#671]: https://github.com/qauth-labs/qauth/issues/671
 [#682]: https://github.com/qauth-labs/qauth/issues/682
