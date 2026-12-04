@@ -52,9 +52,7 @@ const clients: InternalClient[] = [];
 const listeners: FastifyInstance[] = [];
 
 /** A listener with the internal TLS files, the downgrade as asked, and one route that names the caller's role. */
-async function listener(
-  allowX25519Downgrade: boolean
-): Promise<{
+async function listener(allowX25519Downgrade: boolean): Promise<{
   readonly server: FastifyInstance;
   readonly url: string;
   readonly port: number;
