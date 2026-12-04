@@ -749,6 +749,80 @@ describe('the detached signature in jwt mode', () => {
     expect(as.introspections()).toBe(2);
   });
 
+  it('shares one introspection call among concurrent requests with a new token', async () => {
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const guard = guardFor(
+      {
+        fetch: async (input, init) => {
+          if (String(input) === INTROSPECT) await gate;
+          return as.fetch(input, init);
+        },
+      },
+      { pqc: 'required' }
+    );
+    const requests = [0, 1, 2].map(() => guard.authenticate(`Bearer ${token}`));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    release();
+    for (const validated of await Promise.all(requests)) {
+      expect(validated.pqcVerified).toBe(true);
+    }
+    expect(as.introspections()).toBe(1);
+  });
+
+  it('tries again after a failed introspection call, keeping nothing from it', async () => {
+    const { token, signature } = await hybridToken();
+    const options: Parameters<typeof authorizationServer>[0] = {
+      jwks: hybridJwks,
+      signatures: new Map([[token, signature]]),
+      introspectionStatus: 503,
+    };
+    const as = authorizationServer(options);
+    const guard = guardFor(as, { pqc: 'required' });
+    await expect(guard.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(IntrospectionError);
+    delete options.introspectionStatus;
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    expect(as.introspections()).toBe(2);
+  });
+
+  it('gives every introspection call a deadline, and answers a timeout as an IntrospectionError', async () => {
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    const signals: (AbortSignal | undefined)[] = [];
+    const validator = (fetch: FetchLike) =>
+      new IntrospectionValidator({
+        endpoint: INTROSPECT,
+        audience: RESOURCE,
+        client: CLIENT,
+        fetch,
+      });
+    const stalled = validator(async (_input, init) => {
+      signals.push(init?.signal);
+      throw timeout;
+    });
+    await expect(stalled.validate('opaque')).rejects.toThrow(
+      new IntrospectionError('introspection request timed out')
+    );
+    const stalledBody = validator(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw timeout;
+      },
+      text: async () => '',
+    }));
+    await expect(stalledBody.validate('opaque')).rejects.toThrow(
+      new IntrospectionError('introspection request timed out')
+    );
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+    expect(signals[0]?.aborted).toBe(false);
+  });
+
   describe('DetachedSignatureCache', () => {
     const transport = { pqc_signature: 'c2ln', pqc_alg: 'ML-DSA-65', active: true, sub: 'x' };
     const later = (): number => Math.floor(Date.now() / 1000) + 300;
@@ -781,6 +855,20 @@ describe('the detached signature in jwt mode', () => {
       vi.setSystemTime(now + 11_000);
       expect(cache.get('a')).toBeUndefined();
       expect(cache.size).toBe(0);
+    });
+
+    it('forgets a shared fetch once it settles, failed or not', async () => {
+      const cache = new DetachedSignatureCache();
+      const calls: string[] = [];
+      const failing = () => {
+        calls.push('fail');
+        return Promise.reject(new Error('down'));
+      };
+      await expect(
+        Promise.all([cache.fetchOnce('a', failing), cache.fetchOnce('a', failing)])
+      ).rejects.toThrow('down');
+      expect(calls).toEqual(['fail']);
+      await expect(cache.fetchOnce('a', async () => transport)).resolves.toBe(transport);
     });
 
     it('holds at most its bound, dropping the signature kept longest', () => {

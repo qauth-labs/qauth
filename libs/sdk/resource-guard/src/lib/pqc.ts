@@ -284,6 +284,7 @@ export class DetachedSignatureCache {
     string,
     { readonly transport: Readonly<Record<string, unknown>>; readonly expiresAtMs: number }
   >();
+  readonly #pending = new Map<string, Promise<Readonly<Record<string, unknown>>>>();
 
   constructor(maxEntries: number = DETACHED_SIGNATURE_CACHE_SIZE) {
     this.#maxEntries = maxEntries;
@@ -296,6 +297,29 @@ export class DetachedSignatureCache {
       new TextEncoder().encode(token)
     );
     return base64url.encode(new Uint8Array(digest));
+  }
+
+  /**
+   * `fetch`'s answer, shared by every caller that asks for the same `key`
+   * while it is under way: a burst of requests with a new token costs one
+   * introspection call, not one each. The shared call is forgotten once it
+   * settles, so a failed one is tried again by the next request.
+   */
+  fetchOnce(
+    key: string,
+    fetch: () => Promise<Readonly<Record<string, unknown>>>
+  ): Promise<Readonly<Record<string, unknown>>> {
+    const pending = this.#pending.get(key);
+    if (pending !== undefined) {
+      return pending;
+    }
+    const started = fetch();
+    this.#pending.set(key, started);
+    const forget = (): void => {
+      this.#pending.delete(key);
+    };
+    started.then(forget, forget);
+    return started;
   }
 
   /** The kept signature, as {@link PqcPolicy.verify} reads a transport, or `undefined`. */

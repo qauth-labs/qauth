@@ -281,7 +281,9 @@ export class ResourceGuard {
         }
         const key = await signatures.keyOf(token);
         const kept = signatures.get(key);
-        const transport = kept ?? (await introspection.validate(token)).raw;
+        const transport =
+          kept ??
+          (await signatures.fetchOnce(key, async () => (await introspection.validate(token)).raw));
         await pqc.verify(token, assertion, transport);
         if (kept === undefined) {
           signatures.set(key, transport, verified.token.expiresAt);
