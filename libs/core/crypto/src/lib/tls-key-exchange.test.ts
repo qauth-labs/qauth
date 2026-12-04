@@ -1,3 +1,5 @@
+import { connect } from 'node:tls';
+
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -58,6 +60,18 @@ describe('negotiatedTlsGroup', () => {
 
   it('says none for a key exchange with no ephemeral key', () => {
     expect(negotiatedTlsGroup(socketWith({}))).toBe('none');
+  });
+
+  it('never asks a real TLS socket whose connection is not up yet, which would crash Node.js', () => {
+    const socket = connect({ host: '127.0.0.1', port: 9 });
+    socket.on('error', () => undefined);
+    try {
+      expect(socket.pending).toBe(true);
+      expect(negotiatedTlsGroup(socket)).toBeUndefined();
+    } finally {
+      socket.destroy();
+    }
+    expect(negotiatedTlsGroup(socket)).toBeUndefined();
   });
 
   it('cannot tell on a server socket, a plain socket, or one that throws', () => {

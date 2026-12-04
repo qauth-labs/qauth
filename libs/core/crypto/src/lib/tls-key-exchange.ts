@@ -85,6 +85,8 @@ export function isPostQuantumTlsGroup(group: string | undefined): boolean {
 
 /** What `TLSSocket.getEphemeralKeyInfo()` returns, as far as it is read here. */
 interface EphemeralKeyInfoSocket {
+  /** `true` while the socket's connection is not up yet, or after it is destroyed. */
+  pending?: unknown;
   getEphemeralKeyInfo?: () => unknown;
 }
 
@@ -95,11 +97,17 @@ interface EphemeralKeyInfoSocket {
  * Node.js reports by size alone; or `none` when the connection used no
  * ephemeral key (RSA key transport in TLS 1.2). `undefined` when it cannot be
  * told: a socket that is not a TLS client socket (Node.js answers `null` on a
- * server socket) or one whose handshake has not finished.
+ * server socket), one whose handshake has not finished, or one whose
+ * connection is not up or is gone. Read it once the socket's `secureConnect`
+ * has fired.
  */
 export function negotiatedTlsGroup(socket: unknown): string | undefined {
-  const read = (socket as EphemeralKeyInfoSocket | null | undefined)?.getEphemeralKeyInfo;
+  const candidate = socket as EphemeralKeyInfoSocket | null | undefined;
+  const read = candidate?.getEphemeralKeyInfo;
   if (typeof read !== 'function') return undefined;
+  // Node.js 26.10 crashes the whole process when a TLS socket whose
+  // connection is not up yet is asked (`pending`): never ask one.
+  if (candidate?.pending === true) return undefined;
   let info: unknown;
   try {
     info = read.call(socket);
