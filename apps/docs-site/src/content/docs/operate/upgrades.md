@@ -1743,6 +1743,10 @@ is, token exchange answers `400 invalid_request`, and the other routes answer
   running deployment, and its live access tokens stop working at once. A
   client with a refresh token gets a new one. Access tokens live minutes, so
   the window is one access-token lifetime.
+- **Switch every node at once.** While some nodes run with hybrid signing
+  off, they issue Ed25519-only tokens that the nodes with it on refuse, and
+  they take Ed25519-only tokens that the nodes with it on would refuse. A
+  forged token gets through on any node that is still off.
 - **Hybrid tokens of the previous release are refused too.** A token signed
   before this release has no `pqc_ver` header member, and the check refuses
   it as it refuses any token without one. During a rolling upgrade, a token
@@ -1761,9 +1765,10 @@ is, token exchange answers `400 invalid_request`, and the other routes answer
   token is checked under Ed25519 alone. Introspection answers `active: false`,
   and every other route that checks the server's own tokens answers `503` with
   `Retry-After`. Each refused check writes an error-level log line with
-  `event: pqc_signature_store_unavailable`, and the routes' failure events
-  carry the reason `pqc_signature_unavailable`. Alert on that log line: while
-  it lasts, the server refuses all of its own tokens.
+  `event: pqc_signature_store_unavailable`. Where a route records a failure
+  event (introspection, logout, userinfo), the event carries the reason
+  `pqc_signature_unavailable`. Alert on that log line: while it lasts, the
+  server refuses all of its own tokens.
 
 ID tokens, logout tokens and Security Event Tokens stay classical. ADR-005
 says why.
