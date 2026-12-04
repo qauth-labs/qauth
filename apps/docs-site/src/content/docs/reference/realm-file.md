@@ -40,6 +40,14 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
   entry and keeps its secret; `--rotate` converges it and gives it a new
   secret, printed once with a fingerprint. Neither rewrites a client no realm
   file manages: such an entry is refused by name, and the rest is applied.
+  An entry converges whole: a member it leaves out takes its default, so an
+  entry without `environment` stores `production`. A client an entry moves
+  off a secret-based method has its secret retired: a hash no secret matches
+  replaces it.
+- A file with `policies` needs the realm's policies stored, which the auth
+  server does when it boots: on a realm no server has booted against, the
+  seed refuses it, since every field the file leaves out would take the seed
+  host's environment rather than the server's.
 - `--dry-run` prints the plan, in the text the CLI prints, and changes
   nothing.
 - The file holds no secret: the seed generates each client secret, and the
@@ -47,7 +55,9 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 - Each run writes one row to the realm's admin audit log: actor kind
   `host_operator`, the operating-system user and the host name, the
   arguments, and the plan, as `realms.imports.apply`, or
-  `realms.imports.plan` for a dry run.
+  `realms.imports.plan` for a dry run. A run that fails changes nothing and
+  writes a `failed` row of its own, with who ran it and the name of the
+  error.
 
 `cimd_clients`, `resources` and `system_client`, which an import does not
 plan yet, the seed applies as it always did, each entry converged on the
