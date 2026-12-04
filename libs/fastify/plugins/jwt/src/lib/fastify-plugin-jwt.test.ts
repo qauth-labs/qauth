@@ -1314,8 +1314,11 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const { realms, app } = await hybridApp(store);
     try {
       const { token, jti } = await issueHybrid(app, realms.a, store);
+      // The claims are shaped as the classical check shapes them: routes
+      // read `clientId`, never the raw `client_id`.
       await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
         sub: 'user-1',
+        clientId: 'client-1',
         jti,
       });
       const response = await callProtected(app, token);

@@ -531,7 +531,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // The stored signature is over the signing input of the token issued
         // under this `jti`: one stored for another token, or a token altered
         // since, does not verify.
-        return await verifyRealmHybridToken(
+        await verifyRealmHybridToken(
           realm,
           { token, pqcSignature: stored.pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 },
           { ...verifyOptions, requirePqc: true }
@@ -539,6 +539,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       } catch (error) {
         throw ownTokenRefusal(error);
       }
+      // Both halves verified the same token. The claims are the classical
+      // check's, shaped as every caller reads them (`clientId`, `scope`,
+      // `cnf`, ...); the hybrid verifier answers the raw JWT payload.
+      return claims;
     }
 
     /** The algorithms of the realm's active `token_signing` keys. */

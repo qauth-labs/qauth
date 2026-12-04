@@ -368,8 +368,12 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
     const token = await issueAccessToken(app, realm, PAYLOAD);
     const jti = app.jwtUtils.decodeTokenUnsafe(token).jti;
 
+    // Shaped as the classical check shapes them: introspection, revocation
+    // and logout read `clientId`.
     await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
       sub: 'user-1',
+      clientId: 'client-1',
+      scope: 'read',
     });
     expect(redis.get).toHaveBeenCalledWith(REDIS_KEYS.PQC_SIGNATURE(String(jti)));
     await app.close();
