@@ -21,7 +21,7 @@
  * host of its client id. Setting it is a security operation of the admin API
  * (`clients.update`, `qauth:admin:security`, ADR-019 Decision 7); until that
  * ships, this is operator tooling that talks to the database directly, like
- * `seed-oauth-clients.ts`. The logic lives here, apart from the CLI in
+ * the seed command (`db:seed-oauth-clients`). The logic lives here, apart from the CLI in
  * `set-client-verified-domain.ts`, so it can be tested without running it.
  */
 import { userInfo } from 'node:os';

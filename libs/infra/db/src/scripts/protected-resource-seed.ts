@@ -15,7 +15,7 @@
  * API's approval does not apply to it. The report says, per resource, what
  * the run widened or narrowed, so the operator reads the change it made.
  *
- * The logic lives here, apart from the CLI in `seed-oauth-clients.ts`, so it
+ * The logic lives here, apart from the seed command (the auth server's `src/seed-oauth-clients.ts`), so it
  * can be tested without running the script.
  */
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';

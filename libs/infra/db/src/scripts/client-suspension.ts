@@ -17,7 +17,7 @@
  * before it.
  *
  * QAuth has no operator role or operator API (ADR-012 §4), so this is operator
- * tooling that talks to the database directly, like `seed-oauth-clients.ts`.
+ * tooling that talks to the database directly, like the seed command (`db:seed-oauth-clients`).
  * The logic lives here, apart from the CLI in `suspend-oauth-client.ts`, so it
  * can be tested without running the script.
  */

@@ -1,6 +1,6 @@
 /**
  * The `grant_type` pg enum is not just a column type — it is the **seed
- * manifest's allowlist**. `scripts/seed-oauth-clients.ts` builds its validator
+ * manifest's allowlist**. `scripts/seed-manifest.ts`, which the realm file and the seed read, builds its validator
  * as `z.enum(grantTypeEnum.enumValues)`, so a URN missing from this list cannot
  * be provisioned by an operator no matter what the auth-server accepts.
  *

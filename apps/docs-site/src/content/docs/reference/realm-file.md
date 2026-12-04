@@ -21,12 +21,37 @@ for the `policies` and `clients` sections ([The export](#the-export),
 stability promise
 ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/), §5).
 
-The seed manifest of `db:seed-oauth-clients` is a realm file as it is: its
-`realm`, `clients`, `cimd_clients`, `resources` and `system_client` are the
-file's, with the same schemas. A realm file can say more than a manifest: its
-`format`, its `policies` and each client's `environment`. It also refuses
-three mistakes the seed lets pass: a `client_id` listed twice, a member of a
-key set beside `keys`, and a URL with a user name or password.
+The seed manifest of `db:seed-oauth-clients` is a subset of the realm file,
+and the seed reads it as one
+([#533](https://github.com/qauth-labs/qauth/issues/533)): its `realm`,
+`clients`, `cimd_clients`, `resources` and `system_client` are the file's,
+with the same schemas, so a manifest written for an earlier release is a
+realm file as it is. A realm file can say more: its `format`, its `policies`
+and each client's `environment`, which the seed applies too. The format
+refuses what a manifest used to let pass: a `client_id` listed twice, a
+member of a key set beside `keys`, and a URL with a user name or password.
+
+The seed applies a file directly on the database, a host-level action no API
+reaches. Its `policies` and `clients` go through the same plan and apply as
+[an import](#applying-an-import), in one transaction:
+
+- Without a flag, it creates each client the realm lacks and skips each it
+  holds. `--sync` converges each listed client the operator manages on its
+  entry and keeps its secret; `--rotate` converges it and gives it a new
+  secret, printed once with a fingerprint. Neither rewrites a client no realm
+  file manages: such an entry is refused by name, and the rest is applied.
+- `--dry-run` prints the plan, in the text the CLI prints, and changes
+  nothing.
+- The file holds no secret: the seed generates each client secret, and the
+  database keeps only its Argon2id hash.
+- Each run writes one row to the realm's admin audit log: actor kind
+  `host_operator`, the operating-system user and the host name, the
+  arguments, and the plan, as `realms.imports.apply`, or
+  `realms.imports.plan` for a dry run.
+
+`cimd_clients`, `resources` and `system_client`, which an import does not
+plan yet, the seed applies as it always did, each entry converged on the
+file.
 
 The JSON Schema (draft 2020-12) of the format is published at
 [`/schemas/realm-file-v1-rc.0.json`](/schemas/realm-file-v1-rc.0.json). It is
