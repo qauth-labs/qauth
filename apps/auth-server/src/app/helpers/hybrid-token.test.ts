@@ -7,11 +7,11 @@ import {
   PQC_PARALLEL_HYBRID_ID,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
-import { JWTInvalidError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
+import { JWTInvalidError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

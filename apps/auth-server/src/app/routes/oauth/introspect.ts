@@ -158,11 +158,7 @@ export default async function (fastify: FastifyInstance) {
           // A signature store that cannot be read fails closed (#1187): the
           // token's post-quantum half is unchecked, so it is not active.
           const storeOutage = error instanceof PqcSignatureUnavailableError;
-          if (
-            storeOutage ||
-            error instanceof JWTExpiredError ||
-            error instanceof JWTInvalidError
-          ) {
+          if (storeOutage || error instanceof JWTExpiredError || error instanceof JWTInvalidError) {
             await emitUserEvent(
               request,
               'urn:qauth:event:token.introspection_failed:v1-rc.0',

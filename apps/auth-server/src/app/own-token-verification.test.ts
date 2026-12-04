@@ -121,7 +121,7 @@ function ownCheckCalls(path: string): number {
   return calls;
 }
 
-describe("the server checks its own tokens with the own-token check only (#1187)", () => {
+describe('the server checks its own tokens with the own-token check only (#1187)', () => {
   const sources = [
     ...productionSources(join(WORKSPACE_ROOT, 'apps')),
     ...productionSources(join(WORKSPACE_ROOT, 'libs')),
@@ -135,22 +135,23 @@ describe("the server checks its own tokens with the own-token check only (#1187)
     );
   });
 
-  it('names the classical check nowhere in production code outside its library and the JWT plugin', { timeout: 60_000 }, () => {
-    const outside = sources
-      .filter((path) => {
-        const file = relative(WORKSPACE_ROOT, path);
-        return !CLASSICAL_HOMES.some((home) => file.startsWith(home));
-      })
-      .flatMap((path) => mentionsOf(path, CLASSICAL_CHECK));
-    expect(outside).toEqual([]);
-  });
+  it(
+    'names the classical check nowhere in production code outside its library and the JWT plugin',
+    { timeout: 60_000 },
+    () => {
+      const outside = sources
+        .filter((path) => {
+          const file = relative(WORKSPACE_ROOT, path);
+          return !CLASSICAL_HOMES.some((home) => file.startsWith(home));
+        })
+        .flatMap((path) => mentionsOf(path, CLASSICAL_CHECK));
+      expect(outside).toEqual([]);
+    }
+  );
 
   it('makes the own-token check at every place that checks a token the server issued', () => {
     const calls = Object.fromEntries(
-      Object.keys(OWN_TOKEN_CHECKS).map((file) => [
-        file,
-        ownCheckCalls(join(WORKSPACE_ROOT, file)),
-      ])
+      Object.keys(OWN_TOKEN_CHECKS).map((file) => [file, ownCheckCalls(join(WORKSPACE_ROOT, file))])
     );
     expect(calls).toEqual(OWN_TOKEN_CHECKS);
   });

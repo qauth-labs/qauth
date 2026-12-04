@@ -132,10 +132,12 @@ function server(
   const fastify = {
     jwtUtils: {
       // Per realm (#491): a token verifies with the realm's keys, under its issuer.
-      verifyOwnAccessToken: vi.fn(async (realm: { id: string; issuer: string }, _token: string) => ({
-        iss: realm.issuer,
-        sub: OPERATOR_ADMIN,
-      })),
+      verifyOwnAccessToken: vi.fn(
+        async (realm: { id: string; issuer: string }, _token: string) => ({
+          iss: realm.issuer,
+          sub: OPERATOR_ADMIN,
+        })
+      ),
       extractCredentialFromHeader: vi.fn((header: string | undefined) =>
         header?.startsWith('Bearer ') ? { scheme: 'Bearer', token: header.slice(7) } : null
       ),
@@ -237,11 +239,16 @@ describe('deploymentIssuerKeyResolver', () => {
     const fastify = server();
     const keys = deploymentIssuerKeyResolver(fastify);
     fastify.jwtUtils.verifyOwnAccessToken.mockRejectedValueOnce(new JWTInvalidError('another key'));
-    await expect(keys.verifyOwnAccessToken(REALMS[REALM_A], 'token')).rejects.toThrow(JWTInvalidError);
+    await expect(keys.verifyOwnAccessToken(REALMS[REALM_A], 'token')).rejects.toThrow(
+      JWTInvalidError
+    );
 
     const calls = fastify.jwtUtils.verifyOwnAccessToken.mock.calls.length;
     await expect(
-      keys.verifyOwnAccessToken(realmRow(MISSING, { issuer: null } as Partial<IssuerRealm>), 'token')
+      keys.verifyOwnAccessToken(
+        realmRow(MISSING, { issuer: null } as Partial<IssuerRealm>),
+        'token'
+      )
     ).rejects.toThrow(JWTInvalidError);
     expect(fastify.jwtUtils.verifyOwnAccessToken).toHaveBeenCalledTimes(calls);
   });

@@ -120,9 +120,7 @@ async function buildTestApp(
     ...(realms.realmAKeyKid === undefined ? {} : { kidlessKeyIds: [realms.realmAKeyKid] }),
     // Hybrid signing needs the store of the ML-DSA-65 halves (#1187): an empty
     // one, unless the test passes its own.
-    ...(options.hybridSigningEnabled === true
-      ? { pqcSignatureLookup: async () => undefined }
-      : {}),
+    ...(options.hybridSigningEnabled === true ? { pqcSignatureLookup: async () => undefined } : {}),
     ...options,
   });
   await registerTestErrorHandler(app);
@@ -1257,7 +1255,14 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       realmId: realms.a.id,
       purpose: 'token_signing',
       typ: 'at+jwt',
-      claims: { sub: 'user-1', client_id: 'client-1', aud: 'client-1', iat: now, exp: now + 600, ...claims },
+      claims: {
+        sub: 'user-1',
+        client_id: 'client-1',
+        aud: 'client-1',
+        iat: now,
+        exp: now + 600,
+        ...claims,
+      },
     });
   }
 
