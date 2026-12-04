@@ -37,6 +37,17 @@ import { emitUserEvent } from '../../helpers/user-events';
 import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
 
 /**
+ * A body value as the rebuilt authorize URL carries it: a string as it is, a
+ * number or a boolean (a JSON body's `max_age`) spelled out, and nothing for
+ * anything else, so no structure is ever converted.
+ */
+function forwardedValue(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+}
+
+/**
  * The authorize request expressed as a URL with its parameters in the query
  * string. On GET this is simply `request.url`. On POST (OIDC Core §3.1.2.1)
  * the parameters arrived form-encoded in the body, so we reconstruct an
@@ -49,6 +60,11 @@ import { type AuthorizeQuery, authorizeQuerySchema } from '../../schemas/oauth';
  * validate again. Never read a parameter back out of it: a second parser does
  * not split every string the way Fastify's does, so it can find a value the
  * schema never saw. Parameters come from the validated `query`.
+ *
+ * Only scalars and flat lists of scalars are carried ({@link forwardedValue}),
+ * which is all a query string can hold. The body may be JSON, and `String()`
+ * of a nested array or an object walks the whole structure: an array nested a
+ * few thousand levels deep held the event loop for a second or more.
  */
 function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   if (request.method !== 'POST') {
@@ -58,11 +74,9 @@ function buildAuthorizeUrlWithParams(request: FastifyRequest): string {
   const body = (request.body ?? {}) as Record<string, unknown>;
   const usp = new URLSearchParams();
   for (const [key, value] of Object.entries(body)) {
-    if (value === undefined || value === null) continue;
-    if (Array.isArray(value)) {
-      for (const item of value) usp.append(key, String(item));
-    } else {
-      usp.append(key, String(value));
+    for (const item of Array.isArray(value) ? value : [value]) {
+      const forwarded = forwardedValue(item);
+      if (forwarded !== undefined) usp.append(key, forwarded);
     }
   }
   const qs = usp.toString();

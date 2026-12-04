@@ -1103,6 +1103,45 @@ describeModes('POST /oauth/authorize (OIDC Core §3.1.2.1)', () => {
     expect(resumed.searchParams.get('state')).toBe(BASE_QUERY.state);
   });
 
+  it('carries no structure of the POST body into the rebuilt URL (nested dpop_jkt)', async () => {
+    const { fastify, ctx } = makeFastify();
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    // The schema refuses this body; the rebuild must not convert it either.
+    // `String()` of an array nested a few thousand levels deep joins it at
+    // every level, a second or more of event-loop time per request.
+    const toString = vi.fn(() => 'x');
+    let nested: unknown = [{ toString }];
+    for (let i = 0; i < 100; i += 1) nested = [nested, ''];
+
+    const { reply, state } = createReply();
+    await ctx.postHandler!(
+      {
+        method: 'POST',
+        body: { ...BASE_QUERY, scope: 'email', dpop_jkt: nested, nonce: { toString } },
+        query: {},
+        url: '/oauth/authorize',
+        headers: {},
+        ip: '127.0.0.1',
+      },
+      reply
+    );
+
+    expectSignIn(state);
+    expect(toString).not.toHaveBeenCalled();
+    if (env.INTERACTION_UI_ENABLED) return;
+    const stashed = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0][1] as {
+      authorizeUrl: string;
+    };
+    const resumed = new URL(stashed.authorizeUrl, 'http://placeholder');
+    expect(resumed.searchParams.get('client_id')).toBe('app-123');
+    // The outer list's flat item goes on, for /oauth/authorize to check again;
+    // the nested list and the object do not.
+    expect(resumed.searchParams.getAll('dpop_jkt')).toEqual(['']);
+    expect(resumed.searchParams.has('nonce')).toBe(false);
+  });
+
   it('binds RFC 8707 resource from the POST body onto the code', async () => {
     const { fastify, ctx, sessions } = makeFastify();
     await authorizeRoute(fastify);

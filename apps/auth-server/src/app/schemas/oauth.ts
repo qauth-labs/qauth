@@ -292,23 +292,39 @@ const clientAuthenticationFields = {
   client_assertion: z.string().min(1).max(ASSERTION_MAX_LENGTH).optional(),
 } as const;
 
+/** How many times `dpop_jkt` may repeat in one request; every repeat is refused while DPoP is on. */
+const DPOP_JKT_PARAM_MAX_REPEATS = 10;
+
 /**
  * RFC 9449 §10 `dpop_jkt` (#480): the base64url SHA-256 thumbprint of the DPoP
  * key the authorization request binds its code to.
  *
- * Accepted in ANY shape here and read only while `DPOP_ENABLED` is on, where
- * `readAuthorizationDpopJkt` refuses anything but a thumbprint. Before DPoP the
- * schema stripped the unknown parameter, so a request carrying it, repeated or
- * of any length, went on; with DPoP off it still does, and the response is the
- * one it was. The published schema says what a valid value is.
+ * Accepted here in the shapes a query string or a form body gives it, a
+ * string of any length or the same parameter repeated, and read only while
+ * `DPOP_ENABLED` is on, where `readAuthorizationDpopJkt` refuses anything but
+ * a thumbprint. Before DPoP the schema stripped the unknown parameter, so a
+ * request carrying it, repeated or of any length, went on; with DPoP off it
+ * still does, and the response is the one it was.
+ *
+ * Nothing else: both routes also take a JSON body, and the POST form of
+ * /oauth/authorize rebuilds its URL from the body. `String()` of an array
+ * joins it at every level, so an array nested a few thousand levels deep held
+ * the event loop for a second or more on an unauthenticated route.
+ *
+ * The published schema says what a valid value is: a string. The `anyOf` the
+ * union would publish beside it is left out, so the document stays as it was.
  *
  * Shared by `authorizeQuerySchema` and the `/ui/consent` form mirror.
  */
-export const dpopJktParamSchema = z.unknown().optional().meta({
-  type: 'string',
-  description:
-    'RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on.',
-});
+export const dpopJktParamSchema = z
+  .union([z.string(), boundedArray(z.array(z.string()), DPOP_JKT_PARAM_MAX_REPEATS)])
+  .optional()
+  .meta({
+    type: 'string',
+    anyOf: undefined,
+    description:
+      'RFC 9449 §10: the base64url SHA-256 JWK thumbprint of the DPoP key to bind the authorization code to. Read only when the server has DPoP on.',
+  });
 
 /**
  * RFC 7636 §4.2 `code_challenge`: `43*128unreserved`. The bound
