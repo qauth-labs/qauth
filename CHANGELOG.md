@@ -376,6 +376,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     outside. PostgreSQL 18 offers the hybrid group only once `ssl_groups`
     names it. `docs/security/crypto-inventory.md` starts with the TLS rows.
 
+- **The crypto inventory lists every use of RSA and elliptic-curve
+  cryptography** ([#1189], ADR-005). `docs/security/crypto-inventory.md` had
+  the TLS rows of #1188. It now also has OID4VP response encryption, the
+  long-lived signing keys (OpenID Federation, the OID4VP verifier, upstream
+  client assertions, release tags), the tokens QAuth signs, and the keys of
+  clients, passkeys, wallets, credential issuers and upstream providers that
+  QAuth checks. Each row names its code location, its exposure, its
+  replacement and that replacement's standard, what blocks it, and its issue.
+  It records that ID tokens are RS256 on a realm with an RS256 key, as the
+  default realm gets at its first boot, and are never hybrid, and it flags the
+  planned RS256 access tokens of #1177. ADR-005 and the design records page
+  link it.
+
 - **With hybrid signing on, the server requires the ML-DSA-65 half of its own
   access tokens** ([#1187], ADR-005). Until now, introspection, revocation,
   logout, token exchange and the admin API's authority check verified the
@@ -5465,6 +5478,7 @@ It adds migrations 0068 and 0069.
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
+[#1189]: https://github.com/qauth-labs/qauth/issues/1189
 
 ### Deprecated
 
