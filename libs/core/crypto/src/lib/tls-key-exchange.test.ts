@@ -50,6 +50,12 @@ describe('negotiatedTlsGroup', () => {
     );
   });
 
+  it('names a TLS 1.2 finite-field Diffie-Hellman exchange by its size', () => {
+    expect(negotiatedTlsGroup(socketWith({ type: 'DH', size: 2048 }))).toBe('DH-2048');
+    expect(negotiatedTlsGroup(socketWith({ type: 'DH' }))).toBe('DH');
+    expect(isPostQuantumTlsGroup('DH-2048')).toBe(false);
+  });
+
   it('says none for a key exchange with no ephemeral key', () => {
     expect(negotiatedTlsGroup(socketWith({}))).toBe('none');
   });
@@ -117,6 +123,15 @@ describe('createTlsKeyExchangeRecorder', () => {
 
     record(hybrid);
     expect(log.info).toHaveBeenCalledTimes(2);
+  });
+
+  it('warns of a TLS 1.2 finite-field Diffie-Hellman exchange', () => {
+    const log = { info: vi.fn(), warn: vi.fn() };
+    createTlsKeyExchangeRecorder('PostgreSQL', log)(socketWith({ type: 'DH', size: 2048 }));
+    expect(log.info).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringMatching(/^PostgreSQL: TLS key exchange DH-2048, classical only/)
+    );
   });
 
   it('skips a socket whose group cannot be told', () => {

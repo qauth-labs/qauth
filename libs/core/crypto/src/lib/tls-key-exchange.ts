@@ -91,10 +91,11 @@ interface EphemeralKeyInfoSocket {
 /**
  * The group the TLS handshake of a client socket negotiated, from
  * `getEphemeralKeyInfo()`: `X25519MLKEM768`, `X25519`, `prime256v1` and so
- * on, or `none` when the connection used no ephemeral key (RSA key transport
- * in TLS 1.2). `undefined` when it cannot be told: a socket that is not a TLS
- * client socket (Node.js answers `null` on a server socket) or one whose
- * handshake has not finished.
+ * on; `DH-<bits>` for a TLS 1.2 finite-field Diffie-Hellman exchange, which
+ * Node.js reports by size alone; or `none` when the connection used no
+ * ephemeral key (RSA key transport in TLS 1.2). `undefined` when it cannot be
+ * told: a socket that is not a TLS client socket (Node.js answers `null` on a
+ * server socket) or one whose handshake has not finished.
  */
 export function negotiatedTlsGroup(socket: unknown): string | undefined {
   const read = (socket as EphemeralKeyInfoSocket | null | undefined)?.getEphemeralKeyInfo;
@@ -106,8 +107,9 @@ export function negotiatedTlsGroup(socket: unknown): string | undefined {
     return undefined;
   }
   if (info === null || typeof info !== 'object') return undefined;
-  const name = (info as { name?: unknown }).name;
+  const { name, type, size } = info as { name?: unknown; type?: unknown; size?: unknown };
   if (typeof name === 'string' && name.length > 0) return name;
+  if (type === 'DH') return Number.isSafeInteger(size) ? `DH-${String(size)}` : 'DH';
   return Object.keys(info).length === 0 ? 'none' : undefined;
 }
 
