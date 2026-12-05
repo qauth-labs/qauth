@@ -95,7 +95,10 @@ interface RelatedUserTarget {
  * the user was last disabled (#748): the earlier of its family's start and
  * its own is past `users.not_valid_before` by more than
  * `NOT_VALID_BEFORE_MARGIN_MS`, or the account was never disabled. The token
- * endpoint refuses any other once the account is enabled again.
+ * endpoint refuses any other once the account is enabled again. Nor before
+ * the client it was issued to was last suspended (#1111), by the same rule
+ * on `oauth_clients.not_valid_before`: the token endpoint refuses it too,
+ * once the suspension is lifted.
  *
  * Access tokens are not stored, so one issued without a refresh token (no
  * stored consent) relates no one; nor does a consent's `resource_scopes`,
@@ -129,6 +132,11 @@ function relatedUserCondition(target: RelatedUserTarget, now: number): SQL {
             ${users.notValidBefore} is null
             or least(${refreshTokens.familyCreatedAt}, ${refreshTokens.createdAt})
               > ${users.notValidBefore} + ${NOT_VALID_BEFORE_MARGIN_MS}
+          )
+          and (
+            "issuing_client"."not_valid_before" is null
+            or least(${refreshTokens.familyCreatedAt}, ${refreshTokens.createdAt})
+              > "issuing_client"."not_valid_before" + ${NOT_VALID_BEFORE_MARGIN_MS}
           )
           and (
             ${realms.ssoMaxLifespan} is null
