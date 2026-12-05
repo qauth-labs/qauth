@@ -22,6 +22,7 @@ import { readInternalTlsFiles } from './app/internal/tls-files';
 import { openapiOptions } from './app/openapi-options';
 import errorHandler from './app/plugins/error-handler';
 import {
+  holdsSigner,
   internalListenerPlan,
   servesAdminListener,
   servesApiDocs,
@@ -195,14 +196,17 @@ async function start() {
       allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
     });
 
-    // The ML-DSA-65 backend (#1196), before anything reads a key: the native
-    // binding the image ships is checked against its checksum sidecar, loaded
-    // and registered, and the log names the backend that signs. A binding that
-    // is present but refused stops here; a host without one keeps the
-    // TypeScript backend.
+    // The ML-DSA-65 backend (#1196, #1197), before anything reads a key: the
+    // native binding the image ships is checked against its checksum sidecar,
+    // loaded and registered, and the log names the backend that signs. A
+    // binding that is present but refused stops here, and so does a process
+    // that signs ML-DSA-65 on a host without one, unless ML_DSA_BACKEND names
+    // the TypeScript backend. A process that only verifies keeps it.
     bootMlDsaBackend({
       log: server.log,
       enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+      holdsSigner: holdsSigner(env.SERVICE_ROLES),
+      setting: env.ML_DSA_BACKEND,
     });
 
     // The internal listener, before anything waits on the database: a
