@@ -223,6 +223,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
   until [#1198] lets the realm signer use it.
 
+- **An independent verifier checks a running server's ML-DSA-65 keys and
+  hybrid tokens** ([#1201], ADR-005, ADR-018 §3). QAuth's two ML-DSA-65
+  backends agreed with each other, and nothing else had read a running
+  server's `AKP` key: item 1 of the post-quantum review's checklist.
+  `tools/pqc-interop` is a Go program on the standard library alone
+  (`crypto/mldsa` for FIPS 204, `crypto/ed25519`), sharing no code with
+  `@noble/post-quantum` or the native binding. The `independent-verifier` job
+  of the new `pqc interop` workflow runs it against the auth-server image with
+  hybrid signing on, once with the native binding signing and once with the
+  TypeScript backend. It requires the published `AKP` key to have the RFC 9964
+  shape, two issued tokens to verify by the key their signed `pqc_kid` names,
+  with the detached signature from introspection, and the ML-DSA-65 half alone
+  to refuse a tampered payload, another token's signature, a `pqc_kid` that
+  names another key and a key set that publishes another key under the
+  token's `pqc_kid`. A JWKS whose `AKP` entry loses `pub`, gains `priv` or
+  changes `alg` fails the job. It runs on changes to the code that makes the
+  keys, the signatures, the JWKS and the introspection response. Item 1 is
+  done; items 8 and 11 stay open, and hybrid signing stays default-off.
+
 - **A fetch process serves one origin only** ([#934]). The egress client's
   pool handed an idle fetch process to the next exchange whatever its host,
   so a process that one host had taken over, the threat [#857] bounds, could
