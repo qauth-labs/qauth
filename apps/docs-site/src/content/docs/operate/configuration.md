@@ -236,6 +236,12 @@ At boot, each auth server node compares a digest of the keys below with the node
 | -------------- | ---------- | ------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DPOP_ENABLED` | deployment | `false` | 0.2.0 | Turn DPoP-bound tokens on (RFC 9449): the token endpoint binds tokens to the key of a DPoP proof, and refuses a client marked `dpop_bound_access_tokens` that sends none. |
 
+### Signing
+
+| Key              | Role       | Default  | Since | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ---------- | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ML_DSA_BACKEND` | deployment | `native` | 0.3.0 | Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA-65 enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set. |
+
 ### Keys and secrets
 
 | Key                                | Role       | Default                                          | Since | Description                                                                                                                                                                                                                                                                                                                                    |

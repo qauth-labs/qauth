@@ -221,6 +221,7 @@ Post-quantum hybrid signing ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.
 | `HYBRID_SIGNING_ENABLED` | boolean | `false`   | Live hybrid issuance. The realm's key store must hold the pair, or boot refuses |
 | `JWT_MLDSA_PRIVATE_KEY`  | string  | —         | Optional base64url 32-byte ML-DSA-65 seed to import (or `_PATH`)                |
 | `JWT_MLDSA_KID`          | string  | —         | `kid` for the ML-DSA key published in JWKS                                      |
+| `ML_DSA_BACKEND`         | enum    | `native`  | `native`, or `typescript` to let a signer start without the native binding      |
 
 `PQC_TOKEN_DELIVERY` (removed in 0.3.0) and `PQC_SELF_CONTAINED_ACK` (removed
 in 0.2.4) are removed keys: set, they stop the boot (`registry/removed.ts`).
