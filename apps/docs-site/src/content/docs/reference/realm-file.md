@@ -3,7 +3,7 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-04'
+lastVerified: '2026-12-05'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
@@ -17,7 +17,9 @@ shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
 for the `policies` and `clients` sections ([The export](#the-export),
-[The import plan](#the-import-plan), [Applying an import](#applying-an-import)). The format itself is fixed now, and it is inside the 1.0
+[The import plan](#the-import-plan), [Applying an import](#applying-an-import)), and so is
+promoting a sandbox realm's configuration to its live realm
+([Promoting a sandbox](#promoting-a-sandbox)). The format itself is fixed now, and it is inside the 1.0
 stability promise
 ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/), §5).
 
@@ -345,8 +347,9 @@ nothing.
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
   `environmentBound` marks a value that describes where the realm runs;
-  `needsSecret` marks a change that leaves the realm needing a secret it
-  does not hold.
+  `selected` marks such a value a [promotion](#promoting-a-sandbox)
+  selected; `needsSecret` marks a change that leaves the realm needing a
+  secret it does not hold.
 - **A client field** tightens or loosens as its table says: fewer
   `redirect_uris`, `scopes`, `grant_types`, `response_types` or `audience`
   entries is stricter; `require_pkce: true` is stricter;
@@ -363,6 +366,9 @@ nothing.
   changes. Anything the plan would do, and the base version, changes it.
 - **Nothing is deleted** unless the request sets `prune: true`: a client the
   file leaves out stays, and a section the file leaves out says nothing.
+- **Its source**: `source` is `{ "type": "file", "realmId": null, "select": [] }`
+  for a file, and names the sandbox for a promotion; `withheld` lists what a
+  promotion left as the realm holds it, and is empty for a file.
 - **Refused** (422, each issue a pointer into the request's `file`): a file
   the parser refuses; a file that holds `cimd_clients`, `resources` or
   `system_client`, which the import does not plan yet; and a file whose
@@ -418,12 +424,57 @@ the same digest, quoted.
   once in `createdClientSecrets` (`id`, `client_id`, `clientSecret`); only
   its Argon2id hash is stored, and no log line, event or audit row holds it.
   A realm file never sets a secret.
-- **Recorded**: one audit row holds the digest, the prune flag, every change
-  with its values masked as the plan masks them, and the `client_id` of each
-  client given a secret. Each client created, changed or deleted also
+- **Recorded**: one audit row holds the digest, the realm's id, the source
+  (for a promotion, the sandbox's id and the selected paths) and the paths
+  withheld, the prune flag, every change with its values masked as the plan
+  masks them, and the `client_id` of each client given a secret. Each client created, changed or deleted also
   records the event its admin operation records.
 
 The same file applied again plans nothing, and its apply changes nothing.
+
+## Promoting a sandbox
+
+A live realm's [paired sandbox](/operate/sandbox-realm/) is where its
+configuration is tried. A **promotion** moves it to the live realm: both
+import routes take `source` in place of `file`,
+
+```json
+{
+  "mode": "dry-run",
+  "source": { "type": "sandbox", "realmId": "<the sandbox's id>", "select": [] }
+}
+```
+
+and plan the sandbox's own realm file, as `realms.export` answers it,
+against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
+`file` or `source`, never both (400).
+
+- **The paired sandbox only**: `source.realmId` must be the sandbox of the
+  realm in the path (422 at `/source/realmId` otherwise), and the caller
+  needs `realms.export` on it (403).
+- **Environment-bound values are withheld** unless `source.select` names
+  them: each section declares its own. They are the policy fields marked
+  environment-bound (`posture.maxEnvironmentLaxity`, every `mail` field,
+  `registration.cimd.trustedDomains`, `admin.workloadIssuers`), a client's
+  `environment` and `backchannel_logout_uri`, a client created or deleted
+  whole that is environment-bound, and each redirect URI or post-logout
+  redirect URI that uses `http` or a loopback host, weighed one by one. A
+  withheld value is planned as unchanged, never as a delete, even with
+  `prune: true`. The plan lists each in `withheld`, as a path and a reason:
+  `/policies/<field path>`, `/clients/<client_id>`,
+  `/clients/<client_id>/<member>`, or
+  `/clients/<client_id>/<member>/<uri>`, each segment escaped as a JSON
+  Pointer token.
+- **Selecting** a path from `withheld` puts its change in the plan, marked
+  `selected`. A path that is not in `withheld` is refused (422 at
+  `/source/select/<index>`).
+- **No secret is copied**: none is read from the sandbox. `secretsToSet`
+  names the live realm's own missing secrets.
+- **Applied as any import**, with the same `source` and the plan's digest:
+  the plan is made again from the sandbox as it stands, each change
+  authorized as its single operation, a security change approved against
+  the digest. A refusal of the sandbox's file points under `/source`, a
+  client named by its `client_id`.
 
 ## How the format grows
 
