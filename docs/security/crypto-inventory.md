@@ -184,7 +184,7 @@ This search finds every call #1189 names, outside tests. On 2026-12-04 it lists 
 ```sh
 git grep -l -E 'createSign|generateKeyPair|importJWK|ES256|RS256|EdDSA|ECDH|X25519|P-256|tls\.' -- \
   apps libs scripts tools .github deploy docker-compose.yml \
-  ':!*.test.ts' ':!*.spec.ts' ':!*.test.mts' ':!**/testing/**' ':!**/__fixtures__/**' \
+  ':!*.test.ts' ':!*.spec.ts' ':!*.test.mts' ':!*_test.go' ':!**/testing/**' ':!**/__fixtures__/**' \
   ':!**/test-vectors/**' ':!*.md' ':!*.mdx' ':!**/drizzle/meta/**'
 ```
 
@@ -235,6 +235,8 @@ no row above.
   an RSA-2048 key made in memory, so the configuration validates while the OpenAPI document is
   exported), `tools/security-review/start-stack.sh` (an Ed25519 key for a review stack),
   `.github/workflows/ci.yml` (an Ed25519 key for each CI run),
+  `tools/pqc-interop/` (the independent verifier of the access-token row, on Go's standard library:
+  it verifies Ed25519 and ML-DSA-65 and signs only with the key its CI run generates),
   `libs/core/crypto/src/scripts/export-parallel-hybrid-vectors.ts` (test vectors),
   `libs/core/crypto-native/src/` (ML-DSA-65 alone, and its benchmark), and test fixtures the
   exclusions miss in `libs/server/federation/src/status/test/`.
