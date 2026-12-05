@@ -1028,9 +1028,9 @@ describe('the channel from a fetch process', () => {
       return { type: FRAME.response, payload: Buffer.concat(parts) };
     };
 
-    /** A failure frame laid out by hand; reason 0 is `network`. */
+    /** A failure frame laid out by hand; reason 1 is `network`. */
     const failure = ({
-      code = 0,
+      code = 1,
       message = Buffer.from('egress to api.egress.test failed: x'),
       length = message.length,
     }: {
@@ -1176,27 +1176,30 @@ describe('the channel from a fetch process', () => {
       ],
       ['a failure message longer than it says', failure({ length: 3 })],
       ['a failure message that is not UTF-8', failure({ message: Buffer.from([0xff, 0xfe]) })],
-      ['a reason only the pool gives', failure({ code: 2 })],
+      ['a timeout, which only the pool gives', failure({ code: 0 })],
+      ['a reason only the pool gives', failure({ code: 3 })],
       ['an unknown reason', failure({ code: 255 })],
     ])('refuses %s', (_case, frame) => {
       expect(parse(frame)).toBeUndefined();
     });
 
     it('takes no failure reason the pool can tell itself (#934)', () => {
-      // The pool keeps the deadlines and the bounds: a process can name
-      // neither a timeout nor a busy pool, and cannot encode them.
-      expect(FETCH_PROCESS_FAILURE_REASONS).toEqual(['network', 'size']);
-      for (const reason of ['timeout', 'busy'] as const) {
-        expect(() =>
-          encodeOutcome(7, {
-            kind: 'failed',
-            reason,
-            message: 'egress to api.egress.test failed: x',
-          })
-        ).toThrow(RangeError);
-      }
-      const size = failure({ code: 1 });
-      const network = failure({ code: 0 });
+      // The pool keeps the deadlines and the bounds. The codes keep their
+      // places on the channel, but a timeout from a process is refused, and a
+      // busy pool has no code at all.
+      expect(FETCH_PROCESS_FAILURE_REASONS).toEqual(['timeout', 'network', 'size']);
+      expect(() =>
+        encodeOutcome(7, {
+          kind: 'failed',
+          reason: 'busy',
+          message: 'egress to api.egress.test failed: x',
+        })
+      ).toThrow(RangeError);
+      const timeout = failure({ code: 0 });
+      expect(parse(timeout, false)).toBeUndefined();
+      expect(parse(timeout, true)).toBeUndefined();
+      const size = failure({ code: 2 });
+      const network = failure({ code: 1 });
       // A body cap is passed only once a response comes, after the TLS
       // handshake; before it, `size` is no reason the process could have met.
       expect(parse(size, false)).toBeUndefined();

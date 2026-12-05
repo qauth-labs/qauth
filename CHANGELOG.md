@@ -141,13 +141,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so a process that one host had taken over, the threat [#857] bounds, could
   answer a later exchange with another host, with a forged JWKS or CIMD
   document for instance. A process now runs only the exchanges of the origin
-  it was started for (`https`, host and port). When every process is taken,
-  a call to another origin ends the process idle longest and runs in a fresh
-  one. A process can no longer report a `timeout`, which only the pool's
-  deadlines give, and a `size` failure it reports before the end of its TLS
-  handshake is refused as an invalid answer. Reuse for one origin keeps an
-  exchange at about 15 ms; a fresh process for every exchange would cost
-  about 230 ms.
+  it was started for (`https`, host and port). When the pool is full and no
+  idle process serves a call's origin, an idle process of another origin is
+  ended for it and the call runs in a fresh one; waiting calls get that room
+  in the order they came, so a busy origin cannot hold off the calls to
+  another. A process starts at the lowest CPU priority. The pool no longer
+  takes a `timeout` from a process, which only its own deadlines give, nor a
+  `size` failure reported before the end of the TLS handshake; after it,
+  `network` or `size` is still the process's word, as only the process sees
+  the bytes. Reuse for one origin keeps an exchange at about 15 ms; a fresh
+  process for every exchange would cost about 230 ms.
 
 ## [0.2.10] - 2026-12-04
 
