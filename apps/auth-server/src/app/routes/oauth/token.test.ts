@@ -3977,6 +3977,47 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     ]);
   });
 
+  // A code issued to the client before its last suspension does not come back
+  // when the suspension lifts (#1111): the code's own creation decides, not
+  // the sign-in behind it.
+  it('rejects a code issued to its client before the client was last suspended (#1111)', async () => {
+    const suspendedAt = Date.now() - 600_000;
+    const redeem = async (createdAt: number, authTime: number) => {
+      const { fastify, ctx, client, authCode } = setupAuthCodeStub();
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+        ...client,
+        notValidBefore: suspendedAt,
+      });
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({ ...authCode, authTime, createdAt });
+      await tokenRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Handler missing');
+      emitUserEventMock.mockClear();
+      const outcome = await handler(baseRequest(), createReply()).catch((error: unknown) => error);
+      return { fastify, authCode, outcome };
+    };
+
+    const before = await redeem(suspendedAt - 60_000, suspendedAt - 120_000);
+    expect(before.outcome).toBeInstanceOf(InvalidGrantError);
+    expect(before.fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalledWith(
+      before.authCode.id
+    );
+    expect(before.fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+      expect.objectContaining({
+        error: 'invalid_grant',
+        reason: 'issued_before_client_suspension',
+      }),
+    ]);
+
+    // A code minted after the lift, from a sign-in older than the suspension:
+    // the sign-in is the account's, and the client's suspension ended none.
+    const after = await redeem(suspendedAt + 60_000, suspendedAt - 120_000);
+    expect(after.outcome).toMatchObject({ access_token: expect.any(String) });
+  });
+
   // ADR-007 §2 (#184): the authorization_code grant enforces the agent's
   // CURRENT cap, like every other grant. A code approved under agent:exec must
   // not redeem into agent:exec after the operator lowers the cap.
@@ -4437,6 +4478,55 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect.anything(),
       TOKEN_REQUEST_FAILED,
       { grantType: 'refresh_token', error: 'invalid_grant', reason: 'issued_before_disablement' },
+      expect.objectContaining({ userId: user.id, clientId: confidentialClient.clientId })
+    );
+  });
+
+  // A refresh token whose family began before its client was last suspended
+  // stays refused once the suspension lifts (#1111): a suspension by hand
+  // revoked nothing.
+  it('revokes a refresh token whose family began before its client was last suspended (#1111)', async () => {
+    const suspendedAt = Date.now() - 60_000;
+    const { fastify, ctx, confidentialClient, storedToken, user } = setupRefreshStub();
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      ...confidentialClient,
+      notValidBefore: suspendedAt,
+    });
+    // Rotated after the lift, from a family that began before the suspension.
+    (
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+    ).mockResolvedValue({
+      ...storedToken,
+      familyCreatedAt: suspendedAt - 60_000,
+      createdAt: suspendedAt + 30_000,
+    });
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+      ...user,
+      notValidBefore: null,
+    });
+    await tokenRoute(fastify);
+    const handler = ctx.handler;
+    if (!handler) throw new Error('Handler missing');
+    emitUserEventMock.mockClear();
+
+    const refused = await handler(refreshRequest(), createReply()).catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(InvalidGrantError);
+    expect(refused).toMatchObject({ errorDescription: 'Invalid or expired refresh token' });
+    expect(fastify.repositories.refreshTokens.revoke).toHaveBeenCalledExactlyOnceWith(
+      storedToken.id,
+      'issued_before_client_suspension'
+    );
+    expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      TOKEN_REQUEST_FAILED,
+      {
+        grantType: 'refresh_token',
+        error: 'invalid_grant',
+        reason: 'issued_before_client_suspension',
+      },
       expect.objectContaining({ userId: user.id, clientId: confidentialClient.clientId })
     );
   });
@@ -6683,6 +6773,44 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     );
   });
 
+  // A subject token another client was issued before that client was last
+  // suspended stays refused once the suspension lifts (#1111), as one of a
+  // disabled user's is.
+  it('rejects a subject_token issued before its client was last suspended (invalid_request, #1111)', async () => {
+    const suspendedAt = Date.now() - 60_000;
+    const exchange = async (iatMs: number) => {
+      const { fastify, ctx, client, user, subjectPayload } = setupExchangeStub();
+      Object.assign(subjectPayload, { iat: Math.floor(iatMs / 1000) });
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async (_realmId: string, clientId: string) =>
+          clientId === 'original-app-client' ? { clientId, notValidBefore: suspendedAt } : client
+      );
+      emitUserEventMock.mockClear();
+      const outcome = await invoke(fastify, ctx, exchangeRequest()).catch(
+        (error: unknown) => error
+      );
+      return { fastify, user, outcome };
+    };
+
+    const { fastify, user, outcome } = await exchange(suspendedAt - 60_000);
+    expect(outcome).toBeInstanceOf(InvalidRequestError);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
+      expect.any(String),
+      'original-app-client'
+    );
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      TOKEN_REQUEST_FAILED,
+      { grantType: GRANT, error: 'invalid_request', reason: 'issued_before_client_suspension' },
+      expect.objectContaining({ userId: user.id, clientId: AGENT_CLIENT_ID })
+    );
+
+    // Issued after the lift: exchanged.
+    const after = await exchange(suspendedAt + 60_000);
+    expect(after.outcome).toMatchObject({ access_token: 'delegated.jwt' });
+  });
+
   it('mints for a subject_token issued after the subject user was last disabled and enabled again (#748)', async () => {
     const notValidBefore = Date.now() - 600_000;
     const { fastify, ctx, user, subjectPayload } = setupExchangeStub();
@@ -7648,6 +7776,33 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
     expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
     expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
       expect.objectContaining({ error: 'invalid_grant', reason: 'issued_before_disablement' }),
+    ]);
+  });
+
+  it('rejects an assertion issued to its client before the client was last suspended, once lifted (#1111)', async () => {
+    enableIdJag();
+    const idpKey = await wireTrustedIdp();
+    const { fastify, ctx } = setupConsumeStub();
+    // Issued two minutes ago, still within its lifetime; the client was
+    // suspended a minute ago and the suspension is lifted since.
+    const now = Math.floor(Date.now() / 1000);
+    const findClient = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
+    const client = (await findClient()) as Record<string, unknown>;
+    findClient.mockResolvedValue({ ...client, notValidBefore: (now - 60) * 1000 });
+
+    await expect(
+      invoke(
+        fastify,
+        ctx,
+        bearerRequest(await signIdJag(idpKey, { iat: now - 120, exp: now + 60 }))
+      )
+    ).rejects.toBeInstanceOf(InvalidGrantError);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+      expect.objectContaining({
+        error: 'invalid_grant',
+        reason: 'issued_before_client_suspension',
+      }),
     ]);
   });
 

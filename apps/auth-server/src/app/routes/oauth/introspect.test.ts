@@ -394,6 +394,55 @@ describe('POST /oauth/introspect route', () => {
       );
     });
 
+    // A token issued to a client before that client was last suspended stays
+    // inactive once the suspension lifts (#1111), whatever its user's state.
+    it('reports a token issued before its client was last suspended as inactive (#1111)', async () => {
+      const suspendedAt = Date.now() - 60_000;
+      const answer = async (iatMs: number) => {
+        const { fastify, ctx } = createFastifyStub();
+        (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+          id: userUuid,
+          enabled: true,
+          notValidBefore: null,
+        });
+        emitUserEventMock.mockClear();
+        await introspectRoute(fastify);
+        // The caller is the token's client, read once: its row carries the time.
+        const suspended = { ...client, notValidBefore: suspendedAt };
+        (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+          suspended
+        );
+        (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+        (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
+          sub: userUuid,
+          clientId: client.clientId,
+          exp: Math.floor(Date.now() / 1000) + 600,
+          iat: Math.floor(iatMs / 1000),
+          iss: 'https://auth.example.com',
+        });
+        const handler = ctx.handler;
+        if (!handler) throw new Error('Introspect handler was not registered');
+        return handler(
+          {
+            body: { token: 'valid-token', client_id: client.clientId, client_secret: 'secret' },
+            ip: '127.0.0.1',
+            headers: { 'user-agent': 'vitest' },
+            realm: REALM,
+          },
+          { send: (body: unknown) => body }
+        );
+      };
+
+      await expect(answer(suspendedAt - 60_000)).resolves.toEqual({ active: false });
+      expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'urn:qauth:event:token.introspection_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'issued_before_client_suspension' },
+        expect.objectContaining({ userId: userUuid, clientId: client.clientId })
+      );
+      await expect(answer(suspendedAt + 60_000)).resolves.toMatchObject({ active: true });
+    });
+
     it('reports a token minted after its user was last disabled and enabled again as active (#748)', async () => {
       const { fastify, ctx } = createFastifyStub();
       (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({

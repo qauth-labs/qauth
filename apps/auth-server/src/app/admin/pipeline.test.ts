@@ -889,6 +889,13 @@ describe('a call the pipeline admits', () => {
               ? { id: USER, enabled: true, realmId: OPERATOR.id }
               : undefined,
         },
+        // The admin's client, in the operator realm (#1111): never suspended.
+        oauthClients: {
+          findByClientId: async (realmId: string, clientId: string) =>
+            realmId === OPERATOR.id
+              ? { clientId, notValidBefore: null, suspended: false }
+              : undefined,
+        },
         adminGrants: {
           listLive: async () => [
             {
@@ -1187,6 +1194,12 @@ describe('the DPoP check (#520)', () => {
             findById: async (realmId: string, id: string) =>
               realmId === OPERATOR.id && id === USER
                 ? { id: USER, enabled: true, realmId: OPERATOR.id }
+                : undefined,
+          },
+          oauthClients: {
+            findByClientId: async (realmId: string, clientId: string) =>
+              realmId === OPERATOR.id
+                ? { clientId, notValidBefore: null, suspended: false }
                 : undefined,
           },
           adminGrants: {

@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-11-15'
+lastVerified: '2026-12-05'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -1772,6 +1772,31 @@ is, token exchange answers `400 invalid_request`, and the other routes answer
 
 ID tokens, logout tokens and Security Event Tokens stay classical. ADR-005
 says why.
+
+### Suspended clients get the time of migration 0085
+
+Migration 0085 ([#1111](https://github.com/qauth-labs/qauth/issues/1111))
+records when each client was last suspended, so that lifting the suspension
+brings back none of the refresh tokens, codes and access tokens the client
+held, however it was suspended ([Clients and realms](/operate/accounts/#clients-and-realms)).
+A client that is suspended when the migration runs gets the time of the
+migration; every other client starts with none. Only suspended rows are
+written, while the runner holds the lock the new column takes on
+`oauth_clients`, so token requests wait for the runner's commit. Run it when
+no long transaction holds `oauth_clients`: the migration sets no
+`lock_timeout`, so its `ALTER TABLE` queues behind any open transaction that
+read the table, and every request that reads a client waits behind it while it
+queues. During a rolling upgrade a node of the previous release does not
+check the time: it still accepts a suspended client's access tokens, during
+the suspension and after it lifts, and the refresh tokens a suspension by hand
+left. Lift a suspension only after every node runs this release.
+
+A client whose suspension was lifted before the upgrade gets no time, and
+keeps what the previous release left it: its access tokens, and after a
+suspension and a lift by hand its refresh tokens too. For each such client
+you mean to cut off, once every node runs this release, run
+`db:suspend-oauth-client` and then `db:suspend-oauth-client --lift`: that
+records the time now and ends everything the client holds.
 
 ## Upgrading within 1.x
 
