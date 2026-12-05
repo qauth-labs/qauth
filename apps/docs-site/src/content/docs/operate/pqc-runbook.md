@@ -12,7 +12,11 @@ run resource servers have the [PQC Verifier Guide](/operate/pqc-verifier-guide/)
 this page says where they have to act, and when.
 
 Hybrid signing is off by default in this release. Turning it on by default is
-planned, in [#1195](https://github.com/qauth-labs/qauth/issues/1195).
+planned, in [#1195](https://github.com/qauth-labs/qauth/issues/1195). From that
+release on, new pairs are an ECDSA P-384 key with an ML-DSA-87 key, as the
+2026-12-05 amendment to
+[ADR-005](/reference/records/adr/005-pqc-hybrid-signing/) decides. This page
+describes the Ed25519 and ML-DSA-65 pair this release signs with.
 
 ## What hybrid signing changes
 
