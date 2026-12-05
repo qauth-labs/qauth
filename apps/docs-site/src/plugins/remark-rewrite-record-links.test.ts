@@ -422,7 +422,11 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // new record, and eleven → ROUTE (ADR-022 → ADR-005 twice, ADR-011 and
     // ADR-018; ADR-005 → ADR-022 five times; ADR-018 and the ADR README →
     // ADR-022).
-    expect(extractAllLinks()).toHaveLength(634);
+    //
+    // 634 → 635 with item 11 of the PQC gate review done (#1202): three links
+    // to the PQC Operator Runbook (the item, the re-check verdict and §11.3,
+    // P1) in place of the item's links to #1202 and the PQC Verifier Guide.
+    expect(extractAllLinks()).toHaveLength(635);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -560,7 +564,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // threat model's ten sources and FIPS 205). Anchors unchanged.
     // ADR-022 (#1192): 304 → 314 external (seven RFCs and three server
     // limits), 39 → 40 anchors (its link to its own §8).
-    expect(untouchedExternalOrAnchor).toBe(314 + 40);
+    // Item 11 of the review done (#1202): 314 → 315 external (three links to
+    // the PQC Operator Runbook in place of the item's two links).
+    expect(untouchedExternalOrAnchor).toBe(315 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
