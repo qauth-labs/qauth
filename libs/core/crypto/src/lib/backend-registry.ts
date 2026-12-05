@@ -1,5 +1,5 @@
 import type { SignatureAlgorithm } from './algorithms';
-import { mlDsa65Backend } from './backends/ml-dsa-65';
+import { mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
 import type { SignatureBackend } from './primitives';
 
 /**
@@ -85,6 +85,8 @@ export function getSignatureBackend(
   switch (alg) {
     case 'ML-DSA-65':
       return overrides.get('ML-DSA-65') ?? mlDsa65Backend;
+    case 'ML-DSA-87':
+      return overrides.get('ML-DSA-87') ?? mlDsa87Backend;
     case 'EdDSA':
       throw new Error(
         "'EdDSA' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify)."

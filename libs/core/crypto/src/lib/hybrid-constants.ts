@@ -1,3 +1,5 @@
+import type { MlDsaAlgorithm } from './algorithms';
+
 /**
  * Standards firewall for hybrid PQC signing (ADR-005, #245; corrected in #274).
  *
@@ -17,8 +19,8 @@
 
 /**
  * The governing specification for the ML-DSA JOSE key representation QAuth
- * emits: `kty: 'AKP'`, the `pub` member, and the `ML-DSA-65` algorithm
- * spelling.
+ * emits: `kty: 'AKP'`, the `pub` member, and the `ML-DSA-65` and `ML-DSA-87`
+ * algorithm spellings.
  *
  * This is **RFC 9964**, "ML-DSA for JSON Object Signing and Encryption (JOSE)
  * and CBOR Object Signing and Encryption (COSE)" (Standards Track, May 2026).
@@ -115,3 +117,31 @@ export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): 
  * AKP JWK's `alg`.
  */
 export const PQC_ALG_ML_DSA_65 = 'ML-DSA-65' as const;
+
+/**
+ * The `pqc_alg` value for ML-DSA-87 (FIPS 204, category 5; #1198), spelled as
+ * RFC 9964 registers it, like {@link PQC_ALG_ML_DSA_65}.
+ */
+export const PQC_ALG_ML_DSA_87 = 'ML-DSA-87' as const;
+
+/**
+ * Every `pqc_alg` value the parallel carrier `v1-rc.0` takes: the ML-DSA
+ * parameter set of the detached signature. The carrier's rules do not depend
+ * on it (ADR-005, the 2026-12-05 amendment), so `ML-DSA-87` is another value,
+ * not another version. A verifier that does not support the value a token
+ * names refuses the token, and never reads it as classical (the #740 binding
+ * rule). The value also names the parameter set of the key the signature
+ * verifies under: a key of another set is refused, never tried.
+ */
+export const PQC_ALGORITHMS = [
+  PQC_ALG_ML_DSA_65,
+  PQC_ALG_ML_DSA_87,
+] as const satisfies readonly MlDsaAlgorithm[];
+
+/** A `pqc_alg` value of {@link PQC_ALGORITHMS}. */
+export type PqcAlgorithm = (typeof PQC_ALGORITHMS)[number];
+
+/** Whether `value` is a `pqc_alg` of {@link PQC_ALGORITHMS}. */
+export function isPqcAlgorithm(value: unknown): value is PqcAlgorithm {
+  return typeof value === 'string' && (PQC_ALGORITHMS as readonly string[]).includes(value);
+}

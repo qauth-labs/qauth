@@ -1,10 +1,13 @@
 export {
+  isMlDsaAlgorithm,
   JOSE_P256_CURVE,
   JWE_CONTENT_ENCRYPTION_ALGORITHMS,
   JWE_KEY_AGREEMENT_ALGORITHMS,
   type JweContentEncryptionAlgorithm,
   type JweKeyAgreementAlgorithm,
   type JwsAlgorithm,
+  ML_DSA_ALGORITHMS,
+  type MlDsaAlgorithm,
   type SignatureAlgorithm,
 } from './lib/algorithms';
 export {
@@ -12,7 +15,7 @@ export {
   registerSignatureBackend,
   resetSignatureBackends,
 } from './lib/backend-registry';
-export { deriveMlDsaPublicKey, deriveMlDsaPublicKeyAndZeroize } from './lib/backends/ml-dsa-65';
+export { deriveMlDsaPublicKey, deriveMlDsaPublicKeyAndZeroize } from './lib/backends/ml-dsa';
 export {
   type EncryptionKey,
   EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS,
@@ -33,8 +36,11 @@ export {
 } from './lib/errors';
 export {
   assertsPqc,
+  isPqcAlgorithm,
   PQC_AKP_PUBLIC_JWK_MEMBERS,
   PQC_ALG_ML_DSA_65,
+  PQC_ALG_ML_DSA_87,
+  PQC_ALGORITHMS,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_MEMBERS,
@@ -42,6 +48,7 @@ export {
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
+  type PqcAlgorithm,
 } from './lib/hybrid-constants';
 export {
   extractJwsSigningInput,
@@ -79,8 +86,11 @@ export {
   findPrivateJwkMember,
   isMlDsaKey,
   ML_DSA_65_LENGTHS,
+  ML_DSA_87_LENGTHS,
+  ML_DSA_LENGTHS,
   type MlDsaBackendId,
   MlDsaKey,
+  type MlDsaLengths,
   PRIVATE_JWK_MEMBERS,
   type RawSigningKeyPair,
   type SigningKey,

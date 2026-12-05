@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
 import { getSignatureBackend } from '../lib/backend-registry';
-import { deriveMlDsaPublicKey } from '../lib/backends/ml-dsa-65';
+import { deriveMlDsaPublicKey } from '../lib/backends/ml-dsa';
 import { PQC_ALG_ML_DSA_65, PQC_PARALLEL_HYBRID_ID } from '../lib/hybrid-constants';
 import { extractJwsSigningInput, signHybrid } from '../lib/hybrid-signing';
 import { importPrivateSigningKey } from '../lib/key-management';

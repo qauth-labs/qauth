@@ -11,7 +11,10 @@ import {
 import { CryptoVerificationError } from './errors';
 import {
   assertsPqc,
+  isPqcAlgorithm,
   PQC_ALG_ML_DSA_65,
+  PQC_ALG_ML_DSA_87,
+  PQC_ALGORITHMS,
   PQC_HEADER_MEMBERS,
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
@@ -356,9 +359,11 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
   });
 
   it('refuses an unsupported pqc_alg under a known version', async () => {
+    // ML-DSA-44 is registered for JOSE (RFC 9964), but the carrier does not
+    // take it; ML-DSA-87 is supported since #1198.
     const { hybrid, keys } = await signedWithHeader({
       pqc_ver: PQC_PARALLEL_HYBRID_ID,
-      pqc_alg: 'ML-DSA-87',
+      pqc_alg: 'ML-DSA-44',
     });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_alg/);
   });
@@ -728,5 +733,146 @@ describe('jwsSigningInputDigest (ADR-022 §2)', () => {
     for (const fill of [0x00, 0x0f, 0xf0, 0xff]) {
       expect(isJwsSigningInputDigest(Buffer.alloc(32, fill).toString('base64url'))).toBe(true);
     }
+  });
+});
+
+describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
+  // A deployment that verifies both parameter sets.
+  const BOTH = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const;
+  const noble87 = getSignatureBackend('ML-DSA-87', BOTH);
+  const vopts = {
+    requirePqc: true,
+    algorithms: ['EdDSA' as const],
+    issuer: ISSUER,
+    audience: AUDIENCE,
+    enabledSignatureAlgorithms: BOTH,
+  };
+
+  async function makeKeys87() {
+    const ed = await generateSigningKeyPair('EdDSA', { extractable: true });
+    return { ed, mlDsa: noble87.generateKeyPair({ extractable: true }) };
+  }
+
+  it('names the parameter set of its key in the signed pqc_alg, and both halves verify', async () => {
+    const { ed, mlDsa } = await makeKeys87();
+    const hybrid = await signHybrid(
+      { sub: 'u' },
+      { ed: ed.privateKey, mlDsa: mlDsa.privateKey, mlDsaKid: 'ml87' },
+      { ...signOpts, enabledSignatureAlgorithms: BOTH }
+    );
+    expect(hybrid.pqcAlg).toBe(PQC_ALG_ML_DSA_87);
+    // 4627 bytes, 6170 base64url characters (FIPS 204, Table 2).
+    expect(Buffer.from(hybrid.pqcSignature, 'base64url')).toHaveLength(4627);
+    expect(hybrid.pqcSignature).toHaveLength(6170);
+    const { protectedHeader } = await jwtVerify(hybrid.token, ed.publicKey, {
+      algorithms: ['EdDSA'],
+    });
+    expect(protectedHeader).toMatchObject({
+      alg: 'EdDSA',
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: 'ml87',
+    });
+
+    let asked: unknown[] = [];
+    const claims = await verifyHybrid(
+      hybrid,
+      {
+        ed: ed.publicKey,
+        mlDsa: (...args) => {
+          asked = args;
+          return mlDsa.publicKey;
+        },
+      },
+      vopts
+    );
+    expect(claims).toMatchObject({ sub: 'u' });
+    // The resolver is told the signed pqc_kid AND the signed pqc_alg.
+    expect(asked).toEqual(['ml87', 'ML-DSA-87']);
+  });
+
+  it('refuses a token whose signed pqc_alg says ML-DSA-65 when its key is ML-DSA-87', async () => {
+    // The signature itself is a valid ML-DSA-87 signature by the very key the
+    // verifier holds: only the signed pqc_alg disagrees with the key's set.
+    const { ed, mlDsa } = await makeKeys87();
+    const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
+      ...signOpts,
+      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-65', pqc_kid: 'ml87' },
+    });
+    const pqcSignature = Buffer.from(
+      noble87.sign(mlDsa.privateKey, extractJwsSigningInput(token))
+    ).toString('base64url');
+    const hybrid = { token, pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 };
+
+    await expect(
+      verifyHybrid(hybrid, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, vopts)
+    ).rejects.toThrow(/signed pqc_alg is ML-DSA-65, but the key for its pqc_kid is ML-DSA-87/);
+    await expect(
+      verifyHybrid(hybrid, { ed: ed.publicKey, mlDsa: () => mlDsa.publicKey }, vopts)
+    ).rejects.toThrow(CryptoVerificationError);
+  });
+
+  it('refuses the reverse: a signed pqc_alg of ML-DSA-87 with an ML-DSA-65 key', async () => {
+    const { ed, mlDsa } = await makeKeys();
+    const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
+      ...signOpts,
+      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-87' },
+    });
+    const pqcSignature = Buffer.from(
+      noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
+    ).toString('base64url');
+    await expect(
+      verifyHybrid(
+        { token, pqcSignature, pqcAlg: PQC_ALG_ML_DSA_87 },
+        { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+        vopts
+      )
+    ).rejects.toThrow(/signed pqc_alg is ML-DSA-87, but the key for its pqc_kid is ML-DSA-65/);
+  });
+
+  it('refuses an ML-DSA-87 token whose transport pqcAlg says ML-DSA-65', async () => {
+    const { ed, mlDsa } = await makeKeys87();
+    const hybrid = await signHybrid(
+      { sub: 'u' },
+      { ed: ed.privateKey, mlDsa: mlDsa.privateKey },
+      { ...signOpts, enabledSignatureAlgorithms: BOTH }
+    );
+    await expect(
+      verifyHybrid(
+        { ...hybrid, pqcAlg: PQC_ALG_ML_DSA_65 },
+        { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+        vopts
+      )
+    ).rejects.toThrow(/does not match the signed pqc_alg/);
+  });
+
+  it('a verifier that does not enable ML-DSA-87 refuses to check it, never reads the token as classical', async () => {
+    const { ed, mlDsa } = await makeKeys87();
+    const hybrid = await signHybrid(
+      { sub: 'u' },
+      { ed: ed.privateKey, mlDsa: mlDsa.privateKey },
+      { ...signOpts, enabledSignatureAlgorithms: BOTH }
+    );
+    await expect(
+      verifyHybrid(
+        hybrid,
+        { ed: ed.publicKey, mlDsa: mlDsa.publicKey },
+        { ...vopts, requirePqc: false, enabledSignatureAlgorithms: PQC_ENABLED }
+      )
+    ).rejects.toThrow(/'ML-DSA-87' is not enabled/);
+  });
+
+  it('refuses to sign with an ML-DSA-87 key the allowlist does not enable', async () => {
+    const { ed, mlDsa } = await makeKeys87();
+    await expect(
+      signHybrid({ sub: 'u' }, { ed: ed.privateKey, mlDsa: mlDsa.privateKey }, signOpts)
+    ).rejects.toThrow(/'ML-DSA-87' is not enabled/);
+  });
+
+  it('knows exactly the two parameter sets, in their RFC 9964 spelling', () => {
+    expect(PQC_ALGORITHMS).toEqual(['ML-DSA-65', 'ML-DSA-87']);
+    expect(isPqcAlgorithm('ML-DSA-87')).toBe(true);
+    expect(isPqcAlgorithm('ML-DSA-44')).toBe(false);
+    expect(isPqcAlgorithm('ml-dsa-87')).toBe(false);
   });
 });
