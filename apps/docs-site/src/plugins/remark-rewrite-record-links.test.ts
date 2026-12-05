@@ -417,7 +417,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // ADR-018: eleven external links (the sources of the threat model and FIPS
     // 205), four → ROUTE (the crypto inventory, ADR-018 and the PQC gate review
     // from ADR-005; ADR-005 from ADR-018) and the spec pin log (→ BLOB).
-    expect(extractAllLinks()).toHaveLength(612);
+    //
+    // 612 → 634 with ADR-022 (#1192): ten external links and one anchor in the
+    // new record, and eleven → ROUTE (ADR-022 → ADR-005 twice, ADR-011 and
+    // ADR-018; ADR-005 → ADR-022 five times; ADR-018 and the ADR README →
+    // ADR-022).
+    expect(extractAllLinks()).toHaveLength(634);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -553,7 +558,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // #1202, and the PQC Verifier Guide). Anchors unchanged.
     // The 2026-12-05 ADR-005 amendments (#1190, #1191): 293 → 304 external (the
     // threat model's ten sources and FIPS 205). Anchors unchanged.
-    expect(untouchedExternalOrAnchor).toBe(304 + 39);
+    // ADR-022 (#1192): 304 → 314 external (seven RFCs and three server
+    // limits), 39 → 40 anchors (its link to its own §8).
+    expect(untouchedExternalOrAnchor).toBe(314 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -572,7 +579,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-12-05 amendments (#1190, #1191): 238 → 242 route (ADR-005 → the
     // crypto inventory, ADR-018 and the review; ADR-018 → ADR-005).
-    expect(rewrittenToRoute).toBe(242);
+    //
+    // ADR-022 (#1192): 242 → 253 route (see the total above).
+    expect(rewrittenToRoute).toBe(253);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
