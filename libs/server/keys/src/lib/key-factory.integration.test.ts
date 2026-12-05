@@ -27,6 +27,7 @@ import { createPgKeyStore } from '../testing/pg-key-store';
 import { openKeyMaterial } from './envelope';
 import { createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import {
+  isHybridCompanion,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -131,8 +132,9 @@ describe('key creation integration (real Postgres)', () => {
     });
   }
 
+  // What SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 enables (#1198).
   const hybridOn = {
-    enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65'],
+    enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'],
     hybridSigning: true,
   } as const;
 
@@ -207,12 +209,12 @@ describe('key creation integration (real Postgres)', () => {
     }
   }
 
-  /** Every purpose and algorithm pair, without the hybrid companion, which is never created alone. */
+  /** Every purpose and algorithm pair, without the hybrid companions, which are never created alone. */
   function everyPurposeAndAlgorithm(): [KeyPurpose, KeyAlgorithm][] {
     return (Object.keys(KEY_PURPOSES) as KeyPurpose[]).flatMap((purpose) => {
       const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
       return definition.algorithms
-        .filter((algorithm) => algorithm !== definition.hybridCompanion)
+        .filter((algorithm) => !isHybridCompanion(definition, algorithm))
         .map((algorithm): [KeyPurpose, KeyAlgorithm] => [purpose, algorithm]);
     });
   }
@@ -285,10 +287,26 @@ describe('key creation integration (real Postgres)', () => {
       for (const [purpose, algorithm] of everyPurposeAndAlgorithm()) {
         await keys.createKey({ realmId, purpose, algorithm, scopeId: scopeFor(purpose) });
       }
+      // The other companion comes only with a pair of its own (#1198).
+      await keys.createKey({
+        realmId,
+        purpose: 'token_signing',
+        companion: 'ML-DSA-87',
+        status: 'next',
+      });
 
       const rows = await keyRows(realmId);
       expect(new Set(rows.map((row) => row.algorithm))).toEqual(
-        new Set(['EdDSA', 'RS256', 'ES256', 'ML-DSA-65', 'ECDH-ES', 'HS256', 'A256GCM'])
+        new Set([
+          'EdDSA',
+          'RS256',
+          'ES256',
+          'ML-DSA-65',
+          'ML-DSA-87',
+          'ECDH-ES',
+          'HS256',
+          'A256GCM',
+        ])
       );
       for (const row of rows) {
         const material = await open(row);
