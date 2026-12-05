@@ -1,0 +1,14 @@
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "pqc-interop",
+      "name": "PQC interop verifier",
+      "description": "Provisioned for the independent ML-DSA-65 verifier (tools/pqc-interop). Never seed this into a deployment that serves real users.",
+      "grant_types": ["client_credentials"],
+      "response_types": [],
+      "scopes": ["pqc:interop"],
+      "token_endpoint_auth_method": "client_secret_basic"
+    }
+  ]
+}

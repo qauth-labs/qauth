@@ -1,0 +1,195 @@
+name: pqc interop
+
+# Item 1 of the post-quantum review's pre-default-on checklist
+# (docs/security/005-pqc-hybrid-signing-review.md §8, #1201): a verifier that
+# shares no code with either of QAuth's ML-DSA-65 backends reads a running
+# server's published AKP key and checks the hybrid tokens it issues. The
+# backends are @noble/post-quantum and the native binding of
+# libs/core/crypto-native; the verifier, tools/pqc-interop, is Go's standard
+# library (crypto/mldsa for FIPS 204, crypto/ed25519), with its own key and
+# JSON decoding. Two implementations that share one misreading of RFC 9964
+# would pass QAuth's own interop tests; they do not pass this one.
+#
+# The server is the auth-server image with hybrid signing on, run twice: as
+# built, where the native binding signs, and with the binding removed, where
+# @noble/post-quantum signs. Against each, the verifier requires the published
+# AKP key to have the RFC 9964 shape, two issued tokens to verify by the key
+# their signed pqc_kid names, and the negative cases to be refused by the
+# ML-DSA-65 half alone (tools/pqc-interop/README.md lists them).
+#
+# Path-filtered, as crypto-native is: the paths below are the code that makes
+# the keys, the signatures, the JWKS and the introspection response, the
+# dependencies the TypeScript backend loads, and the verifier.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'libs/core/crypto/**'
+      - 'libs/core/crypto-native/**'
+      - 'libs/server/jwt/**'
+      - 'libs/server/keys/**'
+      - 'libs/fastify/plugins/jwt/**'
+      - 'libs/fastify/plugins/signer/**'
+      - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
+      - 'apps/auth-server/src/app/routes/well-known.ts'
+      - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
+      - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
+      - 'apps/auth-server/Dockerfile'
+      - 'pnpm-lock.yaml'
+      - 'tools/pqc-interop/**'
+      - '.github/workflows/pqc-interop.yml'
+  pull_request:
+    paths:
+      - 'libs/core/crypto/**'
+      - 'libs/core/crypto-native/**'
+      - 'libs/server/jwt/**'
+      - 'libs/server/keys/**'
+      - 'libs/fastify/plugins/jwt/**'
+      - 'libs/fastify/plugins/signer/**'
+      - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
+      - 'apps/auth-server/src/app/routes/well-known.ts'
+      - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
+      - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
+      - 'apps/auth-server/Dockerfile'
+      - 'pnpm-lock.yaml'
+      - 'tools/pqc-interop/**'
+      - '.github/workflows/pqc-interop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pqc-interop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  independent-verifier:
+    name: independent ML-DSA-65 verifier
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SERVER_IMAGE: qauth/auth-server:pqc-interop
+      MIGRATION_IMAGE: qauth/migration-runner:pqc-interop
+      DATABASE_URL: postgresql://qauth:qauth_ci_password@localhost:5432/qauth
+      REDIS_URL: redis://localhost:6379/0
+      QAUTH_PORT: '3000'
+    services:
+      # docker-smoke's services; the containers below join the runner's
+      # network with `--network host` and reach both over localhost.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: qauth
+          POSTGRES_USER: qauth
+          POSTGRES_PASSWORD: qauth_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qauth -d qauth"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Go release go.mod names; crypto/mldsa is in the standard library
+      # from Go 1.27. The module has no dependency, so there is nothing to
+      # cache, and GOTOOLCHAIN=local below keeps go from fetching a toolchain.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/pqc-interop/go.mod
+          check-latest: true
+          cache: false
+
+      - name: Check and build the verifier
+        working-directory: tools/pqc-interop
+        env:
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+        run: |
+          set -euo pipefail
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt would change: ${unformatted}"
+            exit 1
+          fi
+          go vet ./...
+          go test ./...
+          go build -o "$RUNNER_TEMP/pqc-interop" .
+          echo "PQC_INTEROP_VERIFIER=$RUNNER_TEMP/pqc-interop" >> "$GITHUB_ENV"
+
+      # Same context and Dockerfiles as docker-compose.yml.
+      - name: Build auth-server and migration-runner images
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: |
+          set -euo pipefail
+          docker build -f apps/auth-server/Dockerfile -t "$SERVER_IMAGE" .
+          docker build -f apps/migration-runner/Dockerfile -t "$MIGRATION_IMAGE" .
+
+      - name: Run the migration runner
+        run: docker run --rm --network host -e DATABASE_URL "$MIGRATION_IMAGE"
+
+      # The realm's keys for this run, generated here and never persisted:
+      # the Ed25519 pair, the ML-DSA-65 seed, the KEK the key store seals them
+      # with and the session cookie secret. The server imports the pair at its
+      # first boot; the verifier signs its negative cases with the Ed25519
+      # key, as an attacker who can forge the classical half would, so that
+      # only the ML-DSA-65 half can refuse them.
+      - name: Generate the run's keys
+        run: |
+          set -euo pipefail
+          umask 077
+          keys="$RUNNER_TEMP/pqc-interop-keys"
+          mkdir -p "$keys"
+          openssl genpkey -algorithm ed25519 -out "$keys/ed25519.pem"
+          openssl pkey -in "$keys/ed25519.pem" -pubout -out "$keys/ed25519.pub.pem"
+          openssl rand 32 | basenc --base64url | tr -d '=\n' > "$keys/mldsa-seed"
+          openssl rand -base64 32 | tr -d '\n' > "$keys/kek"
+          openssl rand -base64 48 | tr -d '\n' > "$keys/session-secret"
+          echo "PQC_INTEROP_KEYS=$keys" >> "$GITHUB_ENV"
+
+      # The operator realm, then the verifier's client from
+      # tools/pqc-interop/clients.json, through the operator command the
+      # image ships. The generated secret is masked before anything is logged
+      # and handed to the verifier in a file.
+      - name: Seed the realm and the verifier's client
+        id: seed
+        run: |
+          set -euo pipefail
+          docker exec "${{ job.services.postgres.id }}" psql -v ON_ERROR_STOP=1 -U qauth -d qauth \
+            -c "INSERT INTO realms (name) VALUES ('master') ON CONFLICT (name) DO NOTHING"
+          seed_output="$(docker run --rm --network host -e DATABASE_URL \
+            -v "$PWD/tools/pqc-interop/clients.json:/tmp/clients.json:ro" \
+            --entrypoint tsx "$SERVER_IMAGE" src/seed-oauth-clients.ts --manifest=/tmp/clients.json)"
+          secret="$(printf '%s\n' "$seed_output" \
+            | awk '/^  pqc-interop$/ { found = 1; next } found && $1 == "secret:" { print $2; exit }')"
+          if [ -z "$secret" ]; then
+            echo "::error::The seed printed no secret for pqc-interop."
+            printf '%s\n' "$seed_output" | grep -v 'secret:' || true
+            exit 1
+          fi
+          echo "::add-mask::$secret"
+          printf '%s\n' "$seed_output" | grep -E '^Seeded realm'
+          (umask 077 && printf '%s\n' "$secret" > "$PQC_INTEROP_KEYS/client-secret")
+
+      - name: Verify against the native ML-DSA-65 backend
+        run: tools/pqc-interop/run-live.sh native
+
+      # Runs when the native leg failed too, so a failure says which backend.
+      - name: Verify against the TypeScript ML-DSA-65 backend
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        run: tools/pqc-interop/run-live.sh typescript
