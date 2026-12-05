@@ -24,6 +24,16 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  * repository, so the reference endpoint reaches only Redis.
  */
 
+/**
+ * The event name of the log line a signature store outage writes (#1187).
+ * Operators alert on it: while it lasts, hybrid mode refuses every token of
+ * the server's own, and the reference endpoint answers `503`.
+ */
+export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavailable';
+
+/** The path of the reference endpoint on a realm's issuer (ADR-022 §2). */
+export const PQC_SIGNATURE_ENDPOINT_PATH = '/pqc/signature';
+
 /** The detached ML-DSA-65 half of a hybrid token, as introspection hands it out. */
 export interface StoredPqcSignature {
   /** base64url detached ML-DSA-65 signature over the token's JWS Signing Input. */

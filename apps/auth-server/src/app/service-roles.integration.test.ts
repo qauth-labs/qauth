@@ -159,6 +159,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /account/v1-rc.0/sessions/end-all', // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.0/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
+  // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
+  'GET /pqc/signature',
 ];
 
 /** The routes removed since: the metrics moved to the internal listener (#500). */

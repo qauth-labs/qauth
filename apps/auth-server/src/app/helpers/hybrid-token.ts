@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 
 import {
   keepPqcSignature,
+  PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
   type PqcSignatureKeys,
   pqcSignatureKeysOf,
   readPqcSignature,
@@ -12,7 +13,10 @@ import {
 } from './pqc-signature-store';
 import { withEventReason } from './user-events';
 
-export type { StoredPqcSignature } from './pqc-signature-store';
+export {
+  PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+  type StoredPqcSignature,
+} from './pqc-signature-store';
 
 /**
  * Live hybrid (Ed25519 + ML-DSA-65) access-token issuance and PQC-material
@@ -192,13 +196,6 @@ export async function getPqcSignature(
   }
   return undefined;
 }
-
-/**
- * The event name of the log line a signature store outage writes (#1187).
- * Operators alert on it: while it lasts, hybrid mode refuses every token of
- * the server's own.
- */
-export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavailable';
 
 /**
  * The stored ML-DSA-65 signature of one of this server's hybrid tokens, by its

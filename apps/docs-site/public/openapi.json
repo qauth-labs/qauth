@@ -11554,6 +11554,114 @@
         }
       }
     },
+    "/pqc/signature": {
+      "get": {
+        "tags": [
+          "Discovery"
+        ],
+        "description": "The detached post-quantum signature of a hybrid token, by the SHA-256 digest of the token's JWS Signing Input (ADR-022). Unauthenticated. `404` when the realm keeps no signature for the digest: the token was not signed hybrid here, or it has expired. It says nothing about whether the token is active. Cacheable until the token expires.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+            },
+            "in": "query",
+            "name": "digest",
+            "required": true,
+            "description": "The SHA-256 digest of the token's JWS Signing Input (the ASCII bytes `BASE64URL(header).BASE64URL(payload)`), base64url without padding: 43 characters."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pqc_signature": {
+                      "type": "string",
+                      "description": "The token's detached post-quantum signature over its JWS Signing Input, base64url without padding."
+                    },
+                    "pqc_alg": {
+                      "type": "string",
+                      "description": "The signature's algorithm, the token's `pqc_alg`: `ML-DSA-65`."
+                    }
+                  },
+                  "required": [
+                    "pqc_signature",
+                    "pqc_alg"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ssf/jwks.json": {
       "get": {
         "tags": [
