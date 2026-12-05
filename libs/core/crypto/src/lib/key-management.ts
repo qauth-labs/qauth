@@ -9,6 +9,17 @@ import { exportJWK, generateKeyPair, importJWK, importPKCS8, importSPKI, type JW
 import { JOSE_P256_CURVE, type JwsAlgorithm } from './algorithms';
 import { findPrivateJwkMember, type SigningKey, type SigningKeyPair } from './keys';
 
+/**
+ * The modulus length, in bits, of every RSA key QAuth generates (#1251).
+ *
+ * CNSA 1.0 and the Chrome Root Program's post of 4 December 2026 name RSA of
+ * at least 3072 bits as the interim classical choice; jose's default is 2048.
+ * Keys of 2048 bits that an operator imports or configured are still
+ * accepted, with a warning at boot (`RECOMMENDED_RSA_MODULUS_BITS` in
+ * `@qauth-labs/server-keys`).
+ */
+export const RSA_SIGNING_KEY_MODULUS_BITS = 3072;
+
 /** Options for {@link generateSigningKeyPair}. */
 export interface GenerateSigningKeyPairOptions {
   /**
@@ -28,6 +39,8 @@ export interface GenerateSigningKeyPairOptions {
  * be fed to the other's primitive, so the signing and key-agreement key sets
  * cannot be confused even though both live on P-256.
  *
+ * An `RS256` pair has a {@link RSA_SIGNING_KEY_MODULUS_BITS}-bit modulus.
+ *
  * @param alg - Signature algorithm (`EdDSA`, `RS256`, or `ES256`).
  * @param options - Generation options — see {@link GenerateSigningKeyPairOptions}.
  */
@@ -35,7 +48,11 @@ export async function generateSigningKeyPair(
   alg: JwsAlgorithm,
   options: GenerateSigningKeyPairOptions = {}
 ): Promise<SigningKeyPair> {
-  return generateKeyPair(alg, { extractable: options.extractable ?? false });
+  const extractable = options.extractable ?? false;
+  if (alg === 'RS256') {
+    return generateKeyPair(alg, { extractable, modulusLength: RSA_SIGNING_KEY_MODULUS_BITS });
+  }
+  return generateKeyPair(alg, { extractable });
 }
 
 /**

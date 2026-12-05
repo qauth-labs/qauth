@@ -1,10 +1,11 @@
-import { exportPKCS8, exportSPKI } from 'jose';
+import { exportJWK, exportPKCS8, exportSPKI } from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
   generateSigningKeyPair,
   importPrivateSigningKey,
   importPublicSigningKey,
+  RSA_SIGNING_KEY_MODULUS_BITS,
 } from './key-management';
 
 describe('generateSigningKeyPair (EdDSA)', () => {
@@ -30,6 +31,17 @@ describe('generateSigningKeyPair (EdDSA)', () => {
     const { privateKey } = await generateSigningKeyPair('EdDSA', { extractable: true });
     expect(privateKey.extractable).toBe(true);
     await expect(exportPKCS8(privateKey)).resolves.toContain('BEGIN PRIVATE KEY');
+  });
+});
+
+describe('generateSigningKeyPair (RS256)', () => {
+  it("generates a 3072-bit modulus, not jose's 2048-bit default (#1251)", async () => {
+    expect(RSA_SIGNING_KEY_MODULUS_BITS).toBe(3072);
+    const { publicKey } = await generateSigningKeyPair('RS256');
+    expect(publicKey.algorithm).toMatchObject({ modulusLength: 3072 });
+    const { n } = await exportJWK(publicKey);
+    // Base64urlUInt: the minimum number of octets (RFC 7518 §2).
+    expect(Buffer.from(n ?? '', 'base64url')).toHaveLength(3072 / 8);
   });
 });
 

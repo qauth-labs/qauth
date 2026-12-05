@@ -44,7 +44,7 @@ import { jwkThumbprintKid, RANDOM_KID_BYTES } from './key-generation';
  * does.
  */
 
-/** The smallest RSA modulus an RS256 key may have, in bits (RFC 7518 §3.3). */
+/** The smallest RSA modulus an RS256 key may have, in bits (RFC 7518 §3.3); under 3072 the boot warns (#1251). */
 export const MIN_RSA_MODULUS_BITS = 2048;
 
 /** The longest `kid` `realm_keys` holds. */

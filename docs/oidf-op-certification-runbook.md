@@ -37,7 +37,7 @@ Since 0.2 the signing keys live in each realm's encrypted key store, wrapped wit
 | ---------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | Fresh 0.2 deployment, no key variables               | Generated at the first boot, with the Ed25519 key           | Nothing; go to Step 2                                                                                                            |
 | Upgraded from 0.1, which had `JWT_RS256_PRIVATE_KEY` | Imported from the variable at the first boot                | Nothing; go to Step 2                                                                                                            |
-| Upgraded from 0.1 without an RS256 key               | None: ID tokens are EdDSA-only and the suite **hard-fails** | Create one ([c](#c-or-create-the-rs256-key-in-the-key-store)), or import one ([b](#b-rs256-rsa-2048--for-a-realm-that-has-none)) |
+| Upgraded from 0.1 without an RS256 key               | None: ID tokens are EdDSA-only and the suite **hard-fails** | Create one ([c](#c-or-create-the-rs256-key-in-the-key-store)), or import one ([b](#b-rs256-rsa-3072--for-a-realm-that-has-none)) |
 
 ### What QAuth actually imports (verified)
 
@@ -47,7 +47,7 @@ Therefore:
 
 - **Private keys: PKCS#8 PEM recommended** — first line `-----BEGIN PRIVATE KEY-----`. The key boot step also reads an RSA key in PKCS#1 PEM (`-----BEGIN RSA PRIVATE KEY-----`) and stores it as PKCS#8, but a 0.1 release refuses PKCS#1, so keep PKCS#8 while you may roll back.
 - **Public keys (optional) MUST be SPKI PEM** — first line `-----BEGIN PUBLIC KEY-----`. QAuth derives the public key from the private key if you omit it.
-- **RSA MUST be ≥2048-bit.** The key boot step refuses a shorter key. The conformance test fixture uses exactly `rsa` `modulusLength: 2048` exported pkcs8/pem, ed25519 as pkcs8/spki, example kid `'rsa-2026'` (`apps/auth-server/src/app/routes/oauth/oidc-conformance.test.ts:54-57, 61-63, 68`).
+- **RSA MUST be ≥2048-bit; make it 3072.** The key boot step refuses a key under 2048 bits, and every boot warns about one under 3072 (#1251). The conformance test fixture uses exactly `rsa` `modulusLength: 2048` exported pkcs8/pem, ed25519 as pkcs8/spki, example kid `'rsa-2026'` (`apps/auth-server/src/app/routes/oauth/oidc-conformance.test.ts:54-57, 61-63, 68`).
 - **A KEK must be set** whenever a key variable is imported, in every environment: the boot stops without one.
 
 > **Format note:** `openssl genpkey` (below) emits PKCS#8 on every OpenSSL version, which is why it is the recommendation here. `openssl genrsa` emits PKCS#8 since **3.0** (`-traditional` gives PKCS#1) and PKCS#1 on **1.1.x and earlier**. To convert an existing PKCS#1 key: `openssl pkcs8 -topk8 -nocrypt -in old.pem -out jwt-rs256-private.pem`.
@@ -60,10 +60,10 @@ openssl genpkey -algorithm ed25519 -out jwt-ed25519-private.pem
 openssl pkey -in jwt-ed25519-private.pem -pubout -out jwt-ed25519-public.pem
 ```
 
-### (b) RS256 (RSA-2048) — for a realm that has none
+### (b) RS256 (RSA-3072) — for a realm that has none
 
 ```bash
-openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-rs256-private.pem
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out jwt-rs256-private.pem
 # optional matching public key (derived if omitted):
 openssl pkey -in jwt-rs256-private.pem -pubout -out jwt-rs256-public.pem
 ```
@@ -73,7 +73,7 @@ openssl pkey -in jwt-rs256-private.pem -pubout -out jwt-rs256-public.pem
 ```bash
 head -1 jwt-ed25519-private.pem   # expect: -----BEGIN PRIVATE KEY-----
 head -1 jwt-rs256-private.pem      # expect: -----BEGIN PRIVATE KEY-----  (PKCS#8, which every release reads)
-openssl pkey -in jwt-rs256-private.pem -noout -text | head -1   # "Private-Key: (2048 bit ...)"
+openssl pkey -in jwt-rs256-private.pem -noout -text | head -1   # "Private-Key: (3072 bit ...)"
 ```
 
 Set the file as `JWT_RS256_PRIVATE_KEY_PATH` (Step 2). The first boot imports it into the key store; from then on the variable signs nothing, and a new key in it replaces the stored one at the next boot.

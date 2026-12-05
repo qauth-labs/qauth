@@ -72,6 +72,7 @@ export {
   importPrivateSigningKey,
   importPublicSigningJwk,
   importPublicSigningKey,
+  RSA_SIGNING_KEY_MODULUS_BITS,
 } from './lib/key-management';
 export {
   assertMlDsaSigningKey,
