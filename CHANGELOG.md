@@ -33,6 +33,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   must be `https`, or `http` to this machine
   ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
 
+### Changed
+
+- **`token.introspected` is recorded once per token and introspecting
+  client.** Every successful `/oauth/introspect` call wrote the event, so a
+  resource server that introspects on each request filled the `events` table
+  with copies of one fact: on one deployment they were nine rows in ten. Now
+  a resource server's first introspection of a token records it, and a
+  repeat while the token lives records nothing; another client introspecting
+  the same token records its own. A Redis marker
+  (`introspected:<realm>:<jti>:<client>`, hashed, set with `SET NX` for the
+  token's remaining lifetime) says the event is written. When Redis does not
+  answer, or the token has no `jti`, the event is recorded as before, and an
+  event that could not be written leaves no marker. A subscriber or an
+  export that counts `token.introspected` events counts introspected tokens
+  per resource server now, not calls; `token.introspection_failed` is
+  unchanged and still recorded every time.
+
 ### Security
 
 - **The post-quantum security review's checklist is re-checked against the

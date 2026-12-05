@@ -10,7 +10,7 @@ import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { emitUserEvent } from '../../helpers/user-events';
 
@@ -1285,6 +1285,144 @@ describe('POST /oauth/introspect route', () => {
         expect.any(Number),
         MIN_RESPONSE_TIME_MS.INTROSPECT
       );
+    });
+  });
+
+  describe('token.introspected is recorded once per token and introspecting client', () => {
+    const USER = '019dbc24-7a2d-724d-bf26-1923f21f2234';
+    const JTI = 'jti-introspected-once';
+    // The client the token was issued to, and a resource server that is
+    // authoritative for the token's audience.
+    const ISSUED_TO = {
+      id: 'client-1',
+      clientId: 'client-123',
+      clientSecretHash: 'hashed-secret',
+      enabled: true,
+      audience: null,
+    };
+    const RESOURCE_SERVER = {
+      id: 'client-2',
+      clientId: 'https://rs.example.com/client.json',
+      clientSecretHash: 'hashed-secret',
+      enabled: true,
+      audience: ['api.example.com'],
+    };
+
+    /**
+     * A stub whose Redis keeps `SET … NX` keys, and a token that lives 300 s
+     * more, with `claims` over its own.
+     */
+    async function introspection(claims: Record<string, unknown> = {}) {
+      const { fastify, ctx } = createFastifyStub();
+      const keys = new Map<string, number>();
+      const redis = fastify.redis as unknown as Record<string, Mock>;
+      redis['set'] = vi.fn(async (key: string, _value: string, _ex: string, ttl: number) => {
+        if (keys.has(key)) return null;
+        keys.set(key, ttl);
+        return 'OK';
+      });
+      redis['del'] = vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0));
+      await introspectRoute(fastify);
+      const clients = [ISSUED_TO, RESOURCE_SERVER];
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+        async (_realmId: string, clientId: string) => clients.find((c) => c.clientId === clientId)
+      );
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      const exp = Math.floor(Date.now() / 1000) + 300;
+      (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
+        sub: USER,
+        clientId: ISSUED_TO.clientId,
+        aud: 'api.example.com',
+        jti: JTI,
+        exp,
+        iat: exp - 900,
+        iss: 'https://auth.example.com',
+        ...claims,
+      });
+      const introspect = async (caller: { clientId: string }) => {
+        if (!ctx.handler) throw new Error('Introspect handler was not registered');
+        return (await ctx.handler(
+          {
+            body: { token: 'valid-token', client_id: caller.clientId, client_secret: 'secret' },
+            ip: '127.0.0.1',
+            headers: { 'user-agent': 'vitest' },
+          },
+          { send: (body: unknown) => body }
+        )) as { active: boolean };
+      };
+      return { fastify, keys, redis, introspect };
+    }
+
+    function introspectedEvents() {
+      return emitUserEventMock.mock.calls.filter(
+        ([, type]) => type === 'urn:qauth:event:token.introspected:v1-rc.0'
+      );
+    }
+
+    it('records the first introspection by a resource server and not its repeats', async () => {
+      const { keys, introspect } = await introspection();
+
+      for (let i = 0; i < 3; i++) {
+        expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
+      }
+
+      expect(introspectedEvents()).toHaveLength(1);
+      expect(introspectedEvents()[0][3]).toEqual(
+        expect.objectContaining({ clientId: RESOURCE_SERVER.clientId, userId: USER })
+      );
+      // The marker is the realm's, the token's and the caller's, and lives
+      // as long as the token does.
+      const marker = REDIS_KEYS.INTROSPECTED('realm-1', JTI, RESOURCE_SERVER.clientId);
+      expect([...keys.keys()]).toEqual([marker]);
+      expect(keys.get(marker)).toBeGreaterThanOrEqual(299);
+      expect(keys.get(marker)).toBeLessThanOrEqual(300);
+    });
+
+    it('records the same token again for another introspecting client', async () => {
+      const { introspect } = await introspection();
+
+      await introspect(RESOURCE_SERVER);
+      await introspect(ISSUED_TO);
+      await introspect(RESOURCE_SERVER);
+      await introspect(ISSUED_TO);
+
+      expect(introspectedEvents().map(([, , , options]) => options?.clientId)).toEqual([
+        RESOURCE_SERVER.clientId,
+        ISSUED_TO.clientId,
+      ]);
+    });
+
+    it('records every introspection while Redis does not answer, and still answers active', async () => {
+      const { fastify, redis, introspect } = await introspection();
+      redis['set'].mockRejectedValue(new Error('ECONNRESET'));
+
+      expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
+      expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
+
+      expect(introspectedEvents()).toHaveLength(2);
+      expect(fastify.log.warn).toHaveBeenCalledTimes(2);
+    });
+
+    it('records every introspection of a token with no jti', async () => {
+      const { redis, introspect } = await introspection({ jti: undefined });
+
+      await introspect(RESOURCE_SERVER);
+      await introspect(RESOURCE_SERVER);
+
+      expect(introspectedEvents()).toHaveLength(2);
+      expect(redis['set']).not.toHaveBeenCalled();
+    });
+
+    it('takes the marker back when the event could not be written, so the next one records it', async () => {
+      const { keys, introspect } = await introspection();
+      emitUserEventMock.mockRejectedValueOnce(new Error('connection terminated'));
+
+      await expect(introspect(RESOURCE_SERVER)).rejects.toThrow('connection terminated');
+      expect(keys.size).toBe(0);
+
+      expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
+      expect(introspectedEvents()).toHaveLength(2);
+      expect(keys.size).toBe(1);
     });
   });
 

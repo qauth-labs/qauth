@@ -10,7 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
-import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { authenticateClient, extractClientCredentials } from '../../helpers/client-auth';
 import { getPqcSignature } from '../../helpers/hybrid-token';
@@ -83,6 +83,46 @@ function isClientAuthoritativeForAudience(
   const tokenAuds = Array.isArray(payloadAud) ? payloadAud : [payloadAud];
   return tokenAuds.every((a) => authoritative.includes(a));
 }
+
+/**
+ * Whether a successful introspection is recorded as a `token.introspected`
+ * event, and the marker that says so.
+ *
+ * The event is recorded once per token and introspecting client: the first
+ * introspection of a token by a caller writes {@link REDIS_KEYS.INTROSPECTED}
+ * with `SET NX` and records the event; a repeat finds the marker and records
+ * nothing, since it says nothing the first did not. The marker lives as long
+ * as the token, so a token's introspections by one resource server are one
+ * row, however often it asks.
+ *
+ * The event is recorded without a marker when there is none to set: a token
+ * with no `jti`, which cannot be told from another, or no `exp`, which gives
+ * the marker no end, or a Redis that does not answer. A Redis failure is logged and never fails the introspection: the
+ * revocation check before it read the same Redis, and the event is a record,
+ * not a control.
+ */
+async function introspectionRecord(
+  fastify: FastifyInstance,
+  realmId: string,
+  callerClientId: string,
+  payload: { jti?: string; exp?: number }
+): Promise<{ record: false } | { record: true; marker?: string }> {
+  if (!payload.jti || payload.exp === undefined) return { record: true };
+  const marker = REDIS_KEYS.INTROSPECTED(realmId, payload.jti, callerClientId);
+  // At least one second, so a token in its last second still gets a marker.
+  const ttlSeconds = Math.max(1, payload.exp - Math.floor(Date.now() / 1000));
+  try {
+    const set = await fastify.redis.set(marker, '1', 'EX', ttlSeconds, 'NX');
+    return set === 'OK' ? { record: true, marker } : { record: false };
+  } catch (error) {
+    fastify.log.warn(
+      { err: error },
+      'introspection marker could not be set; recording the event anyway'
+    );
+    return { record: true };
+  }
+}
+
 export default async function (fastify: FastifyInstance) {
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/introspect',
@@ -261,13 +301,31 @@ export default async function (fastify: FastifyInstance) {
 
         // The token's user, confirmed above, is the subject. A token with no
         // user subject (a client_credentials token, whose subject is its own
-        // client) has none.
-        await emitUserEvent(
-          request,
-          'urn:qauth:event:token.introspected:v1-rc.0',
-          payload.clientId ? { tokenClientId: payload.clientId } : {},
-          { ...caller, userId: hasUserSubject ? payload.sub : null }
+        // client) has none. Recorded once per token and caller: a repeat
+        // records nothing.
+        const introspection = await introspectionRecord(
+          fastify,
+          realm.id,
+          client.clientId,
+          payload
         );
+        if (introspection.record) {
+          try {
+            await emitUserEvent(
+              request,
+              'urn:qauth:event:token.introspected:v1-rc.0',
+              payload.clientId ? { tokenClientId: payload.clientId } : {},
+              { ...caller, userId: hasUserSubject ? payload.sub : null }
+            );
+          } catch (error) {
+            // An introspection whose event was not written leaves no marker,
+            // so the next one records it.
+            if (introspection.marker !== undefined) {
+              await fastify.redis.del(introspection.marker).catch(() => undefined);
+            }
+            throw error;
+          }
+        }
 
         // ADR-005 / #275 reference delivery: hand the resource server the
         // detached ML-DSA-65 signature it cannot receive in the bearer token

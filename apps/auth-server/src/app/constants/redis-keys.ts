@@ -92,6 +92,17 @@ export const REDIS_KEYS = {
    */
   PQC_SIGNATURE: (jti: string) => `pqc-signature:${jti}`,
   /**
+   * A resource server's first successful introspection of an access token:
+   * while it exists, the `token.introspected` event for that token and that
+   * caller is already recorded, and a repeat records none. Written with
+   * `SET NX EX` with the token's remaining lifetime, so it never outlives the
+   * token. Keyed by the realm, the token's `jti` and the introspecting
+   * client's `client_id`; the last two are {@link digest}ed, since a
+   * `client_id` may be a long CIMD URL.
+   */
+  INTROSPECTED: (realmId: string, jti: string, clientId: string) =>
+    `introspected:${realmId}:${digest(jti)}:${digest(clientId)}`,
+  /**
    * Single-use marker for an RFC 7523 §2.2 `private_key_jwt` client assertion
    * (#384), keyed by the presenting client and the assertion's `jti`.
    *

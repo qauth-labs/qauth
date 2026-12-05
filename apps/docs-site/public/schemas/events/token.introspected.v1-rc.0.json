@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/token.introspected.v1-rc.0.json",
   "title": "urn:qauth:event:token.introspected:v1-rc.0",
-  "description": "The token.introspected event, v1-rc.0. A resource server introspected an active token (RFC 7662).",
+  "description": "The token.introspected event, v1-rc.0. A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.",
   "type": "object",
   "properties": {
     "id": {
