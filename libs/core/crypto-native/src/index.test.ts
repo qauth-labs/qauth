@@ -2,12 +2,13 @@ import { getSignatureBackend, type SignatureBackend } from '@qauth-labs/core-cry
 import { describe, expect, it } from 'vitest';
 
 import { nativeAddonLoadDiagnostics } from './addon';
-import { isNativeAddonAvailable, mlDsaNativeBackend } from './index';
+import { isNativeAddonAvailable, mlDsaNativeBackend, nativeAddonStatus } from './index';
 
-// The native addon is built locally (crypto-native:build-native) but NOT in
-// every CI lane — the per-platform prebuild matrix is #244's deferred half.
-// Skip the whole suite when it is absent, mirroring the repo's Docker-guarded
-// integration tests, so CI stays green without the binary.
+// The native addon is built locally (crypto-native:build-native), by the
+// crypto-native workflow's matrix and in the auth-server image (#1196), but NOT
+// in the CI lanes that run the workspace's tests. Skip the whole suite when it
+// is absent, mirroring the repo's Docker-guarded integration tests, so CI stays
+// green without the binary.
 const available = isNativeAddonAvailable();
 const suite = available ? describe : describe.skip;
 
@@ -36,6 +37,8 @@ describe('native ML-DSA-65 backend availability', () => {
       ).toBe(true);
       // A `permissive` unverified load must not satisfy the CI gate either.
       expect(diagnostics.filter((reason) => reason.includes('without provenance'))).toEqual([]);
+      // The status the auth server's boot log reads (#1196) says the same.
+      expect(nativeAddonStatus()).toMatchObject({ state: 'loaded', integrity: 'verified' });
     }
   );
 });

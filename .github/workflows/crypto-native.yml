@@ -8,18 +8,30 @@ name: crypto-native supply chain
 #   3. load-time integrity verification (src/addon-integrity.ts), and
 #   4. cargo audit + cargo deny over the crate AND its cmake/cc build surface.
 #
+# Every action is pinned to a commit, as in release-images.yml: on a release
+# tag this workflow mints the attestation operators verify the binding by.
+#
 # Path-filtered rather than Nx-affected: the artefact is a Rust/C build, not an
-# Nx task, and nothing outside this tree can change its bytes.
+# Nx task, and nothing outside this tree and the image's builder stage can
+# change its bytes.
 
 on:
   push:
     branches: [main]
+    # A release tag builds and attests the release's bindings (#1196). Path
+    # filters are not evaluated for a tag push, so every v* tag runs this.
+    tags: ['v*']
     paths:
       - 'libs/core/crypto-native/**'
+      # The musl legs build through the auth-server image's builder stage.
+      - 'apps/auth-server/Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/crypto-native.yml'
   pull_request:
     paths:
       - 'libs/core/crypto-native/**'
+      - 'apps/auth-server/Dockerfile'
+      - '.dockerignore'
       - '.github/workflows/crypto-native.yml'
   workflow_dispatch:
 
@@ -47,7 +59,7 @@ jobs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -94,17 +106,19 @@ jobs:
   # ---------------------------------------------------------------------------
   # 2. Rust supply-chain gates: advisories, licences, sources, banned crates.
   #    Covers BUILD dependencies (cc / cmake / pkg-config) on purpose — they run
-  #    arbitrary code on the builder.
+  #    arbitrary code on the builder. Both read the whole Cargo.lock (deny.toml
+  #    names no target, so cargo-deny takes every platform's dependencies), and
+  #    every build leg below needs them: they gate every target (#1196).
   # ---------------------------------------------------------------------------
   audit:
     name: cargo audit + cargo deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-audit,cargo-deny
 
@@ -117,13 +131,26 @@ jobs:
         run: cargo deny --all-features check advisories bans licenses sources
 
   # ---------------------------------------------------------------------------
-  # 3. Reproducible build of the .node from pinned source, + checksum, + SLSA
+  # 3. Reproducible build of the .node from pinned source, on every platform
+  #    QAuth ships (#1196), + checksum, + a load test against OpenSSL, + SLSA
   #    provenance attestation of the exact bytes.
+  #
+  #    Every leg runs the one recipe, libs/core/crypto-native/scripts/
+  #    build-addon.mjs. The two musl legs run it through the auth-server
+  #    image's builder stage (`--target native-binding`): the bytes attested
+  #    here are built the way the image builds its own, on the image's base.
+  #    Every leg waits for the pin and supply-chain gates above, and both
+  #    gates read the whole Cargo.lock, so they hold for every target.
+  #
+  #    Determinism: each leg rebuilds into another target directory. On the
+  #    four Linux targets a difference fails the leg; on macOS and Windows it
+  #    is reported in the run's summary (README, "Supply chain").
   # ---------------------------------------------------------------------------
   build:
     name: build ${{ matrix.target }}
     needs: [pins, audit]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write # SLSA provenance (OIDC)
@@ -132,115 +159,135 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: linux-x64-gnu
-            determinism: true
-          - os: macos-15
-            target: darwin-arm64
-            determinism: false
-          - os: windows-latest
-            target: win32-x64-msvc
-            determinism: false
+          - target: linux-x64-gnu
+            os: ubuntu-latest
+            reproducible: require
+          - target: linux-arm64-gnu
+            os: ubuntu-24.04-arm
+            reproducible: require
+          - target: linux-x64-musl
+            os: ubuntu-latest
+            reproducible: require
+            image: true
+          - target: linux-arm64-musl
+            os: ubuntu-24.04-arm
+            reproducible: require
+            image: true
+          - target: darwin-arm64
+            os: macos-15
+            reproducible: report
+          - target: win32-x64-msvc
+            os: windows-latest
+            reproducible: report
+    env:
+      TARGET: ${{ matrix.target }}
+      REPRODUCIBLE: ${{ matrix.reproducible }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # rust-toolchain.toml pins the exact compiler; rustup honours it here.
-      - name: Show pinned toolchain
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: |
-          rustup show active-toolchain
-          rustc --version
-          cargo --version
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 12.14.0
-          run_install: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: 'pnpm'
-      - run: pnpm install --frozen-lockfile
 
       - name: Set SOURCE_DATE_EPOCH from the commit
         shell: bash
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
 
-      # The napi CLI has NO cargo passthrough — a trailing `-- --locked` is
-      # silently dropped (verified), so the lock is enforced around the build
-      # instead: resolve strictly from Cargo.lock up front, build with the
-      # network off so nothing new can be resolved, then fail if the build
-      # mutated the lock anyway.
-      - name: Resolve dependencies strictly from Cargo.lock
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: cargo fetch --locked
+      # --- Host legs: glibc Linux, macOS, Windows -----------------------------
 
-      # Remap the workspace path out of the binary. Derived from the runner
-      # environment rather than committed to .cargo/config.toml, because the
-      # path embeds the runner OS, the org and the repo name — a hardcoded
-      # value stops remapping (and stops being reproducible) on any fork,
-      # rename, or self-hosted runner, silently.
-      - name: Set RUSTFLAGS path remapping
+      # The arm64 runner image is the one most likely to lack rustup; take it
+      # from the distribution's signed packages rather than a piped script.
+      - name: Install rustup where the runner image has none
+        if: ${{ !matrix.image && runner.os == 'Linux' }}
         shell: bash
         run: |
-          echo "RUSTFLAGS=--remap-path-prefix=${GITHUB_WORKSPACE}=/qauth" >> "$GITHUB_ENV"
+          if command -v rustup >/dev/null 2>&1; then
+            rustup --version
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rustup
+          fi
 
-      # Deterministic build: pinned toolchain, locked+offline deps, no
-      # incremental artefacts, build paths remapped via RUSTFLAGS above, and
-      # SOURCE_DATE_EPOCH for the aws-lc-sys cmake/cc sub-build.
-      - name: Build addon (reproducible flags)
+      # rust-toolchain.toml pins the exact compiler; rustup honours it here.
+      - name: Show pinned toolchain
+        if: ${{ !matrix.image }}
         working-directory: ${{ env.CRATE_DIR }}
         shell: bash
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        if: ${{ !matrix.image }}
+        with:
+          version: 12.14.0
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !matrix.image }}
+        with:
+          node-version: 26
+          cache: 'pnpm'
+      - if: ${{ !matrix.image }}
+        run: pnpm install --frozen-lockfile
+
+      # Locked and offline, the crypto library built from the locked crate,
+      # build paths remapped, SOURCE_DATE_EPOCH for the C sub-build, the
+      # sidecar written, and the rebuild compared (see the script).
+      - name: Build addon (reproducible recipe)
+        if: ${{ !matrix.image }}
+        working-directory: ${{ env.CRATE_DIR }}
+        shell: bash
+        run: node scripts/build-addon.mjs --reproducible="$REPRODUCIBLE" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Load the addon and check it against OpenSSL
+        if: ${{ !matrix.image }}
+        working-directory: ${{ env.CRATE_DIR }}
+        shell: bash
+        run: node scripts/smoke-addon.mjs "qauth-crypto-native.${TARGET}.node"
+
+      # --- musl legs: the auth-server image's builder stage -------------------
+
+      - name: Build addon through the image's builder stage
+        if: ${{ matrix.image }}
+        shell: bash
         env:
-          CARGO_NET_OFFLINE: 'true'
-        run: pnpm exec napi build --platform --release
+          DOCKER_BUILDKIT: '1'
+        run: |
+          set -euo pipefail
+          out="${RUNNER_TEMP}/native-binding"
+          docker build -f apps/auth-server/Dockerfile --target native-binding \
+            --build-arg NATIVE_SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
+            --build-arg NATIVE_REPRODUCIBLE="$REPRODUCIBLE" \
+            --output "type=local,dest=${out}" .
+          cp "${out}/qauth-crypto-native.${TARGET}.node" "${out}/qauth-crypto-native.${TARGET}.node.sha256" "$CRATE_DIR/"
+          digest="$(cut -d' ' -f1 "$CRATE_DIR/qauth-crypto-native.${TARGET}.node.sha256")"
+          echo "- \`qauth-crypto-native.${TARGET}.node\`: sha256 \`${digest}\`; reproducible: a rebuild into another target directory inside the image build is byte-identical" >> "$GITHUB_STEP_SUMMARY"
+
+      # The image's own base, so the binding is proved to load where the
+      # auth-server image runs it.
+      - name: Load the addon in node:26-alpine and check it against OpenSSL
+        if: ${{ matrix.image }}
+        shell: bash
+        run: |
+          docker run --rm -v "${GITHUB_WORKSPACE}/${CRATE_DIR}:/crate:ro" node:26-alpine \
+            node /crate/scripts/smoke-addon.mjs "/crate/qauth-crypto-native.${TARGET}.node"
+
+      # --- Every leg ------------------------------------------------------------
 
       - name: Cargo.lock must be unchanged by the build
         working-directory: ${{ env.CRATE_DIR }}
         shell: bash
         run: git diff --exit-code -- Cargo.lock
 
-      - name: Checksum
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: node scripts/write-addon-checksums.mjs
-
-      # Reproducibility probe: rebuild from scratch into a differently-located
-      # target directory and require byte-identical output. Catches build-path
-      # leakage, embedded timestamps, and non-deterministic codegen. Verified
-      # byte-identical locally on this triple. Linux only — the macOS/Windows C
-      # sub-builds are not yet confirmed byte-stable (see README).
-      - name: Verify determinism (rebuild + compare)
-        if: matrix.determinism
-        working-directory: ${{ env.CRATE_DIR }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          first=$(ls qauth-crypto-native.*.node)
-          cp "$first" "${RUNNER_TEMP}/first.node"
-          rm -rf target
-          CARGO_TARGET_DIR="${RUNNER_TEMP}/rebuild-target" CARGO_NET_OFFLINE=true \
-            pnpm exec napi build --platform --release
-          if ! cmp -s "${RUNNER_TEMP}/first.node" "$first"; then
-            echo "::error::non-reproducible build: rebuild of $first differs byte-for-byte"
-            sha256sum "${RUNNER_TEMP}/first.node" "$first"
-            exit 1
-          fi
-          echo "reproducible: $(sha256sum "$first")" >> "$GITHUB_STEP_SUMMARY"
-
       # Provenance is only attestable for trusted (non-fork) runs; PRs from
-      # forks still get the build + determinism + audit gates.
+      # forks still get the build + determinism + audit gates. A release tag
+      # (v*) runs this too: the attestation of the release's bindings.
       - name: Attest build provenance (SLSA)
         if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ env.CRATE_DIR }}/qauth-crypto-native.*.node
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crypto-native-${{ matrix.target }}
           # The sidecar travels WITH the binary: it is what addon-integrity.ts
@@ -249,7 +296,8 @@ jobs:
             ${{ env.CRATE_DIR }}/qauth-crypto-native.*.node
             ${{ env.CRATE_DIR }}/qauth-crypto-native.*.node.sha256
           if-no-files-found: error
-          retention-days: 14
+          # A release's bindings are kept for verification after the release.
+          retention-days: ${{ github.ref_type == 'tag' && 90 || 14 }}
 
   # ---------------------------------------------------------------------------
   # 4. Re-run the noble<->native cross-verification suite against the freshly
@@ -261,21 +309,21 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           version: 12.14.0
           run_install: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: crypto-native-linux-x64-gnu
           path: ${{ env.CRATE_DIR }}

@@ -1219,6 +1219,9 @@ importers:
       '@qauth-labs/core-crypto':
         specifier: workspace:*
         version: link:../../../core/crypto
+      '@qauth-labs/crypto-native':
+        specifier: workspace:*
+        version: link:../../../core/crypto-native
       '@qauth-labs/infra-db':
         specifier: workspace:*
         version: link:../../../infra/db

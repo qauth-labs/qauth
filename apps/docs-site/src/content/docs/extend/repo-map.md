@@ -227,7 +227,9 @@ such as `server-config` (ADR-019 Decision 9). Its configuration keys are declare
 - It is **not** a strict leaf, which is what lets it import `@qauth-labs/core-crypto` (a
   `scope:server` source may depend on `scope:core`).
 - `apps/auth-server` **cannot** import it, because `scope:app` does not allow `scope:server`. The
-  native backend is reached through `@qauth-labs/core-crypto`'s backend registry, not directly.
+  native backend is reached through `@qauth-labs/core-crypto`'s backend registry, not directly:
+  the boot step that loads and registers it, `bootMlDsaBackend`, lives in
+  `@qauth-labs/fastify-plugin-signer` (`scope:fastify`), which the app may import.
 
 So do not infer a project's layer from its path. Read its `project.json`.
 

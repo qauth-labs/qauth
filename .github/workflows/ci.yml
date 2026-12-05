@@ -566,6 +566,55 @@ jobs:
           echo "::error::auth-server did not report healthy within the timeout. Last /health body: ${body:-<none>}"
           exit 1
 
+      # The image's ML-DSA-65 backend (#1196): the binding the image builds for
+      # its own platform loaded with its checksum verified, and the boot log
+      # names it. pino writes one JSON object a line.
+      - name: The boot log names the native ML-DSA-65 backend, verified
+        run: |
+          set -uo pipefail
+          line="$(docker logs "$CONTAINER" 2>&1 | grep -F '"msg":"ML-DSA-65 backend: native"')" || line=''
+          if [ -z "$line" ]; then
+            echo "::error::the boot log does not name the native ML-DSA-65 backend"
+            docker logs "$CONTAINER" 2>&1 | grep -F 'ML-DSA-65' || true
+            exit 1
+          fi
+          echo "$line"
+          case "$line" in
+            *'"integrity":"verified"'*) ;;
+            *)
+              echo "::error::the native ML-DSA-65 binding loaded without a verified checksum"
+              exit 1
+              ;;
+          esac
+
+      # A binding whose bytes no longer match its sidecar stops the boot. A
+      # second server process in the same container, with the container's own
+      # settings and another port, after one byte is appended to the binding:
+      # it must exit non-zero and name the checksum mismatch. The running
+      # server mapped the binding at its own boot and is not affected.
+      - name: A binding with a wrong checksum stops the boot
+        run: |
+          set -uo pipefail
+          output="$(docker exec -e PORT=3001 "$CONTAINER" /bin/sh -c '
+            set -e
+            binding="$(find /app/node_modules -path "*/@qauth-labs/crypto-native/qauth-crypto-native.*.node" | head -n 1)"
+            test -n "$binding"
+            printf "\000" >> "$binding"
+            exec timeout 90 tsx src/main.ts
+          ' 2>&1)" && status=0 || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::the server started on a binding whose checksum does not match"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+          if ! printf '%s\n' "$output" | grep -q 'checksum mismatch'; then
+            echo "::error::the boot stopped (exit ${status}), but not on the binding's checksum"
+            printf '%s\n' "$output" | tail -n 40
+            exit 1
+          fi
+          printf '%s\n' "$output" | grep -m 1 -F 'checksum mismatch'
+          echo "the boot stopped (exit ${status}) on the tampered binding"
+
       # Whatever went wrong, the next person needs the boot output. A missing
       # module or a failed env parse is printed here and nowhere else.
       - name: Dump container diagnostics on failure

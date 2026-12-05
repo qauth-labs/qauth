@@ -10,40 +10,102 @@ requires **zero** consumer changes.
 
 ## Build
 
-Requires a Rust toolchain (pinned by `rust-toolchain.toml`) and `cmake`
+Requires a Rust toolchain (pinned by `rust-toolchain.toml`) and a C compiler
 (aws-lc builds from source):
 
 ```bash
 pnpm nx run crypto-native:build-native
 ```
 
-This produces a platform-specific `qauth-crypto-native.<platform>.node`
-(gitignored) **and its `.node.sha256` sidecar**. When the addon is not built for
-a host, `isNativeAddonAvailable()` returns `false` and consumers fall back to
-the noble backend.
+This runs `scripts/build-addon.mjs`, the binding's one build recipe: the CI
+matrix and the auth-server image run the same script. It produces a
+platform-specific `qauth-crypto-native.<platform>.node` (gitignored) **and its
+`.node.sha256` sidecar**, and nothing else in the package directory. Add
+`--reproducible=require` to rebuild into another target directory and fail
+unless the two are byte-identical; `scripts/smoke-addon.mjs <file>` loads a
+build and checks its keys and signatures against OpenSSL.
+
+The binding loads on first use, never at import: `nativeAddonStatus()` says
+whether it loaded (and its SHA-256), is absent on this host, or was refused.
+When no binding is built for a host, `isNativeAddonAvailable()` returns `false`
+and consumers fall back to the noble backend.
+
+## Platforms (#1196)
+
+| target             | built on                        | determinism probe   |
+| ------------------ | ------------------------------- | ------------------- |
+| `linux-x64-gnu`    | Ubuntu x64 runner               | required            |
+| `linux-arm64-gnu`  | Ubuntu arm64 runner             | required            |
+| `linux-x64-musl`   | the auth-server image, amd64    | required            |
+| `linux-arm64-musl` | the auth-server image, arm64    | required            |
+| `darwin-arm64`     | macOS 15 (Apple silicon) runner | reported, not gated |
+| `win32-x64-msvc`   | Windows runner                  | reported, not gated |
+
+Intel macOS (`darwin-x64`) is not built. A host with no binding for its
+platform, Intel macOS among them, finds none and keeps the TypeScript backend.
+
+The musl bindings are built through the auth-server image's builder stage
+(`docker build --target native-binding`), so the attested bytes come from the
+same base image, toolchain and recipe as the image's own binding. The image
+builds its own binding in that stage for its platform, ships it beside its
+sidecar, and the server checks one against the other before loading it.
+
+On macOS and Windows the probe still runs and its result is written to the
+run's summary, but a difference does not fail the leg. Those builds are not
+shown reproducible yet (the MSVC linker, for one, stamps the link time and the
+PDB path into a binary unless it is passed `/Brepro`), and no QAuth deployment
+runs on those platforms. Each run's summary records whether their rebuild
+matched; the Linux targets, which the image and servers run, must match. On
+the first run of this matrix (2026-12-05) the four Linux targets reproduced
+byte for byte, and the `darwin-arm64` and `win32-x64-msvc` rebuilds did not.
+
+## At boot (#1196)
+
+The auth server runs `bootMlDsaBackend` (`@qauth-labs/fastify-plugin-signer`)
+before anything imports a key. A binding that loads is registered as the
+ML-DSA-65 backend, and the boot log says `ML-DSA-65 backend: native` with the
+binding's file name, SHA-256 and `integrity` (`verified`, or `unverified` under
+`permissive`). Without a binding the log says `ML-DSA-65 backend: typescript`
+and names the files looked for. A binding that is present and refused (a
+checksum mismatch, a missing sidecar under `enforce`, a failed load) stops the
+boot, whether or not ML-DSA-65 is enabled.
 
 ## Supply chain (#277, finding F4)
 
 A host that registers the addon `dlopen`s it on the signing path, so its bytes
-are part of the trust base. The auth server does not register it. Four controls
-back that:
+are part of the trust base. The auth server registers it at boot when it loads
+(see above). Four controls back that:
 
 1. **Reproducible build from pinned source.** `rust-toolchain.toml` pins the
-   exact compiler (never floating `stable`), `CARGO_INCREMENTAL=0`, build paths
-   are remapped out of the binary via `.cargo/config.toml`, and CI exports
-   `SOURCE_DATE_EPOCH` for the aws-lc-sys cmake/cc sub-build. CI rebuilds the
-   linux artifact into a differently-located target directory and fails if the
-   two are not byte-identical.
+   exact compiler (never floating `stable`); `scripts/build-addon.mjs` sets
+   `CARGO_INCREMENTAL=0`, remaps the repository and cargo home paths out of the
+   binary (`--remap-path-prefix`), exports `SOURCE_DATE_EPOCH` (the commit's
+   time) for the aws-lc-sys C sub-build, and builds aws-lc from the locked
+   crate's sources, never from a copy installed on the host
+   (`AWS_LC_SYS_USE_SYSTEM=0`). CI rebuilds every target into a
+   differently-located target directory; on Linux it fails unless the two are
+   byte-identical (see Platforms).
 
    The napi CLI has **no cargo passthrough** — a trailing `-- --locked` is
    silently dropped — so the lockfile is enforced _around_ the build:
    `cargo fetch --locked` first, `CARGO_NET_OFFLINE=true` during, and
    `git diff --exit-code Cargo.lock` after.
 
-2. **Checksum + provenance.** Every published artifact ships a `sha256sum`-format
-   sidecar plus an `actions/attest-build-provenance` (SLSA) attestation. Verify
-   a downloaded artifact with
-   `gh attestation verify qauth-crypto-native.<triple>.node --repo qauth-labs/qauth`.
+2. **Checksum + provenance.** Every CI artifact ships a `sha256sum`-format
+   sidecar plus an `actions/attest-build-provenance` (SLSA) attestation, on
+   every run other than a pull request, release tags (`v*`) included. Verify a
+   downloaded artifact from outside the build, pinned to this workflow and,
+   for a release, to its tag:
+
+   ```bash
+   gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-musl
+   gh attestation verify qauth-crypto-native.linux-x64-musl.node \
+     --repo qauth-labs/qauth \
+     --signer-workflow qauth-labs/qauth/.github/workflows/crypto-native.yml \
+     --source-ref refs/tags/v<version> \
+     --deny-self-hosted-runners
+   ```
+
 3. **Load-time integrity verification.** `src/addon-integrity.ts` hashes the
    `.node` and checks it against the sidecar **before** `require()` — after
    `dlopen` there is nothing left to enforce. Policy comes from
@@ -76,10 +138,12 @@ addon is absent and would otherwise pass vacuously.
 
 ## Still deferred
 
-Cross-compilation to the full napi triple set (only `linux-x64-gnu`,
-`darwin-arm64`, and `win32-x64-msvc` are built) and a published npm
-optional-dependency channel. Byte-for-byte determinism is enforced only on
-Linux; the macOS/Windows C sub-builds are not yet verified reproducible.
+A published npm optional-dependency channel; the binding reaches users only
+inside the auth-server image. Byte-for-byte determinism is enforced only on
+Linux (see Platforms). The image's binding is built in the image build, not
+taken from the attested CI artifact: both come from the same recipe and commit
+time, so their digests can be compared, but the server checks the binding
+against its sidecar only, never against the attestation.
 
 ## Benchmark (this host, local build)
 
@@ -92,4 +156,3 @@ Native aws-lc-rs is roughly **30–40× faster** than the pure-TS backend:
 | verify          | ~1,100 ops/s     | ~29,700 ops/s      |
 
 Run `npx tsx libs/core/crypto-native/src/bench.ts` (after building the addon).
-This justifies native as the eventual default once the CI prebuild matrix lands.

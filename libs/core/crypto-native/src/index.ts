@@ -14,7 +14,7 @@ import {
 
 import { isNativeAddonAvailable, requireAddon } from './addon';
 
-export { isNativeAddonAvailable } from './addon';
+export { isNativeAddonAvailable, type NativeAddonStatus, nativeAddonStatus } from './addon';
 
 /**
  * Native ML-DSA-65 (FIPS 204) signing backend over `aws-lc-rs` (ADR-005, #244).

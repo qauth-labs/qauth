@@ -80,3 +80,12 @@ tmp
 # view entirely. Add a dedicated build story for developer-portal when it
 # ships its own image.
 apps/developer-portal
+
+# A native ML-DSA binding built on the host (crypto-native:build-native) is
+# for the host's platform; the image builds its own for the image's platform
+# (#1196), and a host build must not reach the image beside it.
+libs/core/crypto-native/target
+libs/core/crypto-native/*.node
+libs/core/crypto-native/*.node.sha256
+libs/core/crypto-native/index.js
+libs/core/crypto-native/index.d.ts

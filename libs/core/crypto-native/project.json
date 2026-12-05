@@ -8,15 +8,10 @@
     "build-native": {
       "executor": "nx:run-commands",
       "options": {
-        "commands": [
-          "cargo fetch --locked",
-          "napi build --platform --release",
-          "node scripts/write-addon-checksums.mjs"
-        ],
-        "parallel": false,
+        "command": "node scripts/build-addon.mjs",
         "cwd": "libs/core/crypto-native"
       },
-      "description": "Build the native ML-DSA-65 addon (.node) for the current platform from locked deps and the pinned toolchain, then write its .sha256 sidecar (verified before dlopen). Requires a Rust toolchain + cmake."
+      "description": "Build the native ML-DSA-65 addon (.node) for the current platform from locked deps and the pinned toolchain, with the same recipe as CI and the auth-server image (scripts/build-addon.mjs), then write its .sha256 sidecar (verified before dlopen). Requires a Rust toolchain and a C compiler."
     },
     "audit-native": {
       "executor": "nx:run-commands",

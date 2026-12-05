@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import { awaitDatabaseMigrations } from '@qauth-labs/fastify-plugin-db';
+import { bootMlDsaBackend } from '@qauth-labs/fastify-plugin-signer';
 import { ServiceRoleBootError } from '@qauth-labs/server-config';
 import Fastify, { LogController } from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -192,6 +193,16 @@ async function start() {
     bootTlsKeyExchange({
       log: server.log,
       allowX25519Downgrade: env.INTERNAL_TLS_ALLOW_X25519_DOWNGRADE,
+    });
+
+    // The ML-DSA-65 backend (#1196), before anything reads a key: the native
+    // binding the image ships is checked against its checksum sidecar, loaded
+    // and registered, and the log names the backend that signs. A binding that
+    // is present but refused stops here; a host without one keeps the
+    // TypeScript backend.
+    bootMlDsaBackend({
+      log: server.log,
+      enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
     });
 
     // The internal listener, before anything waits on the database: a

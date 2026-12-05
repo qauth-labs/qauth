@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { arch, platform } from 'node:os';
+import { basename } from 'node:path';
 
 import {
   type AddonIntegrityMode,
@@ -17,21 +18,98 @@ export interface NativeMlDsaAddon {
   mldsa65Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
 }
 
-const nodeRequire = createRequire(__filename);
+/**
+ * What became of the native binding on this host (#1196).
+ *
+ * - `loaded`: a binding was found, passed its integrity check (or, under
+ *   `QAUTH_NATIVE_ADDON_INTEGRITY=permissive`, had no sidecar) and loaded.
+ * - `absent`: no binding is built for this host under any name it is looked
+ *   for by. The pure-TS backend serves ML-DSA-65.
+ * - `refused`: a binding was found but was not loaded: its checksum did not
+ *   match its sidecar, its sidecar is missing or malformed in `enforce` mode,
+ *   or it failed to load. A tampering signal or a broken installation, never
+ *   a plain miss.
+ */
+export type NativeAddonStatus =
+  | {
+      readonly state: 'loaded';
+      /** File name of the loaded binding, such as `qauth-crypto-native.linux-x64-musl.node`. */
+      readonly file: string;
+      /** SHA-256 of the loaded bytes, lowercase hex. */
+      readonly digest: string;
+      readonly integrity: 'verified' | 'unverified';
+      /** Why the load is unverified, or why a candidate before it failed. */
+      readonly diagnostics: readonly string[];
+    }
+  | {
+      readonly state: 'absent';
+      /** The file names looked for, most specific first. */
+      readonly expected: readonly string[];
+    }
+  | {
+      readonly state: 'refused';
+      /** File name of the binding that was found and refused. */
+      readonly file: string;
+      readonly reasons: readonly string[];
+    };
 
-/** Why the addon is not loaded, for a diagnosable error message. */
-type LoadOutcome =
-  | { readonly addon: NativeMlDsaAddon; readonly reasons: readonly string[] }
-  | { readonly addon: null; readonly reasons: readonly string[] };
+/** The host facts a binding's file name is chosen from. */
+export interface AddonHost {
+  /** `process.platform`, as `os.platform()` reports it. */
+  readonly platform: string;
+  /** `process.arch`, as `os.arch()` reports it. */
+  readonly arch: string;
+  /** The C library of a Linux host; ignored elsewhere. */
+  readonly libc?: 'gnu' | 'musl';
+}
 
-/** Candidate module specifiers for this host, most specific first. */
-function addonCandidates(): readonly string[] {
-  const abi = platform() === 'linux' ? 'gnu' : platform() === 'win32' ? 'msvc' : '';
-  const triple = `${platform()}-${arch()}`;
-  const names = [
+/** The diagnostic report fields {@link libcOfReport} reads. */
+interface ReportHeader {
+  readonly header?: { readonly glibcVersionRuntime?: unknown };
+}
+
+/**
+ * The C library a Linux Node.js runs on, from its diagnostic report: a Node.js
+ * linked against glibc reports `header.glibcVersionRuntime`, one linked against
+ * musl (Alpine, and so the auth-server image) does not.
+ */
+export function libcOfReport(report: unknown): 'gnu' | 'musl' {
+  const header = (report as ReportHeader | null | undefined)?.header;
+  return typeof header?.glibcVersionRuntime === 'string' ? 'gnu' : 'musl';
+}
+
+/** This process's C library, read once from its diagnostic report. */
+function hostLibc(): 'gnu' | 'musl' {
+  // `excludeNetwork` (Node.js 20.13 and later) is missing from the typings.
+  const report = process.report as NodeJS.ProcessReport & { excludeNetwork: boolean };
+  // The report would otherwise list the network interfaces, which costs a
+  // lookup per interface; restore the setting for whoever reads a report later.
+  const excludeNetwork = report.excludeNetwork;
+  report.excludeNetwork = true;
+  try {
+    return libcOfReport(report.getReport());
+  } finally {
+    report.excludeNetwork = excludeNetwork;
+  }
+}
+
+/**
+ * The binding's file names for a host, most specific first. They are the names
+ * `napi build --platform` writes: `linux-x64-gnu`, `linux-arm64-musl`,
+ * `darwin-arm64`, `win32-x64-msvc`, and so on.
+ */
+export function addonFileNames(host: AddonHost): readonly string[] {
+  const abi =
+    host.platform === 'linux' ? (host.libc ?? 'gnu') : host.platform === 'win32' ? 'msvc' : '';
+  const triple = `${host.platform}-${host.arch}`;
+  return [
     `qauth-crypto-native.${triple}${abi ? `-${abi}` : ''}.node`,
     `qauth-crypto-native.${triple}.node`,
   ];
+}
+
+/** Candidate module specifiers for these file names, most specific first. */
+function addonCandidates(names: readonly string[]): readonly string[] {
   // `napi build` writes the .node to the package root, which is one level up
   // from `src/`. The package is consumed directly as TypeScript today
   // (`main: src/index.ts`), so `../` is correct — but a future compiled or
@@ -41,9 +119,32 @@ function addonCandidates(): readonly string[] {
   return ['..', '../..'].flatMap((dir) => names.map((name) => `${dir}/${name}`));
 }
 
+/** How {@link loadNativeAddon} finds and loads a candidate; tests give their own. */
+export interface AddonLoader {
+  /** Resolve a candidate specifier to a file path, or throw when there is none. */
+  resolve(specifier: string): string;
+  /** `dlopen` the file. Called only after its integrity check passed. */
+  load(path: string): NativeMlDsaAddon;
+  /** Report an unverified load, once. */
+  warn(message: string): void;
+}
+
+const nodeRequire = createRequire(__filename);
+
+const NODE_LOADER: AddonLoader = {
+  resolve: (specifier) => nodeRequire.resolve(specifier),
+  load: (path) => nodeRequire(path) as NativeMlDsaAddon,
+  warn: (message) => console.warn(`[qauth:crypto-native] ${message}`),
+};
+
+/** A load attempt's outcome: the status, and the addon when it loaded. */
+export interface AddonLoadOutcome {
+  readonly status: NativeAddonStatus;
+  readonly addon: NativeMlDsaAddon | null;
+}
+
 /**
- * Load the platform-specific native addon, or return null when it is not built
- * for this host or fails its integrity check.
+ * Find, verify and load the binding for a host.
  *
  * **Integrity is verified before `dlopen`** (#277, F4): each candidate is
  * resolved to a path, hashed, and compared against its `.node.sha256` sidecar
@@ -53,16 +154,20 @@ function addonCandidates(): readonly string[] {
  * tampered shared object executes with full process privileges the moment it is
  * loaded.
  *
- * A host with no prebuilt `.node` simply has no native backend: callers fall
- * back to the pure-TS `@noble/post-quantum` backend (#243), mirroring the
- * repo's Docker-guarded integration-test pattern.
+ * A host with no binding under any of its names has no native backend
+ * (`absent`): callers fall back to the pure-TS `@noble/post-quantum` backend
+ * (#243). A binding that is found and not loaded is `refused`.
  */
-function loadAddon(mode: AddonIntegrityMode): LoadOutcome {
+export function loadNativeAddon(
+  names: readonly string[],
+  mode: AddonIntegrityMode,
+  loader: AddonLoader = NODE_LOADER
+): AddonLoadOutcome {
   const reasons: string[] = [];
-  for (const candidate of addonCandidates()) {
+  for (const candidate of addonCandidates(names)) {
     let resolved: string;
     try {
-      resolved = nodeRequire.resolve(candidate);
+      resolved = loader.resolve(candidate);
     } catch {
       // Not built for this host under this name; try the next candidate.
       continue;
@@ -75,30 +180,74 @@ function loadAddon(mode: AddonIntegrityMode): LoadOutcome {
       // tampering signal about this installation, not a "wrong filename for
       // this host" miss. Trying the next candidate could load a DIFFERENT
       // addon and silently paper over the violation, so refuse the native
-      // backend outright and let the caller fall back to the pure-TS one.
+      // backend outright.
       reasons.push(integrity.reason);
-      return { addon: null, reasons };
+      return {
+        status: { state: 'refused', file: basename(resolved), reasons },
+        addon: null,
+      };
     }
     if (integrity.status === 'unverified') {
       reasons.push(integrity.reason);
       // Loud, once, on an unverified native load.
-      console.warn(`[qauth:crypto-native] ${integrity.reason}`);
+      loader.warn(integrity.reason);
     }
 
     try {
-      return { addon: nodeRequire(resolved) as NativeMlDsaAddon, reasons };
+      const addon = loader.load(resolved);
+      return {
+        status: {
+          state: 'loaded',
+          file: basename(resolved),
+          digest: integrity.digest,
+          integrity: integrity.status,
+          diagnostics: reasons,
+        },
+        addon,
+      };
     } catch (cause) {
+      // FAIL CLOSED, and stop, as for a rejection: a binding that is there and
+      // does not load is a broken installation, and loading a later candidate
+      // would hide it.
       reasons.push(`failed to load ${resolved}: ${(cause as Error).message}`);
+      return {
+        status: { state: 'refused', file: basename(resolved), reasons },
+        addon: null,
+      };
     }
   }
-  return { addon: null, reasons };
+  return { status: { state: 'absent', expected: names }, addon: null };
 }
 
-const outcome: LoadOutcome = loadAddon(resolveIntegrityMode());
+let outcome: AddonLoadOutcome | undefined;
+
+/**
+ * This process's binding, loaded on first use rather than at import, so that
+ * importing the package runs no native code: the auth server loads it as a
+ * boot step (#1196), where a refusal stops the boot.
+ *
+ * @throws If `QAUTH_NATIVE_ADDON_INTEGRITY` holds an unknown value.
+ */
+function processOutcome(): AddonLoadOutcome {
+  outcome ??= loadNativeAddon(
+    addonFileNames({
+      platform: platform(),
+      arch: arch(),
+      libc: platform() === 'linux' ? hostLibc() : undefined,
+    }),
+    resolveIntegrityMode()
+  );
+  return outcome;
+}
+
+/** What became of the native binding in this process; loads it on the first call. */
+export function nativeAddonStatus(): NativeAddonStatus {
+  return processOutcome().status;
+}
 
 /** Whether the native ML-DSA-65 addon is available (and integrity-verified). */
 export function isNativeAddonAvailable(): boolean {
-  return outcome.addon !== null;
+  return processOutcome().addon !== null;
 }
 
 /**
@@ -106,13 +255,23 @@ export function isNativeAddonAvailable(): boolean {
  * Empty when a verified addon loaded cleanly.
  */
 export function nativeAddonLoadDiagnostics(): readonly string[] {
-  return outcome.reasons;
+  const status = nativeAddonStatus();
+  switch (status.state) {
+    case 'loaded':
+      return status.diagnostics;
+    case 'refused':
+      return status.reasons;
+    case 'absent':
+      return [];
+  }
 }
 
 /** The loaded addon, or throw a clear error if it was not loadable on this host. */
 export function requireAddon(): NativeMlDsaAddon {
-  if (outcome.addon === null) {
-    const detail = outcome.reasons.length > 0 ? ` Reasons: ${outcome.reasons.join('; ')}` : '';
+  const { addon } = processOutcome();
+  if (addon === null) {
+    const reasons = nativeAddonLoadDiagnostics();
+    const detail = reasons.length > 0 ? ` Reasons: ${reasons.join('; ')}` : '';
     throw new Error(
       'The native ML-DSA-65 addon is not available on this platform. Run ' +
         '`pnpm nx run crypto-native:build-native` in this repo, install a ' +
@@ -120,5 +279,5 @@ export function requireAddon(): NativeMlDsaAddon {
         `(#243).${detail}`
     );
   }
-  return outcome.addon;
+  return addon;
 }

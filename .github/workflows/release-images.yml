@@ -114,8 +114,30 @@ jobs:
           provenance: false
           sbom: false
 
+  # The auth-server image builds the native ML-DSA-65 binding in its builder
+  # stage (#1196). The crypto-native workflow gates its own builds of that
+  # binding on these two checks, and runs beside this one on a tag rather than
+  # before it, so a release image passes them here before it is pushed. Both
+  # read the whole Cargo.lock, build dependencies included.
+  native-gates:
+    name: cargo audit + cargo deny (native ML-DSA binding)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit,cargo-deny
+      - name: cargo audit (RustSec advisories, incl. build deps)
+        working-directory: libs/core/crypto-native
+        run: cargo audit --deny warnings --file Cargo.lock
+      - name: cargo deny (advisories, bans, licenses, sources)
+        working-directory: libs/core/crypto-native
+        run: cargo deny --all-features check advisories bans licenses sources
+
   publish:
-    needs: plan
+    needs: [plan, native-gates]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     environment: release
@@ -158,6 +180,7 @@ jobs:
             echo "org.opencontainers.image.licenses=Apache-2.0"
             echo "org.opencontainers.image.created=$(git log -1 --format=%cI)"
             echo 'EOF'
+            echo "native-epoch=$(git log -1 --format=%ct)"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -174,8 +197,13 @@ jobs:
           file: apps/${{ matrix.image }}/Dockerfile
           platforms: linux/amd64
           push: true
-          # The auth server's OpenAPI `info.version`; the migration runner has no use for it.
-          build-args: QAUTH_VERSION=${{ env.VERSION }}
+          # The auth server's OpenAPI `info.version`, and the commit time its
+          # native ML-DSA binding is built with, the value the crypto-native
+          # workflow builds and attests the release's musl bindings with
+          # (#1196); the migration runner has no use for either.
+          build-args: |
+            QAUTH_VERSION=${{ env.VERSION }}
+            NATIVE_SOURCE_DATE_EPOCH=${{ steps.meta.outputs.native-epoch }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.labels }}

@@ -2,14 +2,14 @@
 #
 # Absolute build paths in the emitted binary are the single largest source of
 # build-to-build divergence for an otherwise pinned Rust build. They are
-# stripped with `--remap-path-prefix`, but that flag is set by CI rather than
-# here: the workspace path contains the runner OS, the org and the REPO NAME,
-# so hardcoding it would silently stop remapping — and stop being reproducible
-# — for any fork, rename, or self-hosted runner. CI derives it from
-# `$GITHUB_WORKSPACE`; see the `RUSTFLAGS` export in
-# .github/workflows/crypto-native.yml.
+# stripped with `--remap-path-prefix`, but that flag is set by the build recipe
+# rather than here: the checkout path contains the runner OS, the org and the
+# REPO NAME, so hardcoding it would silently stop remapping — and stop being
+# reproducible — for any fork, rename, or self-hosted runner.
+# scripts/build-addon.mjs derives it from where the checkout and the cargo home
+# sit (#1196).
 #
-# `SOURCE_DATE_EPOCH` is likewise exported by the CI build for the C sub-build
+# `SOURCE_DATE_EPOCH` is likewise exported by that script for the C sub-build
 # (aws-lc-sys drives cmake/cc).
 #
 # Everything below is host-independent and therefore safe to commit.

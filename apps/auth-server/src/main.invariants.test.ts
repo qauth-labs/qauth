@@ -74,6 +74,17 @@ describe('main.ts security invariants', () => {
     expect(boot).toBeLessThan(mainCode.indexOf('internalListenerPlan(env)'));
     expect(boot).toBeLessThan(mainCode.indexOf('awaitDatabaseMigrations('));
   });
+
+  // Behaviour is tested in the signer plugin's `ml-dsa-backend.test.ts`; this
+  // pins that the boot registers the backend before the app, whose plugins
+  // import the keys: a key imported under one backend fails closed at the
+  // other's sign() (#248 F2), so the backend cannot change after that (#1196).
+  it('selects the ML-DSA-65 backend before the database and before the app registers', () => {
+    const boot = mainCode.indexOf('bootMlDsaBackend(');
+    expect(boot).toBeGreaterThan(-1);
+    expect(boot).toBeLessThan(mainCode.indexOf('awaitDatabaseMigrations('));
+    expect(boot).toBeLessThan(mainCode.indexOf('server.register(app'));
+  });
 });
 
 /**
