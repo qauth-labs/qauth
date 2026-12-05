@@ -70,6 +70,18 @@
 >   version line. An OpenID Connect provider's plugin is a preset that the plugin SDK describes,
 >   and the server builds its method on the core's generic client. Whether such a plugin joins the
 >   first-party list before 1.0 is still decided when the plugin API leaves the experiment.
+>
+> **Amended 2026-12-05** with the maintainer's decision of 2026-12-03 on post-quantum signing.
+> [ADR-005](./005-pqc-hybrid-signing.md) holds the reasons and the order of the work, in its
+> 2026-12-05 amendments (#1190, #1191).
+>
+> - §3: hybrid signing goes on by default from the release that lands #1195. Until this
+>   amendment, §3 kept it default-off in 1.0. `HYBRID_SIGNING_ENABLED=false` stays, as an explicit
+>   opt-out.
+> - §3: the pre-default-on checklist of the #248 review gates that release, not only 1.0. The
+>   re-check of 2026-12-04 (#1193) left items 1, 8 and 11 open (#1201, #1196, #1202).
+> - Consequences: the neutral line that said hybrid signing stays default-off now says when it goes
+>   on.
 
 ## Context
 
@@ -181,8 +193,12 @@ Everything in this section is inside the stability promise and inside the audit 
 - ML-DSA-65 per RFC 9964.
 - The detached-parallel hybrid carrier of [ADR-005](./005-pqc-hybrid-signing.md), under a
   versioned QAuth identifier.
-- Hybrid signing stays default-off.
-- The pre-default-on checklist from the #248 review is cleared before 1.0.
+- Hybrid signing is on by default from the release that lands #1195. `HYBRID_SIGNING_ENABLED=false`
+  is an explicit opt-out. Decided 2026-12-03 (maintainer); before that, this line kept hybrid
+  signing default-off in 1.0.
+- The pre-default-on checklist from the #248 review is cleared before the release that turns hybrid
+  signing on by default, and so before 1.0. The re-check of 2026-12-04 (#1193) left items 1
+  (#1201), 8 (#1196) and 11 (#1202) open.
 
 The IETF composite construction is outside the promise. It stays experimental until it is an RFC.
 The PQC library in §7 implements it as experimental.
@@ -556,7 +572,8 @@ None. The UI screen list was answered on 2026-10-09 and 2026-10-10; ADR-020 reco
 
 ### Neutral
 
-- Stable does not mean on by default. Hybrid signing is stable and stays default-off.
+- Stable does not mean on by default; each default is decided on its own. Hybrid signing is stable,
+  and it goes on by default from the release that lands #1195 (§3, amended 2026-12-05).
 - Several stable items cite moving revisions. The spec pin log keeps tracking them.
 - This record fixes scope, not design. OpenID Federation, for example, still needs its own record,
   as ADR-004 noted.
