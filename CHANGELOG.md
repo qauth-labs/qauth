@@ -136,6 +136,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
   until [#1198] lets the realm signer use it.
 
+- **A fetch process serves one origin only** ([#934]). The egress client's
+  pool handed an idle fetch process to the next exchange whatever its host,
+  so a process that one host had taken over, the threat [#857] bounds, could
+  answer a later exchange with another host, with a forged JWKS or CIMD
+  document for instance. A process now runs only the exchanges of the origin
+  it was started for (`https`, host and port). When every process is taken,
+  a call to another origin ends the process idle longest and runs in a fresh
+  one. A process can no longer report a `timeout`, which only the pool's
+  deadlines give, and a `size` failure it reports before the end of its TLS
+  handshake is refused as an invalid answer. Reuse for one origin keeps an
+  exchange at about 15 ms; a fresh process for every exchange would cost
+  about 230 ms.
+
 ## [0.2.10] - 2026-12-04
 
 A security release: upgrade every deployment. It fixes two High advisories,
@@ -5635,6 +5648,7 @@ It adds migrations 0068 and 0069.
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
+[#934]: https://github.com/qauth-labs/qauth/issues/934
 [#949]: https://github.com/qauth-labs/qauth/issues/949
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
