@@ -620,6 +620,21 @@ export const oauthClients = pgTable(
     suspended: boolean('suspended').notNull().default(false),
     /** When the current suspension began (epoch ms); NULL when not suspended. */
     suspendedAt: bigint('suspended_at', { mode: 'number' }),
+    /**
+     * When the client was last suspended, in epoch ms from the database's
+     * clock; NULL when it never was (#1111). Every session, refresh token,
+     * authorization code and access token issued to the client before it is
+     * refused, also once the suspension is lifted.
+     *
+     * Set by the triggers of migration 0085 whenever `suspended` turns from
+     * false to true, however the client is suspended (the
+     * `db:suspend-oauth-client` tool, the admin API's `clients.disable`, or an
+     * `UPDATE` by hand), and moved once more to the commit of that
+     * transaction. It only moves forward: lifting the suspension never clears
+     * it. No application write names it (`UpdateOAuthClient` leaves it out).
+     * The owner's switch, {@link oauthClients.enabled}, does not move it.
+     */
+    notValidBefore: bigint('not_valid_before', { mode: 'number' }),
     requirePkce: boolean('require_pkce').notNull().default(true),
     tokenEndpointAuthMethod: tokenEndpointAuthMethodEnum('token_endpoint_auth_method')
       .notNull()
