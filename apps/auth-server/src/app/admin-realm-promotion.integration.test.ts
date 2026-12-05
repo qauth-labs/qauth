@@ -345,6 +345,11 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     return rows;
   }
 
+  /** The audit rows of the realm's imports: the export a test reads to check is audited too. */
+  async function applyRows(realmId: string): Promise<AuditRow[]> {
+    return (await auditRows(realmId)).filter((row) => row.operation_id === APPLY);
+  }
+
   /**
    * The realm's access-token lifetime, as realms.export answers it: a realm
    * the test created has no stored policies until one is written, and reads
@@ -400,7 +405,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     // The sandbox's ceiling stayed in the sandbox.
     const row = await app().repositories.realms.findById(live.id);
     expect(row?.maxEnvironmentLaxity).toBe('production');
-    expect((await auditRows(live.id)).at(-1)).toMatchObject({
+    expect((await applyRows(live.id)).at(-1)).toMatchObject({
       operation_id: APPLY,
       operation_class: 'write',
       outcome: 'succeeded',
@@ -478,7 +483,8 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       environmentBound: true,
       selected: true,
       before: ['https://portal.example.com/callback'],
-      after: ['https://portal.example.com/callback', LOCALHOST_URI],
+      // A list as the plan shows it: in code unit order.
+      after: [LOCALHOST_URI, 'https://portal.example.com/callback'],
     });
     expect(selected.digest).not.toBe(unselected.digest);
 
@@ -495,16 +501,22 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     const { live, sandbox } = await paired('delta');
     const store = app().realmSecretStore;
     if (!store) throw new Error('the server holds no realm secret store');
-    // The sandbox's own password, stored as a boot seeds one.
-    await store.seed(sandbox.id, new Map([['mail.smtp.password', SANDBOX_SMTP_PASSWORD]]));
-    expect(await store.isSet(sandbox.id, 'mail.smtp.password')).toBe(true);
+    // The sandbox's own transport and password, which the store writes to
+    // the realm's secrets in the same update: a new smtp server needs its
+    // password given with it.
     await setPolicies(sandbox.id, {
       mail: {
         provider: 'smtp',
         fromAddress: 'sandbox@example.com',
-        smtp: { host: 'smtp.sandbox.example.com', port: 587, user: 'mailer' },
+        smtp: {
+          host: 'smtp.sandbox.example.com',
+          port: 587,
+          user: 'mailer',
+          password: SANDBOX_SMTP_PASSWORD,
+        },
       },
     });
+    expect(await store.isSet(sandbox.id, 'mail.smtp.password')).toBe(true);
     const viewer = await adminOf([
       { realmId: live.id, role: 'viewer' },
       { realmId: sandbox.id, role: 'viewer' },
@@ -665,7 +677,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     });
     expect(applied.statusCode, applied.body).toBe(200);
     expect(await accessTokenLifespan(live.id, securityAdmin)).toBe(lifespan + 60);
-    expect((await auditRows(live.id)).at(-1)).toMatchObject({
+    expect((await applyRows(live.id)).at(-1)).toMatchObject({
       operation_id: APPLY,
       operation_class: 'security',
       outcome: 'succeeded',
