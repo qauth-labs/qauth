@@ -55,7 +55,9 @@ run's summary, but a difference does not fail the leg. Those builds are not
 shown reproducible yet (the MSVC linker, for one, stamps the link time and the
 PDB path into a binary unless it is passed `/Brepro`), and no QAuth deployment
 runs on those platforms. Each run's summary records whether their rebuild
-matched; the Linux targets, which the image and servers run, must match.
+matched; the Linux targets, which the image and servers run, must match. On
+the first run of this matrix (2026-12-05) the four Linux targets reproduced
+byte for byte, and the `darwin-arm64` and `win32-x64-msvc` rebuilds did not.
 
 ## At boot (#1196)
 
