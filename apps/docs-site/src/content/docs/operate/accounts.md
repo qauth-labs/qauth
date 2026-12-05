@@ -3,7 +3,7 @@ title: Accounts
 description: How to disable a user account and enable it again, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
 sidebar:
   order: 13
-lastVerified: '2026-11-16'
+lastVerified: '2026-12-05'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -251,25 +251,42 @@ comes back when it is switched on again differs:
 
 - **A suspended client** (`db:suspend-oauth-client`, or `clients.disable` of
   the admin API, [Clients](/operate/clients/#suspend-enable-and-delete)) is
-  cut off for good, as a disabled account is. The suspension revokes, in its
-  own transaction, every refresh token the client holds (as
-  `client_suspended`) and spends its authorization codes not yet redeemed.
-  Lifting the suspension brings none of them back: the client's users sign in
-  through it again. Lifting it with the tool or `clients.enable` also revokes
-  whatever of the client is still live, since a suspended client obtains
-  nothing: what a suspension by hand, or one made before QAuth did this, left.
-  Its access tokens are not recalled; they work until they expire, during the
-  suspension too. A suspension sends no Shared Signals event: neither CAEP 1.0
-  nor RISC 1.0 has one for a client. A suspension by hand
-  (`UPDATE oauth_clients SET suspended = true …`) revokes nothing at once, and
-  only a lift by hand brings the client's refresh tokens back. Use the tool or
-  the admin API.
+  cut off for good, as a disabled account is, however it was suspended: with
+  the tool, the admin API or by hand
+  (`UPDATE oauth_clients SET suspended = true …`). Suspending it records when
+  (`oauth_clients.not_valid_before`, the time the suspending transaction
+  commits), and from then on QAuth refuses every refresh token, authorization
+  code and access token the client was issued before that time, wherever it is
+  presented: the token endpoint answers `invalid_grant`, introspection answers
+  `active: false`, and userinfo, token exchange and the APIs that take the
+  client's tokens refuse them. Lifting the suspension leaves the time as it
+  is, so none of them comes back: the client's users sign in through it again.
+  Their browser sessions are their accounts', not the client's, so a
+  suspension does not end them, and a user still signed in gets a new code at
+  once. The tool and `clients.disable` also revoke, in the suspending
+  transaction, every refresh token the client holds (as `client_suspended`)
+  and spend its authorization codes not yet redeemed; a suspension by hand
+  leaves them to be refused at their next use (as
+  `issued_before_client_suspension`). Lifting the suspension with the tool or
+  `clients.enable` revokes whatever of the client is still live. A credential
+  issued within a second after the suspension (two for an access token, whose
+  `iat` is in whole seconds) counts as issued before it, so one issued that
+  soon after a lift is refused too. A suspension sends no Shared Signals
+  event: neither CAEP 1.0 nor RISC 1.0 has one for a client, so a resource
+  server that verifies the client's access tokens itself, without
+  introspection, accepts them until they expire. A suspension by hand records
+  no event either: use the tool or the admin API.
 - **A disabled realm** (`UPDATE realms SET enabled = false …`; no tool or API
-  disables one) is paused, not cut off. While it is off, every request to its
-  hosts is refused with `421`, so nothing of it is used. Enabling it again
-  brings back every browser session and token of the realm that has not
-  expired meanwhile, and no signal is sent either way. To end what the
-  realm's accounts hold, disable them with the tool, as above.
+  disables one) is paused, not cut off, and records no time. While it is off,
+  every request to its hosts is refused with `421`, so nothing of it is used.
+  Enabling it again brings back every browser session and token of the realm
+  that has not expired meanwhile, and no signal is sent either way. That is
+  deliberate: disabling a realm takes the whole realm out of service for a
+  while, for maintenance or a migration, say, and a cut-off there would end,
+  with no way back, every session and token of every account and client of
+  the realm. An operator who means to cut something off names it: disable the
+  realm's accounts with the tool, or suspend its clients, as above. Both stay
+  in force when the realm is enabled again.
 
 ## Verify an account
 
