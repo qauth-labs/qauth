@@ -16,6 +16,8 @@ import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
 import { POLICIES_SECTION } from './policies-section';
 import {
+  changePath,
+  type EnvironmentBoundPath,
   IMPORT_CHANGE_OPS,
   type ImportChangeDraft,
   ImportPlanError,
@@ -57,6 +59,14 @@ import {
  *   rendered text (`./render.ts`) are not in it. It is taken over the changes
  *   as shown, a stored URL's user name and password masked, so it never
  *   depends on a secret.
+ * - **Withheld values** (ADR-019 Decision 11, #555). A promotion from a
+ *   sandbox plans the sandbox's realm file against the live realm with a
+ *   `withheld` input: the environment-bound values of the file
+ *   ({@link environmentBoundPaths}) the admin did not select. A withheld
+ *   path is treated as unchanged, never as a delete: the realm keeps its
+ *   value, and a pruning import keeps an item it names. The plan lists each
+ *   in `withheld` with its reason, and marks a change that carries a
+ *   selected one `selected`.
  */
 
 /** The sections an import plans, in the realm file's order (`REALM_FILE_SECTIONS`). */
@@ -128,13 +138,74 @@ export const importChangeSchema = z
       description:
         'Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one.',
     }),
+    selected: z.boolean().meta({
+      description:
+        "Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion.",
+    }),
   })
   .meta({ id: 'AdminImportChange' });
+
+/** Where the configuration a plan imports comes from. */
+export const IMPORT_SOURCE_TYPES = Object.freeze(['file', 'sandbox'] as const);
+
+export type ImportSourceType = (typeof IMPORT_SOURCE_TYPES)[number];
+
+/** Where the configuration a plan imports comes from: a file, or the paired sandbox realm. */
+export interface ImportSource {
+  readonly type: ImportSourceType;
+  /** The sandbox realm a promotion reads; `null` for a file. */
+  readonly realmId: string | null;
+  /**
+   * The environment-bound values of the sandbox the admin selected to
+   * promote, by promotion path; empty for a file. A change that carries one
+   * is marked `selected`.
+   */
+  readonly select: readonly string[];
+}
+
+/** The source of an import whose body carries the realm file. */
+export const FILE_SOURCE: ImportSource = Object.freeze({
+  type: 'file',
+  realmId: null,
+  select: Object.freeze([]),
+});
+
+const sourceSchema = z
+  .object({
+    type: z.enum(IMPORT_SOURCE_TYPES).meta({
+      description:
+        "file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11).",
+    }),
+    realmId: z.uuid().nullable().meta({
+      description: 'The sandbox realm a promotion reads; null for a file.',
+    }),
+    select: z.array(z.string()).meta({
+      description:
+        "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file.",
+    }),
+  })
+  .meta({ description: 'Where the configuration the plan imports comes from.' });
+
+const withheldSchema = z
+  .array(
+    z.object({
+      path: z.string().meta({
+        description:
+          'The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it.',
+      }),
+      reason: z.string().meta({ description: 'Why the value describes the environment.' }),
+    })
+  )
+  .meta({
+    description:
+      "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file.",
+  });
 
 /** The plan of an import. */
 export const importPlanSchema = z
   .object({
     realmId: z.uuid().meta({ description: 'The realm the import targets.' }),
+    source: sourceSchema,
     baseVersion: z.int().min(0).meta({
       description:
         "The realm's policies_version the plan was made against: the realm's ETag, without its quotes.",
@@ -170,6 +241,7 @@ export const importPlanSchema = z
       description:
         'Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm.',
     }),
+    withheld: withheldSchema,
   })
   .meta({ id: 'AdminImportPlan' });
 
@@ -182,6 +254,15 @@ export interface PlanImportOptions {
   readonly prune?: boolean;
   /** The permission catalog the scopes are read from; the server's by default. */
   readonly permissions?: Pick<PermissionRegistry, 'get'>;
+  /** Where the file comes from; a file of the request by default. */
+  readonly source?: ImportSource;
+  /**
+   * The paths the import treats as unchanged, each with why (#555): the
+   * realm keeps its value at each, and keeps an item one names even when
+   * the import prunes. None by default. A promotion withholds every
+   * environment-bound value of the sandbox its source does not select.
+   */
+  readonly withheld?: readonly EnvironmentBoundPath[];
 }
 
 /** What a user name and password in a URL show as. */
@@ -244,11 +325,57 @@ function unplannedSections(file: RealmFile): string[] {
   );
 }
 
+/**
+ * The environment-bound values of `file` that differ from the realm `state`
+ * describes (ADR-019 Decision 11, #555): what a promotion withholds unless
+ * the admin selects it, section by section as each declares its own, each
+ * with its promotion path and why.
+ *
+ * @throws ImportPlanError when the file names a client of the realm no realm
+ *   file manages, as {@link planImport} does
+ */
+export function environmentBoundPaths(
+  state: ImportState,
+  file: RealmFile,
+  options: Pick<PlanImportOptions, 'prune'> = {}
+): EnvironmentBoundPath[] {
+  const prune = options.prune ?? false;
+  return IMPORT_SECTIONS.flatMap((section) => [
+    ...section.environmentBound({ state, file, prune }),
+  ]);
+}
+
+/**
+ * `file` with each path of `withheld` as the realm `state` describes holds
+ * it (#555): unchanged, never deleted. The file the plan of a promotion is
+ * made from, and the one the apply's client checks read.
+ */
+export function withheldFile(
+  state: ImportState,
+  file: RealmFile,
+  withheld: ReadonlySet<string>,
+  options: Pick<PlanImportOptions, 'prune'> = {}
+): RealmFile {
+  if (withheld.size === 0) return file;
+  const prune = options.prune ?? false;
+  const copy: Record<string, unknown> = { ...file };
+  for (const section of IMPORT_SECTIONS) {
+    if (copy[section.name] === undefined) continue;
+    copy[section.name] = section.withhold({ state, file, prune }, withheld);
+  }
+  return copy as unknown as RealmFile;
+}
+
+/** Whether `selected` names `path` or a value under it. */
+const coversSelected = (path: string, selected: readonly string[]): boolean =>
+  selected.some((entry) => entry === path || entry.startsWith(`${path}/`));
+
 /** One change with what it needs, its values masked. */
 function changeOf(
   section: ImportSection,
   draft: ImportChangeDraft,
-  permissions: Pick<PermissionRegistry, 'get'>
+  permissions: Pick<PermissionRegistry, 'get'>,
+  selected: readonly string[]
 ): ImportChange {
   const needed = [...new Set(section.permissionsFor(draft))].sort(byCodeUnit);
   return {
@@ -266,6 +393,9 @@ function changeOf(
     secret: draft.secret,
     environmentBound: draft.environmentBound,
     needsSecret: draft.needsSecret,
+    selected:
+      draft.environmentBound &&
+      coversSelected(changePath({ section: section.name, ...draft }), selected),
   };
 }
 
@@ -292,20 +422,30 @@ export function planImport(
     );
   }
 
+  const source = options.source ?? FILE_SOURCE;
+  const withheld = options.withheld ?? [];
+  const selected = source.select;
+  const planned = withheldFile(state, file, new Set(withheld.map((entry) => entry.path)), {
+    prune,
+  });
   const changes: ImportChange[] = [];
   const secrets = new Set<string>();
   for (const section of IMPORT_SECTIONS) {
-    const diff = section.diff({ state, file, prune });
-    for (const draft of diff.changes) changes.push(changeOf(section, draft, permissions));
+    const diff = section.diff({ state, file: planned, prune });
+    for (const draft of diff.changes) {
+      changes.push(changeOf(section, draft, permissions, selected));
+    }
     for (const path of diff.secretsToSet ?? []) secrets.add(path);
   }
 
   const security = changes.some((change) => change.class === 'security');
   const effects = new Set<SecurityEffect>(changes.flatMap((change) => change.effects));
   const needed = [...new Set(changes.flatMap((change) => change.permissions))].sort(byCodeUnit);
-  const warning = realmNameWarning(file, state.realmName);
+  // A promotion names its realm; the sandbox's name in its file is no mistake.
+  const warning = source.type === 'file' ? realmNameWarning(file, state.realmName) : undefined;
   return {
     realmId: state.realmId,
+    source: { type: source.type, realmId: source.realmId, select: [...source.select] },
     baseVersion: state.policiesVersion,
     prune,
     digest: planDigest({
@@ -322,5 +462,6 @@ export function planImport(
     secretsToSet: [...secrets],
     warnings: warning === undefined ? [] : [warning],
     changes,
+    withheld: withheld.map(({ path, reason }) => ({ path, reason })),
   };
 }

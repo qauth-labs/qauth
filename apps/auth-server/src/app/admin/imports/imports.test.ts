@@ -34,6 +34,8 @@ describe('the section registry (#518)', () => {
       diff: () => ({ changes: [] }),
       export: () => undefined,
       permissionsFor: () => [],
+      environmentBound: () => [],
+      withhold: () => undefined,
     };
     expect(() => defineSection({ ...base, name: 'webhooks', naturalKey: 'url' })).toThrow(
       'webhooks is not a section of the realm file'

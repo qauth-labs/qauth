@@ -13,10 +13,20 @@ import type { ImportPlan } from './plan';
  * The plan as an audit row records it: as it shows (a URL's credentials
  * masked, a secret field only set or not set), each change with what it
  * was, and the clients given a secret, by `client_id`, never the secret.
+ * Where it came from too (#555): the realm it targets and its source, which
+ * for a promotion names the sandbox realm and the environment-bound paths
+ * the admin selected, beside those it withheld.
  */
 export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly string[]) {
   return {
     digest: plan.digest,
+    realmId: plan.realmId,
+    source: {
+      type: plan.source.type,
+      realmId: plan.source.realmId,
+      select: [...plan.source.select],
+    },
+    withheld: plan.withheld.map((entry) => entry.path),
     prune: plan.prune,
     class: plan.class,
     effects: [...plan.effects],
@@ -32,6 +42,7 @@ export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly s
       class: change.class,
       effects: [...change.effects],
       secret: change.secret,
+      selected: change.selected,
       before: change.before,
       after: change.after,
     })),

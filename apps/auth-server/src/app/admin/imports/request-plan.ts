@@ -7,7 +7,17 @@ import {
   UnprocessableContentError,
   type UnprocessableField,
 } from '../../helpers/api-request-errors';
-import { type ImportPlan, planImport } from './plan';
+import { FILE_SOURCE, type ImportPlan, planImport, withheldFile } from './plan';
+import {
+  PROMOTION_REFUSED_MESSAGE,
+  promotionRefusal,
+  promotionSandbox,
+  promotionSelection,
+  type PromotionSourceBody,
+  type ReservedClientIds,
+  SANDBOX_SOURCE,
+  sandboxRealmFile,
+} from './promotion';
 import { ImportPlanError, type ImportPlanIssue, type ImportState } from './section';
 import { type ImportReadTransaction, readImportState, TooManyClientsError } from './state';
 
@@ -18,6 +28,11 @@ import { type ImportReadTransaction, readImportState, TooManyClientsError } from
  * the apply (`realms.imports.apply`) reads it before it is classified, and
  * again in its transaction before it writes.
  *
+ * A body carries a realm file (`file`), or names the realm's paired sandbox
+ * as its source (`source`, a promotion, #555, `./promotion.ts`): the
+ * sandbox's own realm file is planned then, its environment-bound values
+ * withheld unless selected, and a refusal of it points under `/source`.
+ *
  * Kept apart from the routes, which import the pipeline: the apply's
  * definition reads it, and the operation registry imports that definition.
  */
@@ -25,9 +40,10 @@ import { type ImportReadTransaction, readImportState, TooManyClientsError } from
 /** What a refused file is answered with. */
 export const REALM_FILE_REFUSED_MESSAGE = 'The realm file cannot be imported into this realm.';
 
-/** The members of an import request the plan reads. */
+/** The members of an import request the plan reads: a file, or a promotion's source. */
 export interface ImportRequestBody {
-  readonly file: unknown;
+  readonly file?: unknown;
+  readonly source?: PromotionSourceBody;
   readonly prune?: boolean;
 }
 
@@ -58,9 +74,122 @@ export interface ImportRealm {
 
 /** What {@link planOfRequest} answers. */
 export interface RequestPlan {
+  /**
+   * The file the plan was made from: the request's, or for a promotion the
+   * sandbox's with each withheld value as the realm holds it, which is what
+   * the apply writes and its client checks read.
+   */
   readonly file: RealmFile;
   readonly state: ImportState;
   readonly plan: ImportPlan;
+  /**
+   * `error` as the request reads it: a 422's pointers into `/file` moved
+   * under `/source` for a promotion; any other error, and any error of an
+   * import of a file, as it is.
+   */
+  readonly refusal: (error: unknown) => unknown;
+}
+
+/** A refusal as an import of a file answers it. */
+const asItIs = (error: unknown): unknown => error;
+
+/** The realm's state, read in `tx`, each refusal answered as the admin API answers it. */
+async function stateOf(
+  request: FastifyRequest,
+  realm: ImportRealm,
+  reserved: ReservedClientIds,
+  options: { readonly operationId: string; readonly tx: ImportReadTransaction },
+  pointer: string
+): Promise<ImportState> {
+  try {
+    return await readImportState(request.server, realm, reserved, options.tx);
+  } catch (error) {
+    if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
+      // A later release's policies, during a rolling upgrade: a node of
+      // that release plans the import.
+      throw new TemporarilyUnavailableError(30, { operation: options.operationId });
+    }
+    if (error instanceof TooManyClientsError) {
+      // The realm's fault, not the file's.
+      throw new UnprocessableContentError(
+        [{ pointer, message: error.message }],
+        'This realm holds more clients than an import plans.'
+      );
+    }
+    throw error;
+  }
+}
+
+/** The ids of clients the server keeps, which no realm file creates. */
+async function reservedClientIds(): Promise<ReservedClientIds> {
+  // Imported here, not with the module: they read the environment, and
+  // the unit tests import the routes without one.
+  const [{ systemClientId }, { isCimdClientId }] = await Promise.all([
+    import('../../helpers/oauth-client'),
+    import('../../helpers/cimd'),
+  ]);
+  return { systemClientId: systemClientId(), isCimdClientId };
+}
+
+/**
+ * The plan of promoting the paired sandbox `source` names into `realm`
+ * (#555): the sandbox exported as `realms.export` writes it, planned against
+ * the realm with every environment-bound value it does not select withheld.
+ */
+async function promotionPlanOf(
+  request: FastifyRequest,
+  realm: ImportRealm,
+  source: PromotionSourceBody,
+  prune: boolean,
+  options: { readonly operationId: string; readonly tx: ImportReadTransaction }
+): Promise<RequestPlan> {
+  const sandbox = await promotionSandbox(request, realm, source, options.tx);
+  const reserved = await reservedClientIds();
+  // The sandbox first: a caller allowed to export it learns nothing of it
+  // that realms.export would not answer.
+  let file: RealmFile;
+  try {
+    file = await sandboxRealmFile(request, sandbox, reserved, options.tx);
+  } catch (error) {
+    if (error instanceof TooManyClientsError) {
+      throw new UnprocessableContentError(
+        [{ pointer: '/source/realmId', message: `the sandbox: ${error.message}` }],
+        PROMOTION_REFUSED_MESSAGE
+      );
+    }
+    if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
+      throw new TemporarilyUnavailableError(30, { operation: options.operationId });
+    }
+    throw error;
+  }
+  const state = await stateOf(request, realm, reserved, options, '');
+  const fileRefusal = (planned: RealmFile) => (error: unknown) =>
+    promotionRefusal(
+      error instanceof ImportPlanError
+        ? new UnprocessableContentError(error.issues.map(fieldOf), PROMOTION_REFUSED_MESSAGE)
+        : error,
+      planned
+    );
+  let selection: ReturnType<typeof promotionSelection>;
+  try {
+    selection = promotionSelection(state, file, source.select ?? [], { prune });
+  } catch (error) {
+    throw fileRefusal(file)(error);
+  }
+  const withheld = new Set(selection.withheld.map((entry) => entry.path));
+  const planned = withheldFile(state, file, withheld, { prune });
+  const refusal = fileRefusal(planned);
+  try {
+    const plan = planImport(state, file, {
+      prune,
+      permissions: request.server.adminApi.registry.permissions,
+      source: { type: SANDBOX_SOURCE, realmId: sandbox.id, select: selection.select },
+      withheld: selection.withheld,
+    });
+    return { file: planned, state, plan, refusal };
+  } catch (error) {
+    throw refusal(error);
+  }
 }
 
 /**
@@ -71,6 +200,10 @@ export interface RequestPlan {
  *   than an import reads
  * @throws TemporarilyUnavailableError (503) for policies a later release
  *   wrote, during a rolling upgrade
+ * @throws UnprocessableContentError (422) for a promotion whose source is
+ *   not the realm's paired sandbox, or selects a path it would not withhold
+ * @throws ForbiddenError (403) for a promotion by a caller who may not
+ *   export the sandbox
  */
 export async function planOfRequest(
   request: FastifyRequest,
@@ -78,42 +211,20 @@ export async function planOfRequest(
   body: ImportRequestBody,
   options: { readonly operationId: string; readonly tx: ImportReadTransaction }
 ): Promise<RequestPlan> {
-  const file = parsedFileOf(body);
-  // Imported here, not with the module: they read the environment, and
-  // the unit tests import the routes without one.
-  const [{ systemClientId }, { isCimdClientId }] = await Promise.all([
-    import('../../helpers/oauth-client'),
-    import('../../helpers/cimd'),
-  ]);
-  let state: ImportState;
-  try {
-    state = await readImportState(
-      request.server,
-      realm,
-      { systemClientId: systemClientId(), isCimdClientId },
-      options.tx
-    );
-  } catch (error) {
-    if (error instanceof PolicySchemaVersionError && error.reason === 'newer') {
-      // A later release's policies, during a rolling upgrade: a node of
-      // that release plans the import.
-      throw new TemporarilyUnavailableError(30, { operation: options.operationId });
-    }
-    if (error instanceof TooManyClientsError) {
-      // The realm's fault, not the file's: the pointer names the whole request.
-      throw new UnprocessableContentError(
-        [{ pointer: '', message: error.message }],
-        'This realm holds more clients than an import plans.'
-      );
-    }
-    throw error;
+  const prune = body.prune ?? false;
+  if (body.source !== undefined) {
+    return promotionPlanOf(request, realm, body.source, prune, options);
   }
+  const file = parsedFileOf(body);
+  // The realm's fault, not the file's: the pointer names the whole request.
+  const state = await stateOf(request, realm, await reservedClientIds(), options, '');
   try {
     const plan = planImport(state, file, {
-      prune: body.prune ?? false,
+      prune,
       permissions: request.server.adminApi.registry.permissions,
+      source: FILE_SOURCE,
     });
-    return { file, state, plan };
+    return { file, state, plan, refusal: asItIs };
   } catch (error) {
     if (error instanceof ImportPlanError) {
       throw new UnprocessableContentError(error.issues.map(fieldOf), REALM_FILE_REFUSED_MESSAGE);
