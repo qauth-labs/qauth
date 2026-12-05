@@ -41,7 +41,9 @@ import { hostFamily } from './host-family';
  * environment, with `/dev/null` as its standard streams and with no file
  * descriptor of the server's but the socket the pool talks to it on, in
  * frames (`exchange.ts`). It runs one exchange at a time and holds nothing
- * between them.
+ * between them, and only the exchanges of the origin it was started for: a
+ * process that one host has taken over is never handed an exchange with
+ * another host, whose answer it could forge (#934).
  *
  * The pool trusts nothing a fetch process sends: a host may have taken the
  * process over. Each frame's header is checked against what the process may
@@ -68,7 +70,10 @@ export interface ProcessPoolLimits {
   maxWaiting: number;
   /** Calls to one host family that may wait, so one family cannot fill the queue. */
   maxWaitingPerFamily: number;
-  /** An idle process exits after this long without an exchange, in milliseconds. */
+  /**
+   * An idle process exits after this long without an exchange, in
+   * milliseconds. It serves only a later call to its own origin meanwhile.
+   */
   idleTimeoutMs: number;
 }
 
@@ -231,6 +236,15 @@ export function opensslSetup(
   };
 }
 
+/**
+ * The origin of `job`: its scheme, always `https`, its host and its port. A
+ * fetch process runs the exchanges of one origin only.
+ */
+function exchangeOrigin(job: ExchangeJob): string {
+  const host = job.literalFamily === 6 ? `[${job.hostname}]` : job.hostname;
+  return `https://${host}:${job.port}`;
+}
+
 /** The largest exchange id: an id is four bytes on the channel. */
 const MAX_EXCHANGE_ID = 0xffff_ffff;
 
@@ -293,11 +307,24 @@ export function fetchProcessFrameLimit(type: number, state: FetchProcessState): 
 /** Strict UTF-8: a failure message that is not valid UTF-8 is refused, not repaired. */
 const UTF8 = new TextDecoder('utf-8', { fatal: true });
 
-function parseFailure(payload: Buffer, id: number, job: ExchangeJob): ExchangeMessage | undefined {
+function parseFailure(
+  payload: Buffer,
+  id: number,
+  job: ExchangeJob,
+  secured: boolean
+): ExchangeMessage | undefined {
   if (payload.length < 7) return undefined;
   const code = payload.readUInt8(4);
   const length = payload.readUInt16BE(5);
   if (code >= FETCH_PROCESS_FAILURE_REASONS.length) return undefined;
+  const reason = FETCH_PROCESS_FAILURE_REASONS[code];
+  // The reason is the pool's where it can tell. A `timeout` is never the
+  // process's to give: the pool keeps the deadlines, and the reasons a process
+  // can send leave it out. The body cap is passed only once a response is
+  // coming, after the TLS handshake: a `size` before the process reported
+  // that is not one it could have met. After it, `size` or `network` is the
+  // process's word, as only the process sees the bytes.
+  if (reason === 'size' && !secured) return undefined;
   if (length > MAX_FAILURE_MESSAGE_BYTES || payload.length !== 7 + length) return undefined;
   let text: string;
   try {
@@ -318,7 +345,7 @@ function parseFailure(payload: Buffer, id: number, job: ExchangeJob): ExchangeMe
     id,
     outcome: {
       kind: 'failed',
-      reason: FETCH_PROCESS_FAILURE_REASONS[code],
+      reason,
       message: text.startsWith(prefix) ? line : `${prefix}the fetch process gave no reason`,
     },
   };
@@ -413,9 +440,10 @@ function parseResponse(payload: Buffer, id: number, job: ExchangeJob): ExchangeM
 /**
  * Check a frame from the fetch process running `job` as exchange `id`,
  * trusting nothing in it: the id, the type, the status range, each header's
- * name and value, the failure reason and every length against its bound.
- * `undefined` for anything that is not a message the process may send.
- * The frame's length has passed {@link fetchProcessFrameLimit} already.
+ * name and value, the failure reason (`size` only once the process has
+ * reported the end of the TLS handshake, `secured`) and every length against
+ * its bound. `undefined` for anything that is not a message the process may
+ * send. The frame's length has passed {@link fetchProcessFrameLimit} already.
  *
  * @internal exported for its tests
  */
@@ -423,14 +451,15 @@ export function parseFetchProcessFrame(
   type: number,
   payload: Buffer,
   id: number,
-  job: ExchangeJob
+  job: ExchangeJob,
+  secured: boolean
 ): ExchangeMessage | undefined {
   if (payload.length < 4 || payload.readUInt32BE(0) !== id) return undefined;
   switch (type) {
     case FRAME.secured:
       return payload.length === SECURED_PAYLOAD_BYTES ? { type: 'secured', id } : undefined;
     case FRAME.failure:
-      return parseFailure(payload, id, job);
+      return parseFailure(payload, id, job, secured);
     case FRAME.response:
       return parseResponse(payload, id, job);
     default:
@@ -441,6 +470,8 @@ export function parseFetchProcessFrame(
 /** A call the pool has not answered yet. */
 interface Call {
   readonly job: ExchangeJob;
+  /** The job's origin ({@link exchangeOrigin}). */
+  readonly origin: string;
   readonly family: string;
   readonly signal: AbortSignal;
   /** Answers the call; only the first answer counts. */
@@ -452,6 +483,8 @@ interface Call {
 /** One fetch process. */
 interface FetchProcess {
   readonly child: ChildProcess;
+  /** The origin it was started for: the only one whose exchanges it is handed. */
+  readonly origin: string;
   /** The pool's end of its channel; `undefined` when it never started. */
   readonly channel: Socket | undefined;
   /** The call it runs. */
@@ -499,9 +532,17 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   let nextId = 0;
   let closed = false;
 
-  const canStart = (family: string): boolean =>
-    (held.get(family) ?? 0) < limits.maxProcessesPerFamily &&
-    (idle.length > 0 || processes.size < limits.maxProcesses);
+  /** The idle process that last ran an exchange of `origin`, if any. */
+  const idleFor = (origin: string): FetchProcess | undefined => {
+    for (let i = idle.length - 1; i >= 0; i -= 1) {
+      if (idle[i].origin === origin) return idle[i];
+    }
+    return undefined;
+  };
+
+  const canStart = (call: Call): boolean =>
+    (held.get(call.family) ?? 0) < limits.maxProcessesPerFamily &&
+    (idleFor(call.origin) !== undefined || processes.size < limits.maxProcesses);
 
   const leaveIdle = (proc: FetchProcess): void => {
     clearTimeout(proc.idleTimer);
@@ -614,7 +655,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       return true;
     }
     const { call } = proc;
-    const message = call && parseFetchProcessFrame(type, payload, proc.id, call.job);
+    const message = call && parseFetchProcessFrame(type, payload, proc.id, call.job, proc.secured);
     if (
       call === undefined ||
       message === undefined ||
@@ -682,7 +723,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     channel.on('close', lost);
   };
 
-  const spawnProcess = (): FetchProcess => {
+  const spawnProcess = (origin: string): FetchProcess => {
     const source = fetchProcessProgram();
     const openssl = opensslSetup(process.execArgv, process.env['NODE_OPTIONS'], process.env);
     const inherited = inheritedDescriptors();
@@ -717,6 +758,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     let markExited: () => void = () => undefined;
     const proc: FetchProcess = {
       child,
+      origin,
       channel: channel instanceof Socket ? channel : undefined,
       call: undefined,
       id: 0,
@@ -777,10 +819,12 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   };
 
   const start = (call: Call): void => {
-    let proc = idle.pop();
+    // A process is reused for its own origin only: one that a host has taken
+    // over is never handed an exchange with another host.
+    let proc = idleFor(call.origin);
     if (proc === undefined) {
       try {
-        proc = spawnProcess();
+        proc = spawnProcess(call.origin);
       } catch {
         call.settle(failed(call.job, 'network', 'no fetch process could be started'));
         return;
@@ -801,11 +845,36 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     send(running, () => encodeExchange(running.id, call.job));
   };
 
-  /** Start every waiting call that may start now, in the order they came. */
+  /**
+   * Make room for the waiting calls that only the pool's size holds back:
+   * their families have room, but every process is taken and none idle serves
+   * their origin. The processes idle longest are ended until as many processes
+   * are on their way out as such calls wait, and each of those calls starts in
+   * a fresh process once one has exited. An ended process is not counted at a
+   * deadline: it simply had nothing to do.
+   */
+  const makeRoom = (): void => {
+    if (closed) return;
+    const holding = new Map(held);
+    let wanted = 0;
+    for (const call of waiting) {
+      if ((holding.get(call.family) ?? 0) >= limits.maxProcessesPerFamily) continue;
+      bump(holding, call.family, 1);
+      wanted += 1;
+    }
+    let leaving = 0;
+    for (const proc of processes) if (proc.ending) leaving += 1;
+    while (leaving < wanted && idle.length > 0) {
+      kill(idle[0], undefined, false);
+      leaving += 1;
+    }
+  };
+
+  /** Start every waiting call that may start now, in the order they came, and make room for the rest. */
   function drain(): void {
     for (let i = 0; i < waiting.length;) {
       const call = waiting[i];
-      if (closed || !canStart(call.family)) {
+      if (closed || !canStart(call)) {
         i += 1;
         continue;
       }
@@ -814,6 +883,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       if (call.onWaitAbort) call.signal.removeEventListener('abort', call.onWaitAbort);
       start(call);
     }
+    makeRoom();
   }
 
   const exchange = (job: ExchangeJob, signal: AbortSignal): Promise<ExchangeOutcome> =>
@@ -821,6 +891,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       let answered = false;
       const call: Call = {
         job,
+        origin: exchangeOrigin(job),
         family: hostFamily(job.hostname, job.literalFamily),
         signal,
         settle: (outcome) => {
@@ -837,7 +908,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
         call.settle(failed(job, 'timeout', 'the call timed out'));
         return;
       }
-      if (canStart(call.family)) {
+      if (canStart(call)) {
         start(call);
         return;
       }
@@ -859,6 +930,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
         call.settle(failed(job, 'timeout', 'the call timed out'));
       };
       signal.addEventListener('abort', call.onWaitAbort, { once: true });
+      makeRoom();
     });
 
   const stats = (): EgressPoolStats => {

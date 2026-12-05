@@ -500,10 +500,10 @@ export const FRAME = Object.freeze({
 
 /**
  * The reasons a fetch process may give for a failure, each sent as its index
- * here. `busy` is the pool's own.
+ * here. `timeout` and `busy` are the pool's own: it keeps the deadlines and
+ * the bounds, in the server's process, and gives those reasons itself (#934).
  */
 export const FETCH_PROCESS_FAILURE_REASONS: readonly ExchangeFailureReason[] = Object.freeze([
-  'timeout',
   'network',
   'size',
 ]);
@@ -766,10 +766,20 @@ export const FETCH_PROCESS_CHANNEL_FD = 3;
  */
 const OWN_TIMER_SLACK_MS = 1000;
 
-/** The frame of an outcome, or of a failure when it cannot be framed. */
+/**
+ * The frame of an outcome, or of a failure when it cannot be framed. A
+ * `timeout` goes as `network`: the pool gives that reason itself, and this
+ * process's own connect timer, a second behind the pool's, only ends a
+ * connection the pool has not killed yet.
+ */
 function outcomeFrame(id: number, job: ExchangeJob, outcome: ExchangeOutcome): Uint8Array[] {
   try {
-    return encodeOutcome(id, outcome);
+    return encodeOutcome(
+      id,
+      outcome.kind === 'failed' && outcome.reason === 'timeout'
+        ? { ...outcome, reason: 'network' }
+        : outcome
+    );
   } catch {
     return encodeOutcome(id, {
       kind: 'failed',
