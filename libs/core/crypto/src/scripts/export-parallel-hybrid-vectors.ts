@@ -375,6 +375,17 @@ async function cases(): Promise<VectorCase[]> {
         'A version the verifier does not know is refused, not read as classical: the issuer asserted rules the verifier cannot check.',
     },
     {
+      id: 'unknown-pqc-ver-pqc-required',
+      input: input(otherVersion.token, {
+        pqc_signature: otherVersion.pqcSignature,
+        pqc_alg: PQC_ALG_ML_DSA_65,
+        require_pqc: true,
+      }),
+      expected: { valid: false, reason: 'version' },
+      notes:
+        'The same unknown version at a verifier whose policy requires the post-quantum signature (#1199): the signature verifies, but the rules the version names are not ones the verifier implements.',
+    },
+    {
       id: 'no-pqc-alg',
       input: input(noAlg.token, { pqc_signature: noAlg.pqcSignature }),
       expected: { valid: false, reason: 'algorithm' },

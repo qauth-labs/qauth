@@ -19,6 +19,9 @@ import {
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
+  PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
+  PQC_SIGNATURE_MEMBER,
+  PQC_VERSIONS_METADATA_MEMBER,
 } from './hybrid-constants';
 import {
   extractJwsSigningInput,
@@ -325,6 +328,12 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
     expect(PQC_HEADER_MEMBERS).toEqual(['pqc_ver', 'pqc_alg', 'pqc_kid']);
   });
 
+  it('names the delivery and discovery members the server answers with (#1199)', () => {
+    expect(PQC_SIGNATURE_MEMBER).toBe('pqc_signature');
+    expect(PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER).toBe('pqc_signature_endpoint');
+    expect(PQC_VERSIONS_METADATA_MEMBER).toBe('pqc_ver_values_supported');
+  });
+
   it('accepts the header signHybrid writes, built by hand', async () => {
     const { hybrid, keys } = await signedWithHeader({
       pqc_ver: PQC_PARALLEL_HYBRID_ID,
@@ -344,6 +353,24 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
       pqc_alg: 'ML-DSA-65',
     });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_ver/);
+  });
+
+  it('refuses a version it does not know where the policy requires the post-quantum half (#1199)', async () => {
+    // The signature is a real ML-DSA-65 signature over the token, and the key
+    // verifies it: only the version is unknown, and that alone refuses it.
+    const { hybrid, keys } = await signedWithHeader({
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_alg: 'ML-DSA-65',
+    });
+    await expect(verifyHybrid(hybrid, keys, { ...vopts, requirePqc: true })).rejects.toThrow(
+      /unsupported signed pqc_ver: urn:qauth:jws:parallel-hybrid:v1-rc\.1/
+    );
+    // A header that differs only in its version verifies under the same
+    // policy, so the refusal above is the version's.
+    const known = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-65' });
+    await expect(
+      verifyHybrid(known.hybrid, known.keys, { ...vopts, requirePqc: true })
+    ).resolves.toMatchObject({ sub: 'u' });
   });
 
   it('refuses a pqc_ver with no pqc_alg: the assertion binds as a whole', async () => {
