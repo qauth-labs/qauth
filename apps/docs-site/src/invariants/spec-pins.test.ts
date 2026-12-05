@@ -176,7 +176,8 @@ describe('docs/spec-pin-log.md — real tree', () => {
     // 2026-12-03 pass took the row out. The ID-JAG row is `derived` (#466), so
     // `-04`'s expiry on 2026-11-22 was never its re-check date. The next fuse
     // is security-topics-update `-03`, a `latest` row whose revision expires on
-    // 2027-01-07, before the quarterly pass on 2027-02-28. A row added later
+    // 2027-01-07, before the quarterly pass on 2027-02-28; the two watched
+    // lattice rows (#1190) fall due the same day. A row added later
     // that falls due sooner fails here first; then move this date to the day
     // before that row's `Re-check by`.
     const rows = parseSpecPinTable(readFileSync(LOG_PATH, 'utf8'));
