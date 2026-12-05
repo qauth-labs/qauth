@@ -154,8 +154,8 @@
 >   2. The pre-default-on checklist of the [security gate review](../security/005-pqc-hybrid-signing-review.md) §8 is re-checked (#1193, done 2026-12-04) and cleared. Items 1 (an independent verifier, #1201), 8 (native builds and an attestation run on a release tag, #1196) and 11 (the operator runbook, #1202) are open, and the review's rule stands: the default stays off until they close. The checklist was a gate for 1.0; it is now the gate for the default-on release.
 >   3. The sizes on the per-realm signer path are measured, for the upgrade note (#1194, done 2026-12-04; its amendment above).
 >   4. #1195 turns hybrid signing on by default.
-> - **A fresh deployment** with no post-quantum settings signs hybrid: `HYBRID_SIGNING_ENABLED` defaults to `true` and `SIGNING_ALGORITHM_MODE` to `ed25519+ml-dsa-65`, and each realm's token key is a hybrid pair from its first key on.
-> - **An upgraded deployment** has realms whose active token key is an Ed25519 key with no ML-DSA-65 partner. With hybrid signing on, the key boot step refuses such a realm today (`HYBRID_PAIR_INCOMPLETE`). #1195 replaces the refusal: the realm gets a new hybrid pair, a new Ed25519 key with a new ML-DSA-65 key, which is published ahead for the usual window and then becomes active. A new ML-DSA-65 key is never paired with an existing Ed25519 key. A realm whose keys are imported or held outside QAuth is refused, with a message that says what to do. The realm stays usable during the window: today the server's own check requires the post-quantum half whenever hybrid signing is on (the #1187 amendment), so #1195 has to keep it from refusing the realm's classical tokens until the switch.
+> - **A fresh deployment** with no post-quantum settings signs hybrid: `HYBRID_SIGNING_ENABLED` defaults to `true` and `SIGNING_ALGORITHM_MODE` to `ed25519+ml-dsa-65`, and each realm's token key is a hybrid pair from its first key on. **[The default mode is `ecdsa-p384+ml-dsa-65`: see the amendment below (#1245).]**
+> - **An upgraded deployment** has realms whose active token key is an Ed25519 key with no ML-DSA-65 partner. With hybrid signing on, the key boot step refuses such a realm today (`HYBRID_PAIR_INCOMPLETE`). #1195 replaces the refusal: the realm gets a new hybrid pair, a new Ed25519 key with a new ML-DSA-65 key, which is published ahead for the usual window and then becomes active. A new ML-DSA-65 key is never paired with an existing Ed25519 key. A realm whose keys are imported or held outside QAuth is refused, with a message that says what to do. The realm stays usable during the window: today the server's own check requires the post-quantum half whenever hybrid signing is on (the #1187 amendment), so #1195 has to keep it from refusing the realm's classical tokens until the switch. **[The new pair's classical key is P-384, not Ed25519, and a realm already on an Ed25519 hybrid pair moves too: see the amendment below (#1245).]**
 > - **The opt-out.** `HYBRID_SIGNING_ENABLED=false` stays, as an explicit opt-out, and gives the classical behaviour of today. `HYBRID_SIGNING_ENABLED=true` with `SIGNING_ALGORITHM_MODE=ed25519` still stops the boot.
 > - **Resource servers.** `@qauth-labs/resource-guard` requires the ML-DSA-65 half by default once the issuer's JWKS publishes an `AKP` key (#741), and it gets the detached signature from introspection only. So once a realm publishes its hybrid pair, a guard with no introspection credentials refuses every token of that realm. A guard with introspection credentials refuses the realm's classical tokens too: an upgraded realm's pair is published ahead of the switch, and the guard refuses a token that carries no post-quantum signature before it introspects. #1195 has to keep such a guard accepting the realm's classical tokens for as long as the server's own check accepts them. How is not decided here; setting `pqc: 'accept'` is not the answer, because the PQC Verifier Guide counts it as a downgrade. How a verifier gets the signature is the subject of #1192 and is not decided here. #1195's upgrade note tells a guard's operator what to do. **[Decided in [ADR-022](./022-pqc-signature-delivery.md): a reference endpoint that needs no credentials, the token response and a request header, and introspection. #1195 waits for them.]**
 > - **Not changed.** `PQC_TOKEN_DELIVERY` stays `reference`. ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions stay classical (the #1187 amendment). Pure post-quantum signing (Phase 3) stays outside the plan. **[The token list is superseded by the amendment below (#1192).]**
@@ -168,6 +168,35 @@
 > - **Order.** The endpoint, the body members and the guard's order land before #1195; every token kind turns hybrid after it.
 > - **The store** keeps each signature under the digest instead of the `jti`.
 > - **The draft's `-00`** defines all of it.
+>
+> **Amendment (2026-12-05, #1245): the classical half moves from Ed25519 to P-384.** Every hybrid pair QAuth generates for `token_signing` and `event_signing` pairs its post-quantum key with an ECDSA P-384 key (`ES384`, [RFC 7518 §3.4](https://www.rfc-editor.org/rfc/rfc7518#section-3.4)) instead of an Ed25519 key. With hybrid signing off, the classical key alone is P-384 as well. The post-quantum half is ML-DSA-65; #1198 offers ML-DSA-87, and whether it becomes the default is decided on its own. The sources below were read on 2026-12-05.
+>
+> - **The NSA advisory** of the #1190 amendment above asks owners to "Record which algorithms each system uses for key establishment, signatures, and certificates, particularly checking for algorithms not approved in CNSA 2.0 or CNSA 1.0". Its examples include "elliptic curves other than P-384 or P-521 for ECDH or ECDSA, EdDSA". This record still has not read the advisory itself (the #1190 amendment says why). Both quotes are as Filippo Valsorda's post quotes them.
+> - **Filippo Valsorda's reading** ([What to Make of the NSA Advisory](https://words.filippo.io/nsa-advisory/), 2 December): "256-bit elliptic curves (P-256 and Curve25519/X25519/Ed25519) are likely broken or significantly weaker than we thought", and "RSA and P-384 _might_ be fine as an interim solution, but attacks only get better and quantum computers are still coming, so they can only be a stopgap". This is his reading of the advisory's wording. The NSA has not said which algorithms are affected.
+> - **The Chrome Root Program** ([its post to the CCADB public list](https://groups.google.com/a/ccadb.org/g/public/c/E4M_IG6VT_o), dated 4 December, on points it sent CA owners on 3 December): from 00:00 UTC on 15 March 2027, Chrome plans to block TLS server certificates whose chain includes a CA certificate with an ECDSA P-256 key. It says: "Aligned with CNSA 1.0, we recommend P-384, or RSA with a modulus of at least 3072 bits." It also says: "The change above is an interim step. P-384 and larger RSA keys do not protect against quantum computers."
+>
+> **What P-384 buys, and what it does not.**
+>
+> - **The classical half is the only signature some verifiers check.** A relying party or library that cannot check the post-quantum half accepts a token on its classical signature alone. If only the 256-bit curves fall, a P-384 classical half keeps those verifiers safe and an Ed25519 half does not.
+> - **If every classical algorithm falls, P-384 protects nothing.** The policy of the #1190 amendment stands: a classical signature alone is never enough where the post-quantum half can be checked. The server's own check requires the post-quantum half (#1187), and so does `@qauth-labs/resource-guard` by default (#741). P-384 is cover for the narrower case. It is not a post-quantum measure.
+> - **Why P-384 and not RSA-3072.** Both are the interim choices named by CNSA 1.0 and by the Chrome post. A P-384 signature is 96 bytes, an RSA-3072 signature 384. `ES384` has been in JOSE since RFC 7518 (2015), two years before `EdDSA` (RFC 8037).
+> - **Whether each token also gets a hash-based signature** (SLH-DSA, FIPS 205), so that it no longer rests on lattices and classical curves alone, is a separate question. It is still open, and nothing here decides it.
+>
+> **The setting.** `SIGNING_ALGORITHM_MODE` gains two values, named like the ones it has: `ecdsa-p384` and `ecdsa-p384+ml-dsa-65`. From the release that lands #1195, the default is `ecdsa-p384+ml-dsa-65`, so a fresh deployment's realms get a P-384 hybrid pair from their first key on. The opt-out stays `HYBRID_SIGNING_ENABLED=false`, and the classical key is P-384 with it too. `ed25519` and `ed25519+ml-dsa-65` stay accepted, as an operator's explicit choice to keep Ed25519; the boot logs a warning that points here. Removing them follows ADR-018's rules for removed settings and is decided on its own.
+>
+> **The migration happens once per realm, in #1195's key boot step.**
+>
+> - **The order.** #1245 adds `ES384` to the key factory, the signer, every verifier QAuth ships and the discovery document. It changes no default and moves no key. #1195 lands after it and moves each realm once.
+> - **A realm whose active `token_signing` key is Ed25519,** alone or in a hybrid pair, gets a new pair: a new P-384 key with a new post-quantum key, or a P-384 key alone while hybrid signing is off. The new pair is published ahead for the usual window, then becomes active. The Ed25519 key, and its post-quantum partner if it has one, retire like any rotated key: they stay in the JWKS for verification until their retention ends (#492), then leave it. A new key is never paired with a key that already exists. A realm whose keys are imported or held outside QAuth is refused with a message that says what to do, as the #1191 amendment says.
+> - **The `event_signing` key** moves when it gets its post-quantum partner (ADR-022 §7, step 5), with the same boot step. So it moves once too.
+> - **Not changed:** the RS256 `token_signing` key, which signs ID tokens for clients that ask for RS256 and the access tokens of #1177. Also unchanged are the RS256 federation, trust anchor and upstream keys, and the ES256 keys of OID4VP, which HAIP requires. The [crypto inventory](../security/crypto-inventory.md) lists each of them, with what replaces it.
+>
+> **Verifiers and discovery.**
+>
+> - **Every verifier QAuth ships accepts `ES384` before any realm signs with it.** That means the server's own check (#1187), the JWT plugin, the `id_token_hint` check, `verifyHybrid` in `libs/core/crypto`, and `@qauth-labs/resource-guard`. Today the guard's default `allowedAlgorithms` is `['EdDSA']`, and `['EdDSA', 'RS256']` for Security Event Tokens, so a guard of today's release refuses every `ES384` token. The guard's default gains `ES384` in the release of #1245. #1195's upgrade note tells a guard's operator to update the guard before the realm switches, and to add `ES384` to `allowedAlgorithms` if they set it themselves. `EdDSA` stays accepted for as long as a realm can hold an Ed25519 key.
+> - **The JWKS** publishes the new key as `kty: EC`, `crv: P-384`, `alg: ES384`. Every `*_signing_alg_values_supported` member of the discovery document that lists `EdDSA` adds `ES384`, `id_token_signing_alg_values_supported` included.
+> - **The carrier does not change.** It allows any classical algorithm ([ADR-022](./022-pqc-signature-delivery.md) §5). `pqc_alg`, `pqc_kid`, `pqc_ver` and the identifier `urn:qauth:jws:parallel-hybrid:v1-rc.0` keep their meaning: what the identifier names (what the detached signature covers, how it is encoded, how a verifier binds it) does not depend on the classical algorithm. ADR-022 is unchanged: where it names the EdDSA key, read the realm's classical key. The shared test vectors gain `ES384` cases. New cases do not change the file's format.
+> - **Size.** A P-384 signature is 96 bytes, 128 base64url characters, against 86 for Ed25519. A bearer token grows by 42 bytes. The bench of the #1194 amendment measures again once the keys exist, and a dated table follows here.
 
 ## Context
 
@@ -202,11 +231,11 @@ Additional Phase 1 requirements:
 
 ### Phase 2 (now; the target was 2027): Hybrid signatures (ML-DSA-65 + Ed25519)
 
-_Amended 2026-12-05 (#1190, #1191): the target moved to now, and hybrid signing goes on by default from the release that lands #1195. See the amendments above._
+_Amended 2026-12-05 (#1190, #1191, #1245): the target moved to now, hybrid signing goes on by default from the release that lands #1195, and the classical half is ECDSA P-384 instead of Ed25519. See the amendments above._
 
 Adopt hybrid/composite signing as JOSE/LAMPS drafts mature:
 
-- Classical signature for compatibility (Ed25519).
+- Classical signature for compatibility (Ed25519; ECDSA P-384 from the release that lands #1195, see the 2026-12-05 amendment, #1245).
 - PQC signature for forward security (ML-DSA-65, NIST Level 3).
 
 Key compatibility principles:
@@ -278,7 +307,7 @@ Rejected. The abstraction layer should allow backend evolution as standards, aud
 
 ### Neutral
 
-- Ed25519 remains the classical baseline during migration.
+- Ed25519 remains the classical baseline during migration. **[Until the release that lands #1195, when P-384 replaces it: see the 2026-12-05 amendment (#1245).]**
 - Existing JWKS and key rotation processes remain, but expand to additional key types.
 
 ## Related
