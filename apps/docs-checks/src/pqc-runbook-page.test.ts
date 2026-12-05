@@ -68,6 +68,7 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   tokenClaims: 'libs/sdk/resource-guard/src/lib/fastify-plugin.ts',
   pqcVerified: 'libs/sdk/resource-guard/src/lib/core.ts',
   mlDsaBackend: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
+  jwksCacheTtlMs: 'libs/sdk/resource-guard/src/lib/core.ts',
 };
 
 /** The file whose `PQC_MODES` lists the guard's `pqc` modes. */
@@ -84,6 +85,7 @@ const EXAMPLE_VARIABLES: ReadonlySet<string> = new Set([
   'RS_CLIENT_SECRET',
   'INTROSPECT_CLIENT_ID',
   'INTROSPECT_CLIENT_SECRET',
+  'RS_URL',
 ]);
 
 /**
@@ -100,6 +102,7 @@ const QUOTED: readonly { readonly text: string; readonly file: string; readonly 
       file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
     },
     { text: 'no complete hybrid pair', file: 'libs/server/keys/src/lib/in-process-signer.ts' },
+    { text: 'already holds a next', file: 'libs/server/keys/src/lib/key-creation-errors.ts' },
     { text: 'Error occurred', file: 'apps/auth-server/src/app/plugins/error-handler.ts' },
     {
       text: 'the ML-DSA-65 signature store cannot be read: tokens of this server are refused until it answers',
@@ -184,7 +187,11 @@ describe('the PQC operator runbook names only what exists', () => {
 
   it('names event types of the registry', () => {
     const registered = new Set<string>(EVENT_TYPES.map((definition) => definition.type));
-    const named = unique(page.match(/urn:qauth:event:[a-z0-9_.]+:v\d+-rc\.\d+/g) ?? []);
+    // The whole URN, up to the end of its code span or word: a version without
+    // its rc suffix, or one with trailing characters, is not a registered type.
+    const named = unique(
+      (page.match(/urn:qauth:event:[^\s`)\]'",]+/g) ?? []).map((urn) => urn.replace(/\.$/, ''))
+    );
     expect(named.length).toBeGreaterThan(0);
     expect(named.filter((type) => !registered.has(type))).toEqual([]);
   });
