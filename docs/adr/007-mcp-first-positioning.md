@@ -22,7 +22,7 @@
 > - The shipped agent layer, the environment-aware posture of [ADR-008](./008-environment-aware-authorization.md), and the Authority Tree of [ADR-014](./014-agent-authority-tree.md) to ADR-016.
 > - Human accounts with TOTP, passkeys and upstream OIDC login. Logout covers RP-initiated logout and OIDC Back-Channel Logout 1.0.
 > - Wallet sign-in on the OID4VP 1.0 + HAIP 1.0 profile, and OpenID Federation 1.0 in full.
-> - Post-quantum hybrid signing with ML-DSA-65. Its default stays off.
+> - Post-quantum hybrid signing with ML-DSA-65. Its default stays off. **[Changed 2026-12-03 (maintainer): it goes on by default from the release that lands #1195; ADR-018 §3 and ADR-005, as amended on 2026-12-05.]**
 > - The `@qauth-labs/resource-guard`, `node`, `agent` and `admin` SDKs. `resource-guard` is today's `@qauth-labs/mcp-guard`, renamed.
 >
 > [ADR-019](./019-deployment-topology-and-trust-boundaries.md) sets the topology and trust boundaries behind that promise.
