@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **`token.introspected` is recorded once per token and introspecting
-  client.** Every successful `/oauth/introspect` call wrote the event, so a
+  client** ([#1225]). Every successful `/oauth/introspect` call wrote the event, so a
   resource server that introspects on each request filled the `events` table
   with copies of one fact: on one deployment they were nine rows in ten. Now
   a resource server's first introspection of a token records it, and a
@@ -5639,6 +5639,7 @@ It adds migrations 0068 and 0069.
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
+[#1225]: https://github.com/qauth-labs/qauth/pull/1225
 
 ### Deprecated
 
