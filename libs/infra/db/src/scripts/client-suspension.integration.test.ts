@@ -82,6 +82,10 @@ describe('setClientSuspension (real Postgres)', () => {
     const stored = await row(client.id);
     expect(stored.suspended).toBe(true);
     expect(stored.suspendedAt).toEqual(expect.any(Number));
+    // The time before which what the client was issued is refused (#1111),
+    // moved to the commit of the tool's transaction, after the row changed.
+    expect(stored.notValidBefore).toEqual(expect.any(Number));
+    expect(stored.notValidBefore).toBeGreaterThanOrEqual(stored.suspendedAt as number);
     expect(stored.enabled).toBe(true);
     // The record is an event in the realm, committed with the change; no
     // audit row is written any more (#458).
@@ -102,6 +106,8 @@ describe('setClientSuspension (real Postgres)', () => {
   it('is idempotent and lifts only the suspension', async () => {
     const { realm, client } = await seed('susp-2', 'app-2', false);
     await setClientSuspension(db(), { realm: 'susp-2', clientId: 'app-2', suspend: true });
+    const suspendedAt = (await row(client.id)).notValidBefore;
+    expect(suspendedAt).toEqual(expect.any(Number));
 
     const again = await setClientSuspension(db(), {
       realm: 'susp-2',
@@ -129,6 +135,9 @@ describe('setClientSuspension (real Postgres)', () => {
     const stored = await row(client.id);
     expect(stored.suspended).toBe(false);
     expect(stored.suspendedAt).toBeNull();
+    // Lifting the suspension keeps its time (#1111): what the client was
+    // issued before it stays refused.
+    expect(stored.notValidBefore).toBe(suspendedAt);
     // The owner's disable is still the owner's to undo.
     expect(stored.enabled).toBe(false);
   });
