@@ -149,6 +149,7 @@ export {
   type SignerTransportRequest,
   type SignerTransportResponse,
 } from './lib/remote-signer';
+export { isShortRsaKey, RECOMMENDED_RSA_MODULUS_BITS, rsaModulusBits } from './lib/rsa-key-size';
 export {
   type CookieDerivedKey,
   type CookieDerivedKeyRequest,

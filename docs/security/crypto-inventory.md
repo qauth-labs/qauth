@@ -93,6 +93,18 @@ certificate, a provider's client record. So a scheduled rotation would break tha
 | Upstream app identities (`agent_upstream_identity`, ADR-014 §13)                       | RS256 by default; ES256 or EdDSA when chosen                                                                                             | QAuth, one per upstream app identity; never published; manual rotation                                                                                                                           | `libs/server/keys/src/lib/key-purposes.ts:265`. No consumer yet: no credential adapter signs with it                                                                        | Until rotated by hand. The platform holds the public key                                                                            | ML-DSA (FIPS 204, RFC 9964), once the platform accepts it                                                                         | The platform decides. A GitHub App's JWT, the example ADR-014 names, takes RS256 only                                                                                                                                                 | None until an adapter uses it (#721)                |
 | Release tags                                                                           | Ed25519: an SSH signature (`ssh-ed25519`), as on `v0.2.9`                                                                                | The maintainer                                                                                                                                                                                   | `RELEASING.md:92` (`git tag -s`)                                                                                                                                            | As long as anyone checks a release against its tag                                                                                  | A post-quantum signature on the tag. No standard defines one for SSH signatures                                                   | Git signs tags with OpenPGP, SSH or X.509 keys, and OpenSSH has no post-quantum signature algorithm                                                                                                                                   | Missing                                             |
 
+### RSA key sizes
+
+Every RSA key QAuth generates has a 3072-bit modulus (`libs/core/crypto/src/lib/key-management.ts:53`,
+#1251): the RS256 `token_signing` key, and the `federation_entity`, `trust_anchor`,
+`upstream_client_assertion` and `agent_upstream_identity` keys when QAuth makes them. Releases
+before #1251 generated 2048 bits. A configured or imported RSA key needs at least 2048 bits
+(`libs/server/keys/src/lib/environment-keys.ts:203`, `libs/server/keys/src/lib/key-factory.ts:834`).
+A key below 3072 bits is accepted, and every boot logs one warning for each such key in use, in
+every realm (`libs/fastify/plugins/signer/src/lib/realm-keys.ts:274`). CNSA 1.0 and the Chrome
+Root Program name 3072 bits as the interim size (ADR-005, the #1251 amendment). It protects
+nothing against a quantum computer. Refusing shorter keys is a later decision.
+
 ### TLS certificates
 
 Authenticity, not retroactive: a forged certificate lets an attacker impersonate a server or a

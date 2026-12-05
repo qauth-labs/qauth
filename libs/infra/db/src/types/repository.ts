@@ -1365,6 +1365,8 @@ export interface Oid4vpRequestStatesRepository {
  */
 export type NewRealmKey = InferInsertModel<typeof realmKeys>;
 export type RealmPublicKey = InferSelectModel<typeof realmPublicKeys>;
+/** A published RSA key in use, with its realm's name: {@link RealmPublicKeysRepository.listShortRsaKeysInUse}. */
+export type RealmRsaKeyInUse = RealmPublicKey & { readonly realmName: string };
 /** A `realm_key_denylist` row: a `kid` an emergency retirement denied (#551). */
 export type DeniedRealmKey = InferSelectModel<typeof realmKeyDenylist>;
 
@@ -1460,6 +1462,17 @@ export interface RealmPublicKeysRepository {
    * window, ordered by purpose, `publish_at` and `kid`.
    */
   listByRealm(realmId: string, tx?: DbClient): Promise<RealmPublicKey[]>;
+  /**
+   * The RSA keys in use (`active` or `next`) in every realm whose modulus has
+   * at most `ceil(maxModulusBits / 8)` octets, with each realm's name,
+   * ordered by realm name and `kid`.
+   *
+   * The boot warning for RSA keys shorter than 3072 bits reads it (#1251). The
+   * filter is on the length of the JWK's `n`, which holds the modulus in the
+   * fewest octets (RFC 7518 §2), so it keeps longer keys out of the read; the
+   * caller computes each key's exact length.
+   */
+  listShortRsaKeysInUse(maxModulusBits: number, tx?: DbClient): Promise<RealmRsaKeyInUse[]>;
   /**
    * Every `kid` an emergency retirement denied (`realm_key_denylist`, #551),
    * in every realm, ordered by realm and `kid`: what each process's denylist
