@@ -208,26 +208,24 @@ func requiredString(entry map[string]json.RawMessage, member string) (string, er
 	if _, present := entry[member]; !present {
 		return "", errors.New("missing")
 	}
-	value, err := optionalString(entry, member)
-	if err != nil {
-		return "", err
-	}
-	if value == "" {
-		return "", errors.New("empty")
-	}
-	return value, nil
+	return optionalString(entry, member)
 }
 
+// optionalString reads a member that may be absent. A member that is present
+// must be a non-empty string: null and "" are refused, not read as absent.
 func optionalString(entry map[string]json.RawMessage, member string) (string, error) {
 	raw, present := entry[member]
 	if !present {
 		return "", nil
 	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	var value *string
+	if err := json.Unmarshal(raw, &value); err != nil || value == nil {
 		return "", errors.New("not a string")
 	}
-	return value, nil
+	if *value == "" {
+		return "", errors.New("empty")
+	}
+	return *value, nil
 }
 
 // decodeBase64URL decodes unpadded base64url (RFC 7515 §2) and nothing else:

@@ -30,9 +30,10 @@ introspection endpoint, then:
 
 1. **The JWKS.** Every `AKP` key must have exactly the shape QAuth publishes:
    `kty: "AKP"`, `alg: "ML-DSA-65"`, `pub` the unpadded base64url of the
-   1952-byte raw public key, a `kid`, `use` absent or `"sig"`, and no other
-   member. A private member (`priv`, or `d` and the other RFC 7518 ones) on any
-   key, two keys under one `kid`, or a set without an `AKP` key is refused.
+   1952-byte raw public key, a `kid`, `use` absent or `"sig"` (not `null`, not
+   empty), and no other member. A private member (`priv`, or `d` and the other
+   RFC 7518 ones) on any key, two keys under one `kid`, or a set without an
+   `AKP` key is refused.
 2. **Two real tokens.** It issues two `client_credentials` tokens, introspects
    each for its detached ML-DSA-65 signature (`pqc_signature`), and requires
    both halves of each to verify: the Ed25519 signature with the `OKP` key the
@@ -52,6 +53,11 @@ introspection endpoint, then:
    - the token as issued, against a copy of the set in which another key sits
      under its `pqc_kid` and the key that signed sits, first, under another
      `kid`: only resolution by `pqc_kid` refuses it.
+
+   The key is the `-ed25519-key` file, and the forged tokens stay in memory.
+   Run `live` only against a server started with a key made for the run, as
+   CI does, never against a deployment: `verify` is for those.
+
 4. **Shape changes.** The server's own JWKS, with its `AKP` entry changed, must
    be refused: without `pub`, with `priv`, with `alg: "ML-DSA-44"`, and with
    `pub` holding the key as a SubjectPublicKeyInfo rather than raw.

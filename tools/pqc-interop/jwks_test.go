@@ -59,6 +59,10 @@ func TestParseKeySetRefusesAChangedAKPShape(t *testing.T) {
 		{"missing kid", "kid", func(_ *fixture, akp map[string]any) { delete(akp, "kid") }},
 		{"kid not a string", "kid", func(_ *fixture, akp map[string]any) { akp["kid"] = 7 }},
 		{"use enc", "use", func(_ *fixture, akp map[string]any) { akp["use"] = "enc" }},
+		{"empty use", "use", func(_ *fixture, akp map[string]any) { akp["use"] = "" }},
+		{"null use", "use", func(_ *fixture, akp map[string]any) { akp["use"] = nil }},
+		{"null kid", "kid", func(_ *fixture, akp map[string]any) { akp["kid"] = nil }},
+		{"null pub", "pub", func(_ *fixture, akp map[string]any) { akp["pub"] = nil }},
 		{"a member QAuth does not publish", "key_ops", func(_ *fixture, akp map[string]any) { akp["key_ops"] = []string{"verify"} }},
 		{"kty not a string", "kty", func(_ *fixture, akp map[string]any) { akp["kty"] = true }},
 	}
