@@ -280,8 +280,10 @@ describe('the admin client operations (#632, real containers)', () => {
       client_secret_hash: string;
       suspended: boolean;
       access_token_lifespan_seconds: number | null;
+      not_valid_before: string | null;
     }>(
-      `SELECT name, redirect_uris, client_secret_hash, suspended, access_token_lifespan_seconds
+      `SELECT name, redirect_uris, client_secret_hash, suspended, access_token_lifespan_seconds,
+              not_valid_before
          FROM oauth_clients WHERE id = $1`,
       [id]
     );
@@ -680,6 +682,10 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(await storedRow(client.id)).toMatchObject({ suspended: true });
     const ended = { revoked: true, revoked_reason: 'client_suspended', codeUsed: true };
     expect(await heldState()).toEqual(ended);
+    // And the time before which whatever else it was issued, its access
+    // tokens too, is refused (#1111).
+    const suspendedAt = (await storedRow(client.id))?.not_valid_before;
+    expect(suspendedAt).toEqual(expect.any(String));
 
     // One left from before the suspension that it did not reach, as a
     // suspension by hand or one made before #893 leaves them: lifting the
@@ -730,6 +736,9 @@ describe('the admin client operations (#632, real containers)', () => {
       [leftover.id]
     );
     expect(left.rows[0]).toEqual({ revoked: true, revoked_reason: 'client_suspended' });
+    // The lift keeps the time: what the client was issued before the
+    // suspension stays refused (#1111).
+    expect((await storedRow(client.id))?.not_valid_before).toBe(suspendedAt);
 
     const current = String(enabled.headers['etag']);
     const deleteApproval = await fileAndApprove(realm.id, securityAdmin, 'clients.delete', {
