@@ -3,6 +3,7 @@ import {
   getSignatureBackend,
   type HybridSignedToken,
   importPublicSigningJwk,
+  jwsSigningInputDigest,
   type MlDsaKey,
   PQC_ALG_ML_DSA_65,
   type PqcBackendSelection,
@@ -487,7 +488,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * Verify an access token of `realm` as the server checks its own tokens
      * (#1187): {@link verifyRealmAccessToken}, and with hybrid signing on, the
      * ML-DSA-65 half as well, with the signature stored under the token's
-     * `jti` and `requirePqc`. Never an Ed25519-only answer while hybrid
+     * digest (ADR-022 §2) and `requirePqc`. Never an Ed25519-only answer while hybrid
      * signing is on: a token with nothing stored is refused, and a store that
      * cannot be read fails the check closed.
      *
@@ -504,15 +505,17 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       const claims = await verifyRealmAccessToken(realm, token, verifyOptions);
       if (!hybridSigningEnabled || pqcSignatureLookup === undefined) return claims;
 
+      // Every hybrid token of this server carries a random `jti` (ADR-022
+      // §2), and a token signed before #1232 has its signature under it.
       const jti = claims.jti;
       if (typeof jti !== 'string' || jti.length === 0) {
         throw new JWTInvalidError(
-          'Invalid token: it carries no jti, so no ML-DSA-65 signature is stored for it'
+          'Invalid token: it carries no jti, which every hybrid token of this server carries'
         );
       }
       let stored: StoredPqcSignature | undefined;
       try {
-        stored = await pqcSignatureLookup(jti);
+        stored = await pqcSignatureLookup({ digest: jwsSigningInputDigest(token), jti });
       } catch (error) {
         throw error instanceof PqcSignatureUnavailableError
           ? error
@@ -528,9 +531,9 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         throw new JWTInvalidError('Invalid token: its stored signature is not ML-DSA-65');
       }
       try {
-        // The stored signature is over the signing input of the token issued
-        // under this `jti`: one stored for another token, or a token altered
-        // since, does not verify.
+        // The stored signature is over the signing input it is kept under,
+        // or, before #1232, of the token issued under this `jti`: one stored
+        // for another token, or a token altered since, does not verify.
         await verifyRealmHybridToken(
           realm,
           { token, pqcSignature: stored.pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 },

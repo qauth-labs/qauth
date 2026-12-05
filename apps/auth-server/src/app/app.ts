@@ -722,9 +722,10 @@ async function registerJwt(fastify: FastifyInstance): Promise<void> {
     // #1187: with hybrid signing on, the server checks the ML-DSA-65 half of
     // every token of its own (introspection, revocation, logout, token
     // exchange, the admin guard and every `requireJwt` route), reading the
-    // signature issuance stored under the token's `jti`. The read fails
-    // closed: an outage refuses the token, never accepts it on Ed25519 alone.
-    pqcSignatureLookup: (jti) => lookupPqcSignature(fastify, jti),
+    // signature issuance stored under the token's digest (ADR-022 §2, #1232),
+    // or under its `jti` for a token issued before. The read fails closed: an
+    // outage refuses the token, never accepts it on Ed25519 alone.
+    pqcSignatureLookup: (keys) => lookupPqcSignature(fastify, keys),
   });
 }
 

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { SignatureAlgorithm } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
 import { CryptoVerificationError } from './errors';
@@ -132,6 +134,34 @@ export function extractJwsSigningInput(compactJws: string): Uint8Array {
     throw new CryptoVerificationError('invalid', { detail: 'not a compact JWS' });
   }
   return new TextEncoder().encode(compactJws.slice(0, lastDot));
+}
+
+/**
+ * The digest a hybrid token's detached signature is kept and served under
+ * (ADR-022 §2): the SHA-256 of the token's JWS Signing Input
+ * ({@link extractJwsSigningInput}), base64url without padding, 43 characters.
+ *
+ * It names exactly one JWS: the signing input is the bytes both signatures
+ * cover, so a token whose header or payload differs by one byte has another
+ * digest. It reveals nothing of the token, and a party without the token
+ * cannot compute it.
+ *
+ * @throws CryptoVerificationError when `compactJws` is not a compact JWS
+ */
+export function jwsSigningInputDigest(compactJws: string): string {
+  return createHash('sha256').update(extractJwsSigningInput(compactJws)).digest('base64url');
+}
+
+/**
+ * A digest as {@link jwsSigningInputDigest} spells it: 43 base64url characters,
+ * the last of which carries only the 4 bits that remain of the 256 (RFC 4648
+ * §3.5), so every 32-byte value has exactly one spelling that matches.
+ */
+export const JWS_SIGNING_INPUT_DIGEST_PATTERN = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+/** Whether `value` is a digest as {@link jwsSigningInputDigest} spells it. */
+export function isJwsSigningInputDigest(value: string): boolean {
+  return JWS_SIGNING_INPUT_DIGEST_PATTERN.test(value);
 }
 
 /**

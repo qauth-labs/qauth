@@ -1,3 +1,4 @@
+import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
 import {
   InvalidClientError,
   JWTExpiredError,
@@ -1617,8 +1618,11 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     expect(result['active']).toBe(true);
     expect(result['pqc_signature']).toBe('BASE64URL_ML_DSA_SIG');
     expect(result['pqc_alg']).toBe('ML-DSA-65');
-    // Looked up by the VERIFIED token's jti, never by client-supplied input.
-    expect(fastify.redis.get).toHaveBeenCalledWith('pqc-signature:jti-1');
+    // Looked up by the digest of the VERIFIED token's signing input (ADR-022
+    // §2, #1232), never by client-supplied input.
+    expect(fastify.redis.get).toHaveBeenCalledWith(
+      REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(HYBRID_TOKEN))
+    );
   });
 
   it('omits the PQC fields entirely on a classical deployment', async () => {

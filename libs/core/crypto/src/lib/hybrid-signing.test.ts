@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { jwtVerify } from 'jose';
 import { describe, expect, it } from 'vitest';
 
@@ -15,7 +17,13 @@ import {
   PQC_JOSE_MLDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
 } from './hybrid-constants';
-import { extractJwsSigningInput, signHybrid, verifyHybrid } from './hybrid-signing';
+import {
+  extractJwsSigningInput,
+  isJwsSigningInputDigest,
+  jwsSigningInputDigest,
+  signHybrid,
+  verifyHybrid,
+} from './hybrid-signing';
 import { generateSigningKeyPair } from './key-management';
 import { sign } from './signing';
 
@@ -675,5 +683,50 @@ describe('hybrid signing (#275) — F5: key resolution binds to the SIGNED pqc_k
         new Uint8Array(Buffer.from(hybrid.pqcSignature, 'base64url'))
       )
     ).toThrow();
+  });
+});
+
+/**
+ * The digest a hybrid token's detached signature is kept and served under
+ * (ADR-022 §2): SHA-256 of the JWS Signing Input, base64url without padding.
+ */
+describe('jwsSigningInputDigest (ADR-022 §2)', () => {
+  it('is the unpadded base64url SHA-256 of the header.payload prefix, 43 characters', () => {
+    const token = 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0.c2ln';
+    const expected = createHash('sha256')
+      .update('eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ1In0', 'ascii')
+      .digest('base64url');
+    expect(jwsSigningInputDigest(token)).toBe(expected);
+    expect(expected).toHaveLength(43);
+    expect(isJwsSigningInputDigest(expected)).toBe(true);
+  });
+
+  it('ignores the signature part, and changes with any byte of the header or payload', () => {
+    const digest = jwsSigningInputDigest('aGVhZGVy.cGF5bG9hZA.one');
+    expect(jwsSigningInputDigest('aGVhZGVy.cGF5bG9hZA.two')).toBe(digest);
+    expect(jwsSigningInputDigest('aGVhZGVy.cGF5bG9hZB.one')).not.toBe(digest);
+    expect(jwsSigningInputDigest('aGVhZGVz.cGF5bG9hZA.one')).not.toBe(digest);
+  });
+
+  it('refuses a string that is not a compact JWS', () => {
+    expect(() => jwsSigningInputDigest('no-dot-at-all')).toThrow(CryptoVerificationError);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['42 characters', 'A'.repeat(42)],
+    ['44 characters', 'A'.repeat(44)],
+    ['padded', `${'A'.repeat(42)}A=`],
+    ['standard base64 alphabet', `${'+'.repeat(42)}A`],
+    ['a last character with bits beyond the 256', `${'A'.repeat(42)}B`],
+    ['a space', `${'A'.repeat(41)} A`],
+  ])('refuses a value that is not a digest: %s', (_name, value) => {
+    expect(isJwsSigningInputDigest(value)).toBe(false);
+  });
+
+  it('accepts every 32-byte value in its one spelling', () => {
+    for (const fill of [0x00, 0x0f, 0xf0, 0xff]) {
+      expect(isJwsSigningInputDigest(Buffer.alloc(32, fill).toString('base64url'))).toBe(true);
+    }
   });
 });

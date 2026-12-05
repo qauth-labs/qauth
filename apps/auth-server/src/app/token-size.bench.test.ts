@@ -1,4 +1,8 @@
-import { PQC_ALG_ML_DSA_65, PQC_PARALLEL_HYBRID_ID } from '@qauth-labs/core-crypto';
+import {
+  jwsSigningInputDigest,
+  PQC_ALG_ML_DSA_65,
+  PQC_PARALLEL_HYBRID_ID,
+} from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import {
   createTestSigner,
@@ -225,7 +229,7 @@ async function buildApp(): Promise<{
     refreshTokenLifespan: 3600,
     hybridSigningEnabled: true,
     enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65],
-    pqcSignatureLookup: (jti: string) => lookupPqcSignature(app, jti),
+    pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
   });
   await app.register(introspectRoute, { prefix: '/oauth' });
   await app.ready();
@@ -256,15 +260,9 @@ function jwsPart(token: string, part: 0 | 1): Record<string, unknown> {
 const protectedHeaderOf = (token: string) => jwsPart(token, 0);
 const claimsOf = (token: string) => jwsPart(token, 1);
 
-/** The store entry `issueAccessToken` wrote for `token`, by the token's `jti`. */
-function storeEntryOf(
-  app: FastifyInstance,
-  redis: ReturnType<typeof createRedisDouble>,
-  token: string
-) {
-  const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
-  if (jti === undefined) throw new Error('the token has no jti');
-  const key = REDIS_KEYS.PQC_SIGNATURE(jti);
+/** The store entry `issueAccessToken` wrote for `token`, under its digest (ADR-022 §2). */
+function storeEntryOf(redis: ReturnType<typeof createRedisDouble>, token: string) {
+  const key = REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
   const value = redis.store.get(key);
   if (value === undefined) throw new Error('no store entry for the token');
   return { key, value, bytes: utf8(key) + utf8(value) };
@@ -334,8 +332,8 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194)', () =
     expect(protectedHeaderOf(idTokenRs256)).toMatchObject({ alg: 'RS256', typ: 'JWT' });
 
     // The store entry of each live access token, and the signature in it.
-    const userEntry = storeEntryOf(app, redis, userToken);
-    const agentEntry = storeEntryOf(app, redis, agentToken);
+    const userEntry = storeEntryOf(redis, userToken);
+    const agentEntry = storeEntryOf(redis, agentToken);
     const pqcSignature = (JSON.parse(userEntry.value) as { pqcSignature: string }).pqcSignature;
 
     // What a resource server receives when it introspects each token.
