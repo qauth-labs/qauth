@@ -165,6 +165,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Accounts](https://docs.qauth.dev/operate/accounts/#clients-and-realms)).
   Read the [upgrade guide](https://docs.qauth.dev/operate/upgrades/) for a
   client whose suspension was lifted before the upgrade.
+- **The auth-server image ships the native ML-DSA-65 binding, checked before
+  it loads, and the boot log names the backend that signs** ([#1196],
+  ADR-005). The `crypto-native` workflow builds the binding for seven
+  targets, `linux-x64-gnu`, `linux-arm64-gnu`, `linux-x64-musl`,
+  `linux-arm64-musl`, `darwin-arm64`, `darwin-x64` and `win32-x64-msvc`, all
+  through one build recipe (`libs/core/crypto-native/scripts/build-addon.mjs`),
+  and loads each on its own platform against OpenSSL. A rebuild into another
+  target directory must be byte-identical on the four Linux targets; on macOS
+  and Windows its result is recorded in the run's summary. Every target waits
+  for `cargo audit` and `cargo deny`, and a `v*` tag now runs the workflow and
+  attests its bindings. The image's builder stage builds the binding for the
+  image's platform with the same recipe and ships it beside its SHA-256
+  sidecar. At boot the server compares the two before it loads the binding
+  (`QAUTH_NATIVE_ADDON_INTEGRITY`, `enforce` unless set), registers it as the
+  ML-DSA-65 backend and logs `ML-DSA-65 backend: native` with its digest; a
+  binding that does not match its sidecar, or fails to load, stops the boot.
+  A host without a binding, such as a development checkout, keeps the
+  TypeScript backend and logs `ML-DSA-65 backend: typescript`. Building the
+  image from source now installs the pinned Rust toolchain and fetches the
+  crate's locked dependencies, which adds minutes to a cold build. Hybrid
+  signing stays default-off, and item 8 of the post-quantum review stays open
+  until a release tag's attestation is verified from outside the build
+  ([Published images](https://docs.qauth.dev/operate/images/#the-native-ml-dsa-65-binding)).
 - **The post-quantum security review's checklist is re-checked against the
   code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
   `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11

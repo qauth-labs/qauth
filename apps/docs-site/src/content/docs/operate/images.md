@@ -3,7 +3,7 @@ title: Published images
 description: The container images each QAuth release publishes, how to run them by digest, how to verify their signature, provenance and SBOM before you do, and how to build your own image with an AuthMethod plugin added.
 sidebar:
   order: 9
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-05'
 ---
 
 Each QAuth release publishes two container images, built once from the
@@ -75,6 +75,50 @@ gh attestation verify oci://ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest>
 The first command proves which workflow run, commit and tag built the image.
 The second shows the packages inside it. Run the same commands for the
 `migration-runner` digest.
+
+## The native ML-DSA-65 binding
+
+The auth-server image builds QAuth's native ML-DSA-65 binding for its own
+platform (`qauth-crypto-native.linux-x64-musl.node` on `linux/amd64`) and ships
+it beside a SHA-256 sidecar. At boot the server hashes the binding, compares
+the digest with the sidecar, and only then loads it. One line of the boot log
+says which backend signs and verifies ML-DSA-65:
+
+```text
+{..., "mlDsaBackend":"native", "binding":"qauth-crypto-native.linux-x64-musl.node",
+ "sha256":"<digest>", "integrity":"verified", "mlDsaEnabled":false,
+ "msg":"ML-DSA-65 backend: native"}
+```
+
+`mlDsaEnabled` says whether `SIGNING_ALGORITHM_MODE` turns ML-DSA-65 on; the
+binding is checked and loaded either way. A binding that does not match its
+sidecar stops the boot, and so does one that is present but fails to load.
+`QAUTH_NATIVE_ADDON_INTEGRITY` is `enforce` unless it is set. `permissive`
+loads a binding that has no sidecar, unverified and with a warning, and never
+one that does not match; keep the default.
+
+The image's signature and provenance cover the binding with the rest of the
+image. On a release tag, the repository's `crypto-native` workflow also builds
+the binding on its own, through the same Dockerfile stage, recipe and commit
+time, and attests it. To check the image's binding against that attestation,
+read the digest from the image, then download and verify the attested build:
+
+```bash
+docker run --rm --entrypoint sh ghcr.io/qauth-labs/qauth/auth-server@sha256:<digest> \
+  -c 'find /app/node_modules -name "qauth-crypto-native.*.node.sha256" -exec cat {} +'
+
+gh run download <run id> --repo qauth-labs/qauth --name crypto-native-linux-x64-musl
+gh attestation verify qauth-crypto-native.linux-x64-musl.node \
+  --repo qauth-labs/qauth \
+  --signer-workflow qauth-labs/qauth/.github/workflows/crypto-native.yml \
+  --source-ref refs/tags/v<version> \
+  --deny-self-hosted-runners
+sha256sum qauth-crypto-native.linux-x64-musl.node
+```
+
+The run id is the `crypto-native` run of the release tag. The two digests are
+equal when both builds used the same base image and toolchain, which a
+release's two workflows do when they run from the same tag at the same time.
 
 ## Add a plugin to the image
 
