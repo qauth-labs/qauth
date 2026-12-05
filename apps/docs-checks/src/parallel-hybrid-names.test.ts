@@ -10,7 +10,8 @@ import { REPO_ROOT } from './workspace';
  * that define them (#1199, ADR-018 §3 and §5, ADR-005).
  *
  * The carrier puts private names on the wire: three protected-header members,
- * the members that deliver the detached signature and the discovery members.
+ * the members that deliver the detached signature (introspection's, and a
+ * body's beside its token, #1233) and the discovery members.
  * They become part of the 1.0 promise, and an Internet-Draft fixes them. The
  * code holds them in `hybrid-constants.ts`; ADR-005 and the verifier guide
  * tell implementers what they are. This check fails when:
@@ -50,12 +51,22 @@ const WIRE_NAME_CONSTANTS = [
 ] as const;
 
 /**
+ * The token members whose detached signature a body carries beside them
+ * (ADR-022 §3, #1233). The code names each signature member with
+ * `pqcSignatureMemberOf`: the token's member followed by
+ * `PQC_SIGNATURE_MEMBER_SUFFIX`. A token member joins this list when the
+ * server puts its signature on the wire, and its signature member leaves
+ * {@link DECIDED_NOT_BUILT}.
+ */
+const BODY_TOKEN_MEMBERS = ['access_token'] as const;
+
+/**
  * Names a record decides that the server does not put on the wire yet, each
  * with the record that decides it. Built, a name moves to `hybrid-constants.ts`
- * and leaves this list.
+ * (or, for a body's signature member, its token member to
+ * {@link BODY_TOKEN_MEMBERS}) and leaves this list.
  */
 const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {
-  access_token_pqc_signature: 'docs/adr/022-pqc-signature-delivery.md',
   id_token_pqc_signature: 'docs/adr/022-pqc-signature-delivery.md',
   logout_token_pqc_signature: 'docs/adr/022-pqc-signature-delivery.md',
 };
@@ -81,7 +92,11 @@ function constantValue(source: string, name: string): string {
 
 const constants = read(CONSTANTS_PATH);
 const IDENTIFIER = constantValue(constants, 'PQC_PARALLEL_HYBRID_ID');
-const WIRE_NAMES = WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name));
+const SIGNATURE_MEMBER_SUFFIX = constantValue(constants, 'PQC_SIGNATURE_MEMBER_SUFFIX');
+const WIRE_NAMES = [
+  ...WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name)),
+  ...BODY_TOKEN_MEMBERS.map((member) => `${member}${SIGNATURE_MEMBER_SUFFIX}`),
+];
 
 const DOCUMENTS = [ADR_005_PATH, GUIDE_PATH] as const;
 
@@ -105,6 +120,7 @@ describe('the parallel hybrid carrier names (#1199)', () => {
       'pqc_signature',
       'pqc_signature_endpoint',
       'pqc_ver_values_supported',
+      'access_token_pqc_signature',
     ]);
   });
 
