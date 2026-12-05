@@ -175,9 +175,10 @@ export const FEATURE_STATUS: FeatureStatus[] = [
   {
     id: 'pqc-signature-delivery',
     feature: 'PQC / signature delivery to every verifier',
-    state: 'planned',
+    state: 'partial',
     summary:
-      'ADR-022 (#1192): every verifier gets the ML-DSA-65 signature of a hybrid token without credentials, and every token the server signs becomes hybrid. Open: the reference endpoint keyed by the digest of the signing input (#1232), the signature beside each token in the token response and the `PQC-Signature` request header (#1233), the guard taking it from the header, its cache, introspection or the endpoint (#1234), and hybrid ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions with an ML-DSA-65 partner for every classical key, RS256 included (#1235).',
+      'ADR-022 (#1192): every verifier gets the ML-DSA-65 signature of a hybrid token without credentials, and every token the server signs becomes hybrid. Shipped: the reference endpoint `GET /pqc/signature`, keyed by the SHA-256 digest of the JWS Signing Input, unauthenticated and cacheable until the token expires, named `pqc_signature_endpoint` in the discovery documents and the SSF configuration while hybrid signing is on; the store keeps each signature under that digest, and `PQC_TOKEN_DELIVERY` is a removed key (#1232). Open: the signature beside each token in the token response and the `PQC-Signature` request header (#1233), the guard taking it from the header, its cache, introspection or the endpoint (#1234), and hybrid ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions with an ML-DSA-65 partner for every classical key, RS256 included (#1235).',
+    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
   },
   {
     id: 'pqc-tls-key-exchange',

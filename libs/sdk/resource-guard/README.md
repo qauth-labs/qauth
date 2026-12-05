@@ -393,7 +393,9 @@ expires, as every token is in `jwt` mode.
 > mode it will take the detached signature from the request's `PQC-Signature`
 > header, then from the signature it keeps, then from introspection when
 > `introspectionClient` is set, and otherwise from the issuer's reference
-> endpoint (`pqc_signature_endpoint`), which needs no credentials. A
+> endpoint (`pqc_signature_endpoint`), which needs no credentials. The
+> endpoint itself ships in the authorization server (#1232); the guard does
+> not call it yet (#1234). A
 > `PQC-Signature` header that does not verify refuses the request. Its SET
 > receiver will check the post-quantum half of a SET the same way. Until that
 > ships, the rules above hold.

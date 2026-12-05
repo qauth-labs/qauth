@@ -137,33 +137,41 @@ tokens signed by a realm's own keys, with hybrid signing on
 
 Because the signature is detached, the **bearer token stays about 1 KB** in
 every channel — it never balloons. The 4412-byte ML-DSA signature is delivered
-out-of-band, in the introspection response. ADR-005 (the #1194 amendment)
+out-of-band: in the introspection response, and by the reference endpoint. ADR-005 (the #1194 amendment)
 gives the full table, the store's memory per live token and the budgets the
 bench holds each number to. Accordingly:
 
-- **`PQC_TOKEN_DELIVERY=reference`, the only delivery QAuth has:** the bearer
-  token is validated normally; the PQC component is retrieved and checked via
-  **RFC 7662 introspection** (a POST body, with no header/cookie size ceiling).
-  QAuth's own `/oauth/introspect` serves it as `pqc_signature`
-  (`apps/auth-server/src/app/helpers/hybrid-token.ts`).
-- **`PQC_TOKEN_DELIVERY=self-contained`**, which would carry the signature with
-  the token, is not built. The server refuses to start with it, and with
-  `PQC_SELF_CONTAINED_ACK`, the acknowledgement it once required, which was
-  removed in 0.2.4. Until 0.2.4 both were accepted and ignored: the signature
-  was delivered by reference whatever they said.
+- **Introspection.** The bearer token is validated normally; the PQC component
+  is retrieved through **RFC 7662 introspection** (a POST body, with no
+  header/cookie size ceiling). QAuth's own `/oauth/introspect` serves it as
+  `pqc_signature`. It needs the resource server's client credentials.
+- **By reference.** `GET /pqc/signature?digest=<d>` on the realm's issuer, where
+  `<d>` is the base64url SHA-256 digest of the token's JWS Signing Input (the
+  token up to its last `.`), 43 characters. It needs no credentials and answers
+  `pqc_signature` and `pqc_alg`, with
+  `Cache-Control: public, max-age=<seconds until the token expires>, immutable`.
+  An unknown or expired digest answers `404`, a malformed one `400`, and a
+  store that cannot be read `503`, never a `404`. It is not a status endpoint:
+  a revoked token's signature stays available until the token expires. The AS
+  metadata, the OpenID Connect discovery document and the SSF configuration name
+  it `pqc_signature_endpoint` while hybrid signing is on
+  ([API reference](/integrate/api-reference/#get-pqcsignature)).
 
-### Decided, not built yet: three ways to the signature (ADR-022)
+The server keeps each signature under that digest for the token's lifetime
+(`apps/auth-server/src/app/helpers/pqc-signature-store.ts`). No setting chooses
+how a verifier gets it: `PQC_TOKEN_DELIVERY`, whose only value was `reference`,
+was removed in 0.3.0, and `PQC_SELF_CONTAINED_ACK` in 0.2.4. Either one, set,
+stops the boot. Before 0.2.4 both were accepted and ignored: the signature was
+delivered by introspection whatever they said.
+
+### Decided, not built yet: the signature in bodies, every token hybrid (ADR-022)
 
 Introspection needs client credentials, and an MCP client sends a resource
 server the bearer token and nothing else. So
-[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (#1192) adds two
-ways beside introspection. None of this is built yet; until it is,
-introspection is the only way, as described above.
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (#1192) adds ways
+beside introspection. The reference endpoint above ships; the rest is not built
+yet:
 
-- **By reference.** `GET /pqc/signature?digest=<d>`, where `<d>` is the
-  base64url SHA-256 digest of the token's JWS Signing Input. It needs no
-  credentials, answers `pqc_signature` and `pqc_alg`, and may be cached until
-  the token expires. The metadata names it `pqc_signature_endpoint`.
 - **In bodies.** The token response carries `access_token_pqc_signature` and
   `id_token_pqc_signature`, and the back-channel logout request
   `logout_token_pqc_signature`. A client may pass the access token's signature
