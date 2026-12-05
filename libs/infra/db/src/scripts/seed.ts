@@ -53,6 +53,9 @@ async function main() {
           // Never suspended (ANT-2026-DR5XI3LV): only an operator suspends.
           suspended: f.default({ defaultValue: false }),
           suspendedAt: f.default({ defaultValue: null }),
+          // Never suspended, so no time before which its tokens are refused
+          // (#1111): drizzle-seed would otherwise fill the column at random.
+          notValidBefore: f.default({ defaultValue: null }),
           // No ID-JAG target (#434): the dev client cannot mint or redeem one.
           idJagTargets: f.default({ defaultValue: [] }),
           // No narrowing of client_credentials (#891): drizzle-seed would
