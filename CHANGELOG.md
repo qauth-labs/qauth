@@ -32,10 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
   must be `https`, or `http` to this machine
   ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
-- **A standard for checking tokens at resource servers** ([#1226], ADR-014
-  §6). A
-  resource server verifies a QAuth access token locally on reads, so a
-  revoked token works there until it expires, and introspects on writes and
+- **A standard for checking tokens at resource servers** ([#1226],
+  ADR-014 §6). A resource server verifies a QAuth access token locally on
+  reads, so a revoked token works there until it expires, and introspects on
+  writes and
   actions that cannot be undone, with the answer cached at most 60 seconds
   and never past the token's `exp`. A failed introspection refuses the write.
   The new page says what each window is today, how the SSF signals shorten
