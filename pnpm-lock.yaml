@@ -685,6 +685,9 @@ importers:
       '@qauth-labs/server-realm-policy':
         specifier: workspace:*
         version: link:../../libs/server/realm-policy
+      '@qauth-labs/shared-events':
+        specifier: workspace:*
+        version: link:../../libs/shared/events
       '@qauth-labs/shared-stability':
         specifier: workspace:*
         version: link:../../libs/shared/stability

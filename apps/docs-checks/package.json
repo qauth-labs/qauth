@@ -7,6 +7,7 @@
     "@qauth-labs/realm-file": "workspace:*",
     "@qauth-labs/server-config": "workspace:*",
     "@qauth-labs/server-realm-policy": "workspace:*",
+    "@qauth-labs/shared-events": "workspace:*",
     "@qauth-labs/shared-stability": "workspace:*",
     "ajv": "catalog:",
     "ajv-formats": "catalog:",

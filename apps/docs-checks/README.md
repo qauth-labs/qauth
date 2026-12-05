@@ -11,6 +11,9 @@ The checks that compare the docs with the code of the libraries (#1044):
 - the example of `reference/realm-file.md` is a valid realm file for the parser and the published
   JSON Schema of `realm-file`, the page describes every section with its natural key, and every
   seed manifest example of the docs is a valid realm file (#515);
+- the PQC operator runbook, `operate/pqc-runbook.md`, names only settings of the configuration
+  registry and event types of the event registry, and every code, log event and log line it
+  quotes is in the file `pqc-runbook-page.test.ts` lists for it (#1202);
 - no project but the docs site and this one names a docs file in its Nx inputs, beyond the seven
   generated or checked reference pages a project writes or checks itself, which
   `docs-inputs.test.ts` lists with the reason for each.
