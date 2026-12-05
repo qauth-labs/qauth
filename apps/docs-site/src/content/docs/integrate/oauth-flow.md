@@ -414,6 +414,15 @@ Notes:
   [ID token claims](#id-token-claims-oidc) below. `client_credentials` has no
   end user and never carries one; `refresh_token` does **not** reissue one
   either (see [Refresh Token](#refresh-token-rotation)).
+- **`access_token_pqc_signature`** sits beside `access_token` when the server
+  signs hybrid (`HYBRID_SIGNING_ENABLED`, off by default): the access token's
+  detached ML-DSA signature, base64url without padding (ADR-022 §3). Every
+  grant's response carries it for a hybrid token, and so does
+  `POST /auth/login`; a classical token gets no such member. The
+  `access_token` is the same compact JWS either way, and a client that does
+  not know the member ignores it (RFC 6749 §5.1). Keep it with the token: you
+  may send it to a resource server in the `PQC-Signature` header (next step).
+  The ID token is classical and carries no such member.
 
 ### ID token claims (OIDC)
 
@@ -485,6 +494,27 @@ A resource server (e.g. one using [`resource-guard`](https://github.com/qauth-la
 verifies the signature against the JWKS and checks `iss`, `exp`, `aud`, and scope.
 `resource-guard` refuses a DPoP-bound token (one carrying `cnf`), because it
 verifies no DPoP proof yet.
+
+With a hybrid access token, the client may send the token's
+`access_token_pqc_signature` beside it, in the `PQC-Signature` request header,
+so the resource server need not fetch the signature itself. Its value is a
+Structured Field Byte Sequence (RFC 9651): the signature's bytes in standard
+base64 between colons, so re-encode the member's base64url first:
+
+```bash
+PQC_SIGNATURE=":$(node -e 'process.stdout.write(Buffer.from(process.argv[1], "base64url").toString("base64"))' "$ACCESS_TOKEN_PQC_SIGNATURE"):"
+curl -s http://localhost:8088/mcp/memory \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "PQC-Signature: $PQC_SIGNATURE" | jq
+```
+
+The field is about 4.4 KB (6.2 KB with ML-DSA-87). Send it only to a resource
+server that accepts a header section that large, through every proxy on the
+way, and only with the access token it signs; never put it in a cookie or a
+URL. It is optional: a resource server without it fetches the signature by
+reference or introspection. The
+[PQC verifier guide](/operate/pqc-verifier-guide/#the-pqc-signature-request-header)
+has the details.
 
 ### Caching the JWKS
 

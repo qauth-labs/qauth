@@ -92,6 +92,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [API reference](https://docs.qauth.dev/integrate/api-reference/#get-pqcsignature)
   describes it.
 
+- **A hybrid access token's ML-DSA signature beside it in the token
+  response** ([#1233], ADR-022 §3; only with `HYBRID_SIGNING_ENABLED`,
+  which is off by default). Every response that hands out a hybrid access
+  token carries its detached signature as `access_token_pqc_signature`,
+  base64url without padding: the token endpoint for every grant, token
+  exchange (RFC 8693) and `jwt-bearer` included, and `POST /auth/login`. It
+  is the signature the reference endpoint serves for the token. A classical
+  token's response has no such member, the `access_token` itself is
+  unchanged, and a client that does not know the member ignores it (RFC 6749
+  §5.1). A client may pass the signature to a resource server in the
+  `PQC-Signature` request header, a Structured Field Byte Sequence (RFC
+  9651), so the resource server need not fetch it; it should send the header
+  only to resource servers that accept the larger header section, about
+  4.4 KB more per request for ML-DSA-65 and 6.2 KB for ML-DSA-87. The server
+  never sets the signature in a cookie or a URL. A token response grows by
+  about 4.4 KB, or 6.2 KB with an ML-DSA-87 partner. The ID token and an
+  ID-JAG are classical and carry no member until [#1235];
+  `@qauth-labs/resource-guard` reads the header with [#1234].
+  [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#the-pqc-signature-request-header)
+  describes it.
+
 - **Discovery names the version of the hybrid carrier** ([#1199], ADR-018
   §3, ADR-005; only with `HYBRID_SIGNING_ENABLED`, which is off by default).
   The authorization server metadata and the OpenID Connect discovery
@@ -5924,6 +5945,9 @@ It adds migrations 0068 and 0069.
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
 [#1226]: https://github.com/qauth-labs/qauth/pull/1226
 [#1232]: https://github.com/qauth-labs/qauth/issues/1232
+[#1233]: https://github.com/qauth-labs/qauth/issues/1233
+[#1234]: https://github.com/qauth-labs/qauth/issues/1234
+[#1235]: https://github.com/qauth-labs/qauth/issues/1235
 [#1247]: https://github.com/qauth-labs/qauth/issues/1247
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
