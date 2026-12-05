@@ -12,8 +12,7 @@ run resource servers have the [PQC Verifier Guide](/operate/pqc-verifier-guide/)
 this page says where they have to act, and when.
 
 Hybrid signing is off by default in this release. Turning it on by default is
-[#1195](https://github.com/qauth-labs/qauth/issues/1195), which is not built
-yet.
+planned, in [#1195](https://github.com/qauth-labs/qauth/issues/1195).
 
 ## What hybrid signing changes
 
@@ -34,8 +33,8 @@ yet.
   the Ed25519 key.
 - **ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions stay
   classical.** [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
-  makes them hybrid ([#1235](https://github.com/qauth-labs/qauth/issues/1235)),
-  which is not built yet.
+  makes them hybrid; that is planned, in
+  [#1235](https://github.com/qauth-labs/qauth/issues/1235).
 
 A hybrid signature protects a token only where the verifier checks the
 post-quantum half. A verifier that ignores `pqc_alg` checks the Ed25519
@@ -320,8 +319,8 @@ header, cookie and URL.
 ## Introspection load
 
 The guard gets the detached signature from introspection only (taking it from
-the reference endpoint is
-[#1234](https://github.com/qauth-labs/qauth/issues/1234), not built yet). So
+the reference endpoint is planned, in
+[#1234](https://github.com/qauth-labs/qauth/issues/1234)). So
 every hybrid verification at a guard is an introspection call, or a cached
 one:
 
