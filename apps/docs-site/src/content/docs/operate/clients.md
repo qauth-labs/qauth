@@ -151,6 +151,9 @@ the client it was filed for. `clients.enable` lifts the suspension, and
 switches on a client no developer owns; a developer's own switch stays
 theirs. It needs an approval, as `clients.delete` does, which removes the
 client with its authorization codes, refresh tokens, consents and API keys.
+Its access tokens expire on their own, and the time of its last suspension
+goes with it, so delete a suspended client only once the access tokens it
+was issued before the suspension have expired.
 
 A service account's client ([Service accounts](/operate/service-accounts/)) is
 not deleted: `clients.delete` answers `409`, and the database refuses the

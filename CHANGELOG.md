@@ -99,10 +99,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   credential is checked against its account's `not_valid_before` ([#748]), it
   is now checked against its client's too, with the refusal reason
   `issued_before_client_suspension`: the code and refresh grants
-  (`invalid_grant`), token exchange's subject and actor tokens, introspection
-  (`active: false`), userinfo, the server's own APIs that take an access
-  token, the admin API's caller and act sessions, and the SSF receiver's
-  token. A refresh token from before the suspension no longer relates its
+  (`invalid_grant`), the ID-JAG assertion of the `jwt-bearer` grant, token
+  exchange's subject and actor tokens, introspection (`active: false`),
+  userinfo, the server's own APIs that take an access token (sign-out
+  excepted, as for a disabled account), the admin API's caller and act
+  sessions, and the SSF receiver's token. Where no client authentication runs
+  first, an access token of a client suspended now is refused too
+  (`client_suspended`). A refresh token from before the suspension no longer relates its
   user to a Shared Signals stream. A browser session is the account's, not
   the client's, and is not ended. Disabling a realm stays a pause: enabling it
   brings back what it held

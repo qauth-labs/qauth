@@ -274,7 +274,10 @@ comes back when it is switched on again differs:
   event: neither CAEP 1.0 nor RISC 1.0 has one for a client, so a resource
   server that verifies the client's access tokens itself, without
   introspection, accepts them until they expire. A suspension by hand records
-  no event either: use the tool or the admin API.
+  no event either: use the tool or the admin API. The time is kept on the
+  client's row, so deleting the client deletes it too: QAuth then accepts the
+  client's access tokens until they expire, as it did before. Delete a
+  suspended client only once they have.
 - **A disabled realm** (`UPDATE realms SET enabled = false …`; no tool or API
   disables one) is paused, not cut off, and records no time. While it is off,
   every request to its hosts is refused with `421`, so nothing of it is used.
