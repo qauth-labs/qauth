@@ -1,4 +1,8 @@
-import { assertsPqc } from '@qauth-labs/core-crypto';
+import {
+  assertsPqc,
+  type PqcSignatureMemberOf,
+  pqcSignatureMemberOf,
+} from '@qauth-labs/core-crypto';
 import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
 import { PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
@@ -22,7 +26,7 @@ export {
  * Live hybrid (Ed25519 + ML-DSA-65 or ML-DSA-87) access-token issuance and PQC-material
  * delivery (ADR-005, #275; ADR-022).
  *
- * ## Why the PQC signature is stored, not returned
+ * ## Why the PQC signature travels beside the token, never inside it
  *
  * A hybrid token's detached ML-DSA signature is a fixed 4412 base64url
  * bytes for ML-DSA-65, 6170 for ML-DSA-87 (#1198) — over a 4 KB cookie and a
@@ -32,21 +36,44 @@ export {
  * the digest of the token's JWS Signing Input (ADR-022 §2, #1232,
  * `helpers/pqc-signature-store.ts`). A verifier fetches it by that digest from
  * the reference endpoint `GET /pqc/signature`, with no credentials, or a
- * resource server receives it in RFC 7662 introspection.
+ * resource server receives it in RFC 7662 introspection. The body that hands
+ * the token out carries it too, beside the token (ADR-022 §3, #1233,
+ * {@link tokenMembers}), so the client can pass it on.
  *
  * The store entry carries the SAME TTL as the token, so it self-evicts on
  * expiry and can never outlive the credential it describes.
  */
 
 /**
+ * A token as a body hands it out: the compact JWS, and its detached ML-DSA
+ * signature when the token is hybrid (ADR-022 §3, #1233).
+ */
+export interface IssuedToken {
+  /** The compact JWS, the body's token member. */
+  readonly token: string;
+  /**
+   * The token's detached ML-DSA signature, base64url without padding: present
+   * exactly when the token is hybrid.
+   */
+  readonly pqcSignature?: string;
+}
+
+/** The members a body hands a token out in: the token, and its signature when it is hybrid. */
+export type TokenMembers<M extends string> = { [K in M]: string } & {
+  [K in PqcSignatureMemberOf<M>]?: string;
+};
+
+/**
  * Sign an access token, choosing the hybrid or classical signer according to
  * the server's `HYBRID_SIGNING_ENABLED` posture, and return the compact JWS to
- * put on the wire.
+ * put on the wire with, for a hybrid token, its detached signature.
  *
- * The returned string is byte-shaped identically in both modes — a hybrid
- * bearer IS an ordinary Ed25519 JWS — so every caller and every existing client
+ * The compact JWS is byte-shaped identically in both modes — a hybrid bearer IS
+ * an ordinary Ed25519 JWS — so every caller and every existing client
  * integration is unaffected by the flag. When hybrid is on, the detached PQC
- * signature is kept for delivery (ADR-022) as a side effect.
+ * signature is also kept for delivery by reference and introspection
+ * (ADR-022 §2) as a side effect, and returned for the body that hands the
+ * token out ({@link tokenMembers}, ADR-022 §3).
  *
  * A store failure is deliberately NOT swallowed: issuing a token whose PQC
  * component is unretrievable would silently downgrade the deployment's posture
@@ -56,20 +83,58 @@ export {
  * @param realm - The realm the token is issued in: its keys sign it, and its
  *   issuer is the `iss` (#491).
  * @param payload - Access-token claims, as accepted by `signAccessToken`.
- * @returns The compact Ed25519 JWS to return as `access_token`.
+ * @returns The compact Ed25519 JWS to return as `access_token`, and its
+ *   signature when it is hybrid.
+ */
+export async function issueAccessTokenWithSignature(
+  fastify: FastifyInstance,
+  realm: { readonly id: string },
+  payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1]
+): Promise<IssuedToken> {
+  if (!fastify.jwtUtils.isHybridSigningEnabled()) {
+    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
+  }
+
+  const hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
+  await storePqcSignature(fastify, realm, hybrid);
+  return { token: hybrid.token, pqcSignature: hybrid.pqcSignature };
+}
+
+/**
+ * {@link issueAccessTokenWithSignature} for a caller that hands the token out
+ * in no OAuth body, and so has no use for its signature: the compact JWS
+ * alone. A verifier still gets the signature by reference or introspection.
+ *
+ * @returns The compact Ed25519 JWS.
  */
 export async function issueAccessToken(
   fastify: FastifyInstance,
   realm: { readonly id: string },
   payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1]
 ): Promise<string> {
-  if (!fastify.jwtUtils.isHybridSigningEnabled()) {
-    return fastify.jwtUtils.signAccessToken(realm, payload);
-  }
+  return (await issueAccessTokenWithSignature(fastify, realm, payload)).token;
+}
 
-  const hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
-  await storePqcSignature(fastify, realm, hybrid);
-  return hybrid.token;
+/**
+ * The members of a JSON or form body that hands out `issued` in `member`
+ * (ADR-022 §3, #1233): the token under `member`, and for a hybrid token its
+ * detached signature beside it, under the member {@link pqcSignatureMemberOf}
+ * names (`access_token` → `access_token_pqc_signature`). A classical token
+ * gets no signature member at all, not an empty one.
+ *
+ * A client that does not know the signature member ignores it (RFC 6749
+ * §5.1). It may pass the access token's signature to a resource server in the
+ * `PQC-Signature` request header.
+ *
+ * For a body only: the signature is over 4 KB, so the server never sets it in
+ * a cookie, a URL or a response header.
+ */
+export function tokenMembers<M extends string>(member: M, issued: IssuedToken): TokenMembers<M> {
+  const members: Record<string, string> = { [member]: issued.token };
+  if (issued.pqcSignature !== undefined) {
+    members[pqcSignatureMemberOf(member)] = issued.pqcSignature;
+  }
+  return members as TokenMembers<M>;
 }
 
 /**

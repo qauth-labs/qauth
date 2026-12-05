@@ -23,7 +23,7 @@ import { resolveAudience } from '../../helpers/client-auth';
 import { clientNameClaim } from '../../helpers/client-display';
 import { verifyPasswordCredential } from '../../helpers/credential-auth';
 import { recordSuccessfulLogin, registerLoginAttempt } from '../../helpers/failed-login';
-import { issueAccessToken } from '../../helpers/hybrid-token';
+import { issueAccessTokenWithSignature, tokenMembers } from '../../helpers/hybrid-token';
 import { getOrCreateSystemClient, SYSTEM_CLIENT_SCOPES } from '../../helpers/oauth-client';
 import { ladderEndUserIp } from '../../helpers/password-attempts';
 import { tokenLifetimesOf, withClientTokenLifetimes } from '../../helpers/realm-policy-readers';
@@ -266,7 +266,7 @@ export default async function (fastify: FastifyInstance) {
         // Never the admin API's audience: this sign-in checks no admin
         // grant (#510), whatever the system client's row lists.
         const aud = withoutAdminAudience(resolveAudience(systemClient), systemClient.clientId);
-        const accessToken = await issueAccessToken(fastify, realm, {
+        const accessToken = await issueAccessTokenWithSignature(fastify, realm, {
           sub: user.id,
           clientId: systemClient.clientId,
           ...clientNameClaim(systemClient),
@@ -358,9 +358,10 @@ export default async function (fastify: FastifyInstance) {
         // RFC 6749 §5.1: token responses MUST NOT be cached by intermediaries.
         reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
 
-        // Return tokens
+        // Return tokens: a hybrid access token with its detached signature
+        // beside it (ADR-022 §3, #1233).
         return reply.send({
-          access_token: accessToken,
+          ...tokenMembers('access_token', accessToken),
           refresh_token: refreshToken,
           expires_in: accessTokenExpiresIn,
           token_type: 'Bearer' as const,
