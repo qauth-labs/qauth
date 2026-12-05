@@ -4,6 +4,148 @@
 **Date:** 2026-12-05
 **Authors:** QAuth Team
 
+> **Amendment (2026-12-05, #1247, #1248, #1249): every hybrid token carries a second post-quantum signature, a hash-based one (SLH-DSA-SHA2-128f).** The maintainer decided on 2026-12-05 that every token the server signs hybrid also gets an SLH-DSA signature ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), and that a verifier requires both post-quantum signatures. With the ES384 and ML-DSA-87 amendment of [ADR-005](./005-pqc-hybrid-signing.md) of the same day (#1245, #1198), a new token carries three signatures: `ES384` in the compact JWS, and two detached signatures over the same JWS Signing Input, ML-DSA-87 and SLH-DSA-SHA2-128f. The hash-based signature goes on by default with #1195, in the same key migration.
+>
+> **Why.**
+>
+> - The threat model of ADR-005 (the #1190 amendment) treats RSA and elliptic-curve signatures as possibly forgeable within the life of today's keys, and the ES384 amendment says that P-384 protects nothing if every classical algorithm falls. The post-quantum half then holds the token alone.
+> - ML-DSA rests on structured lattices. CIRG expects the lattice attack of November 2026 to be improved, and it encourages "hybrids that combine schemes based on different mathematical foundations" ([statement 1](https://cirg.org/statements/1/)).
+> - SLH-DSA rests only on the security of its hash function. Neither the lattice result nor a break of the curves touches it.
+> - A verifier that requires all three signatures accepts a forged token only if all three are forged. So the token holds while any one of them holds.
+>
+> **The parameter set: SLH-DSA-SHA2-128f.** Measured on 2026-12-05 with Node.js 26.10 (`node:crypto`), one core:
+>
+> | Algorithm          | Signature | Sign   | Verify |
+> | ------------------ | --------- | ------ | ------ |
+> | SLH-DSA-SHA2-128f  | 17088 B   | 25 ms  | 1.5 ms |
+> | SLH-DSA-SHA2-128s  | 7856 B    | 566 ms | 0.5 ms |
+> | SLH-DSA-SHAKE-128f | 17088 B   | 65 ms  | 4.3 ms |
+> | ML-DSA-87          | 4627 B    | 2.1 ms | 0.5 ms |
+>
+> - **`f`, not `s`.** A 128s signature takes 566 ms, too slow to sign every token.
+> - **SHA2, not SHAKE.** SHAKE-128f signs in 65 ms and verifies in 4.3 ms.
+> - **Category 1.** SLH-DSA's security reduces to properties of its hash function, which the lattice result does not touch. The JOSE and COSE draft for SLH-DSA (below) registers category 1 sets only. The category 3 and 5 fast sets make signatures of 35664 and 49856 bytes (FIPS 205, Table 2).
+> - **Pure SLH-DSA.** The server signs with `slh_sign` and verifiers check with `slh_verify` (FIPS 205 §10.2.1 and §10.3), with the empty context string, never with HashSLH-DSA. The JOSE and COSE draft sets the same rule for its algorithms. The signature is the raw 17088 bytes, base64url-encoded: 22784 characters.
+>
+> **The algorithm's JOSE name.** [draft-ietf-cose-sphincs-plus](https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/) `-11` (19 November 2026), "SLH-DSA for JOSE and COSE", registers `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s`, for `AKP` keys of RFC 9964. It registers no fast set: "Future documents may register additional SLH-DSA parameter sets, including higher security categories or the "fast" variants". QAuth uses `SLH-DSA-SHA2-128f`, FIPS 205's name for the set in that draft's spelling. Node.js 26 exports such a key as a JWK with that `alg`. The value stays unregistered until IANA registers it, like the carrier's header names (the #740 amendment of ADR-005). The document that defines the hash-based signature on the wire lists it among the registrations it would request.
+>
+> **The header.** Two new non-critical protected-header members name the hash-based signature, beside `pqc_ver`, `pqc_alg` and `pqc_kid`:
+>
+> - **`pqc_hbs_alg`**, the hash-based algorithm: `SLH-DSA-SHA2-128f`. "hbs" stands for hash-based signature. Only a stateless hash-based algorithm may appear here. A stateful one (LMS, XMSS) never signs a token, because its state cannot be kept safely across the server's processes.
+> - **`pqc_hbs_kid`**, the key id of the SLH-DSA key in the JWKS. It is always present, as `pqc_kid` is (§5).
+> - All three signatures cover both members, as they cover the others, and the SLH-DSA signature covers the same JWS Signing Input as the other two.
+> - A header that carries either member carries the ML-DSA members too. The hash-based signature is added to the lattice one, never in place of it.
+> - The bearer token grows by about 120 bytes with a 36-character key id.
+>
+> **The identifier becomes `urn:qauth:jws:parallel-hybrid:v1-rc.1`.** A verifier of `v1-rc.0` would ignore the new members and accept a token whose hash-based signature it never checked. So the change is breaking, and ADR-018 §5 raises the `rc` number.
+>
+> - **`v1-rc.1`** has the rules of `v1-rc.0` plus the hash-based signature. When the header asserts it, with either member, both members are required, and the signature binds like the ML-DSA one. A verifier accepts a `v1-rc.1` header without the members; whether it then requires the signature is its policy (below).
+> - **The server** stamps `v1-rc.1` only on a token that carries the hash-based signature. A token without it keeps `v1-rc.0`. So no token carries `v1-rc.1` until a realm's mode names SLH-DSA: by default from #1195, after #1247 and #1249 have taught every verifier QAuth ships to accept it. An operator who chooses such a mode earlier, once #1248 has added it, updates the guards first; #1248's upgrade note says so.
+> - **A verifier that knows only `v1-rc.0`** refuses a `v1-rc.1` token under the #740 binding rule (an unknown `pqc_ver`), and never reads it as classical.
+> - **Verifiers QAuth ships** also accept `v1-rc.0`, for tokens without the hash-based signature. They refuse a `v1-rc.0` header that carries `pqc_hbs_alg` or `pqc_hbs_kid`. When they stop accepting `v1-rc.0` follows ADR-018's rules for removed behaviour.
+> - **The version never decides** whether the hash-based signature is required. The verifier's policy does.
+>
+> **Verification.** For a token whose header asserts a post-quantum signature, in this order:
+>
+> 1. The classical check, as today.
+> 2. `pqc_ver` is `v1-rc.0` or `v1-rc.1`, and a `v1-rc.0` header carries no `pqc_hbs_*` member.
+> 3. The ML-DSA signature, as today.
+> 4. When the header carries `pqc_hbs_alg` or `pqc_hbs_kid`: both are present, and `pqc_hbs_alg` is an algorithm the verifier supports. The signature is present and 17088 bytes long. The algorithm a transport reports with it, if any, is `pqc_hbs_alg`. Exactly one `AKP` key with that `alg` matches `pqc_hbs_kid`. The signature verifies over the JWS Signing Input.
+> 5. **The policy.** A verifier that knows the issuer signs with an SLH-DSA key requires step 4, and refuses a token whose header lacks `pqc_hbs_alg`. Otherwise an attacker who can forge the classical and the ML-DSA signatures would simply leave the members out.
+>
+> Each verifier QAuth ships knows it this way:
+>
+> - **The server's own check** (#1187) requires every signature that the key set which signed the token makes. It finds the set from the token's `kid`.
+> - **`@qauth-labs/resource-guard`** requires it once the issuer's JWKS publishes an SLH-DSA key, as it requires the ML-DSA signature once the JWKS publishes an ML-DSA key (#741). Its SET receiver follows the same rule. The SLH-DSA key comes with the new key set of #1195. So the window in which #1195 keeps guards accepting a realm's older tokens (ADR-005, the #1191 amendment) is the same window.
+> - **QAuth verifying another issuer's token** (§4) follows the same rule.
+>
+> The classical signature alone is never enough where the post-quantum signatures can be checked. Where the issuer signs with both post-quantum algorithms, the classical signature with only one of them is not enough either.
+>
+> **Delivery.** The ways of §2 to §4 carry the hash-based signature as follows:
+>
+> | Way                            | ML-DSA signature             | SLH-DSA signature                  |
+> | ------------------------------ | ---------------------------- | ---------------------------------- |
+> | Reference endpoint             | `pqc_signature`, `pqc_alg`   | `pqc_hbs_signature`, `pqc_hbs_alg` |
+> | Introspection                  | `pqc_signature`, `pqc_alg`   | `pqc_hbs_signature`, `pqc_hbs_alg` |
+> | Token response, ID token       | `id_token_pqc_signature`     | `id_token_pqc_hbs_signature`       |
+> | Back-channel logout request    | `logout_token_pqc_signature` | `logout_token_pqc_hbs_signature`   |
+> | Token response, access token   | `access_token_pqc_signature` | none                               |
+> | `PQC-Signature` request header | the signature                | none                               |
+>
+> - **The reference endpoint** gives both signatures in one answer of about 29 KB, under the same digest, caching and `404` rules.
+> - **Introspection** answers with about 29 KB. A guard in `introspection` mode gets that answer with every request, and checks each token's signatures once (the guard's cache, below).
+> - **A body carries the hash-based signature only where the body's receiver verifies the token**: the relying party verifies the ID token, and the logout receiver verifies the logout token. A client does not verify its access token. The body member exists so that the client can pass the signature on in the request header, and the header cannot carry this one. So there is no `access_token_pqc_hbs_signature`.
+> - **No request header carries it.** A field of 22786 characters is over the 8 KB per-line limit of nginx, over the 8190-byte field limit of Apache, and over the 16 KB that Node.js allows for all header lines together. `PQC-Signature` stays the ML-DSA signature, and no second field is defined.
+> - **The guard's order.** The guard takes the ML-DSA signature from the sources of §4, as today. It takes the hash-based one from its cache, then from introspection when it has credentials, then by reference. A guard that received the ML-DSA signature in the header still fetches the hash-based one, once per token. The guard keeps the outcome of checking a token's signatures under the digest until the token's `exp`, not the signatures themselves, together with the `pqc_kid` and `pqc_hbs_kid` it checked them with. On every request it checks both key ids against the deny-list (ADR-019) and the JWKS of that moment before it uses the outcome, so a key the issuer retires stops verifying at once. This replaces the rule of §4, item 2.
+>
+> **Keys.**
+>
+> - **A hybrid key set has three keys**: the classical key, its ML-DSA partner and its SLH-DSA partner, under one `pair_id`. They are generated, published ahead, activated, rotated and retired together (ADR-005, the #1191 amendment). A new SLH-DSA key never joins a set that already exists.
+> - **Every set has one**: the P-384 `token_signing` sets, the RS256 sets of §5 (#1235) and the `event_signing` sets.
+> - **The JWKS** publishes the key as `kty: AKP`, `alg: SLH-DSA-SHA2-128f`, with `pub` the 32-byte public key (`PK.seed` followed by `PK.root`), 43 characters. That is about 150 bytes per key.
+> - **The private key** is kept like the ML-DSA key: wrapped under the key-encryption key ([ADR-019](./019-deployment-topology-and-trust-boundaries.md)).
+> - **The migration happens once per realm**, in #1195's key boot step, together with the move to P-384 and ML-DSA-87. The new set is P-384, ML-DSA-87 and SLH-DSA-SHA2-128f. No realm migrates twice.
+> - **The setting.** `SIGNING_ALGORITHM_MODE` gains `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. From the release that lands #1195, the default is `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`. A mode without the suffix is an operator's explicit choice to sign without the hash-based signature, and the boot logs a warning that points here. No mode names an SLH-DSA key without an ML-DSA key, and none pairs one with an Ed25519 key.
+>
+> **Backends.**
+>
+> - **The server signs with `node:crypto`** (OpenSSL). Node.js 26.10, the server's minimum, has SLH-DSA.
+> - **The native backend** (#244) has no SLH-DSA, because its cryptography library implements none. It stays ML-DSA only.
+> - **`@noble/post-quantum`** 0.7.1 implements SLH-DSA in TypeScript. On 2026-12-05 it signed a 128f signature in 256 ms and verified one in 23 ms, and `node:crypto` verified its signature over the same message. It never signs on the server.
+> - **The Web Crypto API** of Node.js 26 has no SLH-DSA.
+> - **The guard** verifies with `node:crypto` when the runtime has SLH-DSA, and with `@noble/post-quantum` otherwise, since the guard supports Node.js 22: 23 ms, once per token.
+> - **The independent verifier** of the pre-default-on checklist (item 1, #1201) checks the shared vectors with Go's standard library, which has ML-DSA and no SLH-DSA. It checks the hash-based signature with the CIRCL Go module's `sign/slhdsa` package (v1.6.5), an implementation independent of OpenSSL and of `@noble/post-quantum`. #1247 makes that an acceptance criterion.
+>
+> **CPU: a signing pool.**
+>
+> - **25 ms is 40 signatures per second per core.** On the event loop, each signature would stall every other request of the process for 25 ms.
+> - **The server signs on a pool of worker threads.** A new setting, `PQC_HBS_SIGNING_THREADS`, sizes it. Its default is the host's available parallelism minus one, and at least one.
+> - **Not libuv's thread pool,** which the asynchronous `sign` of `node:crypto` uses. That pool has four threads by default and also runs password hashing (Argon2id), file access, DNS lookups and compression, so a burst of tokens would queue sign-ins and outbound requests behind it.
+> - **The queue is bounded, per realm.** Each realm has its own bounded queue, and the pool takes from the realms' queues in turn, so one realm's burst cannot keep another realm's sign-ins waiting. When a realm's queue is full, its request that needs a new token is answered `503` with `Retry-After`. A token is never issued without a signature that its realm's mode names.
+> - **Latency.** The access token and the ID token of one response are signed in parallel, so a token response takes about 25 ms longer while threads are free.
+> - **Capacity.** One thread makes about 40 signatures per second. A token response with an access token and an ID token needs two. A host with four cores and three threads makes about 120 per second: about 60 such responses. Each logout token and Security Event Token needs one more. The operator runbook (#1202) gives these numbers and how to size the pool, and the size bench (ADR-005, the #1194 amendment) measures the throughput.
+>
+> **Store and sizes.** Computed, not measured: the bench measures them once #1248 is built.
+>
+> | Artifact                                               | ML-DSA-87 alone | With SLH-DSA-SHA2-128f |
+> | ------------------------------------------------------ | --------------- | ---------------------- |
+> | Reference endpoint answer                              | about 6.2 KB    | about 29 KB            |
+> | Introspection response, user token                     | about 6.5 KB    | about 29.3 KB          |
+> | Store entry per live token                             | about 6.3 KB    | about 29.1 KB          |
+> | Store entries for 10 000 live access tokens            | about 60 MiB    | about 278 MiB          |
+> | Store entries for 100 000 live access tokens           | about 597 MiB   | about 2.7 GiB          |
+> | Signature members of a token response with an ID token | about 12.4 KB   | about 35.2 KB          |
+> | Signature member of a back-channel logout request      | about 6.2 KB    | about 29 KB            |
+> | JWKS, per key set                                      | —               | about 150 B more       |
+>
+> - **The store.** Each entry keeps both signatures, under the digest, for the token's life, as §5 says. Storing the raw bytes instead of base64url would save a quarter; #1248 decides and the bench measures.
+> - **A compound token** (§6) would now be over 28 KB.
+>
+> **Not changed.** The carrier's other rules, the reference endpoint's digest, and the refusals of §6. Long-lived trust anchors keep their own decision (#1204), and TLS and key exchange are outside this record.
+>
+> **The order of the work.**
+>
+> 1. #1247: the carrier in `libs/core/crypto`. The SLH-DSA backend, `signHybrid` and `verifyHybrid` with the second signature, `v1-rc.1`, the shared vectors and their independent check.
+> 2. #1248: the key sets, the signing pool, the store, the delivery ways, the server's own check and the settings. It changes no default and moves no key.
+> 3. #1249: `@qauth-labs/resource-guard`.
+> 4. #1195 turns it on by default, in the same migration as P-384 and ML-DSA-87. All three issues block it.
+>
+> **The Internet-Draft.** §8 says that the draft's `-00` defines every way of this record. Whether `-00` also defines the hash-based signature is the maintainer's open decision, and this amendment does not decide it.
+>
+> **Alternatives considered.**
+>
+> - **One header member listing every detached signature** (an array of algorithms and key ids). Rejected: it renames the deployed members and every delivery member, for a generality that no third signature needs.
+> - **SLH-DSA instead of ML-DSA.** Rejected: every token would pay 17 KB and 25 ms, and it would rest on one post-quantum family instead of two.
+> - **Signing on demand,** when the reference endpoint is first asked, keeping the signing input until then. Rejected: the endpoint would cost the server 25 ms of CPU at any token holder's request, the body members need the signature when the token is issued, and the server would sign long after it issued the token.
+> - **One SLH-DSA-128s signature per second over a Merkle tree of that second's tokens.** Not chosen by the maintainer: much cheaper, but not standard. It needs a design and a draft of its own, and a token's inclusion proof is ready only a second or two after the token.
+> - **SLH-DSA for long-lived keys only** (#1204). Not chosen for tokens: if the lattices and the classical curves fall together, tokens would be unprotected.
+>
+> **Consequences.**
+>
+> - **Positive.** A token rests on three different foundations: an elliptic curve, a structured lattice and a hash function. It holds while any of them holds, wherever the verifier requires all three.
+> - **Negative.** About 25 ms of CPU per token, and a token response about 25 ms slower. One signing thread gives about 20 token responses with an ID token per second, where ML-DSA-87 alone allows over 200 per core. The store needs about 4.6 times the memory of ML-DSA-87 alone. Answers from the reference endpoint and introspection grow to about 29 KB. The algorithm name is unregistered, a new setting enters the 1.0 promise, and a guard without SLH-DSA in `node:crypto` spends 23 ms on each new token.
+> - **Neutral.** A classical verifier sees two more unknown header members and nothing else.
+
 ## Context
 
 A hybrid token is an ordinary compact JWS signed with a classical algorithm. Its ML-DSA-65
@@ -132,7 +274,9 @@ that does, the guard takes the signature from the first of these that has it:
    refuses the request: the guard does not fall back to another source. A client that sends a wrong
    signature has made an error, and a fallback would hide it.
 2. **The signature kept from an earlier request** with the same token, until the token expires
-   (the guard's cache since #741, now keyed by the digest of §2).
+   (the guard's cache since #741, now keyed by the digest of §2). **[With the hash-based
+   signature, the guard keeps the outcome and its key ids instead: see the 2026-12-05 amendment
+   (#1247) at the top.]**
 3. **Introspection**, when the guard has introspection credentials. In `introspection` mode the
    guard introspects every request already, and the signature comes in that answer; there the
    field is not read.
