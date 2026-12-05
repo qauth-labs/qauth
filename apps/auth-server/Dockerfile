@@ -24,6 +24,20 @@ WORKDIR /app
 # corepack, and a pinned global install means nothing fetches pnpm later.
 ARG PNPM_VERSION=12.14.0
 RUN npm install --global pnpm@${PNPM_VERSION}
+
+# The native ML-DSA-65 binding's toolchain (#1196): a C compiler for the
+# crypto library's C sources, cmake for its crate's fallback build, and the
+# Rust compiler libs/core/crypto-native/rust-toolchain.toml pins, through
+# Alpine's rustup. Only that file decides this layer, so a source change does
+# not install the toolchain again.
+COPY libs/core/crypto-native/rust-toolchain.toml /tmp/rust-toolchain.toml
+RUN apk add --no-cache build-base cmake rustup && \
+    channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' /tmp/rust-toolchain.toml)" && \
+    test -n "$channel" && \
+    rustup-init -y --no-modify-path --profile minimal --default-toolchain "$channel" \
+      --component rustfmt --component clippy
+ENV PATH=/root/.cargo/bin:${PATH}
+
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json ./
 COPY vitest.config.mts ./
@@ -33,6 +47,30 @@ COPY apps ./apps
 # Install with a cache mount for pnpm's package store.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
+
+# The native ML-DSA-65 binding (#1196), built for this image's own platform
+# (linux-x64-musl on linux/amd64, linux-arm64-musl on linux/arm64) with the
+# recipe the crypto-native workflow runs and attests,
+# libs/core/crypto-native/scripts/build-addon.mjs: the locked crates, the
+# pinned compiler, an offline build. The binding and its .sha256 sidecar land
+# in the package directory, so the deploy below carries both, and the server
+# checks one against the other before it loads the binding
+# (QAUTH_NATIVE_ADDON_INTEGRITY, `enforce` unless set). The target directory
+# stays outside the package, or the deploy would copy it as well.
+#
+# NATIVE_SOURCE_DATE_EPOCH: the commit's time, which release-images.yml and
+# the crypto-native workflow pass so that both build the same bytes (unset:
+# 0). NATIVE_REPRODUCIBLE: `require` rebuilds into another target directory
+# and fails unless the bytes are identical; the crypto-native workflow sets it.
+ARG NATIVE_SOURCE_DATE_EPOCH
+ARG NATIVE_REPRODUCIBLE
+RUN cd libs/core/crypto-native && \
+    SOURCE_DATE_EPOCH="${NATIVE_SOURCE_DATE_EPOCH:-0}" \
+    CARGO_TARGET_DIR=/tmp/crypto-native-target \
+    node scripts/build-addon.mjs ${NATIVE_REPRODUCIBLE:+--reproducible=$NATIVE_REPRODUCIBLE} && \
+    rm -rf /tmp/crypto-native-target && \
+    mkdir -p /native && \
+    cp qauth-crypto-native.*.node qauth-crypto-native.*.node.sha256 /native/
 
 # Produce a self-contained deploy bundle at /deploy containing:
 #   - apps/auth-server's full source
@@ -50,6 +88,23 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter @qauth-labs/auth-server deploy --prod \
     --store-dir /pnpm/store /deploy
+
+# The deploy must hold the binding with its sidecar, and the two must match:
+# the server would otherwise start on the TypeScript backend (no binding) or
+# refuse to start (a mismatch), and the image build is the place to learn it.
+RUN set -eu; \
+    found=0; \
+    for binding in $(find /deploy/node_modules -path '*/@qauth-labs/crypto-native/qauth-crypto-native.*.node'); do \
+      (cd "$(dirname "$binding")" && sha256sum -c "$(basename "$binding").sha256"); \
+      found=$((found + 1)); \
+    done; \
+    test "$found" -gt 0
+
+# The binding alone, for the crypto-native workflow, which builds the musl
+# targets through this stage and attests what it exports:
+#   docker build --target native-binding --output type=local,dest=<dir> ...
+FROM scratch AS native-binding
+COPY --from=builder /native/ /
 
 # Stage 2: Runner.
 FROM node:26-alpine AS runner
