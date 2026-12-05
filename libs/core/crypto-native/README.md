@@ -27,8 +27,10 @@ build and checks its keys and signatures against OpenSSL.
 
 The binding loads on first use, never at import: `nativeAddonStatus()` says
 whether it loaded (and its SHA-256), is absent on this host, or was refused.
-When no binding is built for a host, `isNativeAddonAvailable()` returns `false`
-and consumers fall back to the noble backend.
+When no binding is built for a host, `isNativeAddonAvailable()` returns `false`.
+The auth server then keeps the noble backend only in a process that does not
+sign ML-DSA-65; one that signs refuses to start unless `ML_DSA_BACKEND=typescript`
+allows it (see At boot below).
 
 ## Platforms (#1196)
 
@@ -42,7 +44,9 @@ and consumers fall back to the noble backend.
 | `win32-x64-msvc`   | Windows runner                  | reported, not gated |
 
 Intel macOS (`darwin-x64`) is not built. A host with no binding for its
-platform, Intel macOS among them, finds none and keeps the TypeScript backend.
+platform, Intel macOS among them, finds none: there, a process that only
+verifies keeps the TypeScript backend, and one that signs ML-DSA-65 starts only
+with `ML_DSA_BACKEND=typescript`.
 
 The musl bindings are built through the auth-server image's builder stage
 (`docker build --target native-binding`), so the attested bytes come from the
