@@ -260,8 +260,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and stored signatures already issued; and the log lines and events to
   watch. A docs check holds every setting the page names to the
   configuration registry, every event type to the event registry, and every
-  code and quoted log line to the file that writes it. Item 11 is done; item
-  8 stays open, and hybrid signing stays default-off.
+  identifier in its inline code, guard mode and listed log line to the file
+  that defines it. Item 11 is done; item 8 stays open, and hybrid signing
+  stays default-off.
 
 - **A fetch process serves one origin only** ([#934]). The egress client's
   pool handed an idle fetch process to the next exchange whatever its host,
