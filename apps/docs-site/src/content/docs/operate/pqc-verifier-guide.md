@@ -207,7 +207,9 @@ a draft revision cannot silently change the wire shape:
   if the draft advances.
 
 > ✅ **Pin corrected (#274, the first half of review checklist item 1; the
-> independent-verifier half is #1201).** The in-code
+> second half, #1201, has a verifier that shares no code with QAuth, Go's
+> `crypto/mldsa`, check a running server's JWKS and hybrid tokens in CI: the
+> reader in `tools/pqc-interop` follows this page).** The in-code
 > constant was previously named `PQC_JOSE_COMPOSITE_DRAFT` and pointed at
 > `draft-prabel-jose-pq-composite-sigs-02` — a draft describing the
 > _concatenated composite_ construction QAuth deliberately does **not**
