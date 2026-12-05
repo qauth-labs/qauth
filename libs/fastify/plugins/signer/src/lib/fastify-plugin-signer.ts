@@ -1,3 +1,4 @@
+import { createRealmPublicKeysRepository } from '@qauth-labs/infra-db';
 import type { Signer } from '@qauth-labs/server-keys';
 import { createInProcessSigner, loadKekProvider } from '@qauth-labs/server-keys/custody';
 import type { FastifyInstance } from 'fastify';
@@ -6,7 +7,7 @@ import fp from 'fastify-plugin';
 import packageJson from '../../package.json';
 import type { SignerPluginOptions } from '../types';
 import { checkKeyCustody } from './key-custody-check';
-import { bootRealmKeysByName } from './realm-keys';
+import { bootRealmKeysByName, warnShortRsaKeys } from './realm-keys';
 import {
   createRepositoryKekCanaryStore,
   createRepositorySignerKeyStore,
@@ -107,7 +108,7 @@ export const signerPlugin = fp<SignerPluginOptions>(
     if (options.realmKeysBoot !== undefined) {
       const settings = options.realmKeysBoot;
       fastify.addHook('onReady', async () => {
-        await bootRealmKeysByName(
+        const result = await bootRealmKeysByName(
           {
             db: options.db,
             kekProvider,
@@ -116,6 +117,11 @@ export const signerPlugin = fp<SignerPluginOptions>(
             log: fastify.log,
           },
           settings
+        );
+        // RSA keys shorter than 3072 bits are accepted, with a warning (#1251).
+        await warnShortRsaKeys(
+          { realmPublicKeys: createRealmPublicKeysRepository(options.db), log: fastify.log },
+          { realmName: settings.realmName, result }
         );
       });
     }

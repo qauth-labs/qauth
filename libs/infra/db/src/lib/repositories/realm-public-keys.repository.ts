@@ -1,7 +1,13 @@
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 
-import type { DeniedRealmKey, RealmPublicKey, RealmPublicKeysRepository } from '../../types';
+import type {
+  DeniedRealmKey,
+  RealmPublicKey,
+  RealmPublicKeysRepository,
+  RealmRsaKeyInUse,
+} from '../../types';
 import { DbClient } from '../db';
+import { realms } from '../schema/core';
 import { realmKeyDenylist, realmPublicKeys } from '../schema/keys';
 
 /**
@@ -36,6 +42,28 @@ export function createRealmPublicKeysRepository(defaultDb: DbClient): RealmPubli
           asc(realmPublicKeys.publishAt),
           asc(realmPublicKeys.kid)
         );
+    },
+
+    async listShortRsaKeysInUse(
+      maxModulusBits: number,
+      tx?: DbClient
+    ): Promise<RealmRsaKeyInUse[]> {
+      const invoker = tx ?? defaultDb;
+      // `n` is unpadded base64url: k octets take ceil(4k / 3) characters.
+      const maxCharacters = Math.ceil((Math.ceil(maxModulusBits / 8) * 4) / 3);
+      const rows = await invoker
+        .select({ key: realmPublicKeys, realmName: realms.name })
+        .from(realmPublicKeys)
+        .innerJoin(realms, eq(realms.id, realmPublicKeys.realmId))
+        .where(
+          and(
+            inArray(realmPublicKeys.status, ['active', 'next']),
+            sql`${realmPublicKeys.publicJwk} ->> 'kty' = 'RSA'`,
+            sql`length(${realmPublicKeys.publicJwk} ->> 'n') <= ${maxCharacters}`
+          )
+        )
+        .orderBy(asc(realms.name), asc(realmPublicKeys.kid));
+      return rows.map(({ key, realmName }) => ({ ...key, realmName }));
     },
 
     async listDenied(tx?: DbClient): Promise<DeniedRealmKey[]> {

@@ -1,11 +1,17 @@
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
-import { createRealmsRepository, type DbClient } from '@qauth-labs/infra-db';
+import {
+  createRealmsRepository,
+  type DbClient,
+  type RealmPublicKeysRepository,
+} from '@qauth-labs/infra-db';
 import {
   isKeyPurpose,
   KEY_ALGORITHMS,
   type KeyAlgorithm,
   KeyCreationRefusedError,
   type KeyPurpose,
+  RECOMMENDED_RSA_MODULUS_BITS,
+  rsaModulusBits,
 } from '@qauth-labs/server-keys';
 import {
   bootRealmKeys,
@@ -214,6 +220,97 @@ export async function bootRealmKeysByName(
     deps.log.warn({ variable, realm: realm.name }, keyVariableWarning(variable, purpose));
   }
   return result;
+}
+
+/** The issue that explains the RSA key size warning. */
+const RSA_KEY_SIZE_ISSUE = 'https://github.com/qauth-labs/qauth/issues/1251';
+
+/** At most this many short RSA keys get a warning line each; one line counts the rest. */
+export const MAX_SHORT_RSA_KEY_WARNINGS = 20;
+
+/**
+ * The message logged at boot for an RSA key in use that is shorter than
+ * {@link RECOMMENDED_RSA_MODULUS_BITS} (#1251). It names the variables when
+ * the key came from one; the log line carries the realm, purpose, `kid` and
+ * length.
+ */
+export function shortRsaKeyWarning(bits: number, variables: readonly string[] = []): string {
+  const key =
+    variables.length > 0
+      ? `The RSA key that ${variables.join(' and ')} set has ${bits} bits`
+      : `An RSA key in use in the realm's key store has ${bits} bits`;
+  const replace =
+    variables.length > 0
+      ? `configure a key of at least ${RECOMMENDED_RSA_MODULUS_BITS} bits, which replaces the stored key at boot`
+      : `rotate it, which generates a ${RECOMMENDED_RSA_MODULUS_BITS}-bit key, or import a key of at least ${RECOMMENDED_RSA_MODULUS_BITS} bits`;
+  return `${key}. QAuth generates RSA keys of ${RECOMMENDED_RSA_MODULUS_BITS} bits, the interim classical size CNSA 1.0 names, and a later release may refuse shorter ones: ${replace}. See ${RSA_KEY_SIZE_ISSUE}.`;
+}
+
+/** What {@link warnShortRsaKeys} reads, and where it logs. */
+export interface ShortRsaKeyDependencies {
+  readonly realmPublicKeys: Pick<RealmPublicKeysRepository, 'listShortRsaKeysInUse'>;
+  readonly log: Pick<FastifyBaseLogger, 'warn'>;
+}
+
+/**
+ * Log one warning for each RSA key in use, `active` or `next`, in every
+ * realm, that is shorter than {@link RECOMMENDED_RSA_MODULUS_BITS} (#1251).
+ * Such keys are accepted: a configured or imported key of at least 2048 bits,
+ * or one an earlier release generated. `boot`, the default realm's key boot
+ * step, names the variables of the keys that came from one.
+ *
+ * At most {@link MAX_SHORT_RSA_KEY_WARNINGS} keys get a line each, and one
+ * more line counts the rest. A failed read is logged and does not stop the
+ * boot: the keys work as they did.
+ *
+ * @returns how many short RSA keys are in use
+ */
+export async function warnShortRsaKeys(
+  deps: ShortRsaKeyDependencies,
+  boot?: { readonly realmName: string; readonly result: RealmKeysBootResult }
+): Promise<number> {
+  let rows: Awaited<ReturnType<RealmPublicKeysRepository['listShortRsaKeysInUse']>>;
+  try {
+    rows = await deps.realmPublicKeys.listShortRsaKeysInUse(RECOMMENDED_RSA_MODULUS_BITS - 1);
+  } catch (error) {
+    deps.log.warn({ err: error }, 'The sizes of the stored RSA keys could not be read.');
+    return 0;
+  }
+  const variablesByKid = new Map<string, readonly string[]>();
+  if (boot !== undefined) {
+    const { imported, alreadyStored, inactive } = boot.result;
+    for (const key of [...imported, ...alreadyStored, ...inactive]) {
+      variablesByKid.set(key.kid, key.variables);
+    }
+  }
+
+  let short = 0;
+  for (const row of rows) {
+    const bits = rsaModulusBits(row.publicJwk);
+    if (bits === undefined || bits >= RECOMMENDED_RSA_MODULUS_BITS) continue;
+    short += 1;
+    if (short > MAX_SHORT_RSA_KEY_WARNINGS) continue;
+    const variables = row.realmName === boot?.realmName ? (variablesByKid.get(row.kid) ?? []) : [];
+    deps.log.warn(
+      {
+        realm: row.realmName,
+        purpose: row.purpose,
+        algorithm: row.algorithm,
+        kid: row.kid,
+        status: row.status,
+        bits,
+        ...(variables.length > 0 ? { variables } : {}),
+      },
+      shortRsaKeyWarning(bits, variables)
+    );
+  }
+  if (short > MAX_SHORT_RSA_KEY_WARNINGS) {
+    deps.log.warn(
+      { shortRsaKeys: short, logged: MAX_SHORT_RSA_KEY_WARNINGS },
+      `${short - MAX_SHORT_RSA_KEY_WARNINGS} more RSA keys in use are shorter than ${RECOMMENDED_RSA_MODULUS_BITS} bits. See ${RSA_KEY_SIZE_ISSUE}.`
+    );
+  }
+  return short;
 }
 
 /**

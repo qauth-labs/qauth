@@ -22,7 +22,7 @@ import {
   createRealmsRepository,
   type DatabaseInstance,
 } from '@qauth-labs/infra-db';
-import type { VerificationKey } from '@qauth-labs/server-keys';
+import { rsaModulusBits, type VerificationKey } from '@qauth-labs/server-keys';
 import {
   requireDockerOrSkip,
   type StartedPostgres,
@@ -34,7 +34,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { EnvironmentKeySettings } from '../types';
 import { signerPlugin } from './fastify-plugin-signer';
-import { createRealmKey, keyReplacedWarning, keyVariableWarning } from './realm-keys';
+import {
+  createRealmKey,
+  keyReplacedWarning,
+  keyVariableWarning,
+  shortRsaKeyWarning,
+} from './realm-keys';
 
 const KEK_ENV = { KEK: Buffer.alloc(32, 0xa1).toString('base64'), NODE_ENV: 'test' };
 const REALM = 'master';
@@ -102,7 +107,7 @@ async function verifyWithKeys(
 
 interface Node {
   readonly app: FastifyInstance;
-  readonly warnings: { variable?: string; msg: string }[];
+  readonly warnings: { variable?: string; bits?: number; msg: string; [field: string]: unknown }[];
 }
 
 describe('realm key boot integration (real Postgres)', () => {
@@ -147,7 +152,7 @@ describe('realm key boot integration (real Postgres)', () => {
         level: 'warn',
         stream: {
           write(line: string) {
-            const entry = JSON.parse(line) as { variable?: string; msg: string };
+            const entry = JSON.parse(line) as Node['warnings'][number];
             warnings.push(entry);
           },
         },
@@ -381,6 +386,57 @@ describe('realm key boot integration (real Postgres)', () => {
       'hello'
     );
     expect(warnings.filter((entry) => entry.variable !== undefined)).toEqual([]);
+    // A generated RSA key has 3072 bits, so no key size warning (#1251).
+    const rsa = jwks.keys.find((key) => key.kty === 'RSA');
+    expect(rsaModulusBits(rsa ?? {})).toBe(3072);
+    expect(warnings.filter((entry) => entry.bits !== undefined)).toEqual([]);
+    await app.close();
+  });
+
+  it('accepts a 2048-bit RS256 key variable and warns once for it at every boot (#1251)', async () => {
+    for (let run = 0; run < 2; run++) {
+      const { app, warnings } = await boot(OLD_VARIABLES);
+      expect(await storedKeys()).toContain('token_signing/RS256');
+      const variables = ['JWT_RS256_PRIVATE_KEY_PATH', 'JWT_RS256_KID'];
+      expect(warnings.filter((entry) => entry.bits !== undefined)).toEqual([
+        expect.objectContaining({
+          realm: REALM,
+          purpose: 'token_signing',
+          algorithm: 'RS256',
+          kid: 'rsa-2026',
+          status: 'active',
+          bits: 2048,
+          variables,
+          msg: shortRsaKeyWarning(2048, variables),
+        }),
+      ]);
+      await app.close();
+    }
+  });
+
+  it('warns at boot for an imported 2048-bit key, naming no variable (#1251)', async () => {
+    const first = await boot({});
+    const imported = await first.app.upstreamClientKeys?.importKey({
+      realmId: await realmId(),
+      providerId: 'oidc:acme',
+      algorithm: 'RS256',
+      kid: 'acme-2048',
+      privateKeyPem: RSA.privateKey,
+    });
+    expect(imported).toMatchObject({ kid: 'acme-2048', status: 'active' });
+    await first.app.close();
+
+    const { app, warnings } = await boot({});
+    expect(warnings.filter((entry) => entry.bits !== undefined)).toEqual([
+      expect.objectContaining({
+        realm: REALM,
+        purpose: 'upstream_client_assertion',
+        kid: 'acme-2048',
+        bits: 2048,
+        msg: shortRsaKeyWarning(2048),
+      }),
+    ]);
+    expect(warnings.find((entry) => entry.bits !== undefined)).not.toHaveProperty('variables');
     await app.close();
   });
 

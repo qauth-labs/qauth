@@ -279,6 +279,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `network` or `size` is still the process's word, as only the process sees
   the bytes. Reuse for one origin keeps an exchange at about 15 ms; a fresh
   process for every exchange would cost about 230 ms.
+- **New RSA keys have 3072 bits, and the boot warns about shorter ones in
+  use** ([#1251], ADR-005). QAuth generated RSA keys of 2048 bits, the
+  default of `jose`. CNSA 1.0 and the Chrome Root Program name at least 3072
+  bits as the interim classical size. Every RSA key QAuth generates now has
+  3072 bits: a fresh realm's RS256 `token_signing` key, and the RS256
+  event-signing, federation, trust anchor, upstream client-assertion and
+  upstream identity keys it makes. A configured or imported RSA key still
+  needs 2048 bits, and one shorter than 3072 is still accepted. At every
+  boot the signer logs one warning for each published RSA key under 3072
+  bits that is `active` or `next`, in every realm. The line names the key's
+  realm, purpose, `kid` and length, and its variables when a key variable
+  set it. After 20 such lines, one more counts the rest. Upstream identity
+  keys are never published, so the warning does not cover them.
+  **Action for operators**: none for the upgrade. To clear a warning,
+  rotate the key, which makes a 3072-bit one, or configure or import a key
+  of at least 3072 bits. The `token_signing` keys rotate on their own. A
+  later release may refuse keys under 3072 bits; that is decided on its own.
 
 ## [0.2.10] - 2026-12-04
 
@@ -5839,6 +5856,7 @@ It adds migrations 0068 and 0069.
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
 [#1226]: https://github.com/qauth-labs/qauth/pull/1226
 [#1232]: https://github.com/qauth-labs/qauth/issues/1232
+[#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
 ### Deprecated
 
