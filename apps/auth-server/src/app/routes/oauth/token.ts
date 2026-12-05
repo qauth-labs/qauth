@@ -24,7 +24,6 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
-import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
 import { adminIssuance } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
@@ -42,6 +41,7 @@ import {
 } from '../../helpers/client-auth';
 import { clientNameClaim } from '../../helpers/client-display';
 import { isAgentClient, isCimdClient } from '../../helpers/client-resolution';
+import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';
 import { consentCovers } from '../../helpers/consent';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
@@ -3398,6 +3398,16 @@ async function handleJwtBearer(
       accountRefusal ?? 'user_not_found',
       user?.id ?? null
     );
+    throw new InvalidGrantError('the presented assertion is not acceptable');
+  }
+  // So is one issued to this client before it was last suspended, also once
+  // the suspension is lifted (#1111), on the same clock.
+  const clientRefusal = clientCredentialRefusal(
+    client,
+    (assertion.issuedAt - env.ID_JAG_CLOCK_SKEW_LEEWAY) * 1000
+  );
+  if (clientRefusal !== null) {
+    await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
     throw new InvalidGrantError('the presented assertion is not acceptable');
   }
 

@@ -7779,6 +7779,33 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
     ]);
   });
 
+  it('rejects an assertion issued to its client before the client was last suspended, once lifted (#1111)', async () => {
+    enableIdJag();
+    const idpKey = await wireTrustedIdp();
+    const { fastify, ctx } = setupConsumeStub();
+    // Issued two minutes ago, still within its lifetime; the client was
+    // suspended a minute ago and the suspension is lifted since.
+    const now = Math.floor(Date.now() / 1000);
+    const findClient = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
+    const client = (await findClient()) as Record<string, unknown>;
+    findClient.mockResolvedValue({ ...client, notValidBefore: (now - 60) * 1000 });
+
+    await expect(
+      invoke(
+        fastify,
+        ctx,
+        bearerRequest(await signIdJag(idpKey, { iat: now - 120, exp: now + 60 }))
+      )
+    ).rejects.toBeInstanceOf(InvalidGrantError);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+      expect.objectContaining({
+        error: 'invalid_grant',
+        reason: 'issued_before_client_suspension',
+      }),
+    ]);
+  });
+
   it('counts an assertion as issued the clock-skew leeway earlier than its iat (#748)', async () => {
     enableIdJag();
     const idpKey = await wireTrustedIdp();
