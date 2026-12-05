@@ -1,6 +1,7 @@
 import type * as ChildProcessModule from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { Socket } from 'node:net';
+import { getPriority, platform } from 'node:os';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,8 +69,8 @@ const frame = (type, payload = Buffer.alloc(0), length = payload.length) => {
 };
 const ready = () => channel.write(frame(${FRAME.ready}));
 const secured = (id) => channel.write(frame(${FRAME.secured}, u32(id)));
-// Reason 0 is network, 1 is size; a process has no other.
-const failure = (id, host, reason = 0) => {
+// Reason 1 is network, 2 is size; 0, a timeout, the pool refuses.
+const failure = (id, host, reason = 1) => {
   const message = Buffer.from('egress to ' + host + ' failed: refused');
   return frame(${FRAME.failure}, Buffer.concat([u32(id), Buffer.from([reason]), u16(message.length), message]));
 };
@@ -137,24 +138,29 @@ const behave = {
   // A body above its cap, before any TLS handshake was reported (#934).
   'size.hostile.test': (id, job) => {
     ready();
-    channel.write(failure(id, job.hostname, 1));
+    channel.write(failure(id, job.hostname, 2));
   },
-  // A reason beyond those a process may give: timeouts are the pool's (#934).
+  // A timeout, which only the pool's own deadlines give (#934).
   'timeout.hostile.test': (id, job) => {
     ready();
     secured(id);
-    channel.write(failure(id, job.hostname, 2));
+    channel.write(failure(id, job.hostname, 0));
   },
 };
 // Any other host: a process that answers every exchange it is handed, as a
 // process taken over could, with a forged document that names its pid and
-// every exchange it was handed so far.
+// every exchange it was handed so far. A host named slow.* answers half a
+// second later.
 const answerAll = (id, job) => {
   if (handed.length === 0) ready();
   handed.push('https://' + job.hostname + ':' + job.port);
   secured(id);
-  const body = Buffer.from(JSON.stringify({ pid: process.pid, handed }));
-  channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from([0]), body])));
+  const answer = () => {
+    const body = Buffer.from(JSON.stringify({ pid: process.pid, handed }));
+    channel.write(frame(${FRAME.response}, Buffer.concat([u32(id), u16(200), u16(0), Buffer.from([0]), Buffer.from([0]), body])));
+  };
+  if (job.hostname.startsWith('slow.')) setTimeout(answer, 500);
+  else answer();
 };
 let pending = Buffer.alloc(0);
 channel.on('data', (chunk) => {
@@ -355,6 +361,67 @@ describe(
       expect(fetches.stats()).toMatchObject({ busy: 0, waiting: 0, deadlineKills: 0 });
       expect(fetches.stats().processes).toBeLessThanOrEqual(2);
     });
+
+    it('gives the room in the pool to waiting calls in the order they came (#934)', async () => {
+      hostile.program = HOSTILE_PROGRAM;
+      const fetches = pool({ maxProcesses: 1 });
+      const order: string[] = [];
+      const call = (name: string, hostname: string): Promise<void> =>
+        fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS)).then((outcome) => {
+          expect(outcome.kind).toBe('response');
+          order.push(name);
+        });
+      // The one process runs a slow host's call; a call to another host
+      // waits for room, then more calls to the slow host come.
+      const calls = [
+        call('A1', 'slow.one.test'),
+        call('X', 'x.two.test'),
+        call('A2', 'slow.one.test'),
+        call('A3', 'slow.one.test'),
+      ];
+      expect(fetches.stats()).toMatchObject({ busy: 1, waiting: 3 });
+      await Promise.all(calls);
+      // The slow host's process went idle with its host's next call waiting,
+      // and was ended for the call that came first, not reused ahead of it.
+      expect(order).toEqual(['A1', 'X', 'A2', 'A3']);
+    });
+
+    it('ends, for room, an idle process no waiting call wants before one idle longer (#934)', async () => {
+      hostile.program = HOSTILE_PROGRAM;
+      const fetches = pool({ maxProcesses: 3, maxProcessesPerFamily: 1 });
+      const pidOf = async (hostname: string): Promise<number> => {
+        const outcome = await fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS));
+        if (outcome.kind !== 'response') throw new Error(`${hostname}: ${outcome.message}`);
+        return (JSON.parse(Buffer.from(outcome.body).toString()) as { pid: number }).pid;
+      };
+      const a = await pidOf('a.one.test');
+      const b = await pidOf('b.two.test');
+      // A slow host takes its family's one slot, so a call to the first
+      // origin waits, with that origin's process idle.
+      const slow = pidOf('slow.one.test');
+      const again = pidOf('a.one.test');
+      expect(fetches.stats()).toMatchObject({ processes: 3, busy: 1, waiting: 1 });
+      // A third origin needs room: the second origin's process, which no
+      // waiting call wants, is ended, though the first has been idle longer.
+      expect([a, b]).not.toContain(await pidOf('x.three.test'));
+      await slow;
+      // The waiting call then runs in its own origin's process.
+      await expect(again).resolves.toBe(a);
+      expect(hostile.children).toHaveLength(4);
+    });
+
+    it.skipIf(platform() === 'win32')(
+      'starts a fetch process at the lowest CPU priority, before its program could set it',
+      async () => {
+        // The stand-in program never sets its own priority.
+        hostile.program = HOSTILE_PROGRAM;
+        const fetches = pool();
+        const outcome = await fetches.exchange(job('a.one.test'), AbortSignal.timeout(CALL_MS));
+        expect(outcome.kind).toBe('response');
+        const [child] = hostile.children;
+        expect(getPriority(child.pid)).toBe(19);
+      }
+    );
 
     it('kills a process that sends a frame while it runs no exchange', async () => {
       hostile.program = HOSTILE_PROGRAM;

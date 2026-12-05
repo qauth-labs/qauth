@@ -499,11 +499,14 @@ export const FRAME = Object.freeze({
 } as const);
 
 /**
- * The reasons a fetch process may give for a failure, each sent as its index
- * here. `timeout` and `busy` are the pool's own: it keeps the deadlines and
- * the bounds, in the server's process, and gives those reasons itself (#934).
+ * The failure reasons of the channel, each sent as its index here. A fetch
+ * process sends `network` or `size`. `timeout` keeps its index, so that the
+ * codes never shift, but the pool refuses it: the pool keeps the deadlines,
+ * in the server's process, and gives that reason itself, as it does `busy`
+ * (#934).
  */
 export const FETCH_PROCESS_FAILURE_REASONS: readonly ExchangeFailureReason[] = Object.freeze([
+  'timeout',
   'network',
   'size',
 ]);
@@ -768,9 +771,9 @@ const OWN_TIMER_SLACK_MS = 1000;
 
 /**
  * The frame of an outcome, or of a failure when it cannot be framed. A
- * `timeout` goes as `network`: the pool gives that reason itself, and this
- * process's own connect timer, a second behind the pool's, only ends a
- * connection the pool has not killed yet.
+ * `timeout` goes as `network`, as the pool refuses it: the pool gives that
+ * reason itself, and this process's own connect timer, a second behind the
+ * pool's, only ends a connection the pool has not killed yet.
  */
 function outcomeFrame(id: number, job: ExchangeJob, outcome: ExchangeOutcome): Uint8Array[] {
   try {

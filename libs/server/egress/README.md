@@ -200,12 +200,13 @@ A process can be killed.
 - **Deadlines stay in the server's process.** The connect time runs until the process reports the
   end of the TLS handshake; the total time runs for the whole call. A process that passes either is
   killed with `SIGKILL`, the call fails with `timeout`, and a fresh process starts when a call next
-  needs one. A process holds its slot until it has exited. A `timeout` is the pool's alone: a
-  process has no way to report one.
+  needs one. A process holds its slot until it has exited. A `timeout` is the pool's alone: the pool
+  refuses one from a process, whose own connect timer, a second behind the pool's, reports
+  `network`.
 - **Nothing of the server's.** A process starts with an empty environment, `/dev/null` for its
   standard streams, no file descriptor of the server's but its [channel](#the-channel), none of the
   server's Node flags and no native addons (`--no-addons`), a 64 MiB heap, the lowest CPU priority
-  and, on Linux, the highest OOM score, so that the kernel ends a fetch process before the server
+  from the moment it starts and, on Linux, the highest OOM score, so that the kernel ends a fetch process before the server
   when memory runs out.
 - **The descriptors, in detail.** Node opens its own descriptors close-on-exec and marks a low few
   it inherits, but a supervisor (a CI runner, an init system, a shell) can hand the server higher
@@ -231,15 +232,21 @@ A process can be killed.
   the headers and the body, and waits for the next; it keeps nothing between them. It is handed the
   exchanges of the origin it was started for only (`https`, host and port), so a process that a
   host has taken over never answers an exchange with another host, with a forged JWKS or CIMD
-  document for instance. An idle process serves only a later call to its own origin; when every
-  process is taken, a call to another origin ends the process idle longest and runs in a fresh one.
-  An idle process exits after a minute. The pool checks every answer against the bounds of the
+  document for instance. An idle process serves only a later call to its own origin. When the pool
+  is full and no idle process serves a call's origin, an idle process of another origin is ended
+  for it, the one idle longest that no waiting call wants, and the call runs in a fresh one. Waiting
+  calls get that room in the order they came: a later call to an origin with an idle process of its
+  own may start on it, but takes no room an earlier call waits for. An idle process exits after a
+  minute. The pool checks every answer against the bounds of the
   [channel](#the-channel) and kills a process that answers out of turn, out of shape or beyond a
   bound.
 - **Why a process is reused at all.** An exchange in a fresh process takes about 230 ms on a
   developer machine, most of it the process's start; in a process reused for its origin, about
   15 ms (`process-pool.test.ts` measures both). Calls on the sign-in path, such as the breached
-  password range lookup, go to one origin again and again. The cost of reuse: a process that was
+  password range lookup, go to one origin again and again. A caller who names a new origin for
+  every call, such as a stream of unknown CIMD `client_id` hosts, makes the pool start a process
+  for each and end idle processes of other origins to do so; the starts run at the lowest CPU
+  priority, so the server's own work comes first. The cost of reuse: a process that was
   taken over answers its own origin's later exchanges, and reads their requests, until it exits.
   The origin's own server could do that anyway; someone on the network path who took the process
   over during a handshake, without the origin's certificate, keeps that hold after leaving the path.
@@ -298,7 +305,7 @@ frame of a type only when the process may send it, at most as long as that type'
 | ---------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | `ready`    | Once, first.                                    | Nothing.                                                                                                                                                                                          | 0 bytes                     |
 | `secured`  | Once per exchange: its TLS handshake is done.   | The exchange's id (4 bytes).                                                                                                                                                                      | 4 bytes                     |
-| `failure`  | To end an exchange.                             | Id (4), reason (1: `network` or `size`), message length (2), message in UTF-8.                                                                                                                    | 2 055 bytes                 |
+| `failure`  | To end an exchange.                             | Id (4), reason (1: 1 `network`, 2 `size`; 0, `timeout`, is refused), message length (2), message in UTF-8.                                                                                        | 2 055 bytes                 |
 | `response` | To end an exchange, once it has sent `secured`. | Id (4), status (2), header count (2); per header the name's length (2) and the name, the value's length (2) and the value; a location flag (1) and the location's length (2) and bytes; the body. | `maxResponseBytes` + 24 987 |
 
 Each field of a frame is checked against its own bound before it is decoded:
@@ -313,7 +320,7 @@ Each field of a frame is checked against its own bound before it is decoded:
 | Names and values together | 16 KiB, the cap of the response head.                                                                                                                              |
 | `Location`                | 8 KiB; valid as an HTTP header value.                                                                                                                              |
 | Body                      | The job's `maxResponseBytes`.                                                                                                                                      |
-| Failure reason            | `network`, or `size` once the process has sent `secured`; `timeout` and `busy` are the pool's own.                                                                 |
+| Failure reason            | `network`, or `size` once the process has sent `secured`; `timeout` and `busy` are the pool's own, so a `timeout` is refused and `busy` has no code.               |
 | Failure message           | 2 KiB of valid UTF-8 as sent, before the pool cleans it; then one line of 512 characters at most that starts `egress to <host> failed: `, or the pool's own words. |
 
 On a bad frame:
