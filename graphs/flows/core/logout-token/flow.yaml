@@ -229,18 +229,18 @@ states:
       - guard: "issuedFor == 'otherClient'"
         target: invalid_token.not_management_client
         say: "the token's client_id is not the system client's"
-        source: apps/auth-server/src/app/helpers/management-token.ts:84
+        source: apps/auth-server/src/app/helpers/management-token.ts:85
       - guard: "issuedFor == 'delegated'"
         target: invalid_token.delegated
         say: 'the token acts for an agent'
-        source: apps/auth-server/src/app/helpers/management-token.ts:88
+        source: apps/auth-server/src/app/helpers/management-token.ts:89
       - guard: "issuedFor == 'otherAudience'"
         target: invalid_token.wrong_audience
         say: "the token's audience is not exactly the developer API's (#524), nor, on a live token, the system client's id"
-        source: apps/auth-server/src/app/helpers/management-token.ts:105
+        source: apps/auth-server/src/app/helpers/management-token.ts:106
       - target: checkingBinding
         say: "the token is the portal's"
-        source: apps/auth-server/src/app/helpers/management-token.ts:107
+        source: apps/auth-server/src/app/helpers/management-token.ts:108
 
   checkingBinding:
     title: Refuse a DPoP-bound token
@@ -486,7 +486,7 @@ states:
   invalid_token.not_management_client:
     type: final
     title: Refuse a token issued to another client
-    source: apps/auth-server/src/app/helpers/management-token.ts:85
+    source: apps/auth-server/src/app/helpers/management-token.ts:86
     response:
       status: 401
       headers:
@@ -505,7 +505,7 @@ states:
   invalid_token.delegated:
     type: final
     title: Refuse a token that acts for an agent
-    source: apps/auth-server/src/app/helpers/management-token.ts:89
+    source: apps/auth-server/src/app/helpers/management-token.ts:90
     response:
       status: 401
       headers:
@@ -524,7 +524,7 @@ states:
   invalid_token.wrong_audience:
     type: final
     title: Refuse a token for another audience
-    source: apps/auth-server/src/app/helpers/management-token.ts:106
+    source: apps/auth-server/src/app/helpers/management-token.ts:107
     response:
       status: 401
       headers:
