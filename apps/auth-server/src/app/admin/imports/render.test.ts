@@ -265,7 +265,7 @@ function promotionPlan(): ImportPlan {
           ? {
               ...entry,
               jwks_uri: APP.jwks_uri,
-              redirect_uris: [...entry.redirect_uris, 'http://localhost/cb'],
+              redirect_uris: [...(entry.redirect_uris ?? []), 'http://localhost/cb'],
             }
           : entry
       ),

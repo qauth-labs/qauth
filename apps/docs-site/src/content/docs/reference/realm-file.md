@@ -436,15 +436,8 @@ The same file applied again plans nothing, and its apply changes nothing.
 
 A live realm's [paired sandbox](/operate/sandbox-realm/) is where its
 configuration is tried. A **promotion** moves it to the live realm: both
-import routes take `source` in place of `file`,
-
-```json
-{
-  "mode": "dry-run",
-  "source": { "type": "sandbox", "realmId": "<the sandbox's id>", "select": [] }
-}
-```
-
+import routes take `source` in place of `file`, such as
+`{ "mode": "dry-run", "source": { "type": "sandbox", "realmId": "<the sandbox's id>", "select": [] } }`,
 and plan the sandbox's own realm file, as `realms.export` answers it,
 against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
 `file` or `source`, never both (400).
