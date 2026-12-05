@@ -39,7 +39,10 @@ planned, in [#1195](https://github.com/qauth-labs/qauth/issues/1195).
 A hybrid signature protects a token only where the verifier checks the
 post-quantum half. A verifier that ignores `pqc_alg` checks the Ed25519
 signature alone, and gets Ed25519 security only: whoever can forge Ed25519 can
-forge the token for it.
+forge the token for it. And it protects a token only as far as the verifier's
+copy of the ML-DSA-65 key can be trusted: a key fetched over TLS with a
+classical certificate can be swapped by whoever breaks that certificate
+([What verifiers must do](#what-verifiers-must-do)).
 
 ## Before you turn it on
 
@@ -77,7 +80,10 @@ a node of the same release whose value differs refuses to boot. Restart every
 node at once with the new values. A rolling restart needs
 `CONFIG_DIGEST_ROLLOUT=true` on the nodes that start with the new values,
 removed once every node runs them. During such a rollout, a node with hybrid
-signing on refuses the Ed25519-only tokens the other nodes still issue.
+signing on refuses the Ed25519-only tokens the other nodes still issue, and a
+node with it still off checks every token, hybrid ones included, on its
+Ed25519 signature alone: until the last node switches, the deployment has
+Ed25519 security only. Keep the rollout short.
 
 In a deployment that splits the [service roles](/operate/service-roles/),
 start the `signer` nodes with the new values first. A signer with hybrid signing
@@ -118,22 +124,29 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing
 ### Check it
 
 From outside, with `curl`, `jq` and Node.js, against the realm's issuer
-(`https://auth.example.com` here):
+(`https://auth.example.com` here). Set the client variables with `read -rs`,
+so the secrets stay out of the shell history. The commands hand the secrets
+and the token to `curl` and `node` on their standard input, through the shell's
+own `printf`, so other users of the host cannot read them in the process list.
 
 ```bash
 # The JWKS lists an AKP key with alg ML-DSA-65 beside the OKP key.
 curl -s https://auth.example.com/.well-known/jwks.json | jq '[.keys[] | {kty, alg, kid}]'
 
 # A token from a machine client of the realm (client_secret_basic here).
-TOKEN=$(curl -s -u "$CLIENT_ID:$CLIENT_SECRET" https://auth.example.com/oauth/token \
-  -d grant_type=client_credentials -d scope="$SCOPE" | jq -r .access_token)
+TOKEN=$(printf 'user = "%s:%s"\n' "$CLIENT_ID" "$CLIENT_SECRET" \
+  | curl -s -K - https://auth.example.com/oauth/token \
+    -d grant_type=client_credentials -d scope="$SCOPE" \
+  | jq -r .access_token)
 
 # Its signed header: "alg": "EdDSA", with pqc_ver, pqc_alg and pqc_kid.
-node -p 'JSON.parse(Buffer.from(process.argv[1].split(".")[0], "base64url"))' "$TOKEN"
+printf '%s' "$TOKEN" \
+  | node -e 'const t = require("fs").readFileSync(0, "utf8");
+      console.log(JSON.parse(Buffer.from(t.split(".")[0], "base64url")))'
 
 # Introspected by the resource server's client: active, with the signature.
-curl -s -u "$RS_CLIENT_ID:$RS_CLIENT_SECRET" -d token="$TOKEN" \
-  https://auth.example.com/oauth/introspect \
+printf 'user = "%s:%s"\ndata = "token=%s"\n' "$RS_CLIENT_ID" "$RS_CLIENT_SECRET" "$TOKEN" \
+  | curl -s -K - https://auth.example.com/oauth/introspect \
   | jq '{active, pqc_alg, signature_length: (.pqc_signature | length)}'
 ```
 
@@ -191,10 +204,12 @@ the Ed25519-only tokens the server still issues. That fails closed, so it is a
 loss of availability, not of security. Before you run the command, set `pqc`
 on each resource server's guard to `'accept'`, the migration window of
 [What verifiers must do](#what-verifiers-must-do), and set it to `'required'`
-one access token lifetime after you turn hybrid signing on.
+once every node runs with hybrid signing on.
 
-To see each realm's active and waiting token keys, on the database as the owner
-role (the signer's tables):
+To see each realm's active and waiting token keys, query the database as the
+signer's user where each role has a user of its own (only it reads
+`realm_keys`), or as the deployment's one user
+([Database users](/operate/topology/#database-users)):
 
 ```sql
 SELECT r.name AS realm, k.algorithm, k.kid, k.status, k.pair_id
@@ -232,16 +247,26 @@ policy ([PQC Verifier Guide §5](/operate/pqc-verifier-guide/#5-verifying-with-r
   follows the issuer: `'required'` while the realm's JWKS publishes an `AKP`
   key, `'off'` while it publishes none. Set `'required'` explicitly once
   hybrid signing is on, so the policy does not depend on what the JWKS lists.
+- **What `'required'` does not cover.** The guard fetches the JWKS, and calls
+  introspection, over ordinary HTTPS. Whoever can break the TLS certificate in
+  front of the issuer, an ECDSA or RSA certificate today, can serve another
+  `AKP` key and answer the introspection calls, and every token they forge
+  then passes `'required'` too. The guard takes no pinned key yet. Where that
+  attacker matters, keep the guard's path to the issuer on a network such an
+  attacker cannot reach, and see the
+  [PQC Verifier Guide](/operate/pqc-verifier-guide/#if-you-want-to-validate-the-post-quantum-signature)
+  on getting the key over a post-quantum channel.
 - **`'accept'` is a downgrade, not a safe middle.** It accepts a token whose
   header asserts no post-quantum signature on its Ed25519 signature alone.
   Whoever can forge Ed25519 writes such a header and is accepted, so a guard
   in `'accept'` mode has Ed25519 security only, against every token. It exists
-  for a bounded migration window, while tokens issued before the switch are
-  still in flight: the longest access token lifetime of the realm, which is
-  `ACCESS_TOKEN_LIFESPAN` (900 seconds by default) and, for `development`
-  clients, `DEV_ACCESS_TOKEN_LIFESPAN` (28800). Write down when the window ends,
-  and set `'required'` then. The guard logs a warning at start while `pqc` is
-  `'accept'`.
+  for a bounded migration window: from the moment the realm's JWKS first lists
+  an `AKP` key while the server still issues Ed25519-only tokens, until every
+  node of the server signs hybrid. From then on the server itself refuses
+  every token issued before the switch, so a guard that stays in `'accept'`
+  keeps only those tokens working, and pays for it with Ed25519 security for
+  every token. Write down when the window ends, and set `'required'` then. The
+  guard logs a warning at start while `pqc` is `'accept'`.
 - **`'off'` checks Ed25519 alone**, as a classical verifier does.
 - **The guard needs introspection credentials** (`introspectionClient`) to get
   the detached signature. `pqc: 'accept'` or `'required'` without it does not
@@ -307,9 +332,12 @@ is dropped is refused at the server's own checks before it expires. Both fail
 closed; `noeviction` shows the shortage at once, at issuance.
 
 **JWKS.** Each hybrid pair adds about 2.9 KB to the realm JWKS: the ML-DSA-65
-public key is 1952 bytes, 2603 base64url characters. Through a rotation's
-retention window the JWKS holds two pairs, 5742 bytes. Check that every
-verifier's JWKS client takes a set of that size.
+public key is 1952 bytes, 2603 base64url characters. The JWKS holds two pairs,
+5742 bytes, from the day a rotation publishes the `next` pair until the old
+pair's retention ends: 21 days of every 90 with the defaults
+(`KEY_PREPUBLISH_DAYS` and `KEY_RETIRED_RETENTION_DAYS`). The bench's realm has
+no RS256 key; a realm that has one, as a fresh realm does, publishes about 450
+bytes more. Check that every verifier's JWKS client takes a set of that size.
 
 **Introspection responses.** A response that carries the signature is about
 4.7 KB, almost all of it the signature. It travels in a response body, which
@@ -393,7 +421,9 @@ library, with no command or admin API route yet
 ### Emergency retirement
 
 A pair that may be compromised is retired at once, without the overlap
-([Emergency retirement](/operate/keys/#emergency-retirement)):
+([Emergency retirement](/operate/keys/#emergency-retirement)). Run the command
+on a host that holds the KEK, with the server's environment, the two settings
+included:
 
 ```bash
 pnpm nx run auth-server:keys:retire --kid=<the Ed25519 key's kid> --realm=<realm> --yes
@@ -401,7 +431,11 @@ pnpm nx run auth-server:keys:retire --kid=<the Ed25519 key's kid> --realm=<realm
 
 - The ML-DSA-65 partner goes with the Ed25519 key: both are marked
   `compromised`, leave the JWKS, and go on the realm's denylist.
-- A new pair signs at once, with no pre-publication.
+- A new pair signs at once, with no pre-publication. The command creates a
+  pair only when it runs with hybrid signing on. Run without the two settings
+  while the server has hybrid signing on, it creates a lone Ed25519 key: the
+  realm then cannot issue a token (`no complete hybrid pair`), and the default
+  realm's next boot stops with `HYBRID_PAIR_INCOMPLETE`.
 - Every refresh token family and browser session of the realm used since the
   pair may have signed is revoked or ended.
 - `urn:qauth:event:key.emergency_retired:v1-rc.0`, a critical event, names each
@@ -481,8 +515,10 @@ What happens to what was already issued:
   half, so a guard in any mode but `'off'` still verifies it.
 - **Their stored signatures** stay in Redis until each token expires, and
   introspection and the reference endpoint still hand them out: they are read
-  whatever the switch says. One access token lifetime after the switch, the
-  store is empty.
+  whatever the switch says. Once the longest access token lifetime of any
+  realm has passed since the switch, the store is empty. A realm's policy may
+  set that lifetime above the defaults
+  ([Realm Policies](/reference/realm-policies/#tokens)).
 - **The pair stays active.** The scheduled rotation's next key is an Ed25519
   key alone; at that switch the ML-DSA-65 key is retired with its partner, and
   it leaves the JWKS when the retention ends. Until then, turning hybrid
@@ -527,8 +563,8 @@ through the routes the [Events](/reference/events/) page describes.
   `post-quantum signature unavailable`, `no matching post-quantum key` or
   `post-quantum signature verification failed`.
 - **Reading a rise:** right after the switch, it is the tokens issued before
-  it, for one access token lifetime. Later, with Redis well, it is a forged or
-  altered token, or store entries that were lost.
+  it, for the longest access token lifetime. Later, with Redis well, it is a
+  forged or altered token, or store entries that were lost.
 
 ### The ML-DSA-65 backend
 
