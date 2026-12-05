@@ -16,6 +16,10 @@ export interface NativeMlDsaAddon {
   mldsa65PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
   mldsa65Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
   mldsa65Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
+  /** ML-DSA-87 (#1198): `aws_lc_rs::signature::ML_DSA_87_SIGNING` from the seed. */
+  mldsa87PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
+  mldsa87Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
+  mldsa87Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
 }
 
 /**
@@ -24,7 +28,7 @@ export interface NativeMlDsaAddon {
  * - `loaded`: a binding was found, passed its integrity check (or, under
  *   `QAUTH_NATIVE_ADDON_INTEGRITY=permissive`, had no sidecar) and loaded.
  * - `absent`: no binding is built for this host under any name it is looked
- *   for by. The pure-TS backend serves ML-DSA-65.
+ *   for by. The pure-TS backend serves ML-DSA-65 and ML-DSA-87.
  * - `refused`: a binding was found but was not loaded: its checksum did not
  *   match its sidecar, its sidecar is missing or malformed in `enforce` mode,
  *   or it failed to load. A tampering signal or a broken installation, never
@@ -245,7 +249,7 @@ export function nativeAddonStatus(): NativeAddonStatus {
   return processOutcome().status;
 }
 
-/** Whether the native ML-DSA-65 addon is available (and integrity-verified). */
+/** Whether the native ML-DSA addon is available (and integrity-verified). */
 export function isNativeAddonAvailable(): boolean {
   return processOutcome().addon !== null;
 }
@@ -273,7 +277,7 @@ export function requireAddon(): NativeMlDsaAddon {
     const reasons = nativeAddonLoadDiagnostics();
     const detail = reasons.length > 0 ? ` Reasons: ${reasons.join('; ')}` : '';
     throw new Error(
-      'The native ML-DSA-65 addon is not available on this platform. Run ' +
+      'The native ML-DSA addon is not available on this platform. Run ' +
         '`pnpm nx run crypto-native:build-native` in this repo, install a ' +
         'provenance-attested prebuild, or use the @noble/post-quantum backend ' +
         `(#243).${detail}`

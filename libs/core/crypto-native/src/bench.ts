@@ -1,5 +1,5 @@
 /**
- * ML-DSA-65 native (aws-lc-rs) vs pure-TS (@noble/post-quantum) micro-benchmark
+ * ML-DSA-65 and ML-DSA-87 native (aws-lc-rs) vs pure-TS (@noble/post-quantum) micro-benchmark
  * (#244 AC: "Benchmark native vs pure-TS performance to justify the added
  * complexity"). Run with the addon built:
  *
@@ -10,7 +10,7 @@
  */
 import { getSignatureBackend, type SignatureBackend } from '@qauth-labs/core-crypto';
 
-import { isNativeAddonAvailable, mlDsaNativeBackend } from './index';
+import { isNativeAddonAvailable, NATIVE_ML_DSA_BACKENDS } from './index';
 
 const ITERATIONS = 200;
 const message = new TextEncoder().encode('benchmark message');
@@ -37,12 +37,14 @@ function benchBackend(name: string, backend: SignatureBackend): void {
 }
 
 function main(): void {
-  console.log(`ML-DSA-65 backend benchmark (${ITERATIONS} iterations)`);
-  benchBackend('pure-TS (@noble/post-quantum)', getSignatureBackend('ML-DSA-65', ['ML-DSA-65']));
-  if (isNativeAddonAvailable()) {
-    benchBackend('native (aws-lc-rs)', mlDsaNativeBackend);
-  } else {
-    console.log('\nnative (aws-lc-rs): addon not built — run crypto-native:build-native first.');
+  for (const alg of ['ML-DSA-65', 'ML-DSA-87'] as const) {
+    console.log(`\n${alg} backend benchmark (${ITERATIONS} iterations)`);
+    benchBackend('pure-TS (@noble/post-quantum)', getSignatureBackend(alg, [alg]));
+    if (isNativeAddonAvailable()) {
+      benchBackend('native (aws-lc-rs)', NATIVE_ML_DSA_BACKENDS[alg]);
+    } else {
+      console.log('\nnative (aws-lc-rs): addon not built — run crypto-native:build-native first.');
+    }
   }
 }
 
