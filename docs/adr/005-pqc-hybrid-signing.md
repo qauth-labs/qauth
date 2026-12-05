@@ -144,7 +144,7 @@
 >
 > **Phase 2 is now.** Phase 2 below targeted 2027. Hybrid signing has shipped (#275), the server checks its post-quantum half (#1187), and it goes on by default with #1195 (the amendment below). An order of work replaces the date: the amendment below sets it, and the pre-default-on checklist gates it. Phase 3, pure post-quantum signing, keeps its target.
 >
-> **Watched.** The [spec pin log](../spec-pin-log.md) watches the `lattices/` repository and CIRG's statements, and re-checks them by 2027-01-05, because CIRG expects the attack to be improved.
+> **Watched.** The [spec pin log](../spec-pin-log.md) watches the `lattices/` repository and CIRG's statements, and re-checks them by 2027-01-07, because CIRG expects the attack to be improved.
 >
 > **Amendment (2026-12-05, #1191): hybrid signing goes on by default.** On 2026-12-03 the maintainer put the post-quantum work first in QAuth's plan and decided that hybrid signing goes on by default. The amendment above (#1190) gives the reason: RSA and elliptic-curve signatures may become forgeable within the life of today's keys, and a hybrid signature holds while either of its halves holds. [ADR-018](./018-1-0-scope-and-stability.md) §3 is amended the same day.
 >

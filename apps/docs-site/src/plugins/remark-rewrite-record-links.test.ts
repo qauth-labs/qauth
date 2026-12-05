@@ -412,7 +412,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // links (the four tracking issues it names and the PQC Verifier Guide),
     // its link to ADR-018 (→ ROUTE), and the ADR-005 amendment's link to the
     // review (→ ROUTE).
-    expect(extractAllLinks()).toHaveLength(596);
+    //
+    // 596 → 612 with the 2026-12-05 amendments to ADR-005 (#1190, #1191) and
+    // ADR-018: eleven external links (the sources of the threat model and FIPS
+    // 205), four → ROUTE (the crypto inventory, ADR-018 and the PQC gate review
+    // from ADR-005; ADR-005 from ADR-018) and the spec pin log (→ BLOB).
+    expect(extractAllLinks()).toHaveLength(612);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -546,7 +551,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // anchors. Route, blob and unresolved unchanged by the inventory itself.
     // The #1193 re-check: 288 → 293 external (issues #1193, #1196, #1201 and
     // #1202, and the PQC Verifier Guide). Anchors unchanged.
-    expect(untouchedExternalOrAnchor).toBe(293 + 39);
+    // The 2026-12-05 ADR-005 amendments (#1190, #1191): 293 → 304 external (the
+    // threat model's ten sources and FIPS 205). Anchors unchanged.
+    expect(untouchedExternalOrAnchor).toBe(304 + 39);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -562,14 +569,20 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // The 2026-12-04 #1193 re-check: 236 → 238 route (the review → ADR-018,
     // the ADR-005 amendment → the review). Blob and unresolved unchanged.
-    expect(rewrittenToRoute).toBe(238);
+    //
+    // The 2026-12-05 amendments (#1190, #1191): 238 → 242 route (ADR-005 → the
+    // crypto inventory, ADR-018 and the review; ADR-018 → ADR-005).
+    expect(rewrittenToRoute).toBe(242);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
     //
     // The 2026-12-03 #740 amendment to ADR-005: 25 → 26 blob (the spec pin
     // log again). Nothing else changes.
-    expect(rewrittenToBlob).toBe(26);
+    //
+    // The 2026-12-05 #1190 amendment to ADR-005: 26 → 27 blob (the spec pin
+    // log, where the watched sources are).
+    expect(rewrittenToBlob).toBe(27);
     expect(leftUnresolved).toBe(0);
   });
 });
