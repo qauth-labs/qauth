@@ -164,7 +164,6 @@ export function loadNativeAddon(
   loader: AddonLoader = NODE_LOADER
 ): AddonLoadOutcome {
   const reasons: string[] = [];
-  let refused: string | undefined;
   for (const candidate of addonCandidates(names)) {
     let resolved: string;
     try {
@@ -207,12 +206,15 @@ export function loadNativeAddon(
         addon,
       };
     } catch (cause) {
-      refused ??= basename(resolved);
+      // FAIL CLOSED, and stop, as for a rejection: a binding that is there and
+      // does not load is a broken installation, and loading a later candidate
+      // would hide it.
       reasons.push(`failed to load ${resolved}: ${(cause as Error).message}`);
+      return {
+        status: { state: 'refused', file: basename(resolved), reasons },
+        addon: null,
+      };
     }
-  }
-  if (refused !== undefined) {
-    return { status: { state: 'refused', file: refused, reasons }, addon: null };
   }
   return { status: { state: 'absent', expected: names }, addon: null };
 }

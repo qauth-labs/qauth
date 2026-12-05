@@ -177,4 +177,37 @@ describe('loadNativeAddon', () => {
       /symbol not found/
     );
   });
+
+  it('stops at a binding that fails to load, and never falls back to a later candidate', () => {
+    const generic = 'qauth-crypto-native.linux-x64.node';
+    const genericPath = join(dir, generic);
+    for (const [file, name] of [
+      [path, NAME],
+      [genericPath, generic],
+    ] as const) {
+      writeFileSync(file, BYTES);
+      writeFileSync(`${file}.sha256`, `${sha256(BYTES)}  ${name}\n`);
+    }
+    const twoBindings: AddonLoader = {
+      resolve: (specifier) => {
+        if (specifier === `../${NAME}`) return path;
+        if (specifier === `../${generic}`) return genericPath;
+        throw Object.assign(new Error(`Cannot find module '${specifier}'`), {
+          code: 'MODULE_NOT_FOUND',
+        });
+      },
+      load: (file) => {
+        loads.push(file);
+        if (file === path) throw new Error('Error relocating: symbol not found');
+        return FAKE_ADDON;
+      },
+      warn: (message) => warnings.push(message),
+    };
+
+    const outcome = loadNativeAddon([NAME, generic], 'enforce', twoBindings);
+
+    expect(outcome.addon).toBeNull();
+    expect(outcome.status).toMatchObject({ state: 'refused', file: NAME });
+    expect(loads).toEqual([path]);
+  });
 });
