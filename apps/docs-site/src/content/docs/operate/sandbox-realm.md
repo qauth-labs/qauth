@@ -155,10 +155,11 @@ its digest and its approval work as [for a file](/reference/realm-file/#applying
   secrets the live realm needs and lacks, such as `mail.smtp.password` when you promote an `smtp`
   transport. Set them on the live realm itself.
 - **Apply with the same body.** `POST /admin/v1-rc.0/realms/{liveRealmId}/imports/apply` takes the
-  same `source` and the plan's `digest`. The plan is made again from the sandbox as it stands, so
-  a sandbox that changed since the dry run answers `409 plan_changed`, and so does a selected path
-  the sandbox no longer offers. Each change is authorized as the operation it equals. A promotion
-  with a security change needs an approval, bound to the plan digest.
+  same `source` and the plan's `digest`. The plan is made again from the sandbox as it stands.
+  When a change in the sandbox changes what the plan applies, the answer is `409 plan_changed`,
+  and so is a selected path the sandbox no longer offers. A change to a withheld value you did not
+  select applies nothing, so it changes no digest. Each change is authorized as the operation it
+  equals. A promotion with a security change needs an approval, bound to the plan digest.
 - **Recorded.** The audit row names the live realm, the source and the sandbox, and the selected
   paths, beside every change. It records how many values were withheld, not which: those paths
   name the sandbox's clients and URIs. The row is in the live realm's audit log. The sandbox's own
