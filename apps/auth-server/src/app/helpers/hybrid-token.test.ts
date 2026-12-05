@@ -2,8 +2,8 @@ import {
   CryptoVerificationError,
   extractJwsSigningInput,
   getSignatureBackend,
-  jwsSigningInputDigest,
   type HybridSignedToken,
+  jwsSigningInputDigest,
   PQC_ALG_ML_DSA_65,
   PQC_PARALLEL_HYBRID_ID,
 } from '@qauth-labs/core-crypto';

@@ -1,9 +1,9 @@
+import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
-import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { decodeProtectedHeader } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
