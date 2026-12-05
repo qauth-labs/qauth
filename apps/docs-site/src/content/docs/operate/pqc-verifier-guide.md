@@ -8,7 +8,9 @@ lastVerified: '2026-12-04'
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
 hybrid-signing feature (ADR-005): what changes, what doesn't, and what — if
-anything — you need to do.
+anything — you need to do. The operator of the QAuth server has the
+[PQC Operator Runbook](/operate/pqc-runbook/): how to turn hybrid signing on
+and off, what to size and what to watch.
 
 > **TL;DR for existing integrators: nothing is required.** A classical,
 > Ed25519-only verifier keeps working **unchanged**. Hybrid signing is designed
@@ -365,3 +367,5 @@ signature. The guard passes the shared vectors,
   the resource-server SDK, which validates the Ed25519 and, with `pqc`, the
   ML-DSA-65 signature.
 - [Keys](/operate/keys/) — generating the ML-DSA seed this feature needs.
+- [PQC Operator Runbook](/operate/pqc-runbook/) — turning hybrid signing on
+  and off on the server, and the resource servers' policy through it.

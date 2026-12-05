@@ -432,7 +432,11 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // three external links (FIPS 205, CIRG's statement and the SLH-DSA JOSE and
     // COSE draft) and three → ROUTE (ADR-022 → ADR-005 and ADR-019; ADR-005 →
     // ADR-022).
-    expect(extractAllLinks()).toHaveLength(645);
+    //
+    // 645 → 646 with item 11 of the PQC gate review done (#1202): three links
+    // to the PQC Operator Runbook (the item, the re-check verdict and §11.3,
+    // P1) in place of the item's links to #1202 and the PQC Verifier Guide.
+    expect(extractAllLinks()).toHaveLength(646);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -574,7 +578,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // §3.4 and two sources). Anchors unchanged.
     // The hash-based amendment to ADR-022 (#1247): 317 → 320 external (FIPS
     // 205, CIRG's statement, the SLH-DSA JOSE and COSE draft). Anchors unchanged.
-    expect(untouchedExternalOrAnchor).toBe(320 + 40);
+    // Item 11 of the review done (#1202): 320 → 321 external (three links to
+    // the PQC Operator Runbook in place of the item's two links).
+    expect(untouchedExternalOrAnchor).toBe(321 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

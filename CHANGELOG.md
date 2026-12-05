@@ -242,6 +242,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keys, the signatures, the JWKS and the introspection response. Item 1 is
   done; items 8 and 11 stay open, and hybrid signing stays default-off.
 
+- **The PQC operator runbook** ([#1202], ADR-005, ADR-018 §3). Item 11 of the
+  post-quantum review's checklist asked for one, and the PQC Verifier Guide
+  is written for resource servers. The new
+  [PQC Operator Runbook](https://docs.qauth.dev/operate/pqc-runbook/) takes a
+  deployment from classical to hybrid signing and back: the two settings and
+  the order to change them across nodes and roles; the keys the boot step
+  makes; `HYBRID_PAIR_INCOMPLETE` on a deployment whose realms predate the
+  switch, and the two ways out (a `next` pair the scheduled rotation
+  activates, or a pair imported at boot for the default realm); the
+  resource servers' policy, where `pqc: 'required'` is the target and
+  `'accept'` a downgrade for a bounded window; the Redis memory per live
+  token (4575 bytes, 43.6 MiB for 10 000), the JWKS and introspection sizes
+  and the introspection load to plan for, with its per-address rate limit;
+  rotation, the retired-key window and emergency retirement of a pair; the
+  TLS terminator; turning hybrid signing off, and what becomes of the tokens
+  and stored signatures already issued; and the log lines and events to
+  watch. A docs check holds every setting the page names to the
+  configuration registry, every event type to the event registry, and every
+  identifier in its inline code, guard mode and listed log line to the file
+  that defines it. Item 11 is done; item 8 stays open, and hybrid signing
+  stays default-off.
+
 - **A fetch process serves one origin only** ([#934]). The egress client's
   pool handed an idle fetch process to the next exchange whatever its host,
   so a process that one host had taken over, the threat [#857] bounds, could
