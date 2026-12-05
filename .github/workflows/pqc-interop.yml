@@ -18,8 +18,9 @@ name: pqc interop
 # ML-DSA-65 half alone (tools/pqc-interop/README.md lists them).
 #
 # Path-filtered, as crypto-native is: the paths below are the code that makes
-# the keys, the signatures, the JWKS and the introspection response, the
-# dependencies the TypeScript backend loads, and the verifier.
+# the keys, the signatures, the JWKS, the metadata and the introspection
+# response, the settings that turn hybrid signing on, the boot that picks the
+# backend, the dependencies the TypeScript backend loads, and the verifier.
 
 on:
   push:
@@ -31,8 +32,13 @@ on:
       - 'libs/server/keys/**'
       - 'libs/fastify/plugins/jwt/**'
       - 'libs/fastify/plugins/signer/**'
+      - 'libs/server/config/src/lib/schemas/crypto.ts'
+      - 'apps/auth-server/src/main.ts'
+      - 'apps/auth-server/src/app/routes/oauth/token.ts'
       - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
       - 'apps/auth-server/src/app/routes/well-known.ts'
+      - 'apps/auth-server/src/app/schemas/oauth.ts'
+      - 'apps/auth-server/src/app/helpers/discovery.ts'
       - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
       - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
       - 'apps/auth-server/Dockerfile'
@@ -47,8 +53,13 @@ on:
       - 'libs/server/keys/**'
       - 'libs/fastify/plugins/jwt/**'
       - 'libs/fastify/plugins/signer/**'
+      - 'libs/server/config/src/lib/schemas/crypto.ts'
+      - 'apps/auth-server/src/main.ts'
+      - 'apps/auth-server/src/app/routes/oauth/token.ts'
       - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
       - 'apps/auth-server/src/app/routes/well-known.ts'
+      - 'apps/auth-server/src/app/schemas/oauth.ts'
+      - 'apps/auth-server/src/app/helpers/discovery.ts'
       - 'apps/auth-server/src/app/helpers/hybrid-token.ts'
       - 'apps/auth-server/src/app/helpers/pqc-signature-store.ts'
       - 'apps/auth-server/Dockerfile'
