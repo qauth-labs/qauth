@@ -1,3 +1,4 @@
+import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
 import {
   InvalidClientError,
   JWTExpiredError,
@@ -373,7 +374,9 @@ export default async function (fastify: FastifyInstance) {
 
         return reply.send({
           active: true as const,
-          ...(pqc ? { pqc_signature: pqc.pqcSignature, pqc_alg: pqc.pqcAlg } : {}),
+          ...(pqc
+            ? { [PQC_SIGNATURE_MEMBER]: pqc.pqcSignature, [PQC_HEADER_ALG_MEMBER]: pqc.pqcAlg }
+            : {}),
           sub: payload.sub,
           client_id: payload.clientId,
           exp: payload.exp,
