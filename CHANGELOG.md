@@ -94,10 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A realm may pair its token key with ML-DSA-87** ([#1198], ADR-005).
   ML-DSA-87 (FIPS 204, category 5) joins ML-DSA-65 as the post-quantum half
-  of a hybrid `token_signing` pair. `auth-server:keys:create
-  --companion=ML-DSA-87` creates such a pair, as `next` for a realm that has
-  one; the rotation switches the whole pair and keeps its partner from then
-  on, so a partner never changes in place. `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`
+  of a hybrid `token_signing` pair. `pnpm nx run auth-server:keys:create
+  --purpose=token_signing --status=next --companion=ML-DSA-87` creates such a
+  pair as the realm's next pair; the rotation switches the whole pair and
+  keeps its partner from then on, so a partner never changes in place. `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`
   enables both sets, and ML-DSA-65 stays the partner of every pair that names
   none. The signed `pqc_alg` names the set: the server's own check,
   `verifyHybrid`, the JWKS export and `@qauth-labs/resource-guard` verify
