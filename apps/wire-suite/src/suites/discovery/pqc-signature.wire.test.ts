@@ -91,6 +91,30 @@ describe('[GET /pqc/signature] ADR-022 §2 — the detached post-quantum signatu
   });
 });
 
+describe('[POST /oauth/token] ADR-022 §3 — the access token signature beside the token in the token response', () => {
+  it('carries a hybrid access token signature as access_token_pqc_signature, the one the reference endpoint serves; else no member', async () => {
+    const tokens = await readTokenResponse(
+      await tokenRequest({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE })
+    );
+    const token = tokens.access_token;
+    const signature = tokens['access_token_pqc_signature'];
+
+    if (peekHeader(token)['pqc_alg'] === undefined) {
+      // A classical token has no post-quantum half, and its response names
+      // no signature member at all.
+      expect(Object.keys(tokens).filter((name) => name.includes('pqc'))).toEqual([]);
+      return;
+    }
+    expect(signature).toMatch(/^[A-Za-z0-9_-]+$/);
+    const response = await call('GET /pqc/signature', {
+      query: { digest: signingInputDigest(token) },
+    });
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect((JSON.parse(text) as Record<string, unknown>)['pqc_signature']).toBe(signature);
+  });
+});
+
 describe('[GET /.well-known/oauth-authorization-server] [GET /.well-known/openid-configuration] ADR-018 §3 — the carrier version of hybrid tokens in the metadata', () => {
   it('lists the pqc_ver of a hybrid token in pqc_ver_values_supported, on both documents; else names none', async () => {
     const version = peekHeader(await clientToken())['pqc_ver'];
