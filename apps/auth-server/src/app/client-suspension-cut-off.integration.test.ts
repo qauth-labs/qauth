@@ -34,6 +34,9 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/client-validity';
  * good. What the client is issued after the lift works, and the account's
  * browser session, which is no client's, is not ended.
  *
+ * Disabling a realm stays a pause: enabling it again brings back every
+ * session and token the realm held, and no time is recorded for it.
+ *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
@@ -56,7 +59,7 @@ interface Held {
   readonly refreshToken: string;
 }
 
-describe('a client whose suspension lifts does not get back what it held before (#1111, real containers)', () => {
+describe('a lifted client suspension brings back nothing it held; a realm enabled again brings back all (#1111, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let dockerUp = false;
@@ -259,6 +262,15 @@ describe('a client whose suspension lifts does not get back what it held before 
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   }
 
+  /** Disable or enable the realm by hand, the only way there is, and drop the resolver's cache of it. */
+  async function setRealmEnabled(app: FastifyInstance, enabled: boolean): Promise<void> {
+    await app.dbPool.query('UPDATE realms SET enabled = $1 WHERE name = $2', [
+      enabled,
+      E2E_REALM_NAME,
+    ]);
+    app.realmHostCache.clear();
+  }
+
   /** `POST /oauth/introspect` by the resource server: the `active` member. */
   async function introspect(app: FastifyInstance, accessToken: string): Promise<unknown> {
     const response = await app.inject({
@@ -406,6 +418,33 @@ describe('a client whose suspension lifts does not get back what it held before 
     expect(redeemed.statusCode).toBe(400);
     expect(redeemed.json()).toMatchObject({ error: 'invalid_grant' });
     expect(await reasonsOf(app, 'urn:qauth:event:token.request_failed:v1-rc.0')).toEqual([REFUSAL]);
+  }, 60_000);
+
+  it('brings back what a realm held when it is enabled again: disabling a realm is a pause', async () => {
+    const app = server();
+    await seed(app);
+    const held = await signInAndObtainTokens(app);
+    await waitPastMargin();
+
+    await setRealmEnabled(app, false);
+    try {
+      // While it is off, no request reaches the realm.
+      expect((await refresh(app, held.refreshToken)).statusCode).toBe(421);
+    } finally {
+      await setRealmEnabled(app, true);
+    }
+
+    // A realm records no time: it has no such column.
+    const { rows } = await app.dbPool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'realms' AND column_name = 'not_valid_before'`
+    );
+    expect(rows).toEqual([]);
+    expect(await introspect(app, held.accessToken)).toBe(true);
+    expect(await userinfoStatus(app, held.accessToken)).toBe(200);
+    expect((await refresh(app, held.refreshToken)).statusCode).toBe(200);
+    // The browser session is back too: it obtains a code at once.
+    await obtainCode(app, held.cookie);
   }, 60_000);
 
   it('records nothing when the owner switches the client off and on: that is a pause', async () => {
