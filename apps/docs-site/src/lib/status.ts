@@ -181,6 +181,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
   },
   {
+    id: 'pqc-hash-based-signature',
+    feature: 'PQC / hash-based second signature (SLH-DSA)',
+    state: 'planned',
+    summary:
+      'ADR-022, the 2026-12-05 hash-based amendment: every hybrid token gets a second detached post-quantum signature, SLH-DSA-SHA2-128f (FIPS 205), beside its ML-DSA one, under the carrier identifier `urn:qauth:jws:parallel-hybrid:v1-rc.1`, and a verifier requires both once the issuer publishes an SLH-DSA key. It goes on by default with #1195. Open: the carrier and the shared vectors (#1247), the key sets, the signing pool and the delivery ways (#1248), and the guard (#1249).',
+    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
+  },
+  {
     id: 'pqc-tls-key-exchange',
     feature: 'PQC / hybrid TLS key exchange',
     state: 'shipped',
