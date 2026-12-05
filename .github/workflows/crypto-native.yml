@@ -8,6 +8,9 @@ name: crypto-native supply chain
 #   3. load-time integrity verification (src/addon-integrity.ts), and
 #   4. cargo audit + cargo deny over the crate AND its cmake/cc build surface.
 #
+# Every action is pinned to a commit, as in release-images.yml: on a release
+# tag this workflow mints the attestation operators verify the binding by.
+#
 # Path-filtered rather than Nx-affected: the artefact is a Rust/C build, not an
 # Nx task, and nothing outside this tree and the image's builder stage can
 # change its bytes.
@@ -56,7 +59,7 @@ jobs:
       aws-lc-rs: ${{ steps.pins.outputs.aws-lc-rs }}
       aws-lc-sys: ${{ steps.pins.outputs.aws-lc-sys }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -111,11 +114,11 @@ jobs:
     name: cargo audit + cargo deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: cargo-audit,cargo-deny
 
@@ -183,7 +186,7 @@ jobs:
       TARGET: ${{ matrix.target }}
       REPRODUCIBLE: ${{ matrix.reproducible }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -216,12 +219,12 @@ jobs:
           rustc --version
           cargo --version
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         if: ${{ !matrix.image }}
         with:
           version: 12.14.0
           run_install: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ !matrix.image }}
         with:
           node-version: 26
@@ -283,11 +286,11 @@ jobs:
       # (v*) runs this too: the attestation of the release's bindings.
       - name: Attest build provenance (SLSA)
         if: github.event_name != 'pull_request'
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ env.CRATE_DIR }}/qauth-crypto-native.*.node
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crypto-native-${{ matrix.target }}
           # The sidecar travels WITH the binary: it is what addon-integrity.ts
@@ -309,21 +312,21 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           version: 12.14.0
           run_install: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: crypto-native-linux-x64-gnu
           path: ${{ env.CRATE_DIR }}

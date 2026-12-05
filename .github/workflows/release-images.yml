@@ -114,8 +114,30 @@ jobs:
           provenance: false
           sbom: false
 
+  # The auth-server image builds the native ML-DSA-65 binding in its builder
+  # stage (#1196). The crypto-native workflow gates its own builds of that
+  # binding on these two checks, and runs beside this one on a tag rather than
+  # before it, so a release image passes them here before it is pushed. Both
+  # read the whole Cargo.lock, build dependencies included.
+  native-gates:
+    name: cargo audit + cargo deny (native ML-DSA binding)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-audit,cargo-deny
+      - name: cargo audit (RustSec advisories, incl. build deps)
+        working-directory: libs/core/crypto-native
+        run: cargo audit --deny warnings --file Cargo.lock
+      - name: cargo deny (advisories, bans, licenses, sources)
+        working-directory: libs/core/crypto-native
+        run: cargo deny --all-features check advisories bans licenses sources
+
   publish:
-    needs: plan
+    needs: [plan, native-gates]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     environment: release
