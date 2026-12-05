@@ -114,6 +114,27 @@ function rustflags() {
   return flags.join(' ');
 }
 
+/** The triple rustc builds for when no target is named, under the pinned toolchain. */
+function hostTriple() {
+  const result = spawnSync('rustc', ['-vV'], { cwd: crateDir, encoding: 'utf8' });
+  const host = result.status === 0 ? /^host: (\S+)$/m.exec(result.stdout)?.[1] : undefined;
+  if (host === undefined) fail('could not read the host triple from `rustc -vV`');
+  return host;
+}
+
+/**
+ * The napi CLI names a cross linker for some targets even when it builds on
+ * that very target: `aarch64-unknown-linux-musl` gets `aarch64-linux-musl-gcc`,
+ * which Alpine does not have. This recipe builds for the host only, so on
+ * Linux it names the host's C compiler driver, `cc`, cargo's own default; the
+ * napi CLI leaves a linker that is already set alone.
+ */
+function hostLinkerEnv() {
+  if (process.platform !== 'linux') return {};
+  const name = `CARGO_TARGET_${hostTriple().toUpperCase().replace(/-/g, '_')}_LINKER`;
+  return process.env[name] ? {} : { [name]: 'cc' };
+}
+
 const napiCli = join(
   dirname(createRequire(join(crateDir, 'package.json')).resolve('@napi-rs/cli/package.json')),
   'dist',
@@ -129,6 +150,7 @@ const buildEnv = {
   // copy the build host happens to have installed.
   AWS_LC_SYS_USE_SYSTEM: '0',
   RUSTFLAGS: rustflags(),
+  ...hostLinkerEnv(),
 };
 
 /**

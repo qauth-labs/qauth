@@ -25,13 +25,14 @@ WORKDIR /app
 ARG PNPM_VERSION=12.14.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 
-# The native ML-DSA-65 binding's toolchain (#1196): a C compiler for the
-# crypto library's C sources, cmake for its crate's fallback build, and the
+# The native ML-DSA-65 binding's toolchain (#1196): a C compiler and the
+# Linux kernel headers for the crypto library's C sources (its random number
+# source includes <linux/random.h>), cmake for its crate's fallback build, and the
 # Rust compiler libs/core/crypto-native/rust-toolchain.toml pins, through
 # Alpine's rustup. Only that file decides this layer, so a source change does
 # not install the toolchain again.
 COPY libs/core/crypto-native/rust-toolchain.toml /tmp/rust-toolchain.toml
-RUN apk add --no-cache build-base cmake rustup && \
+RUN apk add --no-cache build-base cmake linux-headers rustup && \
     channel="$(sed -n 's/^channel = "\(.*\)"$/\1/p' /tmp/rust-toolchain.toml)" && \
     test -n "$channel" && \
     rustup-init -y --no-modify-path --profile minimal --default-toolchain "$channel" \
