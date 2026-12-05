@@ -528,6 +528,12 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   const held = new Map<string, number>();
   const waiting: Call[] = [];
   const waitingByFamily = new Map<string, number>();
+  /**
+   * Slots promised to waiting calls, per family, as the last {@link drain}
+   * left them: those calls hold them once they start, so no call that comes
+   * later may take them.
+   */
+  const promised = new Map<string, number>();
   let deadlineKills = 0;
   let nextId = 0;
   let closed = false;
@@ -541,7 +547,8 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
   };
 
   const canStart = (call: Call): boolean =>
-    (held.get(call.family) ?? 0) < limits.maxProcessesPerFamily &&
+    (held.get(call.family) ?? 0) + (promised.get(call.family) ?? 0) <
+      limits.maxProcessesPerFamily &&
     (idleFor(call.origin) !== undefined || processes.size < limits.maxProcesses);
 
   const leaveIdle = (proc: FetchProcess): void => {
@@ -885,8 +892,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
     if (closed) return;
     let leaving = 0;
     for (const proc of processes) if (proc.ending) leaving += 1;
-    /** Slots promised to waiting calls, per family: those calls hold them once they start. */
-    const promised = new Map<string, number>();
+    promised.clear();
     for (let i = 0; i < waiting.length;) {
       const call = waiting[i];
       const family = (held.get(call.family) ?? 0) + (promised.get(call.family) ?? 0);
@@ -940,7 +946,8 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       // Never ahead of a waiting call: after each drain, a waiting call whose
       // family has room is promised a slot, or no process is idle and none is
       // free. So this call starts on an idle process of its own origin, which
-      // no waiting call can use, or in a free slot no waiting call can take.
+      // no waiting call can use, or in a free slot no waiting call can take,
+      // and only with room in its family beside the slots promised there.
       if (canStart(call)) {
         start(call);
         return;
@@ -985,6 +992,7 @@ export function createProcessPool(overrides: Partial<ProcessPoolLimits> = {}): P
       call.settle(failed(call.job, 'network', 'the egress client is closed'));
     }
     waitingByFamily.clear();
+    promised.clear();
     const all = [...processes];
     for (const proc of all) {
       kill(
