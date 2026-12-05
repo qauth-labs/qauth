@@ -129,8 +129,10 @@ describe('the ML-DSA-65 backend of src/main.ts (#1197)', () => {
       }
     });
     child.stderr?.resume();
+    // 'close', not 'exit': the last log line, the refusal's, may still be in
+    // the pipe when the process has exited.
     const exited = new Promise<number | null>((resolve) =>
-      child.on('exit', (code) => resolve(code))
+      child.on('close', (code) => resolve(code))
     );
     const server = { lines: () => lines, exited, child };
     servers.push(server);
