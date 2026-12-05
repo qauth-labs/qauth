@@ -34,6 +34,7 @@ import {
   exchange,
   type ExchangeJob,
   type ExchangeOutcome,
+  FETCH_PROCESS_FAILURE_REASONS,
   FETCH_PROCESS_TAG,
   FRAME,
   FRAME_HEADER_BYTES,
@@ -296,6 +297,77 @@ describe('fetch processes (integration: real processes, local TLS servers)', PRO
     }
     expect(fetches.stats().processes).toBe(1);
     if (LINUX) expect(pids[1]).toEqual(pids[0]);
+  });
+
+  it('reuses an idle process for its own origin only, and ends one of another origin to make room (#934)', async () => {
+    const fetches = pool({ maxProcesses: 2 });
+    /** The fetch processes alive once a call to `hostname` has been answered (Linux). */
+    const pidsAfter = async (hostname: string): Promise<number[]> => {
+      expect(text(await fetches.exchange(job(hostname, okPort), within(CALL_MS)))).toBe('ok');
+      return LINUX ? fetchProcessPids().sort((x, y) => x - y) : [];
+    };
+    const [a] = await pidsAfter('a.egress.test');
+    // Another host of the same server, family and address: another process,
+    // though the first one is idle.
+    const both = await pidsAfter('b.egress.test');
+    expect(fetches.stats().processes).toBe(2);
+    const b = both.find((pid) => pid !== a);
+    // The first host again: its own idle process, and no new one.
+    expect(await pidsAfter('a.egress.test')).toEqual(both);
+    expect(fetches.stats().processes).toBe(2);
+    // A third host, with the pool full of idle processes of the other two:
+    // the one idle longest, the second host's, is ended rather than handed
+    // the call, and a fresh process runs it.
+    const third = await pidsAfter('c.egress.test');
+    expect(fetches.stats()).toMatchObject({ processes: 2, busy: 0, deadlineKills: 0 });
+    if (LINUX) {
+      expect(third).toContain(a);
+      expect(b).toBeDefined();
+      expect(third).not.toContain(b);
+      expect(alive(b as number)).toBe(false);
+    }
+    expect(okRequests.map((request) => request.host)).toEqual(
+      ['a', 'b', 'a', 'c'].map((name) => `${name}.egress.test:${okPort}`)
+    );
+  });
+
+  it('measures what an exchange costs in a fresh process and in a reused one (#934)', async ({
+    annotate,
+  }) => {
+    const ROUNDS = 6;
+    const median = (values: readonly number[]): number => {
+      const sorted = [...values].sort((x, y) => x - y);
+      const mid = sorted.length >> 1;
+      return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const timed = async (fetches: ProcessPool, call: ExchangeJob): Promise<number> => {
+      const startedAt = performance.now();
+      expect(text(await fetches.exchange(call, within(CALL_MS)))).toBe('ok');
+      return performance.now() - startedAt;
+    };
+
+    // Reuse for one origin: one process, started by a first call that is not
+    // counted; each exchange after it has a connection of its own.
+    const reusing = pool();
+    await timed(reusing, okJob());
+    const reused: number[] = [];
+    for (let i = 0; i < ROUNDS; i += 1) reused.push(await timed(reusing, okJob()));
+    expect(reusing.stats().processes).toBe(1);
+
+    // One exchange per process: each call to an origin of its own, so each
+    // starts a process, which then takes its server's TLS setup.
+    const starting = pool();
+    const fresh: number[] = [];
+    for (let i = 0; i < ROUNDS; i += 1) {
+      fresh.push(await timed(starting, job(`fresh${i}.egress.test`, okPort)));
+    }
+    expect(starting.stats().processes).toBe(ROUNDS);
+
+    await annotate(
+      `median exchange over ${ROUNDS}: ${median(fresh).toFixed(1)} ms in a fresh process, ` +
+        `${median(reused).toFixed(1)} ms in a process reused for its origin`
+    );
+    expect(median(fresh)).toBeGreaterThan(median(reused));
   });
 
   it('kills a process whose TLS handshake stalls, at the connect deadline, while another host is served', async () => {
@@ -907,7 +979,9 @@ describe('the channel from a fetch process', () => {
       const bytes = Buffer.concat(parts);
       return { type: bytes.readUInt8(0), payload: bytes.subarray(FRAME_HEADER_BYTES) };
     };
-    const parse = ({ type, payload }: Frame) => parseFetchProcessFrame(type, payload, 7, sent);
+    /** As the pool parses a frame of exchange 7, by default once its TLS handshake is done. */
+    const parse = ({ type, payload }: Frame, secured = true) =>
+      parseFetchProcessFrame(type, payload, 7, sent, secured);
 
     const u16 = (value: number): Buffer => {
       const bytes = Buffer.alloc(2);
@@ -954,9 +1028,9 @@ describe('the channel from a fetch process', () => {
       return { type: FRAME.response, payload: Buffer.concat(parts) };
     };
 
-    /** A failure frame laid out by hand. */
+    /** A failure frame laid out by hand; reason 0 is `network`. */
     const failure = ({
-      code = 1,
+      code = 0,
       message = Buffer.from('egress to api.egress.test failed: x'),
       length = message.length,
     }: {
@@ -1102,10 +1176,37 @@ describe('the channel from a fetch process', () => {
       ],
       ['a failure message longer than it says', failure({ length: 3 })],
       ['a failure message that is not UTF-8', failure({ message: Buffer.from([0xff, 0xfe]) })],
-      ['a reason only the pool gives', failure({ code: 3 })],
+      ['a reason only the pool gives', failure({ code: 2 })],
       ['an unknown reason', failure({ code: 255 })],
     ])('refuses %s', (_case, frame) => {
       expect(parse(frame)).toBeUndefined();
+    });
+
+    it('takes no failure reason the pool can tell itself (#934)', () => {
+      // The pool keeps the deadlines and the bounds: a process can name
+      // neither a timeout nor a busy pool, and cannot encode them.
+      expect(FETCH_PROCESS_FAILURE_REASONS).toEqual(['network', 'size']);
+      for (const reason of ['timeout', 'busy'] as const) {
+        expect(() =>
+          encodeOutcome(7, {
+            kind: 'failed',
+            reason,
+            message: 'egress to api.egress.test failed: x',
+          })
+        ).toThrow(RangeError);
+      }
+      const size = failure({ code: 1 });
+      const network = failure({ code: 0 });
+      // A body cap is passed only once a response comes, after the TLS
+      // handshake; before it, `size` is no reason the process could have met.
+      expect(parse(size, false)).toBeUndefined();
+      expect(parse(size, true)).toMatchObject({ outcome: { kind: 'failed', reason: 'size' } });
+      expect(parse(network, false)).toMatchObject({
+        outcome: { kind: 'failed', reason: 'network' },
+      });
+      expect(parse(network, true)).toMatchObject({
+        outcome: { kind: 'failed', reason: 'network' },
+      });
     });
 
     it('keeps a failure message on one line and within its length', () => {
