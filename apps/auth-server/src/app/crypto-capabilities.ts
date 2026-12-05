@@ -52,7 +52,7 @@ export interface ProvisionedSigningKeys {
   /**
    * The algorithms of the default realm's active `token_signing` keys, as its
    * key store holds them (#491): `EdDSA`, `RS256` when it has an RS256 key
-   * (#309), and `ML-DSA-65` with hybrid signing. Never read from the key
+   * (#309), and `ML-DSA-65` or `ML-DSA-87` with hybrid signing. Never read from the key
    * variables, which only the key boot step reads.
    */
   readonly tokenSigningAlgorithms: readonly string[];

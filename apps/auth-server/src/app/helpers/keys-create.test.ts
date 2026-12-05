@@ -23,6 +23,21 @@ describe('parseKeysCreateArguments', () => {
     });
   });
 
+  it('reads the post-quantum partner of a hybrid pair (#1198)', () => {
+    expect(
+      parseKeysCreateArguments(
+        ['--purpose=token_signing', '--status=next', '--companion=ML-DSA-87'],
+        'master'
+      )
+    ).toEqual({
+      realmName: 'master',
+      purpose: 'token_signing',
+      status: 'next',
+      companion: 'ML-DSA-87',
+    });
+    expect(KEYS_CREATE_USAGE).toContain('--companion');
+  });
+
   it.each([
     [[], '--purpose is required.'],
     [['--purpose=token_signing', '--status=retired'], '--status is active or next'],

@@ -252,14 +252,15 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       });
     }
 
-    // The ML-DSA-65 backend the boot chose (#1197): one series that names it,
+    // The ML-DSA backend the boot chose (#1197), for every parameter set it
+    // enabled (#1198): one series that names it,
     // and the signatures each backend made, read from the boot step's own
     // counts at each scrape. A process not started from `main.ts`, such as a
     // test's app, chose none and has neither.
     if (mlDsaBackendReport() !== undefined) {
       new Gauge({
         name: 'qauth_ml_dsa_backend_info',
-        help: 'The ML-DSA-65 backend this process signs and verifies with, its binding checksum check, and whether the process signs; always 1.',
+        help: 'The ML-DSA backend this process signs and verifies with, its binding checksum check, and whether the process signs; always 1.',
         labelNames: ['backend', 'integrity', 'signs'] as const,
         registers: [registry],
         collect() {
@@ -274,7 +275,7 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
       });
       new Counter({
         name: 'qauth_ml_dsa_signatures_total',
-        help: 'ML-DSA-65 signatures this process made, by backend.',
+        help: 'ML-DSA signatures this process made, of either parameter set, by backend.',
         labelNames: ['backend'] as const,
         registers: [registry],
         collect() {

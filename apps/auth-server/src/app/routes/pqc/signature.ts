@@ -27,13 +27,18 @@ const signatureSchema = z.object({
     .describe(
       "The token's detached post-quantum signature over its JWS Signing Input, base64url without padding."
     ),
-  pqc_alg: z.string().describe("The signature's algorithm, the token's `pqc_alg`: `ML-DSA-65`."),
+  pqc_alg: z
+    .string()
+    .describe(
+      "The signature's algorithm, the token's signed `pqc_alg`: `ML-DSA-65` or `ML-DSA-87`."
+    ),
 });
 
 /**
  * THE REFERENCE ENDPOINT (ADR-022 §2, #1232): `GET /pqc/signature?digest=<d>`.
  *
- * A hybrid token's ML-DSA-65 signature travels apart from the token. A
+ * A hybrid token's ML-DSA signature (ML-DSA-65, or ML-DSA-87 for a realm
+ * whose pair has that partner, #1198) travels apart from the token. A
  * verifier that holds the token computes the digest of its JWS Signing Input
  * and fetches the signature here, with no credentials: the signature is not
  * secret, anyone holding the token may verify it, and a party without the
