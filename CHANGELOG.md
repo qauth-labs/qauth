@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A sandbox realm's configuration promotes to its live realm** ([#555],
+  ADR-019 Decision 11, ADR-020 §4). The import routes of the admin API,
+  `POST /admin/v1-rc.0/realms/{realmId}/imports` and `/imports/apply`, take
+  `source: { "type": "sandbox", "realmId", "select" }` in place of a file:
+  the paired sandbox's realm file, as `realms.export` answers it, is planned
+  against the live realm and applied as any import, each change authorized
+  as its single operation and a security change approved against the plan's
+  digest. Only the live realm's own sandbox is a source (422 otherwise), and
+  the caller needs `realms.export` on it (403). Each import section now
+  declares the values that describe the environment, and the planner takes
+  them as `withheld`: unless `select` names it, a promotion leaves each as
+  the live realm holds it, never deleting one even with `prune`, and lists
+  it in the plan's new `withheld` member with its reason. They are the
+  environment ceiling, every mail setting, the CIMD trust list, the CI
+  workload issuers, a client's `environment` and back-channel logout URI, a
+  client created or deleted whole that is bound to its environment, and
+  each `http` or loopback redirect URI. A change that promotes a selected
+  one is marked `selected`. No secret is read from the sandbox, so none is
+  copied; `secretsToSet` names the live realm's own. The plan's new `source`
+  member names where it came from (`file` for a file), and the audit row
+  records the source, both realms, the selected paths and how many values
+  were withheld. Only an operator-realm admin promotes: a realm-local admin
+  acts on its own realm alone.
+  [Sandbox realm](https://docs.qauth.dev/operate/sandbox-realm/#promotion)
+  describes it.
+
 - **The `qauth` operator command line, with realm file commands** ([#532],
   ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
   `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
@@ -47,6 +73,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   window.
 
 ### Changed
+
+- **An import plan's `environmentBound` mark on a client's redirect URIs
+  is precise** ([#555]). A change of `redirect_uris` or
+  `post_logout_redirect_uris` is marked when it adds or removes a URI that
+  uses `http` or a loopback host, not whenever either list holds an `http`
+  one, and a loopback host over `https` counts too. Each plan change also
+  carries `selected`, so the digest of a plan differs from the one an
+  earlier release gave for the same file: a dry run made before the
+  upgrade answers 409 `plan_changed` at its apply, and an import approval
+  filed before the upgrade is filed again.
 
 - **`token.introspected` is recorded once per token and introspecting
   client** ([#1225]). Every successful `/oauth/introspect` call wrote the event, so a
@@ -5526,6 +5562,7 @@ It adds migrations 0068 and 0069.
 [#551]: https://github.com/qauth-labs/qauth/issues/551
 [#552]: https://github.com/qauth-labs/qauth/issues/552
 [#553]: https://github.com/qauth-labs/qauth/issues/553
+[#555]: https://github.com/qauth-labs/qauth/issues/555
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#577]: https://github.com/qauth-labs/qauth/issues/577

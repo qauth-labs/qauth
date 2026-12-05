@@ -3,7 +3,7 @@ title: Sandbox realm
 description: The paired sandbox realm of a live realm — what it shares with the live realm, what it does not, and the rules the database holds.
 sidebar:
   order: 14
-lastVerified: '2026-11-03'
+lastVerified: '2026-12-05'
 ---
 
 A live realm can have one **paired sandbox realm**. The sandbox is a realm in its own right, with
@@ -100,6 +100,72 @@ is created only from the server's code (`createSandboxRealm`). The admin API's r
 (`realms.get`) shows the pairing as two read-only fields: `sandboxOf`, the live realm's id on a
 sandbox, and `sandbox`, the sandbox's id on a live realm; each is `null` otherwise.
 
-Moving settings from the sandbox to the live realm goes through the realm file's diff, where fields
-that describe the sandbox's environment (its ceiling, `http` redirect URIs, test upstreams, test
-webhook receivers) move only when selected one by one. That comes with the realm file import.
+## Promotion
+
+Configuration tested in the sandbox moves to the live realm as a **promotion**: an import into the
+live realm whose source is the sandbox, not a file
+([ADR-019 Decision 11](/reference/records/adr/019-deployment-topology-and-trust-boundaries/)). The
+live realm's import routes take it in place of a file:
+
+```json
+POST /admin/v1-rc.0/realms/{liveRealmId}/imports
+
+{
+  "mode": "dry-run",
+  "source": { "type": "sandbox", "realmId": "<the sandbox's id>", "select": [] }
+}
+```
+
+The server exports the sandbox as `realms.export` writes it and plans that
+[realm file](/reference/realm-file/) against the live realm, as for any import. The plan's changes,
+its digest and its approval work as [for a file](/reference/realm-file/#applying-an-import).
+
+- **Only the paired sandbox.** `source.realmId` must be the live realm's own sandbox, as `sandbox`
+  in its `realms.get` representation names it. Any other realm is refused with `422` at
+  `/source/realmId`, and so is a promotion into a realm that has no sandbox.
+- **Allowed on both realms.** The caller needs the import's permissions on the live realm and
+  `realms.export` on the sandbox. Without the latter, the answer is `403`. A realm-local admin acts
+  on its own realm alone
+  ([ADR-019 Decision 7](/reference/records/adr/019-deployment-topology-and-trust-boundaries/)), and
+  the sandbox is another realm with its own issuer, so a promotion takes an operator-realm admin
+  with grants on both.
+- **Environment-bound values are withheld.** A value that describes where the sandbox runs does
+  not move unless it is selected. The plan treats it as unchanged, and lists it in `withheld` with
+  the reason. Even a promotion with `prune: true` does not delete a withheld value from the live
+  realm. The withheld values are:
+
+  | Value                                                                                                                                                 | Path in `withheld`                                                                                   |
+  | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+  | The environment ceiling                                                                                                                               | `/policies/posture/maxEnvironmentLaxity`                                                             |
+  | Every mail setting: the transport, the server, the sender                                                                                             | `/policies/mail/...`, one path per field                                                             |
+  | The domains whose CIMD clients the realm trusts                                                                                                       | `/policies/registration/cimd/trustedDomains`                                                         |
+  | The CI issuers whose workload tokens the admin API accepts                                                                                            | `/policies/admin/workloadIssuers`                                                                    |
+  | A client's `environment` and `backchannel_logout_uri`                                                                                                 | `/clients/<client_id>/<member>`                                                                      |
+  | A client created or deleted whole whose environment is not `production`, or that has an `http` or loopback redirect URI, or a back-channel logout URI | `/clients/<client_id>`                                                                               |
+  | A redirect URI or post-logout redirect URI that uses `http` or a loopback host                                                                        | `/clients/<client_id>/redirect_uris/<uri>` or `/clients/<client_id>/post_logout_redirect_uris/<uri>` |
+
+  Each segment of a path is escaped as a JSON Pointer token: `~` as `~0` and `/` as `~1`, so
+  `http://localhost:3000/cb` reads `http:~1~1localhost:3000~1cb`.
+
+- **Select what should move.** Plan once without `select`, read `withheld`, and plan again with
+  the paths to promote in `source.select`. A selected change is in the plan, marked
+  `"selected": true`. A path that is not in `withheld` is refused with `422` at
+  `/source/select/<index>`.
+- **No secret is copied.** The sandbox's secrets are not read. The plan's `secretsToSet` names the
+  secrets the live realm needs and lacks, such as `mail.smtp.password` when you promote an `smtp`
+  transport. Set them on the live realm itself.
+- **Apply with the same body.** `POST /admin/v1-rc.0/realms/{liveRealmId}/imports/apply` takes the
+  same `source` and the plan's `digest`. The plan is made again from the sandbox as it stands.
+  When a change in the sandbox changes what the plan applies, the answer is `409 plan_changed`,
+  and so is a selected path the sandbox no longer offers. A change to a withheld value you did not
+  select applies nothing, so it changes no digest. Each change is authorized as the operation it
+  equals. A promotion with a security change needs an approval, bound to the plan digest.
+- **Recorded.** The audit row names the live realm, the source and the sandbox, and the selected
+  paths, beside every change. It records how many values were withheld, not which: those paths
+  name the sandbox's clients and URIs. The row is in the live realm's audit log. The sandbox's own
+  log does not record that a promotion read it.
+
+Users, sessions, consents and keys are in no realm file, so a promotion never moves them. The
+withheld list keeps an environment's values where they belong. It is a safety default, not a
+security boundary: an admin allowed to import could send the same values in a file, and the
+import's own authorization guards both.

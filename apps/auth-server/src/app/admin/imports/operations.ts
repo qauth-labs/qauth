@@ -20,6 +20,7 @@ import { importApprovalFields } from './approval-fields';
 import { importedClientProblems, unwritableMemberProblems } from './client-checks';
 import { PlanChangedError } from './errors';
 import type { ImportPlan } from './plan';
+import type { PromotionSourceBody } from './promotion';
 import { planOfRequest } from './request-plan';
 
 /**
@@ -49,6 +50,13 @@ import { planOfRequest } from './request-plan';
  * A security plan whose every line the approval page cannot show in full is
  * refused before it is filed (422), as a client change's is.
  *
+ * A promotion from the paired sandbox (#555, `./promotion.ts`) is an import
+ * like any other: the same two operations, its plan made from the sandbox's
+ * realm file with every environment-bound value it does not select withheld.
+ * Its state read also needs `realms.export` on the sandbox, and binds the
+ * plan the sandbox gives as it stands: a sandbox that moved since the dry run
+ * changes the digest, and the apply answers 409 `plan_changed`.
+ *
  * Kept apart from the routes, as every area's definitions are: the registry
  * imports this module.
  */
@@ -70,9 +78,10 @@ const PLAN_PERMISSIONS: readonly string[] = Object.freeze([
 export const IMPORT_NOT_SHOWN_MESSAGE =
   'The import cannot be shown to an approver in full: import it in smaller files.';
 
-/** The members of an apply's body that its state reads. */
+/** The members of an apply's body that its state reads: a file, or a promotion's source (#555). */
 interface ApplyBody {
-  readonly file: unknown;
+  readonly file?: unknown;
+  readonly source?: PromotionSourceBody;
   readonly prune?: boolean;
   readonly planDigest: string;
 }
@@ -125,8 +134,9 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
     throw new ForbiddenError('The caller lacks a permission this admin operation needs');
   }
   const body = input.body as ApplyBody;
-  const { file, plan } = await planOfRequest(request, caller.targetRealm, body, {
+  const { file, plan, refusal } = await planOfRequest(request, caller.targetRealm, body, {
     operationId: IMPORT_OPERATION_IDS.apply,
+    applying: true,
     // Inside a handler (approvals.create files the import from its own), the
     // read takes the handler's transaction (#887).
     tx: request.adminPipeline?.transaction,
@@ -151,12 +161,13 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
     )),
   ];
   if (refused.length > 0) {
-    throw new UnprocessableContentError(refused, CLIENT_SETTINGS_REFUSED_MESSAGE);
+    throw refusal(new UnprocessableContentError(refused, CLIENT_SETTINGS_REFUSED_MESSAGE));
   }
   if (plan.class === 'security') {
     const { problems } = importApprovalFields(plan);
-    if (problems.length > 0)
-      throw new UnprocessableContentError(problems, IMPORT_NOT_SHOWN_MESSAGE);
+    if (problems.length > 0) {
+      throw refusal(new UnprocessableContentError(problems, IMPORT_NOT_SHOWN_MESSAGE));
+    }
   }
   return plan;
 }
