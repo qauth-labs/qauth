@@ -196,7 +196,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@noble/post-quantum` and say so in one log line. The new setting
   `ML_DSA_BACKEND=typescript` (default `native`) lets it start on the
   TypeScript backend, the weaker choice, with a warning at every boot; a
-  process that only verifies keeps that backend without it. The published
+  process that only verifies keeps that backend without it. `keys:create`,
+  `keys:retire` and break-glass `retire-key`, which make keys, choose the
+  backend the same way. The published
   image ships the binding, so this changes nothing there; a deployment run
   from source with ML-DSA-65 on must build the binding
   (`pnpm nx run crypto-native:build-native`) or set the variable. Two new

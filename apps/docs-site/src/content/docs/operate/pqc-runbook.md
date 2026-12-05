@@ -614,7 +614,9 @@ through the routes the [Events](/reference/events/) page describes.
   and signing handles the private key. The node then logs a warning at every
   boot. Where the binding loads, it signs whichever value is set. A node that
   only verifies, without the `signer` role, keeps the TypeScript backend where
-  no binding is installed.
+  no binding is installed. The commands that make a key, `keys:create`,
+  `keys:retire` and break-glass `retire-key`, choose the backend the same way:
+  run them where the binding is, or with the same `ML_DSA_BACKEND`.
 - **A binding that is present but fails its checksum, or does not load,**
   stops the boot with `MlDsaBackendBootError`, whatever `ML_DSA_BACKEND` says.
   Restore the image.

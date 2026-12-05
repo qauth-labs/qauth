@@ -17,7 +17,7 @@
  * ever printed or returned.
  */
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import { createRealmKey } from '@qauth-labs/fastify-plugin-signer';
+import { bootMlDsaBackend, createRealmKey } from '@qauth-labs/fastify-plugin-signer';
 import Fastify from 'fastify';
 
 import { KeysCreateUsageError, parseKeysCreateArguments } from './app/helpers/keys-create';
@@ -29,6 +29,15 @@ async function main(): Promise<void> {
   // Only the database: no route, no cache, no listening port.
   const server = Fastify({ logger: { level: 'warn' } });
   try {
+    // A new ML-DSA-65 key is made by the backend that signs with it (#1197):
+    // the native binding, checked against its checksum, or the TypeScript
+    // backend only where ML_DSA_BACKEND=typescript allows it, as in main.ts.
+    bootMlDsaBackend({
+      log: server.log,
+      enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+      holdsSigner: true,
+      setting: env.ML_DSA_BACKEND,
+    });
     await server.register(databasePlugin, {
       config: { connectionString: env.DATABASE_URL, pool: { max: 2, min: 0 } },
     });

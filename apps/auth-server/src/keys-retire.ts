@@ -23,6 +23,7 @@ import { userInfo } from 'node:os';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
+import { bootMlDsaBackend } from '@qauth-labs/fastify-plugin-signer';
 import Fastify from 'fastify';
 
 import {
@@ -56,6 +57,16 @@ async function main(): Promise<number> {
   // The database, Redis and the session service: no route, no listening port.
   const server = Fastify({ logger: { level: 'warn' } });
   try {
+    // Retiring a key creates its replacement pair, and a new ML-DSA-65 key is
+    // made by the backend that signs with it (#1197): the native binding,
+    // checked against its checksum, or the TypeScript backend only where
+    // ML_DSA_BACKEND=typescript allows it, as in main.ts.
+    bootMlDsaBackend({
+      log: server.log,
+      enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+      holdsSigner: true,
+      setting: env.ML_DSA_BACKEND,
+    });
     await server.register(databasePlugin, {
       config: { connectionString: env.DATABASE_URL, pool: { max: 2, min: 0 } },
     });
