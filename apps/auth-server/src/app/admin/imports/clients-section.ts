@@ -1,21 +1,28 @@
-import { realmFileClientSchema } from '@qauth-labs/realm-file';
+import { type RealmFileClient, realmFileClientSchema } from '@qauth-labs/realm-file';
 import { ADMIN_API_AUDIENCE, type SecurityEffect } from '@qauth-labs/shared-validation';
 
 import { holdsAdminScope } from '../clients/fields';
 import {
   authenticatesWithSecret,
+  changedEnvironmentBoundUris,
   clientFieldChanges,
+  environmentBoundReasons,
+  IMPORT_CLIENT_FIELDS,
   isEnvironmentBoundClient,
   type StoredClient,
   storedClientOf,
+  URI_LIST_MEMBERS,
 } from './client-fields';
 import {
   defineSection,
+  type EnvironmentBoundPath,
   type ImportChangeDraft,
   ImportPlanError,
   type ImportPlanIssue,
   type ImportSectionContext,
   type ImportSectionDiff,
+  promotionPath,
+  promotionPathSegments,
 } from './section';
 
 /**
@@ -41,6 +48,16 @@ import {
  * server keeps for such a client (the system client's, a CIMD `client_id`)
  * before the realm holds it: the server would take the operator's client
  * for that one.
+ *
+ * Its environment-bound values (#555), which a promotion withholds unless
+ * selected, are those its changes mark: a client created or deleted whole
+ * that describes the environment (an environment other than `production`, a
+ * back-channel logout URI, a redirect URI that uses `http` or a loopback
+ * host), path `/clients/<client_id>`; a changed `environment` or
+ * back-channel logout URI, path `/clients/<client_id>/<member>`; and each
+ * redirect URI of that kind a change adds or removes, path
+ * `/clients/<client_id>/<member>/<uri>`, so the other URIs of the same change
+ * are promoted.
  */
 
 /**
@@ -169,6 +186,111 @@ export function clientUpdateDrafts(
   });
 }
 
+/** A sentence from the phrases of `reasons`, joined. */
+const reasonOf = (subject: string, reasons: readonly string[]): string =>
+  `${subject}: ${reasons.join('; ')}`;
+
+/**
+ * The client changes a promotion withholds unless selected: each change the
+ * plan marks environment-bound, a change of a list of redirect URIs split
+ * into the URIs of that kind it adds or removes.
+ */
+function environmentBoundClients(context: ImportSectionContext): EnvironmentBoundPath[] {
+  const paths: EnvironmentBoundPath[] = [];
+  for (const change of diffClientSection(context).changes) {
+    if (!change.environmentBound || change.key === null) continue;
+    const key = change.key;
+    if (change.op !== 'update') {
+      const client = (change.op === 'create' ? change.after : change.before) as StoredClient;
+      const subject =
+        change.op === 'create'
+          ? `creates the client ${key}, which describes the environment it runs in`
+          : `deletes the client ${key}, which describes the environment it runs in`;
+      paths.push({
+        path: promotionPath('clients', key),
+        reason: reasonOf(subject, environmentBoundReasons(client)),
+      });
+    } else if ((URI_LIST_MEMBERS as readonly string[]).includes(change.path)) {
+      for (const uri of changedEnvironmentBoundUris(change.before, change.after)) {
+        const adds = Array.isArray(change.after) && change.after.includes(uri);
+        paths.push({
+          path: promotionPath('clients', key, change.path, uri),
+          reason: `${adds ? 'adds' : 'removes'} a URI of the client ${key}'s ${change.path} that uses http or a loopback host`,
+        });
+      }
+    } else {
+      paths.push({
+        path: promotionPath('clients', key, change.path),
+        reason: `the client ${key}'s ${change.path} describes the environment it runs in`,
+      });
+    }
+  }
+  return paths;
+}
+
+/**
+ * The file's clients with each withheld path under `/clients` as the realm
+ * holds it:
+ *
+ * - a whole client the realm lacks is left out, and one only the realm holds
+ *   is kept, so a pruning import does not delete it;
+ * - a member takes the realm's value, or the format's default for a client
+ *   the realm lacks;
+ * - a URI of a list is in the list exactly when the realm's client has it.
+ *
+ * A path that names no client of the file or the realm, no member, or the
+ * `client_id`, changes nothing.
+ */
+function withheldClients(
+  { state, file }: ImportSectionContext,
+  withheld: ReadonlySet<string>
+): RealmFileClient[] | undefined {
+  if (file.clients === undefined) return undefined;
+  const entries = new Map<string, Record<string, unknown>>(
+    file.clients.map((entry) => [
+      entry.client_id,
+      structuredClone(entry) as Record<string, unknown>,
+    ])
+  );
+  const held = new Map(state.clients.map((entry) => [entry.client_id, entry] as const));
+  for (const path of withheld) {
+    const segments = promotionPathSegments(path);
+    if (segments === undefined || segments[0] !== 'clients' || segments.length < 2) continue;
+    const [, key, member, value, ...rest] = segments;
+    if (rest.length > 0) continue;
+    const realm = held.get(key) as Record<string, unknown> | undefined;
+    if (member === undefined) {
+      if (realm === undefined) entries.delete(key);
+      else entries.set(key, structuredClone(realm));
+      continue;
+    }
+    const entry = entries.get(key);
+    if (
+      entry === undefined ||
+      member === 'client_id' ||
+      !Object.hasOwn(IMPORT_CLIENT_FIELDS, member)
+    ) {
+      continue;
+    }
+    if (value === undefined) {
+      if (realm !== undefined && Object.hasOwn(realm, member)) {
+        entry[member] = structuredClone(realm[member]);
+      } else {
+        delete entry[member];
+      }
+      continue;
+    }
+    if (!(URI_LIST_MEMBERS as readonly string[]).includes(member)) continue;
+    const list = Array.isArray(entry[member]) ? (entry[member] as string[]) : [];
+    const realmList = realm?.[member];
+    const realmHasIt = Array.isArray(realmList) && realmList.includes(value);
+    entry[member] = realmHasIt
+      ? [...new Set([...list, value])]
+      : list.filter((uri) => uri !== value);
+  }
+  return [...entries.values()] as unknown as RealmFileClient[];
+}
+
 /** The `clients` section. */
 export const CLIENTS_SECTION = defineSection({
   name: 'clients',
@@ -182,4 +304,6 @@ export const CLIENTS_SECTION = defineSection({
   // change, `clients.write` for any other (`classificationOfClientField`).
   permissionsFor: (change) =>
     change.class === 'security' ? ['clients.security'] : ['clients.write'],
+  environmentBound: environmentBoundClients,
+  withhold: withheldClients,
 });

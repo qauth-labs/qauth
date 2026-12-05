@@ -270,9 +270,9 @@ export const FEATURE_STATUS: FeatureStatus[] = [
   {
     id: 'realm-file',
     feature: 'Realm file',
-    state: 'partial',
+    state: 'shipped',
     summary:
-      "A realm's policies and the clients its operator manages as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once; the `qauth` command line exports, diffs and imports a realm file through the admin API, from a laptop with a service account's key or from CI with a workload token (#532); and the `db:seed-oauth-clients` seed reads its manifest as a realm file and applies it through the same import on the host, recorded in the admin audit log, with `--sync` and `--dry-run` beside `--rotate` (#533). Open: promoting a sandbox realm's configuration to the live realm (#555).",
+      "A realm's policies and the clients its operator manages as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once; the `qauth` command line exports, diffs and imports a realm file through the admin API, from a laptop with a service account's key or from CI with a workload token (#532); the `db:seed-oauth-clients` seed reads its manifest as a realm file and applies it through the same import on the host, recorded in the admin audit log, with `--sync` and `--dry-run` beside `--rotate` (#533); and a sandbox realm's configuration promotes to its live realm as an import whose source is the paired sandbox, each value that describes the sandbox's environment withheld unless selected, and no secret copied (#555).",
   },
   {
     id: 'admin-console',

@@ -22,6 +22,13 @@ import type { ChangeDirection } from '../change-preview';
  * state. An area adds its section to both at once, so the export writes
  * only what the import plans, and a file the export writes imports back
  * with no change.
+ *
+ * It also declares its own environment-bound values (ADR-019 Decision 11,
+ * #555): the values of a file that describe the environment the file was
+ * written in, such as a sandbox's environment ceiling or a client's loopback
+ * redirect URI, which a promotion from the sandbox withholds unless the admin
+ * selects them one by one, and how a withheld one is left as the realm has
+ * it. Each is named by a promotion path ({@link promotionPath}).
  */
 
 /** What an import's change does to its item. */
@@ -59,6 +66,67 @@ export interface ImportState {
    * system client's or a CIMD `client_id`, which no operator client takes.
    */
   readonly reservedClientId: (clientId: string) => string | undefined;
+}
+
+/**
+ * A reference token of a JSON Pointer (RFC 6901 §3): `~` written `~0` and `/`
+ * written `~1`.
+ */
+const pointerToken = (value: string): string => value.replaceAll('~', '~0').replaceAll('/', '~1');
+
+/** A reference token of a JSON Pointer as the value it names (RFC 6901 §4). */
+const pointerValue = (token: string): string => token.replaceAll('~1', '/').replaceAll('~0', '~');
+
+/**
+ * A promotion path (#555): a JSON Pointer (RFC 6901) into a realm file, in
+ * which an item of a section with a natural key is named by that key, not by
+ * its place, and a member of a set of URIs by the URI itself:
+ * `/policies/posture/maxEnvironmentLaxity`, `/clients/web-app`,
+ * `/clients/web-app/environment`,
+ * `/clients/web-app/redirect_uris/http:~1~1localhost:3000~1callback`.
+ */
+export function promotionPath(...segments: readonly string[]): string {
+  return segments.map((segment) => `/${pointerToken(segment)}`).join('');
+}
+
+/**
+ * The segments of a promotion path, each unescaped, or `undefined` when it is
+ * no JSON Pointer to a member.
+ */
+export function promotionPathSegments(path: string): string[] | undefined {
+  if (!path.startsWith('/')) return undefined;
+  const tokens = path.slice(1).split('/');
+  if (tokens.some((token) => /~(?![01])/.test(token))) return undefined;
+  return tokens.map(pointerValue);
+}
+
+/**
+ * The promotion path of a plan's change: its section, its item's natural key
+ * when it has one, and each segment of its dotted field path. A change of a
+ * set of URIs covers the path of each URI it adds or removes, which this path
+ * is the prefix of.
+ */
+export function changePath(change: {
+  readonly section: string;
+  readonly key: string | null;
+  readonly path: string;
+}): string {
+  const segments = [change.section];
+  if (change.key !== null) segments.push(change.key);
+  if (change.path !== '') segments.push(...change.path.split('.'));
+  return promotionPath(...segments);
+}
+
+/**
+ * A value of a file that describes the environment the file was written in
+ * and differs from the realm's (ADR-019 Decision 11, #555): a promotion from
+ * the sandbox withholds it unless the admin selects it.
+ */
+export interface EnvironmentBoundPath {
+  /** Its promotion path ({@link promotionPath}). */
+  readonly path: string;
+  /** Why it describes the environment, a sentence that names no secret. */
+  readonly reason: string;
 }
 
 /** What a section is asked to compare. */
@@ -142,6 +210,21 @@ export interface ImportSectionDefinition {
   readonly export: (state: ImportState) => unknown;
   /** The admin permissions one of its changes needs, from the catalog. */
   readonly permissionsFor: (change: ImportChangeDraft) => readonly string[];
+  /**
+   * Its environment-bound values (ADR-019 Decision 11, #555): each value of
+   * the file that describes the environment the file was written in and that
+   * the import would change, as a promotion withholds it, in the section's
+   * order. Empty when the file leaves the section out or none differs.
+   */
+  readonly environmentBound: (context: ImportSectionContext) => readonly EnvironmentBoundPath[];
+  /**
+   * Its value of the file with every path of `withheld` that is the
+   * section's left as the realm holds it: the realm's value in the file's
+   * place, an item the realm lacks left out, an item only the realm holds
+   * kept. A withheld path is unchanged, never deleted, whether or not the
+   * import prunes. Called only when the file holds the section.
+   */
+  readonly withhold: (context: ImportSectionContext, withheld: ReadonlySet<string>) => unknown;
 }
 
 /** A section of the import plan. */

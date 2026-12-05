@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A sandbox realm's configuration promotes to its live realm** ([#555],
+  ADR-019 Decision 11, ADR-020 §4). The import routes of the admin API,
+  `POST /admin/v1-rc.0/realms/{realmId}/imports` and `/imports/apply`, take
+  `source: { "type": "sandbox", "realmId", "select" }` in place of a file:
+  the paired sandbox's realm file, as `realms.export` answers it, is planned
+  against the live realm and applied as any import, each change authorized
+  as its single operation and a security change approved against the plan's
+  digest. Only the live realm's own sandbox is a source (422 otherwise), and
+  the caller needs `realms.export` on it (403). Each import section now
+  declares the values that describe the environment, and the planner takes
+  them as `withheld`: unless `select` names it, a promotion leaves each as
+  the live realm holds it, never deleting one even with `prune`, and lists
+  it in the plan's new `withheld` member with its reason. They are the
+  environment ceiling, every mail setting, the CIMD trust list, the CI
+  workload issuers, a client's `environment` and back-channel logout URI, a
+  client created or deleted whole that is bound to its environment, and
+  each `http` or loopback redirect URI. A change that promotes a selected
+  one is marked `selected`. No secret is read from the sandbox, so none is
+  copied; `secretsToSet` names the live realm's own. The plan's new `source`
+  member names where it came from (`file` for a file), and the audit row
+  records the source, both realms, the selected paths and how many values
+  were withheld. Only an operator-realm admin promotes: a realm-local admin
+  acts on its own realm alone.
+  [Sandbox realm](https://docs.qauth.dev/operate/sandbox-realm/#promotion)
+  describes it.
+
 - **The `qauth` operator command line, with realm file commands** ([#532],
   ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
   `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
@@ -32,8 +58,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
   must be `https`, or `http` to this machine
   ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
+- **A standard for checking tokens at resource servers** ([#1226],
+  ADR-014 §6). A resource server verifies a QAuth access token locally on
+  reads, so a revoked token works there until it expires, and introspects on
+  writes and
+  actions that cannot be undone, with the answer cached at most 60 seconds
+  and never past the token's `exp`. A failed introspection refuses the write.
+  The new page says what each window is today, how the SSF signals shorten
+  it, what QAuth records about introspection, and that an operator who needs
+  `audit_logs` history older than the event retention exports the table
+  before 1.0 drops it ([#1224])
+  ([Token checks at resource servers](https://docs.qauth.dev/operate/token-checks/)).
+  ADR-014 §6 notes what a resource server's cache adds to the revocation
+  window.
 
 ### Changed
+
+- **An import plan's `environmentBound` mark on a client's redirect URIs
+  is precise** ([#555]). A change of `redirect_uris` or
+  `post_logout_redirect_uris` is marked when it adds or removes a URI that
+  uses `http` or a loopback host, not whenever either list holds an `http`
+  one, and a loopback host over `https` counts too. Each plan change also
+  carries `selected`, so the digest of a plan differs from the one an
+  earlier release gave for the same file: a dry run made before the
+  upgrade answers 409 `plan_changed` at its apply, and an import approval
+  filed before the upgrade is filed again.
 
 - **`token.introspected` is recorded once per token and introspecting
   client** ([#1225]). Every successful `/oauth/introspect` call wrote the event, so a
@@ -86,6 +135,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   budget, and the bench fails when one is passed. ADR-005 has the dated
   table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
   until [#1198] lets the realm signer use it.
+
+- **A fetch process serves one origin only** ([#934]). The egress client's
+  pool handed an idle fetch process to the next exchange whatever its host,
+  so a process that one host had taken over, the threat [#857] bounds, could
+  answer a later exchange with another host, with a forged JWKS or CIMD
+  document for instance. A process now runs only the exchanges of the origin
+  it was started for (`https`, host and port). When the pool is full and no
+  idle process serves a call's origin, an idle process of another origin is
+  ended for it and the call runs in a fresh one; waiting calls get that room
+  in the order they came, so a busy origin cannot hold off the calls to
+  another. A process starts at the lowest CPU priority. The pool no longer
+  takes a `timeout` from a process, which only its own deadlines give, nor a
+  `size` failure reported before the end of the TLS handshake; after it,
+  `network` or `size` is still the process's word, as only the process sees
+  the bytes. Reuse for one origin keeps an exchange at about 15 ms; a fresh
+  process for every exchange would cost about 230 ms.
 
 ## [0.2.10] - 2026-12-04
 
@@ -5513,6 +5578,7 @@ It adds migrations 0068 and 0069.
 [#551]: https://github.com/qauth-labs/qauth/issues/551
 [#552]: https://github.com/qauth-labs/qauth/issues/552
 [#553]: https://github.com/qauth-labs/qauth/issues/553
+[#555]: https://github.com/qauth-labs/qauth/issues/555
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#577]: https://github.com/qauth-labs/qauth/issues/577
@@ -5585,6 +5651,7 @@ It adds migrations 0068 and 0069.
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
+[#934]: https://github.com/qauth-labs/qauth/issues/934
 [#949]: https://github.com/qauth-labs/qauth/issues/949
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
@@ -5639,7 +5706,9 @@ It adds migrations 0068 and 0069.
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
+[#1224]: https://github.com/qauth-labs/qauth/issues/1224
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
+[#1226]: https://github.com/qauth-labs/qauth/pull/1226
 
 ### Deprecated
 

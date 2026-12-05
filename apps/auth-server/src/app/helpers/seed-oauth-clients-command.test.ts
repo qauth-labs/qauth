@@ -184,6 +184,7 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
     mode: 'rotate',
     plan: {
       realmId: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f',
+      source: { type: 'file', realmId: null, select: [] },
       baseVersion: 1,
       prune: false,
       digest: 'd'.repeat(43),
@@ -195,6 +196,7 @@ function resultOf(edit: Partial<SeedResult> = {}): SeedResult {
       secretsToSet: [],
       warnings: [],
       changes: [],
+      withheld: [],
     },
     selection: {
       planned: [],

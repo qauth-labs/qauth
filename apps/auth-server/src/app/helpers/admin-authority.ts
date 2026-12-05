@@ -379,6 +379,48 @@ export async function resolveAdminAuthority(
 }
 
 /**
+ * What a caller the authority stage already admitted may do on another realm
+ * than the one its request acts on (#555): a promotion into a live realm
+ * reads that realm's sandbox, which the caller must be allowed to export.
+ * Rules 3 to 5 of {@link resolveAdminAuthority}, read for `realm`: the
+ * caller's live grants that cover it, their roles' permissions intersected
+ * with the token's `scopes`. The account itself was checked by the request's
+ * own authority stage, so only the grants are read, in `tx`. A realm-local
+ * caller holds nothing on another realm (rule 4), and nothing on the operator
+ * realm.
+ */
+export async function callerPermissionsOnRealm(
+  fastify: Pick<FastifyInstance, 'repositories'>,
+  caller: {
+    readonly issuerRealm: Pick<IssuerRealm, 'id' | 'isOperator'>;
+    readonly userId: string;
+    readonly operator: boolean;
+  },
+  realm: Pick<RealmRow, 'id' | 'isOperator'>,
+  scopes: string | Iterable<string> | undefined,
+  options: {
+    readonly tx?: Parameters<FastifyInstance['repositories']['adminGrants']['listLive']>[2];
+    readonly registry?: PermissionRegistry;
+  } = {}
+): Promise<ReadonlySet<string>> {
+  const target = realm.id.toLowerCase();
+  if (!caller.operator && (target !== caller.issuerRealm.id || realm.isOperator)) {
+    return new Set<string>();
+  }
+  const live = await fastify.repositories.adminGrants.listLive(
+    caller.issuerRealm.id,
+    caller.userId,
+    options.tx
+  );
+  const matching = live.filter((grant) => grantCoversRealm(grant, caller.issuerRealm, target));
+  return effectivePermissions(
+    matching.flatMap((grant) => grantedPermissionIds(grant)),
+    scopes ?? [],
+    options.registry ?? PERMISSION_REGISTRY
+  );
+}
+
+/**
  * The error a refusal answers with:
  *
  * - `issuer_unknown` and `account_inactive`: 401, the RFC 6750
