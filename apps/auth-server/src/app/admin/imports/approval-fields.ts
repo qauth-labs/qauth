@@ -9,6 +9,7 @@ import {
   countsLine,
   needsLine,
   sectionsOf,
+  sourceLine,
 } from './plan-lines';
 
 /**
@@ -26,7 +27,10 @@ import {
  * in smaller files.
  *
  * - The plan's base, digest, what it needs, its effects and its counts come
- *   first, each a `plan` line.
+ *   first, each a `plan` line; a promotion's source (#555), with how many
+ *   environment-bound values it selected and withheld, before them. A
+ *   withheld value changes nothing, so the approver is shown its count, not
+ *   each one, and a change that promotes a selected one is marked.
  * - Each change is one line, labelled with its section: its marks, its item,
  *   for a field the value before and after, and its annotation.
  * - The fields of an item a change creates or deletes follow it, packed as
@@ -57,6 +61,8 @@ export function importApprovalFields(plan: ImportPlan): ImportApprovalFields {
     fields.push({ label, value });
   };
 
+  const source = sourceLine(plan);
+  if (source !== undefined) add('plan', source, 'the plan');
   add('plan', baseLine(plan), 'the plan');
   add('plan', `Digest: ${plan.digest}`, 'the plan');
   add('plan', needsLine(plan), 'the plan');

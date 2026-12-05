@@ -4,6 +4,7 @@ import type { RealmFileClient } from '@qauth-labs/realm-file';
 import {
   ADMIN_API_AUDIENCE,
   firstPartyPolicySchema,
+  isLoopbackHost,
   type SecurityEffect,
 } from '@qauth-labs/shared-validation';
 
@@ -181,12 +182,50 @@ const destinationDirection = (before: unknown, after: unknown): ChangeDirection 
   return after === null ? 'tightening' : 'loosening';
 };
 
-/** Whether a list of URIs holds an `http` one: a loopback URI, which only a local app has. */
-const holdsHttpUri = (value: unknown): boolean =>
-  Array.isArray(value) && value.some((uri) => typeof uri === 'string' && /^http:/i.test(uri));
+/**
+ * Whether a redirect URI describes the environment its client runs in
+ * (ADR-019 Decision 11, #555): one that uses `http`, or whose host is a
+ * loopback one (`localhost`, `127.0.0.0/8`, `::1`), which only an app on the
+ * same machine receives. A URI that does not parse is not.
+ */
+export function isEnvironmentBoundUri(uri: string): boolean {
+  if (/^http:/i.test(uri)) return true;
+  try {
+    return isLoopbackHost(new URL(uri).hostname);
+  } catch {
+    return false;
+  }
+}
 
-const httpUriBound = (before: unknown, after: unknown): boolean =>
-  holdsHttpUri(before) || holdsHttpUri(after);
+/** The members of a list of URIs that describe the environment, each once. */
+export const environmentBoundUris = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (uri): uri is string => typeof uri === 'string' && isEnvironmentBoundUri(uri)
+          )
+        ),
+      ]
+    : [];
+
+/**
+ * The URIs that describe the environment and are in one of two lists but not
+ * the other, in code unit order: what a change from `before` to `after` adds
+ * or removes of them.
+ */
+export function changedEnvironmentBoundUris(before: unknown, after: unknown): string[] {
+  const was = new Set(environmentBoundUris(before));
+  const now = new Set(environmentBoundUris(after));
+  return [
+    ...[...now].filter((uri) => !was.has(uri)),
+    ...[...was].filter((uri) => !now.has(uri)),
+  ].sort(byCodeUnit);
+}
+
+/** A change of a list of redirect URIs describes the environment when it adds or removes such a URI. */
+const uriListBound = (before: unknown, after: unknown): boolean =>
+  changedEnvironmentBoundUris(before, after).length > 0;
 
 const alwaysBound = (): boolean => true;
 
@@ -238,13 +277,13 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     admin: 'redirectUris',
     stored: (entry) => listOrEmpty(entry.redirect_uris),
     direction: listDirection,
-    environmentBound: httpUriBound,
+    environmentBound: uriListBound,
   },
   post_logout_redirect_uris: {
     admin: 'postLogoutRedirectUris',
     stored: (entry) => listOrEmpty(entry.post_logout_redirect_uris),
     direction: listDirection,
-    environmentBound: httpUriBound,
+    environmentBound: uriListBound,
   },
   backchannel_logout_uri: {
     admin: 'backchannelLogoutUri',
@@ -452,14 +491,37 @@ export function clientFieldChanges(before: StoredClient, after: StoredClient): C
   return changes;
 }
 
+/**
+ * The members of a `clients` entry whose redirect URIs a promotion weighs one
+ * by one (#555): a URI that describes the environment is withheld alone, and
+ * the others are promoted.
+ */
+export const URI_LIST_MEMBERS: readonly ImportClientFieldName[] = Object.freeze([
+  'redirect_uris',
+  'post_logout_redirect_uris',
+]);
+
+/**
+ * Why a stored client describes the environment it runs in (ADR-019 Decision
+ * 11), each reason a phrase; empty when it does not: an environment other
+ * than `production`, a back-channel logout URI, or a redirect URI that uses
+ * `http` or a loopback host.
+ */
+export function environmentBoundReasons(client: StoredClient): string[] {
+  const reasons: string[] = [];
+  if (client.environment !== 'production') {
+    reasons.push(`its environment is ${String(client.environment)}`);
+  }
+  if (client.backchannel_logout_uri !== null) reasons.push('it has a back-channel logout URI');
+  if (URI_LIST_MEMBERS.some((member) => environmentBoundUris(client[member]).length > 0)) {
+    reasons.push('it has a redirect URI that uses http or a loopback host');
+  }
+  return reasons;
+}
+
 /** Whether a stored client describes the environment it runs in (ADR-019 Decision 11). */
 export function isEnvironmentBoundClient(client: StoredClient): boolean {
-  return (
-    client.environment !== 'production' ||
-    client.backchannel_logout_uri !== null ||
-    holdsHttpUri(client.redirect_uris) ||
-    holdsHttpUri(client.post_logout_redirect_uris)
-  );
+  return environmentBoundReasons(client).length > 0;
 }
 
 /** The ways a client authenticates with a secret, which the realm keeps and a file never holds. */

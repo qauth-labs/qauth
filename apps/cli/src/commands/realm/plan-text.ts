@@ -13,10 +13,12 @@ import { printable } from '../../text';
  * for one deleted, `~` for a field changed. The line then names the item and
  * field, the value before and after, and in brackets its direction
  * (tightening, loosening or neutral), its class with its effects, and
- * whether it describes the environment or needs a secret. A created or
- * deleted item lists its fields below it. The server masks a URL's user name
- * and password and shows a secret field only as set or not set; every line
- * is shown {@link printable}, so a file's strings cannot forge a line.
+ * whether it describes the environment, was selected in a promotion, or
+ * needs a secret. A created or deleted item lists its fields below it. A
+ * promotion's plan (#555) also says its source and what it withheld. The
+ * server masks a URL's user name and password and shows a secret field only
+ * as set or not set; every line is shown {@link printable}, so a file's
+ * strings cannot forge a line.
  */
 
 /** One change of a plan, as the dry run answers it (`AdminImportChange`). */
@@ -34,7 +36,16 @@ export interface ImportChange {
   readonly scopes: readonly string[];
   readonly secret: boolean;
   readonly environmentBound: boolean;
+  /** An environment-bound value a promotion selected (#555); absent from an earlier server's plan. */
+  readonly selected?: boolean;
   readonly needsSecret: boolean;
+}
+
+/** Where a plan's configuration came from (`AdminImportPlan`'s `source`, #555). */
+export interface ImportSource {
+  readonly type: 'file' | 'sandbox';
+  readonly realmId: string | null;
+  readonly select: readonly string[];
 }
 
 /** A plan, as the dry run answers it (`AdminImportPlan`). */
@@ -51,6 +62,10 @@ export interface ImportPlan {
   readonly secretsToSet: readonly string[];
   readonly warnings: readonly string[];
   readonly changes: readonly ImportChange[];
+  /** Absent from an earlier server's plan, which was a file's. */
+  readonly source?: ImportSource;
+  /** The environment-bound values a promotion withheld (#555); absent from an earlier server's plan. */
+  readonly withheld?: readonly { readonly path: string; readonly reason: string }[];
 }
 
 /** The mark of a change that loosens. */
@@ -77,6 +92,7 @@ function annotationOf(change: ImportChange): string {
     change.effects.length > 0 ? `${change.class}: ${change.effects.join(', ')}` : change.class,
   ];
   if (change.environmentBound) parts.push('describes the environment');
+  if (change.selected === true) parts.push('selected for promotion');
   if (change.needsSecret) parts.push('needs a secret');
   return `[${parts.join('; ')}]`;
 }
@@ -113,6 +129,56 @@ function baseLine(plan: ImportPlan): string {
   return `Base: policies version ${plan.baseVersion}; prune: ${plan.prune ? 'yes, items the file leaves out are deleted' : 'no, items the file leaves out stay'}`;
 }
 
+/** Where a promotion's configuration comes from, in a line; `undefined` for a file. */
+function sourceLine(plan: ImportPlan): string | undefined {
+  if (plan.source?.type !== 'sandbox') return undefined;
+  const selected = plan.source.select.length;
+  return `Source: the paired sandbox realm ${plan.source.realmId ?? ''}; ${selected} environment-bound ${selected === 1 ? 'value' : 'values'} selected, ${(plan.withheld ?? []).length} withheld`;
+}
+
+/** What a URL's user information is shown as, as the server shows it. */
+const MASK = '***';
+
+/** The usual form of a URL with user information: its scheme and `://`, then up to the `@`. */
+const USER_INFO = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#\s]*@/u;
+
+/** Whether `value` is a URL that names a user or a password, read as the server reads it. */
+function hasUrlCredentials(value: string): boolean {
+  if (!value.includes('@')) return false;
+  if (USER_INFO.test(value)) return true;
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.username !== '' || url.password !== '';
+}
+
+/** `value` with a URL's user information masked, as the server masks a plan's value. */
+function maskUrl(value: string): string {
+  if (!hasUrlCredentials(value)) return value;
+  const masked = value.replace(USER_INFO, `$1${MASK}@`);
+  return hasUrlCredentials(masked.replace(`${MASK}@`, '')) ? MASK : masked;
+}
+
+/**
+ * A withheld path with the URL credentials in its segments masked, as the
+ * server prints it: the path of a redirect URI stored before the realm file
+ * refused credentials (#515) holds its user name or password.
+ */
+function maskedPath(path: string): string {
+  if (!path.startsWith('/')) return path;
+  const tokens = path.slice(1).split('/');
+  if (tokens.some((token) => /~(?![01])/u.test(token))) return path;
+  const segments = tokens.map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
+  if (!segments.some(hasUrlCredentials)) return path;
+  return segments
+    .map((segment) => `/${maskUrl(segment).replaceAll('~', '~0').replaceAll('/', '~1')}`)
+    .join('');
+}
+
+/** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
+function withheldLines(plan: ImportPlan): string[] {
+  return (plan.withheld ?? []).map((entry) => `${maskedPath(entry.path)}  (${entry.reason})`);
+}
+
 /** What applying the plan needs, in a line. */
 function needsLine(plan: ImportPlan): string {
   if (plan.changes.length === 0) return 'Needs: nothing; applying it changes nothing.';
@@ -139,12 +205,10 @@ function sectionsOf(plan: ImportPlan): [section: string, changes: ImportChange[]
 
 /** The text of `plan`, lines joined by `\n`, with a final newline. */
 export function renderPlan(plan: ImportPlan): string {
-  const lines = [
-    `Import plan for realm ${plan.realmId}`,
-    baseLine(plan),
-    `Digest: ${plan.digest}`,
-    needsLine(plan),
-  ];
+  const lines = [`Import plan for realm ${plan.realmId}`];
+  const source = sourceLine(plan);
+  if (source !== undefined) lines.push(source);
+  lines.push(baseLine(plan), `Digest: ${plan.digest}`, needsLine(plan));
   if (plan.effects.length > 0) lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
     lines.push('', 'No change: the file matches the realm.');
@@ -157,6 +221,11 @@ export function renderPlan(plan: ImportPlan): string {
         for (const member of changeMemberLines(change)) lines.push(`      ${member}`);
       }
     }
+  }
+  const withheld = withheldLines(plan);
+  if (withheld.length > 0) {
+    lines.push('', `Withheld: environment-bound values not promoted (${withheld.length})`);
+    for (const line of withheld) lines.push(`  ${line}`);
   }
   if (plan.secretsToSet.length > 0) {
     lines.push('', `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`);

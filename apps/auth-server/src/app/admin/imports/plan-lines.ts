@@ -1,4 +1,9 @@
-import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import {
+  type ImportChange,
+  type ImportPlan,
+  maskPathCredentials,
+  maskUrlCredentials,
+} from './plan';
 
 /**
  * THE LINES OF AN IMPORT PLAN (ADR-019 Decision 11, issues #518 and #531), as
@@ -12,10 +17,13 @@ import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
  * unknown direction counts as loosening), and `+` for an item created, `-`
  * for one deleted, `~` for a field changed. The line then names the item and
  * field, the value before and after, and in brackets its direction, its
- * class with its effects, and whether it describes the environment or needs
- * a secret. A created or deleted item lists its fields below it. Every value
- * is shown whole, as JSON; a secret field shows only `set` or `not set`, and
- * a URL's user name and password show as `***`.
+ * class with its effects, and whether it describes the environment, was
+ * selected in a promotion, or needs a secret. A created or deleted item lists
+ * its fields below it. Every value is shown whole, as JSON; a secret field
+ * shows only `set` or `not set`, and a URL's user name and password show as
+ * `***`.
+ *
+ * A promotion (#555) also says its source, and what it withheld.
  */
 
 /** The mark of a change that loosens. */
@@ -43,6 +51,7 @@ function annotationOf(change: ImportChange): string {
     change.effects.length > 0 ? `${change.class}: ${change.effects.join(', ')}` : change.class,
   ];
   if (change.environmentBound) parts.push('describes the environment');
+  if (change.selected) parts.push('selected for promotion');
   if (change.needsSecret) parts.push('needs a secret');
   return `[${parts.join('; ')}]`;
 }
@@ -77,6 +86,18 @@ export function changeMemberLines(change: ImportChange): string[] {
 /** The base the plan was made against, and whether it prunes. */
 export function baseLine(plan: ImportPlan): string {
   return `Base: policies version ${plan.baseVersion}; prune: ${plan.prune ? 'yes, items the file leaves out are deleted' : 'no, items the file leaves out stay'}`;
+}
+
+/** Where a promotion's configuration comes from, in a line; `undefined` for a file. */
+export function sourceLine(plan: ImportPlan): string | undefined {
+  if (plan.source.type !== 'sandbox') return undefined;
+  const selected = plan.source.select.length;
+  return `Source: the paired sandbox realm ${plan.source.realmId ?? ''}; ${selected} environment-bound ${selected === 1 ? 'value' : 'values'} selected, ${plan.withheld.length} withheld`;
+}
+
+/** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
+export function withheldLines(plan: ImportPlan): string[] {
+  return plan.withheld.map((entry) => `${maskPathCredentials(entry.path)}  (${entry.reason})`);
 }
 
 /** What applying the plan needs, in a line. */

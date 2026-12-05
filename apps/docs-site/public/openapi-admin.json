@@ -6142,7 +6142,7 @@
       "post": {
         "operationId": "realms.imports.plan",
         "summary": "Plan the import of a realm file",
-        "description": "A dry run: answers every change importing the file would make to the realm's policies and to the clients the operator manages, without applying it. Each change names its section, its item (a client's client_id) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, and creating or deleting a client is a security change, as clients.create and clients.delete are. The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client the file leaves out stays unless prune is true. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, resources, system_client), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read and clients.read, since the plan shows the realm's policies and clients as they stand; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422).",
+        "description": "A dry run: answers every change importing the file would make to the realm's policies and to the clients the operator manages, without applying it. Each change names its section, its item (a client's client_id) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, and creating or deleting a client is a security change, as clients.create and clients.delete are. The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client the file leaves out stays unless prune is true. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, resources, system_client), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read and clients.read, since the plan shows the realm's policies and clients as they stand; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, and each redirect URI that uses http or a loopback host. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
         "requestBody": {
           "required": true,
           "content": {
@@ -6295,7 +6295,7 @@
       "post": {
         "operationId": "realms.imports.apply",
         "summary": "Apply the import of a realm file",
-        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read and clients.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422).",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read and clients.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -7895,6 +7895,38 @@
       }
     },
     "schemas": {
+      "AdminRealmImportSourceInput": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "sandbox",
+            "description": "sandbox: promote the configuration of the realm's paired sandbox realm (ADR-019 Decision 11)."
+          },
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The sandbox realm: the paired sandbox of the realm the import targets, as realms.get shows it in sandbox. Any other realm, and a realm with no sandbox, is refused (422). The caller needs realms.export on it (403 otherwise)."
+          },
+          "select": {
+            "description": "The environment-bound values of the sandbox to promote, by the path the plan's withheld list gives each, such as /policies/posture/maxEnvironmentLaxity or /clients/web/redirect_uris/http:~1~1localhost~1callback. Every other one is withheld, and the live realm keeps its own value. A path that is not one of them is refused (422). Left out: none is promoted.",
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
+        },
+        "required": [
+          "type",
+          "realmId"
+        ],
+        "additionalProperties": false,
+        "description": "A promotion (ADR-019 Decision 11): the realm file of the realm's paired sandbox, as realms.export answers it, stands for the file. No secret is read from the sandbox, so none is copied."
+      },
       "AdminRealmImportRequestInput": {
         "type": "object",
         "properties": {
@@ -7914,13 +7946,16 @@
             },
             "additionalProperties": {},
             "description": "The realm file, as JSON: format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json. A file the format refuses is answered 422, naming each member at fault."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AdminRealmImportSourceInput"
           }
         },
         "required": [
-          "mode",
-          "file"
+          "mode"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Exactly one of file and source: the realm file, or the sandbox to promote."
       },
       "AdminRealmImportApplyRequestInput": {
         "type": "object",
@@ -7937,7 +7972,7 @@
           "planDigest": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_-]{43}$",
-            "description": "The digest of the plan the dry run answered for the same file and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing."
+            "description": "The digest of the plan the dry run answered for the same file or source and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file, or of the sandbox, against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing."
           },
           "file": {
             "type": "object",
@@ -7946,14 +7981,17 @@
             },
             "additionalProperties": {},
             "description": "The realm file, as JSON: format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json. A file the format refuses is answered 422, naming each member at fault."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AdminRealmImportSourceInput"
           }
         },
         "required": [
           "mode",
-          "planDigest",
-          "file"
+          "planDigest"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Exactly one of file and source: the realm file, or the sandbox to promote."
       },
       "AdminPluginKeyImportRequestInput": {
         "type": "object",
@@ -10058,6 +10096,10 @@
           "needsSecret": {
             "type": "boolean",
             "description": "Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one."
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion."
           }
         },
         "required": [
@@ -10074,7 +10116,8 @@
           "scopes",
           "secret",
           "environmentBound",
-          "needsSecret"
+          "needsSecret",
+          "selected"
         ],
         "additionalProperties": false
       },
@@ -10086,6 +10129,46 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "The realm the import targets."
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "sandbox"
+                ],
+                "description": "file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11)."
+              },
+              "realmId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sandbox realm a promotion reads; null for a file."
+              },
+              "select": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file."
+              }
+            },
+            "required": [
+              "type",
+              "realmId",
+              "select"
+            ],
+            "additionalProperties": false,
+            "description": "Where the configuration the plan imports comes from."
           },
           "baseVersion": {
             "type": "integer",
@@ -10172,10 +10255,33 @@
               "$ref": "#/components/schemas/AdminImportChange"
             },
             "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why the value describes the environment."
+                }
+              },
+              "required": [
+                "path",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file."
           }
         },
         "required": [
           "realmId",
+          "source",
           "baseVersion",
           "prune",
           "digest",
@@ -10186,7 +10292,8 @@
           "approvalRequired",
           "secretsToSet",
           "warnings",
-          "changes"
+          "changes",
+          "withheld"
         ],
         "additionalProperties": false
       },
@@ -11026,6 +11133,46 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "The realm the import targets."
           },
+          "source": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "file",
+                  "sandbox"
+                ],
+                "description": "file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11)."
+              },
+              "realmId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sandbox realm a promotion reads; null for a file."
+              },
+              "select": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file."
+              }
+            },
+            "required": [
+              "type",
+              "realmId",
+              "select"
+            ],
+            "additionalProperties": false,
+            "description": "Where the configuration the plan imports comes from."
+          },
           "baseVersion": {
             "type": "integer",
             "minimum": 0,
@@ -11112,6 +11259,28 @@
             },
             "description": "Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm."
           },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why the value describes the environment."
+                }
+              },
+              "required": [
+                "path",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file."
+          },
           "createdClientSecrets": {
             "type": "array",
             "items": {
@@ -11144,6 +11313,7 @@
         },
         "required": [
           "realmId",
+          "source",
           "baseVersion",
           "prune",
           "digest",
@@ -11155,6 +11325,7 @@
           "secretsToSet",
           "warnings",
           "changes",
+          "withheld",
           "createdClientSecrets"
         ],
         "additionalProperties": false
