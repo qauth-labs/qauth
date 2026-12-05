@@ -1,11 +1,13 @@
 import {
   getSignatureBackend,
+  isMlDsaAlgorithm,
+  ML_DSA_ALGORITHMS,
   registerSignatureBackend,
   type SignatureAlgorithm,
   type SignatureBackend,
 } from '@qauth-labs/core-crypto';
 import {
-  mlDsaNativeBackend,
+  NATIVE_ML_DSA_BACKENDS,
   type NativeAddonStatus,
   nativeAddonStatus,
 } from '@qauth-labs/crypto-native';
@@ -34,6 +36,12 @@ import {
  * sidecar, its sidecar is missing or it fails to load, stops the boot: that is
  * a tampered or broken installation, whatever SIGNING_ALGORITHM_MODE and
  * ML_DSA_BACKEND say.
+ *
+ * The one binding serves both parameter sets, ML-DSA-65 and ML-DSA-87
+ * (#1198): the step registers one backend for each, from the same
+ * implementation, so a realm's choice of partner never changes which one
+ * signs. The log line keeps its name, `ML-DSA-65 backend: …`, and its
+ * `algorithms` field lists the sets it serves.
  *
  * The backend it registers counts the signatures it makes, which the metrics
  * report per backend with the backend in use ({@link mlDsaBackendReport},
@@ -87,7 +95,7 @@ export interface MlDsaBackendReport {
    * `none` for the TypeScript backend, which has no binding to check.
    */
   readonly integrity: 'verified' | 'unverified' | 'none';
-  /** Whether this process signs ML-DSA-65: it holds the signer and ML-DSA-65 is enabled. */
+  /** Whether this process signs ML-DSA: it holds the signer and an ML-DSA set is enabled. */
   readonly signs: boolean;
 }
 
@@ -136,7 +144,9 @@ function countingBackend(backend: SignatureBackend, name: MlDsaBackendName): Sig
 export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackendName {
   const status = options.status ?? nativeAddonStatus();
   const register = options.register ?? registerSignatureBackend;
-  const mlDsaEnabled = options.enabledSignatureAlgorithms.includes('ML-DSA-65');
+  // The parameter sets the operator enabled, each served by the same choice.
+  const algorithms = options.enabledSignatureAlgorithms.filter(isMlDsaAlgorithm);
+  const mlDsaEnabled = algorithms.length > 0;
   const signs = options.holdsSigner && mlDsaEnabled;
 
   switch (status.state) {
@@ -147,7 +157,11 @@ export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackend
           'sidecar is never loaded; restore the image or the build it came from.'
       );
     case 'loaded':
-      register(countingBackend(mlDsaNativeBackend, 'native'));
+      // Every set the binding has, enabled or not: the registry's own gate
+      // still refuses a set the operator did not enable.
+      for (const algorithm of ML_DSA_ALGORITHMS) {
+        register(countingBackend(NATIVE_ML_DSA_BACKENDS[algorithm], 'native'));
+      }
       report = Object.freeze({ backend: 'native', integrity: status.integrity, signs });
       options.log.info(
         {
@@ -156,6 +170,7 @@ export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackend
           sha256: status.digest,
           integrity: status.integrity,
           mlDsaEnabled,
+          algorithms,
           signs,
         },
         'ML-DSA-65 backend: native'
@@ -179,18 +194,18 @@ export function bootMlDsaBackend(options: MlDsaBackendBootOptions): MlDsaBackend
             'has not been independently audited and does not claim constant-time execution.'
         );
       }
-      // Nothing to wrap while ML-DSA-65 is off: the registry refuses it anyway.
-      if (mlDsaEnabled) {
+      // Nothing to wrap for a set that is off: the registry refuses it anyway.
+      for (const algorithm of algorithms) {
         register(
           countingBackend(
-            getSignatureBackend('ML-DSA-65', options.enabledSignatureAlgorithms),
+            getSignatureBackend(algorithm, options.enabledSignatureAlgorithms),
             'typescript'
           )
         );
       }
       report = Object.freeze({ backend: 'typescript', integrity: 'none', signs });
       options.log.info(
-        { mlDsaBackend: 'typescript', lookedFor: status.expected, mlDsaEnabled, signs },
+        { mlDsaBackend: 'typescript', lookedFor: status.expected, mlDsaEnabled, algorithms, signs },
         'ML-DSA-65 backend: typescript'
       );
       if (signs) {
@@ -214,7 +229,7 @@ export function mlDsaBackendReport(): MlDsaBackendReport | undefined {
   return report;
 }
 
-/** How many ML-DSA-65 signatures `backend` has made in this process since the boot. */
+/** How many ML-DSA signatures, of either set, `backend` has made in this process since the boot. */
 export function mlDsaSignatureCount(backend: MlDsaBackendName): number {
   return signatures[backend];
 }

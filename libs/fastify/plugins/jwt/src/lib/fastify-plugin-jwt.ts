@@ -3,9 +3,11 @@ import {
   getSignatureBackend,
   type HybridSignedToken,
   importPublicSigningJwk,
+  isPqcAlgorithm,
   jwsSigningInputDigest,
   type MlDsaKey,
   PQC_ALG_ML_DSA_65,
+  type PqcAlgorithm,
   type PqcBackendSelection,
   type SigningKey,
 } from '@qauth-labs/core-crypto';
@@ -115,7 +117,7 @@ function isIdTokenAlgorithm(alg: unknown): alg is IdTokenSigningAlgorithm {
 /**
  * The refusal a failed check of both halves of one of the server's own tokens
  * answers with (#1187), in the vocabulary every route already reads: an expiry
- * stays an expiry, and any other verification failure, the ML-DSA-65 half's
+ * stays an expiry, and any other verification failure, the ML-DSA half's
  * included, is an invalid token. Anything that is not a verification failure
  * (the key store unreachable) is the server's, and passes unchanged.
  */
@@ -128,7 +130,7 @@ function ownTokenRefusal(error: unknown): unknown {
   if (!isVerificationFailure) return error;
   return (error as CryptoVerificationError).reason === 'expired'
     ? new JWTExpiredError()
-    : new JWTInvalidError('Invalid token: its ML-DSA-65 signature does not verify');
+    : new JWTInvalidError('Invalid token: its ML-DSA signature does not verify');
 }
 
 /**
@@ -230,13 +232,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         "jwtPlugin: hybridSigningEnabled requires enabledSignatureAlgorithms with ML-DSA-65 (SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65')."
       );
     }
-    // #1187: with hybrid signing on, the server checks the ML-DSA-65 half of
+    // #1187: with hybrid signing on, the server checks the ML-DSA half of
     // every token of its own, and finds it in the store. Without the store it
     // could check the Ed25519 half only, which is no protection at all.
     const pqcSignatureLookup = options.pqcSignatureLookup;
     if (hybridSigningEnabled && pqcSignatureLookup === undefined) {
       throw new Error(
-        'jwtPlugin: hybridSigningEnabled requires pqcSignatureLookup, to check the ML-DSA-65 half of its own tokens.'
+        'jwtPlugin: hybridSigningEnabled requires pqcSignatureLookup, to check the ML-DSA half of its own tokens.'
       );
     }
 
@@ -413,9 +415,11 @@ export const jwtPlugin = fp<JwtPluginOptions>(
 
     /**
      * Verify both halves of a hybrid access token of `realm`: the Ed25519
-     * signature with the key its `kid` names, and the ML-DSA-65 signature
-     * with the key its Ed25519-signed `pqc_kid` names, both among the realm's
-     * verification keys; its issuer unless `pinIssuer` is false.
+     * signature with the key its `kid` names, and the ML-DSA signature with
+     * the key its Ed25519-signed `pqc_kid` names, of the parameter set its
+     * Ed25519-signed `pqc_alg` names (ML-DSA-65 or ML-DSA-87, #1198), both
+     * among the realm's verification keys; its issuer unless `pinIssuer` is
+     * false.
      *
      * @throws CryptoVerificationError on a verification failure of either half
      */
@@ -433,33 +437,36 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         throw new JWTInvalidError('PQC verification is not configured on this server');
       }
       const { keys, verificationKeys } = await accessTokenKeys(realm, hybrid.token);
-      const mlDsaKeys = verificationKeys.filter(
-        (key) => key.algorithm === PQC_ALG_ML_DSA_65 && key.publicJwk.kty === 'AKP'
-      );
       // The ML-DSA key is resolved from the Ed25519-SIGNED `pqc_kid` (#248
-      // F5) by `(pqc_kid, ML-DSA-65)` among the realm's verification keys,
-      // active and retired (#492), so the ML-DSA half of a token signed
-      // before a rotation of the pair verifies too. A kid the set does not
-      // hold, or one naming a key of another algorithm, resolves to nothing
-      // and verification fails closed. A token without one, from before the
-      // ML-DSA key had a configured kid, takes the realm's only ML-DSA key,
+      // F5) and `pqc_alg` (#1198) by `(pqc_kid, pqc_alg)` among the realm's
+      // verification keys, active and retired (#492), so the ML-DSA half of
+      // a token signed before a rotation of the pair verifies too, whichever
+      // parameter set the realm's pair had then. A kid the set does not hold,
+      // one naming a key of another algorithm, or a parameter set the
+      // operator did not enable, resolves to nothing and verification fails
+      // closed. A token without a `pqc_kid`, from before the ML-DSA key had a
+      // configured kid, takes the realm's only ML-DSA key of its `pqc_alg`,
       // and nothing once a rotation leaves two.
-      const mlDsa = (signedPqcKid: string | undefined): MlDsaKey | undefined => {
+      const mlDsa = (
+        signedPqcKid: string | undefined,
+        signedPqcAlg: PqcAlgorithm
+      ): MlDsaKey | undefined => {
+        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedPqcAlg)) return undefined;
+        const ofAlg = verificationKeys.filter(
+          (key) => key.algorithm === signedPqcAlg && key.publicJwk.kty === 'AKP'
+        );
         const key =
           signedPqcKid === undefined
-            ? mlDsaKeys.length === 1
-              ? mlDsaKeys[0]
+            ? ofAlg.length === 1
+              ? ofAlg[0]
               : undefined
-            : verificationKeyFor(verificationKeys, {
-                kid: signedPqcKid,
-                alg: PQC_ALG_ML_DSA_65,
-              });
+            : verificationKeyFor(verificationKeys, { kid: signedPqcKid, alg: signedPqcAlg });
         const pub = key?.publicJwk['pub'];
         if (typeof pub !== 'string') return undefined;
-        return getSignatureBackend(
-          PQC_ALG_ML_DSA_65,
-          pqcBackend.enabledSignatureAlgorithms
-        ).importKey(pub, 'public');
+        return getSignatureBackend(signedPqcAlg, pqcBackend.enabledSignatureAlgorithms).importKey(
+          pub,
+          'public'
+        );
       };
       // `requirePqc` is a FLOOR, not the downgrade control: verifyHybrid
       // treats the issuer-signed `pqc_alg` as binding on its own (#248 F1).
@@ -487,7 +494,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     /**
      * Verify an access token of `realm` as the server checks its own tokens
      * (#1187): {@link verifyRealmAccessToken}, and with hybrid signing on, the
-     * ML-DSA-65 half as well, with the signature stored under the token's
+     * ML-DSA half as well, with the signature stored under the token's
      * digest (ADR-022 §2) and `requirePqc`. Never an Ed25519-only answer while hybrid
      * signing is on: a token with nothing stored is refused, and a store that
      * cannot be read fails the check closed.
@@ -525,10 +532,15 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // A token this server issued with hybrid signing on always has its
         // signature stored for as long as it lives; one with none was signed
         // with Ed25519 alone, before the switch or by whoever forged it.
-        throw new JWTInvalidError('Invalid token: no ML-DSA-65 signature is stored for it');
+        throw new JWTInvalidError('Invalid token: no ML-DSA signature is stored for it');
       }
-      if (stored.pqcAlg !== PQC_ALG_ML_DSA_65) {
-        throw new JWTInvalidError('Invalid token: its stored signature is not ML-DSA-65');
+      // A parameter set this server knows: the token's signed `pqc_alg` must
+      // name the same one, and the key of its `pqc_kid` be of it (#1198).
+      const storedAlg = stored.pqcAlg;
+      if (!isPqcAlgorithm(storedAlg)) {
+        throw new JWTInvalidError(
+          'Invalid token: its stored signature is of no ML-DSA parameter set this server verifies'
+        );
       }
       try {
         // The stored signature is over the signing input it is kept under,
@@ -536,7 +548,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // for another token, or a token altered since, does not verify.
         await verifyRealmHybridToken(
           realm,
-          { token, pqcSignature: stored.pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 },
+          { token, pqcSignature: stored.pqcSignature, pqcAlg: storedAlg },
           { ...verifyOptions, requirePqc: true }
         );
       } catch (error) {
@@ -750,7 +762,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // outright. A route with its own issuer rule (#509) decides after the
       // signature check instead, below. `requireTyp` can only tighten the
       // operator's rollout switch (#283), never loosen it. With hybrid signing
-      // on, the token's ML-DSA-65 half is checked as well (#1187): this is the
+      // on, the token's ML-DSA half is checked as well (#1187): this is the
       // server checking a token of its own.
       const payload = await verifyOwnRealmAccessToken(options.requestRealm(request), token, {
         pinIssuer: acceptIssuer === undefined,

@@ -53,7 +53,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'ed25519',
     since: '0.1.0',
-    docs: 'Which signature algorithms are enabled: `ed25519`, or `ed25519+ml-dsa-65` to add ML-DSA-65.',
+    docs: 'Which signature algorithms are enabled: `ed25519`, or `ed25519+ml-dsa-65` to add ML-DSA-65 and ML-DSA-87, the two ML-DSA parameter sets a hybrid pair may have (ML-DSA-65 unless a realm creates a pair with ML-DSA-87).',
   },
   {
     name: 'HYBRID_SIGNING_ENABLED',
@@ -63,7 +63,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'false',
     since: '0.1.0',
-    docs: "Turn on hybrid Ed25519 and ML-DSA-65 signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, and a realm whose active Ed25519 token key has no ML-DSA-65 half refuses to start.",
+    docs: "Turn on hybrid Ed25519 and ML-DSA signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, whose second key is ML-DSA-65 or, if the realm chose it, ML-DSA-87, and a realm whose active Ed25519 token key has no ML-DSA half refuses to start.",
   },
   {
     name: 'ML_DSA_BACKEND',
@@ -73,7 +73,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'native',
     since: '0.3.0',
-    docs: 'Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA-65 enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set.',
+    docs: 'Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set.',
   },
   {
     name: 'JWT_PRIVATE_KEY',

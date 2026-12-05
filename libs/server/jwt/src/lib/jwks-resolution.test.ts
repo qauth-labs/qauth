@@ -20,6 +20,18 @@ const akp = (kid?: string): PublishedJwk => ({
 });
 
 describe('selectJwksKey — resolution is keyed on (kid, alg), never kid alone (#248 F9)', () => {
+  it('resolves an ML-DSA-87 AKP entry by its own alg, and never as ML-DSA-65 (#1198)', () => {
+    const akp87: PublishedJwk = { ...akp('mldsa87-2026'), alg: 'ML-DSA-87' };
+    const keys = [okp('ed-2026'), akp('mldsa65-2026'), akp87];
+
+    expect(selectJwksKey(keys, { kid: 'mldsa87-2026', alg: 'ML-DSA-87' })).toBe(akp87);
+    expect(selectJwksKey(keys, { kid: 'mldsa87-2026', alg: 'ML-DSA-65' })).toBeUndefined();
+    expect(selectJwksKey(keys, { kid: 'mldsa65-2026', alg: 'ML-DSA-87' })).toBeUndefined();
+    // An ML-DSA-87 entry published under another kty is refused, as for ML-DSA-65.
+    const lying: PublishedJwk = { ...okp('mldsa87-2026'), alg: 'ML-DSA-87' };
+    expect(selectJwksKey([lying], { kid: 'mldsa87-2026', alg: 'ML-DSA-87' })).toBeUndefined();
+  });
+
   it('resolves the OKP and AKP entries of a hybrid JWKS to different keys', () => {
     const keys = [okp('ed-2026'), akp('mldsa-2026')];
 

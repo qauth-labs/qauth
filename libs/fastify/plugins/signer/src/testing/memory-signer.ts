@@ -40,7 +40,10 @@ const TEST_KEK = Buffer.alloc(32, 0x7e).toString('base64');
 
 /** Options of {@link createTestSigner}. */
 export interface TestSignerOptions {
-  /** `HYBRID_SIGNING_ENABLED`: each realm then gets an EdDSA and ML-DSA-65 pair. */
+  /**
+   * `HYBRID_SIGNING_ENABLED`: each realm then gets an EdDSA and ML-DSA pair,
+   * ML-DSA-65 unless the realm names another (`hybridCompanion`).
+   */
   readonly hybridSigning?: boolean;
   /** How long the signer trusts a key lookup, in ms. The production default when absent. */
   readonly refreshIntervalMs?: number;
@@ -61,6 +64,11 @@ export interface TestRealmKeys {
   readonly id?: string;
   /** Add an RS256 `token_signing` key beside the standard keys. */
   readonly rs256?: boolean;
+  /**
+   * The second key of the realm's token pair with hybrid signing on:
+   * `ML-DSA-87` for a realm that chose it (#1198). ML-DSA-65 when absent.
+   */
+  readonly hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
   /**
    * An Ed25519 private key, PKCS#8 PEM, to import as the realm's EdDSA
    * `token_signing` key, as the key boot step imports `JWT_PRIVATE_KEY`: for
@@ -140,7 +148,7 @@ interface MemoryRow {
 export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   const hybridSigning = options.hybridSigning === true;
   const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] = hybridSigning
-    ? ['EdDSA', 'ML-DSA-65']
+    ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87']
     : ['EdDSA'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
@@ -316,6 +324,13 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
       if (realm.ed25519PrivateKey === undefined) {
+        if (realm.hybridCompanion !== undefined) {
+          await factory.createKey({
+            realmId: id,
+            purpose: 'token_signing',
+            companion: realm.hybridCompanion,
+          });
+        }
         await factory.provisionRealmKeys(id);
       } else {
         await bootRealmKeys({

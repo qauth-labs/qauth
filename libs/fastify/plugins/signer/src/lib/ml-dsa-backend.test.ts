@@ -20,7 +20,9 @@ import {
 const DIGEST = 'ab'.repeat(32);
 const FILE = 'qauth-crypto-native.linux-x64-musl.node';
 const EXPECTED = [FILE, 'qauth-crypto-native.linux-x64.node'];
-const BOTH: ['EdDSA', 'ML-DSA-65'] = ['EdDSA', 'ML-DSA-65'];
+/** SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65: EdDSA and both ML-DSA parameter sets (#1198). */
+const BOTH: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
+const ML_DSA = ['ML-DSA-65', 'ML-DSA-87'];
 const ABSENT: NativeAddonStatus = { state: 'absent', expected: EXPECTED };
 
 function recordingLog() {
@@ -56,8 +58,8 @@ describe('bootMlDsaBackend', () => {
     const backend = bootMlDsaBackend(options({ log, status: loaded('verified'), register }));
 
     expect(backend).toBe('native');
-    expect(register).toHaveBeenCalledTimes(1);
-    expect(register.mock.calls[0]?.[0].algorithm).toBe('ML-DSA-65');
+    // One backend per parameter set, both from the binding (#1198).
+    expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual(ML_DSA);
     expect(log.info).toHaveBeenCalledExactlyOnceWith(
       {
         mlDsaBackend: 'native',
@@ -65,6 +67,7 @@ describe('bootMlDsaBackend', () => {
         sha256: DIGEST,
         integrity: 'verified',
         mlDsaEnabled: true,
+        algorithms: ML_DSA,
         signs: true,
       },
       'ML-DSA-65 backend: native'
@@ -86,6 +89,9 @@ describe('bootMlDsaBackend', () => {
     const key = registered.importKey(seed, 'private');
     expect(key.backend).toBe('native');
     expect(() => before.sign(key, new Uint8Array([1]))).toThrow();
+    // ML-DSA-87 is served by the binding as well (#1198).
+    const key87 = getSignatureBackend('ML-DSA-87', BOTH).importKey(seed, 'private');
+    expect(key87).toMatchObject({ alg: 'ML-DSA-87', backend: 'native' });
   });
 
   it('warns once when the binding loaded without a sidecar (permissive)', () => {
@@ -106,7 +112,11 @@ describe('bootMlDsaBackend', () => {
       options({ log, enabledSignatureAlgorithms: ['EdDSA'], status: loaded('verified') })
     );
 
-    expect(log.info.mock.calls[0]?.[0]).toMatchObject({ mlDsaEnabled: false, signs: false });
+    expect(log.info.mock.calls[0]?.[0]).toMatchObject({
+      mlDsaEnabled: false,
+      algorithms: [],
+      signs: false,
+    });
   });
 
   it('signs with the native binding where it loads, even when ML_DSA_BACKEND allows the TypeScript backend', () => {
@@ -145,9 +155,15 @@ describe('bootMlDsaBackend', () => {
       );
 
       expect(backend).toBe('typescript');
-      expect(register).toHaveBeenCalledTimes(1);
+      expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual(ML_DSA);
       expect(log.info).toHaveBeenCalledExactlyOnceWith(
-        { mlDsaBackend: 'typescript', lookedFor: EXPECTED, mlDsaEnabled: true, signs: true },
+        {
+          mlDsaBackend: 'typescript',
+          lookedFor: EXPECTED,
+          mlDsaEnabled: true,
+          algorithms: ML_DSA,
+          signs: true,
+        },
         'ML-DSA-65 backend: typescript'
       );
       expect(log.warn).toHaveBeenCalledExactlyOnceWith(
@@ -168,7 +184,13 @@ describe('bootMlDsaBackend', () => {
 
       expect(backend).toBe('typescript');
       expect(log.info).toHaveBeenCalledExactlyOnceWith(
-        { mlDsaBackend: 'typescript', lookedFor: EXPECTED, mlDsaEnabled: true, signs: false },
+        {
+          mlDsaBackend: 'typescript',
+          lookedFor: EXPECTED,
+          mlDsaEnabled: true,
+          algorithms: ML_DSA,
+          signs: false,
+        },
         'ML-DSA-65 backend: typescript'
       );
       expect(log.warn).not.toHaveBeenCalled();
@@ -184,7 +206,11 @@ describe('bootMlDsaBackend', () => {
 
       expect(backend).toBe('typescript');
       expect(register).not.toHaveBeenCalled();
-      expect(log.info.mock.calls[0]?.[0]).toMatchObject({ mlDsaEnabled: false, signs: false });
+      expect(log.info.mock.calls[0]?.[0]).toMatchObject({
+        mlDsaEnabled: false,
+        algorithms: [],
+        signs: false,
+      });
       expect(log.warn).not.toHaveBeenCalled();
     });
   });

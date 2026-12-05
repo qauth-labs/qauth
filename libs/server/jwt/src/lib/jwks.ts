@@ -1,4 +1,4 @@
-import { type MlDsaKey, PQC_ALG_ML_DSA_65 } from '@qauth-labs/core-crypto';
+import { isMlDsaAlgorithm, type MlDsaAlgorithm, type MlDsaKey } from '@qauth-labs/core-crypto';
 import { exportJWK } from 'jose';
 
 import type { KeyLike } from '../types/key-management';
@@ -102,7 +102,7 @@ export async function exportRs256PublicJwk(publicKey: KeyLike, kid?: string): Pr
 /**
  * An `AKP` (Algorithm Key Pair) JWK publishing an ML-DSA public key (#246).
  *
- * `kty: 'AKP'`, the `pub` member and the `ML-DSA-65` `alg` spelling follow
+ * `kty: 'AKP'`, the `pub` member and the `ML-DSA-65` / `ML-DSA-87` `alg` spellings follow
  * **RFC 9964** ("ML-DSA for JOSE and COSE"), pinned as `PQC_JOSE_MLDSA_SPEC`
  * (#274 — this was previously mis-attributed to the composite-signature draft,
  * which specifies a construction QAuth does not implement; the emitted shape
@@ -117,26 +117,28 @@ export async function exportRs256PublicJwk(publicKey: KeyLike, kid?: string): Pr
  */
 export interface AkpJwk extends Record<string, unknown> {
   kty: 'AKP';
-  /** base64url raw ML-DSA-65 public key. */
+  /** base64url raw ML-DSA public key: 1952 bytes for ML-DSA-65, 2592 for ML-DSA-87. */
   pub: string;
   use: 'sig';
-  alg: typeof PQC_ALG_ML_DSA_65;
+  /** The key's parameter set (#1198). */
+  alg: MlDsaAlgorithm;
   kid?: string;
 }
 
 /**
- * Export an ML-DSA-65 public key as an `AKP` JWK for `/.well-known/jwks.json`
- * (#246). NEVER emits private key material — only the raw public key bytes.
+ * Export an ML-DSA public key, of either parameter set, as an `AKP` JWK for
+ * `/.well-known/jwks.json` (#246, #1198), its `alg` the key's own. NEVER
+ * emits private key material — only the raw public key bytes.
  */
 export function exportMlDsaPublicJwk(publicKey: MlDsaKey, kid?: string): AkpJwk {
-  if (publicKey.alg !== 'ML-DSA-65' || publicKey.kind !== 'public') {
-    throw new Error('exportMlDsaPublicJwk requires a public ML-DSA-65 key');
+  if (!isMlDsaAlgorithm(publicKey.alg) || publicKey.kind !== 'public') {
+    throw new Error('exportMlDsaPublicJwk requires a public ML-DSA key');
   }
   const jwk: AkpJwk = {
     kty: 'AKP',
     pub: Buffer.from(publicKey.material()).toString('base64url'),
     use: 'sig',
-    alg: PQC_ALG_ML_DSA_65,
+    alg: publicKey.alg,
   };
   if (kid !== undefined && kid.length > 0) {
     jwk.kid = kid;
