@@ -147,13 +147,11 @@ function createFastifyStub() {
       // The token's client (#1111): one never suspended, unless a case says
       // otherwise.
       oauthClients: {
-        findByClientId: vi
-          .fn()
-          .mockResolvedValue({
-            clientId: 'client-1',
-            notValidBefore: null,
-            suspended: false,
-          }) as unknown as Mock,
+        findByClientId: vi.fn().mockResolvedValue({
+          clientId: 'client-1',
+          notValidBefore: null,
+          suspended: false,
+        }) as unknown as Mock,
       },
       // #229: email claims resolve from verified attributes under the email
       // scope; the default fixture mirrors the pre-#229 user values.
