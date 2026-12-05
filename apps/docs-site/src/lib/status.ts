@@ -169,7 +169,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'PQC / hybrid signing',
     state: 'shipped',
     summary:
-      'Epic #241 closed. Hybrid ML-DSA-65 + Ed25519 signing, mixed AKP+OKP JWKS, a native aws-lc-rs backend via napi-rs, and an attested reproducible build channel all shipped. The native binding is built for six platforms, byte-for-byte reproducible on the four Linux ones, attested on release tags, shipped in the auth-server image and registered at boot once it matches its checksum (#1196). `@qauth-labs/resource-guard` verifies the ML-DSA-65 half of a hybrid token (#741): by default it requires it once the issuer publishes an ML-DSA key, with the detached signature fetched over introspection.',
+      'Epic #241 closed. Hybrid ML-DSA-65 + Ed25519 signing, mixed AKP+OKP JWKS, a native aws-lc-rs backend via napi-rs, and an attested reproducible build channel all shipped. The native binding is built for six platforms, byte-for-byte reproducible on the four Linux ones, attested on release tags, shipped in the auth-server image and registered at boot once it matches its checksum (#1196). It signs wherever it loads: a process that signs ML-DSA-65 refuses to start without it unless `ML_DSA_BACKEND=typescript` names the weaker TypeScript backend, and the metrics count the signatures by backend (#1197). `@qauth-labs/resource-guard` verifies the ML-DSA-65 half of a hybrid token (#741): by default it requires it once the issuer publishes an ML-DSA key, with the detached signature fetched over introspection.',
     flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
   },
   {

@@ -97,6 +97,13 @@ sidecar stops the boot, and so does one that is present but fails to load.
 loads a binding that has no sidecar, unverified and with a warning, and never
 one that does not match; keep the default.
 
+The binding signs wherever it loads. A process that signs ML-DSA-65, one that
+holds the `signer` role while `SIGNING_ALGORITHM_MODE` enables ML-DSA-65,
+refuses to start without it, unless `ML_DSA_BACKEND=typescript` allows the
+weaker TypeScript backend ([Configuration](/operate/configuration/)). The
+metrics name the backend of each process (`qauth_ml_dsa_backend_info`) and
+count the signatures each backend made (`qauth_ml_dsa_signatures_total`).
+
 The image's signature and provenance cover the binding with the rest of the
 image. On a release tag, the repository's `crypto-native` workflow also builds
 the binding on its own, through the same Dockerfile stage, recipe and commit
