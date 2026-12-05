@@ -388,6 +388,16 @@ claims stay those of the verified JWT. A token the introspection reports
 inactive on that call is refused; one revoked after it is accepted until it
 expires, as every token is in `jwt` mode.
 
+> **Decided, not built yet ([ADR-022](https://github.com/qauth-labs/qauth/blob/main/docs/adr/022-pqc-signature-delivery.md), #1192):**
+> the guard will check the post-quantum half without credentials. In `jwt`
+> mode it will take the detached signature from the request's `PQC-Signature`
+> header, then from the signature it keeps, then from introspection when
+> `introspectionClient` is set, and otherwise from the issuer's reference
+> endpoint (`pqc_signature_endpoint`), which needs no credentials. A
+> `PQC-Signature` header that does not verify refuses the request. Its SET
+> receiver will check the post-quantum half of a SET the same way. Until that
+> ships, the rules above hold.
+
 ```ts
 await app.register(resourceGuardPlugin, {
   resource: 'https://memory.mcp.example.com',

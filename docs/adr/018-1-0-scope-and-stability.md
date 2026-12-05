@@ -193,6 +193,10 @@ Everything in this section is inside the stability promise and inside the audit 
 - ML-DSA-65 per RFC 9964.
 - The detached-parallel hybrid carrier of [ADR-005](./005-pqc-hybrid-signing.md), under a
   versioned QAuth identifier.
+- The ways a verifier gets the detached signature, from
+  [ADR-022](./022-pqc-signature-delivery.md): the reference endpoint and its metadata member, the
+  token response and logout request members, the `PQC-Signature` request header, and the
+  introspection members. Added 2026-12-05 (#1192).
 - Hybrid signing is on by default from the release that lands #1195. `HYBRID_SIGNING_ENABLED=false`
   is an explicit opt-out. Decided 2026-12-03 (maintainer); before that, this line kept hybrid
   signing default-off in 1.0.

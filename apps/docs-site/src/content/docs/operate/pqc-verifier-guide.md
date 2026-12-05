@@ -31,7 +31,9 @@ It is a **capability that is OFF by default** (`HYBRID_SIGNING_ENABLED=false`),
 so a fresh deployment issues classical Ed25519 access/ID tokens and serves an
 EdDSA-only JWKS until an operator opts in. ID tokens are always classical
 Ed25519 (or RS256, when configured) — only access tokens can carry the PQC
-signature. This guide describes the behavior you will observe **once an
+signature. [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
+decides that every token the server signs becomes hybrid; that is not built
+yet. This guide describes the behavior you will observe **once an
 operator enables hybrid signing**.
 
 With hybrid signing on, the server checks the post-quantum half of its own
@@ -149,6 +151,30 @@ bench holds each number to. Accordingly:
   `PQC_SELF_CONTAINED_ACK`, the acknowledgement it once required, which was
   removed in 0.2.4. Until 0.2.4 both were accepted and ignored: the signature
   was delivered by reference whatever they said.
+
+### Decided, not built yet: three ways to the signature (ADR-022)
+
+Introspection needs client credentials, and an MCP client sends a resource
+server the bearer token and nothing else. So
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (#1192) adds two
+ways beside introspection. None of this is built yet; until it is,
+introspection is the only way, as described above.
+
+- **By reference.** `GET /pqc/signature?digest=<d>`, where `<d>` is the
+  base64url SHA-256 digest of the token's JWS Signing Input. It needs no
+  credentials, answers `pqc_signature` and `pqc_alg`, and may be cached until
+  the token expires. The metadata names it `pqc_signature_endpoint`.
+- **In bodies.** The token response carries `access_token_pqc_signature` and
+  `id_token_pqc_signature`, and the back-channel logout request
+  `logout_token_pqc_signature`. A client may pass the access token's signature
+  to a resource server in a `PQC-Signature` request header (a Structured Field
+  Byte Sequence).
+- **Every token hybrid.** ID tokens, logout tokens, ID-JAG assertions and
+  Security Event Tokens become hybrid too, each classical key (EdDSA or RS256)
+  with its own ML-DSA-65 key, so `pqc_kid` is always present.
+
+A compound token, with the signature inside it, is refused for good: at 5419
+bytes it is over a cookie and a URL, and it breaks every classical verifier.
 
 ## 3. Draft revision implemented, and churn risk
 
