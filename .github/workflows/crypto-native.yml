@@ -176,9 +176,6 @@ jobs:
           - target: darwin-arm64
             os: macos-15
             reproducible: report
-          - target: darwin-x64
-            os: macos-15-intel
-            reproducible: report
           - target: win32-x64-msvc
             os: windows-latest
             reproducible: report

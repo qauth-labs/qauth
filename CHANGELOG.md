@@ -167,9 +167,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client whose suspension was lifted before the upgrade.
 - **The auth-server image ships the native ML-DSA-65 binding, checked before
   it loads, and the boot log names the backend that signs** ([#1196],
-  ADR-005). The `crypto-native` workflow builds the binding for seven
+  ADR-005). The `crypto-native` workflow builds the binding for six
   targets, `linux-x64-gnu`, `linux-arm64-gnu`, `linux-x64-musl`,
-  `linux-arm64-musl`, `darwin-arm64`, `darwin-x64` and `win32-x64-msvc`, all
+  `linux-arm64-musl`, `darwin-arm64` and `win32-x64-msvc`, all
   through one build recipe (`libs/core/crypto-native/scripts/build-addon.mjs`),
   and loads each on its own platform against OpenSSL. A rebuild into another
   target directory must be byte-identical on the four Linux targets; on macOS

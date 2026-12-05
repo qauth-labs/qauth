@@ -46,9 +46,6 @@ describe('addonFileNames (#1196)', () => {
     expect(addonFileNames({ platform: 'darwin', arch: 'arm64' })[0]).toBe(
       'qauth-crypto-native.darwin-arm64.node'
     );
-    expect(addonFileNames({ platform: 'darwin', arch: 'x64' })[0]).toBe(
-      'qauth-crypto-native.darwin-x64.node'
-    );
     expect(addonFileNames({ platform: 'win32', arch: 'x64' })[0]).toBe(
       'qauth-crypto-native.win32-x64-msvc.node'
     );

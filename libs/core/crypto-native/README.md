@@ -39,8 +39,10 @@ and consumers fall back to the noble backend.
 | `linux-x64-musl`   | the auth-server image, amd64    | required            |
 | `linux-arm64-musl` | the auth-server image, arm64    | required            |
 | `darwin-arm64`     | macOS 15 (Apple silicon) runner | reported, not gated |
-| `darwin-x64`       | macOS 15 (Intel) runner         | reported, not gated |
 | `win32-x64-msvc`   | Windows runner                  | reported, not gated |
+
+Intel macOS (`darwin-x64`) is not built. A host with no binding for its
+platform, Intel macOS among them, finds none and keeps the TypeScript backend.
 
 The musl bindings are built through the auth-server image's builder stage
 (`docker build --target native-binding`), so the attested bytes come from the
