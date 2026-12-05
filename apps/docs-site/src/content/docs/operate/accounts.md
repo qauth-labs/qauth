@@ -43,7 +43,8 @@ until it expires (15 minutes by default) unless it is revoked by value, at
 the grant it came from. QAuth's own endpoints refuse one all the same, as
 above. A resource server that verifies access tokens itself, without
 introspection, accepts one until it expires, unless it acts on the account's
-signals: `account-disabled` and the `session-revoked` of each session.
+signals: `account-disabled` and the `session-revoked` of each session
+([Token checks at resource servers](/operate/token-checks/)).
 
 The account keeps its credentials, consents and clients. Signing out still
 works.

@@ -1,0 +1,145 @@
+---
+title: Token checks at resource servers
+description: When a resource server verifies a QAuth access token itself and when it asks QAuth, how long a revoked token keeps working under each, the introspection cache rule, and what QAuth records.
+sidebar:
+  order: 6
+lastVerified: '2026-12-05'
+---
+
+A resource server in front of QAuth checks each access token in one of two
+ways. It verifies the token itself, against QAuth's JWKS, or it asks QAuth at
+`POST /oauth/introspect`
+([Token introspection](/integrate/oauth-flow/#token-introspection-rfc-7662)).
+The choice decides the **revocation window**: how long a token that QAuth has
+revoked, or whose account it has disabled, still works at that server.
+
+QAuth's standard is to use both, by what the operation does.
+
+## The rule
+
+| Operation                                                                                  | Check                                                                                      | Revocation window                                           |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| A read                                                                                     | Verify the JWT locally: signature against the JWKS, `iss`, `aud`, `exp`. No call to QAuth. | The token's remaining lifetime                              |
+| A write, or an action that cannot be undone (it deletes, sends, pays, grants or publishes) | Introspect before acting, with the answer cached [as below](#the-introspection-cache).     | The cache: at most 60 seconds, never past the token's `exp` |
+
+The resource server decides which of its operations are writes. When it is not
+sure, it introspects.
+
+A read takes no round trip, and its window is one QAuth already accepts for
+every token it issues: a token lives for its lifetime. A write is where an
+attacker with a stolen token does harm that outlasts the token, so a write
+learns of a revocation within a minute.
+
+## The windows today
+
+A read's window is the access token's lifetime, which the realm and the client
+set ([Clients → Token lifetimes](/operate/clients/#token-lifetimes)):
+
+- `staging` and `production` clients: the realm's
+  `tokens.accessTokenLifespanSeconds`, 900 seconds unless the realm changed it
+  (`ACCESS_TOKEN_LIFESPAN` seeds it);
+- `development` clients: the realm's
+  `tokens.developmentAccessTokenLifespanSeconds`, 8 hours by default
+  (`DEV_ACCESS_TOKEN_LIFESPAN`);
+- a client with an `accessTokenLifespanSeconds` of its own: the shorter of its
+  own and the realm's.
+
+To shorten the window on reads, shorten the lifetime of the clients whose
+tokens the resource server accepts. A cache cannot shorten it: a server that
+verifies locally accepts the token until `exp`, whatever it caches.
+
+Agents get a shorter lifetime once the Authority Tree ships.
+[ADR-014](/reference/records/adr/014-agent-authority-tree/) §6 sets
+`agentAccessTokenLifespan`, 300 seconds in `production` and `staging` and 900
+seconds in `development`, for every token in an agent's tree. None of ADR-014
+is built yet. Until it is, an agent client's tokens take the same lifetimes as
+any other client's.
+
+## The introspection cache
+
+A resource server may cache an introspection answer. The rule:
+
+- An answer is cached for **at most 60 seconds**, and **never past the
+  token's `exp`**: the entry lives for the shorter of 60 seconds and the
+  token's remaining lifetime.
+- The cache is keyed by the token, stored as a hash, never by `sub` or
+  `client_id` alone: two tokens of one user are two entries.
+- An `active: false` answer may be cached the same way. It only refuses, so
+  caching it can refuse for longer but never accept.
+- An error is not an answer. When QAuth does not answer, or answers `429` or
+  `5xx`, the write is refused. The server does not fall back to local
+  verification for a write, because that would stretch the write's window to
+  the token's lifetime without anyone deciding it.
+
+So a write sees a revocation within 60 seconds of it, and the server asks
+QAuth about each token at most once a minute. QAuth limits introspection to
+`INTROSPECT_RATE_LIMIT` requests (30 by default) per `INTROSPECT_RATE_WINDOW`
+(60 seconds) for each realm and client address
+([Configuration](/operate/configuration/)). A server that introspects every
+request from one address is refused with `429` at its 31st call in a minute.
+
+`@qauth-labs/resource-guard` runs either check: `validationMode: 'jwt'` for
+reads and `validationMode: 'introspection'` for writes. In `introspection`
+mode it verifies the bearer locally first, so a token QAuth never signed is
+refused without an introspection call. The guard does not cache introspection
+answers: each `introspection` check is one call to QAuth. A server that caches
+does it in its own code, by the rule above.
+
+## Signals shorten the window
+
+With the [SSF transmitter](/operate/ssf-transmitter/) on (experimental, off
+by default), a resource server that runs a receiver hears of an end before its
+window runs out:
+
+- CAEP `session-revoked`: a sign-out, a session an operator ended, a refresh
+  family the replay policy revoked;
+- RISC `account-disabled`: an account disabled.
+
+On either, the server drops its cached introspection answers for the subject
+and, on reads, refuses the subject's tokens issued (`iat`) before the event's
+`event_timestamp`. An access token for a resource server carries no session
+id, so the subject is the finest key the server has. A client whose own session is still live
+gets a new token by refreshing it.
+[SSF events](/reference/ssf-events/) lists each mapping and the streams it
+reaches.
+
+The signals shorten the window; they do not set it. A receiver that misses an
+event, or runs none, still has the windows above.
+
+## What QAuth records
+
+QAuth records introspections as user events in its event store
+([Events](/reference/events/)):
+
+- `token.introspection_failed` is recorded every time QAuth refuses an
+  introspection.
+- `token.introspected` is recorded **once per token and introspecting
+  client**, at that client's first introspection of the token. A repeat while
+  the token lives records nothing. Another resource server introspecting the
+  same token records its own. When the token has no `jti` or `exp`, or Redis
+  does not answer, the event is recorded as before, at every call.
+
+So the events a deployment keeps grow with the tokens its resource servers
+check, not with their calls.
+
+Both are user events, kept for the realm's user event retention, 90 days by
+default, and then deleted by the `event-retention` job
+([Observability → Event retention](/operate/observability/#event-retention)).
+
+The `audit_logs` table holds what QAuth recorded before 0.2. Nothing writes to
+it since then. Migration 0031 copied its rows into `events`, where retention
+deletes them like any other user event, so for history older than the
+retention `audit_logs` is the only copy. QAuth 1.0 drops the table
+([#1224](https://github.com/qauth-labs/qauth/issues/1224)). An operator who
+needs that history exports the table before upgrading to 1.0, for example with
+`pg_dump --table=audit_logs`.
+
+## See also
+
+- [ADR-014](/reference/records/adr/014-agent-authority-tree/) §6: the
+  revocation window as a policy parameter, and what a resource server's cache
+  adds to it.
+- [Token introspection](/integrate/oauth-flow/#token-introspection-rfc-7662):
+  the request and its answer.
+- [Accounts → What disabling does](/operate/accounts/#what-disabling-does): what a
+  disabled account's tokens can still do, and where.
