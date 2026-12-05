@@ -103,8 +103,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   configuration. The SSF configuration does not carry it: the realm's
   Security Event Tokens are classical. Like the carrier's other names, it is
   QAuth's own until IANA registers it. The shared vectors gain
-  `unknown-pqc-ver-pqc-required`, an unknown version at a verifier that
-  requires the post-quantum signature, which is refused. No carrier member
+  `unassigned-pqc-ver-pqc-required`, an unknown version at a verifier that
+  requires the post-quantum signature, which is refused. Its unknown version,
+  `urn:qauth:jws:parallel-hybrid:unassigned`, is never assigned; the case
+  `unknown-pqc-ver` is retired and `unassigned-pqc-ver` replaces it, since
+  its `v1-rc.1` is the version ADR-022 gives the carrier with the hash-based
+  signature ([#1247]). No carrier member
   is renamed: the binding `pqc_ver` header member, the breaking part,
   shipped in 0.2.10 ([#740]).
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)
@@ -5920,6 +5924,7 @@ It adds migrations 0068 and 0069.
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
 [#1226]: https://github.com/qauth-labs/qauth/pull/1226
 [#1232]: https://github.com/qauth-labs/qauth/issues/1232
+[#1247]: https://github.com/qauth-labs/qauth/issues/1247
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
 ### Deprecated
