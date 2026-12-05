@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  type ClientCutOff,
   clientCredentialRefusal,
+  type ClientCutOff,
   NOT_VALID_BEFORE_MARGIN_MS,
   tokenClientRefusal,
 } from './client-validity';
@@ -46,6 +46,16 @@ describe('client validity', () => {
       const client = { notValidBefore: SUSPENDED_AT };
       expect(clientCredentialRefusal(client, undefined)).toBe('issued_before_client_suspension');
       expect(clientCredentialRefusal(client, Number.NaN)).toBe('issued_before_client_suspension');
+    });
+
+    it('refuses every credential of a client suspended now, whenever it was issued', () => {
+      const client = { notValidBefore: SUSPENDED_AT, suspended: true };
+      expect(clientCredentialRefusal(client, SUSPENDED_AT + 60_000)).toBe('client_suspended');
+      // Issued before the suspension: the reason that outlives the lift.
+      expect(clientCredentialRefusal(client, SUSPENDED_AT - 60_000)).toBe(
+        'issued_before_client_suspension'
+      );
+      expect(clientCredentialRefusal({ notValidBefore: null, suspended: false }, 0)).toBeNull();
     });
   });
 
@@ -116,6 +126,32 @@ describe('client validity', () => {
         })
       ).resolves.toBeNull();
       expect(clients.findByClientId).not.toHaveBeenCalled();
+    });
+
+    it('checks a token with an admin in its chain that was issued to another client as that client’s', async () => {
+      const clients = lookup({ app: { notValidBefore: SUSPENDED_AT } });
+      await expect(
+        tokenClientRefusal(clients, REALM, {
+          clientId: 'app',
+          iat: before,
+          act: { sub: 'admin', iss: 'https://operator.example', client_id: 'console' },
+        })
+      ).resolves.toBe('issued_before_client_suspension');
+      await expect(
+        tokenClientRefusal(clients, REALM, {
+          clientId: 'app',
+          iat: before,
+          act: { sub: 'agent', act: { sub: 'admin', iss: 'https://operator.example' } },
+        })
+      ).resolves.toBe('issued_before_client_suspension');
+      expect(clients.findByClientId).toHaveBeenCalledWith(REALM, 'app');
+    });
+
+    it('refuses a token of a client suspended now, issued after the suspension', async () => {
+      const clients = lookup({ app: { notValidBefore: SUSPENDED_AT, suspended: true } });
+      await expect(
+        tokenClientRefusal(clients, REALM, { clientId: 'app', iat: after })
+      ).resolves.toBe('client_suspended');
     });
 
     it('refuses nothing for a client the realm no longer holds, or a token with no client_id', async () => {

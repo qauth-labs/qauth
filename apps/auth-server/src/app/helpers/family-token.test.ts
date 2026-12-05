@@ -87,8 +87,12 @@ const USERS = new Map([
  * Clients per realm. `twin` is the same `client_id` in both realms: enabled
  * in A, disabled in B. `solo` exists in A only, `held` is suspended, and
  * `lifted` was suspended at {@link LIFTED_SUSPENDED_AT} and lifted since (#1111).
+ * `client-1`, which the users' tokens are issued to, is in both, never
+ * suspended.
  */
 const CLIENTS = new Map([
+  [`${REALM_A.id}/client-1`, { clientId: 'client-1', enabled: true, suspended: false }],
+  [`${REALM_B.id}/client-1`, { clientId: 'client-1', enabled: true, suspended: false }],
   [`${REALM_A.id}/twin`, { clientId: 'twin', enabled: true, suspended: false }],
   [`${REALM_B.id}/twin`, { clientId: 'twin', enabled: false, suspended: false }],
   [`${REALM_A.id}/solo`, { clientId: 'solo', enabled: true, suspended: false }],

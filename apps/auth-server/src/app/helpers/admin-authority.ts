@@ -32,7 +32,6 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
-import { tokenClientRefusal } from './client-validity';
 import { grantCoversRealm, grantedPermissionIds, type LiveAdminGrant } from './admin-grant-rules';
 import { PERMISSION_REGISTRY, type PermissionRegistry } from './admin-permissions';
 import {
@@ -43,6 +42,7 @@ import {
   UNATTENDED_OPERATION_IDS,
 } from './admin-roles';
 import { ADMIN_SCOPE_LIST } from './admin-scopes';
+import { tokenClientRefusal } from './client-validity';
 import type { IssuerResolver } from './family-token';
 import { tokenRealm } from './realm-url';
 import type { RealmRow } from './request-realm';

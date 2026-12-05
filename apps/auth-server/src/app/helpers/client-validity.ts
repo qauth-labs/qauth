@@ -18,6 +18,10 @@
  * not loaded yet) and an admin's act session. A browser session is the
  * account's, not a client's, and a client's suspension does not end it.
  *
+ * Where no client authentication runs first, as for an access token at
+ * introspection, the same checks also refuse what a client still suspended
+ * holds, whenever it was issued.
+ *
  * The issue times come from the clocks and precisions `account-validity.ts`
  * describes, and the same margin, {@link NOT_VALID_BEFORE_MARGIN_MS}, covers
  * them: a credential issued up to a second after the suspension, an access
@@ -30,8 +34,8 @@
  * back on.
  */
 
-import { isAdminActChain } from './admin-act-chain';
 import { issuedBeforeDisablement, NOT_VALID_BEFORE_MARGIN_MS } from './account-validity';
+import { isAdminActChain } from './admin-act-chain';
 
 export { NOT_VALID_BEFORE_MARGIN_MS };
 
@@ -44,28 +48,35 @@ export interface ClientCutOff {
    * read returns it.
    */
   readonly notValidBefore?: number | null;
+  /** Whether an operator suspended the client and has not lifted it. */
+  readonly suspended?: boolean;
 }
 
-/** Why a client no longer accepts a credential it was issued. */
-export type ClientCredentialRefusal = 'issued_before_client_suspension';
+/**
+ * Why a client no longer accepts a credential it was issued: issued before
+ * its last suspension, or its client suspended now.
+ */
+export type ClientCredentialRefusal = 'issued_before_client_suspension' | 'client_suspended';
 
 /**
  * Why `client` refuses a credential it was issued at `issuedAtMs` (epoch ms),
  * or `null` when it accepts it: refused when the client was suspended after
  * the credential was issued, whether the suspension lasts or was lifted. A
  * credential with no issue time counts as issued before, once the client has
- * been suspended.
+ * been suspended. A client suspended now refuses every credential, whenever
+ * it was issued.
  *
- * Whether the client may be used now (enabled, not suspended) is
+ * Whether the owner switched the client off (`enabled`) is
  * `isClientUsable`'s, which client authentication asks first.
  */
 export function clientCredentialRefusal(
   client: ClientCutOff,
   issuedAtMs: number | undefined
 ): ClientCredentialRefusal | null {
-  return issuedBeforeDisablement({ notValidBefore: client.notValidBefore ?? null }, issuedAtMs)
-    ? 'issued_before_client_suspension'
-    : null;
+  if (issuedBeforeDisablement({ notValidBefore: client.notValidBefore ?? null }, issuedAtMs)) {
+    return 'issued_before_client_suspension';
+  }
+  return client.suspended === true ? 'client_suspended' : null;
 }
 
 /** How {@link tokenClientRefusal} reads a client: `repositories.oauthClients`. */
@@ -91,12 +102,15 @@ export interface TokenClientClaims {
  *
  * Not refused here:
  *
- * - a token whose `act` chain names an admin (#523): it was issued to the
- *   admin's client, in the admin's realm, and the act-chain check reads that
- *   client against the act session (`admin-access.ts`);
+ * - an admin's act-chain token (#523): its `act` names the admin's issuer and
+ *   client, and its `client_id` is that client, in the admin's realm, which
+ *   the act-chain check reads against the act session (`admin-access.ts`). A
+ *   token with an admin in its chain issued to another client is that
+ *   client's, and checked here;
  * - a token whose client the realm no longer holds: deleting a client
  *   removes its codes and refresh tokens, and its access tokens are left to
- *   expire, as before;
+ *   expire, as before. The time goes with the row, so delete a suspended
+ *   client only once what it was issued before has expired;
  * - a token with no `client_id`, which this server does not issue.
  */
 export async function tokenClientRefusal(
@@ -107,7 +121,7 @@ export async function tokenClientRefusal(
 ): Promise<ClientCredentialRefusal | null> {
   const { clientId } = claims;
   if (typeof clientId !== 'string' || clientId.length === 0) return null;
-  if (isAdminActChain(claims.act as Parameters<typeof isAdminActChain>[0])) return null;
+  if (isAdminActChainOfItsClient(clientId, claims.act)) return null;
   const client =
     known !== undefined && known.clientId === clientId
       ? known
@@ -116,5 +130,19 @@ export async function tokenClientRefusal(
   return clientCredentialRefusal(
     client,
     typeof claims.iat === 'number' && Number.isFinite(claims.iat) ? claims.iat * 1000 : undefined
+  );
+}
+
+/**
+ * Whether a token issued to `clientId` is an admin's act-chain token of that
+ * client: its chain names an admin (`isAdminActChain`) and its outermost
+ * actor names `clientId` as the admin's client, as `admin-access.ts` holds it.
+ */
+function isAdminActChainOfItsClient(clientId: string, act: unknown): boolean {
+  if (!isAdminActChain(act as Parameters<typeof isAdminActChain>[0])) return false;
+  return (
+    typeof act === 'object' &&
+    act !== null &&
+    (act as { readonly client_id?: unknown }).client_id === clientId
   );
 }
