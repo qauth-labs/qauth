@@ -39,9 +39,10 @@
 >
 > **The identifier becomes `urn:qauth:jws:parallel-hybrid:v1-rc.1`.** A verifier of `v1-rc.0` would ignore the new members and accept a token whose hash-based signature it never checked. So the change is breaking, and ADR-018 §5 raises the `rc` number.
 >
-> - **`v1-rc.1`** has the rules of `v1-rc.0` plus the hash-based signature. When the header asserts it, with either member, both members are required, and the signature binds like the ML-DSA one. A `v1-rc.1` token without the hash-based signature is valid: a realm whose mode names none signs such tokens.
-> - **The server** stamps `v1-rc.1` on every hybrid token from the release of #1248.
-> - **Verifiers QAuth ships** also accept `v1-rc.0`, for tokens signed before that release. They refuse a `v1-rc.0` header that carries `pqc_hbs_alg` or `pqc_hbs_kid`. When they stop accepting `v1-rc.0` follows ADR-018's rules for removed behaviour.
+> - **`v1-rc.1`** has the rules of `v1-rc.0` plus the hash-based signature. When the header asserts it, with either member, both members are required, and the signature binds like the ML-DSA one. A verifier accepts a `v1-rc.1` header without the members; whether it then requires the signature is its policy (below).
+> - **The server** stamps `v1-rc.1` only on a token that carries the hash-based signature. A token without it keeps `v1-rc.0`. So no token carries `v1-rc.1` until a realm's mode names SLH-DSA: by default from #1195, after #1247 and #1249 have taught every verifier QAuth ships to accept it. An operator who chooses such a mode earlier, once #1248 has added it, updates the guards first; #1248's upgrade note says so.
+> - **A verifier that knows only `v1-rc.0`** refuses a `v1-rc.1` token under the #740 binding rule (an unknown `pqc_ver`), and never reads it as classical.
+> - **Verifiers QAuth ships** also accept `v1-rc.0`, for tokens without the hash-based signature. They refuse a `v1-rc.0` header that carries `pqc_hbs_alg` or `pqc_hbs_kid`. When they stop accepting `v1-rc.0` follows ADR-018's rules for removed behaviour.
 > - **The version never decides** whether the hash-based signature is required. The verifier's policy does.
 >
 > **Verification.** For a token whose header asserts a post-quantum signature, in this order:
@@ -75,7 +76,7 @@
 > - **Introspection** answers with about 29 KB. A guard in `introspection` mode gets that answer with every request, and checks each token's signatures once (the guard's cache, below).
 > - **A body carries the hash-based signature only where the body's receiver verifies the token**: the relying party verifies the ID token, and the logout receiver verifies the logout token. A client does not verify its access token. The body member exists so that the client can pass the signature on in the request header, and the header cannot carry this one. So there is no `access_token_pqc_hbs_signature`.
 > - **No request header carries it.** A field of 22786 characters is over the 8 KB per-line limit of nginx, over the 8190-byte field limit of Apache, and over the 16 KB that Node.js allows for all header lines together. `PQC-Signature` stays the ML-DSA signature, and no second field is defined.
-> - **The guard's order.** The guard takes the ML-DSA signature from the sources of §4, as today. It takes the hash-based one from its cache, then from introspection when it has credentials, then by reference. A guard that received the ML-DSA signature in the header still fetches the hash-based one, once per token. The guard keeps the outcome of checking a token's signatures under the digest until the token's `exp`, not the signatures themselves.
+> - **The guard's order.** The guard takes the ML-DSA signature from the sources of §4, as today. It takes the hash-based one from its cache, then from introspection when it has credentials, then by reference. A guard that received the ML-DSA signature in the header still fetches the hash-based one, once per token. The guard keeps the outcome of checking a token's signatures under the digest until the token's `exp`, not the signatures themselves, together with the `pqc_kid` and `pqc_hbs_kid` it checked them with. On every request it checks both key ids against the deny-list (ADR-019) and the JWKS of that moment before it uses the outcome, so a key the issuer retires stops verifying at once. This replaces the rule of §4, item 2.
 >
 > **Keys.**
 >
@@ -100,7 +101,7 @@
 > - **25 ms is 40 signatures per second per core.** On the event loop, each signature would stall every other request of the process for 25 ms.
 > - **The server signs on a pool of worker threads.** A new setting, `PQC_HBS_SIGNING_THREADS`, sizes it. Its default is the host's available parallelism minus one, and at least one.
 > - **Not libuv's thread pool,** which the asynchronous `sign` of `node:crypto` uses. That pool has four threads by default and also runs password hashing (Argon2id), file access, DNS lookups and compression, so a burst of tokens would queue sign-ins and outbound requests behind it.
-> - **The queue is bounded.** When it is full, a request that needs a new token is answered `503` with `Retry-After`. A token is never issued without a signature that its realm's mode names.
+> - **The queue is bounded, per realm.** Each realm has its own bounded queue, and the pool takes from the realms' queues in turn, so one realm's burst cannot keep another realm's sign-ins waiting. When a realm's queue is full, its request that needs a new token is answered `503` with `Retry-After`. A token is never issued without a signature that its realm's mode names.
 > - **Latency.** The access token and the ID token of one response are signed in parallel, so a token response takes about 25 ms longer while threads are free.
 > - **Capacity.** One thread makes about 40 signatures per second. A token response with an access token and an ID token needs two. A host with four cores and three threads makes about 120 per second: about 60 such responses. Each logout token and Security Event Token needs one more. The operator runbook (#1202) gives these numbers and how to size the pool, and the size bench (ADR-005, the #1194 amendment) measures the throughput.
 >
@@ -273,7 +274,9 @@ that does, the guard takes the signature from the first of these that has it:
    refuses the request: the guard does not fall back to another source. A client that sends a wrong
    signature has made an error, and a fallback would hide it.
 2. **The signature kept from an earlier request** with the same token, until the token expires
-   (the guard's cache since #741, now keyed by the digest of §2).
+   (the guard's cache since #741, now keyed by the digest of §2). **[With the hash-based
+   signature, the guard keeps the outcome and its key ids instead: see the 2026-12-05 amendment
+   (#1247) at the top.]**
 3. **Introspection**, when the guard has introspection credentials. In `introspection` mode the
    guard introspects every request already, and the signature comes in that answer; there the
    field is not read.
