@@ -136,9 +136,47 @@ function sourceLine(plan: ImportPlan): string | undefined {
   return `Source: the paired sandbox realm ${plan.source.realmId ?? ''}; ${selected} environment-bound ${selected === 1 ? 'value' : 'values'} selected, ${(plan.withheld ?? []).length} withheld`;
 }
 
-/** Each value a promotion withheld, a line each: its path and why. */
+/** What a URL's user information is shown as, as the server shows it. */
+const MASK = '***';
+
+/** The usual form of a URL with user information: its scheme and `://`, then up to the `@`. */
+const USER_INFO = /^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#\s]*@/u;
+
+/** Whether `value` is a URL that names a user or a password, read as the server reads it. */
+function hasUrlCredentials(value: string): boolean {
+  if (!value.includes('@')) return false;
+  if (USER_INFO.test(value)) return true;
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.username !== '' || url.password !== '';
+}
+
+/** `value` with a URL's user information masked, as the server masks a plan's value. */
+function maskUrl(value: string): string {
+  if (!hasUrlCredentials(value)) return value;
+  const masked = value.replace(USER_INFO, `$1${MASK}@`);
+  return hasUrlCredentials(masked.replace(`${MASK}@`, '')) ? MASK : masked;
+}
+
+/**
+ * A withheld path with the URL credentials in its segments masked, as the
+ * server prints it: the path of a redirect URI stored before the realm file
+ * refused credentials (#515) holds its user name or password.
+ */
+function maskedPath(path: string): string {
+  if (!path.startsWith('/')) return path;
+  const tokens = path.slice(1).split('/');
+  if (tokens.some((token) => /~(?![01])/u.test(token))) return path;
+  const segments = tokens.map((token) => token.replaceAll('~1', '/').replaceAll('~0', '~'));
+  if (!segments.some(hasUrlCredentials)) return path;
+  return segments
+    .map((segment) => `/${maskUrl(segment).replaceAll('~', '~0').replaceAll('/', '~1')}`)
+    .join('');
+}
+
+/** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
 function withheldLines(plan: ImportPlan): string[] {
-  return (plan.withheld ?? []).map((entry) => `${entry.path}  (${entry.reason})`);
+  return (plan.withheld ?? []).map((entry) => `${maskedPath(entry.path)}  (${entry.reason})`);
 }
 
 /** What applying the plan needs, in a line. */

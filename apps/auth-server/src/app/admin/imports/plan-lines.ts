@@ -1,4 +1,9 @@
-import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import {
+  type ImportChange,
+  type ImportPlan,
+  maskPathCredentials,
+  maskUrlCredentials,
+} from './plan';
 
 /**
  * THE LINES OF AN IMPORT PLAN (ADR-019 Decision 11, issues #518 and #531), as
@@ -90,9 +95,9 @@ export function sourceLine(plan: ImportPlan): string | undefined {
   return `Source: the paired sandbox realm ${plan.source.realmId ?? ''}; ${selected} environment-bound ${selected === 1 ? 'value' : 'values'} selected, ${plan.withheld.length} withheld`;
 }
 
-/** Each value a promotion withheld, a line each: its path and why. */
+/** Each value a promotion withheld, a line each: its path, a URL's credentials masked, and why. */
 export function withheldLines(plan: ImportPlan): string[] {
-  return plan.withheld.map((entry) => `${entry.path}  (${entry.reason})`);
+  return plan.withheld.map((entry) => `${maskPathCredentials(entry.path)}  (${entry.reason})`);
 }
 
 /** What applying the plan needs, in a line. */

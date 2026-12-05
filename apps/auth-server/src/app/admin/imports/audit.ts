@@ -1,6 +1,6 @@
 import type { AdminChange } from '../pipeline';
 import type { AppliedImport } from './apply';
-import type { ImportPlan } from './plan';
+import { type ImportPlan, maskPathCredentials } from './plan';
 
 /**
  * WHAT AN ADMIN AUDIT ROW HOLDS OF AN IMPORT (issues #531 and #533): the
@@ -15,8 +15,9 @@ import type { ImportPlan } from './plan';
  * was, and the clients given a secret, by `client_id`, never the secret.
  * Where it came from too (#555): the realm it targets and its source, which
  * for a promotion names the sandbox realm and the environment-bound paths
- * the admin selected, and how many it withheld (the paths themselves name
- * the sandbox's clients and URIs, which stay the sandbox's).
+ * the admin selected, a URL's credentials in a path masked too, and how many
+ * it withheld (the paths themselves name the sandbox's clients and URIs,
+ * which stay the sandbox's).
  */
 export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly string[]) {
   return {
@@ -25,7 +26,7 @@ export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly s
     source: {
       type: plan.source.type,
       realmId: plan.source.realmId,
-      select: [...plan.source.select],
+      select: plan.source.select.map(maskPathCredentials),
     },
     // How many, not which: a withheld path names the sandbox's own clients
     // and URIs, which a reader of the live realm's audit log may not read.

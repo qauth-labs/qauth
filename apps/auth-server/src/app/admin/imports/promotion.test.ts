@@ -7,8 +7,15 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { importRecordOf } from './audit';
 import { isEnvironmentBoundUri } from './client-fields';
-import { environmentBoundPaths, type ImportSource, planImport, withheldFile } from './plan';
+import {
+  environmentBoundPaths,
+  type ImportSource,
+  maskPathCredentials,
+  planImport,
+  withheldFile,
+} from './plan';
 import {
   promotionPointer,
   promotionRefusal,
@@ -400,6 +407,30 @@ describe('promotion paths (#555)', () => {
       changePath({ section: 'policies', key: null, path: 'posture.maxEnvironmentLaxity' })
     ).toBe('/policies/posture/maxEnvironmentLaxity');
     expect(changePath({ section: 'clients', key: 'app', path: '' })).toBe('/clients/app');
+  });
+
+  it("masks a URL's credentials in a path the audit row records, and keeps the plan's selection as given", () => {
+    // A URI the live realm stored before the realm file's rule (#515): the
+    // path of its removal names its user name and password.
+    const stored = promotionPath('clients', 'app', 'redirect_uris', 'http://user:pw@localhost/old');
+    expect(maskPathCredentials(stored)).toBe(
+      '/clients/app/redirect_uris/http:~1~1***@localhost~1old'
+    );
+    // A form only a URL parser reads as user information is masked whole.
+    expect(
+      maskPathCredentials(promotionPath('clients', 'app', 'redirect_uris', 'https:/u@h/x'))
+    ).toBe('/clients/app/redirect_uris/***');
+    const plain = '/clients/app/redirect_uris/http:~1~1localhost~1cb';
+    expect(maskPathCredentials(plain)).toBe(plain);
+
+    const plan = planImport(liveState(), sandboxFile([APP, NATIVE]), {
+      source: promotion([stored, plain]),
+      withheld: [],
+    });
+    expect(plan.source.select).toEqual([stored, plain]);
+    const record = importRecordOf(plan, []);
+    expect(record.source.select).toEqual([maskPathCredentials(stored), plain]);
+    expect(JSON.stringify(record)).not.toContain('user:pw');
   });
 
   it("points a refusal of the sandbox's export under /source, a client by its client_id", () => {

@@ -250,7 +250,10 @@ describe("the CLI's text of a plan (#532)", () => {
   });
 });
 
-/** A promotion's plan (#555): one value selected, three withheld, one with a forged line in its path. */
+/**
+ * A promotion's plan (#555): one value selected, four withheld, one with a
+ * forged line in its path and one with a URL's credentials.
+ */
 function promotionPlan(): ImportPlan {
   const current = state();
   const sandbox = parseRealmFile({
@@ -285,6 +288,11 @@ function promotionPlan(): ImportPlan {
       },
       // A client_id is the file's text: it cannot forge a line.
       { path: '/clients/evil\n\nNo change\u202e', reason: 'its environment is development' },
+      // A URI the live realm stored before the realm file's rule (#515).
+      {
+        path: '/clients/app/redirect_uris/http:~1~1user:pw@localhost~1old',
+        reason: 'removes a redirect URI that uses http or a loopback host',
+      },
     ],
   });
 }
@@ -294,16 +302,20 @@ describe("the text of a promotion's plan (#555)", () => {
     const text = renderPlan(promotionPlan());
     const lines = text.split('\n');
     expect(lines[1]).toBe(
-      'Source: the paired sandbox realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70; 1 environment-bound value selected, 3 withheld'
+      'Source: the paired sandbox realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70; 1 environment-bound value selected, 4 withheld'
     );
     expect(text).toMatch(/mail\.fromName: "QAuth" → "Acme sandbox" {2}\[.*selected for promotion/u);
-    expect(lines).toContain('Withheld: environment-bound values not promoted (3)');
+    expect(lines).toContain('Withheld: environment-bound values not promoted (4)');
     expect(lines).toContain(
       '  /policies/posture/maxEnvironmentLaxity  (describes the environment)'
     );
     expect(text).not.toContain('\u202e');
     expect(lines.filter((line) => line.startsWith('No change'))).toEqual([]);
     expect(lines.filter((line) => line.includes('evil'))).toHaveLength(1);
+    expect(text).not.toContain('user:pw');
+    expect(lines).toContain(
+      '  /clients/app/redirect_uris/http:~1~1***@localhost~1old  (removes a redirect URI that uses http or a loopback host)'
+    );
   });
 
   it('says nothing of a source or withheld values for a file', () => {

@@ -23,6 +23,8 @@ import {
   ImportPlanError,
   type ImportSection,
   type ImportState,
+  promotionPath,
+  promotionPathSegments,
 } from './section';
 
 /**
@@ -292,6 +294,19 @@ export function maskUrlCredentials(value: unknown): unknown {
     );
   }
   return value;
+}
+
+/**
+ * A promotion path (#555) with the URL credentials in its segments masked,
+ * as {@link maskUrlCredentials} masks a value. The path of a redirect URI
+ * the live realm stored before the realm file's rule (#515) holds the URI's
+ * user name or password: an audit row records the path so, and a printed
+ * plan shows it so. A selection is matched by the path as the plan gives it.
+ */
+export function maskPathCredentials(path: string): string {
+  const segments = promotionPathSegments(path);
+  if (segments === undefined || !segments.some(hasUrlCredentials)) return path;
+  return promotionPath(...segments.map((segment) => String(maskUrlCredentials(segment))));
 }
 
 /** Strings in UTF-16 code unit order. */
