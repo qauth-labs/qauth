@@ -17,12 +17,16 @@ import { REPO_ROOT } from './workspace';
  * - every `UPPER_SNAKE_CASE` name on the page is a key of the configuration
  *   registry, or a name listed below with the file that defines it;
  * - every event type the page names is a type of the event registry;
- * - every `snake_case` name in inline code (a header member, a key purpose, a
- *   log event, an event reason, an error code) is listed below with the file
- *   that defines it;
- * - every log line and refusal the page quotes is in the file listed for it.
+ * - every identifier in inline code, `snake_case` (a header member, a key
+ *   purpose, a log event, an event reason, an error code) or camelCase (a
+ *   guard option, a log field), is listed below with the file that defines it;
+ * - every `pqc` mode of the guard the page names is one the guard takes;
+ * - the log lines and refusals listed below are on the page, and in the file
+ *   listed for each.
  *
- * A name the code drops or renames fails here until the page follows.
+ * A name the code drops or renames fails here until the page follows. Prose,
+ * numbers and fenced examples are not checked: the sizes come from the size
+ * bench, and the page says when it was measured.
  */
 
 const PAGE_PATH = 'apps/docs-site/src/content/docs/operate/pqc-runbook.md';
@@ -46,6 +50,7 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   cookie_hmac: 'libs/server/keys/src/lib/key-purposes.ts',
   data_at_rest: 'libs/server/keys/src/lib/key-purposes.ts',
   pair_id: 'libs/infra/db/src/lib/schema/keys.ts',
+  realm_keys: 'libs/infra/db/src/lib/schema/keys.ts',
   // Introspection: its member, its failure reasons.
   pqc_signature: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
@@ -58,7 +63,15 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   error_description: 'libs/sdk/resource-guard/src/lib/errors.ts',
   // Metrics.
   qauth_client_secret_checks_shed_total: 'apps/auth-server/src/app/plugins/metrics.ts',
+  // The guard's option and request member, and the backend's log field.
+  introspectionClient: 'libs/sdk/resource-guard/src/lib/core.ts',
+  tokenClaims: 'libs/sdk/resource-guard/src/lib/fastify-plugin.ts',
+  pqcVerified: 'libs/sdk/resource-guard/src/lib/core.ts',
+  mlDsaBackend: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
 };
+
+/** The file whose `PQC_MODES` lists the guard's `pqc` modes. */
+const GUARD_PQC_FILE = 'libs/sdk/resource-guard/src/lib/pqc.ts';
 
 /**
  * Upper-case names of the page's examples that are shell or process
@@ -80,6 +93,8 @@ const EXAMPLE_VARIABLES: ReadonlySet<string> = new Set([
 const QUOTED: readonly { readonly text: string; readonly file: string; readonly code?: string }[] =
   [
     { text: 'realm keys ready', file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts' },
+    // The signature store's key prefix.
+    { text: 'pqc-signature:', file: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts' },
     {
       text: 'holds an active EdDSA key without its ML-DSA-65 key',
       file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
@@ -136,6 +151,22 @@ function unique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort();
 }
 
+/**
+ * The identifiers an inline code span names: a `snake_case` name, or the
+ * camelCase segments of a dotted path (`tokenClaims.pqcVerified`), the field of
+ * a `field: value` log member included (`mlDsaBackend: native`). Settings,
+ * words, paths and values name none.
+ */
+function identifiersOf(span: string): string[] {
+  const name = span.replace(/^([A-Za-z_][\w.]*): .+$/, '$1');
+  if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(name)) return [name];
+  const segments = name.split('.');
+  if (segments.every((segment) => /^[a-z][A-Za-z0-9]*$/.test(segment))) {
+    return segments.filter((segment) => /[A-Z]/.test(segment));
+  }
+  return [];
+}
+
 describe('the PQC operator runbook names only what exists', () => {
   it('names configuration keys of the registry, or codes defined in the code', () => {
     const keys = new Set(CONFIG_KEY_REGISTRY.map((key) => key.name));
@@ -158,9 +189,22 @@ describe('the PQC operator runbook names only what exists', () => {
     expect(named.filter((type) => !registered.has(type))).toEqual([]);
   });
 
-  it('names in inline code only snake_case names defined in the code', () => {
-    const named = unique(inlineCode.filter((span) => /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(span)));
+  it('names in inline code only identifiers defined in the code', () => {
+    const named = unique(inlineCode.flatMap(identifiersOf));
+    expect(named).toContain('pqc_alg');
+    expect(named).toContain('introspectionClient');
     expect(named.filter((name) => !(name in NAMED_IN_CODE))).toEqual([]);
+  });
+
+  it("names only the guard's own pqc modes", () => {
+    const declared = /const PQC_MODES[^=]*=\s*\[([^\]]*)\]/.exec(source(GUARD_PQC_FILE));
+    expect(declared, `PQC_MODES in ${GUARD_PQC_FILE}`).not.toBeNull();
+    const modes = new Set([...(declared?.[1] ?? '').matchAll(/'([a-z]+)'/g)].map((m) => m[1]));
+    const named = unique(
+      inlineCode.flatMap((span) => /^(?:pqc: )?'([a-z]+)'$/.exec(span)?.[1] ?? [])
+    );
+    expect(named).toEqual(['accept', 'off', 'required']);
+    expect(named.filter((mode) => !modes.has(mode))).toEqual([]);
   });
 
   it('finds each listed name in the file listed for it', () => {
