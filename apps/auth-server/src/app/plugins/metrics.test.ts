@@ -1,7 +1,9 @@
+import { getSignatureBackend, resetSignatureBackends } from '@qauth-labs/core-crypto';
+import { bootMlDsaBackend, resetMlDsaBackendBoot } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 import Fastify, { LogController } from 'fastify';
 import { Counter } from 'prom-client';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
   env: {
@@ -246,6 +248,85 @@ describe('egress TLS key exchange counter (#1188)', () => {
     const res = await app.inject({ method: 'GET', url: '/metrics' });
 
     expect(res.body).not.toContain('qauth_egress_tls_key_exchanges_total');
+    await app.close();
+  });
+});
+
+describe('ML-DSA-65 backend metrics (#1197)', () => {
+  const BOTH = ['EdDSA', 'ML-DSA-65'] as const;
+  const quiet = { info: () => undefined, warn: () => undefined };
+
+  afterEach(() => {
+    resetSignatureBackends();
+    resetMlDsaBackendBoot();
+  });
+
+  it('names the backend the boot chose, and counts the signatures each backend made', async () => {
+    bootMlDsaBackend({
+      log: quiet,
+      enabledSignatureAlgorithms: BOTH,
+      holdsSigner: true,
+      setting: 'typescript',
+      status: { state: 'absent', expected: ['qauth-crypto-native.linux-x64-gnu.node'] },
+    });
+    const app = await buildApp();
+    const backend = getSignatureBackend('ML-DSA-65', BOTH);
+    const { privateKey } = backend.generateKeyPair();
+
+    const before = await app.inject({ method: 'GET', url: '/metrics' });
+    backend.sign(privateKey, new Uint8Array([1, 2, 3]));
+    backend.sign(privateKey, new Uint8Array([4, 5, 6]));
+    const after = await app.inject({ method: 'GET', url: '/metrics' });
+
+    expect(before.body).toContain('# TYPE qauth_ml_dsa_backend_info gauge');
+    expect(before.body).toMatch(
+      /^qauth_ml_dsa_backend_info\{backend="typescript",integrity="none",signs="true",app="auth-server"\} 1$/m
+    );
+    expect(before.body).toContain('# TYPE qauth_ml_dsa_signatures_total counter');
+    expect(before.body).toMatch(
+      /^qauth_ml_dsa_signatures_total\{backend="typescript",app="auth-server"\} 0$/m
+    );
+    expect(after.body).toMatch(
+      /^qauth_ml_dsa_signatures_total\{backend="typescript",app="auth-server"\} 2$/m
+    );
+    expect(after.body).toMatch(
+      /^qauth_ml_dsa_signatures_total\{backend="native",app="auth-server"\} 0$/m
+    );
+    await app.close();
+  });
+
+  it('names a verified native binding in a process that only verifies', async () => {
+    bootMlDsaBackend({
+      log: quiet,
+      enabledSignatureAlgorithms: BOTH,
+      holdsSigner: false,
+      setting: 'native',
+      status: {
+        state: 'loaded',
+        file: 'qauth-crypto-native.linux-x64-gnu.node',
+        digest: 'ab'.repeat(32),
+        integrity: 'verified',
+        diagnostics: [],
+      },
+      register: () => undefined,
+    });
+    const app = await buildApp();
+
+    const res = await app.inject({ method: 'GET', url: '/metrics' });
+
+    expect(res.body).toMatch(
+      /^qauth_ml_dsa_backend_info\{backend="native",integrity="verified",signs="false",app="auth-server"\} 1$/m
+    );
+    await app.close();
+  });
+
+  it('is absent where the boot step did not run', async () => {
+    const app = await buildApp();
+
+    const res = await app.inject({ method: 'GET', url: '/metrics' });
+
+    expect(res.body).not.toContain('qauth_ml_dsa_backend_info');
+    expect(res.body).not.toContain('qauth_ml_dsa_signatures_total');
     await app.close();
   });
 });

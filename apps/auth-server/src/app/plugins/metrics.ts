@@ -1,5 +1,6 @@
 import { isPostQuantumTlsGroup } from '@qauth-labs/core-crypto';
 import { hasRepository } from '@qauth-labs/fastify-plugin-db';
+import { mlDsaBackendReport, mlDsaSignatureCount } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
 import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
@@ -246,6 +247,40 @@ export const metricsPlugin = fp<FastifyPluginOptions>(
                 count
               );
             }
+          }
+        },
+      });
+    }
+
+    // The ML-DSA-65 backend the boot chose (#1197): one series that names it,
+    // and the signatures each backend made, read from the boot step's own
+    // counts at each scrape. A process not started from `main.ts`, such as a
+    // test's app, chose none and has neither.
+    if (mlDsaBackendReport() !== undefined) {
+      new Gauge({
+        name: 'qauth_ml_dsa_backend_info',
+        help: 'The ML-DSA-65 backend this process signs and verifies with, its binding checksum check, and whether the process signs; always 1.',
+        labelNames: ['backend', 'integrity', 'signs'] as const,
+        registers: [registry],
+        collect() {
+          this.reset();
+          const report = mlDsaBackendReport();
+          if (report === undefined) return;
+          this.set(
+            { backend: report.backend, integrity: report.integrity, signs: String(report.signs) },
+            1
+          );
+        },
+      });
+      new Counter({
+        name: 'qauth_ml_dsa_signatures_total',
+        help: 'ML-DSA-65 signatures this process made, by backend.',
+        labelNames: ['backend'] as const,
+        registers: [registry],
+        collect() {
+          this.reset();
+          for (const backend of ['native', 'typescript'] as const) {
+            this.inc({ backend }, mlDsaSignatureCount(backend));
           }
         },
       });
