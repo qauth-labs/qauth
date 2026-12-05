@@ -386,6 +386,32 @@ describe(
       expect(order).toEqual(['A1', 'X', 'A2', 'A3']);
     });
 
+    it('takes no room in its family that a waiting call was promised (#934)', async () => {
+      hostile.program = HOSTILE_PROGRAM;
+      const fetches = pool({ maxProcesses: 2, maxProcessesPerFamily: 1 });
+      const order: string[] = [];
+      const call = (name: string, hostname: string): Promise<void> =>
+        fetches.exchange(job(hostname), AbortSignal.timeout(CALL_MS)).then((outcome) => {
+          expect(outcome.kind).toBe('response');
+          order.push(name);
+        });
+      // The pool fills with idle processes: another family's, idle longest,
+      // then one of the family's second origin.
+      await call('X', 'x.two.test');
+      await call('B1', 'b.one.test');
+      // A call to the family's first origin waits: the other family's process
+      // is ended for it, and the family's one slot is promised to it.
+      const a = call('A', 'a.one.test');
+      expect(fetches.stats()).toMatchObject({ processes: 2, busy: 0, waiting: 1 });
+      // A later call to the second origin, whose process is idle, waits
+      // behind it rather than take that slot.
+      const b = call('B2', 'b.one.test');
+      expect(fetches.stats()).toMatchObject({ busy: 0, waiting: 2 });
+      await Promise.all([a, b]);
+      expect(order).toEqual(['X', 'B1', 'A', 'B2']);
+      expect(hostile.children).toHaveLength(3);
+    });
+
     it('ends, for room, an idle process no waiting call wants before one idle longer (#934)', async () => {
       hostile.program = HOSTILE_PROGRAM;
       const fetches = pool({ maxProcesses: 3, maxProcessesPerFamily: 1 });
