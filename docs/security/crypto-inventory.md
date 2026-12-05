@@ -236,7 +236,9 @@ no row above.
   exported), `tools/security-review/start-stack.sh` (an Ed25519 key for a review stack),
   `.github/workflows/ci.yml` (an Ed25519 key for each CI run),
   `tools/pqc-interop/` (the independent verifier of the access-token row, on Go's standard library:
-  it verifies Ed25519 and ML-DSA-65 and signs only with the key its CI run generates),
+  it verifies Ed25519 and ML-DSA-65, and `live` signs its negative cases in memory with the
+  server's Ed25519 key, so it runs only against a server started with a key made for the run, as
+  CI does),
   `libs/core/crypto/src/scripts/export-parallel-hybrid-vectors.ts` (test vectors),
   `libs/core/crypto-native/src/` (ML-DSA-65 alone, and its benchmark), and test fixtures the
   exclusions miss in `libs/server/federation/src/status/test/`.
