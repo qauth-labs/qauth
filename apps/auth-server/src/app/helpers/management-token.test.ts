@@ -12,6 +12,8 @@ const systemClient = {
   id: '00000000-0000-4000-8000-00000000000a',
   clientId: 'system',
   audience: [DEVELOPER_AUDIENCE] as unknown,
+  notValidBefore: null as number | null,
+  suspended: false,
 };
 
 vi.mock('./oauth-client', async (importOriginal) => ({
@@ -69,6 +71,8 @@ async function refusal(promise: Promise<unknown>) {
 
 beforeEach(() => {
   systemClient.audience = [DEVELOPER_AUDIENCE];
+  systemClient.notValidBefore = null;
+  systemClient.suspended = false;
   users.findById.mockReset();
   users.findById.mockResolvedValue({ id: USER_ID, enabled: true, realmId: REALM.id });
   vi.mocked(getOrCreateSystemClient).mockClear();
@@ -178,6 +182,40 @@ describe('assertManagementToken', () => {
       assertManagementToken(fastify, REALM, portalClaims({ sub: undefined }))
     ).rejects.toThrow(JWTInvalidError);
     expect(users.findById).not.toHaveBeenCalled();
+  });
+
+  it('rejects a token minted before the system client was last suspended, also once lifted (#1111)', async () => {
+    const now = Date.now();
+    systemClient.notValidBefore = now - 60_000;
+    const before = Math.floor((now - 120_000) / 1000);
+    await expect(
+      assertManagementToken(fastify, REALM, portalClaims({ iat: before }))
+    ).rejects.toBeInstanceOf(JWTInvalidError);
+    // One minted after the lift is accepted.
+    await expect(
+      assertManagementToken(fastify, REALM, portalClaims({ iat: Math.floor(now / 1000) }))
+    ).resolves.toBeUndefined();
+  });
+
+  it('rejects every token while the system client is suspended (#1111)', async () => {
+    systemClient.notValidBefore = Date.now() - 60_000;
+    systemClient.suspended = true;
+    await expect(
+      assertManagementToken(fastify, REALM, portalClaims({ iat: Math.floor(Date.now() / 1000) }))
+    ).rejects.toBeInstanceOf(JWTInvalidError);
+  });
+
+  it('lets a caller that only ends access sign out with a token of a suspended system client (#1111)', async () => {
+    systemClient.notValidBefore = Date.now() - 60_000;
+    systemClient.suspended = true;
+    await expect(
+      assertManagementToken(
+        fastify,
+        REALM,
+        portalClaims({ iat: Math.floor((Date.now() - 120_000) / 1000) }),
+        { requireActiveUser: false }
+      )
+    ).resolves.toBeUndefined();
   });
 
   it('skips the enabled check for a caller that only ends access (logout)', async () => {
