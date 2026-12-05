@@ -6,7 +6,13 @@
 #   native      the image as it is built: its native binding signs, and the
 #               boot log has to say so, with the binding's checksum verified.
 #   typescript  the binding removed before the boot, as on a host that has
-#               none: @noble/post-quantum signs.
+#               none. Without ML_DSA_BACKEND the server must refuse to start
+#               (#1197); with ML_DSA_BACKEND=typescript, @noble/post-quantum
+#               signs.
+#
+# After the verifier ran, the server's metrics must count the signatures under
+# the backend of the leg, and none under the other: the hybrid tokens the
+# verifier got were signed by that backend.
 #
 # Usage: run-live.sh <native|typescript>
 #
@@ -18,6 +24,8 @@
 #   REDIS_URL             a Redis, reachable the same way
 #   QAUTH_PORT            the port to serve on; the issuer is
 #                         http://localhost:$QAUTH_PORT
+#   INTERNAL_PORT         optional, the internal listener's loopback port, where
+#                         the metrics are read (3443 when unset)
 #   PQC_INTEROP_KEYS      a directory with the run's material: ed25519.pem and
 #                         ed25519.pub.pem (the realm's Ed25519 pair), mldsa-seed
 #                         (its ML-DSA-65 seed, base64url), kek, session-secret
@@ -51,7 +59,9 @@ esac
 : "${PQC_INTEROP_KEYS:?}" "${PQC_INTEROP_VERIFIER:?}"
 
 issuer="http://localhost:${QAUTH_PORT}"
+internal_port="${INTERNAL_PORT:-3443}"
 container="pqc-interop-${backend}"
+refused_container="pqc-interop-${backend}-refused"
 
 JWT_PRIVATE_KEY="$(cat "$PQC_INTEROP_KEYS/ed25519.pem")"
 JWT_PUBLIC_KEY="$(cat "$PQC_INTEROP_KEYS/ed25519.pub.pem")"
@@ -71,14 +81,15 @@ else
 fi
 
 cleanup() {
-  docker rm -f "$container" >/dev/null 2>&1 || true
+  docker rm -f "$container" "$refused_container" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker run -d --name "$container" --network host \
+server_env=(
   -e NODE_ENV=production \
   -e HOST=127.0.0.1 \
   -e PORT="$QAUTH_PORT" \
+  -e INTERNAL_PORT="$internal_port" \
   -e LOG_LEVEL=info \
   -e DATABASE_URL \
   -e REDIS_URL \
@@ -93,8 +104,41 @@ docker run -d --name "$container" --network host \
   -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
   -e EMAIL_BASE_URL="$issuer" \
   -e HYBRID_SIGNING_ENABLED=true \
-  -e SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65' \
-  "${boot[@]}" >/dev/null
+  -e SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65'
+)
+
+# Without the binding, a hybrid deployment's signer refuses to start unless
+# ML_DSA_BACKEND names the TypeScript backend (#1197): it stops before it
+# reaches the database, naming the setting.
+if [ "$backend" = typescript ]; then
+  docker run -d --name "$refused_container" --network host "${server_env[@]}" "${boot[@]}" >/dev/null
+  stopped=''
+  for _ in $(seq 1 60); do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$refused_container")" != true ]; then
+      stopped=yes
+      break
+    fi
+    sleep 2
+  done
+  refused_log="$(docker logs "$refused_container" 2>&1)"
+  if [ -z "$stopped" ]; then
+    printf '%s\n' "$refused_log" | tail -n 60
+    fail "without the binding and without ML_DSA_BACKEND, the hybrid server did not refuse to start"
+  fi
+  if [ "$(docker inspect -f '{{.State.ExitCode}}' "$refused_container")" = 0 ]; then
+    fail "without the binding and without ML_DSA_BACKEND, the hybrid server exited 0"
+  fi
+  if ! printf '%s\n' "$refused_log" | grep -F '"type":"MlDsaBackendBootError"' |
+    grep -qF 'set ML_DSA_BACKEND=typescript'; then
+    printf '%s\n' "$refused_log" | tail -n 60
+    fail "the refusal does not name MlDsaBackendBootError and ML_DSA_BACKEND=typescript"
+  fi
+  docker rm -f "$refused_container" >/dev/null
+  echo "without the binding and without ML_DSA_BACKEND, the hybrid server refused to start"
+  server_env+=(-e ML_DSA_BACKEND=typescript)
+fi
+
+docker run -d --name "$container" --network host "${server_env[@]}" "${boot[@]}" >/dev/null
 
 show_log() {
   echo "--- the last lines of the ${backend} server's log ---"
@@ -143,3 +187,34 @@ if ! "$PQC_INTEROP_VERIFIER" live \
   show_log
   fail "the independent verifier failed against the ${backend} backend"
 fi
+
+# The process's own count of the ML-DSA-65 signatures each backend made
+# (qauth_ml_dsa_signatures_total, #1197), from the metrics the single process
+# serves in plain HTTP on its loopback internal listener (#500).
+metrics="$(curl -fsS --max-time 5 "http://127.0.0.1:${internal_port}/internal/metrics")" ||
+  fail "could not read the ${backend} server's metrics on port ${internal_port}"
+signatures_by() {
+  printf '%s\n' "$metrics" |
+    awk -v series="qauth_ml_dsa_signatures_total{backend=\"$1\"," 'index($1, series) == 1 { print $2 }'
+}
+other=native
+if [ "$backend" = native ]; then other=typescript; fi
+signed="$(signatures_by "$backend")"
+signed_by_other="$(signatures_by "$other")"
+case "$signed" in
+  '' | 0 | *[!0-9]*)
+    printf '%s\n' "$metrics" | grep -F 'qauth_ml_dsa_' || true
+    fail "the metrics count no ML-DSA-65 signature by the ${backend} backend"
+    ;;
+esac
+if [ "$signed_by_other" != 0 ]; then
+  printf '%s\n' "$metrics" | grep -F 'qauth_ml_dsa_' || true
+  fail "the metrics count ML-DSA-65 signatures by the ${other} backend on the ${backend} leg"
+fi
+info="qauth_ml_dsa_backend_info{backend=\"${backend}\","
+if ! printf '%s\n' "$metrics" | awk -v series="$info" \
+  'index($1, series) == 1 && $1 ~ /signs="true"/ && $2 == 1 { found = 1 } END { exit !found }'; then
+  printf '%s\n' "$metrics" | grep -F 'qauth_ml_dsa_' || true
+  fail "the metrics do not name the ${backend} backend as the one this process signs with"
+fi
+echo "the ${backend} backend made the server's ${signed} ML-DSA-65 signatures"
