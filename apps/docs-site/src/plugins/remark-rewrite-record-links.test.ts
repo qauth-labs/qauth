@@ -427,7 +427,11 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // external links (RFC 7518 §3.4, Valsorda's reading of the NSA advisory
     // and the Chrome Root Program's CCADB post) and two → ROUTE (the crypto
     // inventory and ADR-022).
-    expect(extractAllLinks()).toHaveLength(639);
+    //
+    // 639 → 640 with item 11 of the PQC gate review done (#1202): three links
+    // to the PQC Operator Runbook (the item, the re-check verdict and §11.3,
+    // P1) in place of the item's links to #1202 and the PQC Verifier Guide.
+    expect(extractAllLinks()).toHaveLength(640);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -567,7 +571,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // limits), 39 → 40 anchors (its link to its own §8).
     // The ES384 amendment to ADR-005 (#1245): 314 → 317 external (RFC 7518
     // §3.4 and two sources). Anchors unchanged.
-    expect(untouchedExternalOrAnchor).toBe(317 + 40);
+    // Item 11 of the review done (#1202): 317 → 318 external (three links to
+    // the PQC Operator Runbook in place of the item's two links).
+    expect(untouchedExternalOrAnchor).toBe(318 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

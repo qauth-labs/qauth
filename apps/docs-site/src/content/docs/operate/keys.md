@@ -926,8 +926,9 @@ An optional `JWT_MLDSA_KID` names the key in the published JWKS.
 **Treat the seed like a private key** — anyone with it can forge the
 post-quantum component of a hybrid token.
 
-See the [PQC Verifier Guide](/operate/pqc-verifier-guide/) for what changes
-for token verifiers once this is on, and the
+See the [PQC Operator Runbook](/operate/pqc-runbook/) for turning hybrid
+signing on and off, the [PQC Verifier Guide](/operate/pqc-verifier-guide/) for
+what changes for token verifiers once this is on, and the
 [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/) for
 the reviewed behavior and the pre-default-on checklist.
 
