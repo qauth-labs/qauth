@@ -436,7 +436,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // 645 → 646 with item 11 of the PQC gate review done (#1202): three links
     // to the PQC Operator Runbook (the item, the re-check verdict and §11.3,
     // P1) in place of the item's links to #1202 and the PQC Verifier Guide.
-    expect(extractAllLinks()).toHaveLength(646);
+    //
+    // 646 → 653 with the 2026-12-05 native-backend amendment to ADR-005
+    // (#1197): seven external links, its sources (the noble-post-quantum and
+    // mldsa-native READMEs, mldsa-native's SOUNDNESS.md, the native crate's
+    // import record and releases, and CMVP certificates #5595 and #5596).
+    expect(extractAllLinks()).toHaveLength(653);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -580,7 +585,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // 205, CIRG's statement, the SLH-DSA JOSE and COSE draft). Anchors unchanged.
     // Item 11 of the review done (#1202): 320 → 321 external (three links to
     // the PQC Operator Runbook in place of the item's two links).
-    expect(untouchedExternalOrAnchor).toBe(321 + 40);
+    // The native-backend amendment to ADR-005 (#1197): 321 → 328 external
+    // (its seven sources). Anchors unchanged.
+    expect(untouchedExternalOrAnchor).toBe(328 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.

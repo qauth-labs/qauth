@@ -59,7 +59,7 @@ matched; the Linux targets, which the image and servers run, must match. On
 the first run of this matrix (2026-12-05) the four Linux targets reproduced
 byte for byte, and the `darwin-arm64` and `win32-x64-msvc` rebuilds did not.
 
-## At boot (#1196)
+## At boot (#1196, #1197)
 
 The auth server runs `bootMlDsaBackend` (`@qauth-labs/fastify-plugin-signer`)
 before anything imports a key. A binding that loads is registered as the
@@ -69,6 +69,41 @@ binding's file name, SHA-256 and `integrity` (`verified`, or `unverified` under
 and names the files looked for. A binding that is present and refused (a
 checksum mismatch, a missing sidecar under `enforce`, a failed load) stops the
 boot, whether or not ML-DSA-65 is enabled.
+
+A process that signs ML-DSA-65 (it holds the `signer` role and
+`SIGNING_ALGORITHM_MODE` enables ML-DSA-65) refuses to start without a binding,
+unless `ML_DSA_BACKEND=typescript` allows the `@noble/post-quantum` backend,
+which it then signs with and warns about. A process that only verifies keeps
+that backend without the setting. The registered backend counts its
+signatures, which the auth server's metrics report by backend
+(`qauth_ml_dsa_signatures_total`), beside the backend in use
+(`qauth_ml_dsa_backend_info`).
+
+## What the pinned crate compiles (#1197)
+
+`aws-lc-sys` 0.46.0, which `aws-lc-rs` 1.18.2 pulls in (`Cargo.lock`), carries
+AWS-LC 5.11.0 (`include/openssl/base.h`). Read from the crate's own sources
+(SHA-256 `f1622d8446a2d4b2ce0c7eefc73dd43a99779028d5ee5c2dd8073a658ba8a2bc`, the
+lockfile's checksum), on 2026-12-05:
+
+- `crypto/fipsmodule/ml_dsa/ml_dsa.c` builds ML-DSA-44, -65 and -87 from
+  `mldsa/mldsa_native_bcm.c`, the single-file build of `mldsa-native`. The
+  upstream import record (`crypto/fipsmodule/ml_dsa/META.yml` at AWS-LC
+  `v5.11.0`) names `mldsa-native` `v2.0.0`, commit `834a90d5`, imported on
+  2026-08-17; the crate's `sign.c` and `poly.c` are byte for byte that
+  commit's `mldsa/src/sign.c` and `mldsa/src/poly.c`.
+- The arithmetic backend is `mldsa-native`'s assembly where the target has it:
+  the Linux and macOS builds compile the AVX2 (x86_64) and Neon (AArch64)
+  files under `mldsa/native/` (`builder/cc_builder/linux_x86_64.rs`,
+  `linux_aarch64.rs`, `apple_aarch64.rs`), which `mldsa_native_backend.h`
+  selects; x86_64 uses them only on a CPU with AVX2, checked at run time. The
+  Windows build and x86_64 without AVX2 run the C code.
+- Keccak (SHA-3 and SHAKE) is AWS-LC's own, through `fips202_glue.h`, not
+  `mldsa-native`'s.
+
+So the pin already compiles the `mldsa-native` import, and it stays where it
+is. [ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md) records what is
+machine-checked about it.
 
 ## Supply chain (#277, finding F4)
 
