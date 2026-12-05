@@ -489,7 +489,7 @@ verifies no DPoP proof yet.
 ### Caching the JWKS
 
 Every token names the key that signed it in `kid` (a hybrid token names its
-ML-DSA-65 key in `pqc_kid` too). A realm's JWKS lists every key that signs or
+ML-DSA key in `pqc_kid` too). A realm's JWKS lists every key that signs or
 may still verify: its active keys, a next key before it starts signing, and a
 retired key until its retention ends. A relying party or resource server that
 verifies tokens locally follows three rules:
@@ -1129,10 +1129,11 @@ token must stop working within a minute
 
 > When `HYBRID_SIGNING_ENABLED=true` (default off — see the
 > [Status page](/reference/status/)), a successful response also carries
-> `pqc_signature` and `pqc_alg`: the token's detached ML-DSA-65 signature and
-> algorithm, delivered here because the bearer JWT itself has no room for a
-> second signature. Omitted whenever the flag is off or the signature record
-> isn't found; neither case affects the `active` decision.
+> `pqc_signature` and `pqc_alg`: the token's detached ML-DSA signature and
+> its parameter set (`ML-DSA-65` or `ML-DSA-87`), delivered here because the
+> bearer JWT itself has no room for a second signature. Omitted whenever the
+> flag is off or the signature record isn't found; neither case affects the
+> `active` decision.
 >
 > A verifier without client credentials, such as a resource server behind an
 > MCP client, gets the same two members from `GET /pqc/signature?digest=<d>`
