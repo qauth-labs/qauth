@@ -1833,9 +1833,12 @@ The rest of this note applies only to a deployment that sets
   other routes that check it answer `401`. Replace every node at once, or
   keep the rollout short and expect those refusals until the last old node is
   gone. The new nodes take the tokens the old ones issued.
-- **A Redis outage** answers `503` with `Retry-After` at the reference
-  endpoint, as at every other route that reads the store, and writes the same
-  error-level log line, `event: pqc_signature_store_unavailable`.
+- **When the signature store cannot be read**, the reference endpoint answers
+  `503` with `Retry-After`, never `404`, and writes the same error-level log
+  line as the server's check of its own tokens,
+  `event: pqc_signature_store_unavailable`. Introspection is unchanged: it
+  answers `200` with `active: false` and no `Retry-After`, so a resource server
+  cannot tell that answer from an inactive token. Alert on the log line.
 
 ## Upgrading within 1.x
 
