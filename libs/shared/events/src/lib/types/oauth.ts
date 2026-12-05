@@ -374,7 +374,8 @@ export const tokenIntrospected = defineEventType({
   name: 'token.introspected',
   version: 1,
   rc: 0,
-  description: 'A resource server introspected an active token (RFC 7662).',
+  description:
+    'A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,

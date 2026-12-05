@@ -846,7 +846,7 @@ The revocation endpoint refused a request, for example on failed client authenti
 
 ### token.introspected v1-rc.0
 
-A resource server introspected an active token (RFC 7662).
+A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.
 
 - Identifier: `urn:qauth:event:token.introspected:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
