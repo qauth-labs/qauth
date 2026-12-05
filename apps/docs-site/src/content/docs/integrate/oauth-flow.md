@@ -1123,7 +1123,9 @@ curl -s -X POST http://localhost:3000/oauth/introspect \
 An inactive, expired, unknown, or wrong-audience token, or a user's token once
 that user is disabled, returns `{ "active": false }` with no other fields. For most resource servers, **local
 JWT verification against the JWKS is preferred** (no per-request round-trip);
-use introspection when you need immediate revocation.
+introspect before writes and actions that cannot be undone, where a revoked
+token must stop working within a minute
+([Token checks at resource servers](/operate/token-checks/)).
 
 > When `HYBRID_SIGNING_ENABLED=true` (default off — see the
 > [Status page](/reference/status/)), a successful response also carries

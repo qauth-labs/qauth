@@ -154,6 +154,11 @@
 > RFC 10070 in November 2026. The spawn assertion (§4), the standards
 > position and Related now cite the RFC, and the draft's watch-list row
 > records it. No rule changed.
+>
+> **Amended 2026-12-05:** §6 notes what a resource server's cache adds to the
+> revocation window, and QAuth's standard for resource servers: local
+> verification on reads, introspection cached at most 60 s and never past
+> `exp` on writes. No rule of this record changed.
 
 ## Context
 
@@ -929,6 +934,17 @@ environment. The operator lists such a resource with its cap, as
 300 s; the leaf lives for the shorter of the cap and
 `agentAccessTokenLifespan`. An OS-level authority manager is such a resource
 (§10): its cap is the number that manager writes down as its window.
+
+That window is QAuth's; a resource server's own cache comes on top of it. A
+resource server that verifies a token locally accepts it until its `exp`,
+whatever it caches. One that introspects and caches the answer accepts a
+revoked token for as long as the answer is cached. QAuth's standard for
+resource servers (`apps/docs-site/src/content/docs/operate/token-checks.md`)
+verifies locally on reads and introspects on writes and irreversible actions,
+with an answer cached at most 60 s and never past the token's `exp`: a read
+sees a revocation within the token's lifetime, a write within 60 s. A
+resource server that receives the `session-revoked` stream below shortens
+either window: on the event it drops what it cached for the subject.
 
 QAuth emits CAEP `session-revoked`
 (`https://schemas.openid.net/secevent/caep/event-type/session-revoked`) as an

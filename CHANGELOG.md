@@ -32,6 +32,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   2 usage, 3 approval needed, 4 changes pending. The admin and issuer URLs
   must be `https`, or `http` to this machine
   ([Realm files from the command line](https://docs.qauth.dev/operate/realm-file/)).
+- **A standard for checking tokens at resource servers** (ADR-014 §6). A
+  resource server verifies a QAuth access token locally on reads, so a
+  revoked token works there until it expires, and introspects on writes and
+  actions that cannot be undone, with the answer cached at most 60 seconds
+  and never past the token's `exp`. A failed introspection refuses the write.
+  The new page says what each window is today, how the SSF signals shorten
+  it, what QAuth records about introspection, and that an operator who needs
+  `audit_logs` history older than the event retention exports the table
+  before 1.0 drops it ([#1224])
+  ([Token checks at resource servers](https://docs.qauth.dev/operate/token-checks/)).
+  ADR-014 §6 notes what a resource server's cache adds to the revocation
+  window.
 
 ### Changed
 
@@ -5639,6 +5651,7 @@ It adds migrations 0068 and 0069.
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
+[#1224]: https://github.com/qauth-labs/qauth/issues/1224
 
 ### Deprecated
 
