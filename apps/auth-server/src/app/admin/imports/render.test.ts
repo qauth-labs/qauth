@@ -245,6 +245,71 @@ describe("the CLI's text of a plan (#532)", () => {
         ],
       },
     ];
+    plans.push(promotionPlan());
     for (const plan of plans) expect(cli(plan)).toBe(renderPlan(plan));
+  });
+});
+
+/** A promotion's plan (#555): one value selected, three withheld, one with a forged line in its path. */
+function promotionPlan(): ImportPlan {
+  const current = state();
+  const sandbox = parseRealmFile({
+    realm: 'acme-sandbox',
+    policies: policiesOf((document) => {
+      document['posture']['maxEnvironmentLaxity'] = 'staging';
+      document['mail']['fromName'] = 'Acme sandbox';
+    }),
+    clients: [
+      ...current.clients.map((entry) =>
+        entry.client_id === 'app'
+          ? {
+              ...entry,
+              jwks_uri: APP.jwks_uri,
+              redirect_uris: [...entry.redirect_uris, 'http://localhost/cb'],
+            }
+          : entry
+      ),
+    ],
+  });
+  return planImport(current, sandbox, {
+    source: {
+      type: 'sandbox',
+      realmId: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70',
+      select: ['/policies/mail/fromName'],
+    },
+    withheld: [
+      { path: '/policies/posture/maxEnvironmentLaxity', reason: 'describes the environment' },
+      {
+        path: '/clients/app/redirect_uris/http:~1~1localhost~1cb',
+        reason: 'adds a redirect URI that uses http or a loopback host',
+      },
+      // A client_id is the file's text: it cannot forge a line.
+      { path: '/clients/evil\n\nNo change\u202e', reason: 'its environment is development' },
+    ],
+  });
+}
+
+describe("the text of a promotion's plan (#555)", () => {
+  it('names the source, marks the selected change and lists what it withheld, each line printable', () => {
+    const text = renderPlan(promotionPlan());
+    const lines = text.split('\n');
+    expect(lines[1]).toBe(
+      'Source: the paired sandbox realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e70; 1 environment-bound value selected, 3 withheld'
+    );
+    expect(text).toMatch(/mail\.fromName: "QAuth" → "Acme sandbox" {2}\[.*selected for promotion/u);
+    expect(lines).toContain('Withheld: environment-bound values not promoted (3)');
+    expect(lines).toContain(
+      '  /policies/posture/maxEnvironmentLaxity  (describes the environment)'
+    );
+    expect(text).not.toContain('\u202e');
+    expect(lines.filter((line) => line.startsWith('No change'))).toEqual([]);
+    expect(lines.filter((line) => line.includes('evil'))).toHaveLength(1);
+  });
+
+  it('says nothing of a source or withheld values for a file', () => {
+    const text = renderPlan(planImport(state(), file()));
+    expect(text).not.toContain('Source:');
+    expect(text).not.toContain('Withheld:');
+    expect(text).not.toContain('selected for promotion');
   });
 });
