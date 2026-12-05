@@ -110,6 +110,32 @@ export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): 
 }
 
 /**
+ * The member that carries a hybrid token's detached signature, base64url, in
+ * an introspection response (RFC 7662) and in the reference endpoint's answer
+ * (ADR-022 §2), beside {@link PQC_HEADER_ALG_MEMBER}, the token's `pqc_alg`.
+ */
+export const PQC_SIGNATURE_MEMBER = 'pqc_signature' as const;
+
+/**
+ * The authorization server metadata member (RFC 8414) that names the
+ * reference endpoint of hybrid tokens' detached signatures (ADR-022 §2).
+ */
+export const PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER = 'pqc_signature_endpoint' as const;
+
+/**
+ * The authorization server metadata member (RFC 8414) that lists the
+ * {@link PQC_HEADER_VERSION_MEMBER} values of the hybrid tokens the issuer
+ * signs (#1199), so a verifier learns from discovery which version of the
+ * carrier the issuer speaks, before its first token. Named like RFC 8414's
+ * `*_values_supported` members, after the header member it lists values of.
+ *
+ * It names the rules the issuer's hybrid tokens follow, nothing more. It does
+ * not say that every token is hybrid, and a verifier never lowers its own
+ * requirement of a post-quantum signature on what it reads there.
+ */
+export const PQC_VERSIONS_METADATA_MEMBER = 'pqc_ver_values_supported' as const;
+
+/**
  * The `pqc_alg` value for ML-DSA-65. A private QAuth token-header value (never
  * the JWS `alg`, which stays `EdDSA` so stock verifiers accept the token). The
  * spelling follows {@link PQC_JOSE_MLDSA_SPEC}, so a PQC-capable verifier

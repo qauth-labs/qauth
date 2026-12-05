@@ -1,3 +1,4 @@
+import { PQC_PARALLEL_HYBRID_ID, PQC_VERSIONS_METADATA_MEMBER } from '@qauth-labs/core-crypto';
 import { type BuiltServerItemId, EXPERIMENTAL_ITEMS } from '@qauth-labs/shared-stability';
 import { describe, expect, it } from 'vitest';
 
@@ -150,8 +151,32 @@ describe('buildAuthorizationServerMetadata', () => {
     it('leaves every other member as it is', () => {
       const off = buildAuthorizationServerMetadata({ issuer: ISSUER });
       const on = buildAuthorizationServerMetadata({ issuer: ISSUER, hybridSigningEnabled: true });
-      const { pqc_signature_endpoint: _added, ...rest } = on;
+      const { pqc_signature_endpoint: _added, pqc_ver_values_supported: _version, ...rest } = on;
       expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
+    });
+  });
+
+  describe('pqc_ver_values_supported (ADR-018 §3, #1199) — the carrier version, named only while hybrid signing is on', () => {
+    it('is absent by default and with hybrid signing off, on both documents', () => {
+      for (const input of [{ issuer: ISSUER }, { issuer: ISSUER, hybridSigningEnabled: false }]) {
+        expect(buildAuthorizationServerMetadata(input)).not.toHaveProperty(
+          PQC_VERSIONS_METADATA_MEMBER
+        );
+        expect(buildOpenIdConfiguration(input)).not.toHaveProperty(PQC_VERSIONS_METADATA_MEMBER);
+      }
+    });
+
+    it('lists the identifier every hybrid token carries in pqc_ver, on both documents', () => {
+      const input = { issuer: ISSUER, hybridSigningEnabled: true };
+      for (const document of [
+        buildAuthorizationServerMetadata(input),
+        buildOpenIdConfiguration(input),
+      ]) {
+        expect(document[PQC_VERSIONS_METADATA_MEMBER]).toEqual([PQC_PARALLEL_HYBRID_ID]);
+        expect(document['pqc_ver_values_supported']).toEqual([
+          'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+        ]);
+      }
     });
   });
 
