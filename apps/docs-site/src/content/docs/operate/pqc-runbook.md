@@ -131,10 +131,15 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing
 ### Check it
 
 From outside, with `curl`, `jq` and Node.js, against the realm's issuer
-(`https://auth.example.com` here). Set the client variables with `read -rs`,
-so the secrets stay out of the shell history. The commands hand the secrets
-and the token to `curl` and `node` on their standard input, through the shell's
-own `printf`, so other users of the host cannot read them in the process list.
+(`https://auth.example.com` here). Set `CLIENT_ID` and `CLIENT_SECRET` to a
+machine client of the realm, `SCOPE` to a scope that client may ask for,
+`RS_CLIENT_ID` and `RS_CLIENT_SECRET` to the resource server's introspection
+client, and `RS_URL` to a route of the resource server that its guard protects
+with `pqc: 'required'` ([What verifiers must do](#what-verifiers-must-do)).
+Read the secrets with `read -rs`, so they stay out of the shell history. The
+commands hand the secrets and the token to `curl` and `node` on their standard
+input, through the shell's own `printf`, so other users of the host cannot
+read them in the process list.
 
 ```bash
 # The JWKS lists an AKP key with alg ML-DSA-65 beside the OKP key.
@@ -155,15 +160,20 @@ printf '%s' "$TOKEN" \
 printf 'user = "%s:%s"\ndata = "token=%s"\n' "$RS_CLIENT_ID" "$RS_CLIENT_SECRET" "$TOKEN" \
   | curl -s -K - https://auth.example.com/oauth/introspect \
   | jq '{active, pqc_alg, signature_length: (.pqc_signature | length)}'
+
+# Through the resource server, whose guard requires the post-quantum half: 200.
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
+  | curl -s -o /dev/null -w '%{http_code}\n' -K - "$RS_URL"
 ```
 
-The last command prints `"active": true`, `"pqc_alg": "ML-DSA-65"` and a
+The introspection call prints `"active": true`, `"pqc_alg": "ML-DSA-65"` and a
 signature 4412 characters long. The resource server's client must be one the
 realm lets introspect the token, as for any introspection: its audience
-includes the token's. A resource server behind
-`@qauth-labs/resource-guard` with `pqc: 'required'` and that introspection
-client accepts the token, and its request's `tokenClaims.pqcVerified` is
-`true` ([What verifiers must do](#what-verifiers-must-do)). The integration
+includes the token's. The last call prints `200`: the guard verified both
+signatures, and the route's handler sees `tokenClaims.pqcVerified` set to
+`true` on the request. A `401` names the reason in its `WWW-Authenticate`
+header ([A token's ML-DSA-65 half is refused](#a-tokens-ml-dsa-65-half-is-refused)).
+The integration
 suite `apps/auth-server/src/app/resource-guard-hybrid.integration.test.ts`
 checks the same against a server booted this way: the realm JWKS lists the
 `AKP` key, and a guard in `pqc: 'required'` mode accepts the token endpoint's
@@ -204,6 +214,11 @@ pair under `activated`. The old Ed25519 key stays published and verifying for
 the retention (`KEY_RETIRED_RETENTION_DAYS`, 14 days). Once every realm has
 switched, turn hybrid signing on. This is the slow way: it can take up to the
 whole period.
+
+The command refuses a realm that already holds a `next` Ed25519 key ("already
+holds a next"): the scheduled rotation creates one `KEY_PREPUBLISH_DAYS`
+before each switch. Let that key become active, then create the pair, which
+then waits the next whole period.
 
 From the moment the `next` pair is published, the realm's JWKS lists an `AKP`
 key, and a guard with `pqc` unset requires the post-quantum half: it refuses
@@ -377,8 +392,10 @@ The numbers to plan for:
   realm and client address, not for each client. Every resource server behind
   one outbound address shares it. At the default, the resource servers behind
   one address can verify about 450 distinct 900-second tokens before they meet
-  the limit, which refuses the excess with `429`. Raise it to your call rate
-  with headroom.
+  the limit, which refuses the excess with `429`. That holds only while their
+  first sightings spread evenly: the limit counts calls in each window, so 31
+  new tokens within one minute meet it. Raise it to the peak of new tokens per
+  window, with headroom.
 - **Latency.** An introspection call answers no sooner than 300 milliseconds,
   a floor the server keeps against timing attacks. In `jwt` mode that delays
   the first request with each new token; in `introspection` mode, every
@@ -448,8 +465,12 @@ pnpm nx run auth-server:keys:retire --kid=<the Ed25519 key's kid> --realm=<realm
 - `urn:qauth:event:key.emergency_retired:v1-rc.0`, a critical event, names each
   retired `kid`.
 - QAuth's own servers refuse the pair's tokens within 10 seconds while Redis
-  works. A guard refuses them when its JWKS cache expires, at most 5 minutes
-  later.
+  works. A guard refuses them once its JWKS cache expires, at most 5 minutes
+  after its last fetch. The JWKS is served with
+  `Cache-Control: public, max-age=300`, so a shared cache between the guard
+  and the issuer can hand out the old set for up to 5 minutes more: count on
+  about 10 minutes at a guard, and longer where a guard allows a longer
+  `jwksCacheTtlMs`.
 
 The new pair is not published ahead, so a guard meets its first tokens with a
 `pqc_kid` it has not seen, and fetches the JWKS again for it, at most once a
