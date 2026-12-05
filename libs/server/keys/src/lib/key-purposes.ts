@@ -25,13 +25,15 @@ export type KeyKind = 'signing' | 'encryption' | 'symmetric';
  *
  * The JOSE names (RFC 7518, RFC 8037, RFC 9964) are used throughout, also for
  * the symmetric secrets that never appear in a JOSE object: `HS256` is
- * HMAC-SHA-256 and `A256GCM` is AES-256-GCM.
+ * HMAC-SHA-256 and `A256GCM` is AES-256-GCM. `ML-DSA-65` and `ML-DSA-87`
+ * (#1198) are the two FIPS 204 parameter sets, NIST categories 3 and 5.
  */
 export const KEY_ALGORITHMS = [
   'EdDSA',
   'RS256',
   'ES256',
   'ML-DSA-65',
+  'ML-DSA-87',
   'ECDH-ES',
   'HS256',
   'A256GCM',
@@ -46,6 +48,7 @@ export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> = Obje
   RS256: 'signing',
   ES256: 'signing',
   'ML-DSA-65': 'signing',
+  'ML-DSA-87': 'signing',
   'ECDH-ES': 'encryption',
   HS256: 'symmetric',
   A256GCM: 'symmetric',
@@ -109,12 +112,22 @@ export interface KeyPurposeDefinition {
   /** How its keys rotate unless the operator says otherwise. */
   readonly rotation: KeyRotationDefault;
   /**
-   * The algorithm of the second key of a hybrid pair (ADR-005). With hybrid
-   * signing on, a new key of {@link defaultAlgorithm} is created together with
-   * a key of this algorithm, and both share one `pair_id`. A key of this
-   * algorithm is never created on its own.
+   * The default algorithm of the second key of a hybrid pair (ADR-005). With
+   * hybrid signing on, a new key of {@link defaultAlgorithm} is created
+   * together with a second key, and both share one `pair_id`. The second key
+   * is of the algorithm the realm's current pair has, so a realm keeps its
+   * choice through every rotation; of this one when the realm has no pair
+   * yet; and of another of {@link hybridCompanions} only when the operator
+   * asks for it, which creates a new pair: the choice is never edited in
+   * place (#1198). A key of a companion algorithm is never created on its own.
    */
   readonly hybridCompanion?: KeyAlgorithm;
+  /**
+   * Every algorithm the second key of a hybrid pair may have, the default
+   * {@link hybridCompanion} among them (#1198). Each is one of
+   * {@link algorithms}. Absent: {@link hybridCompanion} alone.
+   */
+  readonly hybridCompanions?: readonly KeyAlgorithm[];
   /**
    * Whether only a federation-operator deployment may create the purpose's
    * keys. Every other deployment refuses them (ADR-019 Decision 9).
@@ -148,6 +161,13 @@ export interface KeyPurposeDefinition {
  *   algorithm OpenID Federation 1.0 §3 asks every implementation to verify.
  *   Both rotate manually: a superior's subordinate statement lists the
  *   entity's keys, so a new key needs the superior's statement updated.
+ *   They are the longest-lived keys a realm holds, so their post-quantum key
+ *   is ML-DSA-87, the highest FIPS 204 level (ADR-005, the 2026-12-05
+ *   amendment; #1198), as the second key of a hybrid pair. It is not listed
+ *   yet: no QAuth code signs with either purpose until OpenID Federation is
+ *   built, and the pair's rules (how an entity statement carries the second
+ *   signature) come with that work. Until then, a key of either purpose is
+ *   classical.
  * - `oid4vp_request_signing` is `ES256` only (HAIP §7). It rotates manually:
  *   its X.509 certificate names the key, and the verifier's `x509_hash`
  *   client id is the certificate's hash.
@@ -171,12 +191,15 @@ export const KEY_PURPOSES = freezeRegistry({
   token_signing: {
     description: 'Signs access tokens, ID tokens and logout tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'RS256', 'ML-DSA-65'],
+    algorithms: ['EdDSA', 'RS256', 'ML-DSA-65', 'ML-DSA-87'],
     defaultAlgorithm: 'EdDSA',
     scoped: false,
     published: true,
     rotation: AUTOMATIC,
+    // ML-DSA-87 becomes the default with #1195 (ADR-005, the 2026-12-05
+    // amendment); until then a realm takes it by creating a new pair with it.
     hybridCompanion: 'ML-DSA-65',
+    hybridCompanions: ['ML-DSA-65', 'ML-DSA-87'],
   },
   event_signing: {
     description: 'Signs Security Event Tokens.',
@@ -286,6 +309,7 @@ export const KEY_PURPOSES = freezeRegistry({
 function freezeRegistry<T extends Record<string, KeyPurposeDefinition>>(registry: T): T {
   for (const definition of Object.values(registry)) {
     Object.freeze(definition.algorithms);
+    if (definition.hybridCompanions !== undefined) Object.freeze(definition.hybridCompanions);
     Object.freeze(definition);
   }
   return Object.freeze(registry);
@@ -313,4 +337,23 @@ export function isKeyPurpose(value: string): value is KeyPurpose {
 /** The rules of `purpose`. */
 export function getKeyPurpose(purpose: KeyPurpose): KeyPurposeDefinition {
   return KEY_PURPOSES[purpose];
+}
+
+/**
+ * Every algorithm the second key of one of `definition`'s hybrid pairs may
+ * have: {@link KeyPurposeDefinition.hybridCompanions}, or the default
+ * companion alone. Empty for a purpose without hybrid pairs.
+ */
+export function hybridCompanionsOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
+  if (definition.hybridCompanions !== undefined) return definition.hybridCompanions;
+  return definition.hybridCompanion === undefined ? [] : [definition.hybridCompanion];
+}
+
+/**
+ * Whether `algorithm` is one a hybrid pair's second key of `definition` may
+ * have: a key of it is created only with a key of the purpose's default
+ * algorithm, never on its own, and it rotates with that key.
+ */
+export function isHybridCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
+  return (hybridCompanionsOf(definition) as readonly string[]).includes(algorithm);
 }

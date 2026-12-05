@@ -173,11 +173,12 @@
               },
               "algorithm": {
                 "type": "string",
-                "description": "The key's algorithm, such as `EdDSA`, or `ML-DSA-65` for the second key of a hybrid pair. The set may grow in a minor release.",
+                "description": "The key's algorithm, such as `EdDSA`, or `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid pair. The set may grow in a minor release.",
                 "x-extensible-enum": [
                   "EdDSA",
                   "RS256",
                   "ML-DSA-65",
+                  "ML-DSA-87",
                   "ECDH-ES",
                   "A256GCM",
                   "HS256"

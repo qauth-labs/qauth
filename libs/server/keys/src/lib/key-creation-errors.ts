@@ -21,6 +21,11 @@ export type KeyCreationRefusalReason =
   | 'ALGORITHM_NOT_ENABLED'
   /** The algorithm is created only as the second key of a hybrid pair. */
   | 'HYBRID_COMPANION_ONLY'
+  /**
+   * A hybrid companion was chosen for a key created alone: hybrid signing is
+   * off, or the key is not of the purpose's default algorithm (#1198).
+   */
+  | 'NO_HYBRID_PAIR'
   /** A scoped purpose was given no scope id. */
   | 'SCOPE_REQUIRED'
   /** An unscoped purpose was given a scope id. */

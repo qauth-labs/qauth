@@ -24,13 +24,14 @@ import { openKeyMaterial } from './envelope';
 import type { EnvironmentKeySettings, EnvironmentKeySource } from './environment-keys';
 import type { KekProvider } from './kek-provider';
 import { KeyCreationRefusedError } from './key-creation-errors';
+import { createKeyFactory } from './key-factory';
 import { bootRealmKeys, type BootRealmKeysOptions } from './realm-key-boot';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const NOW = 1_800_000_000_000;
 const LATER = NOW + 60_000;
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
-const HYBRID_CAPABLE: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
+const HYBRID_CAPABLE: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
 const COOKIE_SECRET = 'an-operator-session-cookie-secret-0123456789';
 
 function pem(type: 'ed25519' | 'rsa'): string {
@@ -570,6 +571,40 @@ describe('bootRealmKeys — later boots', () => {
     expect(newPair).not.toBe(oldPair);
     expect(storedKey(store, mlDsa.kid).pairId).toBe(newPair);
     for (const { kid } of first.imported) expect(storedKey(store, kid).status).toBe('retired');
+  });
+
+  it('replaces a stored ML-DSA-87 partner with the configured ML-DSA-65 key, leaving one partner (#1198)', async () => {
+    const store = createMemoryKeyStore();
+    const hybrid = { enabledSignatureAlgorithms: HYBRID_CAPABLE, hybridSigning: true };
+    const factory = createKeyFactory({
+      store,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      ...hybrid,
+      now: () => NOW,
+    });
+    const [lead, partner] = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      companion: 'ML-DSA-87',
+    });
+
+    const result = await boot(store, {
+      ...hybrid,
+      environmentKeys: {
+        ed25519: UPGRADE.ed25519,
+        mlDsa: { seed: source(SEED, 'JWT_MLDSA_PRIVATE_KEY') },
+      },
+    });
+
+    expect(result.replaced.map((key) => [key.algorithm, key.retiredKids])).toEqual([
+      ['EdDSA', [lead.kid]],
+      ['ML-DSA-65', [partner.kid]],
+    ]);
+    const active = store.rows
+      .map(({ key }) => key)
+      .filter((key) => key.purpose === 'token_signing' && key.status === 'active');
+    expect(active.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
+    expect(storedKey(store, partner.kid).status).toBe('retired');
   });
 
   it('refuses a new Ed25519 key while the ML-DSA-65 variable still holds the stored half', async () => {
