@@ -180,13 +180,13 @@ function server(
               (account) => account.realmId === realmId && account.client.id === id
             )?.client
         ),
-        // The token's client (#1111): a person's admin console is none of the
-        // stub's, and refuses nothing.
+        // The token's client (#1111): a service account's own, or a person's
+        // admin console, which was never suspended.
         findByClientId: vi.fn(
           async (realmId: string, clientId: string) =>
             serviceAccounts.find(
               (account) => account.realmId === realmId && account.client.clientId === clientId
-            )?.client
+            )?.client ?? { clientId, notValidBefore: null, suspended: false }
         ),
       },
     },
