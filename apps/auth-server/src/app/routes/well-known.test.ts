@@ -543,3 +543,63 @@ describe('experimental items in the served discovery documents', () => {
     }
   });
 });
+
+/**
+ * ADR-022 §2 (#1232): the three metadata documents name the reference
+ * endpoint of hybrid tokens' post-quantum signatures, `pqc_signature_endpoint`,
+ * while hybrid signing is on, and only then.
+ */
+describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => {
+  /** The discovery routes with the SSF transmitter on, for a realm that runs it. */
+  async function buildTransmitterApp() {
+    const app = Fastify({ logger: false });
+    app.decorate('jwtUtils', {
+      getJwks: async () => ({ keys: [] }),
+      getIdTokenSigningAlgValuesSupported: async () => ['EdDSA'],
+    } as unknown as never);
+    app.decorate('policyStore', testPolicyStore() as never);
+    app.decorate('ssf', {} as never);
+    supplyRequestRealm(
+      app,
+      testRealm({ id: 'realm-1', issuer: 'https://acme.example.com', ssfTransmitterEnabled: true })
+    );
+    await app.register(wellKnownRoutes);
+    await app.ready();
+    return app;
+  }
+
+  const DOCUMENTS = [
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/openid-configuration',
+    '/.well-known/ssf-configuration',
+  ];
+
+  it.each(DOCUMENTS)(
+    '%s names the endpoint on the realm issuer while hybrid signing is on',
+    async (url) => {
+      mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+      const app = await buildTransmitterApp();
+      try {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toMatchObject({
+          pqc_signature_endpoint: 'https://acme.example.com/pqc/signature',
+        });
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it.each(DOCUMENTS)('%s does not name it while hybrid signing is off', async (url) => {
+    mockEnv['HYBRID_SIGNING_ENABLED'] = false;
+    const app = await buildTransmitterApp();
+    try {
+      const response = await app.inject({ method: 'GET', url });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).not.toHaveProperty('pqc_signature_endpoint');
+    } finally {
+      await app.close();
+    }
+  });
+});

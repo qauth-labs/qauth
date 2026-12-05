@@ -10,7 +10,9 @@ import {
   buildAuthorizationServerMetadata,
   buildOpenIdConfiguration,
   type DiscoveryMetadataInput,
+  resolveIssuerIdentifier,
 } from '../helpers/discovery';
+import { PQC_SIGNATURE_ENDPOINT_PATH } from '../helpers/pqc-signature-store';
 import { realmIssuer } from '../helpers/realm-url';
 import { realmOffersRegistration } from '../helpers/registration';
 import { type RealmRow, requestRealm } from '../helpers/request-realm';
@@ -37,6 +39,10 @@ const DISCOVERY_CACHE_CONTROL = 'public, max-age=3600';
  * - `GET /.well-known/ssf-configuration`          — SSF 1.0 §7 transmitter
  *   metadata, registered only while SSF_TRANSMITTER_ENABLED is on (#410).
  *
+ * While hybrid signing is on, each of the three metadata documents names the
+ * reference endpoint of hybrid tokens' post-quantum signatures,
+ * `pqc_signature_endpoint` (ADR-022 §2, #1232).
+ *
  * All are unauthenticated and aggressively cacheable. They MUST NOT
  * be rate-limited as aggressively as auth endpoints: clients hit them
  * during bootstrap and cache responses locally.
@@ -61,8 +67,8 @@ export default async function (fastify: FastifyInstance) {
    * issuer, on which every endpoint URL is built (#490), the ID-token
    * signing algorithms, from its published keys (#491), and whether it
    * accepts CIMD clients, from its policies (#534). The rest are deployment
-   * switches, the same for every realm: `ID_JAG_ENABLED`, `DPOP_ENABLED` and
-   * the experimental items.
+   * switches, the same for every realm: `ID_JAG_ENABLED`, `DPOP_ENABLED`,
+   * `HYBRID_SIGNING_ENABLED` and the experimental items.
    */
   const buildInput = async (realm: RealmRow): Promise<DiscoveryMetadataInput> => ({
     // ADR-019 Decision 1 (#490): the realm's issuer, from its row.
@@ -91,6 +97,9 @@ export default async function (fastify: FastifyInstance) {
     // revocation queues the logout tokens, and the delivery role always
     // carries the route that sends them.
     backchannelLogoutSupported: true,
+    // ADR-022 §2 (#1232): `pqc_signature_endpoint`, while the deployment signs
+    // hybrid tokens. A deployment switch, as the JWT plugin reads it.
+    hybridSigningEnabled: env.HYBRID_SIGNING_ENABLED,
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): `create` is listed only
     // while the realm offers sign-up (its `accounts.allowSignUp`), read off the
     // resolver's row as the CIMD policy is.
@@ -201,8 +210,20 @@ export default async function (fastify: FastifyInstance) {
           .header('Cache-Control', DISCOVERY_CACHE_CONTROL)
           .header('Content-Type', 'application/json; charset=utf-8');
         // The realm's issuer from its row (ADR-019 Decision 1, #490), as the
-        // other discovery documents build their URLs.
-        return reply.send(buildTransmitterMetadata(realmIssuer(requestRealm(request))));
+        // other discovery documents build their URLs. While the deployment
+        // signs hybrid tokens, the reference endpoint of their post-quantum
+        // signatures too (ADR-022 §2, #1232), on the same issuer.
+        const issuer = realmIssuer(requestRealm(request));
+        return reply.send(
+          buildTransmitterMetadata(
+            issuer,
+            env.HYBRID_SIGNING_ENABLED
+              ? {
+                  pqcSignatureEndpoint: `${resolveIssuerIdentifier(issuer)}${PQC_SIGNATURE_ENDPOINT_PATH}`,
+                }
+              : {}
+          )
+        );
       }
     );
   }

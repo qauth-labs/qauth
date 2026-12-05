@@ -137,6 +137,11 @@ const REGISTERED_NAME_GROUPS: Readonly<Record<string, readonly string[]>> = {
   ],
   // ADR-019 Decision 7 fixed the name of the problem document's trace member.
   'ADR-019 Decision 7': ['trace_id'],
+  // ADR-022 §2 fixed the names of a hybrid token's detached post-quantum
+  // signature, as introspection and the reference endpoint answer it, and of
+  // the metadata member that names that endpoint (#1232). They stay QAuth's
+  // until IANA registers them (ADR-022 §8).
+  'ADR-022 §2': ['pqc_signature', 'pqc_alg', 'pqc_signature_endpoint'],
 };
 
 /** Every allowed non-camelCase name, mapped to the group it comes from. */

@@ -20,6 +20,22 @@ export interface TransmitterMetadata {
   readonly verification_endpoint: string;
   readonly authorization_schemes: ReadonlyArray<{ readonly spec_urn: string }>;
   readonly default_subjects: 'ALL' | 'NONE';
+  /**
+   * The reference endpoint of hybrid tokens' detached post-quantum signatures
+   * (QAuth's ADR-022 §2), named while the issuer signs hybrid tokens. Not an
+   * SSF member: a receiver that does not know it ignores it.
+   */
+  readonly pqc_signature_endpoint?: string;
+}
+
+/** What the transmitter metadata names beside the SSF members. */
+export interface TransmitterMetadataOptions {
+  /**
+   * The URL of the reference endpoint of hybrid tokens' post-quantum
+   * signatures, published as `pqc_signature_endpoint` (ADR-022 §2). Absent
+   * while the issuer signs no hybrid token.
+   */
+  readonly pqcSignatureEndpoint?: string;
 }
 
 const SLASH = 0x2f;
@@ -48,8 +64,12 @@ export function issuerBase(issuer: string): string {
  *   not the realm JWKS of the token keys (d-1026-09).
  *
  * @param issuer - The realm's issuer.
+ * @param options - The members beside the SSF ones.
  */
-export function buildTransmitterMetadata(issuer: string): TransmitterMetadata {
+export function buildTransmitterMetadata(
+  issuer: string,
+  options: TransmitterMetadataOptions = {}
+): TransmitterMetadata {
   const base = issuerBase(issuer);
   return {
     spec_version: SSF_SPEC_VERSION,
@@ -64,5 +84,8 @@ export function buildTransmitterMetadata(issuer: string): TransmitterMetadata {
     verification_endpoint: `${base}${SSF_PATHS.verify}`,
     authorization_schemes: [{ spec_urn: 'urn:ietf:rfc:6749' }],
     default_subjects: 'NONE',
+    ...(options.pqcSignatureEndpoint === undefined
+      ? {}
+      : { pqc_signature_endpoint: options.pqcSignatureEndpoint }),
   };
 }

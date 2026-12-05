@@ -130,6 +130,31 @@ describe('buildAuthorizationServerMetadata', () => {
     });
   });
 
+  describe('pqc_signature_endpoint (ADR-022 §2, #1232) — named only while hybrid signing is on', () => {
+    it('is absent by default and with hybrid signing off, on both documents', () => {
+      for (const input of [{ issuer: ISSUER }, { issuer: ISSUER, hybridSigningEnabled: false }]) {
+        expect(buildAuthorizationServerMetadata(input)).not.toHaveProperty(
+          'pqc_signature_endpoint'
+        );
+        expect(buildOpenIdConfiguration(input)).not.toHaveProperty('pqc_signature_endpoint');
+      }
+    });
+
+    it('is the reference endpoint on the issuer with hybrid signing on, on both documents', () => {
+      const input = { issuer: `${ISSUER}/`, hybridSigningEnabled: true };
+      const expected = `${ISSUER}/pqc/signature`;
+      expect(buildAuthorizationServerMetadata(input)['pqc_signature_endpoint']).toBe(expected);
+      expect(buildOpenIdConfiguration(input)['pqc_signature_endpoint']).toBe(expected);
+    });
+
+    it('leaves every other member as it is', () => {
+      const off = buildAuthorizationServerMetadata({ issuer: ISSUER });
+      const on = buildAuthorizationServerMetadata({ issuer: ISSUER, hybridSigningEnabled: true });
+      const { pqc_signature_endpoint: _added, ...rest } = on;
+      expect(JSON.stringify(rest)).toBe(JSON.stringify(off));
+    });
+  });
+
   describe('DPoP (RFC 9449 §5.1, #480) — advertised only while DPOP_ENABLED is on', () => {
     it('omits dpop_signing_alg_values_supported when no algorithms are passed', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
