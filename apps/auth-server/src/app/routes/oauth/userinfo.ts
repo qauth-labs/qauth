@@ -6,6 +6,7 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import { tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveUserinfoEndpoint } from '../../helpers/discovery';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
 import { systemClientId } from '../../helpers/oauth-client';
@@ -167,6 +168,16 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     const accountRefusal = accountCredentialRefusal(user, accessTokenIssuedAt(payload));
     if (accountRefusal !== null) {
       throw withEventReason(inactiveSubjectError(), accountRefusal);
+    }
+    // So does a token issued to a client before that client was last
+    // suspended, also once the suspension is lifted (#1111).
+    const clientRefusal = await tokenClientRefusal(
+      fastify.repositories.oauthClients,
+      realm.id,
+      payload
+    );
+    if (clientRefusal !== null) {
+      throw withEventReason(inactiveSubjectError(), clientRefusal);
     }
 
     // OIDC Core §5.4: userinfo claims are gated by the scopes the access

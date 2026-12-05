@@ -114,6 +114,8 @@ interface ServiceAccountFixture {
     readonly tokenEndpointAuthMethod: string;
     readonly dynamicRegisteredAt?: number | null;
     readonly metadata?: Record<string, unknown> | null;
+    /** When it was last suspended (#1111); absent for never. */
+    readonly notValidBefore?: number | null;
   };
 }
 
@@ -176,6 +178,14 @@ function server(
           async (realmId: string, id: string) =>
             serviceAccounts.find(
               (account) => account.realmId === realmId && account.client.id === id
+            )?.client
+        ),
+        // The token's client (#1111): a person's admin console is none of the
+        // stub's, and refuses nothing.
+        findByClientId: vi.fn(
+          async (realmId: string, clientId: string) =>
+            serviceAccounts.find(
+              (account) => account.realmId === realmId && account.client.clientId === clientId
             )?.client
         ),
       },
@@ -692,6 +702,26 @@ describe('resolveAdminAuthority', () => {
       await expect(asRobot(robotServer(robot({ enabled: false })))).resolves.toEqual({
         allowed: false,
         refusal: 'account_inactive',
+      });
+    });
+
+    it('refuses a token its client was issued before it was last suspended, also once lifted (#1111)', async () => {
+      const suspendedAt = 1_793_000_000_000;
+      const fastify = robotServer(robot({ client: { notValidBefore: suspendedAt } }));
+      const at = (iat: number) =>
+        ask(fastify, { sub: ROBOT, targetRealmId: REALM_A, clientId: ROBOT_CLIENT, iat });
+
+      await expect(at(Math.floor((suspendedAt - 60_000) / 1000))).resolves.toEqual({
+        allowed: false,
+        refusal: 'account_inactive',
+      });
+      expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
+        OPERATOR,
+        ROBOT_CLIENT
+      );
+      await expect(at(Math.floor((suspendedAt + 60_000) / 1000))).resolves.toMatchObject({
+        allowed: true,
+        kind: 'service_account',
       });
     });
 

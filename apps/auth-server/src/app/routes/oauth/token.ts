@@ -24,6 +24,7 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
 import { adminIssuance } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
@@ -1188,6 +1189,18 @@ async function handleAuthorizationCode(
     await emitRequestFailed(ctx, 'invalid_grant', accountRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_CODE);
   }
+  // A code issued to the client before it was last suspended is refused the
+  // same way, also once the suspension is lifted (#1111): whoever held it
+  // then gets no tokens for it. The code's own creation decides, not the
+  // sign-in behind it, which is the account's. The suspension spent the codes
+  // it saw (#893); this refuses one it did not, a suspension by hand's or one
+  // minted while its transaction was open.
+  const clientRefusal = clientCredentialRefusal(client, authCode.createdAt);
+  if (clientRefusal !== null) {
+    await spendGrant(() => fastify.repositories.authorizationCodes.markUsed(authCode.id));
+    await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
+    throw new InvalidGrantError(UNUSABLE_CODE);
+  }
 
   // Clamp to the agent's CURRENT server-side `max_agent_mode` (ADR-007 §2,
   // #184), exactly as the refresh, client_credentials, jwt-bearer and token-
@@ -1878,6 +1891,20 @@ async function handleRefreshToken(
     await emitRequestFailed(ctx, 'invalid_grant', accountRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
   }
+  // So is a token whose family began before the client was last suspended
+  // (#1111), also once the suspension is lifted: a suspension by hand
+  // revoked nothing, and a lift by hand brings nothing back.
+  const clientRefusal = clientCredentialRefusal(
+    client,
+    Math.min(storedToken.familyCreatedAt, storedToken.createdAt)
+  );
+  if (clientRefusal !== null) {
+    await spendGrant(() =>
+      fastify.repositories.refreshTokens.revoke(storedToken.id, clientRefusal)
+    );
+    await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
+    throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
+  }
 
   // RFC 8707 §2.2: refresh requests MAY include `resource` to narrow the
   // audience of the minted access token, but MUST NOT request a resource
@@ -2382,6 +2409,32 @@ async function handleTokenExchange(
   if (accountRefusal !== null) {
     await emitRequestFailed(ctx, 'invalid_request', accountRefusal, user.id);
     throw inactiveSubjectTokenError();
+  }
+  // Nor is a subject token or an actor token issued to a client before that
+  // client was last suspended (#1111), also once the suspension is lifted.
+  // The subject token may be another client's, read in this realm, which
+  // issued both tokens.
+  const subjectClientRefusal = await tokenClientRefusal(
+    fastify.repositories.oauthClients,
+    ctx.realmId,
+    subjectPayload,
+    client
+  );
+  if (subjectClientRefusal !== null) {
+    await emitRequestFailed(ctx, 'invalid_request', subjectClientRefusal, user.id);
+    throw inactiveSubjectTokenError();
+  }
+  if (actorPayload !== undefined) {
+    const actorClientRefusal = await tokenClientRefusal(
+      fastify.repositories.oauthClients,
+      ctx.realmId,
+      actorPayload,
+      client
+    );
+    if (actorClientRefusal !== null) {
+      await emitRequestFailed(ctx, 'invalid_request', `actor_${actorClientRefusal}`, user.id);
+      throw new InvalidRequestError('actor_token is not a valid access token');
+    }
   }
 
   // GATE 4a — scope narrowing. The delegated token's scope is the subject

@@ -8,6 +8,7 @@ import {
   type FamilyOperationClass,
 } from '../api-conventions/families';
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import { clientCredentialRefusal } from './client-validity';
 import { assertGrantedScopes } from './family-token';
 import { getOrCreateSystemClient, isPortalTokenBeforeScopes } from './oauth-client';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -115,6 +116,12 @@ export async function assertManagementToken(
       (options.acceptPreDeveloperAudience === true && presented[0] === systemClient.clientId));
   if (!accepted) {
     throw new JWTInvalidError('Access token audience does not match the management API');
+  }
+
+  // A token the system client was issued before it was last suspended is
+  // refused, also once the suspension is lifted (#1111).
+  if (clientCredentialRefusal(systemClient, accessTokenIssuedAt(claims)) !== null) {
+    throw new JWTInvalidError('Access token client is not an active client of this realm');
   }
 
   if (options.requireActiveUser === false) {

@@ -13,6 +13,7 @@ import {
 import { DelegatedTokenRefusedError } from './account-operation-errors';
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
 import { isClientUsable } from './client-status';
+import { clientCredentialRefusal, tokenClientRefusal } from './client-validity';
 import { realmIssuer } from './realm-url';
 import { requestRealm } from './request-realm';
 import { inactiveSubjectError } from './token-subject';
@@ -198,7 +199,13 @@ async function assertSubjectOfRealm(
     const client = subjects.has('client')
       ? await repositories.oauthClients.findByClientId(realm.id, claims.sub)
       : undefined;
-    if (!client || !isClientUsable(client)) {
+    // Nor one it was issued before it was last suspended, also once the
+    // suspension is lifted (#1111).
+    if (
+      !client ||
+      !isClientUsable(client) ||
+      clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null
+    ) {
       throw new JWTInvalidError('Access token client is not an active client of this realm');
     }
     return;
@@ -212,6 +219,12 @@ async function assertSubjectOfRealm(
   const user = await repositories.users.findById(realm.id, claims.sub);
   if (!user || accountCredentialRefusal(user, accessTokenIssuedAt(claims)) !== null) {
     throw inactiveSubjectError();
+  }
+  // So is a token issued to a client before that client was last suspended,
+  // also once the suspension is lifted (#1111). An admin's act-chain token is
+  // its admin client's, which the route's act-chain check reads.
+  if ((await tokenClientRefusal(repositories.oauthClients, realm.id, claims)) !== null) {
+    throw new JWTInvalidError('Access token client is not an active client of this realm');
   }
 }
 

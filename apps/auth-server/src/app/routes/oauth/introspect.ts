@@ -12,6 +12,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
+import { tokenClientRefusal } from '../../helpers/client-validity';
 import { authenticateClient, extractClientCredentials } from '../../helpers/client-auth';
 import { getPqcSignature } from '../../helpers/hybrid-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -297,6 +298,31 @@ export default async function (fastify: FastifyInstance) {
               active: false as const,
             });
           }
+        }
+
+        // A token issued to a client before that client was last suspended is
+        // inactive, also once the suspension is lifted (#1111), whatever its
+        // subject: a client_credentials token too. The caller's own token is
+        // read from the caller.
+        const clientRefusal = await tokenClientRefusal(
+          fastify.repositories.oauthClients,
+          realm.id,
+          payload,
+          client
+        );
+        if (clientRefusal !== null) {
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:token.introspection_failed:v1-rc.0',
+            { error: 'invalid_token', reason: clientRefusal },
+            { ...caller, userId: hasUserSubject ? (payload.sub as string) : null }
+          );
+
+          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+
+          return reply.send({
+            active: false as const,
+          });
         }
 
         // The token's user, confirmed above, is the subject. A token with no
