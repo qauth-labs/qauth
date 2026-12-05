@@ -71,7 +71,7 @@ describe('refuseRemovedKeys (PQC_SELF_CONTAINED_ACK)', () => {
       const refuse = () => refuseRemovedKeys({ PQC_SELF_CONTAINED_ACK: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
       expect(refuse).toThrow('PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.');
-      expect(refuse).toThrow('PQC_TOKEN_DELIVERY=reference');
+      expect(refuse).toThrow('GET /pqc/signature');
       expect(refuse).toThrow('Unset PQC_SELF_CONTAINED_ACK.');
     }
   );
@@ -87,6 +87,36 @@ describe('refuseRemovedKeys (PQC_SELF_CONTAINED_ACK)', () => {
   });
 });
 
+/*
+ * PQC_TOKEN_DELIVERY (issue #1232, ADR-022 §6) chose how a hybrid token's
+ * ML-DSA-65 signature reached a verifier; `reference` was its only value.
+ * Every way is always on now, so the setting chooses nothing, and a
+ * deployment that sets it, to `reference` too, learns which ways apply.
+ */
+describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
+  it.each(['reference', 'self-contained'])(
+    'PQC_TOKEN_DELIVERY=%s stops the boot, naming the ways the signature reaches a verifier',
+    (value) => {
+      const refuse = () => refuseRemovedKeys({ PQC_TOKEN_DELIVERY: value });
+      expect(refuse).toThrow(RemovedConfigKeyError);
+      expect(refuse).toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0 and is set.');
+      expect(refuse).toThrow('introspection returns it as pqc_signature');
+      expect(refuse).toThrow('GET /pqc/signature');
+      expect(refuse).toThrow('Unset PQC_TOKEN_DELIVERY.');
+    }
+  );
+
+  it('treats a blank value as unset, as docker-compose forwards one', () => {
+    expect(() => refuseRemovedKeys({ PQC_TOKEN_DELIVERY: ' ' })).not.toThrow();
+  });
+
+  it('runs before the schema, in readConfiguredEnv', () => {
+    expect(() =>
+      readConfiguredEnv(CONFIG_KEY_REGISTRY, { PQC_TOKEN_DELIVERY: 'reference' })
+    ).toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0');
+  });
+});
+
 describe('REMOVED_CONFIG_KEYS', () => {
   it('names no key the registry still reads, under its name or an old one', () => {
     const read = new Set(
@@ -97,10 +127,11 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches and the self-contained acknowledgement', () => {
+  it('holds the two private-address switches and the two PQC delivery settings', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
+      'PQC_TOKEN_DELIVERY',
     ]);
   });
 });

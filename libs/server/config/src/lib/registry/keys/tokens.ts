@@ -66,16 +66,6 @@ export const TOKEN_KEYS = defineKeys([
     docs: "Turn on hybrid Ed25519 and ML-DSA-65 signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, and a realm whose active Ed25519 token key has no ML-DSA-65 half refuses to start.",
   },
   {
-    name: 'PQC_TOKEN_DELIVERY',
-    tier: 'advanced',
-    role: 'deployment',
-    digest: 'shared',
-    owner: 'signing',
-    default: 'reference',
-    since: '0.1.0',
-    docs: "How the ML-DSA-65 signature of a hybrid token reaches a verifier; `reference`, the only value, stores it under the token's `jti` for the token's lifetime, and introspection returns it as `pqc_signature`; any other value, `self-contained` included, stops the boot.",
-  },
-  {
     name: 'JWT_PRIVATE_KEY',
     tier: 'advanced',
     role: 'deployment',
