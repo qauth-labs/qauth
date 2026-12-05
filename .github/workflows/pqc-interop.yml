@@ -19,8 +19,9 @@ name: pqc interop
 #
 # Path-filtered, as crypto-native is: the paths below are the code that makes
 # the keys, the signatures, the JWKS, the metadata and the introspection
-# response, the settings that turn hybrid signing on, the boot that picks the
-# backend, the dependencies the TypeScript backend loads, and the verifier.
+# response, the settings that turn hybrid signing on and the app wiring that
+# hands them to the signer, the boot that picks the backend, the dependencies
+# the TypeScript backend loads, and the verifier.
 
 on:
   push:
@@ -34,6 +35,7 @@ on:
       - 'libs/fastify/plugins/signer/**'
       - 'libs/server/config/src/lib/schemas/crypto.ts'
       - 'apps/auth-server/src/main.ts'
+      - 'apps/auth-server/src/app/app.ts'
       - 'apps/auth-server/src/app/routes/oauth/token.ts'
       - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
       - 'apps/auth-server/src/app/routes/well-known.ts'
@@ -55,6 +57,7 @@ on:
       - 'libs/fastify/plugins/signer/**'
       - 'libs/server/config/src/lib/schemas/crypto.ts'
       - 'apps/auth-server/src/main.ts'
+      - 'apps/auth-server/src/app/app.ts'
       - 'apps/auth-server/src/app/routes/oauth/token.ts'
       - 'apps/auth-server/src/app/routes/oauth/introspect.ts'
       - 'apps/auth-server/src/app/routes/well-known.ts'
