@@ -15,7 +15,8 @@ import type { ImportPlan } from './plan';
  * was, and the clients given a secret, by `client_id`, never the secret.
  * Where it came from too (#555): the realm it targets and its source, which
  * for a promotion names the sandbox realm and the environment-bound paths
- * the admin selected, beside those it withheld.
+ * the admin selected, and how many it withheld (the paths themselves name
+ * the sandbox's clients and URIs, which stay the sandbox's).
  */
 export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly string[]) {
   return {
@@ -26,7 +27,9 @@ export function importRecordOf(plan: ImportPlan, clientsGivenASecret: readonly s
       realmId: plan.source.realmId,
       select: [...plan.source.select],
     },
-    withheld: plan.withheld.map((entry) => entry.path),
+    // How many, not which: a withheld path names the sandbox's own clients
+    // and URIs, which a reader of the live realm's audit log may not read.
+    withheldCount: plan.withheld.length,
     prune: plan.prune,
     class: plan.class,
     effects: [...plan.effects],

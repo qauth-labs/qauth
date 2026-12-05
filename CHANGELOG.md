@@ -29,10 +29,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one is marked `selected`. No secret is read from the sandbox, so none is
   copied; `secretsToSet` names the live realm's own. The plan's new `source`
   member names where it came from (`file` for a file), and the audit row
-  records the source, both realms, the selected paths and the withheld
-  ones.
+  records the source, both realms, the selected paths and how many values
+  were withheld. Only an operator-realm admin promotes: a realm-local admin
+  acts on its own realm alone.
   [Sandbox realm](https://docs.qauth.dev/operate/sandbox-realm/#promotion)
   describes it.
+
+### Changed
+
+- **An import plan's `environmentBound` mark on a client's redirect URIs
+  is precise** ([#555]). A change of `redirect_uris` or
+  `post_logout_redirect_uris` is marked when it adds or removes a URI that
+  uses `http` or a loopback host, not whenever either list holds an `http`
+  one, and a loopback host over `https` counts too. Each plan change also
+  carries `selected`, so the digest of a plan differs from the one an
+  earlier release gave for the same file: a dry run made before the
+  upgrade answers 409 `plan_changed` at its apply, and an import approval
+  filed before the upgrade is filed again.
 
 ## [0.2.10] - 2026-12-04
 

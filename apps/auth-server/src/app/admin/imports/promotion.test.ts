@@ -9,7 +9,12 @@ import { describe, expect, it } from 'vitest';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { isEnvironmentBoundUri } from './client-fields';
 import { environmentBoundPaths, type ImportSource, planImport, withheldFile } from './plan';
-import { promotionPointer, promotionRefusal, promotionSelection } from './promotion';
+import {
+  promotionPointer,
+  promotionRefusal,
+  promotionSelection,
+  sandboxPointer,
+} from './promotion';
 import { changePath, type ImportState, promotionPath, promotionPathSegments } from './section';
 
 /**
@@ -355,6 +360,19 @@ describe('the selection of a promotion (#555)', () => {
     ]);
   });
 
+  it('leaves a path it no longer offers to the digest when applying, not refusing it', () => {
+    const file = sandboxFile([APP, NATIVE]);
+    const stale = '/clients/app/environment';
+    const selection = promotionSelection(liveState(), file, [stale], {
+      prune: false,
+      applying: true,
+    });
+    expect(selection.select).toEqual([]);
+    expect(selection.withheld.map((entry) => entry.path)).toEqual([
+      '/policies/posture/maxEnvironmentLaxity',
+    ]);
+  });
+
   it('withholds everything when nothing is selected', () => {
     const file = sandboxFile([APP, NATIVE, DEV_CLIENT]);
     const selection = promotionSelection(liveState(), file, [], { prune: false });
@@ -382,6 +400,18 @@ describe('promotion paths (#555)', () => {
       changePath({ section: 'policies', key: null, path: 'posture.maxEnvironmentLaxity' })
     ).toBe('/policies/posture/maxEnvironmentLaxity');
     expect(changePath({ section: 'clients', key: 'app', path: '' })).toBe('/clients/app');
+  });
+
+  it("points a refusal of the sandbox's export under /source, a client by its client_id", () => {
+    const clients = [{ client_id: 'app' }, { client_id: 'a/b' }, { client_id: 'https://u:p@x' }];
+    expect(sandboxPointer('/clients/1/jwks_uri', clients)).toBe('/source/clients/a~1b/jwks_uri');
+    expect(sandboxPointer('/clients/0', clients)).toBe('/source/clients/app');
+    // A client_id that holds a credential is named by its place, never quoted.
+    expect(sandboxPointer('/clients/2/name', clients)).toBe('/source/clients/2/name');
+    expect(sandboxPointer('/clients/9/name', clients)).toBe('/source/clients/9/name');
+    expect(sandboxPointer('/policies/mail/smtp/host', clients)).toBe(
+      '/source/policies/mail/smtp/host'
+    );
   });
 
   it('points a refusal of the planned file under /source, a client by its client_id', () => {

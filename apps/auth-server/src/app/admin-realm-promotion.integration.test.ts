@@ -351,13 +351,20 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
    * as the environment's seeds.
    */
   async function accessTokenLifespan(realmId: string, by: Admin): Promise<number> {
+    const lifespan = (await exportedPolicies(realmId, by)).tokens?.['accessTokenLifespanSeconds'];
+    if (typeof lifespan !== 'number')
+      throw new Error('the realm file has no access-token lifetime');
+    return lifespan;
+  }
+
+  /** The realm's policies, as realms.export answers them. */
+  async function exportedPolicies(
+    realmId: string,
+    by: Admin
+  ): Promise<Record<string, Record<string, unknown> | undefined>> {
     const response = await send('GET', `${realmPath(realmId)}/realm-file`, by.token);
     expect(response.statusCode, response.body).toBe(200);
-    const lifespan = response.json<{
-      policies?: { tokens?: { accessTokenLifespanSeconds?: number } };
-    }>().policies?.tokens?.accessTokenLifespanSeconds;
-    if (lifespan === undefined) throw new Error('the realm file has no access-token lifetime');
-    return lifespan;
+    return response.json<{ policies?: Record<string, Record<string, unknown>> }>().policies ?? {};
   }
 
   // Acceptance criterion 1 of #555.
@@ -589,6 +596,34 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     }
   });
 
+  it('answers 409 plan_changed when a selected value no longer differs at the apply', async () => {
+    const { live, sandbox } = await paired('kilo');
+    await setPolicies(sandbox.id, { mail: { fromName: 'QAuth Sandbox' } });
+    const securityAdmin = await adminOf([
+      { realmId: live.id, role: 'security-admin' },
+      { realmId: sandbox.id, role: 'viewer' },
+    ]);
+    const select = ['/policies/mail/fromName'];
+    const { plan: planned } = await plan(live.id, securityAdmin, sandbox.id, select);
+    expect(planned.changes.map(({ path, selected }) => [path, selected])).toEqual([
+      ['mail.fromName', true],
+    ]);
+
+    // The sandbox takes the live realm's value back: the path is no longer offered.
+    const liveName = (await exportedPolicies(live.id, securityAdmin)).mail?.['fromName'];
+    expect(typeof liveName).toBe('string');
+    await setPolicies(sandbox.id, { mail: { fromName: liveName } });
+    const stale = await apply(live.id, securityAdmin, sandbox.id, planned.digest, { select });
+    expect(stale.statusCode, stale.body).toBe(409);
+    expect(stale.json()).toMatchObject({ code: 'plan_changed' });
+    // A dry run with the same selection is refused, pointing at the path.
+    const refused = await dryRun(live.id, securityAdmin, sandbox.id, select);
+    expect(refused.statusCode, refused.body).toBe(422);
+    expect(refused.json<{ errors: { pointer: string }[] }>().errors.map((e) => e.pointer)).toEqual([
+      '/source/select/0',
+    ]);
+  });
+
   // Acceptance criterion 8 of #555.
   it('needs an approval bound to the plan digest for a promotion with a security change', async () => {
     const { live, sandbox } = await paired('hotel');
@@ -681,7 +716,7 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
           digest: string;
           realmId: string;
           source: { type: string; realmId: string; select: string[] };
-          withheld: string[];
+          withheldCount: number;
         };
       };
     };
@@ -689,7 +724,9 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       digest: planned.digest,
       realmId: live.id,
       source: { type: 'sandbox', realmId: sandbox.id, select },
-      withheld: [CEILING],
+      withheldCount: 1,
     });
+    // How many it withheld, not which: those paths are the sandbox's.
+    expect(JSON.stringify(rows[0])).not.toContain(CEILING);
   });
 });

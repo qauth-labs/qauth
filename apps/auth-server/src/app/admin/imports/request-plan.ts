@@ -90,6 +90,17 @@ export interface RequestPlan {
   readonly refusal: (error: unknown) => unknown;
 }
 
+/** What {@link planOfRequest} takes beside the request. */
+export interface PlanOfRequestOptions {
+  readonly operationId: string;
+  readonly tx: ImportReadTransaction;
+  /**
+   * The plan is the apply's, made again: a promotion's selection of a path
+   * the plan no longer offers is left to the digest check (409), not refused.
+   */
+  readonly applying?: boolean;
+}
+
 /** A refusal as an import of a file answers it. */
 const asItIs = (error: unknown): unknown => error;
 
@@ -141,7 +152,7 @@ async function promotionPlanOf(
   realm: ImportRealm,
   source: PromotionSourceBody,
   prune: boolean,
-  options: { readonly operationId: string; readonly tx: ImportReadTransaction }
+  options: PlanOfRequestOptions
 ): Promise<RequestPlan> {
   const sandbox = await promotionSandbox(request, realm, source, options.tx);
   const reserved = await reservedClientIds();
@@ -172,7 +183,10 @@ async function promotionPlanOf(
     );
   let selection: ReturnType<typeof promotionSelection>;
   try {
-    selection = promotionSelection(state, file, source.select ?? [], { prune });
+    selection = promotionSelection(state, file, source.select ?? [], {
+      prune,
+      applying: options.applying,
+    });
   } catch (error) {
     throw fileRefusal(file)(error);
   }
@@ -209,7 +223,7 @@ export async function planOfRequest(
   request: FastifyRequest,
   realm: ImportRealm,
   body: ImportRequestBody,
-  options: { readonly operationId: string; readonly tx: ImportReadTransaction }
+  options: PlanOfRequestOptions
 ): Promise<RequestPlan> {
   const prune = body.prune ?? false;
   if (body.source !== undefined) {

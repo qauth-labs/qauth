@@ -136,6 +136,7 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   const body = input.body as ApplyBody;
   const { file, plan, refusal } = await planOfRequest(request, caller.targetRealm, body, {
     operationId: IMPORT_OPERATION_IDS.apply,
+    applying: true,
     // Inside a handler (approvals.create files the import from its own), the
     // read takes the handler's transaction (#887).
     tx: request.adminPipeline?.transaction,

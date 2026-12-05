@@ -346,7 +346,11 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
-  `environmentBound` marks a value that describes where the realm runs;
+  `environmentBound` marks a value that describes where the realm runs
+  (for `redirect_uris` and `post_logout_redirect_uris`, a change that adds
+  or removes a URI that uses `http` or a loopback host; for a client
+  created or deleted, one that is not `production`, has a back-channel
+  logout URI, or has such a URI);
   `selected` marks such a value a [promotion](#promoting-a-sandbox)
   selected; `needsSecret` marks a change that leaves the realm needing a
   secret it does not hold.
@@ -425,8 +429,8 @@ the same digest, quoted.
   its Argon2id hash is stored, and no log line, event or audit row holds it.
   A realm file never sets a secret.
 - **Recorded**: one audit row holds the digest, the realm's id, the source
-  (for a promotion, the sandbox's id and the selected paths) and the paths
-  withheld, the prune flag, every change with its values masked as the plan
+  (for a promotion, the sandbox's id and the selected paths) and how many
+  values were withheld, the prune flag, every change with its values masked as the plan
   masks them, and the `client_id` of each client given a secret. Each client created, changed or deleted also
   records the event its admin operation records.
 
@@ -444,7 +448,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
 
 - **The paired sandbox only**: `source.realmId` must be the sandbox of the
   realm in the path (422 at `/source/realmId` otherwise), and the caller
-  needs `realms.export` on it (403).
+  needs `realms.export` on it (403). A realm-local admin acts on its own
+  realm alone, so a promotion takes an operator-realm admin.
 - **Environment-bound values are withheld** unless `source.select` names
   them: each section declares its own. They are the policy fields marked
   environment-bound (`posture.maxEnvironmentLaxity`, every `mail` field,
@@ -459,15 +464,17 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
   `/clients/<client_id>/<member>/<uri>`, each segment escaped as a JSON
   Pointer token.
 - **Selecting** a path from `withheld` puts its change in the plan, marked
-  `selected`. A path that is not in `withheld` is refused (422 at
-  `/source/select/<index>`).
+  `selected`. A dry run refuses a path that is not in `withheld` (422 at
+  `/source/select/<index>`); an apply answers 409 `plan_changed` for it, as
+  the sandbox or the realm moved since the dry run that offered it.
 - **No secret is copied**: none is read from the sandbox. `secretsToSet`
   names the live realm's own missing secrets.
 - **Applied as any import**, with the same `source` and the plan's digest:
   the plan is made again from the sandbox as it stands, each change
   authorized as its single operation, a security change approved against
   the digest. A refusal of the sandbox's file points under `/source`, a
-  client named by its `client_id`.
+  client named by its `client_id`; an index within a client's list counts
+  in the list as the plan would write it.
 
 ## How the format grows
 

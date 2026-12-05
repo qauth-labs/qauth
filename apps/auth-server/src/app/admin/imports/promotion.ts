@@ -1,4 +1,4 @@
-import type { RealmFile } from '@qauth-labs/realm-file';
+import { hasUrlCredentials, type RealmFile } from '@qauth-labs/realm-file';
 import { ForbiddenError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 
@@ -124,11 +124,30 @@ export async function promotionSandbox(
 export type ReservedClientIds = Parameters<typeof readImportState>[2];
 
 /**
+ * A pointer of the sandbox's export, which counts its clients in the order
+ * `clients` holds them, as a promotion's request reads it: under `/source`,
+ * a client named by its `client_id`, unless that is a URL with a user name
+ * or password, which no pointer quotes.
+ */
+export function sandboxPointer(
+  pointer: string,
+  clients: readonly { readonly client_id: unknown }[]
+): string {
+  const client = /^\/clients\/(\d+)(\/.*)?$/u.exec(pointer);
+  const clientId = client === null ? undefined : clients[Number(client[1])]?.client_id;
+  if (client !== null && typeof clientId === 'string' && !hasUrlCredentials(clientId)) {
+    return `/source${promotionPath('clients', clientId)}${client[2] ?? ''}`;
+  }
+  return `/source${pointer}`;
+}
+
+/**
  * The sandbox's realm file, as `realms.export` writes it (CFG-08): read in
  * `tx`, through the format, never with a secret.
  *
  * @throws UnprocessableContentError (422) when the sandbox holds a value no
- *   realm file can hold, naming each item under `/source`
+ *   realm file can hold, naming each item under `/source`, a client by its
+ *   `client_id`
  * @throws TooManyClientsError when the sandbox holds more clients than an
  *   import reads
  */
@@ -145,7 +164,7 @@ export async function sandboxRealmFile(
     if (error instanceof RealmFileExportError) {
       throw new UnprocessableContentError(
         error.issues.map((issue) => ({
-          pointer: `/source${issue.pointer}`,
+          pointer: sandboxPointer(issue.pointer, state.clients),
           message: `the sandbox's ${issue.message}`,
         })),
         PROMOTION_REFUSED_MESSAGE
@@ -166,21 +185,27 @@ export interface PromotionSelection {
  * realm `state`, split by `select`: those it names are promoted, every other
  * one is withheld.
  *
+ * A dry run refuses a path `select` names that is none of them. An apply
+ * (`options.applying`) leaves it out instead: the dry run it repeats offered
+ * the path, so the sandbox or the realm moved since, and the plan it makes
+ * then differs from the one the request names, which answers 409
+ * `plan_changed` as any plan that moved does.
+ *
  * @throws UnprocessableContentError (422) naming each entry of `select` that
- *   is not one of them, under `/source/select`
+ *   is not one of them, under `/source/select`, unless applying
  * @throws ImportPlanError when the file cannot be planned against the realm
  */
 export function promotionSelection(
   state: ImportState,
   file: RealmFile,
   select: readonly string[],
-  options: { readonly prune: boolean }
+  options: { readonly prune: boolean; readonly applying?: boolean }
 ): PromotionSelection {
   const bound = environmentBoundPaths(state, file, options);
   const paths = new Set(bound.map((entry) => entry.path));
   const refused: UnprocessableField[] = [];
   select.forEach((path, index) => {
-    if (!paths.has(path)) {
+    if (!paths.has(path) && options.applying !== true) {
       refused.push({
         pointer: `/source/select/${index}`,
         message:
