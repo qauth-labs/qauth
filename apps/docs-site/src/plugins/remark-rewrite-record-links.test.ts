@@ -422,7 +422,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // new record, and eleven → ROUTE (ADR-022 → ADR-005 twice, ADR-011 and
     // ADR-018; ADR-005 → ADR-022 five times; ADR-018 and the ADR README →
     // ADR-022).
-    expect(extractAllLinks()).toHaveLength(634);
+    //
+    // 634 → 639 with the 2026-12-05 ES384 amendment to ADR-005 (#1245): three
+    // external links (RFC 7518 §3.4, Valsorda's reading of the NSA advisory
+    // and the Chrome Root Program's CCADB post) and two → ROUTE (the crypto
+    // inventory and ADR-022).
+    expect(extractAllLinks()).toHaveLength(639);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -560,7 +565,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // threat model's ten sources and FIPS 205). Anchors unchanged.
     // ADR-022 (#1192): 304 → 314 external (seven RFCs and three server
     // limits), 39 → 40 anchors (its link to its own §8).
-    expect(untouchedExternalOrAnchor).toBe(314 + 40);
+    // The ES384 amendment to ADR-005 (#1245): 314 → 317 external (RFC 7518
+    // §3.4 and two sources). Anchors unchanged.
+    expect(untouchedExternalOrAnchor).toBe(317 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -581,7 +588,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // crypto inventory, ADR-018 and the review; ADR-018 → ADR-005).
     //
     // ADR-022 (#1192): 242 → 253 route (see the total above).
-    expect(rewrittenToRoute).toBe(253);
+    //
+    // The ES384 amendment to ADR-005 (#1245): 253 → 255 route (ADR-005 → the
+    // crypto inventory and ADR-022).
+    expect(rewrittenToRoute).toBe(255);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
