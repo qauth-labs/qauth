@@ -69,14 +69,16 @@ The auth-server's source for each option is named in parentheses.
 - Access tokens are always signed with the realm's active Ed25519 key, and carry its `kid`.
 - A realm with an active RS256 key signs its ID tokens with RS256, under that key's `kid`. Without
   one, they use the Ed25519 key.
-- With `hybridSigningEnabled`, `signHybridAccessToken` adds a detached ML-DSA-65 signature with
-  the realm's hybrid pair, naming the ML-DSA-65 key in `pqc_kid`. Registration fails unless
+- With `hybridSigningEnabled`, `signHybridAccessToken` adds a detached ML-DSA signature with
+  the realm's hybrid pair, naming its ML-DSA key in `pqc_kid` and its set (`ML-DSA-65` or
+  `ML-DSA-87`) in `pqc_alg`. Registration fails unless
   `enabledSignatureAlgorithms` has `ML-DSA-65` in it.
 - Verification picks the realm's key by the token's `(kid, alg)` pair (`selectJwksKey`) among
   its verification set: its `active` keys and its `retired` keys still inside their retention
   (their publication window). `next` and `compromised` keys are never in it. So a token a retired
   key signed keeps verifying after a rotation, and a `kid` that names a key of another algorithm
-  finds none. A hybrid token's ML-DSA-65 key is found the same way, by its signed `pqc_kid`.
+  finds none. A hybrid token's ML-DSA key is found the same way, by its signed `pqc_kid`, and
+  must be of the set its signed `pqc_alg` names.
 - A token with no `kid`, from before tokens named their key, is tried only against the keys of
   the set that `kidlessKeyIds` names: the auth-server names the key its key variable holds, never
   a key the store generated, active or retired since. This path is removed in the next release.

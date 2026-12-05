@@ -417,8 +417,8 @@ and gauges:
 | `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`       | Breach-list checks of a password: hits, misses and failed checks.        |
 | `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason`      | Signer calls the signer service refused a peer.                          |
 | `qauth_egress_tls_key_exchanges_total`             | counter | `purpose`, `group`, `post_quantum` | Outbound TLS connections by the key exchange group they negotiated.      |
-| `qauth_ml_dsa_backend_info`                        | gauge   | `backend`, `integrity`, `signs`    | The ML-DSA-65 backend of the process; always 1.                          |
-| `qauth_ml_dsa_signatures_total`                    | counter | `backend`                          | ML-DSA-65 signatures the process made, by backend.                       |
+| `qauth_ml_dsa_backend_info`                        | gauge   | `backend`, `integrity`, `signs`    | The ML-DSA backend of the process; always 1.                             |
+| `qauth_ml_dsa_signatures_total`                    | counter | `backend`                          | ML-DSA signatures the process made, of either set, by backend.           |
 
 Label values, as emitted today. The plugin
 (`apps/auth-server/src/app/plugins/metrics.ts`) does not constrain them, so treat
@@ -493,7 +493,7 @@ each list as **open** — a new call site can add a value without a schema chang
   `none` for the TypeScript backend, and `signs` is `true` on a process that
   signs ML-DSA-65 (it holds the `signer` role and `SIGNING_ALGORITHM_MODE`
   enables ML-DSA-65). `qauth_ml_dsa_signatures_total` counts the signatures by
-  the same `backend`. A process that signs uses the TypeScript backend only
+  the same `backend`, ML-DSA-65 and ML-DSA-87 ones together (#1198). A process that signs uses the TypeScript backend only
   with `ML_DSA_BACKEND=typescript`, so on a deployment that runs the image, a
   rise under `typescript` is worth an alert. Both are present only on a
   process started from the server's entry point.

@@ -92,6 +92,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [API reference](https://docs.qauth.dev/integrate/api-reference/#get-pqcsignature)
   describes it.
 
+- **A realm may pair its token key with ML-DSA-87** ([#1198], ADR-005).
+  ML-DSA-87 (FIPS 204, category 5) joins ML-DSA-65 as the post-quantum half
+  of a hybrid `token_signing` pair. `auth-server:keys:create
+  --companion=ML-DSA-87` creates such a pair, as `next` for a realm that has
+  one; the rotation switches the whole pair and keeps its partner from then
+  on, so a partner never changes in place. `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`
+  enables both sets, and ML-DSA-65 stays the partner of every pair that names
+  none. The signed `pqc_alg` names the set: the server's own check,
+  `verifyHybrid`, the JWKS export and `@qauth-labs/resource-guard` verify
+  either, refuse a key of another set than the one it names, and refuse a
+  set they do not know rather than read the token as classical. Both ML-DSA
+  backends sign and verify it and verify each other's signatures. The JWKS
+  publishes the key as `AKP` with `alg: "ML-DSA-87"`. Its signature is 6170
+  base64url characters against 4412, so the introspection answers, the
+  reference endpoint's answer and each signature store entry grow by 1758
+  bytes, and the JWKS by 853 bytes per pair; ADR-005 has the measured table
+  and the new budgets. The parallel hybrid vectors gain ML-DSA-87 cases, and
+  `unsupported-pqc-alg-ml-dsa-44` replaces `unsupported-pqc-alg`, whose
+  unknown set was ML-DSA-87. The federation keys take no ML-DSA key until
+  OpenID Federation names one.
+
 ### Changed
 
 - **The post-quantum signature store is keyed by the token's digest**

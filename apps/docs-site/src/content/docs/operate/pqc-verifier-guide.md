@@ -24,7 +24,7 @@ and off, what to size and what to watch.
 
 ## Current status (read this first)
 
-Hybrid (Ed25519 + ML-DSA-65) signing has **shipped** and is wired into the live
+Hybrid (Ed25519 + ML-DSA-65, or ML-DSA-87 where a realm chooses it) signing has **shipped** and is wired into the live
 token routes: `POST /oauth/token` and `POST /auth/login` issue hybrid-signed
 access tokens whenever it's on, and `POST /oauth/introspect` returns the
 detached PQC component for a hybrid token (see
@@ -64,8 +64,9 @@ QAuth's own resource-server SDK, performs the PQC signature check for you
 QAuth uses a **detached parallel** hybrid signature, deliberately _not_ the
 strict concatenated composite of the JOSE/LAMPS drafts. A hybrid token **is** an
 ordinary Ed25519 compact JWS: the JWS `alg` stays `EdDSA`, and a stock verifier
-validates it with no changes. The ML-DSA-65 (FIPS 204, NIST Level 3)
-post-quantum signature covers the **identical** JWS signing-input and is carried
+validates it with no changes. The ML-DSA (FIPS 204) post-quantum signature,
+ML-DSA-65 (NIST Level 3) or, for a realm whose pair has that partner,
+ML-DSA-87 (Level 5, #1198), covers the **identical** JWS signing-input and is carried
 **alongside** the token — never inside the compact string — and delivered
 out-of-band via introspection. Three non-critical protected-header members
 advertise the PQC signature to verifiers that care: `pqc_ver`, the version of
@@ -120,12 +121,20 @@ private material (no `priv`, no `d`).
 > Turning hybrid signing off does not remove the entry at once. It stays
 > published until a rotation retires the pair and the retired key's retention
 > ends.
+>
+> A realm may pair its Ed25519 key with an ML-DSA-87 key instead (#1198). Its
+> `AKP` entry then has `alg: "ML-DSA-87"` and a 2592-byte `pub` (3456
+> base64url characters), and its tokens' signed `pqc_alg` is `ML-DSA-87`. A
+> realm changes its partner only by a new pair, so while the old pair's
+> retention runs its JWKS holds one key of each. Pick the key by the signed
+> `pqc_kid`, and refuse it unless its `alg` is the signed `pqc_alg`.
 
 ## 2. Token delivery: reference-token / introspection is the default
 
 The post-quantum signature is large. Measured on 2026-12-04 on representative
 tokens signed by a realm's own keys, with hybrid signing on
-(`apps/auth-server/src/app/token-size.bench.test.ts`, #1194):
+(`apps/auth-server/src/app/token-size.bench.test.ts`, #1194), and on
+2026-12-05 for a realm whose pair has an ML-DSA-87 partner (#1198):
 
 | Artifact                                    | Bytes    | Fits a 4 KB cookie? | Fits a 2 KB URL? |
 | ------------------------------------------- | -------- | ------------------- | ---------------- |
@@ -133,14 +142,18 @@ tokens signed by a realm's own keys, with hybrid signing on
 | Agent access **bearer** JWS, `act` chain    | **970**  | ✅                  | ✅               |
 | ID token (classical, EdDSA)                 | **704**  | ✅                  | ✅               |
 | Detached **ML-DSA-65** signature            | **4412** | ❌                  | ❌               |
+| Detached **ML-DSA-87** signature            | **6170** | ❌                  | ❌               |
 | Compound (bearer + signature), if inline    | **5419** | ❌                  | ❌               |
 | Introspection response with `pqc_signature` | **4747** | —                   | —                |
+| The same, ML-DSA-87 partner                 | **6505** | —                   | —                |
 | Realm JWKS, one active and one retired pair | **5742** | —                   | —                |
+| The same, ML-DSA-87 partner                 | **7448** | —                   | —                |
 
 Because the signature is detached, the **bearer token stays about 1 KB** in
-every channel — it never balloons. The 4412-byte ML-DSA signature is delivered
-out-of-band: in the introspection response, and by the reference endpoint. ADR-005 (the #1194 amendment)
-gives the full table, the store's memory per live token and the budgets the
+every channel — it never balloons. The ML-DSA signature, 4412 bytes for
+ML-DSA-65 and 6170 for ML-DSA-87, is delivered out-of-band: in the
+introspection response, and by the reference endpoint. ADR-005 (the #1194
+amendment, and for ML-DSA-87 the #1245/#1198 one) gives the full tables, the store's memory per live token and the budgets the
 bench holds each number to. Accordingly:
 
 - **Introspection.** The bearer token is validated normally; the PQC component
@@ -257,27 +270,31 @@ is a checklist for building it yourself:
 - [ ] Treat a token whose signed header carries **any** of `pqc_ver`,
       `pqc_alg` and `pqc_kid` as asserting a PQC signature, and check all of
       the rest. Reject it when `pqc_ver` is not
-      `urn:qauth:jws:parallel-hybrid:v1-rc.0` or `pqc_alg` is not `ML-DSA-65`:
-      an unknown version is not a classical token.
+      `urn:qauth:jws:parallel-hybrid:v1-rc.0` or `pqc_alg` is neither
+      `ML-DSA-65` nor `ML-DSA-87`, or names one your library does not verify:
+      an unknown version or algorithm is not a classical token.
 - [ ] Ignore a detached signature you receive for a token whose signed header
       carries none of the three: nothing the issuer signed vouches for it, so
       it never satisfies a policy that requires a PQC signature.
-- [ ] Read the `AKP` / `ML-DSA-65` public key from JWKS, selecting it by the
-      token's signed `pqc_kid` header (not any unsigned transport field). With
-      no `pqc_kid`, use the set's only `ML-DSA-65` key; with two, reject.
+- [ ] Read the `AKP` public key whose `alg` is the signed `pqc_alg` from
+      JWKS, selecting it by the token's signed `pqc_kid` header (not any
+      unsigned transport field). Reject a `pqc_kid` that names a key of
+      another `alg`. With no `pqc_kid`, use the set's only key of that `alg`;
+      with two, reject.
 - [ ] Get that key over a channel a quantum attacker cannot break: pin it,
       configure it, or fetch it over a connection authenticated with a
       post-quantum or hybrid algorithm. A JWKS fetched over TLS with an ECDSA or
       RSA certificate can be swapped by an attacker who breaks that
       certificate, AKP key included, and then every check here passes on a
       forged token. The same holds for the introspection call below.
-- [ ] Obtain the detached ML-DSA-65 signature via **introspection** (the default
+- [ ] Obtain the detached ML-DSA signature via **introspection** (the default
       delivery channel, and the only one QAuth's own server implements today).
       Reject the token when the response's `pqc_alg` differs from the signed
       `pqc_alg`; never use the response's value in its place.
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
-  base64url(payload)` — and verify the ML-DSA-65 signature over those exact
-      bytes with the `AKP` public key. (This is the same preimage the Ed25519
+  base64url(payload)` — and verify the ML-DSA signature, under the parameter
+      set the signed `pqc_alg` names, over those exact bytes with the `AKP`
+      public key. (This is the same preimage the Ed25519
       signature covers, so tampering breaks both.)
 - [ ] Decide your **downgrade policy**, per issuer, in your configuration.
       Verifying the Ed25519 signature is the classical floor; require the PQC

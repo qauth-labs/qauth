@@ -47,6 +47,7 @@ gets these keys at its first boot:
 | `token_signing` | EdDSA     | Always                 | `/.well-known/jwks.json`                         |
 | `token_signing` | RS256     | A fresh realm only     | `/.well-known/jwks.json`                         |
 | `token_signing` | ML-DSA-65 | With hybrid signing on | `/.well-known/jwks.json`                         |
+| `token_signing` | ML-DSA-87 | Only when created      | `/.well-known/jwks.json`                         |
 | `event_signing` | EdDSA     | Always                 | `/ssf/jwks.json`, for the SSF transmitter's SETs |
 | `cookie_hmac`   | HS256     | Always                 | Never: it signs the browser cookies              |
 | `data_at_rest`  | A256GCM   | Always                 | Never: it encrypts the realm's secrets           |
@@ -545,6 +546,7 @@ docker compose exec auth-server tsx src/keys-create.ts --purpose token_signing -
 | `--realm`     | `DEFAULT_REALM_NAME`  | The realm that gets the key.                                                                                                                       |
 | `--status`    | `active`              | `active`, or `next` for a key that is published before it signs.                                                                                   |
 | `--scope`     | none                  | The scope of a purpose that has one per subscription or upstream, such as `webhook_signing`; refused for any other purpose.                        |
+| `--companion` | `ML-DSA-65`           | With hybrid signing on, the post-quantum partner of an `EdDSA` `token_signing` pair: `ML-DSA-65` or `ML-DSA-87`. Refused for any other key.        |
 
 It prints each new key as one JSON line, with its `kid`, status and public JWK,
 and exits `0`. A usage error exits `2`, and any other error, such as a realm
@@ -561,6 +563,33 @@ A realm has one active key per purpose and algorithm, so the command cannot
 replace one: a second active key is refused. A `next` key is published, and
 [the scheduled rotation](#the-scheduled-rotation) makes it active when it is
 due.
+
+### An ML-DSA-87 partner
+
+A hybrid pair's post-quantum key is ML-DSA-65 unless the realm's pair was
+created with ML-DSA-87 (FIPS 204, category 5;
+[#1198](https://github.com/qauth-labs/qauth/issues/1198)). ML-DSA-87's
+signature is 4627 bytes against 3309, and its public key 2592 bytes against
+1952: every introspection response and signature store entry grows by about
+1.7 KB, and the JWKS by about 0.9 KB per pair
+([ADR-005](/reference/records/adr/005-pqc-hybrid-signing/),
+the #1245/#1198 amendment). The setting that enables hybrid signing,
+`SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`, enables both.
+
+A realm changes its partner only by a new pair, never by editing one key.
+Create the next pair with the partner, and the scheduled rotation switches to
+the whole pair; the old pair stays published for its retention:
+
+```bash
+pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --status=next --companion=ML-DSA-87
+```
+
+From then on every rotation keeps the realm's partner. Each verifier must
+know ML-DSA-87 before the switch: the server's own check, `verifyHybrid` and
+`@qauth-labs/resource-guard` do from this release; a verifier that does not
+refuses the realm's tokens rather than reading them as classical. The
+federation keys (`federation_entity`, `trust_anchor`) take no ML-DSA key yet:
+that waits for OpenID Federation to name one.
 
 ## Rotating the KEK: `auth-server:keys:rewrap`
 

@@ -8,7 +8,7 @@ signing/verification from any specific cryptographic backend, per
 ## Why
 
 QAuth signs OAuth 2.1 access tokens and OIDC ID tokens as a core function. To
-keep crypto-agility (Ed25519 by default; hybrid ML-DSA-65 + Ed25519 as an option)
+keep crypto-agility (Ed25519 by default; hybrid ML-DSA-65 or ML-DSA-87 + Ed25519 as an option)
 without rewriting service code on every backend change, signing,
 verification, and key generation are meant to go through this small interface.
 `@qauth-labs/server-jwt` signs, verifies and imports keys through it, but calls
@@ -18,9 +18,12 @@ DPoP proofs with it, `@qauth-labs/server-federation` uses it in wallet
 federation, and `@qauth-labs/server-keys` uses it for the key store's JWS
 signing and key generation.
 
-Behind the seam, `jose` signs the classical JWS. ML-DSA-65 runs on
-`@noble/post-quantum`. Hybrid ML-DSA-65 + Ed25519 signing (`signHybrid` /
-`verifyHybrid`) has shipped, off by default behind `HYBRID_SIGNING_ENABLED`.
+Behind the seam, `jose` signs the classical JWS. ML-DSA-65 and ML-DSA-87
+(#1198) run on `@noble/post-quantum` (`ml_dsa65`, `ml_dsa87`), one backend
+each, and a key is of one set only: `MlDsaKey.alg`. Hybrid ML-DSA + Ed25519
+signing (`signHybrid` / `verifyHybrid`) has shipped, off by default behind
+`HYBRID_SIGNING_ENABLED`. The signed `pqc_alg` names the key's set, and
+`verifyHybrid` refuses a key of another set than the one it names.
 The native binding in
 [`@qauth-labs/crypto-native`](../crypto-native/README.md) implements the same
 backend. The auth server does not register it.
