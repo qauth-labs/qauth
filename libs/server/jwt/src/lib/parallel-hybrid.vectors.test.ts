@@ -3,8 +3,10 @@ import {
   getSignatureBackend,
   type HybridSignedToken,
   importPublicSigningJwk,
+  isPqcAlgorithm,
   type MlDsaKey,
   PQC_ALG_ML_DSA_65,
+  type PqcAlgorithm,
   verifyHybrid,
 } from '@qauth-labs/core-crypto';
 import { loadVectors } from '@qauth-labs/shared-test-vectors';
@@ -15,8 +17,8 @@ import { describe, expect, it } from 'vitest';
  * The parallel hybrid JWS vectors (`test-vectors/pqc/parallel-hybrid-jws.json`,
  * the appendix of draft-ayan-jose-parallel-hybrid-jws-00), run through
  * {@link verifyHybrid} from libs/core/crypto: the classical key is the case's
- * JWKS key named by the header `kid`, the ML-DSA-65 key is resolved from the
- * SIGNED `pqc_kid` the way the file's description says, and the clock is the
+ * JWKS key named by the header `kid`, the ML-DSA key is resolved from the
+ * SIGNED `pqc_kid` and `pqc_alg` the way the file's description says, and the clock is the
  * case's `now`. libs/shared/test-vectors runs the same file through
  * `node:crypto` alone, an ML-DSA implementation independent of this one.
  */
@@ -32,19 +34,24 @@ interface ParallelHybridInput {
 type ParallelHybridExpected = { valid: true } | { valid: false; reason: string };
 
 const vectors = loadVectors<ParallelHybridInput, ParallelHybridExpected>('pqc/parallel-hybrid-jws');
-const ENABLED = ['EdDSA', 'ML-DSA-65'] as const;
-const noble = getSignatureBackend('ML-DSA-65', ENABLED);
+const ENABLED = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const;
 
-/** The ML-DSA-65 key the description's check (7) finds, or undefined. */
-function mlDsaKeyFor(keys: JWK[], signedKid: string | undefined): MlDsaKey | undefined {
+/** The ML-DSA key of the signed `pqc_alg` the description's check (7) finds, or undefined. */
+function mlDsaKeyFor(
+  keys: JWK[],
+  signedKid: string | undefined,
+  signedAlg: PqcAlgorithm
+): MlDsaKey | undefined {
   const candidates = keys.filter(
     (key) =>
       key.kty === 'AKP' &&
-      key.alg === PQC_ALG_ML_DSA_65 &&
+      key.alg === signedAlg &&
       (signedKid === undefined || key.kid === signedKid)
   );
   const pub = candidates.length === 1 ? (candidates[0] as JWK & { pub?: unknown }).pub : undefined;
-  return typeof pub === 'string' ? noble.importKey(pub, 'public') : undefined;
+  return typeof pub === 'string'
+    ? getSignatureBackend(signedAlg, ENABLED).importKey(pub, 'public')
+    : undefined;
 }
 
 /** Which of the description's checks a verifyHybrid failure stands for. */
@@ -56,14 +63,14 @@ function reasonOf(error: unknown, pqcSignatureChecked: boolean): string {
   if (/unsupported signed pqc_alg/.test(detail)) return 'algorithm';
   if (/PQC signature absent/.test(detail)) return 'signature-missing';
   if (/does not match the signed pqc_alg/.test(detail)) return 'transport-alg';
-  if (/pqc_kid|ML-DSA-65 key/.test(detail)) return 'key';
+  if (/pqc_kid/.test(detail)) return 'key';
   // The ML-DSA check runs last, after the key resolved: a failure once it has
   // is the detached signature's; any earlier one is the classical JWS's.
   return pqcSignatureChecked ? 'pqc-signature' : 'classical';
 }
 
 async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpected> {
-  const { kid } = decodeProtectedHeader(input.token);
+  const { kid, pqc_alg: signedAlg } = decodeProtectedHeader(input.token);
   const edJwk = input.jwks.keys.find(
     (key) => key.kty === 'OKP' && key.alg === 'EdDSA' && key.kid === kid
   );
@@ -75,7 +82,8 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
     pqcSignature: input.pqc_signature ?? '',
     // verifyHybrid takes the transport hint as required; a case without one
     // stands in the signed value, which is what an absent hint amounts to.
-    pqcAlg: (input.pqc_alg ?? PQC_ALG_ML_DSA_65) as typeof PQC_ALG_ML_DSA_65,
+    pqcAlg: (input.pqc_alg ??
+      (isPqcAlgorithm(signedAlg) ? signedAlg : PQC_ALG_ML_DSA_65)) as PqcAlgorithm,
   };
   let resolved = false;
   try {
@@ -83,8 +91,8 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
       hybrid,
       {
         ed,
-        mlDsa: (signedKid) => {
-          const key = mlDsaKeyFor(input.jwks.keys, signedKid);
+        mlDsa: (signedKid, signedPqcAlg) => {
+          const key = mlDsaKeyFor(input.jwks.keys, signedKid, signedPqcAlg);
           resolved = key !== undefined;
           return key;
         },
@@ -105,6 +113,18 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
 describe('pqc/parallel-hybrid-jws shared vectors, through verifyHybrid', () => {
   it.each(vectors.cases)('$id', async ({ input, expected }) => {
     expect(await outcome(input)).toEqual(expected);
+  });
+
+  it('holds ML-DSA-87 cases, valid and refused (#1198)', () => {
+    const ids = vectors.cases.map(({ id }) => id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'hybrid-ml-dsa-87',
+        'pqc-alg-ml-dsa-65-key-ml-dsa-87',
+        'pqc-alg-ml-dsa-87-key-ml-dsa-65',
+      ])
+    );
+    expect(ids).not.toContain('unsupported-pqc-alg');
   });
 
   it('covers every reason the description names', () => {
