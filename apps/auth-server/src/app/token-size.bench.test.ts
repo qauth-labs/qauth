@@ -1,4 +1,8 @@
-import { PQC_ALG_ML_DSA_65, PQC_PARALLEL_HYBRID_ID } from '@qauth-labs/core-crypto';
+import {
+  jwsSigningInputDigest,
+  PQC_ALG_ML_DSA_65,
+  PQC_PARALLEL_HYBRID_ID,
+} from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import {
   createTestSigner,
@@ -34,6 +38,7 @@ vi.mock('./helpers/user-events', async (importOriginal) => {
 });
 
 import introspectRoute from './routes/oauth/introspect';
+import pqcSignatureRoute from './routes/pqc/signature';
 
 /**
  * Size measurement for ADR-005 (#247, re-measured by #1194).
@@ -42,7 +47,8 @@ import introspectRoute from './routes/oauth/introspect';
  * today: the realm's own keys in the in-process signer (#491), the signer's
  * `signHybrid` and `signJws` through the real JWT plugin, `issueAccessToken`
  * writing the ML-DSA-65 signature to the store, the real `/oauth/introspect`
- * route answering with `pqc_signature`, and the realm JWKS after a rotation
+ * route answering with `pqc_signature`, the reference endpoint answering the
+ * same signature by digest (ADR-022 §2, #1232), and the realm JWKS after a rotation
  * has retired one hybrid pair (#492). So the measured tokens carry what the
  * 2026-07-18 measurement did not: the realm issuer and key ids, the `typ`
  * (#283) and `pqc_ver` (#740) header members, and the `client_name` claim
@@ -73,8 +79,8 @@ const URL_CEILING = 2048;
  * - The tokens have about a quarter of headroom. The agent token's covers an
  *   `act` chain of the full depth 4 as well, and both bearer tokens stay well
  *   under {@link URL_CEILING}.
- * - The introspection responses and the store entry are mostly the fixed
- *   4412-character signature. Their budgets leave room for about as much
+ * - The introspection responses, the reference endpoint's answer (#1232) and
+ *   the store entry are mostly the fixed 4412-character signature. Their budgets leave room for about as much
  *   again as their other members take, not for a second signature.
  * - The JWKS budgets have about a quarter of headroom.
  */
@@ -85,6 +91,7 @@ const BUDGET = Object.freeze({
   idTokenRs256: 1280,
   introspectionUser: 5120,
   introspectionAgent: 5120,
+  referenceAnswer: 5120,
   jwksOnePair: 3584,
   jwksActiveAndRetiredPair: 7168,
   storeEntry: 5120,
@@ -179,7 +186,7 @@ function createRedisDouble() {
 
 /**
  * A server with hybrid signing on, whose realm holds an EdDSA + ML-DSA-65
- * token pair, and the introspection route. Every client authenticates and
+ * token pair, the introspection route and the reference endpoint. Every client authenticates and
  * every user is enabled: the bench measures the answer, not the checks.
  */
 async function buildApp(): Promise<{
@@ -225,9 +232,10 @@ async function buildApp(): Promise<{
     refreshTokenLifespan: 3600,
     hybridSigningEnabled: true,
     enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65],
-    pqcSignatureLookup: (jti: string) => lookupPqcSignature(app, jti),
+    pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
   });
   await app.register(introspectRoute, { prefix: '/oauth' });
+  await app.register(pqcSignatureRoute, { prefix: '/pqc' });
   await app.ready();
   return { app, redis, realm, rs256Realm, signer };
 }
@@ -247,6 +255,21 @@ async function introspect(app: FastifyInstance, token: string, clientId: string)
   return { bytes: utf8(response.body), pqcSignature: body['pqc_signature'] as string };
 }
 
+/**
+ * The reference endpoint's answer for `token`, fetched by the digest of its
+ * signing input with no credentials (ADR-022 §2): the body's bytes.
+ */
+async function referenceAnswer(app: FastifyInstance, token: string) {
+  const response = await app.inject({
+    method: 'GET',
+    url: `/pqc/signature?digest=${jwsSigningInputDigest(token)}`,
+  });
+  expect(response.statusCode).toBe(200);
+  const body = response.json() as Record<string, unknown>;
+  expect(body['pqc_alg']).toBe(PQC_ALG_ML_DSA_65);
+  return { bytes: utf8(response.body), pqcSignature: body['pqc_signature'] as string };
+}
+
 /** A part of a compact JWS, decoded. The token was signed here a moment ago. */
 function jwsPart(token: string, part: 0 | 1): Record<string, unknown> {
   const encoded = token.split('.')[part] ?? '';
@@ -256,15 +279,9 @@ function jwsPart(token: string, part: 0 | 1): Record<string, unknown> {
 const protectedHeaderOf = (token: string) => jwsPart(token, 0);
 const claimsOf = (token: string) => jwsPart(token, 1);
 
-/** The store entry `issueAccessToken` wrote for `token`, by the token's `jti`. */
-function storeEntryOf(
-  app: FastifyInstance,
-  redis: ReturnType<typeof createRedisDouble>,
-  token: string
-) {
-  const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
-  if (jti === undefined) throw new Error('the token has no jti');
-  const key = REDIS_KEYS.PQC_SIGNATURE(jti);
+/** The store entry `issueAccessToken` wrote for `token`, under its digest (ADR-022 §2). */
+function storeEntryOf(redis: ReturnType<typeof createRedisDouble>, token: string) {
+  const key = REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
   const value = redis.store.get(key);
   if (value === undefined) throw new Error('no store entry for the token');
   return { key, value, bytes: utf8(key) + utf8(value) };
@@ -294,7 +311,7 @@ const fits = (bytes: number) =>
 const mib = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 
 describe('token sizes on the per-realm signer path (ADR-005, #247, #1194)', () => {
-  it('measures tokens, the detached signature, introspection, the JWKS and the store, within budget', async () => {
+  it('measures tokens, the detached signature, introspection, the reference endpoint, the JWKS and the store, within budget', async () => {
     const { app, redis, realm, rs256Realm, signer } = await buildApp();
 
     // Tokens, as the token endpoint issues them.
@@ -334,14 +351,18 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194)', () =
     expect(protectedHeaderOf(idTokenRs256)).toMatchObject({ alg: 'RS256', typ: 'JWT' });
 
     // The store entry of each live access token, and the signature in it.
-    const userEntry = storeEntryOf(app, redis, userToken);
-    const agentEntry = storeEntryOf(app, redis, agentToken);
+    const userEntry = storeEntryOf(redis, userToken);
+    const agentEntry = storeEntryOf(redis, agentToken);
     const pqcSignature = (JSON.parse(userEntry.value) as { pqcSignature: string }).pqcSignature;
 
     // What a resource server receives when it introspects each token.
     const userIntrospection = await introspect(app, userToken, PORTAL_CLIENT_ID);
     const agentIntrospection = await introspect(app, agentToken, AGENT_CLIENT_ID);
     expect(userIntrospection.pqcSignature).toBe(pqcSignature);
+
+    // What a verifier without credentials receives from the reference endpoint.
+    const userReference = await referenceAnswer(app, userToken);
+    expect(userReference.pqcSignature).toBe(pqcSignature);
 
     // The realm JWKS with its one pair, then after a rotation: the new pair
     // active and the old one retired, published until its retention ends.
@@ -361,6 +382,7 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194)', () =
       pqcSignature: utf8(pqcSignature),
       introspectionUser: userIntrospection.bytes,
       introspectionAgent: agentIntrospection.bytes,
+      referenceAnswer: userReference.bytes,
       jwksOnePair: onePair.bytes,
       jwksActiveAndRetiredPair: twoPairs.bytes,
       storeEntry: Math.max(userEntry.bytes, agentEntry.bytes),
@@ -413,6 +435,11 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194)', () =
           'introspection response, agent token',
           sizes.introspectionAgent,
           budget(sizes.introspectionAgent, BUDGET.introspectionAgent)
+        ),
+        row(
+          'reference endpoint answer (GET /pqc/signature)',
+          sizes.referenceAnswer,
+          budget(sizes.referenceAnswer, BUDGET.referenceAnswer)
         ),
         row(
           'JWKS, one active hybrid pair',

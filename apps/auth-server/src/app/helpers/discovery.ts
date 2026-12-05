@@ -17,6 +17,7 @@ import {
   JWT_BEARER_GRANT_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from '../schemas/oauth';
+import { PQC_SIGNATURE_ENDPOINT_PATH } from './pqc-signature-store';
 
 /**
  * Default scopes advertised when a realm-specific list is not configured.
@@ -99,6 +100,14 @@ export interface DiscoveryMetadataInput {
    * nothing it does not deliver.
    */
   backchannelLogoutSupported?: boolean;
+  /**
+   * Whether the server signs hybrid tokens (`HYBRID_SIGNING_ENABLED`): the
+   * metadata then names the reference endpoint of their detached
+   * post-quantum signatures as `pqc_signature_endpoint` (ADR-022 §2, #1232).
+   * Defaults to false here, so a document built without it names no endpoint
+   * of a signature the server does not make.
+   */
+  hybridSigningEnabled?: boolean;
   /**
    * The experimental items this deployment turns on (ADR-018 §5), as
    * `listEnabledExperimental()` (`config/experimental-features.ts`) lists
@@ -325,6 +334,14 @@ export function buildAuthorizationServerMetadata(
     // is absent and the document is the one served before DPoP.
     ...(input.dpopSigningAlgValuesSupported !== undefined
       ? { dpop_signing_alg_values_supported: [...input.dpopSigningAlgValuesSupported] }
+      : {}),
+    // ADR-022 §2 (#1232): where a verifier fetches a hybrid token's detached
+    // ML-DSA-65 signature by the digest of its JWS Signing Input, with no
+    // credentials. Named only while hybrid signing is on: with it off the
+    // server signs no hybrid token. The endpoint itself stays up either way,
+    // so a token signed before the switch went off keeps its signature.
+    ...(input.hybridSigningEnabled === true
+      ? { pqc_signature_endpoint: `${base}${PQC_SIGNATURE_ENDPOINT_PATH}` }
       : {}),
     // ADR-018 §5 (#477): an experimental item adds its members only while its
     // switch is on, and only the ones its registry entry lists. Spread last,

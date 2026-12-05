@@ -159,6 +159,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /account/v1-rc.0/sessions/end-all', // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.0/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
+  // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
+  'GET /pqc/signature',
 ];
 
 /** The routes removed since: the metrics moved to the internal listener (#500). */
@@ -508,14 +510,14 @@ describe('service roles (#495)', () => {
     const tokenRealm = { id: realm.id, issuer: realm.issuer };
     const clientId = `hybrid-${randomUUID()}`;
     // Issued as the token endpoint issues it: the ML-DSA-65 half is stored
-    // under the token's jti, where the server reads it to check its own
-    // tokens (#1187).
+    // under the digest of the token's signing input, where the server reads
+    // it to check its own tokens (#1187, #1232).
     const { getPqcSignature, issueAccessToken } = await import('./helpers/hybrid-token');
     const token = await issueAccessToken(signerApp, tokenRealm, { sub: clientId, clientId });
     const stored = await getPqcSignature(
       signerApp,
-      signerApp.jwtUtils.decodeTokenUnsafe(token).jti,
-      token
+      token,
+      signerApp.jwtUtils.decodeTokenUnsafe(token).jti
     );
     if (stored?.pqcAlg !== 'ML-DSA-65') throw new Error('the hybrid token has no stored signature');
     const hybrid = { token, pqcSignature: stored.pqcSignature, pqcAlg: 'ML-DSA-65' as const };

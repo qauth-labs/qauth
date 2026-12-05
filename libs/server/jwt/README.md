@@ -446,9 +446,9 @@ list lacks it.
 
 Signs an access token with both algorithms. Returns the compact Ed25519 JWS plus
 the detached PQC signature; the caller decides how to deliver the latter. The
-auth-server delivers it by reference (`PQC_TOKEN_DELIVERY=reference`, the only
-delivery it has). It stores the signature under the token's `jti`, and
-introspection returns it as `pqc_signature`.
+auth-server stores the signature under the SHA-256 digest of the token's JWS
+Signing Input for the token's lifetime; introspection returns it as
+`pqc_signature`, and `GET /pqc/signature` serves it by that digest (ADR-022).
 
 #### `signHybridIdToken(payload, keys, issuer, expiresIn, backend): Promise<HybridSignedToken>`
 

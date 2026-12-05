@@ -1,0 +1,92 @@
+import { createHash } from 'node:crypto';
+
+import { describe, expect, it } from 'vitest';
+
+import { serverPath, wireConfig } from '../../config';
+import { readTokenResponse, tokenRequest } from '../../fixtures/authorization';
+import { SEEDED_CLIENT_SCOPE } from '../../fixtures/clients';
+import { expectProblem } from '../../helpers/error-shape';
+import { getJsonObject } from '../../helpers/http';
+import { peekHeader } from '../../helpers/jwt';
+import { call } from '../../helpers/operations';
+
+const { baseUrl } = wireConfig();
+
+/**
+ * The digest the reference endpoint takes (ADR-022 §2): the SHA-256 of the
+ * token's JWS Signing Input, the token up to its last `.`, base64url without
+ * padding.
+ */
+function signingInputDigest(token: string): string {
+  return createHash('sha256')
+    .update(token.slice(0, token.lastIndexOf('.')), 'ascii')
+    .digest('base64url');
+}
+
+/** An access token the seeded client gets for itself. */
+async function clientToken(): Promise<string> {
+  const tokens = await readTokenResponse(
+    await tokenRequest({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE })
+  );
+  return tokens.access_token;
+}
+
+async function authorizationServerMetadata(): Promise<Record<string, unknown>> {
+  const { body } = await getJsonObject(
+    serverPath(baseUrl, '/.well-known/oauth-authorization-server')
+  );
+  return body;
+}
+
+describe('[GET /pqc/signature] ADR-022 §2 — the detached post-quantum signature of a hybrid token, by reference', () => {
+  it('answers the signature of a hybrid token with no credentials, cacheable until it expires; else 404', async () => {
+    const token = await clientToken();
+    const hybrid = peekHeader(token)['pqc_alg'] !== undefined;
+    const endpoint = (await authorizationServerMetadata())['pqc_signature_endpoint'];
+
+    const response = await call('GET /pqc/signature', {
+      query: { digest: signingInputDigest(token) },
+    });
+
+    if (!hybrid) {
+      // A classical token has no post-quantum half, and discovery names no
+      // endpoint while hybrid signing is off.
+      expect(endpoint).toBeUndefined();
+      await expectProblem(response, { status: 404, code: 'not_found' });
+      return;
+    }
+    expect(endpoint).toBe(serverPath(baseUrl, '/pqc/signature'));
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    expect(response.headers.get('content-type') ?? '').toMatch(/^application\/json\b/i);
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body['pqc_alg']).toBe(peekHeader(token)['pqc_alg']);
+    expect(body['pqc_signature']).toMatch(/^[A-Za-z0-9_-]+$/);
+
+    const cacheControl = response.headers.get('cache-control') ?? '';
+    expect(cacheControl).toMatch(/^public, max-age=\d+, immutable$/);
+    const maxAge = Number(/max-age=(\d+)/.exec(cacheControl)?.[1]);
+    const exp = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString()) as {
+      exp: number;
+    };
+    expect(maxAge).toBeLessThanOrEqual(exp.exp - Math.floor(Date.now() / 1000) + 1);
+  });
+
+  it('answers 404 for a digest no token of the realm has', async () => {
+    const response = await call('GET /pqc/signature', {
+      query: { digest: createHash('sha256').update('wire-suite').digest('base64url') },
+    });
+
+    await expectProblem(response, { status: 404, code: 'not_found' });
+  });
+
+  it.each([
+    ['no digest', {}],
+    ['a digest of 42 characters', { digest: 'A'.repeat(42) }],
+    ['a padded digest', { digest: `${'A'.repeat(43)}=` }],
+  ])('answers 400 for %s', async (_name, query: Record<string, string>) => {
+    const response = await call('GET /pqc/signature', { query });
+
+    await expectProblem(response, { status: 400 });
+  });
+});

@@ -1,3 +1,4 @@
+import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
 import {
   requireDockerOrSkip,
   testPrimaryCredential,
@@ -41,7 +42,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *   signature. A token issued while the realm was classical, before the
  *   switch, looks exactly like this one;
  * - a real hybrid token whose stored signature is gone;
- * - a real hybrid token with another token's stored signature under its `jti`;
+ * - a real hybrid token with another token's stored signature under its
+ *   digest (ADR-022 §2, #1232);
  * - a real hybrid token whose stored signature was tampered with.
  *
  * A real hybrid token, as the token endpoint issues it, works on every one of
@@ -93,8 +95,9 @@ function jtiOf(token: string): string {
   return String(decodeJwtClaims(token)['jti']);
 }
 
+/** Where issuance keeps `token`'s ML-DSA-65 signature: under its digest (ADR-022 §2, #1232). */
 function pqcSignatureKey(token: string): string {
-  return REDIS_KEYS.PQC_SIGNATURE(jtiOf(token));
+  return REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
 }
 
 describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () => {

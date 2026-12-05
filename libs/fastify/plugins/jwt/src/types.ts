@@ -116,22 +116,23 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
   enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
   /**
    * Read the stored ML-DSA-65 signature of one of this server's hybrid access
-   * tokens, by the token's `jti` (ADR-005, #1187). The server keeps the
-   * detached signature it made at issuance under the `jti`, so it checks both
-   * halves of its own token with no new wire format.
+   * tokens (ADR-005, #1187). The server keeps the detached signature it made
+   * at issuance under the digest of the token's JWS Signing Input (ADR-022 §2,
+   * #1232), and kept it under the token's `jti` before that, so the plugin
+   * passes both ({@link PqcSignatureLookupKeys}).
    *
    * Required when {@link hybridSigningEnabled} is on: the plugin refuses to
    * register without it, since with hybrid signing on every check of the
    * server's own tokens (`verifyOwnAccessToken`, `requireJwt`,
    * `verifyRequestAccessToken`) needs the ML-DSA-65 half.
    *
-   * Resolve `undefined` when nothing usable is stored under the `jti`; the
+   * Resolve `undefined` when nothing usable is stored for the token; the
    * token is then refused. Reject when the store cannot be read: the check
    * fails closed with `PqcSignatureUnavailableError`, never with an Ed25519-only
    * fallback. Called only for a token whose Ed25519 signature, expiry and
    * issuer already verified, so an unsigned token never reaches the store.
    */
-  pqcSignatureLookup?: (jti: string) => Promise<StoredPqcSignature | undefined>;
+  pqcSignatureLookup?: (keys: PqcSignatureLookupKeys) => Promise<StoredPqcSignature | undefined>;
   /**
    * Optional revocation denylist check (RFC 7009). When provided, the
    * `requireJwt` preHandler calls it AFTER a successful signature/issuer
@@ -168,8 +169,22 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
 }
 
 /**
+ * Where {@link JwtPluginOptions.pqcSignatureLookup} finds a token's stored
+ * signature.
+ */
+export interface PqcSignatureLookupKeys {
+  /**
+   * The base64url SHA-256 digest of the token's JWS Signing Input, 43
+   * characters (ADR-022 §2): where issuance keeps the signature since #1232.
+   */
+  readonly digest: string;
+  /** The token's `jti`, where issuance kept the signature before #1232. */
+  readonly jti: string;
+}
+
+/**
  * The detached ML-DSA-65 half of one of this server's hybrid access tokens, as
- * the server stored it at issuance under the token's `jti` (ADR-005, #275).
+ * the server stored it at issuance (ADR-005, #275; ADR-022 §2).
  */
 export interface StoredPqcSignature {
   /** The base64url ML-DSA-65 signature over the token's JWS signing input. */

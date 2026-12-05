@@ -84,13 +84,17 @@ export const REDIS_KEYS = {
   BROWSER_SESSION_SIDE_RECORD: (realmId: string, sid: string) =>
     `browser-session-side:${realmId}:${sid}`,
   /**
-   * Detached ML-DSA-65 signature of a hybrid access token, keyed by the
-   * token's `jti` (ADR-005 / #275, `PQC_TOKEN_DELIVERY='reference'`). The ~4.4
-   * KB PQC component cannot ride in the bearer token, so it is parked here and
-   * delivered via RFC 7662 introspection. Stored with the token's remaining
-   * lifetime as TTL so it never outlives the credential it describes.
+   * Detached ML-DSA-65 signature of a hybrid access token (ADR-005 / #275),
+   * keyed by the base64url SHA-256 digest of the token's JWS Signing Input
+   * (ADR-022 §2, #1232). The ~4.4 KB PQC component cannot ride in the bearer
+   * token, so it is kept here and delivered by the reference endpoint
+   * `GET /pqc/signature` and RFC 7662 introspection. Stored with the token's
+   * remaining lifetime as TTL so it never outlives the credential it
+   * describes. An entry written before #1232 is keyed by the token's `jti`;
+   * introspection and the own check still read it until it expires
+   * (`helpers/pqc-signature-store.ts`).
    */
-  PQC_SIGNATURE: (jti: string) => `pqc-signature:${jti}`,
+  PQC_SIGNATURE: (digestOrJti: string) => `pqc-signature:${digestOrJti}`,
   /**
    * A resource server's first successful introspection of an access token:
    * while it exists, the `token.introspected` event for that token and that

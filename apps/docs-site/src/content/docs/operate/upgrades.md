@@ -1798,6 +1798,48 @@ you mean to cut off, once every node runs this release, run
 `db:suspend-oauth-client` and then `db:suspend-oauth-client --lift`: that
 records the time now and ends everything the client holds.
 
+### The post-quantum signature store moves to the token's digest
+
+`PQC_TOKEN_DELIVERY` is removed
+([#1232](https://github.com/qauth-labs/qauth/issues/1232),
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/)). Its only value
+was `reference`. Set to any value that is not blank, `reference` included, it
+stops the boot with a message naming the ways a verifier gets the signature.
+Unset it. `docker-compose.yml` forwards it blank, which is unset.
+
+The rest of this note applies only to a deployment that sets
+`HYBRID_SIGNING_ENABLED=true`. With hybrid signing off, nothing else changes.
+
+- **The store key.** The server keeps each hybrid access token's ML-DSA-65
+  signature under `pqc-signature:<digest>`, the base64url SHA-256 of the
+  token's JWS Signing Input, for the token's lifetime. The previous release
+  kept it under `pqc-signature:<jti>`. Introspection and the server's check of
+  its own tokens still read such an entry when none is kept under the digest,
+  so the tokens live at the upgrade keep working until they expire. Each entry
+  also names its realm and the token's `exp`, about 70 bytes more per live
+  token.
+- **The reference endpoint.** `GET /pqc/signature?digest=<d>` serves the
+  signature with no credentials
+  ([API reference](/integrate/api-reference/#get-pqcsignature)). It reads only
+  entries kept under a digest: for a token signed before the upgrade it
+  answers `404` until the token expires, one access-token lifetime, while
+  introspection still returns the signature. It needs no route of its own at
+  a proxy that forwards every path to the server, as the reference deployment
+  does.
+- **During a rolling upgrade**, a node of the previous release looks for the
+  signature under the `jti` alone. It does not find the signature of a token a
+  new node issued, and refuses that token as it refuses any token whose
+  signature is missing: introspection reports it `active: false`, and the
+  other routes that check it answer `401`. Replace every node at once, or
+  keep the rollout short and expect those refusals until the last old node is
+  gone. The new nodes take the tokens the old ones issued.
+- **When the signature store cannot be read**, the reference endpoint answers
+  `503` with `Retry-After`, never `404`, and writes the same error-level log
+  line as the server's check of its own tokens,
+  `event: pqc_signature_store_unavailable`. Introspection is unchanged: it
+  answers `200` with `active: false` and no `Retry-After`, so a resource server
+  cannot tell that answer from an inactive token. Alert on the log line.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

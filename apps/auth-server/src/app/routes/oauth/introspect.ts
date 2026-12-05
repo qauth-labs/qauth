@@ -367,7 +367,7 @@ export default async function (fastify: FastifyInstance) {
         // (#1187); this read only hands it out, and a miss here omits the
         // fields. With hybrid signing off, a token issued while it was on
         // still gets its signature, for as long as it lives.
-        const pqc = await getPqcSignature(fastify, payload.jti, token);
+        const pqc = await getPqcSignature(fastify, token, payload.jti);
 
         await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
 

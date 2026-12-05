@@ -35,7 +35,15 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     name: 'PQC_SELF_CONTAINED_ACK',
     removedIn: '0.2.4',
     replacement:
-      "It acknowledged PQC_TOKEN_DELIVERY=self-contained, which was never built: a hybrid token's ML-DSA-65 signature reaches a verifier only through introspection, PQC_TOKEN_DELIVERY=reference.",
+      "It acknowledged PQC_TOKEN_DELIVERY=self-contained, which was never built: a hybrid token's ML-DSA-65 signature reaches a verifier through introspection and the reference endpoint GET /pqc/signature, and no setting chooses how.",
+  },
+  {
+    // ADR-022 §6 (#1232): every way a verifier gets the signature is always
+    // on, so the setting no longer chooses anything.
+    name: 'PQC_TOKEN_DELIVERY',
+    removedIn: '0.3.0',
+    replacement:
+      "A hybrid token's ML-DSA-65 signature reaches a verifier through every way at once, and no setting chooses among them: introspection returns it as pqc_signature, and GET /pqc/signature on the realm's issuer serves it by the digest of the token's JWS Signing Input (ADR-022).",
   },
 ]);
 

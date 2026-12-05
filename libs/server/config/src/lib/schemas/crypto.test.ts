@@ -59,49 +59,23 @@ describe('cryptoEnvSchema (HYBRID_SIGNING_ENABLED coupling — #245)', () => {
   });
 });
 
-describe('cryptoEnvSchema (PQC_TOKEN_DELIVERY — #247, #875)', () => {
-  const SEED = Buffer.alloc(32, 7).toString('base64url');
+// The delivery of a hybrid token's ML-DSA-65 signature is not configured:
+// PQC_TOKEN_DELIVERY (#1232) and PQC_SELF_CONTAINED_ACK (#875) are removed keys,
+// refused before this schema runs (registry/removed.ts).
+describe('cryptoEnvSchema (the PQC delivery is not a setting — #875, #1232)', () => {
   const hybridBase = {
     HYBRID_SIGNING_ENABLED: 'true' as const,
     SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' as const,
-    JWT_MLDSA_PRIVATE_KEY: SEED,
+    JWT_MLDSA_PRIVATE_KEY: Buffer.alloc(32, 7).toString('base64url'),
   };
 
-  it("defaults to 'reference' (introspection-first, size-safe)", () => {
-    expect(cryptoEnvSchema.parse({}).PQC_TOKEN_DELIVERY).toBe('reference');
-    expect(cryptoEnvSchema.parse(hybridBase).PQC_TOKEN_DELIVERY).toBe('reference');
-  });
-
-  it("accepts 'reference' when it is set", () => {
-    const parsed = cryptoEnvSchema.parse({ ...hybridBase, PQC_TOKEN_DELIVERY: 'reference' });
-    expect(parsed.PQC_TOKEN_DELIVERY).toBe('reference');
-  });
-
-  // #875: the server only ever delivered by reference, so `self-contained`
-  // was accepted and ignored. It is refused now, with or without hybrid
-  // signing and whatever the old acknowledgement says, naming what to do.
-  it.each([
-    ['with hybrid signing', hybridBase],
-    ['without hybrid signing', {}],
-    ['with the old acknowledgement', { ...hybridBase, PQC_SELF_CONTAINED_ACK: 'true' }],
-  ])("refuses 'self-contained' %s: it is not built", (_label, base) => {
-    const parse = () => cryptoEnvSchema.parse({ ...base, PQC_TOKEN_DELIVERY: 'self-contained' });
-    expect(parse).toThrow("PQC_TOKEN_DELIVERY must be 'reference'");
-    expect(parse).toThrow(
-      "'self-contained', which would carry the signature with the token, is not built."
-    );
-  });
-
-  it.each(['Reference', 'by-reference'])('refuses any other value (%j)', (value) => {
-    expect(() => cryptoEnvSchema.parse({ PQC_TOKEN_DELIVERY: value })).toThrow(
-      "PQC_TOKEN_DELIVERY must be 'reference'"
-    );
-  });
-
-  it('reads no PQC_SELF_CONTAINED_ACK: the key is removed (registry/removed.ts)', () => {
-    const parsed = cryptoEnvSchema.parse({ ...hybridBase, PQC_SELF_CONTAINED_ACK: 'true' });
-    expect(parsed).not.toHaveProperty('PQC_SELF_CONTAINED_ACK');
-  });
+  it.each(['PQC_TOKEN_DELIVERY', 'PQC_SELF_CONTAINED_ACK'])(
+    'reads no %s: the key is removed',
+    (name) => {
+      const parsed = cryptoEnvSchema.parse({ ...hybridBase, [name]: 'reference' });
+      expect(parsed).not.toHaveProperty(name);
+    }
+  );
 });
 
 describe('cryptoEnvSchema (ML-DSA seed validation — #248 F8)', () => {

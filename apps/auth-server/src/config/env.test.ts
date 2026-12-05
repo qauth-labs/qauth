@@ -60,9 +60,8 @@ function setEnv(overrides: Record<string, string | undefined>) {
 beforeEach(() => {
   // Both names of the verified-account gate are cleared here, because a case
   // that leaves an invalid value behind would fail every later import. The
-  // removed private-address switches too, and the removed PQC
-  // acknowledgement and refused PQC delivery (#875): one left set fails every
-  // later import. And DB_POOL_MAX, which a pool of one refuses.
+  // removed private-address switches too, and the two removed PQC delivery
+  // settings (#875, #1232): one left set fails every later import. And DB_POOL_MAX, which a pool of one refuses.
   setEnv({
     NODE_ENV: 'development',
     REQUIRE_VERIFIED_ACCOUNT: undefined,
@@ -394,22 +393,27 @@ describe('the removed private-address switches stop the boot (#481)', () => {
 });
 
 /**
- * PQC delivery (#875). The server only ever delivered a hybrid token's
- * ML-DSA-65 signature by reference, through introspection, so
- * `PQC_TOKEN_DELIVERY=self-contained` and its acknowledgement
- * `PQC_SELF_CONTAINED_ACK` were accepted and did nothing. Both now stop the
- * boot instead of leaving the operator believing a setting that never applied.
+ * PQC delivery (#875, #1232). The server only ever delivered a hybrid token's
+ * ML-DSA-65 signature by reference, so `PQC_TOKEN_DELIVERY=self-contained` and
+ * its acknowledgement `PQC_SELF_CONTAINED_ACK` were accepted and did nothing;
+ * #875 made them stop the boot. Since #1232 every way a verifier gets the
+ * signature is always on, and `PQC_TOKEN_DELIVERY` is a removed key too.
  */
-describe('PQC delivery settings that the server does not honour stop the boot (#875)', () => {
-  it('refuses PQC_TOKEN_DELIVERY=self-contained, which is not built', async () => {
-    setEnv({
-      NODE_ENV: 'production',
-      SESSION_COOKIE_SECRET: PROD_SECRET,
-      PQC_TOKEN_DELIVERY: 'self-contained',
-    });
+describe('PQC delivery settings, removed keys, stop the boot (#875, #1232)', () => {
+  it.each(['reference', 'self-contained'])(
+    'refuses PQC_TOKEN_DELIVERY=%s, naming the ways that apply',
+    async (value) => {
+      setEnv({
+        NODE_ENV: 'production',
+        SESSION_COOKIE_SECRET: PROD_SECRET,
+        PQC_TOKEN_DELIVERY: value,
+      });
 
-    await expect(import('./env')).rejects.toThrow("PQC_TOKEN_DELIVERY must be 'reference'");
-  });
+      const boot = import('./env');
+      await expect(boot).rejects.toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0 and is set.');
+      await expect(boot).rejects.toThrow('GET /pqc/signature');
+    }
+  );
 
   it('refuses PQC_SELF_CONTAINED_ACK, a removed key, naming the delivery that applies', async () => {
     setEnv({
@@ -420,19 +424,19 @@ describe('PQC delivery settings that the server does not honour stop the boot (#
 
     const boot = import('./env');
     await expect(boot).rejects.toThrow('PQC_SELF_CONTAINED_ACK was removed in 0.2.4 and is set.');
-    await expect(boot).rejects.toThrow('PQC_TOKEN_DELIVERY=reference');
+    await expect(boot).rejects.toThrow('GET /pqc/signature');
   });
 
-  it('boots with PQC_TOKEN_DELIVERY=reference and a blank PQC_SELF_CONTAINED_ACK', async () => {
+  it('boots with both blank, as docker-compose forwards an unset variable', async () => {
     setEnv({
       NODE_ENV: 'production',
       SESSION_COOKIE_SECRET: PROD_SECRET,
-      PQC_TOKEN_DELIVERY: 'reference',
+      PQC_TOKEN_DELIVERY: '',
       PQC_SELF_CONTAINED_ACK: '',
     });
     const mod = await import('./env');
 
-    expect(mod.env.PQC_TOKEN_DELIVERY).toBe('reference');
+    expect(mod.env).not.toHaveProperty('PQC_TOKEN_DELIVERY');
     expect(mod.env).not.toHaveProperty('PQC_SELF_CONTAINED_ACK');
   });
 });

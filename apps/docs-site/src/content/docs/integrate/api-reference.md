@@ -658,8 +658,9 @@ Decision 1):
   [#534](https://github.com/qauth-labs/qauth/issues/534)): a realm that has
   CIMD off omits it.
 - The settings that add the other members belong to the deployment, and every
-  realm advertises them alike: `DPOP_ENABLED`, and `ID_JAG_ENABLED` once
-  `ID_JAG_TRUSTED_ISSUERS` names an issuer.
+  realm advertises them alike: `DPOP_ENABLED`, `ID_JAG_ENABLED` once
+  `ID_JAG_TRUSTED_ISSUERS` names an issuer, and `HYBRID_SIGNING_ENABLED`, which
+  adds `pqc_signature_endpoint` ([below](#get-pqcsignature)).
 
 Every node that serves these documents (a process holding the `api` role, see
 [Service roles](/operate/service-roles/)) answers the same bytes for the same
@@ -684,6 +685,46 @@ The AS metadata advertises `resource_indicators_supported: true`,
 returns `iss` on both success and error redirects, so the flag is not
 configurable), and, when the realm's CIMD policy is on,
 `client_id_metadata_document_supported: true` (CIMD).
+
+### `GET /pqc/signature`
+
+The detached ML-DSA-65 signature of a hybrid access token, by reference
+([ADR-022](/reference/records/adr/022-pqc-signature-delivery/) §2). A hybrid
+token is an ordinary EdDSA JWS; its post-quantum signature covers the same JWS
+Signing Input but travels apart from it. A verifier that holds the token asks
+for the signature here, with no credentials:
+
+```http
+GET /pqc/signature?digest=GKuaIw90Vsx6pCpjL95bdDd4mT59U9Hkb_GsBqwaoMY HTTP/1.1
+Host: auth.example.com
+```
+
+- **`digest`** is the SHA-256 digest of the token's JWS Signing Input (the
+  ASCII bytes `BASE64URL(header).BASE64URL(payload)`, the token up to its last
+  `.`), base64url without padding: 43 characters. A missing or malformed
+  `digest` answers `400`.
+- **`200`** with `application/json`: `pqc_signature`, the signature in
+  base64url, and `pqc_alg`, the token's `pqc_alg` (`ML-DSA-65`), the members
+  introspection returns. Verify it over the signing input with the realm's
+  `AKP` key whose `kid` is the token's `pqc_kid`
+  ([PQC verifier guide](/operate/pqc-verifier-guide/)).
+  `Cache-Control: public, max-age=<seconds until the token expires>, immutable`:
+  a cache may keep it until then and no longer.
+- **`404`** when the realm keeps no signature for the digest: the token was not
+  signed hybrid in this realm, it has expired, or it was signed before the
+  upgrade that added this endpoint. Errors are problem documents and carry
+  `Cache-Control: no-store`; a `503` means the signature store cannot be read,
+  never that the signature is missing.
+- **It is not a status endpoint.** A revoked token's signature stays available
+  until the token expires; whether a token is active is what introspection
+  reports.
+
+The endpoint answers on the realm's issuer and its endpoint hosts, under the
+per-address rate limit of the server's other public endpoints. The AS metadata,
+the OpenID Connect discovery document and the SSF configuration name it as
+`pqc_signature_endpoint` while `HYBRID_SIGNING_ENABLED` is on. It answers with
+hybrid signing off too: a token signed while it was on keeps its signature
+until it expires.
 
 ### Passkey association files
 

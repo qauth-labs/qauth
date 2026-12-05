@@ -364,11 +364,12 @@ services:
       # Signing algorithm / post-quantum hybrid (ADR-005)
       SIGNING_ALGORITHM_MODE:
       HYBRID_SIGNING_ENABLED:
-      PQC_TOKEN_DELIVERY:
-      # Removed in 0.3.0 and forwarded only so that a value left in .env
-      # stops the boot with a message naming PQC_TOKEN_DELIVERY=reference,
-      # instead of being dropped here unnoticed. Blank is unset.
+      # Removed (PQC_SELF_CONTAINED_ACK in 0.2.4, PQC_TOKEN_DELIVERY in 0.3.0)
+      # and forwarded only so that a value left in .env stops the boot with a
+      # message naming how the signature reaches a verifier, instead of being
+      # dropped here unnoticed. Blank is unset.
       PQC_SELF_CONTAINED_ACK:
+      PQC_TOKEN_DELIVERY:
       JWT_MLDSA_KID:
       JWT_MLDSA_PRIVATE_KEY:
       JWT_MLDSA_PRIVATE_KEY_PATH:

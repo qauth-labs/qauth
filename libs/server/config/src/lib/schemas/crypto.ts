@@ -20,21 +20,15 @@ import { z } from 'zod';
  * actually enforceable (separately-parsed schemas cannot see each other's
  * fields).
  *
- * `PQC_TOKEN_DELIVERY` (#247) names how the ML-DSA-65 component reaches a
- * verifier when hybrid is on. A hybrid token's detached ML-DSA-65 signature is
- * a fixed 4412 base64url bytes (measured — see the auth server's
- * `token-size.bench.test.ts`); that alone exceeds a 4 KB cookie and a 2 KB URL,
- * and an inlined compound token (~5.4 KB) exceeds both. `reference`, the only
- * value, keeps the bearer token a plain ~1 KB Ed25519 JWS and delivers the
- * PQC material out-of-band via RFC 7662 introspection (a POST body, no
- * header/cookie ceiling). `self-contained`, which would carry it with the
- * token, is refused until it is built (#875): the server never had a way to
- * deliver it, so accepting the value left the operator believing a setting
- * that changed nothing. `PQC_SELF_CONTAINED_ACK`, its acknowledgement, is a
- * removed key (`registry/removed.ts`).
+ * A hybrid token's detached ML-DSA-65 signature is a fixed 4412 base64url
+ * bytes (measured — see the auth server's `token-size.bench.test.ts`), more
+ * than a 4 KB cookie or a 2 KB URL holds, so it never travels inside the
+ * token: introspection and the reference endpoint `GET /pqc/signature` hand it
+ * to a verifier (ADR-022). No setting chooses how: `PQC_TOKEN_DELIVERY`,
+ * which once did, and `PQC_SELF_CONTAINED_ACK` are removed keys
+ * (`registry/removed.ts`).
  *
- * FAIL-SAFE DEFAULTS: `ed25519`, hybrid off, `reference` delivery — post-quantum
- * is strictly opt-in and size-safe by default.
+ * FAIL-SAFE DEFAULTS: `ed25519`, hybrid off — post-quantum is strictly opt-in.
  */
 function resolveMlDsaSeed(directValue?: string, filePath?: string): string | undefined {
   if (filePath) {
@@ -75,14 +69,6 @@ function describeInvalidMlDsaSeed(seed: string): string | null {
   return null;
 }
 
-/**
- * Why a `PQC_TOKEN_DELIVERY` other than `reference` stops the boot (#875).
- * `self-contained` was accepted once, behind `PQC_SELF_CONTAINED_ACK`, and
- * changed nothing: the server always delivered by reference.
- */
-const PQC_TOKEN_DELIVERY_REFUSAL =
-  "PQC_TOKEN_DELIVERY must be 'reference': introspection returns a hybrid token's ML-DSA-65 signature as pqc_signature. 'self-contained', which would carry the signature with the token, is not built. Unset PQC_TOKEN_DELIVERY or set it to 'reference'.";
-
 export const cryptoEnvSchema = z
   .object({
     SIGNING_ALGORITHM_MODE: z.enum(['ed25519', 'ed25519+ml-dsa-65']).default('ed25519'),
@@ -96,15 +82,6 @@ export const cryptoEnvSchema = z
     JWT_MLDSA_PRIVATE_KEY_PATH: z.string().optional(),
     /** Key id for the ML-DSA key, published as `pqc_kid` / in JWKS (#246). */
     JWT_MLDSA_KID: z.string().optional(),
-    /**
-     * How the PQC (ML-DSA-65) component is delivered when hybrid is on (#247).
-     * `reference`, the only value: the bearer stays a small Ed25519 JWS, the
-     * signature is stored under the token's `jti`, and introspection returns
-     * it as `pqc_signature`. Any other value stops the boot (#875).
-     */
-    PQC_TOKEN_DELIVERY: z
-      .enum(['reference'], { error: PQC_TOKEN_DELIVERY_REFUSAL })
-      .default('reference'),
   })
   .superRefine((data, ctx) => {
     // #248 F8: a CONFIGURED seed must be well-formed whether or not hybrid is
@@ -159,10 +136,6 @@ export const cryptoEnvSchema = z
         data.JWT_MLDSA_PRIVATE_KEY_PATH
       ),
       JWT_MLDSA_KID: data.JWT_MLDSA_KID,
-      // #247: the PQC delivery, always `reference` (#875). Only meaningful
-      // when hybrid is on; a classical (Ed25519-only) deployment has no PQC
-      // component to deliver.
-      PQC_TOKEN_DELIVERY: data.PQC_TOKEN_DELIVERY,
       enabledSignatureAlgorithms,
     };
   });

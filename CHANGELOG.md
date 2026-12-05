@@ -72,7 +72,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ADR-014 §6 notes what a resource server's cache adds to the revocation
   window.
 
+- **A hybrid token's ML-DSA-65 signature by reference, with no credentials**
+  ([#1232], ADR-022 §2; only with `HYBRID_SIGNING_ENABLED`, which is off by
+  default). `GET /pqc/signature?digest=<d>` on each realm's issuer, where
+  `<d>` is the base64url SHA-256 of the token's JWS Signing Input (43
+  characters, unpadded), answers `pqc_signature` and `pqc_alg` with
+  `Cache-Control: public, max-age=<seconds until the token expires>,
+  immutable`. A resource server behind an MCP client, which receives the
+  bearer token and nothing else, checks the post-quantum half without
+  introspection credentials. A digest the realm keeps nothing for, another
+  realm's token's or an expired token's included, answers `404`; a missing
+  or malformed one `400`; a signature store that cannot be read `503`. It is
+  not a status endpoint: a revoked token's signature stays available until
+  the token expires. It is served under the server's per-address rate limit
+  and answers with hybrid signing off too, so a token signed while it was on
+  keeps its signature. The authorization server metadata, the OpenID Connect
+  discovery document and the SSF configuration name it
+  `pqc_signature_endpoint` while hybrid signing is on.
+  [API reference](https://docs.qauth.dev/integrate/api-reference/#get-pqcsignature)
+  describes it.
+
 ### Changed
+
+- **The post-quantum signature store is keyed by the token's digest**
+  ([#1232], ADR-022 §2). Each hybrid access token's ML-DSA-65 signature is
+  kept under `pqc-signature:<digest>`, the SHA-256 of its JWS Signing Input,
+  not under its `jti`, and the entry names its realm and the token's `exp`,
+  about 70 bytes more per live token (4575 bytes measured). Introspection
+  and the server's check of its own tokens read the digest and, for a token
+  issued before the upgrade, the `jti` entry until it expires. During a
+  rolling upgrade with hybrid signing on, a node of the previous release
+  does not find the signature of a token a new node issued and refuses it
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#the-post-quantum-signature-store-moves-to-the-tokens-digest)).
 
 - **An import plan's `environmentBound` mark on a client's redirect URIs
   is precise** ([#555]). A change of `redirect_uris` or
@@ -98,6 +129,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export that counts `token.introspected` events counts introspected tokens
   per resource server now, not calls; `token.introspection_failed` is
   unchanged and still recorded every time.
+
+### Removed
+
+- **`PQC_TOKEN_DELIVERY`** ([#1232], ADR-022 §6). Its only value was
+  `reference`, and every way a verifier gets the signature is now always on,
+  so it chose nothing. It is a removed key.
+  **Action for operators**: set to any value that is not blank, `reference`
+  included, it stops the boot with a message that names introspection and
+  `GET /pqc/signature`. Unset it; `docker-compose.yml` forwards it blank.
 
 ### Security
 
@@ -5734,6 +5774,7 @@ It adds migrations 0068 and 0069.
 [#1224]: https://github.com/qauth-labs/qauth/issues/1224
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
 [#1226]: https://github.com/qauth-labs/qauth/pull/1226
+[#1232]: https://github.com/qauth-labs/qauth/issues/1232
 
 ### Deprecated
 

@@ -42,6 +42,13 @@ describe('buildTransmitterMetadata (SSF 1.0 §7.1)', () => {
     });
   });
 
+  it('names the reference endpoint of hybrid signatures only when given (ADR-022 §2)', () => {
+    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty('pqc_signature_endpoint');
+    expect(
+      buildTransmitterMetadata(ISSUER, { pqcSignatureEndpoint: `${ISSUER}/pqc/signature` })
+    ).toMatchObject({ pqc_signature_endpoint: `${ISSUER}/pqc/signature` });
+  });
+
   it('drops every trailing slash of the issuer and nothing else', () => {
     expect(issuerBase(ISSUER)).toBe(ISSUER);
     expect(issuerBase(`${ISSUER}///`)).toBe(ISSUER);

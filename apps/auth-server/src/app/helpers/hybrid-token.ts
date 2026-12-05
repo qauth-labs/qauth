@@ -3,23 +3,35 @@ import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
 import { PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import { REDIS_KEYS } from '../constants/redis-keys';
+import {
+  keepPqcSignature,
+  PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+  type PqcSignatureKeys,
+  pqcSignatureKeysOf,
+  readPqcSignature,
+  type StoredPqcSignature,
+} from './pqc-signature-store';
 import { withEventReason } from './user-events';
+
+export {
+  PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+  type StoredPqcSignature,
+} from './pqc-signature-store';
 
 /**
  * Live hybrid (Ed25519 + ML-DSA-65) access-token issuance and PQC-material
- * delivery (ADR-005, #275; folds in #247 reference delivery).
+ * delivery (ADR-005, #275; ADR-022).
  *
  * ## Why the PQC signature is stored, not returned
  *
  * A hybrid token's detached ML-DSA-65 signature is a fixed ~4412 base64url
  * bytes — over a 4 KB cookie and a 2 KB URL budget on its own. So the bearer
  * token handed to a client stays the plain ~1 KB Ed25519 compact JWS
- * (`HybridSignedToken.token`), and the PQC component is parked server-side
- * keyed by the token's `jti`. A resource server retrieves it out-of-band from
- * RFC 7662 introspection, whose POST body has no header/cookie ceiling. This is
- * `PQC_TOKEN_DELIVERY='reference'`, the only delivery the configuration
- * accepts: `self-contained` is not built and stops the boot (#875).
+ * (`HybridSignedToken.token`), and the PQC component is kept server-side under
+ * the digest of the token's JWS Signing Input (ADR-022 §2, #1232,
+ * `helpers/pqc-signature-store.ts`). A verifier fetches it by that digest from
+ * the reference endpoint `GET /pqc/signature`, with no credentials, or a
+ * resource server receives it in RFC 7662 introspection.
  *
  * The store entry carries the SAME TTL as the token, so it self-evicts on
  * expiry and can never outlive the credential it describes.
@@ -33,7 +45,7 @@ import { withEventReason } from './user-events';
  * The returned string is byte-shaped identically in both modes — a hybrid
  * bearer IS an ordinary Ed25519 JWS — so every caller and every existing client
  * integration is unaffected by the flag. When hybrid is on, the detached PQC
- * signature is persisted for introspection-time delivery as a side effect.
+ * signature is kept for delivery (ADR-022) as a side effect.
  *
  * A store failure is deliberately NOT swallowed: issuing a token whose PQC
  * component is unretrievable would silently downgrade the deployment's posture
@@ -55,13 +67,14 @@ export async function issueAccessToken(
   }
 
   const hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
-  await storePqcSignature(fastify, hybrid);
+  await storePqcSignature(fastify, realm, hybrid);
   return hybrid.token;
 }
 
 /**
- * Persist the detached PQC signature of a freshly minted hybrid token, keyed by
- * its `jti`, with a TTL matching the token's remaining lifetime.
+ * Keep the detached PQC signature of a freshly minted hybrid token under the
+ * digest of its JWS Signing Input, with a TTL matching the token's remaining
+ * lifetime.
  *
  * `jti`/`exp` are read via an unverified decode, which is safe here and ONLY
  * here: the token was produced by this process microseconds earlier, so there
@@ -70,6 +83,7 @@ export async function issueAccessToken(
  */
 async function storePqcSignature(
   fastify: FastifyInstance,
+  realm: { readonly id: string },
   hybrid: HybridSignedToken
 ): Promise<void> {
   const { jti, exp } = fastify.jwtUtils.decodeTokenUnsafe(hybrid.token);
@@ -78,25 +92,25 @@ async function storePqcSignature(
   // one at every PQC-aware verifier. Both branches below therefore throw rather
   // than return: handing back a token we know cannot be verified is the silent
   // downgrade this module exists to prevent.
+  //
+  // The entry is kept under the digest, not the `jti` (#1232), but every hybrid
+  // token carries a random `jti` (ADR-022 §2): without one, a party that can
+  // guess every claim could compute the digest and learn from the reference
+  // endpoint that the token exists. The own check refuses a token without one.
   if (!jti) {
     throw new Error(
-      'storePqcSignature: hybrid token has no jti — refusing to issue a token whose PQC signature cannot be retrieved.'
+      'storePqcSignature: hybrid token has no jti — refusing to issue a token whose digest its claims could predict.'
     );
   }
 
-  const ttlSeconds =
-    exp !== undefined
-      ? Math.ceil(exp - Date.now() / 1000)
-      : fastify.jwtUtils.getAccessTokenLifespan();
+  const nowSeconds = Date.now() / 1000;
+  const expiresAt = exp ?? Math.floor(nowSeconds) + fastify.jwtUtils.getAccessTokenLifespan();
+  const ttlSeconds = Math.ceil(expiresAt - nowSeconds);
   if (ttlSeconds <= 0) {
     throw new Error('storePqcSignature: hybrid token is already expired — refusing to issue it.');
   }
 
-  await fastify.redis.setex(
-    REDIS_KEYS.PQC_SIGNATURE(jti),
-    ttlSeconds,
-    JSON.stringify({ pqcSignature: hybrid.pqcSignature, pqcAlg: hybrid.pqcAlg })
-  );
+  await keepPqcSignature(fastify, realm, hybrid, expiresAt, ttlSeconds);
 }
 
 /**
@@ -124,16 +138,9 @@ function advertisesPqc(compactJws: string): boolean {
   }
 }
 
-/** The PQC material returned alongside an introspection response. */
-export interface StoredPqcSignature {
-  /** base64url detached ML-DSA-65 signature over the token's JWS signing-input. */
-  pqcSignature: string;
-  /** The parallel PQC algorithm. Authoritative copy is the signed `pqc_alg` header. */
-  pqcAlg: string;
-}
-
 /**
- * Look up the detached PQC signature for a verified token's `jti`.
+ * Look up the detached PQC signature of a verified token: under its digest,
+ * else, for a token issued before #1232, under its `jti`.
  *
  * Returns `undefined` when the token predates hybrid issuance, the entry has
  * expired, or the stored value is unparseable. The caller then simply omits the
@@ -163,13 +170,14 @@ export interface StoredPqcSignature {
  *   `verifyAccessToken`. Its header is read only after that verification, so
  *   this is authenticated input, not an unsafe decode of attacker-controlled
  *   data.
+ * @param jti - The verified token's `jti`, under which a signature kept
+ *   before #1232 is found until it expires.
  */
 export async function getPqcSignature(
   fastify: FastifyInstance,
-  jti: string | undefined,
-  verifiedToken: string
+  verifiedToken: string,
+  jti: string | undefined
 ): Promise<StoredPqcSignature | undefined> {
-  if (!jti) return undefined;
   if (!advertisesPqc(verifiedToken)) return undefined;
 
   try {
@@ -182,46 +190,17 @@ export async function getPqcSignature(
     // on, introspection has read the store once already to decide `active`
     // (#1187, {@link lookupPqcSignature}), which fails closed on an outage;
     // this second read only hands the signature out.
-    const raw = await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(jti));
-    return parseStoredPqcSignature(raw);
+    return await readPqcSignature(fastify, pqcSignatureKeysOf(verifiedToken, jti));
   } catch {
     // An unreachable store — treat it exactly as a miss.
   }
   return undefined;
 }
 
-/** A stored entry, or `undefined` for none or one that does not parse. */
-function parseStoredPqcSignature(raw: string | null): StoredPqcSignature | undefined {
-  if (!raw) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-  if (
-    typeof parsed === 'object' &&
-    parsed !== null &&
-    'pqcSignature' in parsed &&
-    typeof (parsed as StoredPqcSignature).pqcSignature === 'string' &&
-    'pqcAlg' in parsed &&
-    typeof (parsed as StoredPqcSignature).pqcAlg === 'string'
-  ) {
-    return parsed as StoredPqcSignature;
-  }
-  return undefined;
-}
-
-/**
- * The event name of the log line a signature store outage writes (#1187).
- * Operators alert on it: while it lasts, hybrid mode refuses every token of
- * the server's own.
- */
-export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavailable';
-
 /**
  * The stored ML-DSA-65 signature of one of this server's hybrid tokens, by its
- * `jti`, for the JWT plugin's own-token check (`pqcSignatureLookup`, #1187).
+ * digest (and, for a token issued before #1232, its `jti`), for the JWT
+ * plugin's own-token check (`pqcSignatureLookup`, #1187).
  *
  * Unlike {@link getPqcSignature}, which only hands the signature out and
  * treats an outage as a miss, this one decides whether a token is accepted, so
@@ -238,11 +217,10 @@ export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavai
  */
 export async function lookupPqcSignature(
   fastify: FastifyInstance,
-  jti: string
+  keys: PqcSignatureKeys
 ): Promise<StoredPqcSignature | undefined> {
-  let raw: string | null;
   try {
-    raw = await fastify.redis.get(REDIS_KEYS.PQC_SIGNATURE(jti));
+    return await readPqcSignature(fastify, keys);
   } catch (error) {
     fastify.log.error(
       { event: PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT, err: error },
@@ -253,5 +231,4 @@ export async function lookupPqcSignature(
       'pqc_signature_unavailable'
     );
   }
-  return parseStoredPqcSignature(raw);
 }

@@ -194,6 +194,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /assets/ui/:file', // The account and developer APIs' own OpenAPI documents (#525).
   'GET /account/v1-rc.0/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
+  // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
+  'GET /pqc/signature',
 ];
 
 /**

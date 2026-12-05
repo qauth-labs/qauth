@@ -215,13 +215,15 @@ Post-quantum hybrid signing ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.
 **Off by default** — `SIGNING_ALGORITHM_MODE` is `ed25519` and
 `HYBRID_SIGNING_ENABLED` is `false`.
 
-| Variable                 | Type    | Default     | Description                                                                     |
-| ------------------------ | ------- | ----------- | ------------------------------------------------------------------------------- |
-| `SIGNING_ALGORITHM_MODE` | enum    | `ed25519`   | `ed25519` or `ed25519+ml-dsa-65`                                                |
-| `HYBRID_SIGNING_ENABLED` | boolean | `false`     | Live hybrid issuance. The realm's key store must hold the pair, or boot refuses |
-| `JWT_MLDSA_PRIVATE_KEY`  | string  | —           | Optional base64url 32-byte ML-DSA-65 seed to import (or `_PATH`)                |
-| `JWT_MLDSA_KID`          | string  | —           | `kid` for the ML-DSA key published in JWKS                                      |
-| `PQC_TOKEN_DELIVERY`     | enum    | `reference` | `reference` (introspection-first), the only value                               |
+| Variable                 | Type    | Default   | Description                                                                     |
+| ------------------------ | ------- | --------- | ------------------------------------------------------------------------------- |
+| `SIGNING_ALGORITHM_MODE` | enum    | `ed25519` | `ed25519` or `ed25519+ml-dsa-65`                                                |
+| `HYBRID_SIGNING_ENABLED` | boolean | `false`   | Live hybrid issuance. The realm's key store must hold the pair, or boot refuses |
+| `JWT_MLDSA_PRIVATE_KEY`  | string  | —         | Optional base64url 32-byte ML-DSA-65 seed to import (or `_PATH`)                |
+| `JWT_MLDSA_KID`          | string  | —         | `kid` for the ML-DSA key published in JWKS                                      |
+
+`PQC_TOKEN_DELIVERY` (removed in 0.3.0) and `PQC_SELF_CONTAINED_ACK` (removed
+in 0.2.4) are removed keys: set, they stop the boot (`registry/removed.ts`).
 
 ### federationEnvSchema
 

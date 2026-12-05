@@ -564,6 +564,17 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/oid4vp/response'),
   },
   {
+    // The reference endpoint of a hybrid token's ML-DSA-65 signature (ADR-022
+    // §2, #1232): a document about the realm's tokens, beside its JWKS. It
+    // reads the signature store in Redis and nothing else.
+    module: 'pqc/signature',
+    prefix: '/pqc',
+    roles: ['api'],
+    plugins: [],
+    repositories: [],
+    load: () => import('./routes/pqc/signature'),
+  },
+  {
     module: 'ssf',
     prefix: '/ssf',
     roles: ['api'],

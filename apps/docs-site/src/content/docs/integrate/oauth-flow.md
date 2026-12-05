@@ -1133,6 +1133,15 @@ token must stop working within a minute
 > algorithm, delivered here because the bearer JWT itself has no room for a
 > second signature. Omitted whenever the flag is off or the signature record
 > isn't found; neither case affects the `active` decision.
+>
+> A verifier without client credentials, such as a resource server behind an
+> MCP client, gets the same two members from `GET /pqc/signature?digest=<d>`
+> on the issuer, where `<d>` is the base64url SHA-256 of the token's JWS
+> Signing Input (the token up to its last `.`). It needs no authentication,
+> answers `404` for a digest the realm keeps nothing for (an expired token's
+> included), and says nothing about whether the token is active. The discovery
+> documents name it `pqc_signature_endpoint` while hybrid signing is on
+> ([API reference](/integrate/api-reference/#get-pqcsignature)).
 
 ---
 
