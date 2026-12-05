@@ -46,6 +46,13 @@ const ML1_KID = 'throwaway-test-parallel-hybrid-ml-dsa-65-1';
 const ML2_KID = 'throwaway-test-parallel-hybrid-ml-dsa-65-2';
 const ML87_KID = 'throwaway-test-parallel-hybrid-ml-dsa-87-1';
 
+/**
+ * A carrier version no verifier implements, and none will: QAuth's versions are
+ * `v<major>` and `v<major>-rc.<n>` (ADR-018 §5). Not `v1-rc.1`, which ADR-022
+ * assigns to the carrier with the hash-based signature (#1247).
+ */
+const UNASSIGNED_VERSION = 'urn:qauth:jws:parallel-hybrid:unassigned';
+
 /** A 32-byte seed: SHA-256 of a label that says it is a throwaway test key. */
 const seedOf = (label: string) =>
   createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
@@ -181,7 +188,7 @@ async function cases(): Promise<VectorCase[]> {
   });
   const noVersion = await withHeader(7, { pqc_alg: PQC_ALG_ML_DSA_65, pqc_kid: ML1_KID });
   const otherVersion = await withHeader(8, {
-    pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+    pqc_ver: UNASSIGNED_VERSION,
     pqc_alg: PQC_ALG_ML_DSA_65,
     pqc_kid: ML1_KID,
   });
@@ -365,17 +372,17 @@ async function cases(): Promise<VectorCase[]> {
         'pqc_alg and pqc_kid without pqc_ver, the header QAuth wrote before the identifier existed (#740).',
     },
     {
-      id: 'unknown-pqc-ver',
+      id: 'unassigned-pqc-ver',
       input: input(otherVersion.token, {
         pqc_signature: otherVersion.pqcSignature,
         pqc_alg: PQC_ALG_ML_DSA_65,
       }),
       expected: { valid: false, reason: 'version' },
       notes:
-        'A version the verifier does not know is refused, not read as classical: the issuer asserted rules the verifier cannot check.',
+        'A version the verifier does not know is refused, not read as classical: the issuer asserted rules the verifier cannot check. The version is one no verifier implements. Replaces unknown-pqc-ver, whose v1-rc.1 ADR-022 assigns to the carrier with the hash-based signature (#1247).',
     },
     {
-      id: 'unknown-pqc-ver-pqc-required',
+      id: 'unassigned-pqc-ver-pqc-required',
       input: input(otherVersion.token, {
         pqc_signature: otherVersion.pqcSignature,
         pqc_alg: PQC_ALG_ML_DSA_65,

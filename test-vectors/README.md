@@ -58,7 +58,10 @@ ML-DSA-87, not the `@noble/post-quantum` backends that signed the cases, check e
 of the set the signed `pqc_alg` names, where that addon is built. Since #1198 the file holds
 ML-DSA-87 cases beside the ML-DSA-65 ones, and a signed `pqc_alg` that contradicts its key's `alg` is
 refused at the key step. The case `unsupported-pqc-alg`, whose unknown set was ML-DSA-87, was
-removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it.
+removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it. Since #1199 the unknown version of
+`unassigned-pqc-ver` and `unassigned-pqc-ver-pqc-required` is one that is never assigned; the case
+`unknown-pqc-ver`, whose `v1-rc.1` ADR-022 assigns to the carrier with the hash-based signature
+(#1247), was removed.
 
 ## The format
 

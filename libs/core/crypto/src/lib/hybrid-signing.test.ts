@@ -347,9 +347,16 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/carries no pqc_ver/);
   });
 
+  /**
+   * A carrier version no verifier implements, and none will (ADR-018 §5 names
+   * versions `v<major>` and `v<major>-rc.<n>`). Not `v1-rc.1`, which ADR-022
+   * assigns to the carrier with the hash-based signature (#1247).
+   */
+  const UNASSIGNED_VERSION = 'urn:qauth:jws:parallel-hybrid:unassigned';
+
   it('refuses a version it does not know, rather than reading the token as classical', async () => {
     const { hybrid, keys } = await signedWithHeader({
-      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_ver: UNASSIGNED_VERSION,
       pqc_alg: 'ML-DSA-65',
     });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_ver/);
@@ -359,14 +366,15 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
     // The signature is a real ML-DSA-65 signature over the token, and the key
     // verifies it: only the version is unknown, and that alone refuses it.
     const { hybrid, keys } = await signedWithHeader({
-      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_ver: UNASSIGNED_VERSION,
       pqc_alg: 'ML-DSA-65',
     });
     await expect(verifyHybrid(hybrid, keys, { ...vopts, requirePqc: true })).rejects.toThrow(
-      /unsupported signed pqc_ver: urn:qauth:jws:parallel-hybrid:v1-rc\.1/
+      `unsupported signed pqc_ver: ${UNASSIGNED_VERSION}`
     );
-    // A header that differs only in its version verifies under the same
-    // policy, so the refusal above is the version's.
+    // The same header with the carrier's version, signed the same way with
+    // keys of its own, verifies under the same policy: the refusal above is
+    // the version's.
     const known = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-65' });
     await expect(
       verifyHybrid(known.hybrid, known.keys, { ...vopts, requirePqc: true })
