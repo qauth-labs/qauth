@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "dependencies": {
     "@qauth-labs/core-crypto": "workspace:*",
+    "@qauth-labs/crypto-native": "workspace:*",
     "@qauth-labs/infra-db": "workspace:*",
     "@qauth-labs/server-keys": "workspace:*",
     "fastify": "catalog:",

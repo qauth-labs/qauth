@@ -3,6 +3,7 @@ export * from './lib/host-key-custody';
 export * from './lib/kek-rotation';
 export * from './lib/key-custody-check';
 export * from './lib/key-retirement';
+export * from './lib/ml-dsa-backend';
 export * from './lib/realm-keys';
 export * from './lib/repository-key-stores';
 export * from './lib/scheduled-key-rotation';
