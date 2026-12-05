@@ -2,6 +2,8 @@ import { SSF_STREAM_SCOPE } from '@qauth-labs/fastify-plugin-ssf';
 import { ForbiddenError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { accessTokenIssuedAt } from './account-validity';
+import { clientCredentialRefusal } from './client-validity';
 import { type RealmRow, requestRealm } from './request-realm';
 
 /** A receiver's OAuth client row, as the repository returns it. */
@@ -54,7 +56,8 @@ export function realmRunsTransmitter(request: FastifyRequest): boolean {
  * - The client exists in this realm, is enabled and not suspended, and still
  *   holds the `ssf:stream` scope, as deliveries require: a receiver whose
  *   scope was taken away stops managing its stream at once, not when its
- *   token expires.
+ *   token expires. Nor was it suspended since it was issued the token, also
+ *   if the suspension was lifted (#1111).
  *
  * Every refusal but the scope's 403 is a 401 with an `invalid_token`
  * challenge, as RFC 6750 §3.1 prescribes for a token not valid for the
@@ -97,6 +100,7 @@ export function createRequireSsfReceiver(
       !client ||
       !client.enabled ||
       client.suspended ||
+      clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null ||
       !client.scopes.includes(SSF_STREAM_SCOPE)
     ) {
       throw new JWTInvalidError('Access token client is not an active receiver of this realm');

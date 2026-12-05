@@ -41,6 +41,7 @@ import { isAdminActChain } from './admin-act-chain';
 import { grantCoversRealm, grantedPermissionIds } from './admin-grant-rules';
 import { effectivePermissions } from './admin-roles';
 import { ADMIN_SCOPE_LIST } from './admin-scopes';
+import { clientCredentialRefusal } from './client-validity';
 import { requestRealm } from './request-realm';
 
 /** The decorator of a scope whose replies {@link registerAdminActChainAudit} audits. */
@@ -156,6 +157,20 @@ export async function checkAdminActChain(
     session.adminUserId
   );
   if (admin === undefined || accountCredentialRefusal(admin, session.createdAt) !== null) {
+    throw noLongerValid();
+  }
+  // The token is the admin's client's, in the admin's realm: a client
+  // suspended since the act session began ends it, also once the suspension
+  // is lifted (#1111). A client the realm no longer holds is left to the
+  // session's own end, as `tokenClientRefusal` leaves one.
+  const adminClient = await request.server.repositories.oauthClients.findByClientId(
+    adminRealm.id,
+    session.adminClientId
+  );
+  if (
+    adminClient !== undefined &&
+    clientCredentialRefusal(adminClient, session.createdAt) !== null
+  ) {
     throw noLongerValid();
   }
   // Every permission the minting operation needed, still held through a live

@@ -47,6 +47,8 @@ const UNKNOWN_USER_ID = '44444444-4444-4444-8444-444444444444';
 /** A user of realm A disabled five minutes before the tests run, and enabled again since (#748). */
 const REENABLED_USER_ID = '55555555-5555-4555-8555-555555555555';
 const REENABLED_USER_DISABLED_AT = Date.now() - 300_000;
+/** When the client `lifted` was last suspended, five minutes before the tests run (#1111). */
+const LIFTED_SUSPENDED_AT = Date.now() - 300_000;
 const REVOKED_JTI = 'revoked-jti';
 /** The check of the probe route that takes act-chain tokens (#523). */
 const actChainCheck = vi.fn<(request: FastifyRequest, claims: JWTPayload) => Promise<void>>(
@@ -83,13 +85,18 @@ const USERS = new Map([
 
 /**
  * Clients per realm. `twin` is the same `client_id` in both realms: enabled
- * in A, disabled in B. `solo` exists in A only, `held` is suspended.
+ * in A, disabled in B. `solo` exists in A only, `held` is suspended, and
+ * `lifted` was suspended at {@link LIFTED_SUSPENDED_AT} and lifted since (#1111).
  */
 const CLIENTS = new Map([
   [`${REALM_A.id}/twin`, { clientId: 'twin', enabled: true, suspended: false }],
   [`${REALM_B.id}/twin`, { clientId: 'twin', enabled: false, suspended: false }],
   [`${REALM_A.id}/solo`, { clientId: 'solo', enabled: true, suspended: false }],
   [`${REALM_A.id}/held`, { clientId: 'held', enabled: true, suspended: true }],
+  [
+    `${REALM_A.id}/lifted`,
+    { clientId: 'lifted', enabled: true, suspended: false, notValidBefore: LIFTED_SUSPENDED_AT },
+  ],
 ]);
 
 /** Realm-scoped as the repository is (#489): a user of another realm is no row. */
@@ -800,6 +807,31 @@ describe('requireFamilyToken (#509)', () => {
       );
       expect(response.statusCode).toBe(200);
       expect(response.json()).toEqual({ sub: REENABLED_USER_ID, aud: account });
+    });
+
+    it('refuses a token its client was issued before it was last suspended, and admits a later one (#1111)', async () => {
+      const iatBefore = Math.floor((LIFTED_SUSPENDED_AT - 60_000) / 1000);
+      // A user's token, and the client's own client_credentials token.
+      for (const sub of [USER_ID, 'lifted']) {
+        const before = await call(
+          probePath('account'),
+          await signRaw(
+            { typ: 'at+jwt' },
+            { ...familyClaims('account'), sub, client_id: 'lifted', iat: iatBefore }
+          )
+        );
+        expect(before.statusCode, sub).toBe(401);
+        expect(before.json()).toMatchObject({
+          code: 'invalid_access_token',
+          detail: 'Access token client is not an active client of this realm',
+        });
+        const after = await call(
+          probePath('account'),
+          await mint({ aud: account, sub, clientId: 'lifted' })
+        );
+        expect(after.statusCode, sub).toBe(200);
+      }
+      expect(findClientByClientId).toHaveBeenCalledWith(REALM_A.id, 'lifted');
     });
 
     it('resolves a client_credentials token as the client of the request realm', async () => {

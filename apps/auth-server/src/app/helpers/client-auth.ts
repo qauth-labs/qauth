@@ -59,6 +59,13 @@ export type OAuthClientLike = {
    * every stored row carries it. Read through `isClientUsable`.
    */
   suspended?: boolean;
+  /**
+   * When an operator last suspended the client, in epoch ms; `null` when
+   * never (#1111, migration 0085). What the client was issued before it is
+   * refused, through `clientCredentialRefusal`. Optional for older callers;
+   * every stored row carries it.
+   */
+  notValidBefore?: number | null;
   grantTypes: string[];
   scopes: string[];
   /**

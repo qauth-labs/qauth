@@ -58,6 +58,12 @@ const findUser = vi.fn(async (_realmId: string, id: string) =>
     : (undefined as never)
 );
 const listLive = vi.fn(async (..._args: unknown[]) => [grant('security-admin')]);
+/** The admin's client, in the admin's realm (#1111): never suspended unless a case says so. */
+const findClient = vi.fn(async (realmId: string, clientId: string) =>
+  realmId === OPERATOR.id && clientId === CLIENT_ID
+    ? { clientId, notValidBefore: null as number | null }
+    : undefined
+);
 const appendActChainCall = vi.fn(async (..._args: unknown[]) => ({ seq: 1 }));
 const listForUser = vi.fn(async (..._args: unknown[]) => [SESSION]);
 
@@ -83,6 +89,7 @@ async function boot(): Promise<FastifyInstance> {
     adminActSessions: { findLive, findByJti, listForUser },
     realms: { findById: findRealm },
     users: { findById: findUser },
+    oauthClients: { findByClientId: findClient },
     adminGrants: { listLive },
     adminAuditLog: { appendActChainCall },
   } as never);
@@ -144,6 +151,7 @@ beforeEach(async () => {
     findByJti,
     findRealm,
     findUser,
+    findClient,
     listLive,
     appendActChainCall,
     listForUser,
@@ -261,6 +269,14 @@ describe("checkAdminActChain: an admin's act-chain token on the account API (#52
     [
       "the admin's realm is disabled",
       () => findRealm.mockResolvedValueOnce({ ...OPERATOR, enabled: false }),
+    ],
+    [
+      "the admin's client was suspended since the act session began, even if lifted (#1111)",
+      () =>
+        findClient.mockResolvedValueOnce({
+          clientId: CLIENT_ID,
+          notValidBefore: SESSION.createdAt + 500,
+        }),
     ],
   ])('refuses it with 401 when %s, and audits the refused call', async (_case, arrange) => {
     arrange();

@@ -32,6 +32,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import { tokenClientRefusal } from './client-validity';
 import { grantCoversRealm, grantedPermissionIds, type LiveAdminGrant } from './admin-grant-rules';
 import { PERMISSION_REGISTRY, type PermissionRegistry } from './admin-permissions';
 import {
@@ -283,7 +284,9 @@ export function unattendedOperationsOf(
  * 2. The subject must be an enabled account of that realm:
  *    `account_inactive` otherwise. A service account's must also be enabled,
  *    reached through its own client, which still authenticates with
- *    `private_key_jwt`, and live in the operator realm (#522).
+ *    `private_key_jwt`, and live in the operator realm (#522). The token's
+ *    client must not have been suspended since it issued the token, whether
+ *    the suspension lasts or was lifted (#1111): `account_inactive` too.
  * 3. An operator-realm token needs a live grant whose target is the requested
  *    realm or every realm.
  * 4. Any other token is realm-local: the requested realm must be the issuer's
@@ -320,6 +323,17 @@ export async function resolveAdminAuthority(
     !user ||
     accountCredentialRefusal(user, accessTokenIssuedAt(request)) !== null ||
     user.realmId !== issuerRealm.id
+  ) {
+    return { allowed: false, refusal: 'account_inactive' };
+  }
+
+  // The token's client, in the issuer's realm, must not have been suspended
+  // since it issued the token, also if the suspension was lifted (#1111).
+  if (
+    (await tokenClientRefusal(fastify.repositories.oauthClients, issuerRealm.id, {
+      clientId: request.clientId,
+      iat: request.iat,
+    })) !== null
   ) {
     return { allowed: false, refusal: 'account_inactive' };
   }
