@@ -45,6 +45,8 @@ const APPLY = 'realms.imports.apply';
 
 /** A client secret hash the tests store: it must never come back. */
 const SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtdGVzdA'}$never-promoted-${randomUUID()}`;
+/** The stored secret hash of the sandbox's own client, which differs from the live realm's. */
+const SANDBOX_SECRET_HASH = `$argon2id$v=19$m=19456,t=2,p=1$${'c2FsdC1vZi10aGUtc2FuZGJveA'}$sandbox-only-${randomUUID()}`;
 
 /** The sandbox's SMTP password: no promotion reads or copies it. */
 const SANDBOX_SMTP_PASSWORD = `sandbox-smtp-password-${randomUUID()}`;
@@ -517,6 +519,10 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
       },
     });
     expect(await store.isSet(sandbox.id, 'mail.smtp.password')).toBe(true);
+    // The same client in both realms, each with its own stored secret: a
+    // client's secret is no member of a realm file, so it makes no change.
+    await operatorClient(live.id);
+    await operatorClient(sandbox.id, { clientSecretHash: SANDBOX_SECRET_HASH });
     const viewer = await adminOf([
       { realmId: live.id, role: 'viewer' },
       { realmId: sandbox.id, role: 'viewer' },
@@ -550,8 +556,11 @@ describe("promoting a sandbox's configuration to its live realm (#555, real cont
     for (const body of [withheldBody, promotedBody]) {
       expect(body).not.toContain(SANDBOX_SMTP_PASSWORD);
       expect(body).not.toContain(SECRET_HASH);
+      expect(body).not.toContain(SANDBOX_SECRET_HASH);
     }
-    expect(logged.join('\n')).not.toContain(SANDBOX_SMTP_PASSWORD);
+    for (const secret of [SANDBOX_SMTP_PASSWORD, SECRET_HASH, SANDBOX_SECRET_HASH]) {
+      expect(logged.join('\n')).not.toContain(secret);
+    }
     expect(await store.isSet(live.id, 'mail.smtp.password')).toBe(false);
   });
 
