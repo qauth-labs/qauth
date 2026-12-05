@@ -80,7 +80,8 @@ export function libcOfReport(report: unknown): 'gnu' | 'musl' {
 
 /** This process's C library, read once from its diagnostic report. */
 function hostLibc(): 'gnu' | 'musl' {
-  const report = process.report;
+  // `excludeNetwork` (Node.js 20.13 and later) is missing from the typings.
+  const report = process.report as NodeJS.ProcessReport & { excludeNetwork: boolean };
   // The report would otherwise list the network interfaces, which costs a
   // lookup per interface; restore the setting for whoever reads a report later.
   const excludeNetwork = report.excludeNetwork;
