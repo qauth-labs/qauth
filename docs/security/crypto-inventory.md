@@ -95,13 +95,16 @@ certificate, a provider's client record. So a scheduled rotation would break tha
 
 ### RSA key sizes
 
-Every RSA key QAuth generates has a 3072-bit modulus (`libs/core/crypto/src/lib/key-management.ts:53`,
-#1251): the RS256 `token_signing` key, and the `federation_entity`, `trust_anchor`,
-`upstream_client_assertion` and `agent_upstream_identity` keys when QAuth makes them. Releases
-before #1251 generated 2048 bits. A configured or imported RSA key needs at least 2048 bits
-(`libs/server/keys/src/lib/environment-keys.ts:203`, `libs/server/keys/src/lib/key-factory.ts:834`).
-A key below 3072 bits is accepted, and every boot logs one warning for each such key in use, in
-every realm (`libs/fastify/plugins/signer/src/lib/realm-keys.ts:274`). CNSA 1.0 and the Chrome
+Every RSA key QAuth generates for a realm has a 3072-bit modulus
+(`libs/core/crypto/src/lib/key-management.ts:53`, #1251): the RS256 `token_signing` and
+`event_signing` keys, and the `federation_entity`, `trust_anchor`, `upstream_client_assertion` and
+`agent_upstream_identity` keys when QAuth makes them. The throwaway key of the OpenAPI export is
+not a realm's (the last section). Releases before #1251 generated 2048 bits. A configured or
+imported RSA key needs at least 2048 bits (`libs/server/keys/src/lib/environment-keys.ts:199`,
+`libs/server/keys/src/lib/key-factory.ts:834`). A key below 3072 bits is accepted, and every boot
+logs one warning for each such published key in use, in every realm
+(`libs/fastify/plugins/signer/src/lib/realm-keys.ts:274`). `agent_upstream_identity` keys are
+never published, so the warning does not cover them. CNSA 1.0 and the Chrome
 Root Program name 3072 bits as the interim size (ADR-005, the #1251 amendment). It protects
 nothing against a quantum computer. Refusing shorter keys is a later decision.
 

@@ -10,8 +10,13 @@
  * release's decision, under ADR-018's rules for removed behaviour.
  */
 
-/** RSA keys shorter than this many bits are accepted, with a warning at boot. */
-export const RECOMMENDED_RSA_MODULUS_BITS = 3072;
+import { RSA_SIGNING_KEY_MODULUS_BITS } from '@qauth-labs/core-crypto';
+
+/**
+ * RSA keys shorter than this many bits are accepted, with a warning at boot:
+ * the size QAuth generates.
+ */
+export const RECOMMENDED_RSA_MODULUS_BITS = RSA_SIGNING_KEY_MODULUS_BITS;
 
 /**
  * The modulus length in bits of an RSA public JWK, from its `n` member, or
