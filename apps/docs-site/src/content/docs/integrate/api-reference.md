@@ -660,7 +660,11 @@ Decision 1):
 - The settings that add the other members belong to the deployment, and every
   realm advertises them alike: `DPOP_ENABLED`, `ID_JAG_ENABLED` once
   `ID_JAG_TRUSTED_ISSUERS` names an issuer, and `HYBRID_SIGNING_ENABLED`, which
-  adds `pqc_signature_endpoint` ([below](#get-pqcsignature)).
+  adds `pqc_signature_endpoint` ([below](#get-pqcsignature)) and, to the AS
+  metadata and the OpenID Connect discovery document,
+  `pqc_ver_values_supported`: the `pqc_ver` values of the server's hybrid
+  tokens, `["urn:qauth:jws:parallel-hybrid:v1-rc.0"]`
+  ([PQC verifier guide](/operate/pqc-verifier-guide/)).
 
 Every node that serves these documents (a process holding the `api` role, see
 [Service roles](/operate/service-roles/)) answers the same bytes for the same

@@ -92,6 +92,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [API reference](https://docs.qauth.dev/integrate/api-reference/#get-pqcsignature)
   describes it.
 
+- **Discovery names the version of the hybrid carrier** ([#1199], ADR-018
+  §3, ADR-005; only with `HYBRID_SIGNING_ENABLED`, which is off by default).
+  The authorization server metadata and the OpenID Connect discovery
+  document carry `pqc_ver_values_supported`, the `pqc_ver` values of the
+  server's hybrid tokens: `["urn:qauth:jws:parallel-hybrid:v1-rc.0"]`. A
+  verifier learns from it which version of the carrier the issuer speaks
+  before it sees a token. It does not say that every token is hybrid, and a
+  verifier's requirement of the post-quantum signature stays its own
+  configuration. The SSF configuration does not carry it: the realm's
+  Security Event Tokens are classical. Like the carrier's other names, it is
+  QAuth's own until IANA registers it. The shared vectors gain
+  `unknown-pqc-ver-pqc-required`, an unknown version at a verifier that
+  requires the post-quantum signature, which is refused. No carrier member
+  is renamed: the binding `pqc_ver` header member, the breaking part,
+  shipped in 0.2.10 ([#740]).
+  [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)
+  describes it.
+
 - **A realm may pair its token key with ML-DSA-87** ([#1198], ADR-005).
   ML-DSA-87 (FIPS 204, category 5) joins ML-DSA-65 as the post-quantum half
   of a hybrid `token_signing` pair. `pnpm nx run auth-server:keys:create
@@ -5894,6 +5912,7 @@ It adds migrations 0068 and 0069.
 [#1196]: https://github.com/qauth-labs/qauth/issues/1196
 [#1197]: https://github.com/qauth-labs/qauth/issues/1197
 [#1198]: https://github.com/qauth-labs/qauth/issues/1198
+[#1199]: https://github.com/qauth-labs/qauth/issues/1199
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
