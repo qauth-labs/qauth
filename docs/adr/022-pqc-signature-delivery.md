@@ -59,6 +59,10 @@ of the carrier do not change ([draft](#5-the-internet-draft), Verification).
   base64url-encoded without padding: 43 characters. Any other value is answered `400`.
 - **No authentication.** The signature is not secret: anyone holding the token may verify it, and a
   party without the token cannot compute its digest. The digest reveals nothing of the token.
+- **Every hybrid JWS carries a random `jti`** (a version 4 UUID, 122 random bits), ID tokens
+  included, which carry none today. Without one, a party that can guess every claim of a token
+  could compute its digest and learn from the endpoint that the token exists: that a given user
+  signed in to a given client at a given second.
 - **The answer.** `200` with `application/json` and the two members introspection already uses:
   `pqc_signature`, the detached signature, and `pqc_alg`, the token's `pqc_alg`. `404` when the
   server keeps no signature for that digest: the token was not signed hybrid here, or its signature
