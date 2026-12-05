@@ -33,6 +33,12 @@ import {
 import { auditedImport } from './audit';
 import { IMPORT_OPERATION_IDS } from './operations';
 import { importPlanSchema } from './plan';
+import {
+  MAX_PROMOTION_PATH_LENGTH,
+  MAX_SELECTED_PATHS,
+  SANDBOX_EXPORT_PERMISSION,
+  SANDBOX_SOURCE,
+} from './promotion';
 import { planOfRequest, REALM_FILE_REFUSED_MESSAGE } from './request-plan';
 import { MAX_IMPORT_CLIENTS } from './state';
 
@@ -61,6 +67,12 @@ export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
  * yet, and one that names a client no realm file manages are answered 422,
  * each issue a JSON Pointer into the body, `/file/...`; no message quotes a
  * value. Neither shows a secret.
+ *
+ * Instead of a file, a body may name the realm's paired sandbox as its
+ * `source` (#555, `./promotion.ts`): a promotion, planned and applied as an
+ * import of the sandbox's own realm file, its environment-bound values
+ * withheld unless `source.select` names them. A refusal of that file points
+ * under `/source`.
  */
 
 /** The path of the imports of a realm, as the admin listener routes it. */
@@ -72,6 +84,42 @@ const realmParams = z.object({ realmId: z.uuid() });
 const fileSchema = z.record(z.string(), z.unknown()).meta({
   description: `The realm file, as JSON: format ${REALM_FILE_FORMAT}, whose JSON Schema is ${REALM_FILE_SCHEMA_ID}. A file the format refuses is answered 422, naming each member at fault.`,
 });
+
+/**
+ * The source member of an import's body, one instance shared by both
+ * routes, so the document holds one component of it.
+ */
+const sourceSchema = z
+  .strictObject({
+    type: z.literal(SANDBOX_SOURCE).meta({
+      description:
+        "sandbox: promote the configuration of the realm's paired sandbox realm (ADR-019 Decision 11).",
+    }),
+    realmId: z.uuid().meta({
+      description:
+        'The sandbox realm: the paired sandbox of the realm the import targets, as realms.get shows it in sandbox. Any other realm, and a realm with no sandbox, is refused (422). The caller needs realms.export on it (403 otherwise).',
+    }),
+    select: z
+      .array(z.string().min(1).max(MAX_PROMOTION_PATH_LENGTH))
+      .max(MAX_SELECTED_PATHS)
+      .optional()
+      .meta({
+        description:
+          "The environment-bound values of the sandbox to promote, by the path the plan's withheld list gives each, such as /policies/posture/maxEnvironmentLaxity or /clients/web/redirect_uris/http:~1~1localhost~1callback. Every other one is withheld, and the live realm keeps its own value. A path that is not one of them is refused (422). Left out: none is promoted.",
+      }),
+  })
+  .meta({
+    id: 'AdminRealmImportSource',
+    description:
+      "A promotion (ADR-019 Decision 11): the realm file of the realm's paired sandbox, as realms.export answers it, stands for the file. No secret is read from the sandbox, so none is copied.",
+  });
+
+/** A body carries a file or names a source, not both and not neither. */
+const oneSource = (body: { readonly file?: unknown; readonly source?: unknown }): boolean =>
+  (body.file === undefined) !== (body.source === undefined);
+
+const ONE_SOURCE_MESSAGE =
+  'carries a realm file (file) or names the sandbox to promote (source): exactly one of them';
 
 /** The prune member of an import's body. */
 const pruneSchema = z.boolean().optional().meta({
@@ -87,9 +135,14 @@ const importRequestSchema = z
         'dry-run: answer the plan and apply nothing. An import is applied at /imports/apply, with the digest of the plan this answers.',
     }),
     prune: pruneSchema,
-    file: fileSchema,
+    file: fileSchema.optional(),
+    source: sourceSchema.optional(),
   })
-  .meta({ id: 'AdminRealmImportRequest' });
+  .refine(oneSource, { message: ONE_SOURCE_MESSAGE })
+  .meta({
+    id: 'AdminRealmImportRequest',
+    description: 'Exactly one of file and source: the realm file, or the sandbox to promote.',
+  });
 
 /** A plan digest: SHA-256, base64url, unpadded. */
 const PLAN_DIGEST_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -103,11 +156,16 @@ const importApplyRequestSchema = z
     prune: pruneSchema,
     planDigest: z.string().regex(PLAN_DIGEST_PATTERN).meta({
       description:
-        "The digest of the plan the dry run answered for the same file and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing.",
+        "The digest of the plan the dry run answered for the same file or source and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file, or of the sandbox, against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing.",
     }),
-    file: fileSchema,
+    file: fileSchema.optional(),
+    source: sourceSchema.optional(),
   })
-  .meta({ id: 'AdminRealmImportApplyRequest' });
+  .refine(oneSource, { message: ONE_SOURCE_MESSAGE })
+  .meta({
+    id: 'AdminRealmImportApplyRequest',
+    description: 'Exactly one of file and source: the realm file, or the sandbox to promote.',
+  });
 
 /** `If-Match` of an apply. */
 const applyHeadersSchema = z.looseObject({
@@ -244,7 +302,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
         // A DPoP-bound admin token (#520).
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Plan the import of a realm file',
-        description: `A dry run: answers every change importing the file would make to the realm's policies and to the clients the operator manages, without applying it. Each change names its section, its item (a client's client_id) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, and creating or deleting a client is a security change, as clients.create and clients.delete are. The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client the file leaves out stays unless prune is true. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, resources, system_client), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read and clients.read, since the plan shows the realm's policies and clients as they stand; it applies nothing and shows no secret. A realm with more than ${MAX_IMPORT_CLIENTS} clients is refused (422).`,
+        description: `A dry run: answers every change importing the file would make to the realm's policies and to the clients the operator manages, without applying it. Each change names its section, its item (a client's client_id) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, and creating or deleting a client is a security change, as clients.create and clients.delete are. The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client the file leaves out stays unless prune is true. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, resources, system_client), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read and clients.read, since the plan shows the realm's policies and clients as they stand; it applies nothing and shows no secret. A realm with more than ${MAX_IMPORT_CLIENTS} clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, and each redirect URI that uses http or a loopback host. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs ${SANDBOX_EXPORT_PERMISSION} on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.`,
         'x-qauth-errors': [400, 401, 403, 404, 415, 422, 503],
         params: realmParams,
         body: importRequestSchema,
@@ -272,7 +330,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
         // A DPoP-bound admin token (#520).
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Apply the import of a realm file',
-        description: `Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read and clients.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than ${MAX_IMPORT_CLIENTS} clients is refused (422).`,
+        description: `Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read and clients.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than ${MAX_IMPORT_CLIENTS} clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.`,
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428, 503],
         params: realmParams,
         headers: applyHeadersSchema,
@@ -287,10 +345,12 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
       // The plan again, in the handler's transaction: the request was
       // classified, authorized and approved for the plan its state held,
       // and only that plan is applied.
-      const { plan } = await planOfRequest(request, realm, request.body as ImportApplyRequest, {
-        operationId: IMPORT_OPERATION_IDS.apply,
-        tx,
-      });
+      const { plan, refusal } = await planOfRequest(
+        request,
+        realm,
+        request.body as ImportApplyRequest,
+        { operationId: IMPORT_OPERATION_IDS.apply, tx, applying: true }
+      );
       if (plan.digest !== requestClassification(request).stateVersion) {
         throw new PlanChangedError('the realm moved since the request was authorized');
       }
@@ -303,7 +363,7 @@ export const importRoutes: FastifyPluginAsync = async (fastify) => {
           applyDependencies(request, realm.id, await clientCheckContext(request, realm))
         );
       } catch (error) {
-        throw storeRefusal(error, realm.id);
+        throw refusal(storeRefusal(error, realm.id));
       }
       recordAdminChange(request, auditedImport(plan, applied));
       reply.header('cache-control', 'no-store');

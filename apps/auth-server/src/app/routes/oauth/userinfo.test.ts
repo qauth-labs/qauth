@@ -144,6 +144,15 @@ function createFastifyStub() {
       users: {
         findById: vi.fn() as unknown as Mock,
       },
+      // The token's client (#1111): one never suspended, unless a case says
+      // otherwise.
+      oauthClients: {
+        findByClientId: vi.fn().mockResolvedValue({
+          clientId: 'client-1',
+          notValidBefore: null,
+          suspended: false,
+        }) as unknown as Mock,
+      },
       // #229: email claims resolve from verified attributes under the email
       // scope; the default fixture mirrors the pre-#229 user values.
       userAttributes: {
@@ -633,6 +642,48 @@ describe('GET /userinfo route', () => {
       expect(stale.headers['www-authenticate']).toBe(disabled.headers['www-authenticate']);
       expect(stale.headers['content-type']).toBe(disabled.headers['content-type']);
       expect(stale.body).toBe(disabled.body);
+    });
+
+    it('refuses a token issued before its client was last suspended, also once lifted (#1111)', async () => {
+      const suspendedAt = Date.now() - 60_000;
+      const { fastify, ctx } = createFastifyStub();
+      withUser(fastify, true, null as unknown as number);
+      (
+        fastify.repositories as unknown as { oauthClients: { findByClientId: Mock } }
+      ).oauthClients.findByClientId.mockResolvedValue({
+        clientId: 'client-1',
+        notValidBefore: suspendedAt,
+      });
+      await userinfoRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Userinfo handler was not registered');
+      const ask = async (iat: number) => {
+        emitUserEventMock.mockClear();
+        const request = {
+          jwtPayload: tokenIssuedAt(iat),
+          ip: '127.0.0.1',
+          realm: REALM,
+          headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
+        } as unknown as FastifyRequest;
+        const reply = { send: (body: unknown) => body } as unknown as FastifyReply;
+        return { request, outcome: await handler(request, reply).catch((error: unknown) => error) };
+      };
+
+      const before = await ask(Math.floor((suspendedAt - 60_000) / 1000));
+      expect(before.outcome).toBeInstanceOf(JWTInvalidError);
+      expect(emitUserEventMock).toHaveBeenCalledExactlyOnceWith(
+        before.request,
+        'urn:qauth:event:userinfo.request_failed:v1-rc.0',
+        { error: 'invalid_token', reason: 'issued_before_client_suspension' },
+        expect.objectContaining({ userId: 'user-7' })
+      );
+      expect(
+        (fastify.repositories as unknown as { oauthClients: { findByClientId: Mock } }).oauthClients
+          .findByClientId
+      ).toHaveBeenCalledWith(REALM.id, 'client-1');
+
+      const after = await ask(Math.floor((suspendedAt + 60_000) / 1000));
+      expect(after.outcome).toMatchObject({ sub: 'user-7' });
     });
 
     it('answers a token minted after the user was enabled again (#748)', async () => {

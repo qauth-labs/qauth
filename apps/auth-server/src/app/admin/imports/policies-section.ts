@@ -6,10 +6,13 @@ import {
 
 import {
   defineSection,
+  type EnvironmentBoundPath,
   type ImportChangeDraft,
   type ImportSectionContext,
   type ImportSectionDiff,
   type ImportState,
+  promotionPath,
+  promotionPathSegments,
 } from './section';
 
 /**
@@ -34,6 +37,14 @@ import {
  *   field replaced by nothing: no value, no `<name>Set` flag, no marker.
  *   The file says nothing of a secret; an import of it names the secrets
  *   the target realm lacks (`secretsToSet`).
+ * - Its environment-bound values (#555) are the fields the policy registry
+ *   marks `environmentBound`: the environment ceiling
+ *   (`posture.maxEnvironmentLaxity`), the mail transport and sender
+ *   (`mail.*`), the CIMD trust list (`registration.cimd.trustedDomains`) and
+ *   the CI issuers (`admin.workloadIssuers`). A promotion withholds a change
+ *   of one, path `/policies/<group>/<field>`, unless it is selected; withheld,
+ *   the field keeps the realm's value, so the secrets the plan names are the
+ *   ones the realm's own choices need.
  */
 
 /** A rule over a whole policy document, as the policy store runs it. */
@@ -164,6 +175,69 @@ export function exportedPolicies(state: Pick<ImportState, 'policies'>): Record<s
   return REALM_POLICY_REGISTRY.parse(document, 'document');
 }
 
+/** Members that would reach an object's prototype: never a policy field. */
+const UNSAFE_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** The value at `segments` of `document`, or `undefined` when it holds none. */
+function fieldAt(
+  document: Readonly<Record<string, unknown>>,
+  segments: readonly string[]
+): unknown {
+  let node: unknown = document;
+  for (const segment of segments) {
+    if (!isRecord(node) || !Object.hasOwn(node, segment)) return undefined;
+    node = node[segment];
+  }
+  return node;
+}
+
+/**
+ * The policy changes a promotion withholds unless selected: those of a field
+ * the registry marks environment-bound, never a secret's, each with its path.
+ */
+function environmentBoundPolicies({ state, file }: ImportSectionContext): EnvironmentBoundPath[] {
+  const after = file.policies as Readonly<Record<string, unknown>> | undefined;
+  if (after === undefined) return [];
+  const diff = diffPolicies(state.policies, after, { setSecrets: state.setSecrets });
+  return diff.changes
+    .filter((change) => change.environmentBound && !change.secret)
+    .map((change) => ({
+      path: promotionPath('policies', ...change.path.split('.')),
+      reason: `${change.path} describes the environment the realm runs in`,
+    }));
+}
+
+/**
+ * The file's policies with each withheld path under `/policies` holding the
+ * realm's value: the stored document's, or the field left out (its default)
+ * when the document holds none. A path that names no policy field, or a
+ * secret, changes nothing.
+ */
+function withheldPolicies(
+  { state, file }: ImportSectionContext,
+  withheld: ReadonlySet<string>
+): Record<string, unknown> | undefined {
+  const document = file.policies as Readonly<Record<string, unknown>> | undefined;
+  if (document === undefined) return undefined;
+  let copy: Record<string, unknown> = structuredClone(document) as Record<string, unknown>;
+  for (const path of withheld) {
+    const segments = promotionPathSegments(path);
+    if (segments === undefined || segments[0] !== 'policies' || segments.length < 2) continue;
+    const field = segments.slice(1);
+    if (field.some((segment) => UNSAFE_SEGMENTS.has(segment))) continue;
+    if (SECRET_PATH_SET.has(field.join('.'))) continue;
+    if (fieldAt(copy, field.slice(0, -1)) === undefined) continue;
+    const value = fieldAt(state.policies, field);
+    if (value === undefined) {
+      const parent = fieldAt(copy, field.slice(0, -1));
+      if (isRecord(parent)) delete parent[field[field.length - 1]];
+    } else {
+      copy = withField(copy, field.join('.'), value);
+    }
+  }
+  return copy;
+}
+
 /** The `policies` section. */
 export const POLICIES_SECTION = defineSection({
   name: 'policies',
@@ -175,4 +249,6 @@ export const POLICIES_SECTION = defineSection({
   // (`classificationOfPolicyChange`).
   permissionsFor: (change) =>
     change.class === 'security' ? ['realms.policies.security'] : ['realms.policies.write'],
+  environmentBound: environmentBoundPolicies,
+  withhold: withheldPolicies,
 });

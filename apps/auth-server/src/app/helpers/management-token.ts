@@ -8,6 +8,7 @@ import {
   type FamilyOperationClass,
 } from '../api-conventions/families';
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import { clientCredentialRefusal } from './client-validity';
 import { assertGrantedScopes } from './family-token';
 import { getOrCreateSystemClient, isPortalTokenBeforeScopes } from './oauth-client';
 import { type RealmRow, requestRealm } from './request-realm';
@@ -119,6 +120,12 @@ export async function assertManagementToken(
 
   if (options.requireActiveUser === false) {
     return;
+  }
+  // A token the system client was issued before it was last suspended is
+  // refused, also once the suspension is lifted, and so is any while it lasts
+  // (#1111). Sign-out, above, only ends access, as a disabled account's may.
+  if (clientCredentialRefusal(systemClient, accessTokenIssuedAt(claims)) !== null) {
+    throw new JWTInvalidError('Access token client is not an active client of this realm');
   }
   if (!claims.sub || !uuidSubjectSchema.safeParse(claims.sub).success) {
     throw inactiveSubjectError();

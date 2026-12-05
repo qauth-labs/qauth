@@ -7,6 +7,8 @@ import {
   countsLine,
   needsLine,
   sectionsOf,
+  sourceLine,
+  withheldLines,
 } from './plan-lines';
 
 export { LOOSENING_MARK } from './plan-lines';
@@ -31,12 +33,10 @@ const printable = (line: string): string => displayText(line, Number.POSITIVE_IN
 
 /** The text of `plan`, lines joined by `\n`, with a final newline. */
 export function renderPlan(plan: ImportPlan): string {
-  const lines = [
-    `Import plan for realm ${plan.realmId}`,
-    baseLine(plan),
-    `Digest: ${plan.digest}`,
-    needsLine(plan),
-  ];
+  const lines = [`Import plan for realm ${plan.realmId}`];
+  const source = sourceLine(plan);
+  if (source !== undefined) lines.push(source);
+  lines.push(baseLine(plan), `Digest: ${plan.digest}`, needsLine(plan));
   if (plan.effects.length > 0) lines.push(`Effects: ${plan.effects.join(', ')}`);
   if (plan.changes.length === 0) {
     lines.push('', 'No change: the file matches the realm.');
@@ -49,6 +49,11 @@ export function renderPlan(plan: ImportPlan): string {
         for (const member of changeMemberLines(change)) lines.push(`      ${member}`);
       }
     }
+  }
+  const withheld = withheldLines(plan);
+  if (withheld.length > 0) {
+    lines.push('', `Withheld: environment-bound values not promoted (${withheld.length})`);
+    for (const line of withheld) lines.push(`  ${line}`);
   }
   if (plan.secretsToSet.length > 0) {
     lines.push('', `Secrets to set on the realm itself: ${plan.secretsToSet.join(', ')}`);

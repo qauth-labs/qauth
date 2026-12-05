@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A sandbox realm's configuration promotes to its live realm** ([#555],
+  ADR-019 Decision 11, ADR-020 §4). The import routes of the admin API,
+  `POST /admin/v1-rc.0/realms/{realmId}/imports` and `/imports/apply`, take
+  `source: { "type": "sandbox", "realmId", "select" }` in place of a file:
+  the paired sandbox's realm file, as `realms.export` answers it, is planned
+  against the live realm and applied as any import, each change authorized
+  as its single operation and a security change approved against the plan's
+  digest. Only the live realm's own sandbox is a source (422 otherwise), and
+  the caller needs `realms.export` on it (403). Each import section now
+  declares the values that describe the environment, and the planner takes
+  them as `withheld`: unless `select` names it, a promotion leaves each as
+  the live realm holds it, never deleting one even with `prune`, and lists
+  it in the plan's new `withheld` member with its reason. They are the
+  environment ceiling, every mail setting, the CIMD trust list, the CI
+  workload issuers, a client's `environment` and back-channel logout URI, a
+  client created or deleted whole that is bound to its environment, and
+  each `http` or loopback redirect URI. A change that promotes a selected
+  one is marked `selected`. No secret is read from the sandbox, so none is
+  copied; `secretsToSet` names the live realm's own. The plan's new `source`
+  member names where it came from (`file` for a file), and the audit row
+  records the source, both realms, the selected paths and how many values
+  were withheld. Only an operator-realm admin promotes: a realm-local admin
+  acts on its own realm alone.
+  [Sandbox realm](https://docs.qauth.dev/operate/sandbox-realm/#promotion)
+  describes it.
+
 - **The `qauth` operator command line, with realm file commands** ([#532],
   ADR-018 §5, ADR-019 Decision 7, ADR-020 fork G). The new private app
   `apps/cli` builds one file, `dist/apps/cli/qauth.js` (`pnpm nx build cli`),
@@ -35,6 +61,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An import plan's `environmentBound` mark on a client's redirect URIs
+  is precise** ([#555]). A change of `redirect_uris` or
+  `post_logout_redirect_uris` is marked when it adds or removes a URI that
+  uses `http` or a loopback host, not whenever either list holds an `http`
+  one, and a loopback host over `https` counts too. Each plan change also
+  carries `selected`, so the digest of a plan differs from the one an
+  earlier release gave for the same file: a dry run made before the
+  upgrade answers 409 `plan_changed` at its apply, and an import approval
+  filed before the upgrade is filed again.
+
 - **`token.introspected` is recorded once per token and introspecting
   client** ([#1225]). Every successful `/oauth/introspect` call wrote the event, so a
   resource server that introspects on each request filled the `events` table
@@ -52,6 +88,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **What a client held before its suspension stays refused once the
+  suspension lifts, its access tokens included** ([#1111], ADR-012). A
+  suspension by the tool or the admin API revoked the client's refresh tokens
+  and spent its codes ([#893]), but its access tokens worked until they
+  expired, during the suspension too, and a suspension lifted by hand brought
+  its refresh tokens back. Migration 0085 adds `oauth_clients.not_valid_before`,
+  which triggers set to the commit of the transaction that suspends the
+  client, however it is suspended, and which no lift clears. Wherever a
+  credential is checked against its account's `not_valid_before` ([#748]), it
+  is now checked against its client's too, with the refusal reason
+  `issued_before_client_suspension`: the code and refresh grants
+  (`invalid_grant`), the ID-JAG assertion of the `jwt-bearer` grant, token
+  exchange's subject and actor tokens, introspection (`active: false`),
+  userinfo, the server's own APIs that take an access token (sign-out
+  excepted, as for a disabled account), the admin API's caller and act
+  sessions, and the SSF receiver's token. Where no client authentication runs
+  first, an access token of a client suspended now is refused too
+  (`client_suspended`). A refresh token from before the suspension no longer relates its
+  user to a Shared Signals stream. A browser session is the account's, not
+  the client's, and is not ended. Disabling a realm stays a pause: enabling it
+  brings back what it held
+  ([Accounts](https://docs.qauth.dev/operate/accounts/#clients-and-realms)).
+  Read the [upgrade guide](https://docs.qauth.dev/operate/upgrades/) for a
+  client whose suspension was lifted before the upgrade.
 - **The post-quantum security review's checklist is re-checked against the
   code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
   `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
@@ -86,6 +146,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   budget, and the bench fails when one is passed. ADR-005 has the dated
   table beside the 2026-07-18 one; the ML-DSA-87 row is the FIPS 204 size
   until [#1198] lets the realm signer use it.
+
+- **A fetch process serves one origin only** ([#934]). The egress client's
+  pool handed an idle fetch process to the next exchange whatever its host,
+  so a process that one host had taken over, the threat [#857] bounds, could
+  answer a later exchange with another host, with a forged JWKS or CIMD
+  document for instance. A process now runs only the exchanges of the origin
+  it was started for (`https`, host and port). When the pool is full and no
+  idle process serves a call's origin, an idle process of another origin is
+  ended for it and the call runs in a fresh one; waiting calls get that room
+  in the order they came, so a busy origin cannot hold off the calls to
+  another. A process starts at the lowest CPU priority. The pool no longer
+  takes a `timeout` from a process, which only its own deadlines give, nor a
+  `size` failure reported before the end of the TLS handshake; after it,
+  `network` or `size` is still the process's word, as only the process sees
+  the bytes. Reuse for one origin keeps an exchange at about 15 ms; a fresh
+  process for every exchange would cost about 230 ms.
 
 ## [0.2.10] - 2026-12-04
 
@@ -5513,6 +5589,7 @@ It adds migrations 0068 and 0069.
 [#551]: https://github.com/qauth-labs/qauth/issues/551
 [#552]: https://github.com/qauth-labs/qauth/issues/552
 [#553]: https://github.com/qauth-labs/qauth/issues/553
+[#555]: https://github.com/qauth-labs/qauth/issues/555
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#577]: https://github.com/qauth-labs/qauth/issues/577
@@ -5585,6 +5662,7 @@ It adds migrations 0068 and 0069.
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
+[#934]: https://github.com/qauth-labs/qauth/issues/934
 [#949]: https://github.com/qauth-labs/qauth/issues/949
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
@@ -5622,6 +5700,7 @@ It adds migrations 0068 and 0069.
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108
 [#1109]: https://github.com/qauth-labs/qauth/issues/1109
 [#1110]: https://github.com/qauth-labs/qauth/issues/1110
+[#1111]: https://github.com/qauth-labs/qauth/issues/1111
 [#1118]: https://github.com/qauth-labs/qauth/issues/1118
 [#1138]: https://github.com/qauth-labs/qauth/issues/1138
 [#1143]: https://github.com/qauth-labs/qauth/issues/1143

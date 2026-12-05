@@ -45,7 +45,8 @@ export type NewOAuthClient = InferInsertModel<typeof oauthClients>;
  * Fields an application write may change. `suspended` / `suspendedAt` are left
  * out on purpose (ANT-2026-DR5XI3LV): a suspension is operator state, set and
  * lifted only by the operator tooling (`scripts/client-suspension.ts`), so no
- * route can write it through `update`, not even by mistake. `idJagTargets` is
+ * route can write it through `update`, not even by mistake. So is
+ * `notValidBefore` (#1111), which only the triggers of migration 0085 move. `idJagTargets` is
  * left out for the same reason (#434): only the `db:seed-oauth-clients`
  * manifest writes a client's ID-JAG targets. `webauthnAllowedOrigins` is left
  * out too (#467): the operator sets a client's passkey origins through the
@@ -62,6 +63,7 @@ export type UpdateOAuthClient = Partial<
     | 'realmId'
     | 'suspended'
     | 'suspendedAt'
+    | 'notValidBefore'
     | 'idJagTargets'
     | 'webauthnAllowedOrigins'
     | 'dpopBoundAccessTokens'
