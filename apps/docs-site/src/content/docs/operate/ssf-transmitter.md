@@ -3,7 +3,7 @@ title: SSF transmitter
 description: Turn on QAuth's Shared Signals Framework transmitter, register a receiver, and run the verification event end to end.
 sidebar:
   order: 11
-lastVerified: '2026-11-15'
+lastVerified: '2026-12-05'
 ---
 
 QAuth can be an [OpenID Shared Signals Framework 1.0](https://openid.net/specs/openid-sharedsignals-framework-1_0-final.html)
@@ -131,9 +131,12 @@ What a stream hears when an operator switches something off ([Accounts](/operate
   is recorded. QAuth still refuses everything the account held at its next use, but a receiver
   that verifies tokens itself does not hear of it. Use the tool.
 - **A suspended client.** Nothing is sent: neither CAEP 1.0 nor RISC 1.0 has an event for a client,
-  and the client's own stream stops while it is suspended. The suspension revokes the client's
-  refresh tokens, so the relations they made end with them: a resource server's users related
-  only through them, say, are swept from its stream. Lifting the suspension brings no token back.
+  and the client's own stream stops while it is suspended. A refresh token the client was issued
+  before its last suspension relates no user to a stream any more, whether the suspension revoked
+  it (the tool and the admin API do) or not (a suspension by hand), so the relations it made end
+  with it: a resource server's users related only through such tokens, say, are swept from its
+  stream. Lifting the suspension brings no token back. A receiver that verifies the client's
+  access tokens itself is not told: it accepts them until they expire.
 - **A disabled realm.** Nothing is sent for disabling or enabling it. While it is off no request
   reaches the realm, but delivery does not stop: events still pending, and any an operator's tool
   records meanwhile (`db:disable-user` on one of its accounts, say), are still pushed to its
@@ -143,7 +146,8 @@ What a stream hears when an operator switches something off ([Accounts](/operate
 A receiver may add any client of the realm, but a client's own credential changes (its secret, its
 API keys) reach only that client's stream. Taking the scope away, disabling or suspending the
 client, or deleting it stops its deliveries, and its token stops working on `/ssf/` at once, not
-when it expires; deleting the client deletes its stream.
+when it expires; deleting the client deletes its stream. A token the client held before a
+suspension stays refused there once the suspension is lifted: the receiver obtains a new one.
 
 Give the relying party's client `client_credentials`, the `ssf:stream` scope and the realm's issuer
 as its audience, beside what its users sign in with, and keep the `client_credentials` grant to

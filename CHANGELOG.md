@@ -101,6 +101,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **What a client held before its suspension stays refused once the
+  suspension lifts, its access tokens included** ([#1111], ADR-012). A
+  suspension by the tool or the admin API revoked the client's refresh tokens
+  and spent its codes ([#893]), but its access tokens worked until they
+  expired, during the suspension too, and a suspension lifted by hand brought
+  its refresh tokens back. Migration 0085 adds `oauth_clients.not_valid_before`,
+  which triggers set to the commit of the transaction that suspends the
+  client, however it is suspended, and which no lift clears. Wherever a
+  credential is checked against its account's `not_valid_before` ([#748]), it
+  is now checked against its client's too, with the refusal reason
+  `issued_before_client_suspension`: the code and refresh grants
+  (`invalid_grant`), token exchange's subject and actor tokens, introspection
+  (`active: false`), userinfo, the server's own APIs that take an access
+  token, the admin API's caller and act sessions, and the SSF receiver's
+  token. A refresh token from before the suspension no longer relates its
+  user to a Shared Signals stream. A browser session is the account's, not
+  the client's, and is not ended. Disabling a realm stays a pause: enabling it
+  brings back what it held
+  ([Accounts](https://docs.qauth.dev/operate/accounts/#clients-and-realms)).
+  Read the [upgrade guide](https://docs.qauth.dev/operate/upgrades/) for a
+  client whose suspension was lifted before the upgrade.
 - **The post-quantum security review's checklist is re-checked against the
   code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
   `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
@@ -5689,6 +5710,7 @@ It adds migrations 0068 and 0069.
 [#1108]: https://github.com/qauth-labs/qauth/issues/1108
 [#1109]: https://github.com/qauth-labs/qauth/issues/1109
 [#1110]: https://github.com/qauth-labs/qauth/issues/1110
+[#1111]: https://github.com/qauth-labs/qauth/issues/1111
 [#1118]: https://github.com/qauth-labs/qauth/issues/1118
 [#1138]: https://github.com/qauth-labs/qauth/issues/1138
 [#1143]: https://github.com/qauth-labs/qauth/issues/1143
