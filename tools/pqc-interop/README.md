@@ -48,7 +48,10 @@ introspection endpoint, then:
    - a signed `pqc_kid` that names another ML-DSA-65 key in the set (a second
      key is added, as a set holds two during a rotation);
    - a signed `pqc_kid` that names the Ed25519 key;
-   - a signed `pqc_kid` that names no published key.
+   - a signed `pqc_kid` that names no published key;
+   - the token as issued, against a copy of the set in which another key sits
+     under its `pqc_kid` and the key that signed sits, first, under another
+     `kid`: only resolution by `pqc_kid` refuses it.
 4. **Shape changes.** The server's own JWKS, with its `AKP` entry changed, must
    be refused: without `pub`, with `priv`, with `alg: "ML-DSA-44"`, and with
    `pub` holding the key as a SubjectPublicKeyInfo rather than raw.

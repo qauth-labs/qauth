@@ -235,8 +235,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   TypeScript backend. It requires the published `AKP` key to have the RFC 9964
   shape, two issued tokens to verify by the key their signed `pqc_kid` names,
   with the detached signature from introspection, and the ML-DSA-65 half alone
-  to refuse a tampered payload, another token's signature and a `pqc_kid` that
-  names another key. A JWKS whose `AKP` entry loses `pub`, gains `priv` or
+  to refuse a tampered payload, another token's signature, a `pqc_kid` that
+  names another key and a key set that publishes another key under the
+  token's `pqc_kid`. A JWKS whose `AKP` entry loses `pub`, gains `priv` or
   changes `alg` fails the job. It runs on changes to the code that makes the
   keys, the signatures, the JWKS and the introspection response. Item 1 is
   done; items 8 and 11 stay open, and hybrid signing stays default-off.

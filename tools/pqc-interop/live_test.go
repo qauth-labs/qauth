@@ -157,11 +157,12 @@ func TestLiveAcceptsAnHonestIssuerAndRefusesEveryCase(t *testing.T) {
 		"ok    refuses a signed pqc_kid that names another published ML-DSA-65 key",
 		"ok    refuses a signed pqc_kid that names the Ed25519 key",
 		"ok    refuses a signed pqc_kid that names no published key",
+		"ok    refuses the token when the key its pqc_kid names did not sign it",
 		"ok    refuses the JWKS when the AKP key has no pub",
 		"ok    refuses the JWKS when the AKP key carries priv",
 		"ok    refuses the JWKS when the AKP key's alg is ML-DSA-44",
 		"ok    refuses the JWKS when the AKP key's pub is an SPKI, not the raw key",
-		"12 checks, 0 failed",
+		"13 checks, 0 failed",
 	} {
 		if !strings.Contains(out, line) {
 			t.Errorf("missing %q in:\n%s", line, out)

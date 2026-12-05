@@ -27,6 +27,7 @@ const maxResponseBytes = 1 << 20
 const (
 	secondKeyKid   = "pqc-interop-second-key"
 	unpublishedKid = "pqc-interop-unpublished-key"
+	movedKeyKid    = "pqc-interop-moved-key"
 )
 
 // mlDSA65SPKIPrefix is the DER that wraps a raw ML-DSA-65 public key into a
@@ -186,7 +187,18 @@ func (r *liveRun) negativeCases(keys *KeySet, jwks []byte, signingKey ed25519.Pr
 	compact, err := tamperedPayload(signingKey, token)
 	refuse("refuses a tampered payload, re-signed with Ed25519", compact, signature, keys, err)
 
-	refuse("refuses the ML-DSA-65 signature of another token", string(token.SigningInput)+"."+base64URL.EncodeToString(token.Ed25519Signature), otherSignature, keys, nil)
+	issued := string(token.SigningInput) + "." + base64URL.EncodeToString(token.Ed25519Signature)
+	refuse("refuses the ML-DSA-65 signature of another token", issued, otherSignature, keys, nil)
+
+	// The token as issued, with a key set in which the key its pqc_kid names
+	// is another one and the key that signed sits, first, under another kid:
+	// only resolution by pqc_kid refuses it, not a changed signing input.
+	moved, err := withSigningKeyMoved(jwks, token)
+	var movedKeys *KeySet
+	if err == nil {
+		movedKeys, err = ParseKeySet(moved)
+	}
+	refuse("refuses the token when the key its pqc_kid names did not sign it", issued, signature, movedKeys, err)
 
 	widened, err := withSecondMLDSAKey(jwks)
 	var widenedKeys *KeySet
@@ -314,6 +326,47 @@ func withSecondMLDSAKey(jwks []byte) ([]byte, error) {
 		"kid": secondKeyKid,
 		"use": "sig",
 		"pub": base64URL.EncodeToString(second.PublicKey().Bytes()),
+	})
+	return json.Marshal(doc)
+}
+
+// withSigningKeyMoved publishes the key the token's pqc_kid names under
+// another kid, first in the set, and a freshly generated ML-DSA-65 key under
+// the token's pqc_kid. A verifier that took the first AKP key, or any key
+// that verifies, would accept the token against this set.
+func withSigningKeyMoved(jwks []byte, token *Token) ([]byte, error) {
+	pqcKid, err := headerString(token, "pqc_kid")
+	if err != nil {
+		return nil, err
+	}
+	doc, keys, err := decodeKeySet(jwks)
+	if err != nil {
+		return nil, err
+	}
+	var signing map[string]any
+	rest := make([]any, 0, len(keys))
+	for _, key := range keys {
+		entry, ok := key.(map[string]any)
+		if ok && signing == nil && entry["kty"] == "AKP" && entry["kid"] == pqcKid {
+			signing = entry
+			continue
+		}
+		rest = append(rest, key)
+	}
+	if signing == nil {
+		return nil, fmt.Errorf("no AKP entry under kid %q", pqcKid)
+	}
+	signing["kid"] = movedKeyKid
+	other, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		return nil, err
+	}
+	doc["keys"] = append(append([]any{signing}, rest...), map[string]any{
+		"kty": "AKP",
+		"alg": algMLDSA65,
+		"kid": pqcKid,
+		"use": "sig",
+		"pub": base64URL.EncodeToString(other.PublicKey().Bytes()),
 	})
 	return json.Marshal(doc)
 }

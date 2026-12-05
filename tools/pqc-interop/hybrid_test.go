@@ -86,6 +86,20 @@ func TestVerifyRefusesWithTheMLDSAHalfAlone(t *testing.T) {
 		}
 		refusedByMLDSAOnly(t, verifyFixture(t, widenedKeys, forged, signature), "does not verify under pqc_kid \""+secondKeyKid)
 	})
+	t.Run("the key under pqc_kid is not the one that signed", func(t *testing.T) {
+		moved, err := withSigningKeyMoved(jwks, token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		movedKeys, err := ParseKeySet(moved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if movedKeys.mldsa[movedKeyKid] == nil || !movedKeys.mldsa[movedKeyKid].Equal(f.mlKey.PublicKey()) {
+			t.Fatal("the signing key is not published under the moved kid")
+		}
+		refusedByMLDSAOnly(t, verifyFixture(t, movedKeys, compact, signature), "does not verify under pqc_kid \""+f.mlKid)
+	})
 	t.Run("pqc_kid naming the Ed25519 key", func(t *testing.T) {
 		forged, err := withPqcKid(f.edKey, token, f.edKid)
 		if err != nil {
