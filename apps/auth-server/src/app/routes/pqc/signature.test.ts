@@ -1,3 +1,4 @@
+import rateLimit from '@fastify/rate-limit';
 import {
   extractJwsSigningInput,
   getSignatureBackend,
@@ -71,7 +72,7 @@ afterEach(async () => {
  * the realm `served` (the first realm by default). Two realms hold hybrid
  * pairs, so a token of one can be asked for on the other's issuer.
  */
-async function buildApp(options: { served?: 'first' | 'second' } = {}) {
+async function buildApp(options: { served?: 'first' | 'second'; rateLimitMax?: number } = {}) {
   const signer = createTestSigner({ hybridSigning: true });
   const realm: TokenRealm = { id: await signer.addRealm({ issuer: ISSUER }), issuer: ISSUER };
   const other: TokenRealm = {
@@ -98,6 +99,10 @@ async function buildApp(options: { served?: 'first' | 'second' } = {}) {
   });
   // The error handler first, as the app registers it (#365).
   await app.register(errorHandler);
+  // The global limit, as the app registers it before the routes, when asked.
+  if (options.rateLimitMax !== undefined) {
+    await app.register(rateLimit, { global: true, max: options.rateLimitMax, timeWindow: 60_000 });
+  }
   await app.register(signatureRoute, { prefix: '/pqc' });
   await app.ready();
   return { app, redis, realm, other };
@@ -227,8 +232,22 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
     expect(response.statusCode, response.body).toBe(400);
     expect(response.headers['content-type']).toMatch(PROBLEM_CONTENT_TYPE);
     expect(response.json()).toMatchObject({ status: 400 });
+    // Refused by the query validation, before the handler runs, and still
+    // kept by no cache.
+    expect(response.headers['cache-control']).toBe('no-store');
     // Refused before the store is read.
     expect(redis.get).not.toHaveBeenCalled();
+  });
+
+  it("marks the rate limiter's 429 no-store too, which the handler never sees", async () => {
+    const { app, realm } = await buildApp({ rateLimitMax: 1 });
+    const digest = jwsSigningInputDigest(await issueAccessToken(app, realm, PAYLOAD));
+
+    expect((await fetchSignature(app, `?digest=${digest}`)).statusCode).toBe(200);
+    const limited = await fetchSignature(app, `?digest=${digest}`);
+
+    expect(limited.statusCode, limited.body).toBe(429);
+    expect(limited.headers['cache-control']).toBe('no-store');
   });
 
   it('answers 503 with Retry-After, never 404, when the store cannot be read', async () => {

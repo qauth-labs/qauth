@@ -196,12 +196,15 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
       const token = await machineToken();
       const exp = Number(decodeJwtClaims(token)['exp']);
 
+      // The server reads its clock after this one, so the token's remaining
+      // lifetime it sees is at most this.
+      const remainingBefore = exp - Date.now() / 1000;
       const response = await reference(jwsSigningInputDigest(token));
 
       expect(response.statusCode, response.body).toBe(200);
       const maxAge = maxAgeOf(response);
       expect(maxAge).toBeGreaterThan(0);
-      expect(maxAge).toBeLessThanOrEqual(exp - Date.now() / 1000);
+      expect(maxAge).toBeLessThanOrEqual(remainingBefore);
     });
 
     it('answers 404 for a digest no token of the realm has', async () => {

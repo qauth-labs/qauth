@@ -48,7 +48,10 @@ const signatureSchema = z.object({
  * - `404` when it keeps none: the token was not signed hybrid in this realm,
  *   it was signed before the store moved to the digest (#1232), or it has
  *   expired. `400` for a missing or malformed `digest`. Both are problem
- *   documents (RFC 9457), and no error answer is cached.
+ *   documents (RFC 9457). No answer but a `200` may be kept by a cache: the
+ *   route's `onSend` hook marks every other one `no-store`, those that the
+ *   query validation and the rate limiter give before the handler runs
+ *   included.
  * - `503` when the store cannot be read: an outage, never a missing
  *   signature, so a verifier does not refuse the token for it.
  *
@@ -76,11 +79,17 @@ export default async function (fastify: FastifyInstance) {
         response: { 200: signatureSchema },
       },
       config: { surface: 'meta' },
+      // No cache keeps an answer that is not the signature: a 503 is an
+      // outage, a 404 is cheap to ask again, a 429 ends with its window. A
+      // route `onSend` hook runs for every answer of the route, the 400 of
+      // the query validation and the 429 of the rate limiter's `onRequest`
+      // included, which the handler never sees.
+      onSend: async (_request, reply, payload) => {
+        if (reply.statusCode !== 200) reply.header('Cache-Control', 'no-store');
+        return payload;
+      },
     },
     async (request, reply) => {
-      // Until an answer is found, no cache keeps it: a 503 is an outage, and
-      // a 404 is cheap to ask again.
-      reply.header('Cache-Control', 'no-store');
       const realm = requestRealm(request);
       const nowSeconds = Date.now() / 1000;
 
