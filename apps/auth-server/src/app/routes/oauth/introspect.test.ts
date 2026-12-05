@@ -92,6 +92,9 @@ function createFastifyStub() {
       exists: vi.fn().mockResolvedValue(0),
       setex: vi.fn().mockResolvedValue('OK'),
       get: vi.fn().mockResolvedValue(null),
+      // The introspection marker: every token is new to its caller.
+      set: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
     },
     log: {
       debug: vi.fn(),
@@ -1316,9 +1319,12 @@ describe('POST /oauth/introspect route', () => {
       const { fastify, ctx } = createFastifyStub();
       const keys = new Map<string, number>();
       const redis = fastify.redis as unknown as Record<string, Mock>;
-      redis['set'] = vi.fn(async (key: string, _value: string, _ex: string, ttl: number) => {
-        if (keys.has(key)) return null;
-        keys.set(key, ttl);
+      // `NX` is honoured and `EX` is read as seconds, so a call without
+      // either behaves as Redis would and the tests below catch it.
+      redis['set'] = vi.fn(async (key: string, _value: string, ...args: (string | number)[]) => {
+        if (args.includes('NX') && keys.has(key)) return null;
+        const ex = args.indexOf('EX');
+        keys.set(key, ex === -1 ? Number.POSITIVE_INFINITY : Number(args[ex + 1]));
         return 'OK';
       });
       redis['del'] = vi.fn(async (key: string) => (keys.delete(key) ? 1 : 0));
@@ -1360,7 +1366,7 @@ describe('POST /oauth/introspect route', () => {
     }
 
     it('records the first introspection by a resource server and not its repeats', async () => {
-      const { keys, introspect } = await introspection();
+      const { keys, redis, introspect } = await introspection();
 
       for (let i = 0; i < 3; i++) {
         expect((await introspect(RESOURCE_SERVER)).active).toBe(true);
@@ -1373,6 +1379,7 @@ describe('POST /oauth/introspect route', () => {
       // The marker is the realm's, the token's and the caller's, and lives
       // as long as the token does.
       const marker = REDIS_KEYS.INTROSPECTED('realm-1', JTI, RESOURCE_SERVER.clientId);
+      expect(redis['set']).toHaveBeenCalledWith(marker, '1', 'EX', expect.any(Number), 'NX');
       expect([...keys.keys()]).toEqual([marker]);
       expect(keys.get(marker)).toBeGreaterThanOrEqual(299);
       expect(keys.get(marker)).toBeLessThanOrEqual(300);
@@ -1411,6 +1418,26 @@ describe('POST /oauth/introspect route', () => {
 
       expect(introspectedEvents()).toHaveLength(2);
       expect(redis['set']).not.toHaveBeenCalled();
+    });
+
+    it('records every introspection of a token with no exp, setting no marker', async () => {
+      const { redis, introspect } = await introspection({ exp: undefined });
+
+      await introspect(RESOURCE_SERVER);
+      await introspect(RESOURCE_SERVER);
+
+      expect(introspectedEvents()).toHaveLength(2);
+      expect(redis['set']).not.toHaveBeenCalled();
+    });
+
+    it('sets no marker for an introspection that answers inactive', async () => {
+      const { fastify, redis, introspect } = await introspection();
+      (fastify.redis.exists as unknown as Mock).mockResolvedValue(1);
+
+      expect((await introspect(RESOURCE_SERVER)).active).toBe(false);
+
+      expect(redis['set']).not.toHaveBeenCalled();
+      expect(introspectedEvents()).toHaveLength(0);
     });
 
     it('takes the marker back when the event could not be written, so the next one records it', async () => {
