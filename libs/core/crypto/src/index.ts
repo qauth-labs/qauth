@@ -50,8 +50,11 @@ export {
   PQC_PARALLEL_HYBRID_ID,
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_SIGNATURE_MEMBER,
+  PQC_SIGNATURE_MEMBER_SUFFIX,
   PQC_VERSIONS_METADATA_MEMBER,
   type PqcAlgorithm,
+  type PqcSignatureMemberOf,
+  pqcSignatureMemberOf,
 } from './lib/hybrid-constants';
 export {
   extractJwsSigningInput,
