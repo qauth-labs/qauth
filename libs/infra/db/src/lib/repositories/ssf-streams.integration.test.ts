@@ -563,6 +563,56 @@ describe('SSF streams integration (real Postgres)', () => {
     expect(await related(heldBefore)).toBe(true);
   });
 
+  it('relates a user by no refresh token its client was issued before it was last suspended (#1111)', async () => {
+    const realmId = await realm();
+    const receiver = await client(realmId);
+    const userId = (
+      await pool().query<{ id: string }>(
+        `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
+        [realmId]
+      )
+    ).rows[0].id;
+    const refresh = (issued: { familyCreatedAt: number; createdAt: number }) =>
+      pool().query(
+        `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_created_at, created_at, expires_at, revoked)
+         VALUES ($1, $2, $3, $4, $5, $6, false)`,
+        [
+          randomUUID().replaceAll('-', '').padEnd(64, '0'),
+          userId,
+          receiver.id,
+          issued.familyCreatedAt,
+          issued.createdAt,
+          NOW + 60_000,
+        ]
+      );
+    const related = () => streams.isRelatedUser(realmId, receiver.id, userId, NOW);
+    // Suspended by hand at SUSPENDED_AT and lifted since: the trigger of
+    // migration 0085 never lets the time move back, so it is set by an UPDATE
+    // to a past time only before the first suspension records one.
+    const SUSPENDED_AT = NOW - 60_000;
+    await pool().query(`UPDATE oauth_clients SET not_valid_before = $1 WHERE id = $2`, [
+      SUSPENDED_AT,
+      receiver.id,
+    ]);
+
+    // Issued before the suspension, or rotated since from a family that began
+    // before it: the token endpoint refuses it, so it relates no one.
+    await refresh({ familyCreatedAt: SUSPENDED_AT - 5_000, createdAt: SUSPENDED_AT + 30_000 });
+    expect(await related()).toBe(false);
+    // Issued within the margin after it.
+    await refresh({
+      familyCreatedAt: SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS,
+      createdAt: SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS,
+    });
+    expect(await related()).toBe(false);
+    // Signed in through the client again after the lift.
+    await refresh({
+      familyCreatedAt: SUSPENDED_AT + NOT_VALID_BEFORE_MARGIN_MS + 1,
+      createdAt: SUSPENDED_AT + 30_000,
+    });
+    expect(await related()).toBe(true);
+  });
+
   /** A client of `realmId` with `audience` (`null` for none); its row id and `client_id`. */
   async function clientWithAudience(realmId: string, audience: string[] | null) {
     const clientId = `client-${randomUUID()}`;

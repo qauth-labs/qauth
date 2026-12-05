@@ -241,7 +241,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     expect(await notValidBefore(client)).toBe(first);
   });
 
-  it("keeps the time of the migration for a client the previous release left suspended, once it is lifted", async () => {
+  it('keeps the time of the migration for a client the previous release left suspended, once it is lifted', async () => {
     const realm = await seedRealm();
     const client = await seedClient(realm, 'app', true);
     await migrate();
@@ -253,7 +253,7 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
     expect(await notValidBefore(client)).toBe(recorded);
   });
 
-  it("records nothing when the owner switches the client off or on: that is a pause", async () => {
+  it('records nothing when the owner switches the client off or on: that is a pause', async () => {
     const realm = await seedRealm();
     const client = await seedClient(realm, 'app');
     await migrate();
@@ -283,10 +283,9 @@ describe('migration 0085 — oauth_clients.not_valid_before (seed-then-migrate)'
       )
     ).rejects.toMatchObject(refused);
     await expect(
-      db().query(
-        `UPDATE oauth_clients SET not_valid_before = not_valid_before - 1 WHERE id = $1`,
-        [client]
-      )
+      db().query(`UPDATE oauth_clients SET not_valid_before = not_valid_before - 1 WHERE id = $1`, [
+        client,
+      ])
     ).rejects.toMatchObject(refused);
 
     expect(await notValidBefore(client)).toBe(recorded);
