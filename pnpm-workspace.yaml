@@ -28,6 +28,11 @@ minimumReleaseAgeExclude:
   # unredacted. keys-aws-kms passes the KMS client no logger, so the tree was not
   # exposed. Published 2026-10-30T23:11:40Z: remove after 2026-11-06T23:12Z.
   - '@smithy/core@3.38.1'
+  # The fix of GHSA-w3gc-668g-rf8f (high) for the tree's cross-spawn 7.0.6,
+  # taken by the cross-spawn floor in `overrides` below. Published by its
+  # maintainer from the v7.1.1 tag at 2026-11-28T23:09:49Z: remove after
+  # 2026-12-05T23:10Z.
+  - 'cross-spawn@7.1.1'
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
@@ -86,27 +91,6 @@ auditConfig:
     # request. Until a patched picomatch is published, or 2026-12-18,
     # whichever comes first.
     - GHSA-fc5q-39xc-vjpf
-    # cross-spawn >=7.0.0 <7.1.0, critical: on Windows, a batch file that
-    # forwards its arguments (`%*`) makes cmd.exe parse them twice, so a
-    # crafted argument breaks out of its quotes and runs commands. Fixed in
-    # 7.1.0 (2026-11-28), which minimumReleaseAge holds back until 2026-12-05
-    # (7.1.2 until 2026-12-06). Its copy (7.0.6) comes through development
-    # tooling only: eslint, and foreground-child under glob 10, which
-    # archiver-utils (testcontainers) and jest pull in. Every package that
-    # reaches it is a dev dependency, so no image carries it. CI and the images
-    # run on Linux, where the flaw does not exist, and no argument these tools
-    # spawn comes from a request. Until the lockfile takes a matured 7.1.x, or
-    # 2026-12-06, whichever comes first.
-    - GHSA-ghv9-86vm-4v8m
-    # cross-spawn >=7.0.4 <7.1.0, high (published 2026-12-04): on Windows,
-    # backslashes before a double quote in an argument are not escaped, so the
-    # argument breaks out of its quotes and injects further arguments. The same
-    # copy (7.0.6), the same dev-only paths and the same fix (7.1.0, held back
-    # by minimumReleaseAge until 2026-12-05) as GHSA-ghv9-86vm-4v8m above: no
-    # image carries it, CI and the images run on Linux, and no argument these
-    # tools spawn comes from a request. Until the lockfile takes a matured
-    # 7.1.x, or 2026-12-06, whichever comes first.
-    - GHSA-m6qr-m48x-3xhh
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
@@ -179,6 +163,19 @@ overrides:
   # 1.14.5, whose follow-up release notes address "remaining instances" of
   # GHSA-f596. Bounded to the 1.x line dockerode requests.
   '@grpc/grpc-js': '>=1.14.6 <2'
+  # GHSA-w3gc-668g-rf8f (high), patched in 7.1.1: on Windows, a command that is
+  # not written as a plain program name or path (quoted, or with a space)
+  # escapes the detection of a batch file, so its arguments are escaped for a
+  # regular program and one such as `"&calc` runs commands through cmd.exe.
+  # 7.1.1 also carries the 7.1.0 fixes of GHSA-ghv9-86vm-4v8m (critical,
+  # batch-file escaping) and GHSA-m6qr-m48x-3xhh (high, backslashes before a
+  # double quote). Development tooling only: cross-spawn comes through eslint
+  # and through foreground-child under glob 10, which archiver-utils
+  # (testcontainers) and jest pull in, all dev dependencies, so no image
+  # carries it; CI and the images run on Linux. A floor rather than a bump:
+  # eslint 10.13.0 and foreground-child 3.3.1, its only dependents, ask for
+  # '^7.0.6' and the lockfile simply held 7.0.6. Bounded to that 7.x line.
+  cross-spawn: '>=7.1.1 <8'
   # One floor per major, each capped at that major. This replaces a blanket
   # '>=5.0.9' that was premised on GHSA-mh99-v99m-4gvg having no 1.x/2.x fix;
   # the advisory has since been amended (1.1.17 / 2.1.3), and every later one

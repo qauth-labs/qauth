@@ -321,7 +321,12 @@ export default async function (fastify: FastifyInstance) {
             // An introspection whose event was not written leaves no marker,
             // so the next one records it.
             if (introspection.marker !== undefined) {
-              await fastify.redis.del(introspection.marker).catch(() => undefined);
+              await fastify.redis.del(introspection.marker).catch((delError: unknown) => {
+                fastify.log.warn(
+                  { err: delError },
+                  'introspection marker could not be taken back; repeats of this token by this client go unrecorded until it expires'
+                );
+              });
             }
             throw error;
           }
