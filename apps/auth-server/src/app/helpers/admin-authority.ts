@@ -33,7 +33,11 @@ import { z } from 'zod';
 
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
 import { grantCoversRealm, grantedPermissionIds, type LiveAdminGrant } from './admin-grant-rules';
-import { PERMISSION_REGISTRY, type PermissionRegistry } from './admin-permissions';
+import {
+  PERMISSION_REGISTRY,
+  type PermissionRegistry,
+  withinCallerRealm,
+} from './admin-permissions';
 import {
   BUILT_IN_ROLE_NAMES,
   BUILT_IN_ROLES,
@@ -292,7 +296,9 @@ export function unattendedOperationsOf(
  * 4. Any other token is realm-local: the requested realm must be the issuer's
  *    own, with a live grant on it. The operator realm is never its target.
  * 5. The permissions of the matching grants, intersected with the token's
- *    scopes, are the effective permissions.
+ *    scopes, are the effective permissions. A realm-local caller's leave out
+ *    those only an operator-realm admin uses (`operatorRealmOnly`, #694):
+ *    the realm lifecycle and its hosts.
  * 6. A service account's grant of a built-in role that lets it run an
  *    operation unattended, on exactly the requested realm, names that
  *    operation in `unattendedOperations` (#1090).
@@ -380,8 +386,16 @@ export async function resolveAdminAuthority(
     userId: user.id,
     kind: account.kind,
     serviceAccount: account.serviceAccount,
-    permissions: effectivePermissions(granted, request.scopes ?? [], registry),
-    rolePermissions: effectivePermissions(granted, ADMIN_SCOPE_LIST, registry),
+    permissions: withinCallerRealm(
+      effectivePermissions(granted, request.scopes ?? [], registry),
+      operator,
+      registry
+    ),
+    rolePermissions: withinCallerRealm(
+      effectivePermissions(granted, ADMIN_SCOPE_LIST, registry),
+      operator,
+      registry
+    ),
     grantIds: matching.map((grant) => grant.grant.id),
     // A service account alone, and only through a client the operator made
     // (#1090).
@@ -401,7 +415,7 @@ export async function resolveAdminAuthority(
  * with the token's `scopes`. The account itself was checked by the request's
  * own authority stage, so only the grants are read, in `tx`. A realm-local
  * caller holds nothing on another realm (rule 4), and nothing on the operator
- * realm.
+ * realm, and never a permission only an operator-realm admin uses (#694).
  */
 export async function callerPermissionsOnRealm(
   fastify: Pick<FastifyInstance, 'repositories'>,
@@ -427,10 +441,15 @@ export async function callerPermissionsOnRealm(
     options.tx
   );
   const matching = live.filter((grant) => grantCoversRealm(grant, caller.issuerRealm, target));
-  return effectivePermissions(
-    matching.flatMap((grant) => grantedPermissionIds(grant)),
-    scopes ?? [],
-    options.registry ?? PERMISSION_REGISTRY
+  const registry = options.registry ?? PERMISSION_REGISTRY;
+  return withinCallerRealm(
+    effectivePermissions(
+      matching.flatMap((grant) => grantedPermissionIds(grant)),
+      scopes ?? [],
+      registry
+    ),
+    caller.operator,
+    registry
   );
 }
 

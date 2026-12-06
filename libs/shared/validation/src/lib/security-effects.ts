@@ -19,7 +19,9 @@
  *
  * `realm-lifecycle` is not in ADR-019's effect list: its credentials
  * paragraph names realm deletion and ownership transfer as security
- * operations, and #508 gives them this tag.
+ * operations, and #508 gives them this tag. Creating a realm, a sandbox
+ * realm included, carries it too (#694): the new realm's issuer host is
+ * permanent, and it gets keys and an issuer of its own.
  */
 
 /** Every effect tag, in the order the docs page lists them. */
@@ -51,7 +53,7 @@ export const SECURITY_EFFECT_DESCRIPTIONS: Readonly<Record<SecurityEffect, strin
       'Imports a realm file, or promotes a sandbox configuration, whose diff holds any other effect.',
     'federation-operator': 'Acts as a federation operator.',
     'key-custody': 'Rotates a key, rotates the KEK or retires a key.',
-    'realm-lifecycle': 'Deletes a realm or transfers its ownership.',
+    'realm-lifecycle': 'Creates or deletes a realm, or transfers its ownership.',
     'authority-tree-power': 'Revokes by agent or disables a transmitter.',
     'posture-loosening':
       'Loosens the environment posture, lengthens a token or session lifetime or the key rotation interval, or shortens or switches off audit-event retention.',
