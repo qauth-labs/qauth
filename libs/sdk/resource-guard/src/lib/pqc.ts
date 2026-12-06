@@ -1,7 +1,8 @@
 /**
  * The post-quantum half of a hybrid token (#741, ADR-005).
  *
- * A hybrid token is an ordinary Ed25519 compact JWS whose signed protected
+ * A hybrid token is an ordinary compact JWS, Ed25519 or, since #1245, P-384,
+ * whose signed protected
  * header carries `pqc_ver`, `pqc_alg` and `pqc_kid`. Its ML-DSA signature
  * covers the same signing input but travels apart from the token: QAuth hands
  * it out over introspection, as `pqc_signature`. These are the rules of the
@@ -12,7 +13,7 @@
  *
  * 2. a header with none of the three members asserts nothing post-quantum:
  *    it is refused when the guard requires a post-quantum signature, and
- *    accepted on its Ed25519 signature otherwise. A detached signature that
+ *    accepted on its classical signature otherwise. A detached signature that
  *    comes with it is ignored, since nothing the issuer signed vouches for it;
  * 3. `pqc_ver` is the carrier's identifier;
  * 4. `pqc_alg` is `ML-DSA-65` or `ML-DSA-87` (#1198);
@@ -115,8 +116,8 @@ export class PqcPolicy {
     this.#logger = options.logger;
     if (this.#configured === 'accept') {
       this.#logger.warn(
-        "resource-guard: pqc is 'accept', so a token signed with Ed25519 alone is accepted. " +
-          'Anyone able to forge an Ed25519 signature can then present a token without its ' +
+        "resource-guard: pqc is 'accept', so a token with a classical signature alone (Ed25519 or P-384) is accepted. " +
+          'Anyone able to forge that signature can then present a token without its ' +
           "post-quantum signature: this is a downgrade. Set pqc to 'required' once the issuer " +
           'signs every token hybrid.'
       );
@@ -156,7 +157,7 @@ export class PqcPolicy {
   }
 
   /**
-   * Steps 2 to 4, on the protected header the verified Ed25519 signature
+   * Steps 2 to 4, on the protected header the verified classical signature
    * covers, never on a decoded one.
    *
    * @returns what the token asserts, for {@link verify}, or `null` when no
@@ -218,7 +219,7 @@ export class PqcPolicy {
       ML_DSA_PARAMETER_SETS[assertion.alg].signatureBytes
     );
     // The JWS signing input (RFC 7515 §5.1): the token up to its last full
-    // stop, as ASCII bytes, the same bytes its Ed25519 signature covers.
+    // stop, as ASCII bytes, the same bytes its classical signature covers.
     const signingInput = new TextEncoder().encode(token.slice(0, token.lastIndexOf('.')));
     if (
       signatureBytes === undefined ||

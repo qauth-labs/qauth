@@ -381,3 +381,64 @@ describe('JwtValidator — sender-constrained tokens (RFC 9449 §7.2)', () => {
     });
   });
 });
+
+describe('JwtValidator — ES384 tokens (#1245)', () => {
+  async function p384(kid: string) {
+    const pair = await generateKeyPair('ES384', { extractable: true });
+    const jwk = await exportJWK(pair.publicKey);
+    return { privateKey: pair.privateKey, jwk: { ...jwk, alg: 'ES384', use: 'sig', kid } };
+  }
+
+  function es384Token(key: CryptoKey, kid: string, alg = 'ES384'): Promise<string> {
+    return new SignJWT({ sub: 'user-1', client_id: 'client-1' })
+      .setProtectedHeader({ alg, kid, typ: 'at+jwt' })
+      .setIssuedAt()
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setExpirationTime('300s')
+      .sign(key);
+  }
+
+  it('accepts an ES384 token by default, beside the EdDSA key of another realm', async () => {
+    const { privateKey: ecKey, jwk } = await p384('ec-1');
+    const fetchImpl = jwksFetch({ keys: [{ ...publicJwk }, jwk] });
+
+    const result = await validator(fetchImpl).validate(await es384Token(ecKey, 'ec-1'));
+
+    expect(result.sub).toBe('user-1');
+  });
+
+  it('refuses an ES384 token when the operator pinned EdDSA alone', async () => {
+    const { privateKey: ecKey, jwk } = await p384('ec-1');
+    const pinned = new JwtValidator({
+      jwksUri: JWKS_URI,
+      issuer: ISSUER,
+      audience: RESOURCE,
+      allowedAlgorithms: ['EdDSA'],
+      fetch: jwksFetch({ keys: [jwk] }) as never,
+    });
+
+    await expect(pinned.validate(await es384Token(ecKey, 'ec-1'))).rejects.toBeInstanceOf(
+      InvalidTokenError
+    );
+  });
+
+  it('refuses an EdDSA token that names the P-384 key, and an ES384 token another key signed', async () => {
+    const { jwk } = await p384('ec-1');
+    const other = await p384('ec-2');
+    const fetchImpl = jwksFetch({ keys: [jwk] });
+
+    // An EdDSA signature with the P-384 key's kid: no EC key verifies EdDSA.
+    const confused = await new SignJWT({ sub: 'user-1', client_id: 'client-1' })
+      .setProtectedHeader({ alg: 'EdDSA', kid: 'ec-1' })
+      .setIssuedAt()
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setExpirationTime('300s')
+      .sign(privateKey);
+    await expect(validator(fetchImpl).validate(confused)).rejects.toBeInstanceOf(InvalidTokenError);
+    await expect(
+      validator(fetchImpl).validate(await es384Token(other.privateKey, 'ec-1'))
+    ).rejects.toBeInstanceOf(InvalidTokenError);
+  });
+});

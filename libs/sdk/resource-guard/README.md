@@ -188,12 +188,24 @@ client → GET /mcp/memory   Authorization: Bearer <token>
 server → 200  ✅  (resource-guard verified signature, issuer, audience, scopes)
 ```
 
+## ES384 tokens
+
+A QAuth realm signs its tokens with an Ed25519 key (`EdDSA`) or, once it
+moves to one, with a P-384 key (`ES384`). A hybrid token's classical signature is either one;
+its post-quantum signature is checked the same way. This release accepts both
+by default, for access tokens and for security event tokens.
+
+**If you set `allowedAlgorithms` yourself, add `ES384` before the issuer's
+realm switches**, or the guard refuses every token the realm signs from then
+on. The same holds for `securityEvents.allowedAlgorithms`. `EdDSA` stays
+accepted for as long as a realm can hold an Ed25519 key.
+
 ## Validation modes
 
 ### `jwt` (default, recommended)
 
 Verifies the bearer locally against the QAuth JWKS using `jose`. Checks the
-EdDSA signature, `iss`, `exp`, and that `aud` contains this resource. No
+EdDSA or ES384 signature, `iss`, `exp`, and that `aud` contains this resource. No
 per-request call to the AS. The JWKS is cached in-process by
 [QAuth's JWKS cache rule](#the-jwks-cache-rule), so a rotated AS key is picked
 up and a retired one dropped without a restart.
@@ -446,28 +458,28 @@ await app.register(resourceGuardPlugin, {
 
 ## Configuration
 
-| Option                                      | Type                                                               | Default                                        | Notes                                                                                  |
-| ------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `resource`                                  | `string` (required)                                                | —                                              | Resource identifier; `aud` tokens must carry (RFC 8707)                                |
-| `authorizationServer`                       | `string` (required)                                                | —                                              | QAuth issuer identifier                                                                |
-| `requiredScopes`                            | `string[]`                                                         | `[]`                                           | Default scopes for any protected route                                                 |
-| `scopesSupported`                           | `string[]`                                                         | `requiredScopes`                               | Every scope the resource understands; advertised, never required                       |
-| `validationMode`                            | `'jwt' \| 'introspection'`                                         | `'jwt'`                                        | Token-validation strategy                                                              |
-| `jwksUri`                                   | `string`                                                           | `${authorizationServer}/.well-known/jwks.json` | Both modes: introspection verifies locally first                                       |
-| `jwksCacheTtlMs`                            | `number`                                                           | `300000`                                       | JWKS cache lifetime; at most 5 minutes (see above)                                     |
-| `jwksUnknownKidCooldownMs`                  | `number`                                                           | `60000`                                        | Least time between fetches for an unknown `kid`                                        |
-| `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                              |
-| `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                          |
-| `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256']` |
-| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode, and the detached post-quantum signature                            |
-| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode, and to check post-quantum signatures               |
-| `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                       |
-| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a downgrade or a setup that refuses every token                |
-| `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                    |
-| `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA']`                                    | Pinned to defend against alg-confusion                                                 |
-| `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                   |
-| `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                       |
-| `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                                               |
+| Option                                      | Type                                                               | Default                                        | Notes                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `resource`                                  | `string` (required)                                                | —                                              | Resource identifier; `aud` tokens must carry (RFC 8707)                                         |
+| `authorizationServer`                       | `string` (required)                                                | —                                              | QAuth issuer identifier                                                                         |
+| `requiredScopes`                            | `string[]`                                                         | `[]`                                           | Default scopes for any protected route                                                          |
+| `scopesSupported`                           | `string[]`                                                         | `requiredScopes`                               | Every scope the resource understands; advertised, never required                                |
+| `validationMode`                            | `'jwt' \| 'introspection'`                                         | `'jwt'`                                        | Token-validation strategy                                                                       |
+| `jwksUri`                                   | `string`                                                           | `${authorizationServer}/.well-known/jwks.json` | Both modes: introspection verifies locally first                                                |
+| `jwksCacheTtlMs`                            | `number`                                                           | `300000`                                       | JWKS cache lifetime; at most 5 minutes (see above)                                              |
+| `jwksUnknownKidCooldownMs`                  | `number`                                                           | `60000`                                        | Least time between fetches for an unknown `kid`                                                 |
+| `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                                       |
+| `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                                   |
+| `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256', 'ES384']` |
+| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode, and the detached post-quantum signature                                     |
+| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode, and to check post-quantum signatures                        |
+| `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                                |
+| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a downgrade or a setup that refuses every token                         |
+| `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                             |
+| `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA', 'ES384']`                           | Pinned to defend against alg-confusion; see below if you set it                                 |
+| `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                            |
+| `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                                |
+| `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                                                        |
 
 ## Framework-agnostic core
 
@@ -506,8 +518,9 @@ try {
   minted for another resource cannot be replayed here.
 - **No upstream forwarding.** The core only validates and returns _claims_; it
   never returns the raw token to a call site or forwards it to upstream APIs.
-- **Algorithm pinning.** JWT mode accepts `EdDSA` only by default, closing
-  algorithm-confusion attacks.
+- **Algorithm pinning.** JWT mode accepts `EdDSA` and `ES384` only by default,
+  closing algorithm-confusion attacks: the JWKS key a token's `kid` and `alg`
+  name must be of that algorithm's key type (`OKP` Ed25519 or `EC` P-384).
 - **Sender-constrained tokens are refused.** A token bound to a key, DPoP-bound
   (`cnf.jkt`, RFC 9449) or certificate-bound (`cnf["x5t#S256"]`, RFC 8705), is
   refused with `401 invalid_token` in both modes, because this version verifies

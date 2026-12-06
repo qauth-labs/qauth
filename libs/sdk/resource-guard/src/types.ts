@@ -280,10 +280,13 @@ export interface ResourceGuardConfig {
   logger?: ResourceGuardLogger;
 
   /**
-   * Accepted JWT signature algorithms. Defaults to `['EdDSA']` — the only
-   * algorithm QAuth signs a token's JWS with (Ed25519; a hybrid token's
-   * ML-DSA-65 signature is detached, see {@link pqc}). Constrained to defend
-   * against algorithm-confusion attacks.
+   * Accepted JWT signature algorithms. Defaults to `['EdDSA', 'ES384']` — the
+   * algorithms QAuth signs a token's JWS with: a realm's classical key is
+   * Ed25519 or, since #1245, P-384 (a hybrid token's ML-DSA signature is
+   * detached, see {@link pqc}). Constrained to defend against
+   * algorithm-confusion attacks: the key the token's `kid` and `alg` name in
+   * the JWKS must be of the algorithm's type. A guard that sets this itself
+   * must add `ES384` before its issuer's realm signs with P-384.
    */
   allowedAlgorithms?: string[];
 
@@ -328,8 +331,9 @@ export interface SecurityEventsConfig {
   jwksUri?: string;
 
   /**
-   * Accepted SET signature algorithms. Defaults to `['EdDSA', 'RS256']`, the
-   * algorithms of QAuth's `event_signing` keys.
+   * Accepted SET signature algorithms. Defaults to `['EdDSA', 'RS256',
+   * 'ES384']`, the algorithms of QAuth's `event_signing` keys (ES384 since
+   * #1245).
    */
   allowedAlgorithms?: string[];
 

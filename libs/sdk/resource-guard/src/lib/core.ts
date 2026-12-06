@@ -88,6 +88,12 @@ const DPOP_SCHEME_UNSUPPORTED =
  * precede a line terminator, and this function is exported for callers that
  * may not have an HTTP parser's header rules in front of it.
  */
+/**
+ * The algorithms of a QAuth realm's `event_signing` keys, the guard's default
+ * `securityEvents.allowedAlgorithms`: EdDSA, RS256 and, since #1245, ES384.
+ */
+export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'RS256', 'ES384']);
+
 export function extractBearerToken(authorization: string | undefined | null): string | null {
   if (!authorization) {
     return null;
@@ -346,7 +352,7 @@ export class ResourceGuard {
     return new SecurityEventReceiver({
       issuer: this.authorizationServer,
       audience: events.audience,
-      algorithms: events.allowedAlgorithms ?? ['EdDSA', 'RS256'],
+      algorithms: events.allowedAlgorithms ?? [...DEFAULT_SET_ALGORITHMS],
       // The transmitter's keys, kept by the same rule and the same deny-list
       // as the token keys.
       jwks: new JwksCache({
