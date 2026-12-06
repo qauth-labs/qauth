@@ -8,11 +8,25 @@
     "vectors-export": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "tsx src/scripts/export-parallel-hybrid-vectors.ts",
+        "commands": [
+          {
+            "command": "tsx src/scripts/export-parallel-hybrid-vectors.ts",
+            "forwardAllArgs": false
+          },
+          {
+            "command": "tsx src/scripts/export-akp-jwk-vectors.ts",
+            "forwardAllArgs": false
+          },
+          {
+            "command": "tsx src/scripts/export-composite-jws-vectors.ts",
+            "forwardAllArgs": true
+          }
+        ],
+        "parallel": false,
         "cwd": "libs/core/crypto"
       },
       "metadata": {
-        "description": "Write test-vectors/pqc/parallel-hybrid-jws.json, the parallel hybrid JWS vectors (#740), signed by this library from fixed-seed throwaway keys. ML-DSA-65 signing is hedged, so the script keeps every committed case and adds only the ones the file lacks."
+        "description": "Write the post-quantum vectors under test-vectors/pqc/ (#740, #1200): parallel-hybrid-jws.json, signed by this library from fixed-seed throwaway keys; akp-jwk.json, ML-DSA public keys as AKP JWKs; composite-jws.json, the experimental composite JWS of draft-ietf-jose-pq-composite-sigs-07. Signing is randomized, so each script keeps every committed case and adds only the ones its file lacks. Pass --draft <path of the draft's text> to add the draft's own examples to composite-jws.json."
       }
     }
   },
