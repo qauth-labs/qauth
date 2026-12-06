@@ -439,6 +439,28 @@ function withRealmLifetimes(fastify: FastifyInstance): string[] {
   return reads;
 }
 
+/**
+ * Put the stub server in the hybrid posture (ADR-022 §3, #1233): every access
+ * token is signed hybrid as `token`, with a detached signature the stub's
+ * Redis keeps under the token's digest.
+ *
+ * @returns the detached signature, as the token response must carry it
+ */
+function signHybrid(fastify: FastifyInstance, token: string): string {
+  const pqcSignature = 'ZGV0YWNoZWQtbWwtZHNhLXNpZ25hdHVyZQ';
+  Object.assign(fastify.jwtUtils, {
+    isHybridSigningEnabled: () => true,
+    signHybridAccessToken: vi.fn().mockResolvedValue({
+      token,
+      pqcSignature,
+      pqcAlg: 'ML-DSA-65',
+    }),
+    decodeTokenUnsafe: () => ({ jti: 'hybrid-jti', exp: Math.floor(Date.now() / 1000) + 300 }),
+  });
+  Object.assign(fastify.redis, { setex: vi.fn().mockResolvedValue('OK') });
+  return pqcSignature;
+}
+
 describe('POST /oauth/token route — client_credentials grant', () => {
   it("signs with the realm's access lifetime and answers it as expires_in, without a realm query (#527)", async () => {
     const { fastify, ctx } = createFastifyStub();
@@ -7284,6 +7306,24 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
     expect(result).not.toHaveProperty('issued_token_type');
   });
 
+  it('carries a hybrid access token signature beside it (ADR-022 §3, #1233)', async () => {
+    enableIdJag();
+    const idpKey = await wireTrustedIdp();
+    const { fastify, ctx } = setupConsumeStub();
+    const signature = signHybrid(fastify, 'ema.hybrid.jwt');
+
+    const result = (await invoke(
+      fastify,
+      ctx,
+      bearerRequest(await signIdJag(idpKey, { scope: 'chat.read chat.history' }))
+    )) as Record<string, unknown>;
+
+    expect(result['access_token']).toBe('ema.hybrid.jwt');
+    expect(result['access_token_pqc_signature']).toBe(signature);
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.redis.setex).toHaveBeenCalledOnce();
+  });
+
   it("signs with the realm's access lifetime and answers it as expires_in, without a realm query (#527)", async () => {
     enableIdJag();
     const idpKey = await wireTrustedIdp();
@@ -9778,6 +9818,24 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
       `${WORKLOAD_ISSUER}/.well-known/openid-configuration`,
       expect.objectContaining({ source: 'admin', realm: 'default' })
     );
+  });
+
+  it('carries a hybrid access token signature beside it (ADR-022 §3, #1233)', async () => {
+    const { fastify, ctx } = stub();
+    const signature = signHybrid(fastify, 'signed.hybrid.jwt');
+
+    const result = await run(fastify, ctx, await request());
+
+    expect(result).toEqual({
+      access_token: 'signed.hybrid.jwt',
+      access_token_pqc_signature: signature,
+      issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+      expires_in: 120,
+      token_type: 'DPoP',
+      scope: 'qauth:admin:read qauth:admin:write',
+    });
+    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    expect(fastify.redis.setex).toHaveBeenCalledOnce();
   });
 
   it('refuses the exchange without a DPoP proof, before the workload token is read', async () => {

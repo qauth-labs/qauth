@@ -7,6 +7,7 @@ import {
   PQC_ALG_ML_DSA_65,
   PQC_ALG_ML_DSA_87,
   PQC_PARALLEL_HYBRID_ID,
+  pqcSignatureMemberOf,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import {
@@ -16,14 +17,26 @@ import {
 import { JWTInvalidError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { importJWK, type JWK, jwtVerify } from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
+import { loginResponseSchema } from '../schemas/auth';
+import { tokenEndpointResponseSchema } from '../schemas/oauth';
 import {
   getPqcSignature,
   issueAccessToken,
+  issueAccessTokenWithSignature,
+  type IssuedToken,
   lookupPqcSignature,
   PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT,
+  tokenMembers,
 } from './hybrid-token';
 import { readPublishedPqcSignature } from './pqc-signature-store';
 import { failureData } from './user-events';
@@ -678,3 +691,178 @@ describe('#1232 — readPublishedPqcSignature', () => {
     await app.close();
   });
 });
+
+describe('#1233 — the signature beside the token in the body that hands it out', () => {
+  it('a classical token comes alone, with no signature member at all', async () => {
+    const { app, realm } = await buildApp({ hybrid: false });
+    const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
+
+    expect(Object.keys(issued)).toEqual(['token']);
+    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
+    await app.close();
+  });
+
+  it('a hybrid token comes with its stored signature, which verifies over the token', async () => {
+    const { app, realm, signer } = await buildApp({ hybrid: true });
+    const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
+
+    // The signature the reference endpoint and introspection serve for it.
+    const stored = await getPqcSignature(
+      app,
+      issued.token,
+      app.jwtUtils.decodeTokenUnsafe(issued.token).jti
+    );
+    expect(issued.pqcSignature).toBeDefined();
+    expect(issued.pqcSignature).toBe(stored?.pqcSignature);
+
+    const members = tokenMembers('access_token', issued);
+    expect(Object.keys(members)).toEqual(['access_token', 'access_token_pqc_signature']);
+    expect(members.access_token).toBe(issued.token);
+    expect(members[pqcSignatureMemberOf('access_token')]).toBe(issued.pqcSignature);
+
+    // Under the realm's ML-DSA-65 key, as its JWKS publishes it.
+    const jwks = await app.jwtUtils.getJwks(realm);
+    const akp = jwks.keys.find(
+      (key) => (key as { kid?: string }).kid === decodeHeader(issued.token)['pqc_kid']
+    ) as unknown as { kid: string; pub: string } | undefined;
+    expect(akp?.kid).toBe(await activeKid(signer, realm, 'ML-DSA-65'));
+    expect(() =>
+      noble.verify(
+        noble.importKey(akp?.pub ?? '', 'public'),
+        extractJwsSigningInput(issued.token),
+        new Uint8Array(Buffer.from(members.access_token_pqc_signature ?? '', 'base64url'))
+      )
+    ).not.toThrow();
+    await app.close();
+  });
+
+  it('issueAccessToken hands out the same compact JWS, without the signature', async () => {
+    const { app, realm } = await buildApp({ hybrid: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+
+    expect(token.split('.')).toHaveLength(3);
+    expect(token.length).toBeLessThan(1500);
+    await app.close();
+  });
+
+  it("names the member after the token's own member", () => {
+    const issued: IssuedToken = { token: 'header.payload.signature', pqcSignature: 'c2ln' };
+
+    expect(tokenMembers('id_token', issued)).toEqual({
+      id_token: 'header.payload.signature',
+      id_token_pqc_signature: 'c2ln',
+    });
+    expect(tokenMembers('logout_token', { token: 'header.payload.signature' })).toEqual({
+      logout_token: 'header.payload.signature',
+    });
+  });
+
+  /**
+   * RFC 6749 §5.1: "The client MUST ignore unrecognized value names in the
+   * response." A client that reads the members it knows, as here, and drops
+   * the rest (Zod's default for an object), gets from a hybrid token's
+   * response what it gets from a classical one, and the access token it uses
+   * verifies with the realm's Ed25519 key alone, as before hybrid signing.
+   */
+  describe('a client that ignores unknown members is unaffected (RFC 6749 §5.1)', () => {
+    const rfc6749Client = z.object({
+      access_token: z.string(),
+      token_type: z.string(),
+      expires_in: z.number().optional(),
+      refresh_token: z.string().optional(),
+      scope: z.string().optional(),
+    });
+
+    /**
+     * The token endpoint's and `/auth/login`'s answers for a token of a
+     * server with `hybrid`, serialized through the routes' own response
+     * schemas.
+     */
+    async function answers(hybrid: boolean) {
+      const { app: issuer, realm } = await buildApp({ hybrid });
+      const issued = await issueAccessTokenWithSignature(issuer, realm, PAYLOAD);
+      const jwks = await issuer.jwtUtils.getJwks(realm);
+      await issuer.close();
+
+      const app = Fastify().withTypeProvider<ZodTypeProvider>();
+      app.setValidatorCompiler(validatorCompiler);
+      app.setSerializerCompiler(serializerCompiler);
+      app.post(
+        '/oauth/token',
+        { schema: { response: { 200: tokenEndpointResponseSchema } } },
+        () => ({
+          ...tokenMembers('access_token', issued),
+          expires_in: 900,
+          token_type: 'Bearer' as const,
+          scope: 'read',
+        })
+      );
+      app.post('/auth/login', { schema: { response: { 200: loginResponseSchema } } }, () => ({
+        ...tokenMembers('access_token', issued),
+        refresh_token: 'a1b2c3',
+        expires_in: 900,
+        token_type: 'Bearer' as const,
+      }));
+      const served = {
+        token: await app.inject({ method: 'POST', url: '/oauth/token' }),
+        login: await app.inject({ method: 'POST', url: '/auth/login' }),
+      };
+      await app.close();
+      return { issued, jwks, served };
+    }
+
+    it.each(['token', 'login'] as const)(
+      'reads the same members from the %s response of a hybrid token as of a classical one',
+      async (route) => {
+        const classical = await answers(false);
+        const hybrid = await answers(true);
+        const classicalResponse = classical.served[route];
+        const hybridResponse = hybrid.served[route];
+        expect(hybridResponse.statusCode, hybridResponse.body).toBe(200);
+        expect(String(hybridResponse.headers['content-type'])).toMatch(/^application\/json/);
+
+        // The schema keeps the member for a hybrid token, and has none for a
+        // classical one.
+        const hybridBody = hybridResponse.json<Record<string, unknown>>();
+        const classicalBody = classicalResponse.json<Record<string, unknown>>();
+        expect(hybridBody['access_token_pqc_signature']).toBe(hybrid.issued.pqcSignature);
+        expect(classicalBody).not.toHaveProperty('access_token_pqc_signature');
+        expect(Object.keys(hybridBody).filter((name) => !name.endsWith('_pqc_signature'))).toEqual(
+          Object.keys(classicalBody)
+        );
+
+        // The client reads the same members, the token aside.
+        const read = rfc6749Client.parse(hybridBody);
+        const { access_token: classicalToken, ...classicalRest } =
+          rfc6749Client.parse(classicalBody);
+        const { access_token: token, ...rest } = read;
+        expect(rest).toEqual(classicalRest);
+        expect(read).not.toHaveProperty('access_token_pqc_signature');
+
+        // And the token is the compact JWS alone, verified with the Ed25519
+        // key and nothing else, as the classical one is.
+        expect(token).toBe(hybrid.issued.token);
+        for (const [compact, jwks] of [
+          [token, hybrid.jwks],
+          [classicalToken, classical.jwks],
+        ] as const) {
+          const kid = decodeHeader(compact)['kid'];
+          const okp = jwks.keys.find((key) => (key as { kid?: string }).kid === kid) as JWK;
+          expect(okp.kty).toBe('OKP');
+          const { payload } = await jwtVerify(compact, await importJWK(okp, 'EdDSA'), {
+            algorithms: ['EdDSA'],
+            issuer: ISSUER,
+          });
+          expect(payload.sub).toBe(PAYLOAD.sub);
+        }
+      }
+    );
+  });
+});
+
+/** The protected header of a compact JWS, decoded without checking it. */
+function decodeHeader(token: string): Record<string, unknown> {
+  return JSON.parse(
+    Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf-8')
+  ) as Record<string, unknown>;
+}

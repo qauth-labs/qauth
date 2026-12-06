@@ -142,6 +142,11 @@ const REGISTERED_NAME_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // the metadata member that names that endpoint (#1232). They stay QAuth's
   // until IANA registers them (ADR-022 §8).
   'ADR-022 §2': ['pqc_signature', 'pqc_alg', 'pqc_signature_endpoint'],
+  // ADR-022 §3 fixed the name of the member that carries an access token's
+  // detached signature beside it in a token response (#1233):
+  // `pqcSignatureMemberOf('access_token')`. The `id_token` and `logout_token`
+  // members join when those tokens are hybrid (#1235).
+  'ADR-022 §3': ['access_token_pqc_signature'],
 };
 
 /** Every allowed non-camelCase name, mapped to the group it comes from. */

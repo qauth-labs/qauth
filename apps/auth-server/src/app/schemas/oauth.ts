@@ -7,7 +7,12 @@ import {
   OAUTH_URI_PARAM_MAX_LENGTH,
 } from '../constants';
 import { AUTHORIZATION_ACTIONS } from '../helpers/authorization-actions';
-import { boundedArray, clientIdParamSchema, exactUrl } from './common';
+import {
+  accessTokenPqcSignatureMember,
+  boundedArray,
+  clientIdParamSchema,
+  exactUrl,
+} from './common';
 
 /**
  * RFC 8707 §2: `resource` is an absolute URI without fragment, identifying
@@ -591,9 +596,14 @@ export type TokenExchangeBody = z.infer<typeof tokenExchangeBodySchema>;
  * `token_type` is `DPoP` when the access token is bound to the key of the
  * request's DPoP proof (RFC 9449 §5, #480), which only happens while
  * `DPOP_ENABLED` is on; `Bearer` otherwise.
+ *
+ * `access_token_pqc_signature` (ADR-022 §3, #1233) is the access token's
+ * detached ML-DSA signature, present exactly when the access token is hybrid,
+ * for every grant this schema answers.
  */
 export const tokenExchangeResponseSchema = z.object({
   access_token: z.string(),
+  ...accessTokenPqcSignatureMember,
   refresh_token: z.string().optional(),
   expires_in: z.number(),
   token_type: z.enum(['Bearer', 'DPoP']),

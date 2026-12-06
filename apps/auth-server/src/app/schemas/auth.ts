@@ -2,7 +2,7 @@ import { passwordSchema } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { EMAIL_MAX_LENGTH } from '../constants';
-import { boundedEmail } from './common';
+import { accessTokenPqcSignatureMember, boundedEmail } from './common';
 
 /**
  * Registration request schema
@@ -143,10 +143,13 @@ export const loginFormSchema = z.object({
 export type LoginForm = z.infer<typeof loginFormSchema>;
 
 /**
- * Login response schema
+ * Login response schema. `access_token_pqc_signature` is the access token's
+ * detached ML-DSA signature, present exactly when the token is hybrid
+ * (ADR-022 §3, #1233).
  */
 export const loginResponseSchema = z.object({
   access_token: z.string(),
+  ...accessTokenPqcSignatureMember,
   refresh_token: z.string(),
   expires_in: z.number(),
   token_type: z.literal('Bearer'),

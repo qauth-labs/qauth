@@ -3837,6 +3837,10 @@
                     "access_token": {
                       "type": "string"
                     },
+                    "access_token_pqc_signature": {
+                      "description": "The access token's detached post-quantum signature over its JWS Signing Input, base64url without padding (ADR-022 §3). Present exactly when `access_token` is hybrid, absent otherwise. The client may pass it to a resource server in the `PQC-Signature` request header, as a Structured Field Byte Sequence (RFC 9651); a client that does not know the member ignores it (RFC 6749 §5.1).",
+                      "type": "string"
+                    },
                     "refresh_token": {
                       "type": "string"
                     },
@@ -10720,6 +10724,10 @@
                       "type": "object",
                       "properties": {
                         "access_token": {
+                          "type": "string"
+                        },
+                        "access_token_pqc_signature": {
+                          "description": "The access token's detached post-quantum signature over its JWS Signing Input, base64url without padding (ADR-022 §3). Present exactly when `access_token` is hybrid, absent otherwise. The client may pass it to a resource server in the `PQC-Signature` request header, as a Structured Field Byte Sequence (RFC 9651); a client that does not know the member ignores it (RFC 6749 §5.1).",
                           "type": "string"
                         },
                         "refresh_token": {

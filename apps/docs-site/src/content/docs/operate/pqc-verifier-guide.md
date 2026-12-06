@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave when hybrid post-quantum signing (ADR-005) is enabled — what changes, what doesn't, and what to do if you validate the PQC signature.
 sidebar:
   order: 6
-lastVerified: '2026-12-04'
+lastVerified: '2026-12-05'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -26,8 +26,9 @@ and off, what to size and what to watch.
 
 Hybrid (Ed25519 + ML-DSA-65, or ML-DSA-87 where a realm chooses it) signing has **shipped** and is wired into the live
 token routes: `POST /oauth/token` and `POST /auth/login` issue hybrid-signed
-access tokens whenever it's on, and `POST /oauth/introspect` returns the
-detached PQC component for a hybrid token (see
+access tokens whenever it's on, each with its detached PQC signature beside it
+in the response (`access_token_pqc_signature`), and `POST /oauth/introspect`
+returns the detached PQC component for a hybrid token (see
 [OAuth 2.1 Flow → Introspection](/integrate/oauth-flow/#token-introspection-rfc-7662)).
 It is a **capability that is OFF by default** (`HYBRID_SIGNING_ENABLED=false`),
 so a fresh deployment issues classical Ed25519 access/ID tokens and serves an
@@ -68,7 +69,8 @@ validates it with no changes. The ML-DSA (FIPS 204) post-quantum signature,
 ML-DSA-65 (NIST Level 3) or, for a realm whose pair has that partner,
 ML-DSA-87 (Level 5, #1198), covers the **identical** JWS signing-input and is carried
 **alongside** the token — never inside the compact string — and delivered
-out-of-band via introspection. Three non-critical protected-header members
+out-of-band: by introspection, by reference, and beside the token in the
+response that hands it out. Three non-critical protected-header members
 advertise the PQC signature to verifiers that care: `pqc_ver`, the version of
 the construction (`urn:qauth:jws:parallel-hybrid:v1-rc.0`), `pqc_alg` and
 `pqc_kid`. A classical verifier ignores them. This is why existing verifiers
@@ -152,7 +154,8 @@ tokens signed by a realm's own keys, with hybrid signing on
 Because the signature is detached, the **bearer token stays about 1 KB** in
 every channel — it never balloons. The ML-DSA signature, 4412 bytes for
 ML-DSA-65 and 6170 for ML-DSA-87, is delivered out-of-band: in the
-introspection response, and by the reference endpoint. ADR-005 (the #1194
+introspection response, by the reference endpoint, and beside the token in the
+token response. ADR-005 (the #1194
 amendment, and for ML-DSA-87 the #1245/#1198 one) gives the full tables, the store's memory per live token and the budgets the
 bench holds each number to. Accordingly:
 
@@ -171,6 +174,15 @@ bench holds each number to. Accordingly:
   metadata, the OpenID Connect discovery document and the SSF configuration name
   it `pqc_signature_endpoint` while hybrid signing is on
   ([API reference](/integrate/api-reference/#get-pqcsignature)).
+- **In the token response.** The response that hands out a hybrid access token
+  carries its signature beside it as `access_token_pqc_signature` (ADR-022 §3,
+  #1233): the token endpoint for every grant, token exchange (RFC 8693)
+  included, and `POST /auth/login`. It is the signature the reference endpoint
+  serves for the token, base64url without padding. A classical token's
+  response has no such member, and a client that does not know it ignores it
+  (RFC 6749 §5.1). The member is for the client, which does not verify its
+  access token: it may pass the signature on to a resource server in the
+  `PQC-Signature` request header (below).
 
 The server keeps each signature under that digest for the token's lifetime
 (`apps/auth-server/src/app/helpers/pqc-signature-store.ts`). No setting chooses
@@ -179,19 +191,61 @@ was removed in 0.3.0, and `PQC_SELF_CONTAINED_ACK` in 0.2.4. Either one, set,
 stops the boot. Before 0.2.4 both were accepted and ignored: the signature was
 delivered by introspection whatever they said.
 
-### Decided, not built yet: the signature in bodies, every token hybrid (ADR-022)
+### The `PQC-Signature` request header
+
+A client that holds an access token's `access_token_pqc_signature` may send it
+to a resource server with the token, so the resource server need not fetch the
+signature itself (ADR-022 §3):
+
+```http
+GET /mcp HTTP/1.1
+Authorization: Bearer eyJhbGciOiJFZERTQSIs...
+PQC-Signature: :g0e4CKA...:
+```
+
+- **The value** is a Structured Field Byte Sequence
+  ([RFC 9651](https://www.rfc-editor.org/rfc/rfc9651) §3.3.5): the raw
+  signature in standard base64, with its padding, between colons. The member
+  is base64url without padding, so decode it and encode the bytes again:
+  `` `:${Buffer.from(signature, 'base64url').toString('base64')}:` `` in
+  Node.js. The field value is 4414 characters for ML-DSA-65 and 6174 for
+  ML-DSA-87.
+- **It signs one token:** the access token in the `Authorization` field of the
+  same request, under the `Bearer` or the `DPoP` scheme. Send it with no
+  other token, and never in a cookie, a query string or any other part of a
+  URL. The server never puts it in one either.
+- **Send it only to resource servers that accept the larger header section.**
+  The field line is about 4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87; with a
+  1 KB bearer token, about 5.5 KB or 7.3 KB of header lines. That fits under
+  nginx's 8 KB per-line limit (`large_client_header_buffers`), Apache's
+  8190-byte field limit (`LimitRequestFieldSize`) and the 16 KB Node.js allows
+  for all header lines together (`--max-http-header-size`), but a server or a
+  proxy on the way that is configured lower refuses the request, typically
+  with `431` or `400`. Send it to a resource server only when you know that
+  it, and every proxy in front of it, accepts it.
+- **Optional.** A client that does not send it loses nothing: the resource
+  server fetches the signature by reference or by introspection, once per
+  token.
+
+A resource server that reads the field verifies it like a signature from any
+other source (section 4); a field that does not verify refuses the request,
+with no fallback to another source (ADR-022 §4). `@qauth-labs/resource-guard`
+takes the signature from the field in a later release (planned, in #1234);
+today it uses introspection (section 5).
+
+### Decided, planned: the ID token and logout token signatures, every token hybrid (ADR-022)
 
 Introspection needs client credentials, and an MCP client sends a resource
 server the bearer token and nothing else. So
 [ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (#1192) adds ways
-beside introspection. The reference endpoint above ships; the rest is not built
-yet:
+beside introspection. The reference endpoint and the access token's signature
+in the token response above ship; the rest is planned:
 
-- **In bodies.** The token response carries `access_token_pqc_signature` and
-  `id_token_pqc_signature`, and the back-channel logout request
-  `logout_token_pqc_signature`. A client may pass the access token's signature
-  to a resource server in a `PQC-Signature` request header (a Structured Field
-  Byte Sequence).
+- **In bodies, for the other tokens** (planned, in #1235). Once ID tokens and
+  logout tokens are hybrid, the token response carries
+  `id_token_pqc_signature` beside the ID token, and the back-channel logout
+  request `logout_token_pqc_signature` beside the logout token, named by the
+  same rule as `access_token_pqc_signature`.
 - **Every token hybrid.** ID tokens, logout tokens, ID-JAG assertions and
   Security Event Tokens become hybrid too, each classical key (EdDSA or RS256)
   with its own ML-DSA-65 key, so `pqc_kid` is always present.
@@ -302,9 +356,11 @@ is a checklist for building it yourself:
       RSA certificate can be swapped by an attacker who breaks that
       certificate, AKP key included, and then every check here passes on a
       forged token. The same holds for the introspection call below.
-- [ ] Obtain the detached ML-DSA signature via **introspection** or the
-      **reference endpoint** named `pqc_signature_endpoint` (section 2).
-      Reject the token when the response's `pqc_alg` differs from the signed
+- [ ] Obtain the detached ML-DSA signature via **introspection**, the
+      **reference endpoint** named `pqc_signature_endpoint`, or, at a resource
+      server, the **`PQC-Signature` field** of the request (section 2). A
+      field that does not verify refuses the request: do not fall back to
+      another source. Reject the token when the response's `pqc_alg` differs from the signed
       `pqc_alg`; never use the response's value in its place.
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
   base64url(payload)` — and verify the ML-DSA signature, under the parameter

@@ -52,7 +52,7 @@ import {
   resolveEnvironmentPolicy,
 } from '../../helpers/environment-policy';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
-import { issueAccessToken } from '../../helpers/hybrid-token';
+import { issueAccessTokenWithSignature, tokenMembers } from '../../helpers/hybrid-token';
 import {
   idJagCredentialProviderType,
   IdJagValidationError,
@@ -1365,7 +1365,7 @@ async function handleAuthorizationCode(
     // Signed here, after the compare-and-set and before the event: a lost
     // race mints nothing, and a signing failure rolls the redemption back, so
     // the code is not spent and `token.issued` records only tokens that exist.
-    const accessToken = await issueAccessToken(fastify, requestRealm(request), {
+    const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
       sub: user.id,
       ...emailClaims,
       clientId: client.clientId,
@@ -1379,7 +1379,7 @@ async function handleAuthorizationCode(
     });
     // Recorded against the code and the family it starts, before the commit,
     // so a second redemption of the code can revoke it (ADR-017 Decision 10).
-    await recordGrantAccessToken(fastify, accessToken, {
+    await recordGrantAccessToken(fastify, accessToken.token, {
       authorizationCodeId: authCode.id,
       refreshFamilyId: refresh?.familyId ?? null,
     });
@@ -1458,7 +1458,7 @@ async function handleAuthorizationCode(
   }
 
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     ...(refresh ? { refresh_token: refresh.token } : {}),
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
@@ -1634,7 +1634,7 @@ async function handleClientCredentials(
     namesUser: false,
   });
   const scopeString = issuedScopes.join(' ');
-  const accessToken = await issueAccessToken(fastify, requestRealm(request), {
+  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
     sub: serviceAccountUserId ?? client.clientId,
     clientId: client.clientId,
     ...clientNameClaim(client),
@@ -1674,7 +1674,7 @@ async function handleClientCredentials(
   fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'client_credentials' });
 
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
     ...(scopeString ? { scope: scopeString } : {}),
@@ -2093,7 +2093,7 @@ async function handleRefreshToken(
     // race mints nothing, and a signing failure rolls the rotation back, so
     // the presented token stays live and `token.issued` records only a token
     // that exists.
-    const signed = await issueAccessToken(fastify, requestRealm(request), {
+    const signed = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
       sub: user.id,
       ...emailClaims,
       clientId: client.clientId,
@@ -2108,7 +2108,7 @@ async function handleRefreshToken(
     });
     // Recorded against the family before the commit, so a replay of its code
     // or of one of its refresh tokens can revoke it (ADR-017 Decision 10).
-    await recordGrantAccessToken(fastify, signed, { refreshFamilyId: storedToken.familyId });
+    await recordGrantAccessToken(fastify, signed.token, { refreshFamilyId: storedToken.familyId });
     await emitUserEvent(
       request,
       TOKEN_ISSUED,
@@ -2134,7 +2134,7 @@ async function handleRefreshToken(
   fastify.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'refresh_token' });
 
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     refresh_token: newRefreshToken,
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
@@ -2602,7 +2602,7 @@ async function handleTokenExchange(
   // agent learns the address only when the user's grant included it.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
 
-  const accessToken = await issueAccessToken(fastify, requestRealm(request), {
+  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
     sub: user.id,
     ...emailClaims,
     clientId: client.clientId,
@@ -2646,7 +2646,7 @@ async function handleTokenExchange(
 
   // RFC 8693 §2.2.1: token-exchange responses MUST include `issued_token_type`.
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     issued_token_type: TOKEN_TYPE_ACCESS_TOKEN,
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
@@ -2898,7 +2898,7 @@ async function handleWorkloadTokenExchange(
   const scopeString = issuedScopes.join(' ');
   // The realm's admin token lifetime (API-08), at most 900 seconds.
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, ctx.policy, aud);
-  const accessToken = await issueAccessToken(fastify, realm, {
+  const accessToken = await issueAccessTokenWithSignature(fastify, realm, {
     sub: userId,
     clientId: client.clientId,
     ...clientNameClaim(client),
@@ -2936,7 +2936,7 @@ async function handleWorkloadTokenExchange(
   fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'token-exchange' });
 
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     issued_token_type: TOKEN_TYPE_ACCESS_TOKEN,
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
@@ -3439,7 +3439,7 @@ async function handleJwtBearer(
   // Only under the granted `email` scope (ANT-2026-2O0T72HY), like every other
   // grant: the assertion's scope, narrowed and capped by GATE 5, decides.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
-  const accessToken = await issueAccessToken(fastify, requestRealm(request), {
+  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
     sub: user.id,
     ...emailClaims,
     clientId: client.clientId,
@@ -3474,7 +3474,7 @@ async function handleJwtBearer(
   // No refresh token, and no `issued_token_type`: EMA §5.2 is an ordinary
   // RFC 6749 §5.1 access-token response, not an RFC 8693 exchange response.
   return {
-    access_token: accessToken,
+    ...tokenMembers('access_token', accessToken),
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
     ...(scopeString ? { scope: scopeString } : {}),

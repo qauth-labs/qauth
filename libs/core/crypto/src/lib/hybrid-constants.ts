@@ -117,6 +117,34 @@ export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): 
 export const PQC_SIGNATURE_MEMBER = 'pqc_signature' as const;
 
 /**
+ * The suffix of the member that carries a hybrid token's detached signature
+ * in the body that hands the token out, beside the token's own member
+ * (ADR-022 §3, #1233). Name such a member with {@link pqcSignatureMemberOf},
+ * never by hand.
+ */
+export const PQC_SIGNATURE_MEMBER_SUFFIX = '_pqc_signature' as const;
+
+/** The member that carries the detached signature of the token in body member `M`. */
+export type PqcSignatureMemberOf<M extends string> = `${M}${typeof PQC_SIGNATURE_MEMBER_SUFFIX}`;
+
+/**
+ * The member of a body that carries the detached signature of the token the
+ * body hands out in `tokenMember` (ADR-022 §3): the token's member followed by
+ * {@link PQC_SIGNATURE_MEMBER_SUFFIX}. A token response's `access_token` comes
+ * with `access_token_pqc_signature`; once ID tokens and logout tokens are
+ * hybrid (#1235), `id_token` comes with `id_token_pqc_signature` and a
+ * back-channel logout request's `logout_token` with
+ * `logout_token_pqc_signature`. The value is the signature as
+ * {@link PQC_SIGNATURE_MEMBER} carries it: base64url without padding.
+ *
+ * Only a JSON or form body carries it. The signature is over 4 KB, so it is
+ * never put in a cookie or a URL (ADR-022 §3).
+ */
+export function pqcSignatureMemberOf<M extends string>(tokenMember: M): PqcSignatureMemberOf<M> {
+  return `${tokenMember}${PQC_SIGNATURE_MEMBER_SUFFIX}`;
+}
+
+/**
  * The authorization server metadata member (RFC 8414) that names the
  * reference endpoint of hybrid tokens' detached signatures (ADR-022 §2).
  */

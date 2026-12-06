@@ -229,6 +229,10 @@ address is at most 254 characters.
 }
 ```
 
+With hybrid signing on, the body also carries `access_token_pqc_signature`,
+the access token's detached ML-DSA signature, as the
+[token response](#token-response-post-oauthtoken-200-ok) does.
+
 The access token is issued to the system client, its `aud` is the developer
 API's audience, `urn:qauth:aud:developer:v1-rc.0` (#524), and its `scope` is
 `qauth:developer:read qauth:developer:write` (#933): it reaches the
@@ -510,6 +514,7 @@ Key contract facts:
 ```json
 {
   "access_token": "eyJ…",
+  "access_token_pqc_signature": "g0e4CKA…", // hybrid signing only: the access token's ML-DSA signature, base64url (ADR-022 §3)
   "refresh_token": "a1b2…", // omitted for client_credentials, token-exchange, a client whose grant_types leave out refresh_token, and a code no stored consent covers (its scopes at each resource)
   "id_token": "eyJ…", // authorization_code grant only, when `openid` was granted
   "expires_in": 900,
@@ -518,6 +523,15 @@ Key contract facts:
   "issued_token_type": "urn:ietf:params:oauth:token-type:access_token" // token-exchange only (RFC 8693 §2.2.1)
 }
 ```
+
+`access_token_pqc_signature` is present exactly when the access token is
+hybrid (`HYBRID_SIGNING_ENABLED`, off by default), on every grant: the access
+token's detached ML-DSA signature over its JWS Signing Input, base64url without
+padding, the same one the [reference endpoint](#get-pqcsignature) serves. A
+client that does not know it ignores it (RFC 6749 §5.1), and may pass it to a
+resource server in the `PQC-Signature` request header
+([PQC verifier guide](/operate/pqc-verifier-guide/#the-pqc-signature-request-header)).
+The ID token is classical and carries no such member.
 
 `id_token` is a separate, client-audienced (`aud` = your `client_id`) EdDSA JWT
 asserting the sign-in event: `sub`, `nonce` (when sent), `auth_time` (when a

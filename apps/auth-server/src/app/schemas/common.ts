@@ -1,3 +1,4 @@
+import { pqcSignatureMemberOf } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
 import {
@@ -133,3 +134,21 @@ export function boundedArray<T extends z.ZodArray>(array: T, max: number) {
     return value;
   }, array.max(max));
 }
+
+/**
+ * The member that carries a hybrid access token's detached signature beside
+ * `access_token` (ADR-022 §3, #1233), for the response schema of every route
+ * that hands an access token out in a body: the token endpoint, for every
+ * grant, and `/auth/login`. Spread it into the schema's object.
+ *
+ * Optional: present exactly when the access token is hybrid, absent for a
+ * classical one. A client that does not know it ignores it (RFC 6749 §5.1).
+ */
+export const accessTokenPqcSignatureMember = {
+  [pqcSignatureMemberOf('access_token')]: z
+    .string()
+    .optional()
+    .describe(
+      "The access token's detached post-quantum signature over its JWS Signing Input, base64url without padding (ADR-022 §3). Present exactly when `access_token` is hybrid, absent otherwise. The client may pass it to a resource server in the `PQC-Signature` request header, as a Structured Field Byte Sequence (RFC 9651); a client that does not know the member ignores it (RFC 6749 §5.1)."
+    ),
+};
