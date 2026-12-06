@@ -181,7 +181,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has the measured table. The parallel hybrid vectors gain ES384 cases from
   a throwaway P-384 key, and keep their id and format. A client may not yet
   register `id_token_signed_response_alg=ES384`: dynamic registration does
-  not store the member.
+  not store the member. With wallet federation on, a default realm that signs
+  with P-384 boots only with the OID4VP verifier certificate chain, as the
+  `oid4vp-1.0-base` profile's boot check counts an Ed25519 token key and not
+  a P-384 one.
 
 ### Changed
 

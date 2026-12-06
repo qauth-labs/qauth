@@ -932,6 +932,12 @@ gentler way to move a realm that already signs with Ed25519: the key factory
 refuses a `next` P-384 key beside an active Ed25519 one. #1195 moves each
 realm with a pair published ahead.
 
+With wallet federation on (`WALLET_FEDERATION_ENABLED`), a default realm that
+signs with P-384 needs the OID4VP verifier certificate chain and its ES256
+key: the boot check of the `oid4vp-1.0-base` profile counts an Ed25519 token
+key as its signing capability and not a P-384 one, so without the chain the
+boot stops.
+
 Every verifier QAuth ships accepts ES384 in this release. A resource server
 running `@qauth-labs/resource-guard` with its own `allowedAlgorithms` must add
 `ES384` to it before a realm it trusts signs with P-384.
