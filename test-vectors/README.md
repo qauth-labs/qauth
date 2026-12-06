@@ -70,9 +70,10 @@ refuses a signed `pqc_kid` that names another ML-DSA key of the set.
 
 `pqc/akp-jwk` (#1200) holds ML-DSA public keys as RFC 9964 `AKP` JWKs: a valid key of each parameter
 set with its thumbprint, the three example keys of RFC 9964 Appendix A, and keys refused at each
-check, a `priv` member, a `pub` of the wrong length or form and an unknown `alg` among them.
-`libs/shared/test-vectors` checks it with OpenSSL, and `libs/core/crypto-native` derives each valid
-ML-DSA-65 and ML-DSA-87 key from its seed with the native backend.
+check, a `priv` member, a `pub` of the wrong length or encoding (padded, or with unused bits set)
+and an unknown `alg` among them. `libs/shared/test-vectors` checks it with OpenSSL, and
+`libs/core/crypto-native` signs with the seed of each valid ML-DSA-65 and ML-DSA-87 key with the
+native backend and verifies under its `pub`.
 
 `pqc/composite-jws` (#1200) is experimental, outside the 1.0 promise until the draft is an RFC
 (ADR-018 §3), and QAuth's server signs no composite. It holds the composite ML-DSA JWS of
@@ -85,11 +86,15 @@ a composite signs with. The native backend signs and verifies with the empty con
 checks no composite case.
 
 Every file under `pqc/` is cross-checked, every case, by an implementation that shares no code with
-QAuth's: `tools/pqc-interop`, the independent verifier of #1201, in Go on its standard library
-alone (`crypto/mldsa`, `crypto/ecdsa`, `crypto/ed25519`). Its `go test` reads each file with a
-reader written from the file's `description`, and fails on a `pqc/` file it has no reader for. Each
-file's `source` records which implementations check which of its cases; each of their tests fails
-when that record no longer names it.
+QAuth's: `tools/pqc-interop`, the independent verifier of #1201, in Go on its standard library alone
+(`crypto/mldsa`, `crypto/ecdsa`, `crypto/ed25519`). Its `go test` reads each file with a reader
+written from the file's `description`, and fails on a `pqc/` file it has no reader for. Each file's
+`source` records which implementations check which of its cases, and where they run; each of their
+tests fails when that record no longer names it. CI runs the OpenSSL readers, and `verifyHybrid` in
+`libs/server/jwt`, on every change to a file. The Go verifier runs in the `pqc interop` workflow and
+the native backend in the `crypto-native` workflow, where its addon is built. Their path filters do
+not name `test-vectors/`, so a change to a vector file alone runs neither; the `pqc interop`
+workflow does run when a generator under `libs/core/crypto/` changes.
 
 ## The format
 

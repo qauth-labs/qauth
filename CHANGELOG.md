@@ -9,22 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Shared post-quantum test vectors for `AKP` keys and the composite
-  profile, cross-checked by an independent implementation** ([#1200],
-  ADR-018 §6 and §7). `test-vectors/pqc/akp-jwk.json` holds ML-DSA-44, -65
-  and -87 public keys as RFC 9964 `AKP` JWKs, with their thumbprints, the
-  RFC's three example keys, and keys refused for a `priv` member, a `pub` of
-  the wrong length or form, or an unknown `alg`.
+- **Shared post-quantum test vectors for `AKP` keys and the composite profile,
+  cross-checked by an independent implementation** ([#1200], ADR-018 §6 and
+  §7). `test-vectors/pqc/akp-jwk.json` holds ML-DSA-44, -65 and -87 public
+  keys as RFC 9964 `AKP` JWKs, with their thumbprints, the RFC's three example
+  keys, and keys refused for a `priv` member, a `pub` of the wrong length or
+  encoding (padded, or with unused bits set), or an unknown `alg`.
   `test-vectors/pqc/composite-jws.json`, experimental, holds composite ML-DSA
   tokens of `draft-ietf-jose-pq-composite-sigs-07` for the draft's five JOSE
   algorithms, the draft's own examples, and tokens refused at each step;
   QAuth's server signs no composite. `parallel-hybrid-jws.json` gains a case
-  whose signed `pqc_kid` names another ML-DSA key of the set (42 cases).
-  Every case of the three files is checked with OpenSSL through
-  `node:crypto` and with Go's standard library in `tools/pqc-interop`
-  ([#1201]); the native ML-DSA backend checks the cases its parameter sets
-  cover. Each file's `source` records which implementation checks which
-  cases, and each check fails when the record stops naming it.
+  whose signed `pqc_kid` names another ML-DSA key of the set (42 cases). Every
+  case of the three files is checked with OpenSSL through `node:crypto` and
+  with Go's standard library in `tools/pqc-interop` ([#1201]). The native
+  ML-DSA backend checks the ML-DSA-65 and ML-DSA-87 `AKP` keys and the
+  parallel hybrid cases that rest on the ML-DSA signature, and no composite
+  case: a composite's ML-DSA signature takes a context string, which it does
+  not. Each file's `source` records which implementation checks which cases,
+  and where it runs; each of those checks fails when the record stops naming
+  it. The Go and native checks run in their own workflows, whose path filters
+  do not name `test-vectors/`.
 
 - **A registered resource can ask for RS256 access tokens** ([#1177],
   ADR-001 as amended 2026-12-06). A resource server that verifies RSA
