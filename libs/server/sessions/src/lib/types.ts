@@ -217,6 +217,14 @@ export interface GetSessionInput extends SessionQuery {
    * Defaults to `true`.
    */
   touch?: boolean;
+  /**
+   * Whether a Postgres read that fails throws rather than answering `null`.
+   * A read that decides access answers the failure as no session, which
+   * fails closed. A read that decides what a sign-out ends must not take an
+   * outage for a session already ended (#548): it would leave the session
+   * signed in and report it signed out. Defaults to `false`.
+   */
+  throwOnStoreError?: boolean;
 }
 
 /**

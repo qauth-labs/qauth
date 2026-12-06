@@ -401,13 +401,15 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   /**
    * Read the session from Postgres, touch it when due (unless `use` is off:
    * a read that is no use of the session), and fill the cache, unless `fill`
-   * is off because the cache did not answer the read before.
+   * is off because the cache did not answer the read before. A failed read
+   * answers `null`, or throws when `strict` is on ({@link GetSessionInput}).
    */
   async function readThrough(
     realmId: string,
     sid: string,
     fill: boolean,
-    use = true
+    use = true,
+    strict = false
   ): Promise<LiveSession | null> {
     // The entry's freshness counts from before the read, so it lapses before
     // the tombstone of a revocation that came after the read.
@@ -418,6 +420,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       metrics.storeReads.inc({ result: 'ok' });
     } catch (error) {
       metrics.storeReads.inc({ result: 'error' });
+      if (strict) throw error;
       logger.warn({ err: error, realmId }, 'Session read failed; the session is treated as absent');
       return null;
     }
@@ -655,6 +658,14 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     return `${key}:peek`;
   }
 
+  /**
+   * The in-flight key of a read that throws on a store failure: it never
+   * shares the work of one that answers the failure as no session.
+   */
+  function strictKey(key: string): string {
+    return `${key}:strict`;
+  }
+
   function shared(key: string, work: () => Promise<LiveSession | null>) {
     const running = inFlight.get(key);
     if (running !== undefined) return running;
@@ -705,6 +716,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       const sid = query.sid.toLowerCase();
       // A read that is no use of the session writes no `last_seen_at` (#548).
       const use = query.touch !== false;
+      const strict = query.throwOnStoreError === true;
       // A malformed id names no session, and must not reach Postgres as a
       // query error that would read as an outage.
       if (!UUID.test(realmId) || !UUID.test(sid)) return null;
@@ -755,9 +767,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
       // A cache that did not answer the read is not asked to store the result.
       const cacheAnswered = lookup !== undefined;
-      const read = use
-        ? await shared(key, () => readThrough(realmId, sid, cacheAnswered))
-        : await shared(peekKey(key), () => readThrough(realmId, sid, cacheAnswered, false));
+      const inFlightKey = strict ? strictKey(use ? key : peekKey(key)) : use ? key : peekKey(key);
+      const read = await shared(inFlightKey, () =>
+        readThrough(realmId, sid, cacheAnswered, use, strict)
+      );
       return read === null ? null : browserSessionOf(read);
     },
 

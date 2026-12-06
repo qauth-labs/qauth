@@ -506,6 +506,27 @@ describe('signOutAllBrowserAccounts (#548)', () => {
     // The cookie still lists A, so a sign-out tried again finds it.
     expect(cookies).toEqual([]);
   });
+
+  it('ends nothing and keeps the cookie when a session cannot be read, rather than take it for one already ended', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    const get = sessions.service.get.getMockImplementation()!;
+    // The service answers a failed read as no session unless asked to throw it.
+    sessions.service.get.mockImplementation(async (query) => {
+      if (query.sid !== b.sid) return get(query);
+      if (query.throwOnStoreError === true) throw new Error('database unavailable');
+      return null;
+    });
+    const { reply, cookies } = makeReply();
+
+    await expect(
+      signOutAllBrowserAccounts(fastify, makeRequest(await cookieOf([a.sid, b.sid])), reply)
+    ).rejects.toThrow('database unavailable');
+
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    expect(sessions.service.sessions.has(a.sid)).toBe(true);
+    expect(sessions.service.sessions.has(b.sid)).toBe(true);
+    expect(cookies).toEqual([]);
+  });
 });
 
 describe('forgetBrowserSessions (#548)', () => {

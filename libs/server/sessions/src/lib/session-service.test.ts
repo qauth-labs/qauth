@@ -315,6 +315,21 @@ describe('get', () => {
     expect(cache.entry(REALM_A, sid)?.freshUntil).toBe(clock.now() + MINUTE);
   });
 
+  it('throws a failed Postgres read for a read that asks for it, and answers it absent otherwise (#548)', async () => {
+    const service = serviceWith();
+    const { sid } = await service.create(signIn());
+    cache.clear();
+    store.down = true;
+
+    expect(await service.get({ realmId: REALM_A, sid, touch: false })).toBeNull();
+    await expect(
+      service.get({ realmId: REALM_A, sid, touch: false, throwOnStoreError: true })
+    ).rejects.toThrow('store down');
+    await expect(service.get({ realmId: REALM_A, sid, throwOnStoreError: true })).rejects.toThrow(
+      'store down'
+    );
+  });
+
   it('answers absent for a revoked session', async () => {
     const service = serviceWith();
     const { sid } = await service.create(signIn());

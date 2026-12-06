@@ -389,16 +389,24 @@ export interface BrowserAccounts {
  * The live sessions `contents` lists, in its order, read without a use, each
  * while its account may still use it ({@link keepUsableSession}), and at most
  * one per account (the first): a session that ended, one of another realm or
- * of no browser, and one whose account is gone or disabled are left out.
+ * of no browser, and one whose account is gone or disabled are left out. So
+ * is one whose read fails, unless `throwOnStoreError` asks for the failure.
  */
 async function liveListedSessions(
   fastify: FastifyInstance,
   realmId: string,
-  contents: SessionCookieContents
+  contents: SessionCookieContents,
+  options: { readonly throwOnStoreError?: boolean } = {}
 ): Promise<BrowserSession[]> {
+  const throwOnStoreError = options.throwOnStoreError === true;
   const read = await Promise.all(
     contents.sessionIds.map(async (sid) => {
-      const session = await fastify.sessionService.get({ realmId, sid, touch: false });
+      const session = await fastify.sessionService.get({
+        realmId,
+        sid,
+        touch: false,
+        ...(throwOnStoreError ? { throwOnStoreError } : {}),
+      });
       if (session === null) return null;
       return (await keepUsableSession(fastify, session)) ? session : null;
     })
@@ -748,7 +756,12 @@ export async function signOutAllBrowserAccounts(
   }
   const ended: { sid: string; userId: string }[] = [];
   let failure: unknown;
-  for (const session of await liveListedSessions(fastify, realmId, cookie.contents)) {
+  // A session whose read fails is not taken for one already ended: the
+  // sign-out fails before it ends anything, and the cookie stays.
+  const listed = await liveListedSessions(fastify, realmId, cookie.contents, {
+    throwOnStoreError: true,
+  });
+  for (const session of listed) {
     try {
       const outcome = await endBrowserSession(
         fastify,
