@@ -447,11 +447,12 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
   // imported key. The first exchange left the signer an empty key list, which
   // it would trust for its refresh interval, a minute, but for the import.
   it('signs with a key imported right after an exchange found none, within the minute', async () => {
-    const started = Date.now();
     const realm = await ownRealm('keys-first');
     const requester = await adminOf(realm.id);
     await configured(realm.id, requester);
 
+    // The signer's refresh interval runs from this read, which finds no key.
+    const started = Date.now();
     await expect(signAssertion(realm.id)).rejects.toMatchObject({
       code: 'SIGNER_KEY_NOT_FOUND',
     });
@@ -517,7 +518,6 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
   // switch signs with the new key, though one signed with the old key just
   // before it (#1122).
   it('keeps the first key signing while the second waits, and signs with the second after the switch', async () => {
-    const started = Date.now();
     const realm = await ownRealm('keys-rotation');
     const requester = await adminOf(realm.id);
     await configured(realm.id, requester);
@@ -539,7 +539,9 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
 
     // Until the switch, the first key is the active one, the one the signer
     // signs with. This signature leaves the signer the list from before the
-    // switch, which it would trust for a minute but for the switch.
+    // switch, which it would trust for a minute but for the switch: the
+    // refresh interval runs from this read.
+    const started = Date.now();
     const before = readAssertion(await signAssertion(realm.id), first.publicKey);
     expect(before.verified).toBe(true);
     expect(before.header).toMatchObject({ kid: 'APPLEKEY01' });

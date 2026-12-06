@@ -24,7 +24,9 @@ vi.mock('./repository-key-stores', () => ({
       if (outer === undefined) events.push('commit');
       return result;
     },
-    async lockRealm() {},
+    async lockRealm() {
+      return undefined;
+    },
     async listByRealm() {
       return [{ kid: 'NEXTKEY', algorithm: 'ES256' }];
     },
@@ -56,7 +58,7 @@ function keys(withSigner = true) {
   return createUpstreamClientKeys({
     db: {} as DbClient,
     kekProvider: {} as KekProvider,
-    enabledSignatureAlgorithms: ['EdDSA', 'ES256'],
+    enabledSignatureAlgorithms: ['EdDSA'],
     hybridSigning: false,
     ...(withSigner
       ? {
