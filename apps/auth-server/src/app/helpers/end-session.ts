@@ -639,9 +639,14 @@ async function endEveryAccount(
     );
   }
   if (carried !== undefined && !ended.some((session) => session.sid === carried.sid)) {
-    if ((await liveBrowserSession(fastify, realmId, carried.sid, carried.userId)) !== null) {
-      await endLogoutSession(fastify, realmId, carried);
-      ended = [carried, ...ended];
+    try {
+      if ((await liveBrowserSession(fastify, realmId, carried.sid, carried.userId)) !== null) {
+        await endLogoutSession(fastify, realmId, carried);
+        ended = [carried, ...ended];
+      }
+    } catch (error) {
+      // What did end is still recorded before the logout fails.
+      failure ??= error;
     }
   }
   return { ended, ...(failure === undefined ? {} : { failure }) };

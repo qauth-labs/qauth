@@ -1164,6 +1164,28 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
       expect(eventTypes()).not.toContain('urn:qauth:event:user.sign_out_failed:v1-rc.0');
     });
+
+    it('a confirmed logout_all that cannot end its own session still records the other account it ended', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      // Fails in the loop over the cookie, and again when the logout's own session is retried.
+      sessions.service.revoke.mockImplementation(async (input) => {
+        if (input.sid === LOGOUT_SID) throw new Error('database unavailable');
+        return revoke(input);
+      });
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      expect(response.statusCode, response.body).toBe(500);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(true);
+      expect(sessions.service.sessions.has(other.sid)).toBe(false);
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
+      const signedOut = vi
+        .mocked(emitUserEvent)
+        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+        .map(([, , data]) => data);
+      expect(signedOut).toEqual([{ sid: other.sid }]);
+    });
   });
 
   it('a confirmed logout without a return URI goes to the status page', async () => {
