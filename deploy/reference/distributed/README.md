@@ -4,14 +4,14 @@ QAuth split into its service roles (ADR-019 Decisions 8 and 9), with Docker Comp
 a process of its own, with its own Postgres user and its own certificate, behind the
 [reference proxy](../proxy/README.md):
 
-| Service            | Role                                                                                                  |
-| ------------------ | ----------------------------------------------------------------------------------------------------- |
-| `signer`           | The KEK and every private key. Serves the other roles' signing calls over mutual TLS.                 |
-| `web-1`, `web-2`   | The browser-session endpoints: authorize, sign-in, consent, end-session. One shared session store.    |
-| `api-1`, `api-2`   | Token, introspection, revocation, userinfo, registration, discovery, JWKS, the account and developer APIs. |
-| `proxy`            | The reference nginx rules, unchanged, with this deployment's `proxy/site/`.                            |
-| `ceremony-app`     | A stub under `/ui/*` that echoes what it receives, until the reference ceremony app ships.            |
-| `postgres`, `redis`, `db-users`, `migration-runner` | The store, the users per role, the migrations and the grants.                    |
+| Service                                             | Role                                                                                                       |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `signer`                                            | The KEK and every private key. Serves the other roles' signing calls over mutual TLS.                      |
+| `web-1`, `web-2`                                    | The browser-session endpoints: authorize, sign-in, consent, end-session. One shared session store.         |
+| `api-1`, `api-2`                                    | Token, introspection, revocation, userinfo, registration, discovery, JWKS, the account and developer APIs. |
+| `proxy`                                             | The reference nginx rules, unchanged, with this deployment's `proxy/site/`.                                |
+| `ceremony-app`                                      | A stub under `/ui/*` that echoes what it receives, until the reference ceremony app ships.                 |
+| `postgres`, `redis`, `db-users`, `migration-runner` | The store, the users per role, the migrations and the grants.                                              |
 
 ## What it shows
 
@@ -88,13 +88,13 @@ docker compose up -d
 
 ## The files
 
-| File                         | What it holds                                                                     |
-| ---------------------------- | --------------------------------------------------------------------------------- |
+| File                         | What it holds                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
 | `docker-compose.yml`         | The services. The settings every node shares are one block, merged into each role. |
-| `proxy/site/`                | The upstreams, and the browser-session paths that go to the web nodes.            |
-| `scripts/make-certs.sh`      | A test CA and one certificate per role.                                           |
-| `scripts/create-db-users.sh` | The role users; `--grant` also runs `db:grants` from a checkout.                  |
-| `scripts/make-secrets.sh`    | The KEK and the database passwords.                                               |
+| `proxy/site/`                | The upstreams, and the browser-session paths that go to the web nodes.             |
+| `scripts/make-certs.sh`      | A test CA and one certificate per role.                                            |
+| `scripts/create-db-users.sh` | The role users; `--grant` also runs `db:grants` from a checkout.                   |
+| `scripts/make-secrets.sh`    | The KEK and the database passwords.                                                |
 
 [Service roles](https://docs.qauth.dev/operate/service-roles/) and
 [Topology](https://docs.qauth.dev/operate/topology/) explain every setting it uses.
