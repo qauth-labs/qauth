@@ -82,6 +82,16 @@ export const cryptoEnvSchema = z
     JWT_MLDSA_PRIVATE_KEY_PATH: z.string().optional(),
     /** Key id for the ML-DSA key, published as `pqc_kid` / in JWKS (#246). */
     JWT_MLDSA_KID: z.string().optional(),
+    /**
+     * Which ML-DSA backend may sign (#1197). `native`, the default: a process
+     * that signs ML-DSA-65 (it holds the `signer` role, and
+     * SIGNING_ALGORITHM_MODE enables ML-DSA-65) refuses to start without the
+     * native binding. `typescript` lets such a process start without it and
+     * sign with `@noble/post-quantum`, a weaker choice: that library has not
+     * been independently audited and does not claim constant-time execution.
+     * The native binding signs wherever it loads, whichever value is set.
+     */
+    ML_DSA_BACKEND: z.enum(['native', 'typescript']).default('native'),
   })
   .superRefine((data, ctx) => {
     // #248 F8: a CONFIGURED seed must be well-formed whether or not hybrid is
@@ -136,6 +146,7 @@ export const cryptoEnvSchema = z
         data.JWT_MLDSA_PRIVATE_KEY_PATH
       ),
       JWT_MLDSA_KID: data.JWT_MLDSA_KID,
+      ML_DSA_BACKEND: data.ML_DSA_BACKEND,
       enabledSignatureAlgorithms,
     };
   });

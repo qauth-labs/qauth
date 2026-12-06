@@ -85,6 +85,15 @@ describe('main.ts security invariants', () => {
     expect(boot).toBeLessThan(mainCode.indexOf('awaitDatabaseMigrations('));
     expect(boot).toBeLessThan(mainCode.indexOf('server.register(app'));
   });
+
+  // A hybrid deployment's signer refuses to start without the native binding
+  // unless ML_DSA_BACKEND allows the TypeScript backend (#1197): the step has
+  // to be told whether this process signs, and what the operator allowed.
+  it("hands the ML-DSA-65 backend step the process's roles and ML_DSA_BACKEND", () => {
+    expect(mainCode).toMatch(
+      /bootMlDsaBackend\(\{[^}]*holdsSigner: holdsSigner\(env\.SERVICE_ROLES\),[^}]*setting: env\.ML_DSA_BACKEND,[^}]*\}\)/
+    );
+  });
 });
 
 /**

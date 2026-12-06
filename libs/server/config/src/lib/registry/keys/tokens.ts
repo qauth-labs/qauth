@@ -66,6 +66,16 @@ export const TOKEN_KEYS = defineKeys([
     docs: "Turn on hybrid Ed25519 and ML-DSA-65 signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, and a realm whose active Ed25519 token key has no ML-DSA-65 half refuses to start.",
   },
   {
+    name: 'ML_DSA_BACKEND',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'signing',
+    default: 'native',
+    since: '0.3.0',
+    docs: 'Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA-65 enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set.',
+  },
+  {
     name: 'JWT_PRIVATE_KEY',
     tier: 'advanced',
     role: 'deployment',

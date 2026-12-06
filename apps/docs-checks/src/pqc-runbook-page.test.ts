@@ -63,6 +63,8 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   error_description: 'libs/sdk/resource-guard/src/lib/errors.ts',
   // Metrics.
   qauth_client_secret_checks_shed_total: 'apps/auth-server/src/app/plugins/metrics.ts',
+  qauth_ml_dsa_backend_info: 'apps/auth-server/src/app/plugins/metrics.ts',
+  qauth_ml_dsa_signatures_total: 'apps/auth-server/src/app/plugins/metrics.ts',
   // The guard's option and request member, and the backend's log field.
   introspectionClient: 'libs/sdk/resource-guard/src/lib/core.ts',
   tokenClaims: 'libs/sdk/resource-guard/src/lib/fastify-plugin.ts',

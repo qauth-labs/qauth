@@ -61,8 +61,10 @@ classical certificate can be swapped by whoever breaks that certificate
    [Introspection load](#introspection-load)).
 3. The TLS terminator in front of the public and admin listeners offers
    X25519MLKEM768 ([TLS](#tls-in-front-of-the-server)).
-4. You know which ML-DSA-65 backend signs: the boot log says it
-   ([Logs and events to watch](#logs-and-events-to-watch)).
+4. Every node that holds the `signer` role runs with the native ML-DSA-65
+   binding, as the published image does: without it, such a node refuses to
+   start ([The ML-DSA-65 backend](#the-ml-dsa-65-backend)). The boot log says
+   which backend signs.
 5. On a deployment that already has realms, every realm's active token key is
    a hybrid pair ([A deployment that already has realms](#a-deployment-that-already-has-realms)).
 
@@ -602,8 +604,22 @@ through the routes the [Events](/reference/events/) page describes.
   binding is installed. The published image ships the native binding
   ([Images](/operate/images/#the-native-ml-dsa-65-binding)), so expect
   `native` there.
+- **A node that signs ML-DSA-65 without the native binding,** one that holds
+  the `signer` role while `SIGNING_ALGORITHM_MODE` enables ML-DSA-65, stops
+  the boot with `MlDsaBackendBootError`, naming `ML_DSA_BACKEND=typescript`.
+  Run the published image, or build the binding for the host. Setting
+  `ML_DSA_BACKEND=typescript` lets the node start and sign with
+  `@noble/post-quantum` instead. That is the weaker choice: the library has
+  not been independently audited and does not claim constant-time execution,
+  and signing handles the private key. The node then logs a warning at every
+  boot. Where the binding loads, it signs whichever value is set. A node that
+  only verifies, without the `signer` role, keeps the TypeScript backend where
+  no binding is installed. The commands that make a key, `keys:create`,
+  `keys:retire` and break-glass `retire-key`, choose the backend the same way:
+  run them where the binding is, or with the same `ML_DSA_BACKEND`.
 - **A binding that is present but fails its checksum, or does not load,**
-  stops the boot with `MlDsaBackendBootError`. Restore the image.
+  stops the boot with `MlDsaBackendBootError`, whatever `ML_DSA_BACKEND` says.
+  Restore the image.
 
 ### Keys
 
@@ -629,6 +645,10 @@ connection ([TLS Key Exchange](/operate/tls-key-exchange/#at-boot)).
 
 No metric counts hybrid verifications yet. `qauth_client_secret_checks_shed_total`
 counts the introspection calls, among other secret checks, refused under load.
+`qauth_ml_dsa_backend_info` names each node's ML-DSA-65 backend, and
+`qauth_ml_dsa_signatures_total` counts the signatures it made, by `backend`: on
+nodes that sign natively, only `native` rises
+([Observability](/operate/observability/#metrics-get-internalmetrics)).
 
 ## See also
 

@@ -4,7 +4,7 @@ import { hostname, userInfo } from 'node:os';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
-import { proveHostKeyCustody } from '@qauth-labs/fastify-plugin-signer';
+import { bootMlDsaBackend, proveHostKeyCustody } from '@qauth-labs/fastify-plugin-signer';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
 import { ADMIN_ROLE_CATALOG } from './admin-roles';
@@ -220,6 +220,16 @@ export async function runBreakGlassProcess(
     let signing: BreakGlassSettings['signing'];
     if (command.name === 'retire-key') {
       const { env } = await import('../../config/env');
+      // Retiring a key creates its replacement pair, and a new ML-DSA-65 key is
+      // made by the backend that signs with it (#1197): the native binding,
+      // checked against its checksum, or the TypeScript backend only where
+      // ML_DSA_BACKEND=typescript allows it, as in main.ts.
+      bootMlDsaBackend({
+        log: server.log,
+        enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+        holdsSigner: true,
+        setting: env.ML_DSA_BACKEND,
+      });
       signing = {
         enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
         hybridSigning: env.HYBRID_SIGNING_ENABLED,

@@ -188,6 +188,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signing stays default-off, and item 8 of the post-quantum review stays open
   until a release tag's attestation is verified from outside the build
   ([Published images](https://docs.qauth.dev/operate/images/#the-native-ml-dsa-65-binding)).
+- **A process that signs ML-DSA-65 signs with the native backend, and refuses
+  to start without it** ([#1197], ADR-005). The native binding signs wherever
+  it loads. A process that holds the `signer` role while
+  `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65` and finds no binding stops the
+  boot with `MlDsaBackendBootError`, where it used to sign with
+  `@noble/post-quantum` and say so in one log line. The new setting
+  `ML_DSA_BACKEND=typescript` (default `native`) lets it start on the
+  TypeScript backend, the weaker choice, with a warning at every boot; a
+  process that only verifies keeps that backend without it. `keys:create`,
+  `keys:retire` and break-glass `retire-key`, which make keys, choose the
+  backend the same way. The published
+  image ships the binding, so this changes nothing there; a deployment run
+  from source with ML-DSA-65 on must build the binding
+  (`pnpm nx run crypto-native:build-native`) or set the variable. Two new
+  metrics show the choice: `qauth_ml_dsa_backend_info` names each process's
+  backend, and `qauth_ml_dsa_signatures_total` counts the ML-DSA-65 signatures
+  by backend. ADR-005 now records what is machine-checked about each backend:
+  the pinned crate builds ML-DSA from `mldsa-native` v2.0.0, whose C code is
+  checked for memory safety with CBMC and whose assembly is proved correct in
+  HOL-Light, while `@noble/post-quantum` has not been independently audited and
+  claims no constant-time execution
+  ([Configuration](https://docs.qauth.dev/operate/configuration/),
+  [PQC runbook](https://docs.qauth.dev/operate/pqc-runbook/#the-ml-dsa-65-backend)).
 - **The post-quantum security review's checklist is re-checked against the
   code** ([#1193], ADR-005, ADR-018 §3). The pre-default-on checklist in
   `docs/security/005-pqc-hybrid-signing-review.md` still listed items 5 to 11
@@ -5848,6 +5871,7 @@ It adds migrations 0068 and 0069.
 [#1194]: https://github.com/qauth-labs/qauth/issues/1194
 [#1195]: https://github.com/qauth-labs/qauth/issues/1195
 [#1196]: https://github.com/qauth-labs/qauth/issues/1196
+[#1197]: https://github.com/qauth-labs/qauth/issues/1197
 [#1198]: https://github.com/qauth-labs/qauth/issues/1198
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202

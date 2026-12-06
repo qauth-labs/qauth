@@ -82,7 +82,14 @@ and runs `run-live.sh` twice against the image with hybrid signing on:
 - `run-live.sh native`: the image as built. The boot log must name the native
   backend, with the binding's checksum verified.
 - `run-live.sh typescript`: the binding removed before the boot, as on a host
-  without one. The boot log must name the TypeScript backend.
+  without one. The server must first refuse to start, with
+  `MlDsaBackendBootError` naming `ML_DSA_BACKEND=typescript` (#1197). Booted
+  again with that setting, its log must name the TypeScript backend.
+
+After the verifier passes, each run reads the server's metrics: every ML-DSA-65
+signature the server made must be counted under the run's backend in
+`qauth_ml_dsa_signatures_total`, at least one, and none under the other, and
+`qauth_ml_dsa_backend_info` must name the run's backend as the one that signs.
 
 Both runs use the same keys, which the job generates and never keeps.
 `run-live.sh` documents the variables it reads.

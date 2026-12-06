@@ -17,6 +17,9 @@ napi-derive = "3"
 # aws-lc-rs ML-DSA-65 (FIPS 204). 1.18 moved ML-DSA from the `unstable` module
 # into `aws_lc_rs::signature`, so the `unstable` feature is no longer enabled.
 # EXACT-pinned: a young PQC API on the signing path — upgrade only deliberately.
+# Its aws-lc-sys 0.46.0 (AWS-LC 5.11.0) builds ML-DSA from mldsa-native v2.0.0,
+# the formally verified implementation (#1197; README, "What the pinned crate
+# compiles"). A bump must keep that import.
 aws-lc-rs = { version = "=1.18.2" }
 
 [build-dependencies]
