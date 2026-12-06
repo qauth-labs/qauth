@@ -20,7 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `oauth_clients.id_token_signed_response_alg` (migration 0087): `RS256`,
   `ES384`, `EdDSA`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`. A value the
   realm does not sign ID tokens with is refused, as `invalid_client_metadata`
-  at registration. The client's ID tokens, and the logout tokens it is sent,
+  at registration: a registration that named one, such as a client
+  library's default `RS256` against a realm without an RS256 key, was
+  registered before with the member ignored, and is now refused. The client's ID tokens, and the logout tokens it is sent,
   are signed in it; an ML-DSA value gives a plain ML-DSA JWS (RFC 9964),
   signed by the realm's ML-DSA key alone, with no classical signature. A
   client that registers none gets the ID token it got before. A registered

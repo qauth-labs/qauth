@@ -165,7 +165,10 @@ describe('[POST /oauth/register] OpenID Connect Back-Channel Logout 1.0 ยง2.2 โ€
 /**
  * Every algorithm a QAuth realm may sign ID tokens with (#1241): the
  * classical ones and the plain ML-DSA sets (RFC 9964). A realm signs with
- * those it holds a key of, and discovery lists exactly those.
+ * those it holds an active key of, and discovery lists those first. While a
+ * realm moves from one classical algorithm to the other, discovery also
+ * lists the old one as long as its retired key verifies, so the first one
+ * listed is the one registered here.
  */
 const ID_TOKEN_ALGORITHMS = ['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
 
