@@ -756,6 +756,15 @@ The operations run on the process that holds the signer role, which holds the
 KEK: in a deployment that splits the roles, the admin API of a process without
 it answers `503`.
 
+"At once" means from the next sign-in on the process that ran the operation.
+Once the import or the switch has committed, and before it answers, that
+process's signer reads the plugin's keys again, so its next client assertion
+uses the new key. This holds even when a sign-in just before the import failed
+for want of a key. Every other process that holds the signer role, on another
+node, reads the plugin's keys again within a minute, so a sign-in it serves in
+that minute still fails, or still uses the old key after a switch. In a
+deployment with a single signer process, nothing waits.
+
 ### Sign in with Apple, step by step
 
 1. In the Apple Developer account, note the **Team ID** (ten characters), and
@@ -807,14 +816,15 @@ QAuth-Approval: {approvalId}
 → 200 { "activatedKid": "XYZ987WVUT", "retiredKid": "ABC123DEFG", "activatedAt": "…" }
 ```
 
-Each process signs with the new key once it reads the realm's key list again,
+The process that ran the switch signs with the new key from its next sign-in;
+every other signer process does once it reads the realm's key list again,
 within a minute. A switch for a key id that is not the plugin's `next` key is
 refused with `409`, and so is a third import while a `next` key waits. Revoke
 the old key at Apple once every process signs with the new one, a minute after
 the switch: a process that has not read the list again still signs with the
-old key, and Apple refuses what it signs. A leaked key may be revoked at once,
-at the cost of sign-ins through Apple failing on such a process for that
-minute.
+old key, and Apple refuses what it signs. With a single signer process there
+is no such minute. A leaked key may be revoked at once, at the cost of
+sign-ins through Apple failing on such a process for that minute.
 
 ### Why there is no command or realm-file path
 
