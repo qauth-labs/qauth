@@ -163,16 +163,16 @@ states:
       The realm is read with its issuer, its hosts, whether it is enabled and the live realm it is the sandbox of,
       versioned by its policies' counter, its ETag. The operator realm is never deleted, and a live realm whose
       sandbox exists keeps it: the sandbox goes first. Both are refused here, before an approval could be checked.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:97
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:98
     always:
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
       - guard: hasSandbox
         target: conflict.live_realm_has_sandbox
         say: 'a live realm whose sandbox exists'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
@@ -191,7 +191,7 @@ states:
       - guard: noApproval
         target: approval_required.no_approval
         say: 'no approval for exactly this request: the operation never runs'
-        source: apps/auth-server/src/app/admin/pipeline.ts:935
+        source: apps/auth-server/src/app/admin/pipeline.ts:936
       - target: lockingRealm
         say: 'the approval holds, and the handler transaction consumes it'
 
@@ -199,7 +199,7 @@ states:
     title: Lock the realm and read it again
     description: >-
       In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
-      created for the realm meanwhile; then the realm's row, locked FOR UPDATE; then the realm again, which is
+      created for the realm meanwhile; then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is
       deleted only as it was classified and approved.
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:620
     always:
@@ -210,7 +210,7 @@ states:
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies changed since the approval was filed'
@@ -281,7 +281,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to delete the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
     response:
       status: 409
       body:
@@ -293,7 +293,7 @@ states:
     type: final
     title: Refuse to delete a live realm whose sandbox exists
     description: 'The sandbox is deleted first; the database refuses the deletion too (ON DELETE RESTRICT).'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
     response:
       status: 409
       body:
@@ -315,7 +315,7 @@ states:
   approval_required.no_approval:
     type: final
     title: Refuse a security operation without its approval
-    source: apps/auth-server/src/app/admin/pipeline.ts:935
+    source: apps/auth-server/src/app/admin/pipeline.ts:936
     response:
       status: 403
       body:
@@ -338,7 +338,7 @@ assertions:
   - id: no-deletion-without-approval
     never: 'deleted and noApproval'
     say: 'A realm is deleted only by a request an approval was given for'
-    source: apps/auth-server/src/app/admin/pipeline.ts:935
+    source: apps/auth-server/src/app/admin/pipeline.ts:936
   - id: write-scope-never-deletes
     never: 'deleted and scopeLacksSecurity'
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never deletes a realm'
@@ -350,11 +350,11 @@ assertions:
   - id: the-operator-realm-stays
     never: 'deleted and isOperatorRealm'
     say: 'The operator realm is never deleted'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
   - id: a-sandbox-goes-first
     never: 'deleted and (hasSandbox or sandboxUnderLock)'
     say: 'A live realm is deleted only once its sandbox is gone'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'

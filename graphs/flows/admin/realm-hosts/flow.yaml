@@ -48,7 +48,7 @@ context:
     say:
       free: 'for an addition, a host no realm has'
       taken: 'for an addition, a host a realm has, this one or another, as its issuer host or an endpoint host'
-      notAHost: 'for an addition, a value that cannot be a host: a wildcard, a port, a scheme or a path'
+      notAHost: 'for an addition, a value that cannot be a host: a wildcard, a scheme or a path'
   namedHost:
     values: [issuerHost, endpointHost, notHeld]
     initial: any
