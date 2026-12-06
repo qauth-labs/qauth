@@ -3,7 +3,7 @@ title: Sandbox realm
 description: The paired sandbox realm of a live realm — what it shares with the live realm, what it does not, and the rules the database holds.
 sidebar:
   order: 14
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-06'
 ---
 
 A live realm can have one **paired sandbox realm**. The sandbox is a realm in its own right, with
@@ -94,11 +94,33 @@ The server creates a sandbox in one transaction: the realm and its primary host 
 choose, the pairing and the `staging` ceiling, its policies with the test mail transport, and its
 keys. Either all of it is stored, or none of it.
 
-The admin API operation that creates a sandbox and reads the pairing comes with the realm lifecycle
-operations (#694). Creating a realm is a security operation. Until that operation ships, a sandbox
-is created only from the server's code (`createSandboxRealm`). The admin API's realm representation
-(`realms.get`) shows the pairing as two read-only fields: `sandboxOf`, the live realm's id on a
+An operator-realm admin creates it through the admin API, on the live realm's path, with its name
+and its issuer:
+
+```json
+POST /admin/v1-rc.0/realms/{liveRealmId}/sandbox
+
+{ "name": "acme-sandbox", "issuer": "https://sandbox.acme.example.com" }
+```
+
+`realms.sandbox.create` is a security operation with the `realm-lifecycle` effect: it needs
+`realms.security`, which only operator-realm admins hold, and an approval filed for this body
+([Security operations](/reference/security-operations/)). The issuer's host becomes the sandbox's
+issuer host, permanent from then on. A host any realm already has, the live realm's included, is
+refused with `409`, and a wildcard, or a value that is not a host, with `422` at `/issuer`. A live
+realm that already has a sandbox, a sandbox and the operator realm are refused with `409`. The
+answer is the sandbox's realm representation, with `notices` that say the host is permanent and that
+you set up its DNS name and TLS certificate. The process that answers must hold the signer, which
+creates the sandbox's keys; any other answers `503`.
+
+`GET /admin/v1-rc.0/realms/{realmId}/sandbox` (`realms.sandbox.get`, `realms.read`) reads the
+pairing from either side: the live realm and its sandbox, each by id, name, issuer and whether it is
+enabled, with `sandbox: null` for a live realm without one. The admin API's realm representation
+(`realms.get`) shows the pairing as two read-only fields too: `sandboxOf`, the live realm's id on a
 sandbox, and `sandbox`, the sandbox's id on a live realm; each is `null` otherwise.
+
+A sandbox is deleted as any realm is, with `realms.delete`, and a live realm only once its sandbox
+is gone ([Admin API](/reference/admin-api/#realms)).
 
 ## Promotion
 

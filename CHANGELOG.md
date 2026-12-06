@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Realms and the paired sandbox on the admin API** ([#694], ADR-019
+  Decisions 1 and 11). Operator-realm admins list, create, disable, enable and
+  delete realms, add and remove a realm's endpoint hosts, and create and read a
+  live realm's paired sandbox realm. The list and a new realm sit under the
+  operator realm's path (`/admin/v1-rc.0/realms/{operatorRealmId}/realms`).
+  A new realm's issuer host comes from its issuer and is permanent: no
+  operation changes it, and it is never removed. A host any realm has, sandbox
+  twins included, is refused with `409`, and a wildcard with `422`. The answer
+  of a creation carries `notices` that say the host is permanent and that the
+  operator sets up its DNS name and TLS certificate. A new realm and a new
+  sandbox get their own keys in the transaction that creates them, from the
+  signer; a process without the signer answers `503`. Creating a realm or a
+  sandbox and deleting a realm are security operations (`realm-lifecycle`)
+  that need `realms.security`, `qauth:admin:security` and an approval; a
+  deletion is refused for the operator realm and for a live realm whose
+  sandbox exists, before an approval can be filed. Disabling, enabling and the
+  endpoint hosts need `realms.write`. The two new permissions are
+  operator-realm permissions: a realm-local admin never holds them, whatever
+  its role lists. Each change writes an `admin.change_applied` event. The realm
+  representation now shows the realm's `issuer` and `hosts`. The operator-realm
+  split is not part of this: a realm added now sits next to the operator realm,
+  which in simple mode is still the default realm.
 - **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
   session cookie lists up to five sessions of the realm, one per account,
   the account the browser acts as first. A sign-in adds its account and keeps
@@ -6169,6 +6191,7 @@ It adds migrations 0068 and 0069.
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
+[#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#709]: https://github.com/qauth-labs/qauth/issues/709

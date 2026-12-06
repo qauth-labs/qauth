@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-06'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -526,12 +526,13 @@ split:
   own DNS name and certificate. Operator admins and service accounts sign in
   there, and the admin console moves to that host.
 
-0.2 has no way to add a second realm, so the split cannot happen yet: the realm
-lifecycle operations of the admin API
-([#694](https://github.com/qauth-labs/qauth/issues/694)) add realms, and this
-guide gives the split's commands with them. Meanwhile, choose the operator
-realm's host and keep it free, so that it can get its DNS name and certificate
-when the split comes.
+The realm lifecycle operations of the admin API
+([#694](https://github.com/qauth-labs/qauth/issues/694)) add realms, but not
+the split: a realm added with `realms.create` is a realm next to the operator
+realm, and in simple mode the default realm stays the operator realm and
+administers it. This guide gives the split's commands once it is built.
+Meanwhile, choose the operator realm's host and keep it free, so that it can
+get its DNS name and certificate when the split comes.
 
 ### Users sign in once more after the upgrade to v0.2
 

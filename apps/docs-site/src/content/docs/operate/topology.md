@@ -3,7 +3,7 @@ title: Topology
 description: How a QAuth deployment is laid out — one host and one issuer per realm on a dedicated host, DNS and TLS per realm, endpoint hosts for server-side callers, service roles and mutual TLS between them, database users, and the reverse proxy in front.
 sidebar:
   order: 1
-lastVerified: '2026-11-08'
+lastVerified: '2026-12-06'
 ---
 
 This page describes the layout of a QAuth deployment, as
@@ -42,9 +42,13 @@ and passkey settings.
   passkey RP ID cannot be one. Plain `http` is accepted for `localhost` and
   `*.localhost` only.
 
-This release runs one realm, the default realm. No route or command adds a
-second one yet; the admin API's realm lifecycle operations
-([#694](https://github.com/qauth-labs/qauth/issues/694)) will.
+A deployment starts with one realm, the default realm. An operator-realm admin
+adds more through the admin API's realm lifecycle operations
+([#694](https://github.com/qauth-labs/qauth/issues/694)): `realms.create`
+takes the new realm's name and issuer, and the issuer's host becomes its
+primary host, permanent from then on. The answer says so, and that the
+operator sets up the host's DNS name and TLS certificate
+([Admin API](/reference/admin-api/#realms)).
 
 ## A dedicated host, never a path
 
@@ -69,8 +73,9 @@ its key from files. One certificate may cover several realm hosts, or each
 host may have its own ([Reverse proxy](/operate/reverse-proxy/#the-reference-configuration)).
 
 Plan the hosts before the first boot. The default realm's host is permanent,
-and the operator realm gets a host of its own when a second realm is added
-([below](#the-operator-realm)).
+and the operator realm gets a host of its own in the operator-realm split
+([below](#the-operator-realm)). A realm the admin API adds gets its own host,
+which is permanent too.
 
 ## How a request finds its realm
 
@@ -112,12 +117,19 @@ account and developer APIs. It refuses the browser-session endpoints with
 only on the realm's primary host.
 
 Keep endpoint hosts on the internal network: the reference proxy configuration
-answers `421` for them. No route removes an endpoint host yet. To remove one:
+answers `421` for them.
+
+An operator-realm admin adds and removes a realm's endpoint hosts through the
+admin API (`realms.hosts.add` and `realms.hosts.remove`,
+[Admin API](/reference/admin-api/#realms)). The rules are those of the boot:
+a host any realm has is refused (`409`), and so is a wildcard (`422`). The
+realm's issuer host is never removed. Each node other than the one that
+answered may answer a removed host for 30 seconds more, from its host cache.
+To remove an endpoint host of the default realm:
 
 1. Take it out of `DEFAULT_REALM_ENDPOINT_HOSTS` on every node and restart
    them. Every boot adds the listed hosts again, so this comes first.
-2. Delete its row. Each node may answer it for 30 seconds more, from its host
-   cache:
+2. Remove it with `realms.hosts.remove`, or delete its row:
 
    ```sql
    DELETE FROM realm_hosts WHERE host = 'auth.internal.example' AND kind = 'endpoint';
@@ -322,11 +334,15 @@ one-host deployment needs no second realm, host or issuer for administration.
 Adding a second realm splits the two, in the **operator-realm split**. The
 default realm keeps its host and its issuer, which are permanent. The operator
 realm becomes a realm of its own, on a host of its own, and the operator's
-admins sign in there, as the admin console will. Since no second realm can be
-added in this release, the split cannot happen yet; the
-[upgrade guide](/operate/upgrades/#the-operator-realm) will give its steps
-with the realm lifecycle operations. Keep a host free for the operator realm,
-so that it can get its DNS name and certificate then.
+admins sign in there, as the admin console will.
+
+An operator-realm admin adds realms through the admin API (`realms.create`,
+[Admin API](/reference/admin-api/#realms)), but the split itself is not built
+yet: a realm added now is a realm next to the operator realm, and in simple
+mode the default realm stays the operator realm and administers it. Keep a
+host free for the operator realm, so that it can get its DNS name and
+certificate when the split comes
+([upgrade guide](/operate/upgrades/#the-operator-realm)).
 
 ## See also
 
