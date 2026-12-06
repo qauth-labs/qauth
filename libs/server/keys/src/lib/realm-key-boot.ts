@@ -339,6 +339,7 @@ async function sortEnvironmentKeys<Tx>(
       )?.key;
     }
     if (match === undefined) {
+      await refuseClassicalSwitchPastNextKey(store, realmId, key, tx);
       pending.push(current === undefined ? { key } : { key, replaces: current });
       continue;
     }
@@ -507,6 +508,42 @@ async function thumbprintsOf(
 ): Promise<{ readonly key: StoredPublicKey; readonly thumbprint: string }[]> {
   return Promise.all(
     keys.map(async (key) => ({ key, thumbprint: await jwkThumbprintKid(key.publicJwk as JWK) }))
+  );
+}
+
+/**
+ * Refuse a configured classical key of one algorithm while the realm holds a
+ * `next` key of the other (#1245). A realm signs with one classical
+ * algorithm, EdDSA or ES384: the replacement retires the active key, but a
+ * `next` key of its algorithm, published ahead by a rotation, would stay
+ * beside the new key, and every later key the factory creates for the new
+ * algorithm, a rotation's or an emergency retirement's replacement, would be
+ * refused (`CLASSICAL_ALGORITHM_CONFLICT`). A `next` key cannot be retired,
+ * only activated or marked compromised, so the operator decides which.
+ */
+async function refuseClassicalSwitchPastNextKey<Tx>(
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  key: EnvironmentKey,
+  tx: Tx
+): Promise<void> {
+  const definition: KeyPurposeDefinition = KEY_PURPOSES[key.purpose];
+  if ((definition.leadAlgorithms?.length ?? 0) < 2) return;
+  if (!isLeadAlgorithm(definition, key.algorithm)) return;
+  const waiting = (
+    await store.listByRealm(realmId, { purpose: key.purpose, scopeId: null, status: 'next' }, tx)
+  ).find((row) => row.algorithm !== key.algorithm && isLeadAlgorithm(definition, row.algorithm));
+  if (waiting === undefined) return;
+  throw new InvalidConfigurationError(
+    `${key.variables.join(' and ')} holds an ${key.algorithm} key, but the realm's next '${key.purpose}' key '${waiting.kid}' is an ${waiting.algorithm} key, and a realm signs with one classical algorithm. ` +
+      `Take that key out first: let the rotation make it active, or retire it in an emergency retirement, which takes a next key out without a replacement. Or set the variable back.`,
+    {
+      variables: key.variables,
+      realmId,
+      kid: waiting.kid,
+      algorithm: key.algorithm,
+      waitingAlgorithm: waiting.algorithm,
+    }
   );
 }
 

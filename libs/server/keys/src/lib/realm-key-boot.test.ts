@@ -283,6 +283,38 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
     expect(active.map((key) => key.algorithm).sort()).toEqual(['ES384', 'RS256']);
   });
 
+  it('refuses it while a rotation has an Ed25519 key waiting as next, and stores nothing', async () => {
+    const store = createMemoryKeyStore();
+    await boot(store, { environmentKeys: UPGRADE });
+    const factory = createKeyFactory({
+      store,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      enabledSignatureAlgorithms: ED25519_ONLY,
+      hybridSigning: false,
+      now: () => NOW,
+    });
+    const [waiting] = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      algorithm: 'EdDSA',
+      status: 'next',
+    });
+    const statuses = () => store.rows.map(({ key }) => `${key.kid}:${key.status}`).sort();
+    const before = statuses();
+
+    const error = await refusal(
+      boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: ECDSA_P384,
+        environmentKeys: { ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') } },
+      })
+    );
+
+    expect(error.message).toContain(`next 'token_signing' key '${waiting.kid}' is an EdDSA key`);
+    expect(error.message).not.toContain('PRIVATE KEY');
+    expect(statuses()).toEqual(before);
+  });
+
   it('refuses an ML-DSA-65 key that comes without the P-384 key of its pair', async () => {
     const store = createMemoryKeyStore();
 

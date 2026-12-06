@@ -924,7 +924,10 @@ openssl pkey -in jwt-p384-private.pem -pubout -out jwt-p384-public.pem
 key, and `JWT_PUBLIC_KEY` is checked against it the same way. Like any new key
 there, it replaces the realm's active classical token key at the next boot,
 whether that key is Ed25519 or P-384: the replaced key is retired and leaves
-the JWKS at once, so the tokens it signed stop verifying. This release has no
+the JWKS at once, so the tokens it signed stop verifying. The boot refuses the
+switch while a rotation has a `next` key of the other algorithm waiting: let
+the rotation make it active first, or take it out with an emergency
+retirement. This release has no
 gentler way to move a realm that already signs with Ed25519: the key factory
 refuses a `next` P-384 key beside an active Ed25519 one. #1195 moves each
 realm with a pair published ahead.
