@@ -162,6 +162,65 @@ describe('[POST /oauth/register] OpenID Connect Back-Channel Logout 1.0 §2.2 �
   });
 });
 
+/**
+ * Every algorithm a QAuth realm may sign ID tokens with (#1241): the
+ * classical ones and the plain ML-DSA sets (RFC 9964). A realm signs with
+ * those it holds a key of, and discovery lists exactly those.
+ */
+const ID_TOKEN_ALGORITHMS = ['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+
+async function advertisedIdTokenAlgorithms(): Promise<string[]> {
+  const { body } = await getJsonObject(serverPath(baseUrl, '/.well-known/openid-configuration'));
+  const advertised = body['id_token_signing_alg_values_supported'];
+  expect(Array.isArray(advertised), 'discovery lists the ID-token algorithms').toBe(true);
+  return advertised as string[];
+}
+
+describe('[POST /oauth/register] OpenID Connect Dynamic Client Registration 1.0 §2 — a client registers its id_token_signed_response_alg', () => {
+  it('registers an algorithm discovery advertises, and echoes it (§2; RFC 7591 §3.2.1)', async () => {
+    const [algorithm] = await advertisedIdTokenAlgorithms();
+
+    const client = await readRegistration(
+      await register({
+        client_name: `wire-suite ID token algorithm ${randomUUID()}`,
+        redirect_uris: ['https://app.example/wire-suite/callback'],
+        id_token_signed_response_alg: algorithm,
+      })
+    );
+
+    expect(client['id_token_signed_response_alg']).toBe(algorithm);
+  });
+
+  it('echoes no algorithm for a client that registers none: the realm decides (§2)', async () => {
+    const client = await readRegistration(
+      await register({
+        client_name: `wire-suite no ID token algorithm ${randomUUID()}`,
+        redirect_uris: ['https://app.example/wire-suite/callback'],
+      })
+    );
+
+    expect(client).not.toHaveProperty('id_token_signed_response_alg');
+  });
+
+  it('refuses an algorithm the realm does not sign ID tokens with, and none, with 400 invalid_client_metadata (§2; RFC 7591 §3.2.2)', async () => {
+    const advertised = await advertisedIdTokenAlgorithms();
+    const unsigned = ID_TOKEN_ALGORITHMS.filter((algorithm) => !advertised.includes(algorithm));
+    // A default realm holds no ML-DSA key, so at least one is left.
+    expect(unsigned.length, JSON.stringify(advertised)).toBeGreaterThan(0);
+
+    for (const algorithm of [unsigned[0], 'none']) {
+      await expectOAuthError(
+        await register({
+          client_name: `wire-suite refused ID token algorithm ${randomUUID()}`,
+          redirect_uris: ['https://app.example/wire-suite/callback'],
+          id_token_signed_response_alg: algorithm,
+        }),
+        { status: 400, error: 'invalid_client_metadata' }
+      );
+    }
+  });
+});
+
 describe('RFC 8414 §2 — client ID metadata documents, on by default', () => {
   it.each(DISCOVERY_DOCUMENTS)(
     'advertises client_id_metadata_document_supported as true in %s (§2)',

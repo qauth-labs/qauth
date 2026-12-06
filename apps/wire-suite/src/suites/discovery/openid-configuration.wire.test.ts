@@ -44,6 +44,21 @@ describe('[GET /.well-known/openid-configuration] OIDC Discovery 1.0 §3 — the
     expect(Array.isArray(algorithms) && algorithms.length > 0).toBe(true);
   });
 
+  it('lists only algorithms QAuth signs ID tokens with, never none (OIDC Discovery 1.0 §3)', async () => {
+    const { body } = await getJsonObject(documentUrl);
+
+    // #1241: the classical algorithms and the plain ML-DSA sets (RFC 9964),
+    // each only while the realm holds a key of it; the JWKS test checks that
+    // every one listed has a published key.
+    const algorithms = body['id_token_signing_alg_values_supported'] as string[];
+    for (const algorithm of algorithms) {
+      expect(['RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']).toContain(
+        algorithm
+      );
+    }
+    expect(new Set(algorithms).size).toBe(algorithms.length);
+  });
+
   it('carries the request/request_uri flags into the OIDC config, both false (OIDC Discovery 1.0 §3)', async () => {
     const { body } = await getJsonObject(documentUrl);
 
