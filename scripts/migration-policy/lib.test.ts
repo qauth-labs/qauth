@@ -371,9 +371,13 @@ const entry = (migration: string, statement = 'drop-column') => ({
 const file = (frozen: boolean, exceptions: object[]) => JSON.stringify({ frozen, exceptions });
 
 describe('parseExceptions', () => {
-  it('starts empty and open', () => {
+  it('reads the committed file as open, with no error in it', () => {
+    // The list started empty (#473) and gains an entry with each accepted
+    // exception, such as #1241's widened CHECK; until 1.0 it stays open.
     const committed = readFileSync(join(REPO_ROOT, EXCEPTIONS_PATH), 'utf8');
-    expect(parseExceptions(committed)).toEqual({ frozen: false, exceptions: [], errors: [] });
+    const parsed = parseExceptions(committed);
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.frozen).toBe(false);
   });
 
   it('reads a missing file (a baseline before #473) as the empty, open list', () => {
