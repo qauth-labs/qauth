@@ -1,0 +1,332 @@
+import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import type { FastifyRequest } from 'fastify';
+
+import type {
+  AdminOperationDefinition,
+  ClassifyInput,
+  RenderedField,
+  RenderedOperation,
+  RenderInput,
+} from '../../helpers/admin-operations';
+import { RealmLifecycleConflictError } from '../../helpers/realm-lifecycle-errors';
+
+/**
+ * THE REALM LIFECYCLE OPERATIONS OF THE ADMIN API (ADR-019 Decisions 1, 7 and
+ * 11, ADR-020 §4, issue #694): list, create, disable, enable and delete a
+ * realm, add and remove its endpoint hosts, and create a live realm's paired
+ * sandbox realm and read the pairing.
+ *
+ * Only operator-realm admins run them. The realm list and a new realm sit
+ * under the operator realm's own path (`/realms/{operatorRealmId}/realms`),
+ * which a realm-local token never targets (rule 4 of `resolveAdminAuthority`),
+ * and every other one needs `realms.write` or `realms.security`, which a
+ * realm-local admin never uses, whatever its grants list (`operatorRealmOnly`,
+ * `helpers/admin-permissions.ts`). Reading a realm and its pairing needs
+ * `realms.read`, as `realms.get` does.
+ *
+ * Creating a realm, creating a sandbox and deleting a realm are security
+ * operations with the `realm-lifecycle` effect: a new realm's issuer host is
+ * permanent (ADR-019 Decision 1), and a deletion takes everything in the
+ * realm with it. Disabling and enabling a realm and changing its endpoint
+ * hosts are writes.
+ *
+ * What the database already holds, these operations rely on: a host is
+ * unique across every realm and both kinds (`realm_hosts` keyed by host), a
+ * wildcard is never a host, the issuer and the primary host never change
+ * (`realms_issuer_permanent`, `realm_hosts_primary_permanent`), and the
+ * pairing rules of migration 0056. No operation takes an issuer once the
+ * realm exists.
+ */
+
+/** The ids of the realm lifecycle operations. */
+export const REALM_LIFECYCLE_OPERATION_IDS = Object.freeze({
+  list: 'realms.list',
+  create: 'realms.create',
+  disable: 'realms.disable',
+  enable: 'realms.enable',
+  delete: 'realms.delete',
+  addHost: 'realms.hosts.add',
+  removeHost: 'realms.hosts.remove',
+  createSandbox: 'realms.sandbox.create',
+  getSandbox: 'realms.sandbox.get',
+} as const);
+
+/** A host of a realm, as the admin API shows it. */
+export interface RealmHostView {
+  /** The host, in its stored form: lower case, ASCII, no port. */
+  readonly host: string;
+  /** `primary`, the realm's permanent issuer host, or `endpoint`. */
+  readonly kind: 'primary' | 'endpoint';
+}
+
+/**
+ * What `realms.delete` is judged and approved against, as its `loadState`
+ * reads it: the realm as it stands, and the version of its policies, which
+ * is the realm's `ETag` and what `If-Match` names.
+ */
+export interface RealmDeletionState {
+  /** The policies' counter (`policies_version`): the realm's `ETag`. */
+  readonly version: number;
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+  readonly issuer: string | null;
+  readonly hosts: readonly RealmHostView[];
+  /** The live realm this realm is the sandbox of, or `null`. */
+  readonly sandboxOf: string | null;
+}
+
+/** The repositories the deletion state is read through. */
+type RealmReads = Pick<
+  FastifyRequest['server']['repositories']['realms'],
+  'findById' | 'findSandboxOf' | 'listHosts'
+>;
+
+/** The transaction a read takes: the handler's, inside one. */
+type ReadTransaction = Parameters<RealmReads['findById']>[1];
+
+/**
+ * The realm `realmId` as `realms.delete` meets it, once it is one a deletion
+ * may take: never the operator realm (409), and never a live realm whose
+ * sandbox exists (409, `live_realm_has_sandbox`), which goes first.
+ *
+ * @throws NotFoundError when the realm is gone
+ * @throws RealmLifecycleConflictError (`operator_realm`) for the operator realm
+ * @throws SandboxPairingError (`live_realm_has_sandbox`) for a live realm
+ *   whose sandbox exists
+ */
+export async function readDeletionState(
+  realms: RealmReads,
+  realmId: string,
+  tx?: ReadTransaction
+): Promise<RealmDeletionState> {
+  const realm = await realms.findById(realmId, tx);
+  if (realm === undefined) throw new NotFoundError('Realm', realmId);
+  if (realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
+  if (realm.sandboxOfRealmId === null && (await realms.findSandboxOf(realm.id, tx))) {
+    throw new SandboxPairingError('live_realm_has_sandbox');
+  }
+  const hosts = await realms.listHosts(realm.id, tx);
+  return {
+    version: realm.policiesVersion,
+    id: realm.id,
+    name: realm.name,
+    enabled: realm.enabled,
+    issuer: realm.issuer,
+    hosts: hosts.map(({ host, kind }) => ({ host, kind })),
+    sandboxOf: realm.sandboxOfRealmId,
+  };
+}
+
+/**
+ * `realms.delete`'s `loadState`: the realm the path names, refused before it
+ * is classified, and before an approval is filed for it, when a deletion may
+ * not take it. Inside an admin handler (approvals.create files the request
+ * from its own) it reads in the handler's transaction (#887).
+ */
+async function loadDeletionState(
+  request: FastifyRequest,
+  _input: ClassifyInput
+): Promise<RealmDeletionState> {
+  // The realm the authority stage resolved; read off the pipeline's state,
+  // not through the pipeline module, which imports the registry.
+  const caller = request.adminPipeline?.authority;
+  if (caller === undefined) {
+    throw new Error('realms.delete reads its realm only behind the admin pipeline');
+  }
+  return readDeletionState(
+    request.server.repositories.realms,
+    caller.targetRealm.id,
+    request.adminPipeline?.transaction
+  );
+}
+
+/**
+ * The host of an issuer, as an approver is shown it: the URL's host, or a
+ * note that it is none. The handler checks it again before anything is
+ * written, and refuses an issuer whose host cannot be a realm's.
+ */
+export function issuerHostOf(issuer: unknown): string | undefined {
+  if (typeof issuer !== 'string') return undefined;
+  try {
+    return new URL(issuer).host;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The name and issuer a creation body asks for. */
+function creationOf(body: unknown): { readonly name: string; readonly issuer: string } {
+  const fields = (typeof body === 'object' && body !== null ? body : {}) as {
+    name?: unknown;
+    issuer?: unknown;
+  };
+  return { name: String(fields.name), issuer: String(fields.issuer) };
+}
+
+/** What an approver is shown of a new realm's identity: its name, issuer and host. */
+function identityLines(body: unknown): RenderedField[] {
+  const { name, issuer } = creationOf(body);
+  return [
+    { label: 'name', value: name },
+    { label: 'issuer', value: issuer },
+    {
+      label: 'issuer host',
+      value: issuerHostOf(issuer) ?? 'none: the issuer is not a URL, and the request is refused',
+    },
+  ];
+}
+
+/** The line every creation shows: what the operator owns from then on. */
+const PERMANENT_HOST_LINE: RenderedField = Object.freeze({
+  label: 'permanent',
+  value:
+    'The issuer and its host never change once the realm exists, and no other realm can have the host while it does. The operator points the host’s DNS at this deployment and serves TLS for it: QAuth does neither.',
+});
+
+/** What an approver is shown of a new realm. */
+function renderRealmCreate(input: RenderInput): RenderedOperation {
+  return {
+    title: 'Create a realm',
+    fields: [
+      ...identityLines(input.body),
+      {
+        label: 'effect',
+        value:
+          'A new realm, enabled, with its own keys and the policies the deployment seeds, and no account, client or admin.',
+      },
+      PERMANENT_HOST_LINE,
+    ],
+  };
+}
+
+/** What an approver is shown of a new sandbox realm. */
+function renderSandboxCreate(input: RenderInput): RenderedOperation {
+  const { realmId } = (input.params ?? {}) as { realmId?: unknown };
+  return {
+    title: "Create a live realm's sandbox realm",
+    fields: [
+      { label: 'live realm', value: String(realmId) },
+      ...identityLines(input.body),
+      {
+        label: 'effect',
+        value:
+          'A realm in its own right, paired with the live realm for good: the staging environment ceiling, the test mail transport, which sends no mail, and its own keys. It shares no account, client, policy, secret or key with the live realm.',
+      },
+      PERMANENT_HOST_LINE,
+    ],
+  };
+}
+
+/** What an approver is shown of a deletion: the realm, as it stood when it was filed. */
+function renderRealmDelete(input: RenderInput): RenderedOperation {
+  const state = input.state as RealmDeletionState | undefined;
+  if (state === undefined) {
+    throw new Error('A realm deletion is shown against the realm it was filed against');
+  }
+  return {
+    title: 'Delete a realm',
+    fields: [
+      { label: 'realm', value: state.name },
+      { label: 'id', value: state.id },
+      { label: 'issuer', value: state.issuer ?? 'none' },
+      {
+        label: 'hosts',
+        value:
+          state.hosts.length === 0
+            ? 'none'
+            : state.hosts.map(({ host, kind }) => `${host} (${kind})`).join(', '),
+      },
+      { label: 'enabled', value: state.enabled ? 'yes' : 'no' },
+      ...(state.sandboxOf === null
+        ? []
+        : [{ label: 'sandbox of', value: state.sandboxOf } satisfies RenderedField]),
+      {
+        label: 'effect',
+        value:
+          'The realm is deleted with everything in it: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets. Its published keys are withdrawn, so its tokens no longer verify once a resource server reads its keys again, and its hosts are freed. It cannot be undone; its audit log and events stay.',
+      },
+    ],
+  };
+}
+
+/** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
+export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
+  Object.freeze([
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "List every realm of the deployment, newest first, one page at a time, under the operator realm's path: each realm's name, whether it is enabled, the operator realm or a sandbox, its issuer and its hosts.",
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.create,
+      class: 'security',
+      effects: ['realm-lifecycle'],
+      permissions: ['realms.security'],
+      description:
+        "Create a realm under the operator realm's path, with its name and its issuer, whose host becomes the realm's permanent issuer host, unique across every realm; it gets its own keys and the deployment's policy seeds, and the answer says the host is permanent and the operator sets up its DNS and TLS.",
+      render: renderRealmCreate,
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.disable,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.write'],
+      description:
+        'Disable a realm: it answers no request on its hosts, and none of its admins signs in to the admin API; its rows are kept. The operator realm is never disabled.',
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.enable,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.write'],
+      description: 'Enable a disabled realm again, as it was when it was disabled.',
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.delete,
+      class: 'security',
+      effects: ['realm-lifecycle'],
+      permissions: ['realms.security'],
+      description:
+        'Delete a realm with everything in it, against the version If-Match names; never the operator realm, and never a live realm whose sandbox exists, which goes first.',
+      loadState: loadDeletionState,
+      stateVersion: (state: unknown) => String((state as RealmDeletionState).version),
+      render: renderRealmDelete,
+    } as AdminOperationDefinition,
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.addHost,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.write'],
+      description:
+        "Add an endpoint host to a realm: a name a server-to-server caller addresses the realm by, which answers no browser route; unique across every realm's hosts, never a wildcard, and an IP literal allowed.",
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.removeHost,
+      class: 'write',
+      effects: [],
+      permissions: ['realms.write'],
+      description:
+        "Remove an endpoint host from a realm; the realm's issuer host is permanent and is never removed.",
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.createSandbox,
+      class: 'security',
+      effects: ['realm-lifecycle'],
+      permissions: ['realms.security'],
+      description:
+        "Create the paired sandbox realm of a live realm, with its own name and issuer, whose host becomes its permanent issuer host, unique across every realm, the live realm's included; it gets the staging ceiling, the test mail transport and its own keys.",
+      render: renderSandboxCreate,
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.getSandbox,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "Read a realm's sandbox pairing: the live realm and its sandbox realm, each by id, name, issuer and whether it is enabled, or no sandbox.",
+    },
+  ]);
