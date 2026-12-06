@@ -19,13 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decides which account a request is for before anything else: a `login_hint`
   naming the identifier an account signed in with or its `sub`, or a verified
   `id_token_hint` issued to the client (new on the endpoint), picks one of the
-  browser's accounts and never signs anyone in; without one, the account the
-  browser acts as. It accepts `prompt=select_account`, which never issues a
+  browser's accounts and never signs anyone in; an `id_token_hint` that does
+  not verify, or was issued to another client, names none; without a hint,
+  the account the browser acts as, which changes only once a code is issued
+  for another account or the consent page shows it. It accepts `prompt=select_account`, which never issues a
   code silently and leads to the sign-in page until the account chooser ships
   ([#657], [#658]); discovery does not list it yet. `prompt=none` with several
   accounts and no hint is answered `account_selection_required` on the
   redirect URI with `iss` and `state`, and a hint that names no signed-in
-  account `login_required`; both are recorded as `step_up.required`. The
+  account `login_required`, as is a hinted account that needs a sign-in, a
+  consent or another interaction, so a guess tells a client nothing about
+  the browser's accounts; both are recorded as `step_up.required`. The
   Interaction API defines the `add_account` path marker, "Use another
   account" beside a consent or a sign-in asked for again, which ends no
   session; the route that serves it with "Not you?" is [#619]'s.
@@ -377,7 +381,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hosted account page, `POST /auth/logout` and "Not you?" ([#964]) end only
   their account's sessions, and the session cookie is cleared only when no
   account is left on it. A session cookie lists at most five sessions, down
-  from eight; no earlier release wrote more than one.
+  from eight; no earlier release wrote more than one. Signing in again to an
+  account the browser holds, for a `prompt=login`, a `max_age` or a
+  dangerous scope, ends its older session as `reset`, which sends a
+  back-channel logout to each app that session signed in to.
 
 - **`@qauth-labs/resource-guard` accepts ES384 by default** ([#1245]). The
   default `allowedAlgorithms` is `['EdDSA', 'ES384']`, and for Security

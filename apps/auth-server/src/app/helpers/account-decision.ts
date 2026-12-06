@@ -33,7 +33,11 @@ import { exceedsMaxAge, isFreshAuthentication } from './step-up';
  * A hint is used only to pick among the sessions already in this browser:
  * `login_hint` matches the identifier an account signed in with or its `sub`;
  * a verified `id_token_hint` matches by `sub`. When both are sent, the
- * `id_token_hint` decides: it is the one the server verified.
+ * `id_token_hint` decides: it is the one the server verified. An
+ * `id_token_hint` the server cannot use (it does not verify, or it was issued
+ * to another client) names no signed-in account: the request is not answered
+ * for an account other than the one the client named (OpenID Connect Core 1.0
+ * §3.1.2.1).
  *
  * The step-up gate (`evaluateStepUp`) then runs for the account chosen, with
  * the same freshness and `max_age` rules (`step-up.ts`), so the two agree.
@@ -62,6 +66,12 @@ export interface AccountIdTokenHint {
   readonly sub: string;
 }
 
+/**
+ * An `id_token_hint` was sent but cannot be used: it does not verify, or it
+ * was issued to another client. It names no signed-in account.
+ */
+export const UNUSABLE_ID_TOKEN_HINT = 'unusable';
+
 /** Input of {@link decideAccount}. */
 export interface AccountDecisionInput<S extends AccountCandidate> {
   /** The browser's live sessions in the realm, the most recently signed in or chosen first. */
@@ -72,8 +82,11 @@ export interface AccountDecisionInput<S extends AccountCandidate> {
   readonly prompt: AccountPrompt | null;
   /** The request's `login_hint`. */
   readonly loginHint?: string;
-  /** The request's `id_token_hint`, once verified; `null` or absent when there is none. */
-  readonly idTokenHint?: AccountIdTokenHint | null;
+  /**
+   * The request's `id_token_hint`, once verified; {@link UNUSABLE_ID_TOKEN_HINT}
+   * when one was sent that cannot be used; `null` or absent when there is none.
+   */
+  readonly idTokenHint?: AccountIdTokenHint | typeof UNUSABLE_ID_TOKEN_HINT | null;
   /** The request's `max_age`, in seconds; `null` or absent when it sent none. */
   readonly maxAge?: number | null;
   /** "Now", in epoch milliseconds. */
@@ -134,6 +147,7 @@ function namesAccount(hint: string, candidate: AccountCandidate): boolean {
 
 function hintMatch<S extends AccountCandidate>(input: AccountDecisionInput<S>): HintMatch<S> {
   const { sessions } = input;
+  if (input.idTokenHint === UNUSABLE_ID_TOKEN_HINT) return { kind: 'unmatched' };
   if (input.idTokenHint !== undefined && input.idTokenHint !== null) {
     const { sub } = input.idTokenHint;
     const session = sessions.find((candidate) => candidate.userId === sub);

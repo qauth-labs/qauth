@@ -9,6 +9,7 @@ import {
   type AccountIdTokenHint,
   type AccountPrompt,
   decideAccount,
+  UNUSABLE_ID_TOKEN_HINT,
 } from './account-decision';
 import type { AuthorizationTarget } from './authorization-request';
 import { listBrowserAccounts, selectBrowserAccount } from './browser-session';
@@ -23,6 +24,14 @@ import { emitUserEvent } from './user-events';
  * {@link decideAccount}, and acted on as far as the account goes.
  */
 
+/** The error parameters of an authorization request answered at once. */
+export interface AuthorizationAccountErrorParams {
+  readonly error: 'login_required' | 'account_selection_required';
+  readonly error_description: string;
+  readonly state?: string;
+  readonly iss: string;
+}
+
 /** What the endpoint does next about the account. */
 export type AuthorizationAccount =
   /**
@@ -31,19 +40,51 @@ export type AuthorizationAccount =
    * browser does not hold yet. With a session, the decision may still ask it
    * to sign in again (`prompt=login`, `max_age`, a dangerous scope).
    */
-  | { readonly kind: 'decide'; readonly session: BrowserSession | null }
+  | {
+      readonly kind: 'decide';
+      readonly session: BrowserSession | null;
+      /**
+       * Make `session` the account the browser acts as; present when it is
+       * not that already. The endpoint calls it only once the request is
+       * issued a code for it, or shown a page that reads the browser's active
+       * account (the legacy consent page): a request answered with an error,
+       * or one whose interaction carries its session, leaves the browser
+       * acting as it did, so no other site's request can switch it (#548).
+       */
+      readonly select?: () => Promise<void>;
+      /**
+       * The account was picked by a `login_hint` under `prompt=none`, with no
+       * `id_token_hint`: an error the decision answers about it is answered
+       * as {@link hintedAccountUnavailable} instead, so the answer does not
+       * tell a client which accounts the browser holds (#548).
+       */
+      readonly hinted: boolean;
+    }
   /** Show the account chooser: the person signs in to the account they choose. */
   | { readonly kind: 'chooser' }
   /** Answer the request with this error on its `redirect_uri`. */
-  | {
-      readonly kind: 'error';
-      readonly params: {
-        readonly error: 'login_required' | 'account_selection_required';
-        readonly error_description: string;
-        readonly state?: string;
-        readonly iss: string;
-      };
-    };
+  | { readonly kind: 'error'; readonly params: AuthorizationAccountErrorParams };
+
+/**
+ * The answer to a `prompt=none` request whose hint names an account that
+ * cannot be used without the person: one the browser does not hold, or one
+ * it holds that needs a sign-in, a consent or another interaction. The same
+ * answer for every such account, so a client that sends guesses learns
+ * nothing about which accounts the browser holds beyond what an account that
+ * granted it access tells it (#548).
+ */
+export function hintedAccountUnavailable(
+  target: AuthorizationTarget,
+  query: AuthorizeQuery
+): AuthorizationAccountErrorParams {
+  return {
+    error: 'login_required',
+    error_description:
+      'prompt=none was requested and the account the hint names cannot be used without the end-user',
+    ...(query.state === undefined ? {} : { state: query.state }),
+    iss: target.iss,
+  };
+}
 
 /** One of the browser's sessions, as the decision reads it. */
 interface Candidate extends AccountCandidate {
@@ -58,23 +99,22 @@ function accountPromptOf(prompt: AuthorizeQuery['prompt']): AccountPrompt | null
 /**
  * The request's `id_token_hint`, verified with the realm's token keys and
  * issuer and accepted expired, when it was issued to the requesting client;
- * `null` otherwise. A hint that does not verify, or names another client, is
- * logged and ignored, never echoed. A signer that cannot answer throws.
+ * `null` when the request sent none. A hint that does not verify, or names
+ * another client, is logged, never echoed, and names no account
+ * ({@link UNUSABLE_ID_TOKEN_HINT}). A signer that cannot answer throws.
  */
 async function verifiedIdTokenHint(
   fastify: FastifyInstance,
   request: FastifyRequest,
   target: AuthorizationTarget,
   token: string | undefined
-): Promise<AccountIdTokenHint | null> {
+): Promise<AccountIdTokenHint | typeof UNUSABLE_ID_TOKEN_HINT | null> {
   if (token === undefined) return null;
   try {
     const hint = await fastify.jwtUtils.verifyIdTokenHint(tokenRealm(target.realm), token);
     if (!hint.aud.includes(target.client.clientId)) {
-      request.log.info(
-        'id_token_hint was issued to another client; the request goes on without it'
-      );
-      return null;
+      request.log.info('id_token_hint was issued to another client; it names no account');
+      return UNUSABLE_ID_TOKEN_HINT;
     }
     return { sub: hint.sub };
   } catch (error) {
@@ -83,8 +123,8 @@ async function verifiedIdTokenHint(
       error instanceof JWTInvalidError ||
       (error instanceof Error && error.name === 'JWTInvalidError')
     ) {
-      request.log.info('id_token_hint does not verify; the request goes on without it');
-      return null;
+      request.log.info('id_token_hint does not verify; it names no account');
+      return UNUSABLE_ID_TOKEN_HINT;
     }
     throw error;
   }
@@ -121,8 +161,9 @@ async function candidatesOf(
  * the cookie), verify the hints, apply {@link decideAccount}, and act on what
  * it decided as far as the account goes:
  *
- * - The session chosen becomes the browser's active one when it was not,
- *   and is read as a use of it: the request goes on with it.
+ * - The session chosen is read as a use of it, and the request goes on with
+ *   it. It becomes the browser's active one only through `select`, which the
+ *   endpoint calls once the request goes on to a code or a page.
  * - Under `prompt=none`, several accounts and no hint, or a hint that names
  *   no signed-in account, answer the request at once, recorded as
  *   `step_up.required` with the error and its reason. With no session, or an
@@ -161,17 +202,28 @@ export async function authorizationAccount(
     freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
   });
 
+  // Under `prompt=none`, the account a `login_hint` picked (an
+  // `id_token_hint` decides when it is sent, and names only an account that
+  // signed in to this client).
+  const hinted =
+    prompt === 'none' &&
+    accounts.sessions.length > 0 &&
+    idTokenHint === null &&
+    (query.login_hint?.trim() ?? '') !== '';
+
   switch (decision.kind) {
     case 'chooser':
       return { kind: 'chooser' };
     case 'login':
-      return { kind: 'decide', session: decision.session?.session ?? null };
+      return { kind: 'decide', session: decision.session?.session ?? null, hinted };
     case 'error':
-      if (decision.reason === 'prompt_none_no_session') return { kind: 'decide', session: null };
+      if (decision.reason === 'prompt_none_no_session') {
+        return { kind: 'decide', session: null, hinted: false };
+      }
       if (decision.session !== undefined) {
         // `max_age` found the account's authentication too old: the step-up
         // gate, which counts the same way, answers it for that account.
-        return { kind: 'decide', session: decision.session.session };
+        return { kind: 'decide', session: decision.session.session, hinted };
       }
       await emitUserEvent(
         request,
@@ -179,27 +231,33 @@ export async function authorizationAccount(
         { reason: decision.reason, error: decision.error },
         target.clientEvent
       );
+      if (decision.error === 'login_required') {
+        return { kind: 'error', params: hintedAccountUnavailable(target, query) };
+      }
       return {
         kind: 'error',
         params: {
           error: decision.error,
           error_description:
-            decision.error === 'account_selection_required'
-              ? 'the browser is signed in to several accounts and prompt=none was requested'
-              : 'the account the hint names is not signed in and prompt=none was requested',
+            'the browser is signed in to several accounts and prompt=none was requested',
           ...(query.state === undefined ? {} : { state: query.state }),
           iss: target.iss,
         },
       };
     case 'session': {
       const chosen = decision.session.session;
-      // The browser acts as the account it goes on with: the consent page
-      // and the next request read the active one.
-      await selectBrowserAccount(fastify, reply, accounts, chosen.sid);
       // Read again as a use: the listing read it without one. A session that
       // ended in between is no session.
       const used = await fastify.sessionService.get({ realmId: chosen.realmId, sid: chosen.sid });
-      return { kind: 'decide', session: used };
+      // The browser acts as the account it goes on with once the request
+      // does: the consent page and the next request read the active one.
+      const select =
+        used === null || chosen.sid === accounts.active?.sid
+          ? undefined
+          : async () => {
+              await selectBrowserAccount(fastify, reply, accounts, chosen.sid);
+            };
+      return { kind: 'decide', session: used, hinted, ...(select ? { select } : {}) };
     }
   }
 }

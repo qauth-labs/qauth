@@ -78,8 +78,8 @@ import {
 } from '../../../testing/browser-sessions';
 import { OAUTH_OPAQUE_PARAM_MAX_LENGTH, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../../constants';
 import { buildAuthorizationServerMetadata } from '../../helpers/discovery';
-import { readSessionCookie } from '../../helpers/session-cookie';
 import type { StartInteractionInput } from '../../helpers/interaction';
+import { readSessionCookie } from '../../helpers/session-cookie';
 import { authorizeQuerySchema } from '../../schemas/oauth';
 import authorizeRoute from './authorize';
 
@@ -1746,7 +1746,7 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     expect(redirectedError(state).error).toBe('login_required');
   });
 
-  it('picks the account a verified id_token_hint issued to the client names, and ignores one issued to another client', async () => {
+  it('picks the account a verified id_token_hint issued to the client names, and uses no account for one issued to another client', async () => {
     const picked = await authorizeWithAccounts([ALICE, BOB], {
       prompt: 'none',
       id_token_hint: 'hint.for.bob',
@@ -1773,10 +1773,12 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     await ignored.call();
 
-    expect(redirectedError(ignored.state).error).toBe('account_selection_required');
+    // It names no signed-in account: not answered for another one (OIDC Core §3.1.2.1).
+    expect(ignored.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(ignored.state).error).toBe('login_required');
   });
 
-  it('ignores an id_token_hint that does not verify', async () => {
+  it('uses no account for an id_token_hint that does not verify, not even the only one', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
       prompt: 'none',
       id_token_hint: 'not.a.token',
@@ -1787,8 +1789,63 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
 
     await call();
 
-    expect(state.redirected).toContain('code=');
-    expect(codeFor(fastify).userId).toBe(ALICE.userId);
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(state).error).toBe('login_required');
+  });
+
+  it('answers prompt=none for a hinted account that needs a consent as for one the browser does not hold, and switches no account', async () => {
+    const needsConsent = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: BOB.identifier,
+    });
+    (
+      needsConsent.fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(null);
+    const notHeld = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'carol@example.com',
+    });
+
+    await needsConsent.call();
+    await notHeld.call();
+
+    expect(needsConsent.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(needsConsent.state).error).toBe('login_required');
+    // The same answer, word for word: a guess tells the client nothing.
+    expect(needsConsent.state.redirected).toBe(notHeld.state.redirected);
+    // The browser still acts as Alice.
+    expect(needsConsent.state.headers['Set-Cookie']).toBeUndefined();
+  });
+
+  it('takes the hints out of the consent page and makes the account a hint names the one the browser acts as only there', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      login_hint: BOB.identifier,
+      id_token_hint: 'hint.for.bob',
+    });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
+      .fn()
+      .mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId], expired: false });
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(null);
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectConsent(state);
+    if (env.INTERACTION_UI_ENABLED) {
+      // The interaction carries Bob's session; the browser still acts as Alice.
+      expect(startedInteraction().transaction).toMatchObject({ userId: BOB.userId, sid: BOB.sid });
+      expect(startedInteraction().request).not.toHaveProperty('id_token_hint');
+      expect(state.headers['Set-Cookie']).toBeUndefined();
+      return;
+    }
+    expect(state.redirected).not.toContain('hint');
+    expect(state.redirected).toContain('state=xyz');
+    const cookie = state.headers['Set-Cookie'];
+    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
+    await expect(readSessionCookie(fastify, REALM.id, value)).resolves.toEqual({
+      sessionIds: [BOB.sid, ALICE.sid],
+      activeSessionId: BOB.sid,
+    });
   });
 
   it('sends prompt=select_account to sign in, with one account, and issues no silent code', async () => {

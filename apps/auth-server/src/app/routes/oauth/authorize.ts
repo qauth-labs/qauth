@@ -8,7 +8,11 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { AUTHORIZE_BODY_LIMIT_BYTES } from '../../constants';
 import { accountPoliciesOf } from '../../helpers/account-policies';
-import { authorizationAccount } from '../../helpers/authorization-account';
+import {
+  type AuthorizationAccount,
+  authorizationAccount,
+  hintedAccountUnavailable,
+} from '../../helpers/authorization-account';
 import { actionRefusal } from '../../helpers/authorization-actions';
 import { sendAuthorizationError } from '../../helpers/authorization-error';
 import {
@@ -86,14 +90,28 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
 }
 
 /**
- * The authorize URL the sign-in page's return trip replays (#548): the
- * request without the parameters that would send the person back to the
- * same page. `prompt=select_account` asked for the choice the sign-in made;
- * the hints picked among the browser's accounts, and the person may have
- * signed in to another (the sign-in page reads neither). Rebuilt from the
- * validated request, as a POST's is, when there is something to leave out.
+ * The `prompt=none` errors a decision answers about the account the request
+ * is for (#548): a hinted account's are answered as one the browser does not
+ * hold (`hintedAccountUnavailable`).
  */
-function signInReturnUrl(request: FastifyRequest, query: AuthorizeQuery): string {
+const ACCOUNT_ERRORS: ReadonlySet<string> = new Set([
+  'login_required',
+  'consent_required',
+  'interaction_required',
+]);
+
+/**
+ * The authorize URL a server-rendered page carries (#548): the request
+ * without the parameters that would send the person back to the same page,
+ * or that the page has no use for. `prompt=select_account` asked for the
+ * choice the sign-in made; the hints picked among the browser's accounts,
+ * the person may have signed in to another, and the consent page reads the
+ * account the browser acts as. An `id_token_hint`, with the claims it
+ * carries, is read once, here, and never put in a page's URL. Rebuilt from
+ * the validated request, as a POST's is, when there is something to leave
+ * out.
+ */
+function pageReturnUrl(request: FastifyRequest, query: AuthorizeQuery): string {
   const chooser = query.prompt === 'select_account';
   if (!chooser && query.login_hint === undefined && query.id_token_hint === undefined) {
     return buildAuthorizeUrlWithParams(request);
@@ -225,17 +243,19 @@ export default async function (fastify: FastifyInstance) {
     // (`qauth_action`, #1108) takes a fresh sign-in whatever session the
     // browser has, as a link does: decided as a request with no session.
     let browserSession: BrowserSession | null;
+    let account: Extract<AuthorizationAccount, { kind: 'decide' }> | undefined;
     if (linkTo !== undefined || query.qauth_action !== undefined) {
       browserSession = await resolveBrowserSession(fastify, request, reply);
     } else {
       // The browser may be signed in to several accounts (#548): which one
       // the request is for, if any, comes first.
-      const account = await authorizationAccount(fastify, request, reply, target, query);
-      if (account.kind === 'error') {
-        return sendAuthorizationError(reply, target.client, query.redirect_uri, account.params);
+      const decided = await authorizationAccount(fastify, request, reply, target, query);
+      if (decided.kind === 'error') {
+        return sendAuthorizationError(reply, target.client, query.redirect_uri, decided.params);
       }
-      if (account.kind === 'chooser') return startChooser(request, reply, target, query);
-      browserSession = account.session;
+      if (decided.kind === 'chooser') return startChooser(request, reply, target, query);
+      account = decided;
+      browserSession = decided.session;
     }
     const outcome = await decideAuthorization(
       fastify,
@@ -247,10 +267,22 @@ export default async function (fastify: FastifyInstance) {
 
     switch (outcome.kind) {
       case 'code':
+        // The browser goes on as the account it was issued a code for.
+        await account?.select?.();
         return reply.redirect(outcome.location, 302);
       case 'error':
         // Before the person has seen any QAuth page: shown on the issuer
         // for a client no operator provisioned (RFC 9700 §4.11.2).
+        if (account?.hinted === true && ACCOUNT_ERRORS.has(outcome.params.error)) {
+          // A hinted account that needs the person is answered as one the
+          // browser does not hold (#548).
+          return sendAuthorizationError(
+            reply,
+            target.client,
+            query.redirect_uri,
+            hintedAccountUnavailable(target, query)
+          );
+        }
         return sendAuthorizationError(reply, target.client, query.redirect_uri, outcome.params);
       case 'sign_in':
       case 'consent':
@@ -270,6 +302,8 @@ export default async function (fastify: FastifyInstance) {
         if (env.INTERACTION_UI_ENABLED) {
           return startCeremony(request, reply, target, query, outcome, browserSession);
         }
+        // The consent page reads the account the browser acts as.
+        if (outcome.kind === 'consent') await account?.select?.();
         return sendToPage(request, reply, query, outcome);
     }
   };
@@ -292,12 +326,9 @@ export default async function (fastify: FastifyInstance) {
     if (env.INTERACTION_UI_ENABLED) {
       return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
     }
-    return redirectToLoginWithPendingAuthorization(
-      fastify,
-      reply,
-      signInReturnUrl(request, query),
-      { intent: 'select_account' }
-    );
+    return redirectToLoginWithPendingAuthorization(fastify, reply, pageReturnUrl(request, query), {
+      intent: 'select_account',
+    });
   };
 
   /**
@@ -503,14 +534,10 @@ export default async function (fastify: FastifyInstance) {
     outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>
   ) => {
     if (outcome.kind === 'sign_in') {
-      return redirectToLoginWithPendingAuthorization(
-        fastify,
-        reply,
-        signInReturnUrl(request, query)
-      );
+      return redirectToLoginWithPendingAuthorization(fastify, reply, pageReturnUrl(request, query));
     }
-    const requestUrlWithParams = buildAuthorizeUrlWithParams(request);
-    // Guard the `?` index: `buildAuthorizeUrlWithParams` can return a
+    const requestUrlWithParams = pageReturnUrl(request, query);
+    // Guard the `?` index: `pageReturnUrl` can return a
     // query-less path (empty reconstructed POST body), and `slice(-1)` would
     // yield a corrupt `/ui/consent<lastchar>`.
     const qIndex = requestUrlWithParams.indexOf('?');
