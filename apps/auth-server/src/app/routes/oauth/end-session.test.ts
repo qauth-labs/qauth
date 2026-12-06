@@ -37,6 +37,7 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 
 import { env } from '../../../config/env';
 import {
+  browserSessionsCookie,
   type BrowserSessionFixture,
   createBrowserSessionFixture,
 } from '../../../testing/browser-sessions';
@@ -47,7 +48,7 @@ import { REDIS_KEYS } from '../../constants';
 import { interactionIdHash, interactionRecordSchema } from '../../helpers/interaction-record';
 import { tokenRealm } from '../../helpers/realm-url';
 import { answerRouteNotFound } from '../../helpers/request-bounds';
-import { SESSION_COOKIE_NAME } from '../../helpers/session-cookie';
+import { readSessionCookie, SESSION_COOKIE_NAME } from '../../helpers/session-cookie';
 import { UI_STYLESHEET_URL } from '../../helpers/ui-assets';
 import { emitUserEvent } from '../../helpers/user-events';
 import errorHandler from '../../plugins/error-handler';
@@ -450,6 +451,62 @@ describe('a valid hint that names the account of the session (RP-Initiated Logou
     );
     expect(response.statusCode, response.body).toBe(303);
     expectSessionEnded();
+  });
+});
+
+describe('several accounts on the browser (#548)', () => {
+  /** A browser signed in as Bob (active) and Alice: its `Cookie` header. */
+  async function signedInTwice(): Promise<{ cookie: string; bob: string }> {
+    await signedIn();
+    const { session } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: OTHER_USER_ID,
+      side: { identifier: 'bob@example.com' },
+    });
+    const cookie = await browserSessionsCookie(app, REALM.id, [session.sid, SID], session.sid);
+    return { cookie, bob: session.sid };
+  }
+
+  it('ends at once the session of the account a valid hint names, though it is not the active one, and keeps the other account', async () => {
+    const { cookie, bob } = await signedInTwice();
+
+    const response = await endSession(
+      { id_token_hint: 'hint.alice', post_logout_redirect_uri: RETURN_URI, state: STATE },
+      cookie
+    );
+
+    expect(response.statusCode, response.body).toBe(303);
+    expectSessionEnded();
+    expect(sessions.service.sessions.has(bob)).toBe(true);
+    expect(clearsSessionCookie(response)).toBe(false);
+    const written = setCookies(response).find((line) => line.startsWith(`${SESSION_COOKIE_NAME}=`));
+    const value = (written as string).split(';')[0].slice(`${SESSION_COOKIE_NAME}=`.length);
+    await expect(readSessionCookie(app, REALM.id, value)).resolves.toEqual({
+      sessionIds: [bob],
+      activeSessionId: bob,
+    });
+  });
+
+  it('asks about the account a hint names by sub, listing every account of the browser, that one first', async () => {
+    const { cookie } = await signedInTwice();
+
+    const response = await endSession({ id_token_hint: 'hint.alice.no-sid' }, cookie);
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body).toContain('alice@example.com');
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    const action = /action="([^"]+)"/.exec(response.body)?.[1] as string;
+    const raw = await app.redis.get(
+      REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(action.split('/').at(-2) as string))
+    );
+    const record = interactionRecordSchema.parse(JSON.parse(raw as string));
+    expect(record).toMatchObject({ carriedSession: { userId: USER_ID, sid: SID } });
+    expect(record.personal).toEqual({
+      accounts: [
+        { identifier: 'alice@example.com', current: true },
+        { identifier: 'bob@example.com', current: false },
+      ],
+    });
   });
 });
 

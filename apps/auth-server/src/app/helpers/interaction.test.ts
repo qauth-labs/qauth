@@ -27,7 +27,11 @@ vi.mock('./user-events', async (importOriginal) => {
 });
 
 import { buildLoggerOptions } from '../../config/logger';
-import { createBrowserSessionFixture, sessionCookie } from '../../testing/browser-sessions';
+import {
+  browserSessionsCookie,
+  createBrowserSessionFixture,
+  sessionCookie,
+} from '../../testing/browser-sessions';
 import { createFakeCookieSigner } from '../../testing/cookie-keys';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -64,7 +68,7 @@ import {
   writeInteractionState,
 } from './interaction-record';
 import { answerRouteNotFound } from './request-bounds';
-import { SESSION_COOKIE_NAME, verifySessionCookie } from './session-cookie';
+import { readSessionCookie, SESSION_COOKIE_NAME, verifySessionCookie } from './session-cookie';
 import { emitUserEvent } from './user-events';
 
 type SignInTransaction = NonNullable<InteractionState['signInTransaction']>;
@@ -332,6 +336,16 @@ async function buildHarness(): Promise<Harness> {
   );
   app.post(`${INTERACTION_API_PREFIX}/:id/switch`, async (request, reply) =>
     switchInteractionUser(request, reply, (request.params as { id: string }).id)
+  );
+  // "Use another account" beside a consent or a sign-in asked for again (#548).
+  app.post(`${INTERACTION_API_PREFIX}/:id/add-account`, async (request, reply) =>
+    switchInteractionUser(
+      request,
+      reply,
+      (request.params as { id: string }).id,
+      undefined,
+      'add_account'
+    )
   );
   await app.ready();
   return { app, redis, sessions, decided, duringDecide, logs, findCredential };
@@ -1908,6 +1922,69 @@ describe('a user switch for a browser that was signed in when the interaction st
   function switchUser(owner: Browser, id: string) {
     return owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/switch`);
   }
+
+  describe('with several accounts on the browser (#548)', () => {
+    /** A browser signed in to USER_A, then USER_B, the second active. */
+    async function twoAccountBrowser() {
+      const owner = new Browser();
+      const { session: first } = await harness.sessions.signIn({
+        realmId: REALM.id,
+        userId: USER_A,
+      });
+      const { session: second } = await harness.sessions.signIn({
+        realmId: REALM.id,
+        userId: USER_B,
+      });
+      owner.cookies.set(
+        SESSION_COOKIE_NAME,
+        (
+          await browserSessionsCookie(harness.app, REALM.id, [second.sid, first.sid], second.sid)
+        ).split('=')[1]
+      );
+      return { owner, first, second };
+    }
+
+    it('"Not you?" signs out only the account the screen shows, and the cookie keeps the other', async () => {
+      const { owner, first, second } = await twoAccountBrowser();
+      const id = await owner.start({ carriedSession: { userId: USER_B, sid: second.sid } });
+      // USER_B signs in again during the interaction: the consent shows USER_B.
+      await owner.answer(id, 0, {
+        kind: 'authenticated',
+        userId: USER_B,
+        amr: ['pwd'],
+        step: CONSENT_STEP,
+      });
+      const again = await verifySessionCookie(
+        harness.app,
+        REALM.id,
+        owner.cookies.get(SESSION_COOKIE_NAME)
+      );
+
+      await switchUser(owner, id);
+
+      for (const sid of [second.sid, again as string]) {
+        expect(harness.sessions.service.sessions.has(sid)).toBe(false);
+      }
+      expect(harness.sessions.service.sessions.has(first.sid)).toBe(true);
+      await expect(
+        readSessionCookie(harness.app, REALM.id, owner.cookies.get(SESSION_COOKIE_NAME))
+      ).resolves.toEqual({ sessionIds: [first.sid], activeSessionId: first.sid });
+    });
+
+    it('"Use another account" (add_account) ends no session and leaves the cookie alone', async () => {
+      const { owner, first, second } = await twoAccountBrowser();
+      const before = owner.cookies.get(SESSION_COOKIE_NAME);
+      const id = await owner.start({ carriedSession: { userId: USER_B, sid: second.sid } });
+
+      const switched = await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/add-account`);
+
+      expect(switched.statusCode, switched.body).toBe(200);
+      expect(harness.sessions.service.revoke).not.toHaveBeenCalled();
+      expect(harness.sessions.service.sessions.has(first.sid)).toBe(true);
+      expect(harness.sessions.service.sessions.has(second.sid)).toBe(true);
+      expect(owner.cookies.get(SESSION_COOKIE_NAME)).toBe(before);
+    });
+  });
 
   /** The `interaction.cancelled` events emitted so far, oldest first. */
   function cancelledEvents() {
