@@ -199,7 +199,12 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     return rows;
   }
 
-  async function auditRows(app: FastifyInstance) {
+  /**
+   * The `kek.rotate` rows of the admin audit log in `realms`. The reset
+   * between tests cannot truncate the log, so each test reads only the
+   * realms it made: the rows of the tests before it stay.
+   */
+  async function auditRows(app: FastifyInstance, realms: readonly string[]) {
     const { rows } = await app.dbPool.query<{
       realm_id: string;
       actor_kind: string;
@@ -207,7 +212,10 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
       trace_id: string;
     }>(
       `SELECT a.realm_id::text AS realm_id, a.actor_kind, a.actor_id, a.trace_id::text AS trace_id
-         FROM admin_audit_log a WHERE a.operation_id = 'kek.rotate' ORDER BY a.realm_id`
+         FROM admin_audit_log a
+        WHERE a.operation_id = 'kek.rotate' AND a.realm_id = ANY($1::uuid[])
+        ORDER BY a.realm_id`,
+      [realms]
     );
     return rows;
   }
@@ -239,7 +247,7 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     // One event in each realm that holds a key, none in the realm that
     // holds none, by the operating-system user, naming both references and
     // the approval its audit rows carry as their trace id.
-    const audit = await auditRows(app);
+    const audit = await auditRows(app, [master, beta, empty]);
     expect(audit.map((row) => row.realm_id)).toEqual(holders);
     const approvalId = audit[0]?.trace_id;
     expect(audit.every((row) => row.trace_id === approvalId)).toBe(true);
@@ -312,7 +320,7 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     // Nothing of the run is left: no event and no audit row, in the realm
     // written before the failure either, and every key is where it was.
     expect(await announcements(app)).toEqual([]);
-    expect(await auditRows(app)).toEqual([]);
+    expect(await auditRows(app, [master, beta])).toEqual([]);
     expect(await keysPerRef(app)).toEqual(before);
 
     // Once the event can be written, the same command records, announces
@@ -320,7 +328,10 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
     const again = await command(app);
     expect(await again.run()).toBe(0);
     expect((await announcements(app)).map((row) => row.realm_id)).toEqual([first, refused]);
-    expect((await auditRows(app)).map((row) => row.realm_id)).toEqual([first, refused]);
+    expect((await auditRows(app, [master, beta])).map((row) => row.realm_id)).toEqual([
+      first,
+      refused,
+    ]);
     expect(await keysPerRef(app)).toEqual({ [NEW_REF]: before[OLD_REF] });
   }, 180_000);
 });
