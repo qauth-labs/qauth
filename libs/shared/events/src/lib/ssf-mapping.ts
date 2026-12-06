@@ -238,7 +238,7 @@ export const QAUTH_SSF_EVENTS: readonly SsfEventDefinition[] = Object.freeze<Ssf
     name: 'kek-rotated',
     definedIn: 'QAuth',
     description:
-      "An operator rotated the key-encryption key (KEK) on a host that holds both the old and the new one (ADR-019 Decisions 7 and 9): the stored keys of the deployment are re-wrapped from the old KEK to the new one. The run approves itself, as whoever holds the host and both KEKs stands outside the realm's approval rule, so every run is announced. No published key changes, so a verifier has nothing to drop. The subject is the realm, as a `uri` identifier holding its issuer, and every stream of the realm that requested the event receives it.",
+      "An operator started a rotation of the key-encryption key (KEK) on a host that holds both the old and the new one (ADR-019 Decisions 7 and 9): the run re-wraps the stored keys of the deployment from the old KEK to the new one. It is sent before any key moves, so it announces the run, not its end: a run may stop part way, and the event is no sign that the old KEK can be removed. The run approves itself, as whoever holds the host and both KEKs stands outside the realm's approval rule, so every run is announced. No published key changes, so a verifier has nothing to drop. The subject is the realm, as a `uri` identifier holding its issuer, and every stream of the realm that requested the event receives it.",
     members: {
       from_kek_ref: {
         kind: 'string',
