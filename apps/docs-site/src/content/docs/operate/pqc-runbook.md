@@ -308,7 +308,8 @@ policy ([PQC Verifier Guide §5](/operate/pqc-verifier-guide/#5-verifying-with-r
   documents name `pqc_signature_endpoint` while hybrid signing is on. A token
   the endpoint answers `404` for is refused as missing its signature; an
   endpoint that cannot be reached makes the guard throw an
-  `IntrospectionError`, as an introspection outage does.
+  `IntrospectionError`, as an introspection outage does, which a Fastify host
+  answers with `503`.
 
 ```ts
 await app.register(resourceGuardPlugin, {

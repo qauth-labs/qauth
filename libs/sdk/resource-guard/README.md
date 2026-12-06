@@ -423,11 +423,12 @@ that has it (ADR-022 §4):
    whose `issuer` must be `authorizationServer`), else
    `${authorizationServer}/pqc/signature`.
 
-Each source is asked once per token. A signature that verified is kept until
-the token expires and verified again on every request, against the JWKS key of
-that moment; a token no source had a signature for is refused until it
-expires, without asking again; concurrent requests with a new token share one
-call. That is one call per token the guard does not hold, not per request: per
+Each source is asked once per token. What it answers is kept until the token
+expires and verified again on every request, against the JWKS key of that
+moment: a token whose signature no source had, or whose signature does not
+verify, is refused until it expires without asking again, and a `PQC-Signature`
+header that verifies replaces what is kept. Concurrent requests with a new
+token share one call. That is one call per token the guard does not hold, not per request: per
 guard instance, and again for a token pushed out by 1,000 newer ones. With
 `introspectionClient`, size the AS's introspection rate limit
 (`INTROSPECT_RATE_LIMIT`) for the distinct tokens this resource sees; the
@@ -437,12 +438,17 @@ until it expires, as every token is in `jwt` mode: the reference endpoint says
 nothing about revocation.
 
 A `404` from the reference endpoint refuses the token as missing its signature
-(`post-quantum signature unavailable`). An endpoint that cannot be reached,
-that answers any other status (a `5xx`, a `429`, a redirect) or a malformed
-body, or that takes more than 5 seconds, the metadata read included, throws an
+(`post-quantum signature unavailable`). While the guard cannot read the
+issuer's metadata, it asks `${authorizationServer}/pqc/signature`, and a `404`
+from there refuses the request without being kept: the metadata may name
+another endpoint. An endpoint that cannot be reached, that answers any other
+status (a `5xx`, a `429`, a redirect) or a body without a signature, or that
+takes more than 5 seconds, the metadata read included, throws an
 `IntrospectionError`, as an introspection call that fails does: an outage of
-the authorization server, not the token's fault. An introspection call that
-takes more than 5 seconds fails the same way, in either mode.
+the authorization server, not the token's fault. The error carries
+`statusCode` 503 (ADR-022 §4), so the Fastify plugin's host answers `503`. An
+introspection call that takes more than 5 seconds fails the same way, in
+either mode.
 
 In `introspection` mode the signature comes in the introspection answer the
 guard asks for on every request, and the `PQC-Signature` header is not read.
@@ -521,7 +527,9 @@ const guard = new ResourceGuard({
 });
 
 try {
-  const claims = await guard.authenticate(req.headers.authorization, ['mcp:write']);
+  const claims = await guard.authenticate(req.headers.authorization, ['mcp:write'], {
+    pqcSignature: req.headers['pqc-signature'],
+  });
   // claims.sub, claims.scopes, claims.audience, …
 } catch (err) {
   if (err instanceof ResourceGuardError) {

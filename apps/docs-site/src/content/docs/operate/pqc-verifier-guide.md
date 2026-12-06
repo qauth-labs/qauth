@@ -442,11 +442,15 @@ the signature from the first of these that has it:
    authorization server metadata, else `<issuer>/pqc/signature`.
 
 Each source is asked once per token, and concurrent requests with a new token
-share one call. A `404` from the endpoint refuses the token as missing its
-signature, and the guard does not ask again before the token expires. An
-endpoint that cannot be reached, a `5xx` or a timeout (5 seconds) is an outage
-of the authorization server: the guard throws an `IntrospectionError`, as for
-an introspection call that fails, never a `401`. With `introspectionClient`,
+share one call. What it answers is kept until the token expires and verified on
+every request: a signature that does not verify, or none, refuses the token
+without asking again. A `404` from the endpoint refuses the token as missing
+its signature; while the guard cannot read the issuer's metadata, a `404` from
+`<issuer>/pqc/signature` refuses the request but is not kept. An endpoint that
+cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the
+authorization server: the guard throws an `IntrospectionError`, as for an
+introspection call that fails, which the Fastify plugin's host answers with
+`503`, never a `401`. With `introspectionClient`,
 size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
 minute per caller by default) for the distinct hybrid tokens the resource
 server sees.

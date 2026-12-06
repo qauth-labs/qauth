@@ -127,13 +127,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it is not read in `introspection` mode, for a token that asserts no
   post-quantum signature, or without an access token. The Fastify plugin
   reads the header, and `ResourceGuard.authenticate` takes it as a third
-  argument, `{ pqcSignature }`. Each source is asked once per token: a
-  verified signature is kept until the token expires, a token no source had
-  one for is refused until then without asking again, and concurrent requests
-  share one call. A `404` from the endpoint refuses the token as missing its
-  signature; an endpoint that cannot be reached, any other status or a
-  5-second timeout throws an `IntrospectionError`, as an introspection outage
-  does. So `pqc: 'accept'` and `'required'` start without
+  argument, `{ pqcSignature }`. Each source is asked once per token: what it
+  answers is kept until the token expires and verified on every request, so a
+  token whose signature no source had, or whose signature does not verify, is
+  refused until then without asking again, and concurrent requests share one
+  call. A `404` from the endpoint refuses the token as missing its signature,
+  and is not kept when it came from `<issuer>/pqc/signature` while the
+  metadata could not be read; an endpoint that cannot be reached, any other
+  status, a body without a signature or a 5-second timeout throws an
+  `IntrospectionError`, as an introspection outage does. `IntrospectionError`
+  now carries `statusCode` 503, the status ADR-022 §4 gives an outage of the
+  authorization server, so a Fastify host answers an introspection or
+  signature-endpoint outage with `503` where it answered `500`. So `pqc: 'accept'` and `'required'` start without
   `introspectionClient`, and a guard with `pqc` unset and no credentials
   verifies a hybrid issuer's tokens instead of refusing them; the "no
   signature source" refusal and its log line are gone. The guard's
