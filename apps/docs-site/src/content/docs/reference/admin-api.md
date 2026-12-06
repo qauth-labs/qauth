@@ -103,7 +103,8 @@ signatures only, and `null` when they take the realm's own algorithm (#1177).
 `resourceServers.create` takes it, `resourceServers.update` sets it, or gives
 back the realm's own with `null`, and the preview and the approval show it.
 `RS256` is refused with 422, naming `accessTokenSigningAlg`, while the realm
-holds no active RS256 `token_signing` key. See
+holds no active RS256 `token_signing` key. A token for such a resource is
+issued only to a client whose `audience` lists it. See
 [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only).
 
 ## Webhook subscriptions

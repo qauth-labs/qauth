@@ -14,19 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   signatures only, such as a third-party API reached through workload
   identity federation, could not take the realm's EdDSA or ES384 access
   tokens. A protected resource's registration now carries the algorithm:
-  `access_token_signing_alg: "RS256"` in the seed manifest's and the realm
-  file's `resources` section, `accessTokenSigningAlg` in the admin API's
+  `access_token_signing_alg: "RS256"` in the `resources` section of the seed
+  manifest and the realm file format, `accessTokenSigningAlg` in the admin API's
   `resourceServers.*` operations, whose preview and approval show it, and
   `protected_resources.access_token_signing_alg` (migration 0086), empty for
   the realm's own algorithm. Every grant signs a token whose audience is such
   a resource with the realm's active RS256 `token_signing` key, the one that
-  signs its ID tokens, with `typ: at+jwt`; it is never hybrid. A request whose
+  signs its ID tokens, with `typ: at+jwt`; it is never hybrid. Such a token is
+  issued only to a client whose `audience` lists the resource (the JWT bearer
+  grant: its ID-JAG targets), and any other client is refused with
+  `invalid_target`. A request whose
   audiences take different algorithms is refused with `invalid_target`, at
   `/oauth/authorize` before sign-in and at the token endpoint, and a token for
   the resource while the realm holds no active RS256 key with `server_error`,
   never signed with another key. The admin API refuses RS256 without that key
-  (422). QAuth's own APIs refuse an RS256 access token, and introspection
-  answers `active: false` for one.
+  (422). QAuth's own APIs refuse an RS256 access token, introspection
+  answers `active: false` for one, and `/oauth/revoke` does not reach one.
   [Keys](https://docs.qauth.dev/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)
   and the
   [integration guide](https://docs.qauth.dev/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only)

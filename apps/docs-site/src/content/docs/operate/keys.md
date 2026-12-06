@@ -1019,8 +1019,8 @@ A resource server that verifies RSA signatures only, such as a third-party API
 a workload reaches by exchanging a QAuth token for its own (RFC 7523), cannot
 take the realm's EdDSA or ES384 access tokens. Register it as a protected
 resource that asks for RS256 (#1177): `access_token_signing_alg: "RS256"` in
-the seed manifest's or the realm file's `resources` entry, or
-`accessTokenSigningAlg` in the admin API's `resourceServers.*` operations.
+the seed manifest's `resources` entry, or `accessTokenSigningAlg` in the admin
+API's `resourceServers.*` operations.
 Every access token whose audience is that resource is then signed with the
 realm's active RS256 `token_signing` key, the key of its ID tokens, with
 `typ: at+jwt`; the [integration guide](/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only)
@@ -1030,7 +1030,8 @@ shows the client's side.
   is made for it. The admin API refuses RS256 while the realm holds no active
   RS256 key (422, naming the key); create one first with
   `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`.
-  The seed and the realm file import do not check the key.
+  The seed (`db:seed-oauth-clients`) does not check the key. The admin API's
+  realm-file import does not take the `resources` section yet.
 - Retire the realm's RS256 key, or let it go, and the token endpoint refuses
   every token for the resource with `server_error` (the event reason
   `access_token_signing_key_missing`): it never signs one with another key,
@@ -1038,8 +1039,17 @@ shows the client's side.
   next key is published before it signs.
 - An RS256 access token is never hybrid, with hybrid signing on too: it has no
   ML-DSA-65 signature, and none is stored.
+- A token for the resource is issued only to a client whose `audience` lists
+  it (for the JWT bearer grant, its ID-JAG targets), on every grant: any
+  other client is refused with `invalid_target`, at `/oauth/authorize` before
+  sign-in and at the token endpoint. A third party that trusts a token by its
+  issuer and audience alone would otherwise take one issued to any client of
+  the realm. A dynamically registered client lists nothing.
 - QAuth's own APIs accept no RS256 access token, and introspection answers
   `active: false` for one: the token is for the resource that asked for it.
+  Revocation does not reach one either: `/oauth/revoke` answers `200` and the
+  token stays valid at the resource until it expires, so its lifetime is the
+  only bound on a leaked one.
 
 ### ML-DSA-65 seed — only with hybrid signing
 

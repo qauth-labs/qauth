@@ -672,8 +672,8 @@ QAuth signs the access tokens of such a resource with the realm's RS256 key
 when its registration asks for it (#1177).
 
 **1. Register the resource with RS256** (the operator). In the seed manifest's
-or the realm file's `resources` section, or with the admin API's
-`resourceServers.create` (`accessTokenSigningAlg: "RS256"`):
+`resources` section, or with the admin API's `resourceServers.create`
+(`accessTokenSigningAlg: "RS256"`):
 
 ```json
 {
@@ -693,9 +693,13 @@ The realm signs with its active RS256 `token_signing` key, the one that signs
 its ID tokens; the admin API refuses `RS256` while the realm has none
 ([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)).
 
-**2. List it in the client's `audience`**, so the client may ask for it:
-`resource` must fall within the client's `audience` on the
-`client_credentials` grant.
+**2. List it in the client's `audience`** (the operator). A token for such a
+resource is issued only to a client whose `audience` lists it, on every
+grant; the JWT bearer grant reads the client's ID-JAG targets instead. Any
+other client is refused with `invalid_target`, at `/oauth/authorize` before
+the user signs in and at the token endpoint, since a third party that trusts
+a token by its issuer and audience alone would take one issued to any client.
+A dynamically registered client lists nothing, so it never gets one.
 
 **3. Ask for a token with `resource`:**
 
@@ -742,7 +746,8 @@ lifetime is `tokens.accessTokenLifespanSeconds` (900 seconds by default), and
   `access_token_pqc_signature`.
 - **Not for QAuth.** QAuth's own APIs accept no RS256 access token, and
   introspection answers `active: false` for one: the resource server verifies
-  it against the JWKS itself. `@qauth-labs/resource-guard` takes it with
+  it against the JWKS itself. `/oauth/revoke` does not reach one either: it
+  answers `200`, and the token stays valid until it expires. `@qauth-labs/resource-guard` takes it with
   `allowedAlgorithms: ['RS256']`; its default takes the classical algorithms
   only.
 

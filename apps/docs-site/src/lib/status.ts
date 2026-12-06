@@ -222,7 +222,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'RS256 access tokens for a registered resource',
     state: 'shipped',
     summary:
-      "A registered protected resource may ask for RS256 access tokens (#1177), for a resource server that verifies RSA signatures only, such as a third-party API reached through workload identity federation: every grant signs a token for it with the realm's active RS256 `token_signing` key, the key of its ID tokens, with `typ: at+jwt`, and never hybrid. It is set per resource, as `access_token_signing_alg` in the seed manifest and the realm file or `accessTokenSigningAlg` in the admin API, which refuses RS256 while the realm holds no such key. A request whose audiences take different algorithms is refused with `invalid_target`, and QAuth's own APIs and introspection take no RS256 access token.",
+      "A registered protected resource may ask for RS256 access tokens (#1177), for a resource server that verifies RSA signatures only, such as a third-party API reached through workload identity federation: every grant signs a token for it with the realm's active RS256 `token_signing` key, the key of its ID tokens, with `typ: at+jwt`, and never hybrid. It is set per resource, as `access_token_signing_alg` in the seed manifest and the realm file or `accessTokenSigningAlg` in the admin API, which refuses RS256 while the realm holds no such key. A token for such a resource is issued only to a client whose `audience` lists it, a request whose audiences take different algorithms is refused with `invalid_target`, and QAuth's own APIs and introspection take no RS256 access token.",
   },
   {
     id: 'rp-initiated-logout',
