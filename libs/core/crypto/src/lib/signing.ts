@@ -275,7 +275,7 @@ export async function verify(
  *   backend message retained as `detail`.
  * - anything else becomes `reason: 'invalid'` with no detail.
  */
-function toCryptoVerificationError(error: unknown): CryptoVerificationError {
+export function toCryptoVerificationError(error: unknown): CryptoVerificationError {
   if (error instanceof Error) {
     if (error.name === 'JWTExpired') {
       return new CryptoVerificationError('expired', { cause: error });

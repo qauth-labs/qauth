@@ -95,6 +95,7 @@ export {
   assertMlDsaSigningKey,
   findPrivateJwkMember,
   isMlDsaKey,
+  ML_DSA_44_LENGTHS,
   ML_DSA_65_LENGTHS,
   ML_DSA_87_LENGTHS,
   ML_DSA_LENGTHS,
@@ -106,6 +107,13 @@ export {
   type SigningKey,
   type SigningKeyPair,
 } from './lib/keys';
+export {
+  importPublicMlDsaJwk,
+  type MlDsaJwsHeader,
+  signMlDsaJws,
+  signMlDsaJwsWith,
+  verifyMlDsaJwsWithHeader,
+} from './lib/ml-dsa-jws';
 export type {
   GenerateRawKeyPairOptions,
   ImportRawKeyOptions,

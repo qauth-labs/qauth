@@ -64,6 +64,12 @@ interface NativeParameterSet {
 }
 
 const NATIVE_PARAMETER_SETS: Readonly<Record<MlDsaAlgorithm, NativeParameterSet>> = Object.freeze({
+  'ML-DSA-44': {
+    publicKeyFromSeed: (addon, seed) => addon.mldsa44PublicKeyFromSeed(seed),
+    sign: (addon, seed, message) => addon.mldsa44Sign(seed, message),
+    verify: (addon, publicKey, message, signature) =>
+      addon.mldsa44Verify(publicKey, message, signature),
+  },
   'ML-DSA-65': {
     publicKeyFromSeed: (addon, seed) => addon.mldsa65PublicKeyFromSeed(seed),
     sign: (addon, seed, message) => addon.mldsa65Sign(seed, message),
@@ -179,9 +185,13 @@ export const mlDsaNativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-6
 /** Native ML-DSA-87 (`aws_lc_rs::signature::ML_DSA_87_SIGNING` / `ML_DSA_87`, #1198). */
 export const mlDsa87NativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-87');
 
+/** Native ML-DSA-44 (`aws_lc_rs::signature::ML_DSA_44_SIGNING` / `ML_DSA_44`, #1241). */
+export const mlDsa44NativeBackend: SignatureBackend = nativeMlDsaBackend('ML-DSA-44');
+
 /** Every native backend, one per ML-DSA parameter set, by its algorithm. */
 export const NATIVE_ML_DSA_BACKENDS: Readonly<Record<MlDsaAlgorithm, SignatureBackend>> =
   Object.freeze({
+    'ML-DSA-44': mlDsa44NativeBackend,
     'ML-DSA-65': mlDsaNativeBackend,
     'ML-DSA-87': mlDsa87NativeBackend,
   });

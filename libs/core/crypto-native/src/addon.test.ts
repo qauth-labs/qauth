@@ -16,6 +16,9 @@ import {
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
 const FAKE_ADDON: NativeMlDsaAddon = {
+  mldsa44PublicKeyFromSeed: () => new Uint8Array(1312),
+  mldsa44Sign: () => new Uint8Array(2420),
+  mldsa44Verify: () => true,
   mldsa65PublicKeyFromSeed: () => new Uint8Array(1952),
   mldsa65Sign: () => new Uint8Array(3309),
   mldsa65Verify: () => true,

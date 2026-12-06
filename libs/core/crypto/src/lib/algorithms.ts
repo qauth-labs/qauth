@@ -42,8 +42,12 @@ export function isHybridClassicalAlgorithm(value: unknown): value is HybridClass
 /**
  * The ML-DSA parameter sets (FIPS 204) the byte-level backends implement, in
  * their RFC 9964 JOSE spelling, which is also how a hybrid token's signed
- * `pqc_alg` and an AKP JWK's `alg` name them.
+ * `pqc_alg`, a plain ML-DSA JWS's `alg` and an AKP JWK's `alg` name them.
  *
+ * - `ML-DSA-44`: NIST security category 2 (#1241). A 1312-byte public key and
+ *   a 2420-byte signature. It signs plain ML-DSA tokens only, for a client or
+ *   a resource that asked for them; it is never the second key of a hybrid
+ *   pair (`PQC_ALGORITHMS`).
  * - `ML-DSA-65`: NIST security category 3. A 1952-byte public key and a
  *   3309-byte signature.
  * - `ML-DSA-87`: category 5 (#1198), the highest level FIPS 204 defines. A
@@ -52,7 +56,7 @@ export function isHybridClassicalAlgorithm(value: unknown): value is HybridClass
  * A key is of exactly one of them ({@link import('./keys').MlDsaKey.alg}), and
  * nothing signs or verifies under a parameter set other than its key's.
  */
-export const ML_DSA_ALGORITHMS = ['ML-DSA-65', 'ML-DSA-87'] as const;
+export const ML_DSA_ALGORITHMS = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const;
 
 /** An ML-DSA parameter set. See {@link ML_DSA_ALGORITHMS}. */
 export type MlDsaAlgorithm = (typeof ML_DSA_ALGORITHMS)[number];
@@ -103,13 +107,14 @@ export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
  * pins explicitly (RFC 9700 / the classic JOSE algorithm-confusion class);
  * `verifyAccessToken` still pins `['EdDSA']` and must keep doing so.
  *
- * `ML-DSA-65` and `ML-DSA-87` ARE registered JOSE `alg` identifiers (RFC 9964),
- * but the `jose` library cannot produce or verify an ML-DSA JWS, so both are
- * intentionally EXCLUDED here.
- * Handing a non-JWS algorithm to the token layer is therefore a COMPILE error,
- * not a runtime throw — the strongest algorithm-confusion defence at that
- * boundary. #245 (hybrid composite signing) reaches ML-DSA only through the
- * byte-level `SignatureBackend` seam.
+ * `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` ARE registered JOSE `alg`
+ * identifiers (RFC 9964). They are EXCLUDED here: the server signs ML-DSA
+ * only through the byte-level `SignatureBackend` seam, never through jose, so
+ * handing one to the classical token layer's generate and sign functions is
+ * a COMPILE error, not a runtime throw. #245 (hybrid composite signing)
+ * reaches ML-DSA only through that seam, and so does a plain ML-DSA JWS
+ * (#1241): {@link import('./ml-dsa-jws').signMlDsaJws} and
+ * {@link import('./ml-dsa-jws').verifyMlDsaJwsWithHeader}.
  */
 export type JwsAlgorithm = 'EdDSA' | 'RS256' | 'ES256' | 'ES384';
 

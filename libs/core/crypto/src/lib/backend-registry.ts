@@ -1,5 +1,5 @@
 import { isHybridClassicalAlgorithm, type SignatureAlgorithm } from './algorithms';
-import { mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
+import { mlDsa44Backend, mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
 import type { SignatureBackend } from './primitives';
 
 /**
@@ -84,6 +84,8 @@ export function getSignatureBackend(
   }
 
   switch (alg) {
+    case 'ML-DSA-44':
+      return overrides.get('ML-DSA-44') ?? mlDsa44Backend;
     case 'ML-DSA-65':
       return overrides.get('ML-DSA-65') ?? mlDsa65Backend;
     case 'ML-DSA-87':
