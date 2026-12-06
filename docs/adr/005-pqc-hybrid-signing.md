@@ -218,6 +218,22 @@
 > - **The JWKS** grows by 853 bytes per pair: the ML-DSA-87 public key is 2592 bytes, 3456 base64url characters against 2603.
 > - **Inlined,** the bearer token and the signature would take 7177 bytes, 88% of an 8 KB request header. The signature travels apart from the token (ADR-022), as for ML-DSA-65.
 > - **The budgets.** ML-DSA-87 gets its own, by the rule of the #1194 amendment: the signature and 708 bytes, rounded up to a multiple of 256, for the answers and the store entry, and about a quarter of headroom for the JWKS. The ML-DSA-65 budgets stay as they were. The ML-DSA-65 column is the bench's run of the same day; the #1194 table stays as it was measured.
+>
+> **Measured 2026-12-06 (#1245): a realm whose classical key is P-384.** The bench runs a third time, for a realm that signs with `ES384`, on the same tokens and the same path, once for each partner. What changes against the Ed25519 runs above (bytes):
+>
+> | Artifact                                           | Ed25519, either partner | P-384, ML-DSA-65 | P-384, ML-DSA-87 | Budget (ML-DSA-65 / 87) |
+> | -------------------------------------------------- | ----------------------- | ---------------- | ---------------- | ----------------------- |
+> | User access token                                  | 1007                    | **1049**         | **1049**         | 1280                    |
+> | Agent access token                                 | 970                     | **1012**         | **1012**         | 1280                    |
+> | ID token                                           | 704                     | **746**          | **746**          | 896                     |
+> | Introspection response, user token                 | 4747 / 6505             | 4747             | 6505             | 5120 / 6912             |
+> | Realm JWKS, one active hybrid pair                 | 2876 / 3729             | **2965**         | **3818**         | 3584 / 4608             |
+> | Realm JWKS, one active and one retired hybrid pair | 5742 / 7448             | **5920**         | **7626**         | 7168 / 9216             |
+>
+> - **The tokens** grow by exactly 42 bytes, the difference between the signatures' 128 and 86 base64url characters. Every bearer token still fits a URL, a cookie and a header.
+> - **The detached signature, the introspection response, the reference endpoint's answer and the store entry** do not change: the classical signature is not in them.
+> - **The JWKS** grows by 89 bytes per pair: a P-384 key has `y` beside `x`, each 64 characters, against Ed25519's one `x` of 43.
+> - **The budgets** stay those of the Ed25519 runs: every number is at least a fifth under its budget, so a P-384 realm needs none of its own.
 
 > **Amendment (2026-12-05, #1251): new RSA keys have 3072 bits.** The amendment above leaves the RS256 keys as they are, and its sources name RSA with a modulus of at least 3072 bits as the interim classical choice beside P-384. QAuth generated RSA keys of 2048 bits, the default of `jose`. The maintainer decided on 2026-12-05:
 >
