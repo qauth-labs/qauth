@@ -88,6 +88,19 @@ function partsOf(text: string): string[] {
 export const ANY_CLIENT_LINE =
   'any client of the realm, those registered from a metadata document and dynamically registered ones included';
 
+/** What a line shows for the realm's own access-token algorithm (#1177). */
+export const REALM_ALGORITHM_LINE = "the realm's own algorithm, that of its classical key";
+
+/** The label of the line that shows the algorithm of the resource's access tokens (#1177). */
+const ALGORITHM_LABEL = 'access tokens signed with';
+
+/** An algorithm as a line shows it: its name and the key that signs with it, or the realm's own. */
+function algorithmLine(algorithm: string | null | undefined): string {
+  return typeof algorithm === 'string'
+    ? `${algorithm}, with the realm's active ${algorithm} token_signing key`
+    : REALM_ALGORITHM_LINE;
+}
+
 /** One refused member: a JSON Pointer into the body, and why. */
 export interface ResourceServerLineProblem {
   readonly pointer: string;
@@ -179,13 +192,15 @@ function addClients(lines: LineCollector, clients: Clients, label: string): void
 
 /**
  * The lines of a registration, after `headerLines` lines: the resource, each
- * scope with its consent texts, and who may ask for them, each whole.
+ * scope with its consent texts, who may ask for them, each whole, and the
+ * algorithm of its access tokens when it names one (#1177).
  */
 export function resourceServerCreateLines(body: unknown, headerLines: number): ResourceServerLines {
   const named = (typeof body === 'object' && body !== null ? body : {}) as {
     resource?: unknown;
     scopes?: unknown;
     clients?: unknown;
+    accessTokenSigningAlg?: unknown;
   };
   const lines = new LineCollector();
   if (typeof named.resource === 'string') lines.resource(named.resource);
@@ -194,6 +209,12 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
   if (named.clients === ANY_CLIENT || Array.isArray(named.clients)) {
     addClients(lines, named.clients as Clients, 'client');
   }
+  if (typeof named.accessTokenSigningAlg === 'string') {
+    lines.add('/accessTokenSigningAlg', {
+      label: ALGORITHM_LABEL,
+      value: algorithmLine(named.accessTokenSigningAlg),
+    });
+  }
   return lines.done(headerLines);
 }
 
@@ -201,11 +222,16 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
  * The lines of a change from `state` to `next`, after `headerLines` lines:
  * the resource it acts on; each scope removed, each one added whole, and for
  * a scope kept its sensitive flag and each consent text it changes, beside
- * the value it replaces; and who may ask, each client removed and added.
+ * the value it replaces; who may ask, each client removed and added; and the
+ * algorithm of its access tokens beside the one it replaces (#1177).
  */
 export function resourceServerChangeLines(
   state: AdminResourceServer,
-  next: { readonly scopes: readonly ScopeEntry[]; readonly clients: Clients },
+  next: {
+    readonly scopes: readonly ScopeEntry[];
+    readonly clients: Clients;
+    readonly accessTokenSigningAlg?: AdminResourceServer['accessTokenSigningAlg'];
+  },
   headerLines: number
 ): ResourceServerLines {
   const lines = new LineCollector();
@@ -282,6 +308,15 @@ export function resourceServerChangeLines(
       }
     });
   }
+
+  const algorithm = next.accessTokenSigningAlg ?? null;
+  if (algorithm !== state.accessTokenSigningAlg) {
+    lines.add('/accessTokenSigningAlg', {
+      label: ALGORITHM_LABEL,
+      before: algorithmLine(state.accessTokenSigningAlg),
+      value: algorithmLine(algorithm),
+    });
+  }
   return lines.done(headerLines);
 }
 
@@ -293,8 +328,9 @@ function listLine(label: string, values: readonly string[], noun: string): Rende
 
 /**
  * The lines of a deletion: the resource, whole, its scopes and who may ask
- * for them, each list whole when it fits a line and counted otherwise. A
- * deletion grants nothing, so nothing it removes keeps it from being filed.
+ * for them, each list whole when it fits a line and counted otherwise, and
+ * the algorithm of its access tokens when it is not the realm's own (#1177).
+ * A deletion grants nothing, so nothing it removes keeps it from being filed.
  */
 export function resourceServerDeleteLines(state: AdminResourceServer): readonly RenderedField[] {
   const lines = new LineCollector();
@@ -309,6 +345,9 @@ export function resourceServerDeleteLines(state: AdminResourceServer): readonly 
     state.clients === ANY_CLIENT
       ? { label: 'clients', value: ANY_CLIENT_LINE }
       : listLine('clients', state.clients, 'clients'),
+    ...(state.accessTokenSigningAlg === null
+      ? []
+      : [{ label: ALGORITHM_LABEL, value: algorithmLine(state.accessTokenSigningAlg) }]),
   ];
 }
 

@@ -273,6 +273,7 @@ describe('the MCP quickstart: an MCP server whose scopes any CIMD client can be 
       ],
       anyClient: true,
       clientIds: [],
+      accessTokenSigningAlg: null,
     });
 
     await registerPasswordAccount(app, EMAIL);
