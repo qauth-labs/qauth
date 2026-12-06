@@ -543,6 +543,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rotate the key, which makes a 3072-bit one, or configure or import a key
   of at least 3072 bits. The `token_signing` keys rotate on their own. A
   later release may refuse keys under 3072 bits; that is decided on its own.
+- **Dependency advisories: fixed where a release on our lines fixes them,
+  accepted with a reason and a date where none does** ([#1184]). The
+  auth-server image's glob, under `@fastify/static` (which serves the API
+  reference UI), moves to 13.0.7, the fix of GHSA-3g3m-2fjr-6pw4 on its
+  line; static globs only when told to (`wildcard: false`), which nothing
+  in QAuth does, so it never ran. The docs site moves to Astro 7.4.12
+  (GHSA-r3h5-4585-7x3w, GHSA-mh32-jxcr-mh9f) and the workspace to Vite 8.3.8,
+  so the site still builds on the one Vite every other project uses.
+  cross-spawn, development tooling only, moves to 7.1.2, which also undoes
+  7.1.0's regression for batch files found in `PATH`. Five moderate glob and
+  minimatch advisories have no release on the lines their dependents ask
+  for: GHSA-3g3m-2fjr-6pw4 on glob 10, GHSA-qxr8-q827-836c and
+  GHSA-c6wh-w8c3-cv3g on glob, and GHSA-g3hv-75wg-m249 and
+  GHSA-c859-jr93-m5j4 on minimatch 9 and 10. They stay accepted in
+  `pnpm-workspace.yaml` until 2027-01-06, each with what was checked: no
+  shipped path reaches them, and every pattern the tooling copies match
+  comes from code or repository configuration.
 
 ## [0.2.10] - 2026-12-04
 
@@ -6092,6 +6109,7 @@ It adds migrations 0068 and 0069.
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
 [#1177]: https://github.com/qauth-labs/qauth/issues/1177
+[#1184]: https://github.com/qauth-labs/qauth/issues/1184
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
