@@ -28,6 +28,15 @@ minimumReleaseAgeExclude:
   # unredacted. keys-aws-kms passes the KMS client no logger, so the tree was not
   # exposed. Published 2026-10-30T23:11:40Z: remove after 2026-11-06T23:12Z.
   - '@smithy/core@3.38.1'
+  # The fix of GHSA-3924-r96c-gp9w (low) for the auth-server image's
+  # minimatch 11.0.9, under glob 14 and @fastify/static, taken by the
+  # `minimatch@11` floor in `overrides` below. Its one source change copies
+  # matcher options onto an object with no prototype, so a `__proto__` key
+  # cannot poison the shared matcher cache; the rest of the release moves
+  # the package's own tests to another runner. Published with provenance
+  # from the v11.0.10 tag at 2026-11-30T19:39:15Z: remove after
+  # 2026-12-07T19:40Z.
+  - 'minimatch@11.0.10'
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
@@ -54,68 +63,53 @@ auditConfig:
     - GHSA-gcqx-w48m-w2h4
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
     # does not stop it, so it goes on reading directories after the timeout.
-    # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, glob@13 under
-    # @fastify/static, takes 13.0.7 through the `glob@13` floor in `overrides`
-    # below. Left is glob@10.5.0, whose line has no fix: archiver-utils 5.0.2
-    # (its latest release, under archiver 7 and testcontainers) asks for
-    # '^10.0.0', and jest-config and jest-runtime 30.4 (under @nx/jest) ask
-    # for '^10.5.0'. Both are development tooling, and neither passes a
-    # signal: testcontainers tars directories through readdir-glob and never
-    # calls archiver's glob(), and the workspace runs no jest. jest 30.5 asks
-    # for glob 13, but moving it would leave the archiver-utils copy, so this
-    # entry would stay. Checked 2026-12-06. Until archiver-utils asks for glob
-    # 13 or later, or 2027-01-06, whichever comes first.
+    # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
+    # @fastify/static, is glob 14 (see the @fastify/static floor in
+    # `overrides` below). Left is glob@10.5.0, whose line has no fix:
+    # archiver-utils 5.0.2 (its latest release, under archiver 7 and
+    # testcontainers) asks for '^10.0.0', and jest-config and jest-runtime
+    # 30.4 (under @nx/jest) ask for '^10.5.0'. Both are development tooling,
+    # and neither passes a signal: testcontainers tars directories through
+    # readdir-glob and never calls archiver's glob(), and the workspace runs
+    # no jest. jest 30.5 asks for glob 13, but moving it would leave the
+    # archiver-utils copy, so this entry would stay. Checked 2026-12-06. Until
+    # archiver-utils asks for glob 13 or later, or 2027-01-06, whichever
+    # comes first.
     - GHSA-3g3m-2fjr-6pw4
-    # glob >=13.0.5 <=14.0.5, moderate: `ignore` patterns are parsed without
-    # the brace-expansion cap glob puts on its own patterns, so a crafted
-    # ignore pattern burns far more CPU (denial of service). Fixed only in
-    # 14.0.6, a major the one copy in range cannot take: glob@13 under
-    # @fastify/static 10 (in the auth-server image), which asks for '^13.0.0'.
-    # @fastify/static 11 moves to glob 14, but @fastify/swagger-ui, its only
-    # user, still asks for static '^10.1.0' on its latest release (6.1.5).
-    # @fastify/static globs only when registered with `wildcard: false`, and
-    # passes `ignore` only from its own `globIgnore` option; swagger-ui sets
-    # neither, so the shipped copy never parses an ignore pattern. Checked
-    # 2026-12-06. Until @fastify/swagger-ui takes static 11, or glob 13.x
-    # carries the fix, or 2027-01-06, whichever comes first.
-    - GHSA-qxr8-q827-836c
     # glob <=14.0.5, moderate: an absolute `ignore` pattern is dropped, and the
     # file it should exclude returned, when the walk's `root` or `cwd` path
-    # contains braces. Fixed only in 14.0.6, a major none of the tree's copies
-    # can take: glob@13 under @fastify/static (GHSA-qxr8 above), glob@10 under
-    # archiver-utils and jest (GHSA-3g3m above), and glob@7 under test-exclude
-    # 6, which babel-plugin-istanbul 7 (jest's coverage) asks for. None of
-    # them reads an `ignore` option on a path QAuth runs: the shipped copy
-    # never globs, testcontainers never calls archiver's glob(), and the
-    # workspace runs no jest. Checked 2026-12-06. Until those consumers move
-    # to glob 14.0.6 or later, or their lines carry the fix, or 2027-01-06,
+    # contains braces. Fixed only in 14.0.6, a major the copies left in range
+    # cannot take: glob@10 under archiver-utils and jest (GHSA-3g3m above), and
+    # glob@7 under test-exclude 6, which babel-plugin-istanbul 7 (jest's
+    # coverage) asks for. All are development tooling, and none reads an
+    # `ignore` option on a path QAuth runs: testcontainers never calls
+    # archiver's glob(), and the workspace runs no jest. The auth-server
+    # image's glob is 14.0.6. Checked 2026-12-06. Until those consumers move to
+    # glob 14.0.6 or later, or their lines carry the fix, or 2027-01-06,
     # whichever comes first.
     - GHSA-c6wh-w8c3-cv3g
     # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
     # enough glob parts to stall matching (denial of service). Fixed only in
     # 11.0.1, a major none of the copies in range can take: minimatch 10.2.5
     # under eslint 10.13 ('^10.2.5'), @eslint/config-array 0.23.5,
-    # typescript-eslint 8.71, nx and @nx/* 24.0.1 (an exact pin) and glob@13,
-    # and 9.0.9 under glob@10. Their newer releases move to 11 (eslint 10.16,
-    # typescript-eslint 8.74, nx 24.1, glob 14), but nx 24.0.1 would keep its
-    # pinned copy, so moving the others alone would not clear this. Every
-    # pattern these consumers match comes from code or repository config,
-    # never from a request; the one shipped path is glob@13 under
-    # @fastify/static, which never globs (GHSA-qxr8 above). minimatch 3.1.5
-    # and 5.1.9 are below the range. Checked 2026-12-06. Until nx and the
-    # other consumers move to minimatch 11, or 2027-01-06, whichever comes
-    # first.
+    # typescript-eslint 8.71 and nx and @nx/* 24.0.1 (an exact pin), and 9.0.9
+    # under glob@10. Their newer releases move to 11 (eslint 10.16,
+    # typescript-eslint 8.74, nx 24.1), but nx 24.0.1 would keep its pinned
+    # copy, so moving the others alone would not clear this. All are
+    # development tooling, and every pattern they match comes from code or
+    # repository config, never from a request. The auth-server image's
+    # minimatch, under glob 14, is 11.0.10. minimatch 3.1.5 and 5.1.9 are
+    # below the range. Checked 2026-12-06. Until nx and the other consumers
+    # move to minimatch 11, or 2027-01-06, whichever comes first.
     - GHSA-g3hv-75wg-m249
     # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
     # `#` and some backslashes unescaped, so an escaped string matches more or
     # less than the literal text it stands for. Fixed only in 11.0.8: the same
-    # copies and the same majors as GHSA-g3hv above. No consumer in the tree
-    # calls escape(): eslint, @eslint/config-array, typescript-eslint, nx,
-    # @nx/*, jest, archiver-utils, test-exclude and @fastify/static were
-    # checked; glob 10 and 13 only re-export it, and glob 7 has none. Checked
-    # 2026-12-06.
-    # Until nx and the other consumers move to minimatch 11.0.8 or later, or
-    # 2027-01-06, whichever comes first.
+    # copies and the same majors as GHSA-g3hv above. No consumer of them calls
+    # escape(): eslint, @eslint/config-array, typescript-eslint, nx, @nx/*,
+    # jest, archiver-utils and test-exclude were checked, and glob 10 only
+    # re-exports it. Checked 2026-12-06. Until nx and the other consumers move
+    # to minimatch 11.0.8 or later, or 2027-01-06, whichever comes first.
     - GHSA-c859-jr93-m5j4
     # picomatch <=4.0.7, high: an extglob with one repeated branch, such as
     # `+(*)`, skips the repeated-extglob check and backtracks exponentially
@@ -180,15 +174,26 @@ overrides:
   # fastify, latest 5.12.5 included, already requests '^5.0.0' and the lockfile
   # simply held 5.1.0. Bounded to the 5.x line fastify requests.
   '@fastify/proxy-addr': '>=5.1.1 <6'
-  # @fastify/static reaches the tree only via @fastify/swagger-ui, which pins
-  # '^9.1.2' — including on its own latest (6.1.0), so bumping the parent does
-  # NOT clear this. The 9.x line ends at 9.3.0 with no backport, so the caret
-  # major jump is the only route to the CVE-2026-15074 / CVE-2026-7120 fixes
-  # (patched 10.1.1 / 10.1.2). Caret, not '>=': v10's one breaking change is the
-  # `setHeaders` signature, exactly the kind of thing a v11 could move again.
-  # swagger-ui registers static with only { root, prefix, decorateReply: false }
-  # and never passes setHeaders, so the break does not reach us.
-  '@fastify/static': '^10.1.2'
+  # SHIPPED: @fastify/static reaches the tree only via @fastify/swagger-ui,
+  # which serves `/docs` (off by default in production) and asks for
+  # '^10.1.0', on its locked 6.1.2 and its latest 6.1.5 alike. This override
+  # first moved it off swagger-ui's old '^9.1.2' for the CVE-2026-15074 /
+  # CVE-2026-7120 fixes (patched 10.1.1 / 10.1.2); it is now a floor at
+  # 10.1.12, the newest 10.x a week old. 10.1.4 and 10.1.12 are the package's
+  # own security releases (GHSA-r799-r9gc-m956, a route guard and
+  # `allowedPath` bypass on case-insensitive filesystems; GHSA-7533-p376-8gg5,
+  # a denied dot-directory listed when `list` is on), which swagger-ui's
+  # registration does not reach: it sets no `allowedPath` and no `list`, and
+  # the image runs on a case-sensitive filesystem. From 10.1.9 it asks for
+  # glob '^14.0.0', which resolves 14.0.6 and minimatch 11: that clears
+  # GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g on the
+  # shipped glob, and GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 on its
+  # minimatch. On the way, a 403 for a forbidden path carries
+  # `code: "FST_STATIC_FORBIDDEN_PATH"` (10.1.10). Caret, not '>=': v10's one
+  # breaking change was the `setHeaders` signature, exactly the kind of thing
+  # a v11 could move again. swagger-ui registers static with only { root,
+  # prefix, decorateReply: false } and never passes setHeaders.
+  '@fastify/static': '^10.1.12'
   # Shipped via @fastify/rate-limit, which asks for '^10.2.0'. 10.7.1 fixes
   # GHSA-22jq-vg5j-6vgg, GHSA-4xrf-jv44-h6hh, GHSA-mwp4-54f8-5fhr,
   # GHSA-2vr4-cq9g-pvrc, GHSA-rpw4-54j3-4h4q, GHSA-h3mg-xc3c-68pw and
@@ -221,14 +226,16 @@ overrides:
   # directory in `%~dp0` instead of its own. Bounded to that 7.x line: 8.0
   # is an ES module with named exports only, which neither dependent takes.
   cross-spawn: '>=7.1.2 <8'
-  # GHSA-3g3m-2fjr-6pw4: an aborted walk goes on reading directories, fixed
-  # on the 13.x line in 13.0.7. SHIPPED: @fastify/static 10, under
-  # @fastify/swagger-ui in the auth-server image, asks for '^13.0.0' and the
-  # lockfile held 13.0.6, though static globs only when registered with
-  # `wildcard: false`, which swagger-ui never sets. Selected and bounded to
-  # the 13.x line, so glob@10 and glob@7, whose lines have no fix, stay
-  # where their dependents ask (see auditConfig.ignoreGhsas above).
-  'glob@13': '>=13.0.7 <14'
+  # GHSA-3924-r96c-gp9w (low), patched in 11.0.10: a `__proto__` key in the
+  # options passed to minimatch() poisons its shared matcher cache, so a
+  # later caller matching the same pattern gets another's case-sensitivity.
+  # SHIPPED: glob 14, under @fastify/static in the auth-server image, asks
+  # for '^11.0.5', though static globs only when registered with
+  # `wildcard: false`, which swagger-ui never sets, and glob passes only its
+  # own options. A floor rather than a bump: the lockfile simply held 11.0.9.
+  # Selected and bounded to the 11.x line, so the minimatch 3, 5, 9 and 10
+  # copies stay where their dependents ask (see auditConfig.ignoreGhsas).
+  'minimatch@11': '>=11.0.10 <12'
   # One floor per major, each capped at that major. This replaces a blanket
   # '>=5.0.9' that was premised on GHSA-mh99-v99m-4gvg having no 1.x/2.x fix;
   # the advisory has since been amended (1.1.17 / 2.1.3), and every later one
@@ -243,10 +250,11 @@ overrides:
   #   @1  minimatch@3 (eslint plugins, test-exclude, glob@7). Dev only.
   #   @2  minimatch@5 / @9 (readdir-glob and glob@10, via archiver and jest).
   #       Dev only.
-  #   @5  minimatch@10 and nx's exact pin. Shipped: @fastify/swagger-ui ->
-  #       @fastify/static -> glob@13 is in the auth-server image, though
-  #       static globs only its constant '**/**', and only with
-  #       `wildcard: false`, which swagger-ui never sets.
+  #   @5  minimatch@10 (nx's exact pin, eslint) and minimatch@11. Shipped:
+  #       @fastify/swagger-ui -> @fastify/static -> glob@14 -> minimatch@11
+  #       is in the auth-server image, though static globs only its constant
+  #       '**/**', and only with `wildcard: false`, which swagger-ui never
+  #       sets.
   # pnpm applies a selector when the requested range intersects it, so
   # '^1.1.7' takes @1 and '^2.0.x' takes @2; nothing requests 3.x or 4.x.
   # Capped like fast-uri and nanoid: a new major is a review, not a floor.
@@ -723,7 +731,8 @@ catalog:
   # astro, which asks for '^8.3.6' from 7.4.8 on. 8.3.8 is the newest 8.3
   # patch at least a week old; 8.3.6 escapes HTML attributes in the dev
   # server and refuses a `.wasm` file outside `server.fs`. Its Rolldown
-  # ('~1.2.18') is the line astro 7.4.12 asks for too, so one Rolldown copy.
+  # ('~1.2.18') and astro 7.4.12's ('~1.2.16') are the same 1.2 line, so
+  # one Rolldown copy.
   vite: '8.3.8'
   '@vitejs/plugin-react': '6.1.2'
   '@nx/vite': '24.0.1'
