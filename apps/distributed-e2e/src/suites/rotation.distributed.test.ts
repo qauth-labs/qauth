@@ -43,6 +43,9 @@ const ROTATION_TIMEOUT_MS = 10 * 60_000;
  */
 const KEY_CACHE_MS = 75_000;
 
+/** Now, in epoch ms, on the database's clock: the clock of the key rows' times. */
+const NOW_MS = '(extract(epoch FROM clock_timestamp()) * 1000)::bigint';
+
 describe.skipIf(context.skip !== null)('a key rotation in the distributed deployment', () => {
   let running: Deployment | undefined;
   const deployment = (): Deployment => {
@@ -78,27 +81,36 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
     return result.stdout.split('\n').filter((line) => line.trim() !== '');
   }
 
-  /** The kids of the realm's active `purpose` keys. */
-  function activeKids(purpose: Purpose): Promise<string[]> {
+  /** {@link NOW_MS}, read once. */
+  async function databaseNow(): Promise<number> {
+    const [now] = await ownerQuery(`SELECT ${NOW_MS}`);
+    return Number(now);
+  }
+
+  const quoted = (kids: readonly string[]): string =>
+    kids.map((kid) => `'${kid.replaceAll("'", "''")}'`).join(', ');
+
+  /**
+   * The kids of the realm's `purpose` keys in effect at `at`: activated by
+   * then and not yet retired. A rotation marks the outgoing key `retired` and
+   * the incoming one `active` an activation delay ahead of the switch, so a
+   * key's status alone does not say whether it signs.
+   */
+  function kidsInEffect(purpose: Purpose, at: number): Promise<string[]> {
     return ownerQuery(
-      `SELECT kid FROM realm_keys WHERE purpose = '${purpose}' AND status = 'active' ORDER BY kid`
+      `SELECT kid FROM realm_keys WHERE purpose = '${purpose}' ` +
+        `AND status IN ('active', 'retired') AND activate_at IS NOT NULL ` +
+        `AND activate_at <= ${at} AND (retire_at IS NULL OR retire_at > ${at}) ORDER BY kid`
     );
   }
 
-  /**
-   * Whether a `purpose` key other than those of `before` is in effect: active,
-   * with an `activate_at` now past. A rotation's switch names one moment for
-   * the new key's `activate_at` and the old one's `retire_at`, so the old keys
-   * no longer sign or sign cookies then.
-   */
-  async function replaced(purpose: Purpose, before: readonly string[]): Promise<boolean> {
-    const excluded = before.map((kid) => `'${kid.replaceAll("'", "''")}'`).join(', ');
+  /** Whether every one of `kids` has stopped signing: its `retire_at` is past. */
+  async function retiredAll(purpose: Purpose, kids: readonly string[]): Promise<boolean> {
     const [count] = await ownerQuery(
-      `SELECT count(*) FROM realm_keys WHERE purpose = '${purpose}' AND status = 'active' ` +
-        `AND kid NOT IN (${excluded}) AND activate_at IS NOT NULL ` +
-        `AND activate_at <= (extract(epoch FROM clock_timestamp()) * 1000)::bigint`
+      `SELECT count(*) FROM realm_keys WHERE purpose = '${purpose}' AND kid IN (${quoted(kids)}) ` +
+        `AND retire_at IS NOT NULL AND retire_at <= ${NOW_MS}`
     );
-    return Number(count) > 0;
+    return Number(count) === kids.length;
   }
 
   /** The JWKS an endpoint publishes at discovery's `jwks_uri`. */
@@ -118,19 +130,24 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
 
       // Before the rotation: a sign-in at web-1, and the tokens of its code.
       const jar = new CookieJar();
+      const signInFrom = await databaseNow();
       const first = await authorize({ web: deployment().node('web-1'), jar, client, account });
+      const signInTo = await databaseNow();
       expect(first.signedIn).toBe(true);
       const before: Tokens = tokensOf(
         'the exchange before the rotation',
         await exchangeCode(proxy, client, first)
       );
       const oldKid = decodeJws(before.accessToken).header['kid'];
-      // The keys in effect before the rotation, which the browser's cookie
-      // and these tokens were made with.
-      const tokenKidsBefore = await activeKids('token_signing');
-      const cookieKidsBefore = await activeKids('cookie_hmac');
-      expect(tokenKidsBefore, 'the token-signing keys before the rotation').toContain(oldKid);
-      expect(cookieKidsBefore, 'the cookie keys before the rotation').not.toHaveLength(0);
+      if (typeof oldKid !== 'string') throw new Error('The access token names no kid');
+      // The cookie key the sign-in used: each one in effect while it ran.
+      const cookieKids = [
+        ...new Set([
+          ...(await kidsInEffect('cookie_hmac', signInFrom)),
+          ...(await kidsInEffect('cookie_hmac', signInTo)),
+        ]),
+      ];
+      expect(cookieKids, 'the cookie keys in effect at the sign-in').not.toHaveLength(0);
       // The browser as it was: the cookie the sign-in set.
       const browserBefore = jar.clone();
 
@@ -141,8 +158,8 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
       let after: Tokens | undefined;
       while (Date.now() < deadline) {
         if (
-          (await replaced('token_signing', tokenKidsBefore)) &&
-          (await replaced('cookie_hmac', cookieKidsBefore))
+          (await retiredAll('token_signing', [oldKid])) &&
+          (await retiredAll('cookie_hmac', cookieKids))
         ) {
           const authorization = await authorize({ web: deployment().node('web-1'), jar, client });
           const tokens = tokensOf(
