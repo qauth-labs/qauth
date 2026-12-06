@@ -123,7 +123,7 @@ export const TOKEN_KEYS = defineKeys([
     default: null,
     since: '0.1.0',
     secret: true,
-    docs: "An RSA private key, PKCS#8 PEM, imported into the default realm's key store as its RS256 key, which signs ID tokens and is published in the JWKS.",
+    docs: "An RSA private key, PKCS#8 PEM, imported into the default realm's key store as its RS256 key, which signs ID tokens, and the access tokens of a registered resource that asks for RS256, and is published in the JWKS.",
   },
   {
     name: 'JWT_RS256_PRIVATE_KEY_PATH',

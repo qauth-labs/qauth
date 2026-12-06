@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A registered resource can ask for RS256 access tokens** ([#1177],
+  ADR-001 as amended 2026-12-06). A resource server that verifies RSA
+  signatures only, such as a third-party API reached through workload
+  identity federation, could not take the realm's EdDSA or ES384 access
+  tokens. A protected resource's registration now carries the algorithm:
+  `access_token_signing_alg: "RS256"` in the seed manifest's and the realm
+  file's `resources` section, `accessTokenSigningAlg` in the admin API's
+  `resourceServers.*` operations, whose preview and approval show it, and
+  `protected_resources.access_token_signing_alg` (migration 0086), empty for
+  the realm's own algorithm. Every grant signs a token whose audience is such
+  a resource with the realm's active RS256 `token_signing` key, the one that
+  signs its ID tokens, with `typ: at+jwt`; it is never hybrid. A request whose
+  audiences take different algorithms is refused with `invalid_target`, at
+  `/oauth/authorize` before sign-in and at the token endpoint, and a token for
+  the resource while the realm holds no active RS256 key with `server_error`,
+  never signed with another key. The admin API refuses RS256 without that key
+  (422). QAuth's own APIs refuse an RS256 access token, and introspection
+  answers `active: false` for one.
+  [Keys](https://docs.qauth.dev/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)
+  and the
+  [integration guide](https://docs.qauth.dev/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only)
+  describe it.
+
 - **A host KEK rotation is announced as a critical security event**
   ([#1137], ADR-019 Decision 7). Before `auth-server:keys:rewrap` moves any
   key, in the transaction that uses its own approval up and writes its admin
@@ -6065,6 +6088,7 @@ It adds migrations 0068 and 0069.
 [#1144]: https://github.com/qauth-labs/qauth/issues/1144
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
+[#1177]: https://github.com/qauth-labs/qauth/issues/1177
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
