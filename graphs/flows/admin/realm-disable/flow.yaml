@@ -74,7 +74,7 @@ states:
   realmState:
     title: The realm, enabled or disabled
     description: 'The realm, as its enabled flag says; it starts enabled.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:524
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:541
     on:
       DISABLE:
         target: preauthorizingDisable
@@ -109,15 +109,15 @@ states:
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm, whose admins administer every realm, is never disabled'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:535
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:552
       - guard: isEnabled
         target: answered
         effect: [disableRealm]
         say: 'the realm is disabled, recorded, and this process forgets its cached hosts once the call commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:537
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:554
       - target: answered
         say: 'the realm is disabled already: nothing changes, and the call is audited with no diff and no event'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:536
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:553
 
   preauthorizingEnable:
     title: Check the permission of the enable
@@ -139,16 +139,16 @@ states:
       - guard: isEnabled
         target: answered
         say: 'the realm is enabled already: nothing changes, and the call is audited with no diff and no event'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:536
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:553
       - target: answered
         effect: [enableRealm]
         say: 'the realm is enabled again, as it was, and recorded'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:537
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:554
 
   answered:
     title: Answer the realm as it now is
     description: '200 with the realm representation and its ETag; the realm waits for the next call.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:548
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:565
     always:
       - target: realmState
         say: 'the answer is sent'
@@ -200,7 +200,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to disable the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:535
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:552
     response:
       status: 409
       body:
@@ -212,7 +212,7 @@ assertions:
   - id: the-operator-realm-stays-enabled
     never: 'not enabled and isOperatorRealm'
     say: 'The operator realm is never disabled'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:535
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:552
   - id: realm-local-admins-switch-nothing
     never: 'not enabled and (operatorOnlyWithheld or roleLacksPermission or scopeLacksWrite)'
     say: 'Only an operator-realm admin with realms.write and qauth:admin:write disables a realm'

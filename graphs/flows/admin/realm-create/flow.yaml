@@ -141,7 +141,7 @@ states:
     title: The deployment, before the call
     description: >-
       No realm has the name, the issuer or the host the call asks for, unless `taken` says otherwise.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:467
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:484
     on:
       CREATE:
         target: preauthorizing
@@ -192,12 +192,12 @@ states:
       A new realm acts on the deployment, so realms.create runs under the operator realm's path, whose audit chain
       records it; under another realm's path the collection does not exist. realms.sandbox.create runs on the live
       realm's path, which the pairing rules judge below.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:385
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:386
     always:
       - guard: notOperatorPath
         target: not_found.not_the_operator_realm
         say: 'realms.create under a realm that is not the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:387
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:388
       - target: checkingKeyCustody
         say: 'the path is the one the operation runs on'
 
@@ -206,12 +206,12 @@ states:
     description: >-
       The new realm's keys are created and sealed in the call's transaction, under the signer's KEK, which only a
       process of the signer role holds; any other process creates nothing.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:317
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:318
     always:
       - guard: noSigner
         target: service_unavailable.no_signer
         say: 'this process holds no signer'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:320
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:321
       - target: checkingIssuer
         say: 'the signer is here'
 
@@ -219,12 +219,12 @@ states:
     title: Read the issuer host from the issuer
     description: >-
       The new realm's issuer host is the issuer's host: the call names no host of its own, so the two cannot differ.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:357
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:358
     always:
       - guard: issuerNotUrl
         target: unprocessable_content.issuer
         say: 'the issuer is not a URL'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:360
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:361
       - target: creatingRealm
         say: 'the issuer has a host'
 
@@ -236,7 +236,7 @@ states:
       judges: a live realm has one sandbox, a sandbox has none, and the operator realm has none. A host is unique
       across every realm and both kinds; the host's stored form refuses a wildcard, an IP address and http off
       localhost. A refusal rolls the whole call back.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:492
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:509
     always:
       - guard: liveHasSandbox
         target: conflict.live_realm_has_one
@@ -253,15 +253,15 @@ states:
       - guard: hostRefused
         target: unprocessable_content.issuer
         say: "the issuer's host cannot be a realm's primary host"
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:501
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:518
       - guard: hostTaken
         target: already_exists.host
         say: 'a realm has the host'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:495
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:512
       - guard: nameOrIssuerTaken
         target: already_exists.name_or_issuer
         say: 'a realm has the name or the issuer'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:495
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:512
       - target: creatingKeys
         effect: [createRealm]
         say: 'the realm and its permanent issuer host are inserted'
@@ -284,7 +284,7 @@ states:
       The audit row's diff and an admin.change_applied event, in the same transaction: in the operator realm's chain
       for a realm, in the live realm's for a sandbox, naming the new realm and the approval. Once the call commits,
       this process forgets its cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:505
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:522
     always:
       - target: created
         say: 'the transaction commits'
@@ -297,7 +297,7 @@ states:
     description: >-
       201 with the realm's representation, its ETag and its Location, and `notices` that say the issuer host is
       permanent and that the operator points its DNS at the deployment and serves TLS for it.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:514
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:531
     response:
       status: 201
 
@@ -340,7 +340,7 @@ states:
   not_found.not_the_operator_realm:
     type: final
     title: Answer a realm collection under another realm's path as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:387
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:388
     response:
       status: 404
       body:
@@ -354,7 +354,7 @@ states:
     description: >-
       The problem's `reason` is `signer_service_not_reachable`, with `Retry-After`; the call creates nothing. The
       operator sends it to a process of the signer role.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:320
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:321
     response:
       status: 503
       body:
@@ -366,7 +366,7 @@ states:
     type: final
     title: Refuse an issuer whose host cannot be a realm's
     description: 'The problem names the member `/issuer`, with a fixed message that repeats no part of the value.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:336
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:337
     response:
       status: 422
       body:
@@ -377,7 +377,7 @@ states:
   already_exists.host:
     type: final
     title: Refuse a host another realm has
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:495
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:512
     response:
       status: 409
       body:
@@ -388,7 +388,7 @@ states:
   already_exists.name_or_issuer:
     type: final
     title: Refuse a name or an issuer another realm has
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:495
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:512
     response:
       status: 409
       body:
@@ -445,7 +445,7 @@ assertions:
   - id: a-host-belongs-to-one-realm
     never: 'realmCreated and (hostTaken or nameOrIssuerTaken or hostRefused)'
     say: "A realm is created only on a host no realm has and that can be a realm's, with a name and issuer of its own"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:495
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:512
   - id: one-sandbox-per-live-realm
     never: 'realmCreated and (liveHasSandbox or liveIsSandbox or liveIsOperator)'
     say: 'A sandbox is created only for a live realm that has none'
@@ -453,8 +453,8 @@ assertions:
   - id: realms-only-under-the-operator-realm
     never: 'realmCreated and notOperatorPath'
     say: "realms.create creates a realm only under the operator realm's path"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:387
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:388
   - id: no-realm-without-its-keys
     never: "state == 'created' and not keysCreated"
     say: 'A realm is answered as created only with its own keys, created in the same transaction'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:503
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:520

@@ -113,7 +113,7 @@ states:
     description: >-
       The realm the path names: the call's answer follows from what the realm is when the call is classified, and
       again under the locks.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:597
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:614
     on:
       DELETE:
         target: checkingIfMatch
@@ -201,12 +201,12 @@ states:
       In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
       created for the realm meanwhile; then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is
       deleted only as it was classified and approved.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:620
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:637
     always:
       - guard: goneUnderLock
         target: not_found.realm_gone
         say: 'a concurrent deletion removed it'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:623
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:640
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
@@ -214,7 +214,7 @@ states:
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:628
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -226,19 +226,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:630
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:647
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:636
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:653
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:662
     response:
       status: 204
 
@@ -326,7 +326,7 @@ states:
   not_found.realm_gone:
     type: final
     title: Answer a realm a concurrent deletion removed as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:624
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:641
     response:
       status: 404
       body:
@@ -358,4 +358,4 @@ assertions:
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:628
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
