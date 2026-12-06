@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
+  session cookie lists up to five sessions of the realm, one per account,
+  the account the browser acts as first. A sign-in adds its account and keeps
+  the others signed in; the same account signed in again gets a new session
+  and its older one ends as `reset`, and a sixth account ends the least
+  recently used session as `browser_limit`. Sessions that ended, or belong to
+  another realm, drop out of the cookie when it is read. `/oauth/authorize`
+  decides which account a request is for before anything else: a `login_hint`
+  naming the identifier an account signed in with or its `sub`, or a verified
+  `id_token_hint` issued to the client (new on the endpoint), picks one of the
+  browser's accounts and never signs anyone in; without one, the account the
+  browser acts as. It accepts `prompt=select_account`, which never issues a
+  code silently and leads to the sign-in page until the account chooser ships
+  ([#657], [#658]); discovery does not list it yet. `prompt=none` with several
+  accounts and no hint is answered `account_selection_required` on the
+  redirect URI with `iss` and `state`, and a hint that names no signed-in
+  account `login_required`; both are recorded as `step_up.required`. The
+  Interaction API defines the `add_account` path marker, "Use another
+  account" beside a consent or a sign-in asked for again, which ends no
+  session; the route that serves it with "Not you?" is [#619]'s.
+
 - **A client can ask for ML-DSA-signed ID tokens, and a resource for
   ML-DSA-signed access tokens** ([#1241], ADR-022 as amended 2026-12-06). The
   OpenID Foundation's post "Post-Quantum OpenID Connect" describes the move
@@ -347,6 +368,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unless `NODE_ENV` is `test`.
 
 ### Changed
+
+- **A sign-out ends only the accounts it names** ([#548]). With several
+  accounts on one browser, RP-initiated logout with a valid `id_token_hint`
+  ends the session of the account it names, active or not; its confirmation
+  step lists the browser's accounts, and "sign out of all accounts" ends every
+  account on the browser, each recorded as its own `user.signed_out`. The
+  hosted account page, `POST /auth/logout` and "Not you?" ([#964]) end only
+  their account's sessions, and the session cookie is cleared only when no
+  account is left on it. A session cookie lists at most five sessions, down
+  from eight; no earlier release wrote more than one.
 
 - **`@qauth-labs/resource-guard` accepts ES384 by default** ([#1245]). The
   default `allowedAlgorithms` is `['EdDSA', 'ES384']`, and for Security
@@ -6069,6 +6100,7 @@ It adds migrations 0068 and 0069.
 [#544]: https://github.com/qauth-labs/qauth/issues/544
 [#545]: https://github.com/qauth-labs/qauth/issues/545
 [#546]: https://github.com/qauth-labs/qauth/issues/546
+[#548]: https://github.com/qauth-labs/qauth/issues/548
 [#549]: https://github.com/qauth-labs/qauth/issues/549
 [#550]: https://github.com/qauth-labs/qauth/issues/550
 [#551]: https://github.com/qauth-labs/qauth/issues/551
@@ -6095,6 +6127,7 @@ It adds migrations 0068 and 0069.
 [#615]: https://github.com/qauth-labs/qauth/issues/615
 [#616]: https://github.com/qauth-labs/qauth/issues/616
 [#618]: https://github.com/qauth-labs/qauth/issues/618
+[#619]: https://github.com/qauth-labs/qauth/issues/619
 [#621]: https://github.com/qauth-labs/qauth/issues/621
 [#624]: https://github.com/qauth-labs/qauth/issues/624
 [#627]: https://github.com/qauth-labs/qauth/issues/627
@@ -6117,6 +6150,8 @@ It adds migrations 0068 and 0069.
 [#651]: https://github.com/qauth-labs/qauth/issues/651
 [#653]: https://github.com/qauth-labs/qauth/issues/653
 [#655]: https://github.com/qauth-labs/qauth/issues/655
+[#657]: https://github.com/qauth-labs/qauth/issues/657
+[#658]: https://github.com/qauth-labs/qauth/issues/658
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
 [#668]: https://github.com/qauth-labs/qauth/issues/668
