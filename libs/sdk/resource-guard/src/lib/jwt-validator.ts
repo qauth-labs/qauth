@@ -29,7 +29,8 @@ import { refuseNonBearerToken } from './sender-constraint.js';
 /**
  * The algorithms a QAuth access token is signed with, the guard's default
  * `allowedAlgorithms`: a realm's classical key is Ed25519 (`EdDSA`) or, since
- * #1245, P-384 (`ES384`).
+ * #1245, P-384 (`ES384`). A resource registered to take RS256 access tokens
+ * (#1177) passes `allowedAlgorithms: ['RS256']`: the default takes none.
  */
 export const DEFAULT_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'ES384']);
 
