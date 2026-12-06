@@ -513,7 +513,6 @@ describe('signing through the signer (#491)', () => {
       });
       expect(await plainApp.jwtUtils.getIdTokenSigningAlgValuesSupported(plain.a)).toEqual([
         'EdDSA',
-        'ES384',
       ]);
 
       const rsaIdToken = await rsaApp.jwtUtils.signIdToken(withRs256.a, {
@@ -535,12 +534,10 @@ describe('signing through the signer (#491)', () => {
       expect(await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.a)).toEqual([
         'RS256',
         'EdDSA',
-        'ES384',
       ]);
       // The other realm has no RS256 key: EdDSA ID tokens there.
       expect(await rsaApp.jwtUtils.getIdTokenSigningAlgValuesSupported(withRs256.b)).toEqual([
         'EdDSA',
-        'ES384',
       ]);
 
       const jwks = await rsaApp.jwtUtils.getJwks(withRs256.a);
@@ -904,10 +901,7 @@ describe('publishing a next key before it signs (#494)', () => {
       expect(kidsOf(cached)).toEqual(expect.arrayContaining([oldKid, nextKid]));
       expect(kidsOf(await jwksOf(app, realms.b))).not.toContain(nextKid);
       expect(header(await sign())['kid']).toBe(oldKid);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'EdDSA',
-        'ES384',
-      ]);
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['EdDSA']);
 
       // The rotation activates it rather than creating another key.
       const rotation = await realms.signer.rotateTokenKeys(realms.a.id);
@@ -949,10 +943,7 @@ describe('publishing a next key before it signs (#494)', () => {
       });
       const [{ kid: rs256Kid }] = prepublished;
       expect(kidsOf(await jwksOf(app, realms.a))).toContain(rs256Kid);
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
-        'EdDSA',
-        'ES384',
-      ]);
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['EdDSA']);
 
       const rotation = await realms.signer.rotateTokenKeys(realms.a.id, { algorithm: 'RS256' });
       expect(rotation.activated).toEqual([{ kid: rs256Kid, algorithm: 'RS256' }]);
@@ -960,13 +951,9 @@ describe('publishing a next key before it signs (#494)', () => {
       expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
         'RS256',
         'EdDSA',
-        'ES384',
       ]);
       // Realm B never had an RS256 key.
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual([
-        'EdDSA',
-        'ES384',
-      ]);
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
     } finally {
       await app.close();
     }
@@ -2637,7 +2624,7 @@ describe('a realm that signs with ES384 (#1245)', () => {
     }
   });
 
-  it('signs ID tokens with ES384, verifies them as hints, and advertises ES384 first', async () => {
+  it('signs ID tokens with ES384 and verifies them as hints', async () => {
     const realms = await es384Realms();
     const app = await buildTestApp(realms);
     try {
@@ -2650,12 +2637,40 @@ describe('a realm that signs with ES384 (#1245)', () => {
       await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
         expired: false,
       });
-      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('advertises the classical algorithms the realm has a key for, its active one first', async () => {
+    const realms = await es384Realms();
+    const { signer } = realms.signer;
+    const app = await buildTestApp(realms);
+    // Realm A as it is after a move to P-384 (#1195): an Ed25519 key it
+    // replaced still verifies in its retention window.
+    const moved = await buildTestApp(realms, {
+      signer: {
+        ...signer,
+        async getVerificationKeys(caller, realmId, purpose) {
+          const keys = await signer.getVerificationKeys(caller, realmId, purpose);
+          if (realmId !== realms.a.id) return keys;
+          const replaced = await signer.getVerificationKeys(caller, realms.b.id, purpose);
+          return [...keys, ...replaced.map((key) => ({ ...key, status: 'retired' as const }))];
+        },
+      },
+    });
+    try {
+      // No key, no algorithm: a realm advertises ES384 only once it holds a
+      // P-384 key, and an Ed25519 realm's document does not change.
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['ES384']);
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
+      expect(await moved.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
         'ES384',
         'EdDSA',
       ]);
     } finally {
       await app.close();
+      await moved.close();
     }
   });
 

@@ -578,6 +578,12 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       return new Set(keys.filter((key) => key.status === 'active').map((key) => key.algorithm));
     }
 
+    /**
+     * A realm's classical token algorithms (#1245): ID tokens and access
+     * tokens are signed with one of them when the realm has no RS256 key.
+     */
+    const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384'] as const;
+
     const jwtUtils: JwtUtils = {
       async signAccessToken(realm, payload) {
         // `expiresInOverride` replaces the configured lifespan, verbatim: the
@@ -726,15 +732,24 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       },
       async getIdTokenSigningAlgValuesSupported(realm) {
         // #309: RS256 is advertised FIRST and is the default ID-token signature
-        // when the realm has an RS256 key (what OIDC Basic/Config
-        // certification, #286, requires). Then the realm's classical
-        // algorithm, the one its ID tokens are signed with otherwise, and the
-        // other: EdDSA and ES384 are both advertised (ADR-005's 2026-12-05
-        // amendment, #1245), so relying parties learn of ES384 before a realm
-        // moves to it (#1195), and EdDSA stays for those that use it.
-        const algorithms = await activeTokenAlgorithms(realm);
-        const classical = algorithms.has('ES384') ? ['ES384', 'EdDSA'] : ['EdDSA', 'ES384'];
-        return algorithms.has('RS256') ? ['RS256', ...classical] : classical;
+        // when the realm has an active RS256 key (what OIDC Basic/Config
+        // certification, #286, requires). Then the classical algorithms the
+        // realm has a verification key for (#1245): the one its active key
+        // signs with first, then the other while a retired key of it still
+        // verifies. Discovery names only algorithms the realm's JWKS has a
+        // key for, so a realm that holds no P-384 key does not advertise
+        // ES384 and an Ed25519 realm's document is what it was. EdDSA is the
+        // fallback of a realm with no classical key, as it always was.
+        const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+        const active = new Set(
+          keys.filter((key) => key.status === 'active').map((key) => key.algorithm)
+        );
+        const published = new Set(keys.map((key) => key.algorithm));
+        const classical = CLASSICAL_TOKEN_ALGORITHMS.filter((algorithm) =>
+          published.has(algorithm)
+        ).sort((left, right) => Number(active.has(right)) - Number(active.has(left)));
+        const listed = classical.length > 0 ? classical : ['EdDSA'];
+        return active.has('RS256') ? ['RS256', ...listed] : listed;
       },
       async getJwks(realm) {
         // The realm's published `token_signing` keys in their window: the

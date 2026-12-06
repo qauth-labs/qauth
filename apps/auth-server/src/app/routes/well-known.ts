@@ -84,10 +84,11 @@ export default async function (fastify: FastifyInstance) {
     // not empty. With an empty list the token endpoint rejects every assertion,
     // so advertising the grant would be a false capability claim.
     idJagEnabled: env.ID_JAG_ENABLED && env.ID_JAG_TRUSTED_ISSUERS.length > 0,
-    // #309: RS256 first when the realm publishes an active RS256 key, then
-    // EdDSA and ES384, the realm's own classical algorithm first (#491,
-    // #1245). Read from the realm's published keys, as its JWKS is, never
-    // from the process.
+    // #309: advertise exactly the ID-token signing algorithms the realm has
+    // keys for — `['RS256','EdDSA']` when it publishes an active RS256
+    // key, else `['EdDSA']` (#491), with `ES384` for a realm that signs with
+    // P-384 keys (#1245). Read from the realm's published keys, as its JWKS
+    // is, never from the process.
     idTokenSigningAlgValuesSupported:
       await fastify.jwtUtils.getIdTokenSigningAlgValuesSupported(realm),
     // RFC 9449 §5.1 (#480): the DPoP proof algorithms, only while DPOP_ENABLED

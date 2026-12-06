@@ -63,14 +63,13 @@ export interface DiscoveryMetadataInput {
   clientIdMetadataDocumentSupported?: boolean;
   /**
    * `id_token_signing_alg_values_supported` to advertise (OIDC Discovery 1.0 /
-   * RFC 8414). Defaults to {@link DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES} (`EdDSA`,
-   * `ES384`). The route passes the plugin's live value: RS256 first when an
-   * RS256 signing key is configured (#309, needed for OIDC Basic/Config
-   * certification, #286), then EdDSA and ES384, the realm's own classical
-   * algorithm first. ES384 is advertised before a realm signs with it
-   * (ADR-005's 2026-12-05 amendment, #1245), so relying parties learn of it
-   * ahead of the realm's move (#1195); the first non-RS256 entry is the one the
-   * realm's keys sign with now.
+   * RFC 8414). Defaults to {@link DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES} (`EdDSA`).
+   * The route passes the plugin's live value: `['RS256','EdDSA']` when an RS256
+   * signing key is configured (#309, needed for OIDC Basic/Config certification,
+   * #286), otherwise `['EdDSA']`; a realm that signs with P-384 keys lists
+   * `ES384` in place of or before `EdDSA` (#1245). MUST reflect the keys
+   * actually published in the JWKS — advertising an algorithm with no matching
+   * key is a conformance failure.
    */
   idTokenSigningAlgValuesSupported?: readonly string[];
   /**
@@ -208,11 +207,10 @@ export const BASE_PROMPT_VALUES_SUPPORTED: readonly string[] = Object.freeze([
 ]);
 
 /**
- * Default `id_token_signing_alg_values_supported`: a realm's classical
- * algorithms, EdDSA and ES384 (#1245). RS256 is added by the route only when
- * an RS256 key is configured (#309).
+ * Default `id_token_signing_alg_values_supported`. EdDSA is always available;
+ * RS256 is added by the route only when an RS256 key is configured (#309).
  */
-export const DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES: readonly string[] = ['EdDSA', 'ES384'] as const;
+export const DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES: readonly string[] = ['EdDSA'] as const;
 
 /**
  * OAuth 2.0 Authorization Server Metadata (RFC 8414).
@@ -287,9 +285,9 @@ export function buildAuthorizationServerMetadata(
     ),
     // Public subject identifiers — no pairwise salts today.
     subject_types_supported: ['public'],
-    // #309: RS256 first when an RS256 key is present (RS256 is the default
-    // ID-token signature then); EdDSA and ES384 always, the realm's own
-    // classical algorithm first (#1245).
+    // #309: reflects the keys actually configured/published. `['EdDSA']` by
+    // default; `['RS256','EdDSA']` when an RS256 key is present (RS256 is the
+    // default ID-token signature then). MUST match the JWKS.
     id_token_signing_alg_values_supported: Array.from(
       input.idTokenSigningAlgValuesSupported ?? DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES
     ),

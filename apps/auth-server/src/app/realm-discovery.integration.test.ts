@@ -229,12 +229,9 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
       expect(pathname).toBe(JWKS);
       const jwks = await jwksAt(app, jwksHost);
       expect(jwks.keys.length).toBeGreaterThan(0);
-      // The ID-token algorithms the realm signs with have a key in its JWKS:
-      // RS256 when advertised, and the first classical one. The other of
-      // EdDSA and ES384 is advertised before a realm moves to it (#1245).
-      const algorithms = configuration['id_token_signing_alg_values_supported'] as string[];
-      const classical = algorithms.find((alg) => alg !== 'RS256');
-      for (const alg of algorithms.filter((alg) => alg === 'RS256' || alg === classical)) {
+      // Every ID-token algorithm the realm advertises has a key in its JWKS.
+      const algorithms = configuration['id_token_signing_alg_values_supported'];
+      for (const alg of algorithms as string[]) {
         expect(jwks.keys.some((key) => key.alg === alg)).toBe(true);
       }
       realms.push({ issuer, jwks, algorithms });
@@ -246,8 +243,8 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     expect(kidsOf(a.jwks).filter((kid) => kidsOf(b.jwks).includes(kid))).toEqual([]);
     // The ID-token algorithms are the realm's, not the process's: the default
     // realm imported only an Ed25519 key, while `beta` also has an RS256 key.
-    expect(a.algorithms).toEqual(['EdDSA', 'ES384']);
-    expect(b.algorithms).toEqual(['RS256', 'EdDSA', 'ES384']);
+    expect(a.algorithms).toEqual(['EdDSA']);
+    expect(b.algorithms).toEqual(['RS256', 'EdDSA']);
 
     const tokenA = await accessToken(app, HOST_A);
     const tokenB = await accessToken(app, HOST_B);
@@ -365,17 +362,17 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
       (await documentAt(second, OIDC_CONFIGURATION, HOST_A))[
         'id_token_signing_alg_values_supported'
       ]
-    ).toEqual(['EdDSA', 'ES384']);
+    ).toEqual(['EdDSA']);
 
     await rotateRealmKeys(first, E2E_REALM_NAME, { algorithm: 'RS256' });
     const third = await boot(variables());
     expect(
       (await documentAt(third, OIDC_CONFIGURATION, HOST_A))['id_token_signing_alg_values_supported']
-    ).toEqual(['RS256', 'EdDSA', 'ES384']);
+    ).toEqual(['RS256', 'EdDSA']);
     // The other realm's document never moved.
     expect(
       (await documentAt(third, OIDC_CONFIGURATION, HOST_B))['id_token_signing_alg_values_supported']
-    ).toEqual(['RS256', 'EdDSA', 'ES384']);
+    ).toEqual(['RS256', 'EdDSA']);
   }, 180_000);
 
   it('answers a host that names no realm with 421 on all three documents, on every node', async () => {

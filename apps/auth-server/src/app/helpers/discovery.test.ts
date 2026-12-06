@@ -53,7 +53,7 @@ describe('buildAuthorizationServerMetadata', () => {
       'private_key_jwt',
       'none',
     ]);
-    expect(meta['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
+    expect(meta['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
     expect(meta['subject_types_supported']).toEqual(['public']);
   });
 
@@ -222,10 +222,10 @@ describe('buildAuthorizationServerMetadata', () => {
     expect(meta['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
   });
 
-  it('defaults the ID-token signing algorithms to EdDSA and ES384 when none is passed (#309, #1245)', () => {
+  it('defaults the ID-token signing algorithms to EdDSA-only when none is passed (#309)', () => {
     const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
-    expect(meta['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
+    expect(meta['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
   });
 
   it('falls back to the default scope list when none is provided (OIDC Discovery 1.0 §3)', () => {
@@ -311,7 +311,7 @@ describe('buildOpenIdConfiguration', () => {
     // Base fields preserved.
     expect(oidc['issuer']).toBe(ISSUER);
     expect(oidc['jwks_uri']).toBe(`${ISSUER}/.well-known/jwks.json`);
-    expect(oidc['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
+    expect(oidc['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
 
     // OIDC-only.
     expect(oidc['claims_supported']).toEqual(

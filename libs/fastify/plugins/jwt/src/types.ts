@@ -542,9 +542,11 @@ export interface JwtUtils {
   /**
    * The `id_token_signing_alg_values_supported` values discovery must advertise
    * for `realm` (OIDC Discovery 1.0), reflecting its active `token_signing`
-   * keys: RS256 first when it has an RS256 key (#309, RS256 is the default
-   * ID-token signature then), then EdDSA and ES384, the realm's own classical
-   * algorithm first (ADR-005's 2026-12-05 amendment, #1245).
+   * keys: RS256 first when it has an active RS256 key (#309, RS256 is the
+   * default ID-token signature then), then each classical algorithm, EdDSA or
+   * ES384, the realm has a verification key for, its active key's first
+   * (#1245): `['EdDSA']` for an Ed25519 realm, `['ES384', 'EdDSA']` while an
+   * Ed25519 key a P-384 key replaced still verifies.
    */
   getIdTokenSigningAlgValuesSupported(realm: Pick<TokenRealm, 'id'>): Promise<string[]>;
   /**

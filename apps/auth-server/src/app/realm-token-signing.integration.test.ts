@@ -270,8 +270,8 @@ describe('tokens are signed and verified per realm (#491)', () => {
         })
       ).json<{ id_token_signing_alg_values_supported: string[] }>()
         .id_token_signing_alg_values_supported;
-    expect(await algorithms(HOST_A)).toEqual(['EdDSA', 'ES384']);
-    expect(await algorithms(HOST_B)).toEqual(['RS256', 'EdDSA', 'ES384']);
+    expect(await algorithms(HOST_A)).toEqual(['EdDSA']);
+    expect(await algorithms(HOST_B)).toEqual(['RS256', 'EdDSA']);
   });
 
   it('runs no database query to sign once the key cache is warm', async () => {

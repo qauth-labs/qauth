@@ -196,15 +196,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   list and refuses ES384 until `ES384` is added to it, which the guard's
   README asks for before the issuer's realm switches.
 
-- **Discovery lists ES384** ([#1245], ADR-005).
-  `id_token_signing_alg_values_supported` is `["EdDSA", "ES384"]`, or
-  `["RS256", "EdDSA", "ES384"]` for a realm with an RS256 key, with the
-  realm's own classical algorithm first after RS256. ES384 is listed before
-  a realm signs with it, so a relying party learns of it ahead of the
-  move; a client that pins the first value it reads is unaffected while the
-  realm signs with EdDSA. An ID-JAG is signed with the realm's classical
-  token key, EdDSA or ES384, rather than always EdDSA, and an ES384 ID-JAG
-  or workload token from a trusted issuer is accepted.
+- **An ID-JAG is signed with the realm's classical token key** ([#1245],
+  ADR-005), EdDSA or ES384, rather than always EdDSA, and an ES384 ID-JAG
+  or workload token from a trusted issuer is accepted. Discovery's
+  `id_token_signing_alg_values_supported` names `ES384` for a realm that has
+  a P-384 token key, after RS256 and before EdDSA while an Ed25519 key it
+  replaced still verifies; it names only algorithms the realm's JWKS has a
+  key for, so an Ed25519 realm's document does not change.
 
 - **The post-quantum signature store is keyed by the token's digest**
   ([#1232], ADR-022 §2). Each hybrid access token's ML-DSA-65 signature is
