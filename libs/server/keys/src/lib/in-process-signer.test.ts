@@ -1152,6 +1152,39 @@ describe('a key list dropped once a change committed (#1122)', () => {
     expect(decodeProtectedHeader(again).kid).toBe(created.kid);
   });
 
+  it('reads the published keys again after a read the drop overtook, whose answer its caller uses', async () => {
+    const { signer, keyLists, store, factory } = await setup({ scoped: true });
+    // This node's published keys, read before the provider's second key.
+    await signer.getJwks('local', REALM_A);
+    const [second] = await factory.createKey({
+      realmId: REALM_A,
+      purpose: 'upstream_client_assertion',
+      scopeId: PROVIDER,
+      status: 'next',
+    });
+    // The provider's key-list read sees the second key, but ends after a drop.
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = store.listKeys.bind(store);
+    vi.spyOn(store, 'listKeys').mockImplementationOnce(async (...args) => {
+      started();
+      await held;
+      return read(...args);
+    });
+    const jwks = signer.getUpstreamJwks('local', REALM_A, PROVIDER);
+    await running;
+    keyLists.drop(REALM_A, 'upstream_client_assertion', PROVIDER);
+    release();
+
+    expect((await jwks).keys.map((key) => key.kid)).toContain(second.kid);
+  });
+
   it('drops only the list it names, for a realm id in any case', async () => {
     const { signer, keyLists, store } = await setup({ scoped: true });
     await signer.signJws('local', accessToken());

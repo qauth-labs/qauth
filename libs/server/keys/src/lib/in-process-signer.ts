@@ -514,8 +514,13 @@ export function createInProcessSignerWithKeyLists(
     return sharedRead(`${slot}\u0000${revision}\u0000${drops}`, async (readAt) => {
       const value = withoutDenied(realmId, await store.listKeys(realmId, { purpose, scopeId }));
       // Dropped while it ran: the list may predate the change, so its caller
-      // alone gets it.
-      if ((keyListDrops.get(slot) ?? 0) !== drops) return value;
+      // alone gets it. It may also postdate it, and its caller may sign with
+      // a key it names: read the published keys again, as for a changed list.
+      if ((keyListDrops.get(slot) ?? 0) !== drops) {
+        publicLists.delete(realmId);
+        publicGenerations.set(realmId, (publicGenerations.get(realmId) ?? 0) + 1);
+        return value;
+      }
       const current = keyLists.get(slot);
       if (replaces(current, readAt, revision)) {
         // A key changed status, or there is no earlier list to compare (a
