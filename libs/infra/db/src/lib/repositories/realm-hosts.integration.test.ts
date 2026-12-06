@@ -743,4 +743,54 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
       expect(order).toEqual(['first locked', 'released', 'first ends', 'second locked']);
     });
   });
+
+  describe("a realm's hosts and every realm, as the admin API lists them (#694)", () => {
+    it('lists the primary host first, then the endpoint hosts by name, and only its own', async () => {
+      const realmId = await realmOn('auth.example.com');
+      const other = await realmOn('other.example.com');
+      await repo.addEndpointHost(realmId, 'zeta.internal');
+      await repo.addEndpointHost(realmId, 'alpha.internal');
+      await repo.addEndpointHost(other, 'beta.internal');
+
+      expect((await repo.listHosts(realmId)).map(({ host, kind }) => [host, kind])).toEqual([
+        ['auth.example.com', 'primary'],
+        ['alpha.internal', 'endpoint'],
+        ['zeta.internal', 'endpoint'],
+      ]);
+      expect(await repo.listHosts(await bareRealm())).toEqual([]);
+    });
+
+    it('pages through every realm newest first, without a row twice or a row left out', async () => {
+      const ids: string[] = [];
+      for (const host of ['a.example.com', 'b.example.com', 'c.example.com', 'd.example.com']) {
+        ids.push(await realmOn(host));
+      }
+      // Two realms created in the same millisecond are ordered by id.
+      await pool().query(`UPDATE realms SET created_at = $1 WHERE id = ANY($2)`, [
+        Date.UTC(2026, 11, 1),
+        [ids[1], ids[2]],
+      ]);
+      const all = await repo.pageAll({ limit: 100 });
+      expect(all).toHaveLength(ids.length);
+      for (let index = 1; index < all.length; index += 1) {
+        const previous = all[index - 1];
+        const current = all[index];
+        const before =
+          previous.createdAt > current.createdAt ||
+          (previous.createdAt === current.createdAt && previous.id > current.id);
+        expect(before, `${previous.id} before ${current.id}`).toBe(true);
+      }
+
+      const seen: string[] = [];
+      let after: { at: number; id: string } | undefined;
+      for (;;) {
+        const page = await repo.pageAll({ limit: 1, ...(after === undefined ? {} : { after }) });
+        if (page.length === 0) break;
+        const last = page[page.length - 1];
+        seen.push(...page.map((realm) => realm.id));
+        after = { at: last.createdAt, id: last.id };
+      }
+      expect(seen).toEqual(all.map((realm) => realm.id));
+    });
+  });
 });
