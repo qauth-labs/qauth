@@ -34,7 +34,13 @@ import { parseArgs } from 'node:util';
 
 import { ml_dsa44, ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 
-import { committedCases, throwawaySeed, type VectorCase, writeVectorFile } from './vector-file';
+import {
+  committedCases,
+  nonCanonicalBase64url,
+  throwawaySeed,
+  type VectorCase,
+  writeVectorFile,
+} from './vector-file';
 
 const ID = 'pqc/composite-jws';
 const DRAFT = 'draft-ietf-jose-pq-composite-sigs-07';
@@ -447,6 +453,34 @@ function cases(draftText: string | undefined): CompositeCase[] {
       `The header alg ML-DSA-65-Ed25519: RFC 10073 defines that composite, but ${DRAFT} registers no JOSE algorithm for it. The signature, by the ML-DSA-65-ES256 key, is not read.`
     ),
   ];
+  // A valid token whose signature has unused bits in its last base64url
+  // character: ML-DSA and ECDSA signing are randomized, and the DER length of
+  // the ECDSA signature varies, so sign until the length is not a multiple of 3.
+  const nonCanonicalSignature = (() => {
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const signed = jws(base, 27);
+      if (signed.signature.length % 3 !== 0) {
+        const encoded = signed.signature.toString('base64url');
+        return `${signed.signingInput}.${nonCanonicalBase64url(encoded)}`;
+      }
+    }
+    throw new Error('no signature with unused base64url bits in 64 attempts');
+  })();
+  own.push(
+    refused(
+      'jwk-pub-non-canonical',
+      compact(jws(base, 26)),
+      'key',
+      'A valid ML-DSA-65-ES256 JWS; its key with an unused bit of the last base64url character of pub set: a lenient decoder reads the same 2017 bytes.',
+      { ...base.jwk, pub: nonCanonicalBase64url(base.jwk.pub) }
+    ),
+    refused(
+      'signature-non-canonical',
+      nonCanonicalSignature,
+      'signature',
+      'A valid ML-DSA-65-ES256 JWS with an unused bit of the last base64url character of its signature set: a lenient decoder reads the same signature bytes.'
+    )
+  );
   const committed = new Set(committedCases(ID).map((c) => c.id));
   const examplesCommitted = ALGORITHMS.every((alg) =>
     committed.has(`draft-07-example-${alg.name.toLowerCase()}`)
@@ -464,10 +498,11 @@ function cases(draftText: string | undefined): CompositeCase[] {
 
 const DESCRIPTION = [
   `Experimental: outside the 1.0 promise until the draft is an RFC (ADR-018 section 3), and QAuth's server signs no composite (ADR-018, answer 10). The composite ML-DSA JWS of ${DRAFT}: the five JOSE algorithms of its section 5.1, Table 4, each the Composite ML-DSA of RFC 10073 under the empty application context (section 4.1).`,
-  'input.jws is a compact JWS and input.jwk the public key to check it with. A reader runs these checks in this order and stops at the first that fails, with the reason in brackets.',
+  "input.jws is a compact JWS and input.jwk the public key to check it with. Of the protected header only alg is read: its kid, which in the draft's examples is the key's RFC 9964 thumbprint, is not matched against input.jwk, and the members of input.jwk other than kty, alg, pub and priv are not read.",
+  'A reader runs these checks in this order and stops at the first that fails, with the reason in brackets.',
   '(1) The protected header alg is ML-DSA-44-ES256, ML-DSA-65-ES256, ML-DSA-65-ES384, ML-DSA-87-ES384 or ML-DSA-44-Ed25519 [algorithm].',
-  '(2) input.jwk has kty AKP and alg equal to the header alg, has no priv member, and its pub is unpadded base64url of the ML-DSA public key of the parameter set the alg names (1312 bytes for ML-DSA-44, 1952 for ML-DSA-65, 2592 for ML-DSA-87) followed by the traditional public key: an X9.62 uncompressed point for ECDSA (0x04, then x and y, 65 bytes on P-256 and 97 on P-384), the 32-byte RFC 8032 key for Ed25519 [key].',
-  "(3) The signature, the token's third segment as unpadded base64url, is the ML-DSA signature (2420, 3309 or 4627 bytes) followed by the traditional one. M' is the ASCII prefix CompositeAlgorithmSignatures2025, then the ASCII label, then the byte 0x00 (the length of the empty context), then PH of the JWS signing input (the ASCII bytes of the token up to its last full stop).",
+  '(2) input.jwk has kty AKP and alg equal to the header alg, has no priv member, and its pub is canonical unpadded base64url (RFC 7515 section 2: no = padding, only the URL-safe alphabet, and the unused low bits of the last character zero, so that encoding the decoded bytes again gives the same string) of the ML-DSA public key of the parameter set the alg names (1312 bytes for ML-DSA-44, 1952 for ML-DSA-65, 2592 for ML-DSA-87) followed by the traditional public key: an X9.62 uncompressed point for ECDSA (0x04, then x and y, 65 bytes on P-256 and 97 on P-384), the 32-byte RFC 8032 key for Ed25519 [key].',
+  "(3) The signature, the token's third segment as canonical unpadded base64url, is the ML-DSA signature (2420, 3309 or 4627 bytes) followed by the traditional one. M' is the ASCII prefix CompositeAlgorithmSignatures2025, then the ASCII label, then the byte 0x00 (the length of the empty context), then PH of the JWS signing input (the ASCII bytes of the token up to its last full stop).",
   'The labels are COMPSIG-MLDSA44-ECDSA-P256-SHA256, COMPSIG-MLDSA65-ECDSA-P256-SHA512, COMPSIG-MLDSA65-ECDSA-P384-SHA512, COMPSIG-MLDSA87-ECDSA-P384-SHA512 and COMPSIG-MLDSA44-Ed25519-SHA512, in the order of the algorithms in (1); PH is SHA-256 for ML-DSA-44-ES256 and SHA-512 for the other four.',
   "The ML-DSA signature verifies over M' (FIPS 204 ML-DSA.Verify, pure) with the label as its context string, and the traditional signature verifies over M': ECDSA with SHA-256 on P-256 or SHA-384 on P-384, encoded as a DER Ecdsa-Sig-Value (RFC 3279, the draft's section 4.2.1; any other encoding is refused), or Ed25519 (RFC 8032) [signature].",
   'expected is {"valid":true} when every check passes, otherwise {"valid":false,"reason":"<reason>"}.',
@@ -477,7 +512,7 @@ const SOURCE = [
   `Generated by libs/core/crypto with libs/core/crypto/src/scripts/export-composite-jws-vectors.ts, at ${DRAFT} (2026-11-23, the newest revision on 2026-12-06), from throwaway keys: ML-DSA and Ed25519 seeds that are SHA-256 of fixed labels, ECDSA private scalars that are SHA-256 (P-256) or SHA-384 (P-384) of fixed labels.`,
   "The ML-DSA components are signed by @noble/post-quantum with the label as the context string, which this library's backends do not take, the ECDSA and Ed25519 components by node:crypto.",
   "The draft-07-example cases are the draft's five JOSE examples (Appendix A.1), signed by its authors, with the public members of their keys under a throwaway-test- kid: the draft publishes their private halves.",
-  'Cross-checked, every case: with node:crypto over OpenSSL 3.5 (libs/shared/test-vectors) and with the Go standard library, crypto/mldsa, crypto/ecdsa and crypto/ed25519 (tools/pqc-interop, the independent verifier of #1201).',
+  'Cross-checked, every case: with node:crypto over OpenSSL 3.5 (libs/shared/test-vectors), which CI runs on every change to this file, and with the Go standard library, crypto/mldsa, crypto/ecdsa and crypto/ed25519 (tools/pqc-interop, the independent verifier of #1201), which the pqc interop workflow runs when the generator or the verifier changes.',
   "The native backend (libs/core/crypto-native) checks no case: it signs and verifies ML-DSA-65 and ML-DSA-87 with the empty context only, and a composite's ML-DSA signature takes the label as its context.",
 ].join(' ');
 

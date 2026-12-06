@@ -147,6 +147,10 @@ describe('pqc/parallel-hybrid-jws shared vectors, through verifyHybrid', () => {
     );
   });
 
+  it('is recorded in the file as a cross-check of every case (#1200)', () => {
+    expect(vectors.source).toContain("through libs/core/crypto's verifyHybrid (libs/server/jwt)");
+  });
+
   it('covers every reason the description names', () => {
     const reasons = new Set(
       vectors.cases.flatMap(({ expected }) => (expected.valid ? [] : [expected.reason]))

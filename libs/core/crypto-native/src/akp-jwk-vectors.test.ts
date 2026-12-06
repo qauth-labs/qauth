@@ -56,14 +56,23 @@ const algOf = (vector: VectorCase): MlDsaAlgorithm => {
 /** The valid keys of the parameter sets the native backend has. */
 const validCases = file.cases.filter((c) => c.expected.valid && isMlDsaAlgorithm(c.input.jwk.alg));
 
-/** The cases refused for a pub of the wrong length, as unpadded base64url, of those sets. */
-const wrongLengthCases = file.cases.filter(
-  (c) =>
+/** The raw public key of each native parameter set, in bytes (FIPS 204, Table 2). */
+const PUBLIC_KEY_LENGTHS: Readonly<Record<MlDsaAlgorithm, number>> = {
+  'ML-DSA-65': 1952,
+  'ML-DSA-87': 2592,
+};
+
+/** The cases refused for a pub, in unpadded base64url, that decodes to the wrong length. */
+const wrongLengthCases = file.cases.filter((c) => {
+  const { alg, pub } = c.input.jwk;
+  return (
     c.expected.reason === 'public-key' &&
-    isMlDsaAlgorithm(c.input.jwk.alg) &&
-    typeof c.input.jwk.pub === 'string' &&
-    /^[A-Za-z0-9_-]+$/.test(c.input.jwk.pub)
-);
+    isMlDsaAlgorithm(alg) &&
+    typeof pub === 'string' &&
+    /^[A-Za-z0-9_-]+$/.test(pub) &&
+    Buffer.from(pub, 'base64url').length !== PUBLIC_KEY_LENGTHS[alg]
+  );
+});
 
 const MESSAGE = new TextEncoder().encode('qauth test-vectors pqc/akp-jwk native cross-check');
 
