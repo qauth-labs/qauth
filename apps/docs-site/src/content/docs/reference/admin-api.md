@@ -70,11 +70,13 @@ Only operator-realm admins add, disable and delete realms and change their hosts
 #694). These operations need `realms.write` or `realms.security`, which a realm-local admin never
 holds, whatever its role lists ([Admin permissions](/reference/admin-permissions/)). The realm list
 and a new realm act on the deployment, so they sit under the operator realm's path: their
-`{realmId}` is the operator realm's id, and under another realm's path they answer `404`.
+`{realmId}` is the operator realm's id, and under another realm's path they answer `404`. The list
+shows a realm only when one of the caller's grants covers it and gives `realms.read`: a grant on
+every realm lists them all, and the list confirms no realm the caller could not read.
 
 | Operation                                             | `operationId`           | What it does                                                                                                                                           |
 | ----------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /admin/v1-rc.0/realms/{realmId}/realms`          | `realms.list`           | List every realm of the deployment, newest first, a page at a time.                                                                                    |
+| `GET /admin/v1-rc.0/realms/{realmId}/realms`          | `realms.list`           | List the realms the caller may read, newest first, a page at a time.                                                                                   |
 | `POST /admin/v1-rc.0/realms/{realmId}/realms`         | `realms.create`         | Create a realm with its name and issuer. The issuer's host becomes its permanent issuer host. A security operation.                                    |
 | `POST /admin/v1-rc.0/realms/{realmId}/disable`        | `realms.disable`        | Disable a realm: its hosts answer `421`, and its admins cannot sign in to the admin API. Never the operator realm.                                     |
 | `POST /admin/v1-rc.0/realms/{realmId}/enable`         | `realms.enable`         | Enable a disabled realm again.                                                                                                                         |

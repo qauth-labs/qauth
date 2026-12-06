@@ -500,9 +500,14 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
   /**
    * One page of every realm, newest first by creation time and then by id
    * (#694): the admin API's realm list reads it, a page at a time from the
-   * last row of the previous page, never by an offset.
+   * last row of the previous page, never by an offset. With `only`, of the
+   * realms it names alone: none when it is empty.
    */
-  pageAll(page: KeysetPage, tx?: DbClient): Promise<Realm[]>;
+  pageAll(
+    page: KeysetPage,
+    filter?: { readonly only?: readonly string[] },
+    tx?: DbClient
+  ): Promise<Realm[]>;
 }
 
 /**
@@ -1140,18 +1145,27 @@ export function createRealmsRepository(
       );
     },
 
-    async pageAll(page: KeysetPage, tx?: DbClient): Promise<Realm[]> {
+    async pageAll(
+      page: KeysetPage,
+      filter: { readonly only?: readonly string[] } = {},
+      tx?: DbClient
+    ): Promise<Realm[]> {
+      const { only } = filter;
+      if (only !== undefined && only.length === 0) return [];
       const after = page.after;
       return (tx ?? defaultDb)
         .select()
         .from(realms)
         .where(
-          after === undefined
-            ? undefined
-            : or(
-                lt(realms.createdAt, after.at),
-                and(eq(realms.createdAt, after.at), lt(realms.id, after.id))
-              )
+          and(
+            only === undefined ? undefined : inArray(realms.id, [...only]),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(realms.createdAt, after.at),
+                  and(eq(realms.createdAt, after.at), lt(realms.id, after.id))
+                )
+          )
         )
         .orderBy(desc(realms.createdAt), desc(realms.id))
         .limit(page.limit);

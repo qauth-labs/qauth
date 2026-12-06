@@ -2107,7 +2107,7 @@
       "get": {
         "operationId": "realms.list",
         "summary": "List the deployment's realms",
-        "description": "Every realm of the deployment, newest first, one page at a time: its name, whether it is enabled, the operator realm or a sandbox, its issuer and its hosts. The path names the operator realm; under another realm's path it is 404. Reading a realm's policies still needs a grant on that realm (realms.get).",
+        "description": "The deployment's realms the caller may read, newest first, one page at a time: its name, whether it is enabled, the operator realm or a sandbox, its issuer and its hosts. A realm is listed when one of the caller's grants covers it and gives realms.read, so a grant on every realm lists them all; the list confirms no realm the caller could not read. The path names the operator realm; under another realm's path it is 404.",
         "parameters": [
           {
             "schema": {

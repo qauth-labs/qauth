@@ -145,7 +145,8 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
    */
   async function operatorAdmin(
     role: 'viewer' | 'editor' | 'security-admin' = 'security-admin',
-    scope = ALL_ADMIN_SCOPES
+    scope = ALL_ADMIN_SCOPES,
+    targetRealmId: string | null = null
   ) {
     const realm = await operatorRealm();
     const userId = (
@@ -154,7 +155,7 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     await app().repositories.adminGrants.create({
       userId,
       role: { kind: 'built-in', name: role },
-      targetRealmId: null,
+      targetRealmId,
       createdBy: null,
     });
     const token = await signBoundAccessToken(app(), realm, {
@@ -371,6 +372,14 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       expect.arrayContaining([operator.id, created.id])
     );
     expect((await send('GET', realmsPath(created.id), securityAdmin.token)).statusCode).toBe(404);
+    // An operator-realm admin whose grant names the operator realm alone sees
+    // only it: the list confirms no realm the caller could not read.
+    const scoped = await operatorAdmin('viewer', ALL_ADMIN_SCOPES, operator.id);
+    const scopedList = await send('GET', realmsPath(operator.id), scoped.token);
+    expect(scopedList.statusCode, scopedList.body).toBe(200);
+    expect(scopedList.json<{ items: RealmBody[] }>().items.map((realm) => realm.id)).toEqual([
+      operator.id,
+    ]);
 
     // Its audit row joins the operator realm's chain, and so does its event.
     expect(await auditRows(operator.id, 'realms.create')).toMatchObject([

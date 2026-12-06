@@ -36,6 +36,7 @@ import {
   REALM_LIFECYCLE_OPERATION_IDS,
   type RealmDeletionState,
 } from './lifecycle-operations';
+import { readableRealms } from './readable-realms';
 import { realmIdentity, realmResource, realmSchema } from './routes';
 
 /**
@@ -437,7 +438,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "List the deployment's realms",
         description:
-          "Every realm of the deployment, newest first, one page at a time: its name, whether it is enabled, the operator realm or a sandbox, its issuer and its hosts. The path names the operator realm; under another realm's path it is 404. Reading a realm's policies still needs a grant on that realm (realms.get).",
+          "The deployment's realms the caller may read, newest first, one page at a time: its name, whether it is enabled, the operator realm or a sandbox, its issuer and its hosts. A realm is listed when one of the caller's grants covers it and gives realms.read, so a grant on every realm lists them all; the list confirms no realm the caller could not read. The path names the operator realm; under another realm's path it is 404.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: pageQuerySchema,
@@ -449,6 +450,17 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       requireOperatorRealmPath(caller);
       const tx = adminTransaction(request);
       const { limit, cursor } = request.query;
+      // Only the realms the caller's grants let it read.
+      const readable = readableRealms(
+        await request.server.repositories.adminGrants.listLive(
+          caller.issuerRealm.id,
+          caller.userId,
+          tx
+        ),
+        caller.issuerRealm,
+        request.jwtPayload?.scope,
+        request.server.adminApi.registry.permissions
+      );
       const page = await readPage(
         {
           list: REALM_LIST,
@@ -457,7 +469,12 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
           position: (row: Realm) => ({ at: row.createdAt, id: row.id }),
           item: (row: Realm) => summaryOf(request, row, tx),
         },
-        (keyset) => request.server.repositories.realms.pageAll(keyset, tx)
+        (keyset) =>
+          request.server.repositories.realms.pageAll(
+            keyset,
+            readable === 'every' ? {} : { only: readable },
+            tx
+          )
       );
       reply.header('cache-control', 'no-store');
       return page;

@@ -791,6 +791,18 @@ describe('realm hosts and issuers integration (real Postgres)', () => {
         after = { at: last.createdAt, id: last.id };
       }
       expect(seen).toEqual(all.map((realm) => realm.id));
+
+      // Only the realms a caller may read: the same order, the same keyset.
+      const only = [ids[0], ids[2], ids[3]];
+      const named = (await repo.pageAll({ limit: 100 }, { only })).map((realm) => realm.id);
+      expect(named).toEqual(all.map((realm) => realm.id).filter((id) => only.includes(id)));
+      const [first] = await repo.pageAll({ limit: 1 }, { only });
+      expect(
+        (
+          await repo.pageAll({ limit: 100, after: { at: first.createdAt, id: first.id } }, { only })
+        ).map((realm) => realm.id)
+      ).toEqual(named.slice(1));
+      expect(await repo.pageAll({ limit: 100 }, { only: [] })).toEqual([]);
     });
   });
 });
