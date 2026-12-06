@@ -5,7 +5,9 @@
  * whose signed protected
  * header carries `pqc_ver`, `pqc_alg` and `pqc_kid`. Its ML-DSA signature
  * covers the same signing input but travels apart from the token: QAuth hands
- * it out over introspection, as `pqc_signature`. These are the rules of the
+ * it out as `pqc_signature` over introspection and its reference endpoint
+ * (`pqc-signature-reference.ts`), and a client may pass it on in the request's
+ * `PQC-Signature` field (`pqc-signature-field.ts`, ADR-022). These are the rules of the
  * parallel hybrid carrier `urn:qauth:jws:parallel-hybrid:v1-rc.0`
  * (draft-ayan-jose-parallel-hybrid-jws-00), in the order the shared vectors
  * `pqc/parallel-hybrid-jws` state them; the classical check, step 1, is the
@@ -42,6 +44,8 @@ import {
   type MlDsaAlgorithm,
   verifyMlDsa,
 } from './ml-dsa.js';
+import { PQC_SIGNATURE_FIELD_REFUSAL } from './pqc-signature-field.js';
+import { signingInputDigest } from './pqc-signature-reference.js';
 
 /** The versioned identifier of the parallel hybrid carrier, as a hybrid token's `pqc_ver` names it. */
 const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
@@ -64,8 +68,10 @@ export const PQC_REFUSAL = {
   algorithm: 'unsupported post-quantum algorithm',
   /** Step 5: no detached signature reached the guard. */
   signatureMissing: 'post-quantum signature unavailable',
+  /** Step 5: the request's `PQC-Signature` field does not parse; no other source is tried. */
+  field: PQC_SIGNATURE_FIELD_REFUSAL,
   /** Step 6. */
-  transportAlgorithm: 'post-quantum algorithm reported by introspection does not match the token',
+  transportAlgorithm: 'post-quantum algorithm reported with the signature does not match the token',
   /** Step 7. */
   key: 'no matching post-quantum key',
   /** Step 8. */
@@ -108,7 +114,6 @@ export class PqcPolicy {
   readonly #configured: PqcMode | undefined;
   readonly #jwks: JwksCache;
   readonly #logger: ResourceGuardLogger;
-  #noSignatureSourceReported = false;
 
   constructor(options: PqcPolicyOptions) {
     this.#configured = options.configured;
@@ -186,13 +191,14 @@ export class PqcPolicy {
   }
 
   /**
-   * Steps 5 to 8: the detached signature the AS delivered, verified with the
-   * ML-DSA key of the AS JWKS that the signed `pqc_kid` names.
+   * Steps 5 to 8: the detached signature, verified with the ML-DSA key of the
+   * AS JWKS that the signed `pqc_kid` names.
    *
-   * @param token the bearer token, which passed the classical check.
-   * @param transport the introspection response that carries the signature
-   *   (`pqc_signature`, and optionally `pqc_alg`), or `undefined` when the
-   *   guard has none.
+   * @param token the compact JWS, which passed the classical check.
+   * @param transport the answer that carries the signature (`pqc_signature`,
+   *   and optionally `pqc_alg`): the introspection response, the reference
+   *   endpoint's, or the request's `PQC-Signature` field, or `undefined` when
+   *   no source had one.
    * @throws {InvalidTokenError} when the token is refused.
    */
   async verify(
@@ -229,25 +235,6 @@ export class PqcPolicy {
     }
   }
 
-  /**
-   * Report, once, that the guard must check post-quantum signatures but has
-   * no introspection client to fetch them with, so it refuses every token.
-   * Only an unset `pqc` comes here: a configured `accept` or `required`
-   * without `introspectionClient` does not start.
-   */
-  reportNoSignatureSource(): void {
-    if (this.#noSignatureSourceReported) {
-      return;
-    }
-    this.#noSignatureSourceReported = true;
-    this.#logger.error(
-      'resource-guard: the authorization server publishes an ML-DSA key, so every token must ' +
-        'carry a valid post-quantum signature (pqc is unset), but no introspectionClient is ' +
-        'configured to fetch it: every token is refused. Configure introspectionClient, or set ' +
-        "pqc to 'accept' or 'off' on purpose."
-    );
-  }
-
   /** Step 7: the raw ML-DSA public key of `alg`, by the JWKS cache rule and the deny-list. */
   async #publicKey(alg: MlDsaAlgorithm, kid: string | undefined): Promise<Uint8Array> {
     let pub: unknown;
@@ -279,17 +266,32 @@ export class PqcPolicy {
 /** How many hybrid tokens' detached signatures a guard keeps in `jwt` mode. */
 export const DETACHED_SIGNATURE_CACHE_SIZE = 1_000;
 
+/** What is kept for a token no source had a signature for: a transport without one. */
+const MISSING: Readonly<Record<string, unknown>> = Object.freeze({});
+
+/** Whether a source's answer carries a signature to verify. */
+export function carriesSignature(
+  transport: Readonly<Record<string, unknown>> | undefined
+): boolean {
+  const signature = transport?.['pqc_signature'];
+  return typeof signature === 'string' && signature.length > 0;
+}
+
 /**
- * The detached signatures a `jwt`-mode guard has fetched over introspection,
- * kept until their token expires, so a token is introspected once rather
- * than on every request: the AS rate-limits introspection per caller (30 a
- * minute by default), and a signature never changes for its token.
+ * The detached signatures a `jwt`-mode guard has taken from a source,
+ * kept until their token expires, so each source is asked once per token
+ * rather than on every request: the AS rate-limits introspection per caller
+ * (30 a minute by default) and its reference endpoint per address, and a
+ * signature never changes for its token.
  *
  * It only saves the fetch. Every request still verifies the signature,
  * against the JWKS key of that moment, so a key the AS retires stops
  * verifying here at once. A signature is kept only after it verified, so
- * nothing unverified is ever handed out from here. Tokens are keyed by their
- * SHA-256 digest, so the cache holds no bearer token.
+ * nothing unverified is ever handed out from here. A token for which no
+ * source had a signature is kept as such, so it is refused without asking
+ * again. Tokens are keyed by the SHA-256 digest of their JWS Signing Input,
+ * the key of the reference endpoint (ADR-022 §2), so the cache holds no
+ * bearer token.
  */
 export class DetachedSignatureCache {
   readonly #maxEntries: number;
@@ -303,19 +305,15 @@ export class DetachedSignatureCache {
     this.#maxEntries = maxEntries;
   }
 
-  /** The key a token is kept under. */
-  async keyOf(token: string): Promise<string> {
-    const digest = await globalThis.crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(token)
-    );
-    return base64url.encode(new Uint8Array(digest));
+  /** The key a token is kept under: the digest of its JWS Signing Input. */
+  keyOf(token: string): Promise<string> {
+    return signingInputDigest(token);
   }
 
   /**
    * `fetch`'s answer, shared by every caller that asks for the same `key`
    * while it is under way: a burst of requests with a new token costs one
-   * introspection call, not one each. The shared call is forgotten once it
+   * call to each source, not one each. The shared call is forgotten once it
    * settles, so a failed one is tried again by the next request.
    */
   fetchOnce(
@@ -335,7 +333,10 @@ export class DetachedSignatureCache {
     return started;
   }
 
-  /** The kept signature, as {@link PqcPolicy.verify} reads a transport, or `undefined`. */
+  /**
+   * The kept signature, as {@link PqcPolicy.verify} reads a transport, an
+   * empty one for a token no source had a signature for, or `undefined`.
+   */
   get(key: string): Readonly<Record<string, unknown>> | undefined {
     const entry = this.#entries.get(key);
     if (entry === undefined) {
@@ -362,17 +363,37 @@ export class DetachedSignatureCache {
     if (expiresAt === undefined || typeof signature !== 'string') {
       return;
     }
+    const pqcAlg = transport['pqc_alg'];
+    this.#keep(key, {
+      transport: { pqc_signature: signature, ...(pqcAlg === undefined ? {} : { pqc_alg: pqcAlg }) },
+      expiresAtMs: expiresAt * 1000,
+    });
+  }
+
+  /**
+   * Keep that no source had a signature for the token, until `expiresAt`
+   * (the token's `exp`, in seconds), so it is refused without asking again.
+   * A token without `exp` is not kept.
+   */
+  keepMissing(key: string, expiresAt: number | undefined): void {
+    if (expiresAt === undefined) {
+      return;
+    }
+    this.#keep(key, { transport: MISSING, expiresAtMs: expiresAt * 1000 });
+  }
+
+  /** Keep `entry` under `key`; at capacity, the entry kept longest goes first. */
+  #keep(
+    key: string,
+    entry: { readonly transport: Readonly<Record<string, unknown>>; readonly expiresAtMs: number }
+  ): void {
     this.#entries.delete(key);
     while (this.#entries.size >= this.#maxEntries) {
       const oldest = this.#entries.keys().next();
       if (oldest.done === true) break;
       this.#entries.delete(oldest.value);
     }
-    const pqcAlg = transport['pqc_alg'];
-    this.#entries.set(key, {
-      transport: { pqc_signature: signature, ...(pqcAlg === undefined ? {} : { pqc_alg: pqcAlg }) },
-      expiresAtMs: expiresAt * 1000,
-    });
+    this.#entries.set(key, entry);
   }
 
   /** How many signatures are kept. */

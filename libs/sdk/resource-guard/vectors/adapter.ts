@@ -10,6 +10,8 @@
  * test what a host gets. Test code: nothing here ships (`files` in
  * package.json is `dist` only, and the npm build compiles `src/` alone).
  */
+import { createHash } from 'node:crypto';
+
 import { vi } from 'vitest';
 
 import {
@@ -155,56 +157,76 @@ function issuerAndAudienceOf(token: string): { issuer: string; audience: string 
 /**
  * pqc/parallel-hybrid-jws: both signatures of a hybrid token, through
  * `ResourceGuard.authenticate`. The detached signature reaches the guard as
- * QAuth delivers it, in the introspection response, with the case's
- * `pqc_alg` beside it; `require_pqc` is `pqc: 'required'`, and its absence
- * `pqc: 'accept'`. Run in both validation modes, which must agree.
+ * QAuth delivers it, with the case's `pqc_alg` beside it: in the
+ * introspection response, and from the reference endpoint by the digest of
+ * the token's signing input (ADR-022 §2), `404` when the case has none;
+ * `require_pqc` is `pqc: 'required'`, and its absence `pqc: 'accept'`. Run in
+ * both validation modes and, in `jwt` mode, with no credentials, so by
+ * reference: all three must agree.
  */
 async function parallelHybridJws(input: JsonObject): Promise<JsonObject> {
   const jwt = await parallelHybridOutcome(input, 'jwt');
   const introspection = await parallelHybridOutcome(input, 'introspection');
-  if (JSON.stringify(jwt) !== JSON.stringify(introspection)) {
-    throw new Error(
-      `the validation modes disagree: jwt ${JSON.stringify(jwt)}, introspection ${JSON.stringify(introspection)}`
-    );
+  const reference = await parallelHybridOutcome(input, 'jwt', { byReference: true });
+  for (const [name, outcome] of Object.entries({ introspection, reference })) {
+    if (JSON.stringify(jwt) !== JSON.stringify(outcome)) {
+      throw new Error(
+        `the deliveries disagree: jwt ${JSON.stringify(jwt)}, ${name} ${JSON.stringify(outcome)}`
+      );
+    }
   }
   return jwt;
 }
 
 async function parallelHybridOutcome(
   input: JsonObject,
-  validationMode: 'jwt' | 'introspection'
+  validationMode: 'jwt' | 'introspection',
+  options: { readonly byReference?: boolean } = {}
 ): Promise<JsonObject> {
   const token = input['token'] as string;
   const jwks = input['jwks'];
   const { issuer, audience } = issuerAndAudienceOf(token);
   const introspectionEndpoint = 'https://introspection.vectors.invalid/introspect';
+  const referenceEndpoint = `${issuer}/pqc/signature?`;
+  const delivered = {
+    ...(input['pqc_signature'] === undefined ? {} : { pqc_signature: input['pqc_signature'] }),
+    ...(input['pqc_alg'] === undefined ? {} : { pqc_alg: input['pqc_alg'] }),
+  };
+  const digest = createHash('sha256')
+    .update(token.slice(0, token.lastIndexOf('.')), 'ascii')
+    .digest('base64url');
   const guard = new ResourceGuard({
     resource: audience,
     authorizationServer: issuer,
     validationMode,
     jwksUri: 'https://jwks.vectors.invalid/jwks.json',
     introspectionEndpoint,
-    introspectionClient: { clientId: 'vectors', clientSecret: 'vectors' },
+    ...(options.byReference === true
+      ? {}
+      : { introspectionClient: { clientId: 'vectors', clientSecret: 'vectors' } }),
     requireAccessTokenTyp: true,
     pqc: input['require_pqc'] === true ? 'required' : 'accept',
     logger: { warn: () => undefined, error: () => undefined },
     fetch: async (url) => {
-      const body =
-        String(url) === introspectionEndpoint
-          ? {
-              active: true,
-              iss: issuer,
-              aud: audience,
-              token_type: 'Bearer',
-              ...(input['pqc_signature'] === undefined
-                ? {}
-                : { pqc_signature: input['pqc_signature'] }),
-              ...(input['pqc_alg'] === undefined ? {} : { pqc_alg: input['pqc_alg'] }),
-            }
-          : jwks;
+      const href = String(url);
+      let status = 200;
+      let body: unknown = jwks;
+      if (href === introspectionEndpoint) {
+        body = { active: true, iss: issuer, aud: audience, token_type: 'Bearer', ...delivered };
+      } else if (href.startsWith(referenceEndpoint)) {
+        // The endpoint keeps the signature under the digest it was signed for.
+        const found =
+          new URL(href).searchParams.get('digest') === digest &&
+          input['pqc_signature'] !== undefined;
+        status = found ? 200 : 404;
+        body = found ? delivered : {};
+      } else if (href !== 'https://jwks.vectors.invalid/jwks.json') {
+        status = 404;
+        body = {};
+      }
       return {
-        ok: true,
-        status: 200,
+        ok: status === 200,
+        status,
         json: async () => structuredClone(body),
         text: async () => JSON.stringify(body),
       };
@@ -251,7 +273,7 @@ function hybridReasonOf(reason: string): string {
       return 'algorithm';
     case 'post-quantum signature unavailable':
       return 'signature-missing';
-    case 'post-quantum algorithm reported by introspection does not match the token':
+    case 'post-quantum algorithm reported with the signature does not match the token':
       return 'transport-alg';
     case 'no matching post-quantum key':
       return 'key';

@@ -9,6 +9,7 @@ public API always changes this file in the same pull request. A name marked
 
 The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 
+- `AuthenticateRequest` (type)
 - `BearerErrorCode` (type)
 - `buildProtectedResourceMetadata`
 - `buildWwwAuthenticate`

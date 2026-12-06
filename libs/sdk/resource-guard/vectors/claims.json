@@ -11,5 +11,5 @@
     "resource/metadata",
     "resource/scope-check"
   ],
-  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667). pqc/parallel-hybrid-jws runs through the guard's `pqc` option, with the detached signature delivered over introspection (#741)."
+  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667). pqc/parallel-hybrid-jws runs through the guard's `pqc` option, with the detached signature delivered over introspection (#741) and, with no credentials, by the reference endpoint (#1234)."
 }

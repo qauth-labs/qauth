@@ -69,6 +69,7 @@ export { JwtValidator, type JwtValidatorOptions } from './lib/jwt-validator.js';
 
 // Public config & result types.
 export type {
+  AuthenticateRequest,
   FetchLike,
   IntrospectionClientCredentials,
   PqcMode,
