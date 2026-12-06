@@ -545,7 +545,7 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
     async (companion) => {
       // Held to the budgets of an EdDSA realm (#1194, #1198): measured
       // 2026-12-06, a P-384 signature's 42 more characters and a P-384 key's
-      // `y` leave every number at least a fifth under its budget.
+      // `y` leave every number under its budget.
       const EDDSA_BUDGET = BUDGETS[companion];
       const BUDGET = {
         userAccessToken: EDDSA_BUDGET.userAccessToken,

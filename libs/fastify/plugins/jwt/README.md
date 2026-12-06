@@ -110,7 +110,7 @@ With `verifyDpopProof` set, `requireJwt` also accepts `Authorization: DPoP <toke
 - `decodeTokenUnsafe(token)` - Decode without verification (expired tokens, debugging)
 - `getAccessTokenLifespan()` - Get configured access token TTL
 - `getRefreshTokenLifespan()` - Get configured refresh token TTL
-- `getIdTokenSigningAlgValuesSupported(realm)` - `RS256` first when the realm has an RS256 key, then `EdDSA` and `ES384`, the realm's own classical algorithm first (ES384 is listed before a realm signs with it, ADR-005)
+- `getIdTokenSigningAlgValuesSupported(realm)` - `RS256` first when the realm has an active RS256 key, then each classical algorithm, `EdDSA` or `ES384`, the realm has a verification key for, its active key's first (#1245); an Ed25519 realm lists `EdDSA` alone
 - `getJwks(realm)` - The realm's JWKS document for `/.well-known/jwks.json`
 
 ### `fastify.requireJwt`

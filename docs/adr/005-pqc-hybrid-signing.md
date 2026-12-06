@@ -233,7 +233,7 @@
 > - **The tokens** grow by exactly 42 bytes, the difference between the signatures' 128 and 86 base64url characters. Every bearer token still fits a URL, a cookie and a header.
 > - **The detached signature, the introspection response, the reference endpoint's answer and the store entry** do not change: the classical signature is not in them.
 > - **The JWKS** grows by 89 bytes per pair: a P-384 key has `y` beside `x`, each 64 characters, against Ed25519's one `x` of 43.
-> - **The budgets** stay those of the Ed25519 runs: every number is at least a fifth under its budget, so a P-384 realm needs none of its own.
+> - **The budgets** stay those of the Ed25519 runs: every number stays under its budget, so a P-384 realm needs none of its own. The closest is the ML-DSA-87 introspection response, 6505 bytes against 6912, which the classical signature does not touch; of the numbers a P-384 key changes, the closest is the ID token, 746 bytes against 896.
 
 > **Amendment (2026-12-05, #1251): new RSA keys have 3072 bits.** The amendment above leaves the RS256 keys as they are, and its sources name RSA with a modulus of at least 3072 bits as the interim classical choice beside P-384. QAuth generated RSA keys of 2048 bits, the default of `jose`. The maintainer decided on 2026-12-05:
 >
