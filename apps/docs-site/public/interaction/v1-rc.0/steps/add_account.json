@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/add_account.json",
+  "title": "urn:qauth:ia:add_account:v1-rc.0",
+  "description": "A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the `identifier` step, and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:add_account:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:add_account:v1-rc.0",
+      "params": {},
+      "answer": {},
+      "personal": {},
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false,
+      "examples": [
+        {}
+      ]
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

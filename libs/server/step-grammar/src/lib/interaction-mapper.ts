@@ -72,6 +72,7 @@ export const INTERACTION_STEP_MAPPERS: InteractionMapperTable = Object.freeze({
   upstream_link: same,
   register: same,
   sign_in: same,
+  add_account: same,
   device_code: same,
   device_confirm: same,
   logout_confirm: same,
