@@ -390,8 +390,10 @@ is a checklist for building it yourself:
       token, whatever your policy.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
-      30 cases, each with the outcome the rules above give. The file's
-      `description` states the rules step by step.
+      42 cases, each with the outcome the rules above give. The file's
+      `description` states the rules step by step. Its neighbour
+      [`akp-jwk.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/akp-jwk.json)
+      checks how you read the `AKP` key itself.
 
 ## 5. Verifying with `resource-guard`
 
