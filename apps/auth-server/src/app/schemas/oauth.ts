@@ -1,3 +1,4 @@
+import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
 import {
@@ -718,13 +719,17 @@ export const introspectResponseSchema = z.object({
    * Present only for `active: true` hybrid tokens; omitted entirely on a
    * classical deployment, so existing RFC 7662 consumers are unaffected.
    *
-   * SECURITY: `pqc_alg` here is informational. The authoritative algorithm and
-   * key id are the `pqc_alg` / `pqc_kid` members of the token's Ed25519-SIGNED
-   * protected header (#248 F1/F5) — a verifier MUST negotiate and resolve keys
-   * from those, never from this body.
+   * SECURITY: `pqc_alg` here is informational. The authoritative version,
+   * algorithm and key id are the `pqc_ver` / `pqc_alg` / `pqc_kid` members of
+   * the token's Ed25519-SIGNED protected header (#248 F1/F5, #740) — a verifier
+   * MUST negotiate and resolve keys from those, never from this body.
+   *
+   * The member names are the carrier's (`hybrid-constants.ts`, #1199): the
+   * body's `pqc_alg` is the header member's value under the header member's
+   * name.
    */
-  pqc_signature: z.string().optional(),
-  pqc_alg: z.string().optional(),
+  [PQC_SIGNATURE_MEMBER]: z.string().optional(),
+  [PQC_HEADER_ALG_MEMBER]: z.string().optional(),
 });
 
 export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;

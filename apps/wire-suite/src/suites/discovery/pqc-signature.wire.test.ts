@@ -90,3 +90,24 @@ describe('[GET /pqc/signature] ADR-022 §2 — the detached post-quantum signatu
     await expectProblem(response, { status: 400 });
   });
 });
+
+describe('[GET /.well-known/oauth-authorization-server] [GET /.well-known/openid-configuration] ADR-018 §3 — the carrier version of hybrid tokens in the metadata', () => {
+  it('lists the pqc_ver of a hybrid token in pqc_ver_values_supported, on both documents; else names none', async () => {
+    const version = peekHeader(await clientToken())['pqc_ver'];
+    const { body: openIdConfiguration } = await getJsonObject(
+      serverPath(baseUrl, '/.well-known/openid-configuration')
+    );
+
+    for (const document of [await authorizationServerMetadata(), openIdConfiguration]) {
+      if (version === undefined) {
+        // Hybrid signing is off: no token carries a version, and discovery
+        // names none.
+        expect(document['pqc_ver_values_supported']).toBeUndefined();
+      } else {
+        // Every version the issuer signs is listed; a later carrier version
+        // may sit beside this one.
+        expect(document['pqc_ver_values_supported']).toEqual(expect.arrayContaining([version]));
+      }
+    }
+  });
+});

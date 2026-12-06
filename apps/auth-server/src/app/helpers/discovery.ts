@@ -8,6 +8,11 @@
  * the route layer controls caching and the tests can exercise shape directly.
  */
 
+import {
+  PQC_PARALLEL_HYBRID_ID,
+  PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
+  PQC_VERSIONS_METADATA_MEMBER,
+} from '@qauth-labs/core-crypto';
 import type { BuiltServerItemId, ExperimentalItem } from '@qauth-labs/shared-stability';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 
@@ -103,9 +108,11 @@ export interface DiscoveryMetadataInput {
   /**
    * Whether the server signs hybrid tokens (`HYBRID_SIGNING_ENABLED`): the
    * metadata then names the reference endpoint of their detached
-   * post-quantum signatures as `pqc_signature_endpoint` (ADR-022 §2, #1232).
-   * Defaults to false here, so a document built without it names no endpoint
-   * of a signature the server does not make.
+   * post-quantum signatures as `pqc_signature_endpoint` (ADR-022 §2, #1232),
+   * and the carrier version they carry in `pqc_ver` as
+   * `pqc_ver_values_supported` (#1199). Defaults to false here, so a document
+   * built without it names no endpoint of a signature the server does not
+   * make, and no version of a carrier it does not sign.
    */
   hybridSigningEnabled?: boolean;
   /**
@@ -335,13 +342,21 @@ export function buildAuthorizationServerMetadata(
     ...(input.dpopSigningAlgValuesSupported !== undefined
       ? { dpop_signing_alg_values_supported: [...input.dpopSigningAlgValuesSupported] }
       : {}),
-    // ADR-022 §2 (#1232): where a verifier fetches a hybrid token's detached
-    // ML-DSA signature by the digest of its JWS Signing Input, with no
-    // credentials. Named only while hybrid signing is on: with it off the
-    // server signs no hybrid token. The endpoint itself stays up either way,
-    // so a token signed before the switch went off keeps its signature.
+    // Both named only while hybrid signing is on: with it off the server signs
+    // no hybrid token.
+    // - ADR-022 §2 (#1232): where a verifier fetches a hybrid token's detached
+    //   ML-DSA signature by the digest of its JWS Signing Input, with no
+    //   credentials. The endpoint itself stays up either way, so a token
+    //   signed before the switch went off keeps its signature.
+    // - ADR-018 §3 (#1199): the versioned identifier of the carrier, the
+    //   `pqc_ver` every hybrid token carries, so a verifier learns from
+    //   discovery which version of the carrier the issuer speaks. The value
+    //   `signHybrid` writes; a carrier version added later joins the list.
     ...(input.hybridSigningEnabled === true
-      ? { pqc_signature_endpoint: `${base}${PQC_SIGNATURE_ENDPOINT_PATH}` }
+      ? {
+          [PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER]: `${base}${PQC_SIGNATURE_ENDPOINT_PATH}`,
+          [PQC_VERSIONS_METADATA_MEMBER]: [PQC_PARALLEL_HYBRID_ID],
+        }
       : {}),
     // ADR-018 §5 (#477): an experimental item adds its members only while its
     // switch is on, and only the ones its registry entry lists. Spread last,

@@ -220,6 +220,16 @@ a draft revision cannot silently change the wire shape:
   defines all three, and the introspection members `pqc_signature` and `pqc_alg`.
   The names stay private to QAuth until IANA registers them, which happens only
   if the draft advances.
+- **Which version an issuer speaks.** While hybrid signing is on, the AS
+  metadata (`/.well-known/oauth-authorization-server`) and the OpenID Connect
+  discovery document list the `pqc_ver` values of the server's hybrid tokens in
+  `pqc_ver_values_supported`, today
+  `["urn:qauth:jws:parallel-hybrid:v1-rc.0"]` (#1199). A verifier learns there,
+  before its first token, whether it implements the version the issuer signs.
+  An issuer that moves to a new version lists both while tokens of the earlier
+  one are valid. The member is absent while hybrid signing is off. It does not
+  say that every token is hybrid, and it is not in the SSF configuration: ID
+  tokens, logout tokens and Security Event Tokens are still classical.
 
 > ✅ **Pin corrected (#274, the first half of review checklist item 1; the
 > second half, #1201, has a verifier that shares no code with QAuth, Go's
@@ -267,6 +277,11 @@ Opt-in, for verifiers that want forward-secure assurance. On
 ([section 5](#5-verifying-with-resource-guard)). For any other verifier, this
 is a checklist for building it yourself:
 
+- [ ] Check, when you configure the issuer, that you implement a version its
+      `pqc_ver_values_supported` lists. A token of a version you do not
+      implement is refused (next item), so a verifier that implements none of
+      them would refuse every hybrid token. Never set your downgrade policy
+      from the member: it is the issuer's description, not your requirement.
 - [ ] Treat a token whose signed header carries **any** of `pqc_ver`,
       `pqc_alg` and `pqc_kid` as asserting a PQC signature, and check all of
       the rest. Reject it when `pqc_ver` is not
@@ -287,8 +302,8 @@ is a checklist for building it yourself:
       RSA certificate can be swapped by an attacker who breaks that
       certificate, AKP key included, and then every check here passes on a
       forged token. The same holds for the introspection call below.
-- [ ] Obtain the detached ML-DSA signature via **introspection** (the default
-      delivery channel, and the only one QAuth's own server implements today).
+- [ ] Obtain the detached ML-DSA signature via **introspection** or the
+      **reference endpoint** named `pqc_signature_endpoint` (section 2).
       Reject the token when the response's `pqc_alg` differs from the signed
       `pqc_alg`; never use the response's value in its place.
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
@@ -308,7 +323,7 @@ is a checklist for building it yourself:
       token, whatever your policy.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
-      22 cases, each with the outcome the rules above give. The file's
+      30 cases, each with the outcome the rules above give. The file's
       `description` states the rules step by step.
 
 ## 5. Verifying with `resource-guard`

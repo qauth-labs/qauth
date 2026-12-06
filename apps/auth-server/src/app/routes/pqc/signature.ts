@@ -1,4 +1,8 @@
-import { JWS_SIGNING_INPUT_DIGEST_PATTERN } from '@qauth-labs/core-crypto';
+import {
+  JWS_SIGNING_INPUT_DIGEST_PATTERN,
+  PQC_HEADER_ALG_MEMBER,
+  PQC_SIGNATURE_MEMBER,
+} from '@qauth-labs/core-crypto';
 import { NotFoundError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -20,14 +24,17 @@ const querySchema = z.object({
     ),
 });
 
-/** The answer: the two members introspection hands out for a hybrid token. */
+/**
+ * The answer: the two members introspection hands out for a hybrid token,
+ * under the carrier's names (`hybrid-constants.ts`, #1199).
+ */
 const signatureSchema = z.object({
-  pqc_signature: z
+  [PQC_SIGNATURE_MEMBER]: z
     .string()
     .describe(
       "The token's detached post-quantum signature over its JWS Signing Input, base64url without padding."
     ),
-  pqc_alg: z
+  [PQC_HEADER_ALG_MEMBER]: z
     .string()
     .describe(
       "The signature's algorithm, the token's signed `pqc_alg`: `ML-DSA-65` or `ML-DSA-87`."
@@ -123,7 +130,10 @@ export default async function (fastify: FastifyInstance) {
       reply
         .header('Cache-Control', `public, max-age=${maxAge}, immutable`)
         .header('Content-Type', 'application/json; charset=utf-8');
-      return { pqc_signature: published.pqcSignature, pqc_alg: published.pqcAlg };
+      return {
+        [PQC_SIGNATURE_MEMBER]: published.pqcSignature,
+        [PQC_HEADER_ALG_MEMBER]: published.pqcAlg,
+      };
     }
   );
 }

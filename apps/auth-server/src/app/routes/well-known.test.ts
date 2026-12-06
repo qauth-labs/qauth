@@ -602,4 +602,59 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
       await app.close();
     }
   });
+
+  /**
+   * ADR-018 §3 (#1199): the AS metadata and the OpenID Connect discovery
+   * document list the carrier version every hybrid token carries in `pqc_ver`,
+   * while hybrid signing is on. The SSF configuration does not: the realm's
+   * Security Event Tokens are not hybrid (ADR-022 §5 makes them so later).
+   */
+  const TOKEN_DOCUMENTS = [
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/openid-configuration',
+  ];
+
+  it.each(TOKEN_DOCUMENTS)(
+    '%s lists the carrier version while hybrid signing is on (#1199)',
+    async (url) => {
+      mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+      const app = await buildTransmitterApp();
+      try {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toMatchObject({
+          pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
+        });
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it.each(DOCUMENTS)(
+    '%s lists no carrier version while hybrid signing is off (#1199)',
+    async (url) => {
+      mockEnv['HYBRID_SIGNING_ENABLED'] = false;
+      const app = await buildTransmitterApp();
+      try {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).not.toHaveProperty('pqc_ver_values_supported');
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it('the SSF configuration lists no carrier version, its SETs being classical (#1199)', async () => {
+    mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+    const app = await buildTransmitterApp();
+    try {
+      const response = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).not.toHaveProperty('pqc_ver_values_supported');
+    } finally {
+      await app.close();
+    }
+  });
 });

@@ -51,8 +51,8 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   data_at_rest: 'libs/server/keys/src/lib/key-purposes.ts',
   pair_id: 'libs/infra/db/src/lib/schema/keys.ts',
   realm_keys: 'libs/infra/db/src/lib/schema/keys.ts',
-  // Introspection: its member, its failure reasons.
-  pqc_signature: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
+  // Introspection: its member (a carrier name since #1199), its failure reasons.
+  pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   token_invalid: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   // The signature store outage's log event.
