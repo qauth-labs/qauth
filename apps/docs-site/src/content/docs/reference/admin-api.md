@@ -85,9 +85,9 @@ and a new realm act on the deployment, so they sit under the operator realm's pa
 | `GET /admin/v1-rc.0/realms/{realmId}/sandbox`         | `realms.sandbox.get`    | Read the realm's pairing: the live realm and its sandbox, or none.                                                                                     |
 
 - **Hosts.** A host belongs to one realm: a host any realm has, as its issuer host or an endpoint
-  host, sandbox twins included, is refused with `409` (`already_exists`). A wildcard, a port, or a
-  value that is not a host is refused with `422`, naming the member. An issuer host cannot be an IP
-  address; an endpoint host can.
+  host, sandbox twins included, is refused with `409` (`already_exists`). A wildcard, or a value
+  that is not a host, is refused with `422`, naming the member. A host is stored without its port:
+  a port, when given, is dropped. An issuer host cannot be an IP address; an endpoint host can.
 - **The issuer host is permanent.** No operation takes an issuer for a realm that exists, and the
   issuer host is never removed. The answer of `realms.create` and `realms.sandbox.create` carries
   `notices` saying so, and saying that the operator sets up the host's DNS name and TLS certificate;

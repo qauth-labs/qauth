@@ -228,6 +228,10 @@ describe('what an approver is shown (#694)', () => {
 
   it("reads an issuer's host, or none", () => {
     expect(issuerHostOf('https://acme.example.com/path')).toBe('acme.example.com');
+    // The host the realm claims, as it is stored: no port, no trailing dot.
+    expect(issuerHostOf('https://Acme.Example.com.:8443/')).toBe('acme.example.com');
+    // One that cannot be a realm's is shown as written; the handler refuses it.
+    expect(issuerHostOf('https://*.example.com')).toBe('*.example.com');
     expect(issuerHostOf('not a url')).toBeUndefined();
     expect(issuerHostOf(42)).toBeUndefined();
   });

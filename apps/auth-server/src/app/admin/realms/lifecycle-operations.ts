@@ -1,4 +1,5 @@
 import { NotFoundError, SandboxPairingError } from '@qauth-labs/shared-errors';
+import { InvalidRealmHostError, normaliseRealmHost } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
 import type {
@@ -138,16 +139,25 @@ async function loadDeletionState(request: FastifyRequest): Promise<RealmDeletion
 }
 
 /**
- * The host of an issuer, as an approver is shown it: the URL's host, or a
- * note that it is none. The handler checks it again before anything is
- * written, and refuses an issuer whose host cannot be a realm's.
+ * The host of an issuer, as an approver is shown it: the host the realm
+ * claims, in its stored form (lower case, ASCII, no port), or the URL's host
+ * as written when it cannot be a realm's, or `undefined` for an issuer that
+ * is no URL. The handler checks it again before anything is written, and
+ * refuses an issuer whose host cannot be a realm's.
  */
 export function issuerHostOf(issuer: unknown): string | undefined {
   if (typeof issuer !== 'string') return undefined;
+  let host: string;
   try {
-    return new URL(issuer).host;
+    host = new URL(issuer).host;
   } catch {
     return undefined;
+  }
+  try {
+    return normaliseRealmHost(host, 'primary');
+  } catch (error) {
+    if (error instanceof InvalidRealmHostError) return host;
+    throw error;
   }
 }
 

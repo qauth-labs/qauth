@@ -157,7 +157,7 @@ const hostBodySchema = z
   .strictObject({
     host: z.string().min(1).max(MAX_HOST_LENGTH).meta({
       description:
-        'A host name or an IP literal, with no port, user name, path or wildcard; it is stored in lower case, an IDN as its A-label.',
+        'A host name or an IP literal, with no user name, path or wildcard. It is stored in lower case, an IDN as its A-label, and without a port: a port, when given, is dropped.',
     }),
   })
   .meta({ id: 'AdminRealmHostAddRequest' });
@@ -656,7 +656,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Add an endpoint host to a realm',
         description:
-          "Adds an endpoint host: a name a server-to-server caller addresses the realm by, such as an internal service name. It answers the realm's API routes and no browser route (421 there). A host is unique across every realm and both kinds (409 when any realm has it); a wildcard, a port or a value that is no host is 422. It needs realms.write, held only by operator-realm admins. The realm's issuer host is set when the realm is created, never here.",
+          "Adds an endpoint host: a name a server-to-server caller addresses the realm by, such as an internal service name. It answers the realm's API routes and no browser route (421 there). A host is unique across every realm and both kinds (409 when any realm has it); a wildcard or a value that is no host is 422, and a port is dropped. It needs realms.write, held only by operator-realm admins. The realm's issuer host is set when the realm is created, never here.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 422],
         params: realmParams,
         body: hostBodySchema,
