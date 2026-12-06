@@ -259,6 +259,11 @@ export class ResourceGuard {
             }
             return introspection.validate(token);
           }
+          // A plain ML-DSA token (#1241) is post-quantum-signed itself: no
+          // detached signature applies to it, and the policy is met.
+          if (verified.plainMlDsa) {
+            return { ...(await introspection.validate(token)), pqcVerified: true };
+          }
           // Steps the header alone decides come first, so a token they refuse
           // spends no introspection call.
           const assertion = pqc.assess(verified.protectedHeader);
@@ -323,6 +328,11 @@ export class ResourceGuard {
     return {
       validate: async (token, request) => {
         const verified = await local.verify(token);
+        // A plain ML-DSA token (#1241) verified with its ML-DSA key: no
+        // detached signature applies to it, and it meets every mode.
+        if (verified.plainMlDsa) {
+          return verified.token;
+        }
         const assertion = pqc.assess(verified.protectedHeader);
         if (assertion === null) {
           return verified.token;

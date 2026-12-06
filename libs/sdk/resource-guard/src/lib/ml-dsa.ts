@@ -8,7 +8,7 @@
  * 7 and 8) replaces it here, and nothing outside this file changes.
  */
 
-import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa44, ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 
 /** One ML-DSA parameter set: its sizes (FIPS 204, Table 2) and its verifier. */
 interface MlDsaParameterSet {
@@ -39,7 +39,7 @@ export const ML_DSA_PARAMETER_SETS: Readonly<Record<string, MlDsaParameterSet>> 
   }),
 });
 
-/** An ML-DSA parameter set this guard verifies. */
+/** A parameter set a hybrid token's `pqc_alg` may name. */
 export type MlDsaAlgorithm = 'ML-DSA-65' | 'ML-DSA-87';
 
 /** Whether `value` names a parameter set of {@link ML_DSA_PARAMETER_SETS}. */
@@ -48,20 +48,46 @@ export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
 }
 
 /**
+ * The parameter sets a plain ML-DSA token (#1241, RFC 9964) may be signed
+ * with, as its `alg` names them: those of a hybrid token and ML-DSA-44 (NIST
+ * category 2). A plain token is signed by its ML-DSA key alone, with no
+ * classical signature; QAuth issues one only to a resource registered for it.
+ */
+export const PLAIN_ML_DSA_PARAMETER_SETS: Readonly<Record<string, MlDsaParameterSet>> =
+  Object.freeze({
+    'ML-DSA-44': Object.freeze({
+      publicKeyBytes: 1312,
+      signatureBytes: 2420,
+      verify: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) =>
+        ml_dsa44.verify(signature, message, publicKey),
+    }),
+    ...ML_DSA_PARAMETER_SETS,
+  });
+
+/** A parameter set a plain ML-DSA token may name in its `alg`. */
+export type PlainMlDsaAlgorithm = 'ML-DSA-44' | MlDsaAlgorithm;
+
+/** Whether `value` names a parameter set of {@link PLAIN_ML_DSA_PARAMETER_SETS}. */
+export function isPlainMlDsaAlgorithm(value: unknown): value is PlainMlDsaAlgorithm {
+  return typeof value === 'string' && Object.hasOwn(PLAIN_ML_DSA_PARAMETER_SETS, value);
+}
+
+/**
  * Whether `signature` is a valid signature of `message` under `publicKey`, in
  * the parameter set `alg`: pure ML-DSA, with the empty context string, as the
- * parallel hybrid carrier signs (`urn:qauth:jws:parallel-hybrid:v1-rc.0`).
+ * parallel hybrid carrier signs (`urn:qauth:jws:parallel-hybrid:v1-rc.0`) and
+ * a plain ML-DSA JWS is signed (RFC 9964 §3).
  *
  * Never throws: a key or signature of another length than the set's is a
  * signature that does not verify.
  */
 export function verifyMlDsa(
-  alg: MlDsaAlgorithm,
+  alg: PlainMlDsaAlgorithm,
   publicKey: Uint8Array,
   message: Uint8Array,
   signature: Uint8Array
 ): boolean {
-  const set = ML_DSA_PARAMETER_SETS[alg];
+  const set = PLAIN_ML_DSA_PARAMETER_SETS[alg];
   if (
     set === undefined ||
     publicKey.length !== set.publicKeyBytes ||
