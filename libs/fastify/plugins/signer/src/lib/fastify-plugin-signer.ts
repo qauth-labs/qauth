@@ -10,6 +10,7 @@ import fp from 'fastify-plugin';
 import packageJson from '../../package.json';
 import type { SignerPluginOptions } from '../types';
 import { checkKeyCustody } from './key-custody-check';
+import { createRealmKeyProvisioning, type RealmKeyProvisioning } from './realm-key-provisioning';
 import { bootRealmKeysByName, warnShortRsaKeys } from './realm-keys';
 import {
   createRepositoryKekCanaryStore,
@@ -55,6 +56,13 @@ declare module 'fastify' {
      * process that does not hold the signer role decorates it `null`.
      */
     webhookSecrets: WebhookSecrets | null;
+    /**
+     * The keys of a realm the admin API creates (#694): a new realm, or a
+     * live realm's paired sandbox, gets its standard keys in the transaction
+     * that creates it, sealed under this signer's KEK. A process that does
+     * not hold the signer role decorates it `null`.
+     */
+    realmKeyProvisioning: RealmKeyProvisioning | null;
   }
 }
 
@@ -164,6 +172,16 @@ export const signerPlugin = fp<SignerPluginOptions>(
         kekProvider,
         enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
         hybridSigning: options.hybridSigning,
+      })
+    );
+
+    fastify.decorate<RealmKeyProvisioning | null>(
+      'realmKeyProvisioning',
+      createRealmKeyProvisioning({
+        kekProvider,
+        enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
+        hybridSigning: options.hybridSigning,
+        log: fastify.log,
       })
     );
 
