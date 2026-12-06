@@ -195,6 +195,24 @@ export const protectedResourceClientsSchema = z.union([
     .refine((ids) => new Set(ids).size === ids.length, { message: 'a client is listed twice' }),
 ]);
 
+/**
+ * The algorithms a protected resource may have its access tokens signed with
+ * in place of the realm's own (#1177): `RS256`, with the realm's active RS256
+ * `token_signing` key, the one its ID tokens are signed with, for a resource
+ * server that verifies RSA signatures only. Without one (`null`, or left out
+ * of a manifest entry), the resource's tokens are signed as every access
+ * token is: with the realm's classical key, EdDSA, or ES384 on a realm whose
+ * key is P-384.
+ */
+export const protectedResourceAccessTokenAlgSchema = z.enum(['RS256']);
+
+/** An algorithm {@link protectedResourceAccessTokenAlgSchema} takes. */
+export type ProtectedResourceAccessTokenAlg = z.infer<typeof protectedResourceAccessTokenAlgSchema>;
+
+/** The algorithms {@link protectedResourceAccessTokenAlgSchema} takes, in its order. */
+export const PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS: readonly ProtectedResourceAccessTokenAlg[] =
+  Object.freeze([...protectedResourceAccessTokenAlgSchema.options]);
+
 /** A scope a protected resource defines, as the schemas above take it. */
 export type ProtectedResourceScopeInput = z.infer<typeof protectedResourceScopeSchema>;
 

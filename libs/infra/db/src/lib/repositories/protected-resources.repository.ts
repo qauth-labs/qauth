@@ -27,11 +27,22 @@ export interface ProtectedResource {
   readonly anyClient: boolean;
   /** The `client_id`s that may, when {@link anyClient} is false. */
   readonly clientIds: readonly string[];
+  /**
+   * The algorithm the resource's access tokens are signed with (#1177):
+   * `RS256`, or `null` for the realm's own access-token algorithm.
+   */
+  readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
   /** Raised by one with every write. */
   readonly version: number;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
+
+/**
+ * The algorithms a protected resource may have its access tokens signed with
+ * in place of the realm's own (#1177): the column's CHECK holds the same.
+ */
+export type ProtectedResourceAccessTokenAlg = 'RS256';
 
 /** What a write sets: everything but the resource indicator, which never changes. */
 export interface ProtectedResourceSettings {
@@ -39,6 +50,8 @@ export interface ProtectedResourceSettings {
   readonly anyClient: boolean;
   /** Empty when {@link anyClient} is true. */
   readonly clientIds: readonly string[];
+  /** `RS256`, or `null` for the realm's own access-token algorithm (#1177). */
+  readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
 }
 
 /** The protected resource repository (#1087). Every method takes the realm first. */
@@ -112,6 +125,8 @@ function columnsOf(settings: ProtectedResourceSettings) {
     })),
     anyClient: settings.anyClient === true,
     clientIds: settings.anyClient === true ? [] : [...settings.clientIds],
+    // Anything but a value the column takes is the realm's own algorithm.
+    accessTokenSigningAlg: settings.accessTokenSigningAlg === 'RS256' ? ('RS256' as const) : null,
   };
 }
 

@@ -15,11 +15,28 @@ describe('settingsOf', () => {
       scopes: [{ scope: 'files:read', text: { en: 'Read your files' }, sensitive: false }],
       anyClient: true,
       clientIds: [],
+      accessTokenSigningAlg: null,
     });
     expect(settingsOf({ resource: 'https://r.example', scopes, clients: ['app'] })).toMatchObject({
       anyClient: false,
       clientIds: ['app'],
     });
+  });
+
+  it("writes the entry's access-token algorithm, and the realm's own when it names none (#1177)", () => {
+    const scopes = [{ scope: 'files:read', text: { en: 'Read your files' } }];
+    expect(
+      settingsOf({
+        resource: 'https://r.example',
+        scopes,
+        clients: 'any_client',
+        access_token_signing_alg: 'RS256',
+      }).accessTokenSigningAlg
+    ).toBe('RS256');
+    expect(
+      settingsOf({ resource: 'https://r.example', scopes, clients: 'any_client' })
+        .accessTokenSigningAlg
+    ).toBeNull();
   });
 });
 
@@ -31,6 +48,7 @@ describe('resourceChanges', () => {
     ],
     anyClient: false,
     clientIds: ['b', 'a'],
+    accessTokenSigningAlg: null,
   };
 
   it('names nothing when the entry holds what is stored, whatever the order of its texts', () => {
@@ -53,6 +71,7 @@ describe('resourceChanges', () => {
       ],
       anyClient: true,
       clientIds: [],
+      accessTokenSigningAlg: null,
     };
     expect(resourceChanges(before, after)).toEqual([
       'scope changed: files:read',
@@ -76,5 +95,22 @@ describe('resourceChanges', () => {
       'scope added: files:write',
       'open to: a, b',
     ]);
+  });
+
+  it('names the access-token algorithm a registration asks for, and each change of it (#1177)', () => {
+    const rsa: ProtectedResourceSettings = { ...before, accessTokenSigningAlg: 'RS256' };
+    expect(resourceChanges(undefined, rsa)).toEqual([
+      'scope added: files:read',
+      'scope added: files:write',
+      'open to: a, b',
+      'access tokens: RS256',
+    ]);
+    expect(resourceChanges(before, rsa)).toEqual([
+      "access tokens: the realm's own algorithm -> RS256",
+    ]);
+    expect(resourceChanges(rsa, before)).toEqual([
+      "access tokens: RS256 -> the realm's own algorithm",
+    ]);
+    expect(resourceChanges(rsa, { ...rsa })).toEqual([]);
   });
 });

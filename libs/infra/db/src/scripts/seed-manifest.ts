@@ -22,6 +22,7 @@ import {
   isReservedQauthScope,
   normaliseVerifiedDomain,
   normaliseWebAuthnOrigin,
+  protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
   protectedResourceIndicatorSchema,
   protectedResourceScopesSchema,
@@ -465,6 +466,13 @@ export const resourceSpecSchema = z
     resource: protectedResourceIndicatorSchema,
     scopes: protectedResourceScopesSchema,
     clients: protectedResourceClientsSchema,
+    // #1177: left out, the resource's access tokens are signed with the
+    // realm's own algorithm, as every access token is.
+    access_token_signing_alg: protectedResourceAccessTokenAlgSchema
+      .optional()
+      .describe(
+        "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only. Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target)."
+      ),
   })
   .strict();
 

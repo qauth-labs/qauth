@@ -33,6 +33,7 @@ const SETTINGS: ProtectedResourceSettings = {
   ],
   anyClient: true,
   clientIds: [],
+  accessTokenSigningAlg: null,
 };
 
 describe('protected resources (real Postgres, #1087)', () => {
@@ -139,6 +140,42 @@ describe('protected resources (real Postgres, #1087)', () => {
         [alpha]
       )
     ).rejects.toMatchObject({ constraint: 'protected_resources_resource_form' });
+  });
+
+  it("stores the access-token algorithm, NULL for the realm's own, and refuses another (#1177)", async () => {
+    const alpha = await realm('alpha');
+    const created = await repo.create(alpha, RESOURCE, SETTINGS);
+    expect(created?.accessTokenSigningAlg).toBeNull();
+    if (created === undefined) throw new Error('not created');
+
+    const rsa = await repo.update(
+      alpha,
+      created.id,
+      { ...SETTINGS, accessTokenSigningAlg: 'RS256' },
+      1
+    );
+    expect(rsa).toMatchObject({ version: 2, accessTokenSigningAlg: 'RS256' });
+    expect((await repo.listByRealm(alpha))[0]?.accessTokenSigningAlg).toBe('RS256');
+    expect(
+      await repo.update(alpha, created.id, { ...SETTINGS, accessTokenSigningAlg: null }, 2)
+    ).toMatchObject({ version: 3, accessTokenSigningAlg: null });
+
+    // A row written before the column, or by hand without it: the realm's own.
+    await database().pool.query(
+      `INSERT INTO protected_resources (realm_id, resource) VALUES ($1, 'https://other.example')`,
+      [alpha]
+    );
+    expect(
+      (await repo.findByResource(alpha, 'https://other.example'))?.accessTokenSigningAlg
+    ).toBeNull();
+    for (const algorithm of ['EdDSA', 'ES384', 'rs256', '']) {
+      await expect(
+        database().pool.query(
+          `UPDATE protected_resources SET access_token_signing_alg = $2 WHERE realm_id = $1`,
+          [alpha, algorithm]
+        )
+      ).rejects.toMatchObject({ constraint: 'protected_resources_access_token_signing_alg' });
+    }
   });
 
   it('goes with its realm', async () => {
