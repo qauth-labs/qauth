@@ -17,9 +17,22 @@ import {
   resolveRpId,
   rpIdCoversHost,
 } from '@qauth-labs/shared-validation';
-import { and, eq, inArray, InferInsertModel, InferSelectModel, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  InferInsertModel,
+  InferSelectModel,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbTransaction } from '../../types';
+import type { KeysetPage } from '../../types/repository';
 import { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
 import { BaseRepository } from './base.repository';
@@ -476,6 +489,20 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * @returns true if the realm had the host as an endpoint host
    */
   removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean>;
+
+  /**
+   * The hosts of a realm (#694): its primary host first, then its endpoint
+   * hosts in the order of their names. Empty for a realm with no host, such
+   * as one created before migration 0025 that has no issuer yet.
+   */
+  listHosts(realmId: string, tx?: DbClient): Promise<RealmHost[]>;
+
+  /**
+   * One page of every realm, newest first by creation time and then by id
+   * (#694): the admin API's realm list reads it, a page at a time from the
+   * last row of the previous page, never by an offset.
+   */
+  pageAll(page: KeysetPage, tx?: DbClient): Promise<Realm[]>;
 }
 
 /**
@@ -1098,6 +1125,36 @@ export function createRealmsRepository(
         )
         .returning({ host: realmHosts.host });
       return !!removed;
+    },
+
+    async listHosts(realmId: string, tx?: DbClient): Promise<RealmHost[]> {
+      const rows = await (tx ?? defaultDb)
+        .select()
+        .from(realmHosts)
+        .where(eq(realmHosts.realmId, realmId));
+      // The primary host first, then by name: the order does not depend on
+      // the enum's declaration or a collation.
+      const rank = (row: RealmHost) => (row.kind === 'primary' ? 0 : 1);
+      return rows.sort(
+        (a, b) => rank(a) - rank(b) || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)
+      );
+    },
+
+    async pageAll(page: KeysetPage, tx?: DbClient): Promise<Realm[]> {
+      const after = page.after;
+      return (tx ?? defaultDb)
+        .select()
+        .from(realms)
+        .where(
+          after === undefined
+            ? undefined
+            : or(
+                lt(realms.createdAt, after.at),
+                and(eq(realms.createdAt, after.at), lt(realms.id, after.id))
+              )
+        )
+        .orderBy(desc(realms.createdAt), desc(realms.id))
+        .limit(page.limit);
     },
 
     /**
