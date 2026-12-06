@@ -196,9 +196,9 @@ token key. Turning hybrid signing on does not give it an ML-DSA-65 partner:
 a new ML-DSA-65 key is never paired with an existing Ed25519 key.
 
 - **The default realm refuses to boot** with `HYBRID_PAIR_INCOMPLETE`. The
-  message says that the realm "holds an active EdDSA key without its ML-DSA-65
-  key". It is also given, with the same wording, when the lone key is the
-  ML-DSA-65 one. Every process that holds the signer stops at boot.
+  message says that the realm "holds an active classical (EdDSA or ES384) key
+  without its ML-DSA key". It is also given, with the same wording, when the
+  lone key is the ML-DSA one. Every process that holds the signer stops at boot.
 - **Every other realm starts, and cannot issue a token.** Its token requests
   fail with `server_error`, and the server's `Error occurred` line names the
   realm's id and says `no complete hybrid pair`.

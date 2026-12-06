@@ -32,10 +32,11 @@ const DAY_MS = 86_400_000;
 /** What to rotate, and how long the retired keys stay published. */
 export interface TokenKeyRotationOptions {
   /**
-   * The algorithm to rotate: `EdDSA` by default, with its ML-DSA partner
-   * when hybrid signing is on, or `RS256`.
+   * The algorithm to rotate: `EdDSA` by default, or `ES384` on a realm that
+   * signs with it (#1245), with its ML-DSA partner when hybrid signing is on;
+   * or `RS256`.
    */
-  readonly algorithm?: 'EdDSA' | 'RS256';
+  readonly algorithm?: 'EdDSA' | 'ES384' | 'RS256';
   /**
    * The new pair's ML-DSA partner, when the rotation creates it: the active
    * pair's by default (ML-DSA-65 for a realm without one). #1198.
@@ -58,10 +59,11 @@ export interface RotatedTokenKey {
 /** What to pre-publish. */
 export interface TokenKeyPrepublicationOptions {
   /**
-   * The algorithm of the `next` key: `EdDSA` by default, with its ML-DSA
-   * partner when hybrid signing is on, or `RS256`.
+   * The algorithm of the `next` key: `EdDSA` by default, or `ES384` on a
+   * realm that signs with it (#1245), with its ML-DSA partner when hybrid
+   * signing is on; or `RS256`.
    */
-  readonly algorithm?: 'EdDSA' | 'RS256';
+  readonly algorithm?: 'EdDSA' | 'ES384' | 'RS256';
   /** The `next` pair's ML-DSA partner: the active pair's by default. #1198. */
   readonly companion?: 'ML-DSA-65' | 'ML-DSA-87';
 }

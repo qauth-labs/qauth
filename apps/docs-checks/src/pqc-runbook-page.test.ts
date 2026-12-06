@@ -100,7 +100,7 @@ const QUOTED: readonly { readonly text: string; readonly file: string; readonly 
     // The signature store's key prefix.
     { text: 'pqc-signature:', file: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts' },
     {
-      text: 'holds an active EdDSA key without its ML-DSA-65 key',
+      text: 'holds an active classical (EdDSA or ES384) key without its ML-DSA key',
       file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
     },
     { text: 'no complete hybrid pair', file: 'libs/server/keys/src/lib/in-process-signer.ts' },

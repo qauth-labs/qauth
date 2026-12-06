@@ -167,14 +167,15 @@ export async function bootRealmKeysByName(
       environmentKeys: settings.environmentKeys,
     });
   } catch (error) {
-    // Hybrid signing on, and the realm's active token keys are an EdDSA key
-    // without its ML-DSA-65 half: tokens would be signed classical-only, so
+    // Hybrid signing on, and the realm's active token keys are a classical
+    // (EdDSA or ES384) key without its ML-DSA half: tokens would be signed
+    // classical-only, so
     // the boot is refused (#491). Say what the operator can do today, before
     // rotation through the store ships (#542).
     if (error instanceof KeyCreationRefusedError && error.reason === 'HYBRID_PAIR_INCOMPLETE') {
       throw new KeyCreationRefusedError(
         'HYBRID_PAIR_INCOMPLETE',
-        `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid pair, but the realm "${realm.name}" holds an active EdDSA key without its ML-DSA-65 key. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored key at boot, or turn hybrid signing off.`
+        `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid pair, but the realm "${realm.name}" holds an active classical (EdDSA or ES384) key without its ML-DSA key. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored key at boot, or turn hybrid signing off.`
       );
     }
     throw error;
