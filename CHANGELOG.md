@@ -543,6 +543,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rotate the key, which makes a 3072-bit one, or configure or import a key
   of at least 3072 bits. The `token_signing` keys rotate on their own. A
   later release may refuse keys under 3072 bits; that is decided on its own.
+- **Dependency advisories: fixed where a release on our lines fixes them,
+  accepted with a reason and a date where none does** ([#1184]). The
+  auth-server image's `@fastify/static`, which serves the `/docs` UI (off by
+  default in production), moves to 10.1.12. It carries the fixes of the
+  package's own advisories GHSA-423g-23ch-w7c6 (high), GHSA-r799-r9gc-m956,
+  GHSA-p497-qc9q-9hgx and GHSA-7533-p376-8gg5, route guard bypasses and a
+  dot-directory listing that the UI's registration does not reach, and takes
+  glob 14.0.6 and minimatch 11.0.10. That clears GHSA-3g3m-2fjr-6pw4,
+  GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g on its glob, and
+  GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4 and GHSA-3924-r96c-gp9w on its
+  minimatch; static globs only when told to (`wildcard: false`), which
+  nothing in QAuth does. A 403 for a forbidden path under `/docs` now carries
+  `code: "FST_STATIC_FORBIDDEN_PATH"`. minimatch 11.0.10, the fix of
+  GHSA-3924, is taken a day before it is a week old, as
+  `minimumReleaseAgeExclude` allows for an advisory's fix. The docs site
+  moves to Astro 7.4.12 (GHSA-r3h5-4585-7x3w, GHSA-mh32-jxcr-mh9f). It asks
+  for a later Vite, so the workspace moves from Vite 8.3.4 to 8.3.8, which
+  also fixes GHSA-p4f5-76q4-ffq7 (critical, not in the advisory database):
+  one request runs code in a Vite dev server that can be reached, as the
+  developer portal's in `docker-compose.dev.yml` can. vitest moves from
+  5.0.5 to 5.1.2 with it, as 5.0.5 prints a Vite error in place of the
+  message of an error raised in a global setup under Vite 8.3.5 and later.
+  cross-spawn, development tooling only, moves to 7.1.2, which also undoes
+  7.1.0's regression for batch files found in `PATH`.
+  Four moderate advisories have no release on the lines the development
+  tooling asks for: GHSA-3g3m-2fjr-6pw4 on glob 10, GHSA-c6wh-w8c3-cv3g on
+  glob 7 and 10, and GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 on
+  minimatch 9 and 10. They stay accepted in `pnpm-workspace.yaml` until
+  2027-01-06, each with what was checked: none ships, and every pattern
+  those copies match comes from code or repository configuration.
 
 ## [0.2.10] - 2026-12-04
 
@@ -6092,6 +6122,7 @@ It adds migrations 0068 and 0069.
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
 [#1177]: https://github.com/qauth-labs/qauth/issues/1177
+[#1184]: https://github.com/qauth-labs/qauth/issues/1184
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188
 [#1189]: https://github.com/qauth-labs/qauth/issues/1189
