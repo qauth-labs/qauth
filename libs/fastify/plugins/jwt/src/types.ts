@@ -1,4 +1,8 @@
-import type { HybridSignedToken, SignatureAlgorithm } from '@qauth-labs/core-crypto';
+import type {
+  HybridSignedToken,
+  MlDsaAlgorithm,
+  SignatureAlgorithm,
+} from '@qauth-labs/core-crypto';
 import type {
   AccessTokenCredential,
   ActClaim,
@@ -111,7 +115,8 @@ export interface JwtPluginOptions extends FastifyPluginOptions {
    * The ML-DSA-65 backend that verifies a hybrid token's second signature is
    * resolved through this list (#248 F7/F11), so the operator allowlist, not a
    * hardcoded literal, decides whether ML-DSA-65 is usable. Absent: no hybrid
-   * token verifies here.
+   * token verifies here. A plain ML-DSA token (#1241) verifies only under a
+   * parameter set it lists, and is signed only under one too.
    */
   enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
   /**
@@ -255,12 +260,32 @@ export type { AccessTokenCredential, ActClaim, ConfirmationClaim, HybridSignedTo
 export type { IdTokenHint };
 
 /**
- * The algorithm an access token is signed with in place of the realm's own
- * (#1177): `RS256`, with the realm's active RS256 `token_signing` key, for a
- * registered protected resource that asks for it. The realm's own algorithm,
- * its classical key's (EdDSA or ES384), is the default and has no name here.
+ * The algorithm an access token is signed with in place of the realm's own,
+ * for a registered protected resource that asks for it: `RS256`, with the
+ * realm's active RS256 `token_signing` key (#1177), or an ML-DSA parameter
+ * set, as a plain ML-DSA JWS with the realm's active `ml_dsa_token_signing`
+ * key of it (#1241). The realm's own algorithm, its classical key's (EdDSA or
+ * ES384), is the default and has no name here.
  */
-export type AccessTokenSigningAlgorithm = 'RS256';
+export type AccessTokenSigningAlgorithm = 'RS256' | MlDsaAlgorithm;
+
+/**
+ * An algorithm an ID token is signed with (#1241): `RS256`, `ES384`, `EdDSA`
+ * or an ML-DSA parameter set, the value of a client's
+ * `id_token_signed_response_alg`.
+ */
+export type IdTokenAlgorithm = 'RS256' | 'ES384' | 'EdDSA' | MlDsaAlgorithm;
+
+/** How {@link JwtUtils.signIdToken} signs a token, beside its claims. */
+export interface IdTokenSigningOptions {
+  /**
+   * The client's `id_token_signed_response_alg` (#1241). The signer signs with
+   * the realm's active key of it, and refuses when the realm has none: the
+   * token is never signed with another key instead. Absent: the realm's own
+   * ID-token algorithm (#309, #1245).
+   */
+  readonly algorithm?: IdTokenAlgorithm;
+}
 
 /** How {@link JwtUtils.signAccessToken} signs a token, beside its claims. */
 export interface AccessTokenSigningOptions {
@@ -461,7 +486,8 @@ export interface JwtUtils {
        * `SignIdTokenPayload` in `@qauth-labs/server-jwt`.
        */
       expiresInOverride?: number;
-    }
+    },
+    signingOptions?: IdTokenSigningOptions
   ): Promise<string>;
   /**
    * Generate a refresh token pair (token and hash)
@@ -573,9 +599,19 @@ export interface JwtUtils {
    * default ID-token signature then), then each classical algorithm, EdDSA or
    * ES384, the realm has a verification key for, its active key's first
    * (#1245): `['EdDSA']` for an Ed25519 realm, `['ES384', 'EdDSA']` while an
-   * Ed25519 key a P-384 key replaced still verifies.
+   * Ed25519 key a P-384 key replaced still verifies. Then each ML-DSA
+   * parameter set the realm holds an active `ml_dsa_token_signing` key of and
+   * the operator enabled (#1241), smallest first.
    */
   getIdTokenSigningAlgValuesSupported(realm: Pick<TokenRealm, 'id'>): Promise<string[]>;
+  /**
+   * The algorithms `realm` signs an ID token with now (#1241): each one of
+   * {@link IdTokenAlgorithm} it holds an active key of, an ML-DSA one only
+   * while `SIGNING_ALGORITHM_MODE` enables it. A client may register only one
+   * of them as `id_token_signed_response_alg`. Every one of them is also in
+   * {@link getIdTokenSigningAlgValuesSupported}.
+   */
+  getIdTokenSigningAlgorithms(realm: Pick<TokenRealm, 'id'>): Promise<IdTokenAlgorithm[]>;
   /**
    * The realm's JWKS, ready to serve at `/.well-known/jwks.json` (RFC 7517):
    * its published `token_signing` keys, as the signer lists them.

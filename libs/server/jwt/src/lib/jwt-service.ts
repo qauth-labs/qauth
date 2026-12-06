@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto';
 import {
   CryptoVerificationError,
   type JwsAlgorithm,
+  type MlDsaAlgorithm,
+  type SignatureAlgorithm,
   sign,
-  verifyWithHeader,
 } from '@qauth-labs/core-crypto';
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 
@@ -12,6 +13,7 @@ import type { JWTPayload, SignAccessTokenPayload, SignIdTokenPayload } from '../
 import type { KeyLike } from '../types/key-management';
 import { accessTokenClaimsSchema } from './access-token-claims';
 import { decodeProtectedHeaderUnsafe } from './jose-utils';
+import { type TokenVerificationKey, verifyTokenWithKey } from './token-key';
 
 /**
  * RFC 9068 §2.1 `typ` for a JWT OAuth 2.0 access token.
@@ -283,6 +285,14 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
 export type IdTokenSigningAlgorithm = Extract<JwsAlgorithm, 'EdDSA' | 'ES384' | 'RS256'>;
 
 /**
+ * Every algorithm an ID token of this server may be signed with (#1241): the
+ * classical {@link IdTokenSigningAlgorithm}s, which jose signs here, and the
+ * ML-DSA parameter sets, which only the signer signs, as a plain ML-DSA JWS,
+ * for a client that registered one as `id_token_signed_response_alg`.
+ */
+export type IdTokenAlgorithm = IdTokenSigningAlgorithm | MlDsaAlgorithm;
+
+/**
  * The algorithms QAuth signs access tokens with: a realm's classical token
  * key, Ed25519 (`EdDSA`) or, since #1245, P-384 (`ES384`). A verifier pins
  * them; the key it verifies with decides which one a token may use, as jose
@@ -410,19 +420,33 @@ export function assertAccessTokenTyp(signedTyp: unknown, requireTyp: boolean): v
 
 export async function verifyAccessToken(
   token: string,
-  publicKey: KeyLike,
-  options: { audience?: string | string[]; issuer?: string; requireTyp?: boolean } = {}
+  publicKey: TokenVerificationKey,
+  options: {
+    audience?: string | string[];
+    issuer?: string;
+    requireTyp?: boolean;
+    /**
+     * The operator's algorithms, which gate an ML-DSA `publicKey` (a plain
+     * ML-DSA access token for a resource that asked for one, #1241). A
+     * classical key ignores them.
+     */
+    enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
+  } = {}
 ): Promise<JWTPayload> {
   let payload: Record<string, unknown>;
   let protectedHeader: Record<string, unknown>;
   try {
-    ({ claims: payload, protectedHeader } = await verifyWithHeader(token, publicKey, {
+    ({ claims: payload, protectedHeader } = await verifyTokenWithKey(token, publicKey, {
       algorithms: [...ACCESS_TOKEN_ALGORITHMS],
+      ...(options.enabledSignatureAlgorithms !== undefined
+        ? { enabledSignatureAlgorithms: options.enabledSignatureAlgorithms }
+        : {}),
       // RFC 9700 / mix-up defence: when the caller supplies the expected
       // issuer, the abstraction asserts the `iss` claim matches and rejects
       // otherwise. The alg stays pinned to EdDSA and ES384 (#1245) so
       // `none`/alg-confusion is impossible; jose refuses either one with a
-      // key of the other's type.
+      // key of the other's type. An ML-DSA key pins its own parameter set
+      // (#1241).
       ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
       ...(options.audience !== undefined ? { audience: options.audience } : {}),
     }));
