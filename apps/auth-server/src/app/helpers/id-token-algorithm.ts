@@ -37,7 +37,7 @@ export const ID_TOKEN_KEY_MISSING_REASON = 'id_token_signing_key_missing';
  *   algorithm, or the stored value is no ID-token algorithm at all
  */
 export async function idTokenSigningOf(
-  fastify: Pick<FastifyInstance, 'signer'>,
+  fastify: Pick<FastifyInstance, 'signer' | 'jwtUtils'>,
   realmId: string,
   client: { readonly idTokenSignedResponseAlg?: string | null }
 ): Promise<IdTokenSigningOptions> {

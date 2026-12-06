@@ -200,7 +200,7 @@ export const RESOURCE_SERVER_KEY_MISSING_MESSAGE =
  *   missing key
  */
 export async function assertAccessTokenKeyHeld(
-  server: Pick<FastifyInstance, 'signer'>,
+  server: Pick<FastifyInstance, 'signer' | 'jwtUtils'>,
   realmId: string,
   settings: Pick<ResourceServerSettings, 'accessTokenSigningAlg'>,
   named: boolean

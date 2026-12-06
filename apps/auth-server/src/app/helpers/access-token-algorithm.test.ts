@@ -1,6 +1,6 @@
 import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import type { FastifyInstance } from 'fastify';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   accessTokenAlgorithmOf,
@@ -134,7 +134,10 @@ describe('realmHoldsActiveTokenKey', () => {
     const signer = createTestSigner({ refreshIntervalMs: 0 });
     const withRsa = await signer.addRealm({ issuer: 'https://a.example', rs256: true });
     const without = await signer.addRealm({ issuer: 'https://b.example' });
-    const server = { signer: signer.signer } as unknown as Pick<FastifyInstance, 'signer'>;
+    const server = { signer: signer.signer } as unknown as Pick<
+      FastifyInstance,
+      'signer' | 'jwtUtils'
+    >;
 
     expect(await realmHoldsActiveTokenKey(server, withRsa, 'RS256')).toBe(true);
     expect(await realmHoldsActiveTokenKey(server, without, 'RS256')).toBe(false);
@@ -149,25 +152,36 @@ describe('realmHoldsActiveTokenKey', () => {
 });
 
 describe('realmHoldsActiveTokenKey for an ML-DSA set (#1241)', () => {
-  it("answers from the realm's ml_dsa_token_signing keys, never the hybrid pair's", async () => {
-    const signer = createTestSigner({ refreshIntervalMs: 0, hybridSigning: true });
-    const realm = await signer.addRealm({
-      issuer: 'https://a.example',
-      hybridCompanion: 'ML-DSA-65',
-      mlDsaTokenKeys: ['ML-DSA-87'],
-    });
-    const server = { signer: signer.signer } as unknown as Pick<FastifyInstance, 'signer'>;
+  // The jwt plugin lists the sets it signs plain tokens with: those the
+  // operator enabled that the realm holds an active ml_dsa_token_signing key
+  // of (its own tests pin that list, the hybrid pair's key left out).
+  function serverSigning(...sets: string[]) {
+    const getVerificationKeys = vi.fn(async () => []);
+    const getIdTokenSigningAlgorithms = vi.fn(async () => ['EdDSA', ...sets]);
+    const server = {
+      signer: { getVerificationKeys },
+      jwtUtils: { getIdTokenSigningAlgorithms },
+    } as unknown as Pick<FastifyInstance, 'signer' | 'jwtUtils'>;
+    return { server, getVerificationKeys, getIdTokenSigningAlgorithms };
+  }
 
-    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-87')).toBe(true);
-    // The hybrid pair's ML-DSA-65 key signs no plain token.
-    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-65')).toBe(false);
-    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-44')).toBe(false);
+  it('answers from the sets the realm signs plain tokens with now', async () => {
+    const { server, getIdTokenSigningAlgorithms, getVerificationKeys } = serverSigning('ML-DSA-87');
 
-    const keys = await signer.signer.getVerificationKeys('local', realm, 'ml_dsa_token_signing');
-    const kid = keys.find((key) => key.algorithm === 'ML-DSA-87')?.kid;
-    if (kid === undefined) throw new Error('no ML-DSA-87 key');
-    signer.setKeyStatus(realm, kid, 'retired');
-    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-87')).toBe(false);
+    expect(await realmHoldsActiveTokenKey(server, 'realm-a', 'ML-DSA-87')).toBe(true);
+    expect(await realmHoldsActiveTokenKey(server, 'realm-a', 'ML-DSA-65')).toBe(false);
+    expect(await realmHoldsActiveTokenKey(server, 'realm-a', 'ML-DSA-44')).toBe(false);
+    expect(getIdTokenSigningAlgorithms).toHaveBeenCalledWith({ id: 'realm-a' });
+    // The plugin's list is the whole answer: no key list is read beside it.
+    expect(getVerificationKeys).not.toHaveBeenCalled();
+  });
+
+  it('counts no set the operator mode no longer enables, whatever keys the realm holds', async () => {
+    // A realm that kept its ML-DSA-44 key after SIGNING_ALGORITHM_MODE moved
+    // to one that names no ML-DSA set: the plugin lists none, and the token
+    // is refused before its code is spent, not by the signer after.
+    const { server } = serverSigning();
+    expect(await realmHoldsActiveTokenKey(server, 'realm-a', 'ML-DSA-44')).toBe(false);
   });
 });
 

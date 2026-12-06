@@ -129,14 +129,25 @@ const SIGNER_CALLER = 'local';
  * its `token_signing` key of a classical algorithm, or its
  * `ml_dsa_token_signing` key of an ML-DSA set (#1241), never the ML-DSA key
  * of a hybrid pair. One the signer would sign a token of it with now.
+ *
+ * An ML-DSA set counts only while `SIGNING_ALGORITHM_MODE` enables it too:
+ * the signer refuses a key of a set the mode no longer names, so the check
+ * reads the jwt plugin's list of the sets it signs plain tokens with, the
+ * enabled ones it holds an active key of. Without it, a token request
+ * would spend its authorization code before the signer refused the token.
  */
 export async function realmHoldsActiveTokenKey(
-  fastify: Pick<FastifyInstance, 'signer'>,
+  fastify: Pick<FastifyInstance, 'signer' | 'jwtUtils'>,
   realmId: string,
   algorithm: AccessTokenSigningAlgorithm | IdTokenAlgorithm
 ): Promise<boolean> {
-  const purpose = isMlDsaAlgorithm(algorithm) ? 'ml_dsa_token_signing' : 'token_signing';
-  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, purpose);
+  if (isMlDsaAlgorithm(algorithm)) {
+    const signable: readonly string[] = await fastify.jwtUtils.getIdTokenSigningAlgorithms({
+      id: realmId,
+    });
+    return signable.includes(algorithm);
+  }
+  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, 'token_signing');
   return keys.some((key) => key.status === 'active' && key.algorithm === algorithm);
 }
 
