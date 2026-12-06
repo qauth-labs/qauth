@@ -106,6 +106,14 @@ the values that differ. The `client/` files, for redirect login and token reques
 Node SDK; until then readers written from their descriptions check them. The validator also scans
 every file for a key that is not a throwaway test key.
 
+The post-quantum files under `test-vectors/pqc/` (the parallel hybrid JWS, ML-DSA keys as `AKP`
+JWKs, and the experimental composite JWS) are checked by more than one implementation, every case:
+`libs/shared/test-vectors` with OpenSSL through `node:crypto`, and `tools/pqc-interop`, a Go program
+on the standard library alone that shares no code with QAuth's ML-DSA backends, runs them in its `go
+test`. The native ML-DSA backend, where its addon is built, checks the ML-DSA-65 and ML-DSA-87 `AKP`
+keys and the parallel hybrid signatures, and no composite case. Each file's `source` records which
+implementations check which cases, and in which CI job.
+
 Vectors are append-only: changing a case's expected result takes a new case id. The
 [`test-vectors` README](../../../../../../test-vectors/README.md) describes the format, how a reader
 in another language uses the files, and the versioning rule;

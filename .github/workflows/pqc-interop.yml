@@ -21,7 +21,8 @@ name: pqc interop
 # the keys, the signatures, the JWKS, the metadata and the introspection
 # response, the settings that turn hybrid signing on and the app wiring that
 # hands them to the signer, the boot that picks the backend, the dependencies
-# the TypeScript backend loads, and the verifier.
+# the TypeScript backend loads, the verifier, and the shared vectors in
+# test-vectors/pqc, which the verifier's go test reads (#1200).
 
 on:
   push:
@@ -46,6 +47,7 @@ on:
       - 'apps/auth-server/Dockerfile'
       - 'pnpm-lock.yaml'
       - 'tools/pqc-interop/**'
+      - 'test-vectors/pqc/**'
       - '.github/workflows/pqc-interop.yml'
   pull_request:
     paths:
@@ -68,6 +70,7 @@ on:
       - 'apps/auth-server/Dockerfile'
       - 'pnpm-lock.yaml'
       - 'tools/pqc-interop/**'
+      - 'test-vectors/pqc/**'
       - '.github/workflows/pqc-interop.yml'
   workflow_dispatch:
 

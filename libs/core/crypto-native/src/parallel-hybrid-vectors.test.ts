@@ -41,7 +41,7 @@ interface VectorCase {
 const root = resolve(__dirname, '..', '..', '..', '..');
 const file = JSON.parse(
   readFileSync(join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'), 'utf8')
-) as { cases: VectorCase[] };
+) as { source: string; cases: VectorCase[] };
 
 /** The ML-DSA key the case's signed header names, as check (7) finds it. */
 function publicKeyOf(vector: VectorCase): string | undefined {
@@ -130,6 +130,10 @@ describe('the vectors the native cross-check reads', () => {
         alg
       ).toBe(true);
     }
+  });
+
+  it('record this cross-check in the file (#1200)', () => {
+    expect(file.source).toContain('The native backend (libs/core/crypto-native)');
   });
 
   it("derive each valid case's key from the seed the generator derived it from", () => {

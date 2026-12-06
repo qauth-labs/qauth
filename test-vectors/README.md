@@ -27,6 +27,8 @@ test-vectors/
 | `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                     | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
 | `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts  | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
 | `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature         | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
+| `pqc/akp-jwk.json`                   | ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs, and their thumbprints   | RFC 9964 Appendix A, and fixed-seed throwaway keys (#1200)          |
+| `pqc/composite-jws.json`             | Experimental: the composite ML-DSA JWS of `draft-ietf-jose-pq-composite-sigs-07`   | The draft's Appendix A.1, and fixed-seed throwaway keys (#1200)     |
 | `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
 | `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
 | `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
@@ -63,7 +65,36 @@ removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it. Since #1199 the unknow
 `unknown-pqc-ver`, whose `v1-rc.1` ADR-022 assigns to the carrier with the hash-based signature
 (#1247), was removed. Since #1245 the classical half is Ed25519 (`EdDSA`) or ECDSA P-384 (`ES384`):
 the `es384` cases are signed by a P-384 key whose private scalar is SHA-384 of a fixed label, and two
-cases refuse a header `kid` that names a key of the other type than its `alg`.
+cases refuse a header `kid` that names a key of the other type than its `alg`. Since #1200 a case
+refuses a signed `pqc_kid` that names another ML-DSA key of the set.
+
+`pqc/akp-jwk` (#1200) holds ML-DSA public keys as RFC 9964 `AKP` JWKs: a valid key of each parameter
+set with its thumbprint, the three example keys of RFC 9964 Appendix A, and keys refused at each
+check, a `priv` member, a `pub` of the wrong length or encoding (padded, or with unused bits set)
+and an unknown `alg` among them. `libs/shared/test-vectors` checks it with OpenSSL, and
+`libs/core/crypto-native` signs with the seed of each valid ML-DSA-65 and ML-DSA-87 key with the
+native backend and verifies under its `pub`.
+
+`pqc/composite-jws` (#1200) is experimental, outside the 1.0 promise until the draft is an RFC
+(ADR-018 §3), and QAuth's server signs no composite. It holds the composite ML-DSA JWS of
+`draft-ietf-jose-pq-composite-sigs-07`, the revision the
+[spec pin log](../docs/spec-pin-log.md) records: a valid token of each of the draft's five JOSE
+algorithms, the draft's own five examples from its Appendix A.1, and tokens refused at one step
+each, such as one component's signature changed, the wrong label or an ECDSA signature as raw
+`r || s`. `libs/shared/test-vectors` checks it with OpenSSL's ML-DSA, which takes the context string
+a composite signs with. The native backend signs and verifies with the empty context only, so it
+checks no composite case.
+
+Every file under `pqc/` is cross-checked, every case, by an implementation that shares no code with
+QAuth's: `tools/pqc-interop`, the independent verifier of #1201, in Go on its standard library alone
+(`crypto/mldsa`, `crypto/ecdsa`, `crypto/ed25519`). Its `go test` reads each file with a reader
+written from the file's `description`, and fails on a `pqc/` file it has no reader for. Each file's
+`source` records which implementations check which of its cases, and where they run; each of their
+tests fails when that record no longer names it. CI runs the OpenSSL readers, and `verifyHybrid` in
+`libs/server/jwt`, on every change to a file. The Go verifier runs in the `pqc interop` workflow and
+the native backend in the `crypto-native` workflow, where its addon is built. Both run on every
+change to a file under `test-vectors/pqc/` or to its generator under
+`libs/core/crypto/src/scripts/`, as well as on changes to their own code.
 
 ## The format
 
@@ -91,7 +122,10 @@ Values follow three rules:
   `k`, which decodes to text saying it is a throwaway test key. A webhook secret decodes to ASCII
   that says it is a throwaway test secret. The exceptions are public examples: the reference
   libraries' own example secret in `webhooks/signature.json`, and the example key of RFC 9449 inside
-  the RFC's own proofs in `dpop/proof.json`, which has no `kid`. Files hold public keys only, except
+  the RFC's own proofs in `dpop/proof.json`, which has no `kid`. The example keys of RFC 9964
+  Appendix A in `pqc/akp-jwk.json` and of the composite draft's Appendix A.1 in
+  `pqc/composite-jws.json` carry a `throwaway-test-` `kid` like any other key: those documents
+  print their private halves, so they protect nothing. Files hold public keys only, except
   in a case that tests the refusal of a private or symmetric key, whose proof carries a throwaway
   one in its header on purpose, and the client signing keys of `client/private-key-jwt.json`, which
   a client signs with. No file holds a PEM block or a private key in bare base64 DER. The key
@@ -136,6 +170,11 @@ are unique, and every JWK `kid` starts with `throwaway-test-`.
   ids; the two rules above do not bind it yet. From 1.0.0 on its cases are fixed, and those rules
   apply to it as to every other file. The `contract-example` case of `interaction/proof-of-work.json`
   is the `captcha` step's example in the same contract, and follows it the same way.
+- **An experimental file follows the draft it tests.** `pqc/composite-jws.json` is written at the
+  revision of `draft-ietf-jose-pq-composite-sigs` the spec pin log records, and is outside the 1.0
+  promise until the draft is an RFC. The two rules above bind it all the same: a later revision
+  that changes a result adds cases under new ids and removes the old ones, and the
+  `draft-07-example-*` ids name the revision their examples come from.
 - **The format is a release candidate until QAuth 1.0.0**, `qauth-vectors/1-rc.<M>`, and nothing
   about it is promised yet. A breaking change before then raises `<M>` and comes with its own
   schema, so a format id never names two formats. The release that ships 1.0.0 drops the suffix,
@@ -186,15 +225,24 @@ differs from what it writes:
 pnpm exec nx run server-step-grammar:vectors-export
 ```
 
-`pqc/parallel-hybrid-jws.json` is written by `libs/core/crypto`, with the library's own signer:
+The three files under `pqc/` are written by `libs/core/crypto`: `parallel-hybrid-jws.json` with the
+library's own signer, `akp-jwk.json` with its backends, and `composite-jws.json` with
+`@noble/post-quantum` and `node:crypto`:
 
 ```bash
 pnpm exec nx run core-crypto:vectors-export
 ```
 
-ML-DSA signing is hedged, and each token's `iat` is the time it was signed, so no two runs write
-the same bytes. The script keeps every case already in the file, by id, and adds only the cases the
-file lacks. Its keys come from fixed seeds, so the public keys stay the same.
+ML-DSA and ECDSA signing are randomized, and each token's `iat` is the time it was signed, so no two
+runs write the same bytes. Each script keeps every case already in its file, by id, and adds only
+the cases the file lacks. Its keys come from fixed seeds, so the public keys stay the same. The
+`draft-07-example-*` cases are copied from the draft's text, and the script refuses to write the
+file without them; to add them to a file that lacks them, pass the draft:
+
+```bash
+rsync rsync.ietf.org::id-archive/draft-ietf-jose-pq-composite-sigs-07.txt .
+pnpm exec nx run core-crypto:vectors-export -- --draft draft-ietf-jose-pq-composite-sigs-07.txt
+```
 
 To add a file: write `<area>/<name>.json` with an `id` of `<area>/<name>`, describe `input` and
 `expected` in `description` precisely enough for another language, run `validate`, and load it with
