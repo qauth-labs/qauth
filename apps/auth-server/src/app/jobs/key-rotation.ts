@@ -24,6 +24,17 @@ export const KEY_ROTATION_JOB_NAME = 'key-rotation';
 export const KEY_ROTATION_INTERVAL_MS = 60 * 60_000;
 
 /**
+ * How often the job runs when a test shortens the windows' day
+ * (`KEY_ROTATION_TEST_DAY_SECONDS`, #543): four times such a day, and never
+ * less often than {@link KEY_ROTATION_INTERVAL_MS}, so a step waits at most a
+ * quarter of a day, as it waits at most an hour of a real one.
+ */
+export function keyRotationIntervalMs(dayMs: number | undefined): number {
+  if (dayMs === undefined) return KEY_ROTATION_INTERVAL_MS;
+  return Math.min(KEY_ROTATION_INTERVAL_MS, Math.max(1_000, Math.floor(dayMs / 4)));
+}
+
+/**
  * The role whose nodes run the job: `signer`, the only one that holds the
  * KEK, which every new key is sealed under (ADR-019 Decision 9).
  */
@@ -58,6 +69,8 @@ export interface KeyRotationJobDependencies {
   readonly realms: Pick<FastifyInstance['repositories']['realms'], 'findById'>;
   /** `SESSION_COOKIE_TTL`, in seconds: a browser session's lifespan where its realm sets none. */
   readonly sessionCookieTtlSeconds: number;
+  /** How often the job runs. Defaults to {@link KEY_ROTATION_INTERVAL_MS}. */
+  readonly intervalMs?: number;
 }
 
 /** A purpose the key events name; the event store refuses any other. */
@@ -186,7 +199,7 @@ export function createKeyRotationJob(deps: KeyRotationJobDependencies): JobDefin
   return defineJob({
     name: KEY_ROTATION_JOB_NAME,
     role: KEY_ROTATION_ROLE,
-    intervalMs: KEY_ROTATION_INTERVAL_MS,
+    intervalMs: deps.intervalMs ?? KEY_ROTATION_INTERVAL_MS,
     async run({ signal, now, log }) {
       const report = await rotation.run({
         now,

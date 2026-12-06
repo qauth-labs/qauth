@@ -387,6 +387,22 @@ describe('the key rotation windows (#542)', () => {
     expect(defaults.success).toBe(true);
   });
 
+  it('refuses KEY_ROTATION_TEST_DAY_SECONDS unless NODE_ENV is test (#543)', () => {
+    for (const nodeEnv of ['production', 'development']) {
+      const result = parse({ NODE_ENV: nodeEnv, KEY_ROTATION_TEST_DAY_SECONDS: '30' });
+      expect(result.success).toBe(false);
+      const issue = result.error?.issues.find(
+        (candidate) => candidate.path.join('.') === 'KEY_ROTATION_TEST_DAY_SECONDS'
+      );
+      expect(issue?.message).toContain('refused unless NODE_ENV is test');
+    }
+    const test = parse({ NODE_ENV: 'test', KEY_ROTATION_TEST_DAY_SECONDS: '30' });
+    expect(test.error?.issues.map((issue) => issue.path.join('.')) ?? []).not.toContain(
+      'KEY_ROTATION_TEST_DAY_SECONDS'
+    );
+    expect(test.data?.KEY_ROTATION_TEST_DAY_SECONDS).toBe(30);
+  });
+
   it("defaults to the key library's windows", () => {
     const { data } = parse({});
     expect(data).toMatchObject({

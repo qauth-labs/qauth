@@ -107,6 +107,7 @@ import {
 import { installInternalApi, type InternalApiOptions } from './internal/listener';
 import { createAppRemoteSigner, type RemoteSignerTls } from './internal/remote-signer';
 import { enabledInternalRouteModules, publicInternalRouteProblem } from './internal/route-manifest';
+import { keyRotationIntervalMs } from './jobs/key-rotation';
 import { corsPlugin } from './plugins/cors';
 import { defaultRealmPlugin } from './plugins/default-realm';
 import errorHandler from './plugins/error-handler';
@@ -1023,6 +1024,12 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       `The signer client runs only on a process without the signer role (SERVICE_ROLES=${describeServiceRoles(roles)})`
     );
   }
+  // KEY_ROTATION_TEST_DAY_SECONDS (#543): the rotation windows' day, and the
+  // rotation job's interval with it, shortened for a test of the rotation.
+  const rotationTestDayMs =
+    env.KEY_ROTATION_TEST_DAY_SECONDS === undefined
+      ? undefined
+      : env.KEY_ROTATION_TEST_DAY_SECONDS * 1000;
   if (holdsSigner(roles)) {
     await fastify.register(signerPlugin, {
       db: fastify.db,
@@ -1036,6 +1043,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
         periodDays: env.KEY_ROTATION_PERIOD_DAYS,
         prepublishDays: env.KEY_PREPUBLISH_DAYS,
         retiredRetentionDays: env.KEY_RETIRED_RETENTION_DAYS,
+        // A day of seconds, for a test of the rotation (#543); the env schema
+        // refuses it unless NODE_ENV is test.
+        ...(rotationTestDayMs === undefined ? {} : { dayMs: rotationTestDayMs }),
       },
       ...(defaultRealmBoot
         ? {
@@ -1375,6 +1385,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     },
     sessionRetentionDays: env.SESSION_RETENTION_DAYS,
     sessionCookieTtlSeconds: env.SESSION_COOKIE_TTL,
+    ...(rotationTestDayMs === undefined
+      ? {}
+      : { keyRotationIntervalMs: keyRotationIntervalMs(rotationTestDayMs) }),
   });
 
   // The delivery role (ADR-019 Decision 8, #460), in-process like the signer:

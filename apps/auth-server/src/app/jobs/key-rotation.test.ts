@@ -15,6 +15,7 @@ import {
   KEY_ROTATION_JOB_NAME,
   KEY_ROTATION_ROLE,
   keyLifetimeOf,
+  keyRotationIntervalMs,
   type KeyRotationJobDependencies,
   LONGEST_TOKEN_LIFETIME_MS,
 } from './key-rotation';
@@ -123,6 +124,14 @@ describe('key-rotation (#542)', () => {
     expect(KEY_ROTATION_ROLE).toBe('signer');
     expect(job.intervalMs).toBe(KEY_ROTATION_INTERVAL_MS);
     expect(KEY_ROTATION_INTERVAL_MS).toBe(60 * 60_000);
+  });
+
+  it("runs four times a test's shortened day, and never less often than hourly (#543)", () => {
+    expect(keyRotationIntervalMs(undefined)).toBe(KEY_ROTATION_INTERVAL_MS);
+    expect(keyRotationIntervalMs(30_000)).toBe(7_500);
+    expect(keyRotationIntervalMs(2_000)).toBe(1_000);
+    expect(keyRotationIntervalMs(86_400_000)).toBe(KEY_ROTATION_INTERVAL_MS);
+    expect(createKeyRotationJob(deps({ intervalMs: 7_500 }).deps).intervalMs).toBe(7_500);
   });
 
   it("runs the signer's rotation with the run's clock and signal", async () => {
