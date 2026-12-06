@@ -34,8 +34,8 @@ suites skip, except on CI, where they fail.
 | Variable                            | Default     | What it does                                                       |
 | ----------------------------------- | ----------- | ------------------------------------------------------------------ |
 | `QAUTH_E2E_KEEP`                    | unset       | `1` leaves each deployment running after its suite, to look at it. |
-| `QAUTH_E2E_NETWORK_PREFIX`          | `172.30.90` | The first three octets of the deployment suite's Docker network.   |
-| `QAUTH_E2E_ROTATION_NETWORK_PREFIX` | `172.30.91` | The same, for the rotation suite.                                  |
+| `QAUTH_E2E_NETWORK_PREFIX`          | `10.231.90` | The first three octets of the deployment suite's Docker network.   |
+| `QAUTH_E2E_ROTATION_NETWORK_PREFIX` | `10.231.91` | The same, for the rotation suite.                                  |
 | `QAUTH_INTEGRATION_SHARD`           | unset       | `<index>/<count>`: run only this shard's suites, as CI's legs do.  |
 
 ## On CI
@@ -44,6 +44,8 @@ CI's `integration` job runs the `test-integration` target when a pull request ch
 suites cover: this project, the deployment and proxy files, the images, and the parts of the
 auth server, the signer, the configuration and the database grants the deployment relies on (the
 target's `inputs` in `project.json`). The job's three legs split the suites: the deployment suite
-runs on the first, the rotation suite on the second.
+runs on the first, the rotation suite on the second. The target runs alone on its leg
+(`parallelism: false`), so the other integration suites' containers do not compete with the
+deployment's ten.
 
 The project's unit tests (`src/**/*.test.ts`, without Docker) run with the fast suite.

@@ -67,7 +67,7 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     running = await Deployment.start({
       project: `qauth-e2e-deployment-${randomBytes(3).toString('hex')}`,
       overlays: ['compose.e2e.yml'],
-      networkPrefix: process.env['QAUTH_E2E_NETWORK_PREFIX'] ?? '172.30.90',
+      networkPrefix: process.env['QAUTH_E2E_NETWORK_PREFIX'] ?? '10.231.90',
       images: context.images,
     });
   }, 30 * 60_000);

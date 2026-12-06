@@ -54,7 +54,7 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
     running = await Deployment.start({
       project: `qauth-e2e-rotation-${randomBytes(3).toString('hex')}`,
       overlays: ['compose.e2e.yml', 'compose.rotation.yml'],
-      networkPrefix: process.env['QAUTH_E2E_ROTATION_NETWORK_PREFIX'] ?? '172.30.91',
+      networkPrefix: process.env['QAUTH_E2E_ROTATION_NETWORK_PREFIX'] ?? '10.231.91',
       images: context.images,
     });
   }, 30 * 60_000);
@@ -69,19 +69,36 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
     await running?.remove();
   }, 5 * 60_000);
 
-  /**
-   * Whether the realm's `purpose` key was replaced: an active key that a
-   * rotation activated (a set `activate_at`, now past). Read as the owner of
-   * the tables: the key rows themselves are the signer's alone.
-   */
-  async function rotated(purpose: 'token_signing' | 'cookie_hmac'): Promise<boolean> {
-    const result = await deployment().psql(
-      'qauth',
-      `SELECT count(*) FROM realm_keys WHERE purpose = '${purpose}' AND status = 'active' ` +
-        `AND activate_at IS NOT NULL AND activate_at <= (extract(epoch FROM clock_timestamp()) * 1000)::bigint`
-    );
+  type Purpose = 'token_signing' | 'cookie_hmac';
+
+  /** Run a query as the owner of the tables: the key rows are the signer's alone. */
+  async function ownerQuery(sql: string): Promise<string[]> {
+    const result = await deployment().psql('qauth', sql);
     expect(result.code, result.stderr).toBe(0);
-    return Number(result.stdout.trim()) > 0;
+    return result.stdout.split('\n').filter((line) => line.trim() !== '');
+  }
+
+  /** The kids of the realm's active `purpose` keys. */
+  function activeKids(purpose: Purpose): Promise<string[]> {
+    return ownerQuery(
+      `SELECT kid FROM realm_keys WHERE purpose = '${purpose}' AND status = 'active' ORDER BY kid`
+    );
+  }
+
+  /**
+   * Whether a `purpose` key other than those of `before` is in effect: active,
+   * with an `activate_at` now past. A rotation's switch names one moment for
+   * the new key's `activate_at` and the old one's `retire_at`, so the old keys
+   * no longer sign or sign cookies then.
+   */
+  async function replaced(purpose: Purpose, before: readonly string[]): Promise<boolean> {
+    const excluded = before.map((kid) => `'${kid.replaceAll("'", "''")}'`).join(', ');
+    const [count] = await ownerQuery(
+      `SELECT count(*) FROM realm_keys WHERE purpose = '${purpose}' AND status = 'active' ` +
+        `AND kid NOT IN (${excluded}) AND activate_at IS NOT NULL ` +
+        `AND activate_at <= (extract(epoch FROM clock_timestamp()) * 1000)::bigint`
+    );
+    return Number(count) > 0;
   }
 
   /** The JWKS an endpoint publishes at discovery's `jwks_uri`. */
@@ -108,6 +125,12 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
         await exchangeCode(proxy, client, first)
       );
       const oldKid = decodeJws(before.accessToken).header['kid'];
+      // The keys in effect before the rotation, which the browser's cookie
+      // and these tokens were made with.
+      const tokenKidsBefore = await activeKids('token_signing');
+      const cookieKidsBefore = await activeKids('cookie_hmac');
+      expect(tokenKidsBefore, 'the token-signing keys before the rotation').toContain(oldKid);
+      expect(cookieKidsBefore, 'the cookie keys before the rotation').not.toHaveLength(0);
       // The browser as it was: the cookie the sign-in set.
       const browserBefore = jar.clone();
 
@@ -117,7 +140,10 @@ describe.skipIf(context.skip !== null)('a key rotation in the distributed deploy
       const deadline = Date.now() + ROTATION_TIMEOUT_MS;
       let after: Tokens | undefined;
       while (Date.now() < deadline) {
-        if ((await rotated('token_signing')) && (await rotated('cookie_hmac'))) {
+        if (
+          (await replaced('token_signing', tokenKidsBefore)) &&
+          (await replaced('cookie_hmac', cookieKidsBefore))
+        ) {
           const authorization = await authorize({ web: deployment().node('web-1'), jar, client });
           const tokens = tokensOf(
             'an exchange after the switch',
