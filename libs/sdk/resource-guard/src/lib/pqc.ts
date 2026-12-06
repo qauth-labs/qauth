@@ -284,14 +284,13 @@ export function carriesSignature(
  * (30 a minute by default) and its reference endpoint per address, and a
  * signature never changes for its token.
  *
- * It only saves the fetch. Every request still verifies the signature,
+ * It only saves the fetch. Every request still verifies what is kept,
  * against the JWKS key of that moment, so a key the AS retires stops
- * verifying here at once. A signature is kept only after it verified, so
- * nothing unverified is ever handed out from here. A token for which no
- * source had a signature is kept as such, so it is refused without asking
- * again. Tokens are keyed by the SHA-256 digest of their JWS Signing Input,
- * the key of the reference endpoint (ADR-022 §2), so the cache holds no
- * bearer token.
+ * verifying here at once, and a kept signature counts only once it verifies.
+ * A source's answer is kept whatever it holds: a signature that does not
+ * verify, or none, is refused on every request without asking again. Tokens
+ * are keyed by the SHA-256 digest of their JWS Signing Input, the key of the
+ * reference endpoint (ADR-022 §2), so the cache holds no bearer token.
  */
 export class DetachedSignatureCache {
   readonly #maxEntries: number;
@@ -351,8 +350,9 @@ export class DetachedSignatureCache {
 
   /**
    * Keep the signature of `transport`, which verified, until `expiresAt`
-   * (the token's `exp`, in seconds). A token without `exp` is not kept. At
-   * capacity, the entry kept longest goes first.
+   * (the token's `exp`, in seconds), in place of whatever is kept. A token
+   * without `exp` is not kept. At capacity, the entry kept longest goes
+   * first.
    */
   set(
     key: string,
@@ -371,12 +371,22 @@ export class DetachedSignatureCache {
   }
 
   /**
-   * Keep that no source had a signature for the token, until `expiresAt`
-   * (the token's `exp`, in seconds), so it is refused without asking again.
+   * Keep a source's answer for the token until `expiresAt` (the token's
+   * `exp`, in seconds), verified or not: its signature, or that it had none,
+   * so the token is refused without asking again. Nothing kept is replaced:
+   * a signature a concurrent request's `PQC-Signature` field verified stays.
    * A token without `exp` is not kept.
    */
-  keepMissing(key: string, expiresAt: number | undefined): void {
-    if (expiresAt === undefined) {
+  keepAnswer(
+    key: string,
+    transport: Readonly<Record<string, unknown>>,
+    expiresAt: number | undefined
+  ): void {
+    if (expiresAt === undefined || this.get(key) !== undefined) {
+      return;
+    }
+    if (carriesSignature(transport)) {
+      this.set(key, transport, expiresAt);
       return;
     }
     this.#keep(key, { transport: MISSING, expiresAtMs: expiresAt * 1000 });

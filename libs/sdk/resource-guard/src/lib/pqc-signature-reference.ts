@@ -44,6 +44,22 @@ export async function signingInputDigest(jws: string): Promise<string> {
   return base64url.encode(new Uint8Array(digest));
 }
 
+/** What the reference endpoint answered for a digest. */
+export interface PqcSignatureAnswer {
+  /**
+   * Its members (`pqc_signature`, `pqc_alg`), unchecked, or `undefined` when
+   * the issuer keeps no signature for the digest (`404`).
+   */
+  readonly transport: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * Whether the answer holds for as long as the token does. `false` only for
+   * a `404` from the fallback the guard turned to because it could not read
+   * the issuer's metadata, which may name another endpoint: the token is
+   * refused, and the answer is not kept.
+   */
+  readonly lasting: boolean;
+}
+
 export interface PqcSignatureReferenceOptions {
   /** The issuer, without a trailing slash: the metadata's `issuer` must equal it. */
   readonly issuer: string;
@@ -62,10 +78,10 @@ export class PqcSignatureReference {
   readonly #metadataMaxAgeMs: number;
   readonly #metadataRetryMs: number;
   readonly #fetch: FetchLike;
-  /** The endpoint in use, and until when (ms since the epoch). */
-  #endpoint: { readonly url: string; readonly until: number } | undefined;
+  /** The endpoint in use, until when (ms since the epoch), and whether the issuer said so. */
+  #endpoint: Endpoint | undefined;
   /** The metadata read in flight, which every fetch that needs the endpoint waits on. */
-  #pending: Promise<string> | undefined;
+  #pending: Promise<Endpoint> | undefined;
 
   constructor(options: PqcSignatureReferenceOptions) {
     this.#issuer = options.issuer;
@@ -76,20 +92,19 @@ export class PqcSignatureReference {
   }
 
   /**
-   * The issuer's answer for `digest`: its members (`pqc_signature`,
-   * `pqc_alg`), unchecked, or `undefined` when the issuer keeps no signature
-   * for it (`404`).
+   * The issuer's answer for `digest`: its members, or none (`404`).
    *
    * @throws {IntrospectionError} when the endpoint cannot be reached, answers
    *   anything but `200` or `404` (a redirect included), sends a body that is
-   *   not a JSON object, or takes longer than
+   *   not a JSON object with a `pqc_signature` string, or takes longer than
    *   {@link PQC_SIGNATURE_FETCH_TIMEOUT_MS}: an outage of the authorization
    *   server, answered as an introspection outage is, never a verdict on the
    *   token.
    */
-  async fetch(digest: string): Promise<Readonly<Record<string, unknown>> | undefined> {
+  async fetch(digest: string): Promise<PqcSignatureAnswer> {
     const signal = AbortSignal.timeout(PQC_SIGNATURE_FETCH_TIMEOUT_MS);
-    const url = new URL(await this.#endpointUrl(signal));
+    const endpoint = await this.#endpointOfIssuer(signal);
+    const url = new URL(endpoint.url);
     url.searchParams.set('digest', digest);
     let response: Awaited<ReturnType<FetchLike>>;
     try {
@@ -107,7 +122,7 @@ export class PqcSignatureReference {
       );
     }
     if (response.status === 404) {
-      return undefined;
+      return { transport: undefined, lasting: endpoint.settled };
     }
     if (response.status !== 200) {
       throw new IntrospectionError(
@@ -124,16 +139,22 @@ export class PqcSignatureReference {
           : 'malformed post-quantum signature response'
       );
     }
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    // A `200` hands out a signature: one without it is no answer about the
+    // token, and keeping it as one would refuse the token until it expires.
+    const signature =
+      typeof body === 'object' && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)['pqc_signature']
+        : undefined;
+    if (typeof signature !== 'string' || signature.length === 0) {
       throw new IntrospectionError('malformed post-quantum signature response');
     }
-    return body as Readonly<Record<string, unknown>>;
+    return { transport: body as Readonly<Record<string, unknown>>, lasting: true };
   }
 
   /** The endpoint, read from the metadata as long as it may be used, and once for concurrent fetches. */
-  #endpointUrl(signal: AbortSignal): Promise<string> {
+  #endpointOfIssuer(signal: AbortSignal): Promise<Endpoint> {
     if (this.#endpoint !== undefined && Date.now() < this.#endpoint.until) {
-      return Promise.resolve(this.#endpoint.url);
+      return Promise.resolve(this.#endpoint);
     }
     if (this.#pending === undefined) {
       this.#pending = this.#readMetadata(signal).finally(() => {
@@ -145,13 +166,16 @@ export class PqcSignatureReference {
 
   /**
    * `pqc_signature_endpoint` from the issuer's metadata, or the fallback when
-   * the document has none. A document that cannot be fetched, is not a JSON
-   * object, names another issuer (RFC 8414 §3.3) or an endpoint that is not
-   * an absolute `https` URL (`http` only for an `http` issuer) gives the
-   * fallback too, for a shorter while. Never throws.
+   * the document has none or the issuer serves none (`404`): both settled. A
+   * document that cannot be fetched, is not a JSON object, names another
+   * issuer (RFC 8414 §3.3) or an endpoint that is not an absolute `https` URL
+   * (`http` only for an `http` issuer) gives the fallback too, unsettled. The
+   * metadata is read again after `metadataMaxAgeMs` when it named an endpoint
+   * or none, and after `metadataRetryMs` otherwise. Never throws.
    */
-  async #readMetadata(signal: AbortSignal): Promise<string> {
+  async #readMetadata(signal: AbortSignal): Promise<Endpoint> {
     let url: string | undefined;
+    let served = true;
     try {
       const response = await this.#fetch(`${this.#issuer}${METADATA_PATH}`, {
         method: 'GET',
@@ -159,6 +183,7 @@ export class PqcSignatureReference {
         signal,
         redirect: 'manual',
       });
+      served = response.status !== 404;
       if (response.status === 200) {
         const document: unknown = await response.json();
         if (
@@ -172,11 +197,11 @@ export class PqcSignatureReference {
         }
       }
     } catch {
-      // Unreachable or malformed: the fallback, read again sooner.
+      // Unreachable or malformed: the fallback, unsettled, read again sooner.
     }
     const until = Date.now() + (url === undefined ? this.#metadataRetryMs : this.#metadataMaxAgeMs);
-    this.#endpoint = { url: url ?? this.#fallback, until };
-    return this.#endpoint.url;
+    this.#endpoint = { url: url ?? this.#fallback, until, settled: url !== undefined || !served };
+    return this.#endpoint;
   }
 
   /** The metadata's endpoint as a URL the guard calls, or `undefined` when it is not one. */
@@ -191,6 +216,15 @@ export class PqcSignatureReference {
     }
     return url.href;
   }
+}
+
+/** The endpoint in use. */
+interface Endpoint {
+  readonly url: string;
+  /** Until when it is used before the metadata is read again, in ms since the epoch. */
+  readonly until: number;
+  /** Whether the issuer's metadata said so: a `404` from an unsettled endpoint is not kept. */
+  readonly settled: boolean;
 }
 
 function isTimeout(error: unknown): boolean {

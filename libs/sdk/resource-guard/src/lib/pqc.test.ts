@@ -864,7 +864,7 @@ describe('the detached signature in jwt mode', () => {
     expect(as.jwksFetches()).toBe(2);
   });
 
-  it('keeps no signature that did not verify', async () => {
+  it('keeps a signature that did not verify, so the token is refused without asking again', async () => {
     const { token, signature } = await hybridToken();
     const as = authorizationServer({
       jwks: hybridJwks,
@@ -873,7 +873,15 @@ describe('the detached signature in jwt mode', () => {
     const guard = guardFor(as, { pqc: 'accept' });
     expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
     expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
-    expect(as.introspections()).toBe(2);
+    expect(as.introspections()).toBe(1);
+    // A PQC-Signature field that verifies still replaces it.
+    await expect(
+      guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+    ).resolves.toMatchObject({ pqcVerified: true });
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    expect(as.introspections()).toBe(1);
   });
 
   it('keeps nothing in introspection mode, which introspects every request', async () => {
@@ -1005,6 +1013,19 @@ describe('the detached signature in jwt mode', () => {
       ).rejects.toThrow('down');
       expect(calls).toEqual(['fail']);
       await expect(cache.fetchOnce('a', async () => transport)).resolves.toBe(transport);
+    });
+
+    it("keeps a source's answer without a signature as missing, and replaces nothing kept", () => {
+      const cache = new DetachedSignatureCache();
+      cache.keepAnswer('a', { active: true }, later());
+      expect(cache.get('a')).toEqual({});
+      cache.keepAnswer('a', transport, later());
+      expect(cache.get('a')).toEqual({});
+      cache.set('b', { pqc_signature: 'ZmllbGQ' }, later());
+      cache.keepAnswer('b', transport, later());
+      expect(cache.get('b')).toEqual({ pqc_signature: 'ZmllbGQ' });
+      cache.keepAnswer('c', transport, undefined);
+      expect(cache.get('c')).toBeUndefined();
     });
 
     it('holds at most its bound, dropping the signature kept longest', () => {
@@ -1380,6 +1401,18 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
           json: async () => [],
           text: async () => '[]',
         }),
+        'an object without a signature': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+          text: async () => '{}',
+        }),
+        'a signature that is not a string': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ pqc_signature: 42, pqc_alg: 'ML-DSA-65' }),
+          text: async () => '',
+        }),
         'a timeout': async () => {
           throw timeout;
         },
@@ -1387,6 +1420,8 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
       const expected: Record<string, string> = {
         'not JSON': 'malformed post-quantum signature response',
         'a JSON array': 'malformed post-quantum signature response',
+        'an object without a signature': 'malformed post-quantum signature response',
+        'a signature that is not a string': 'malformed post-quantum signature response',
         'a timeout': 'post-quantum signature request timed out',
       };
       for (const [name, answer] of Object.entries(answers)) {
@@ -1407,7 +1442,36 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
       expect(signals[0]).toBeInstanceOf(AbortSignal);
     });
 
-    it('surfaces an outage through the Fastify plugin as an error, not a 401', async () => {
+    it('keeps no 404 over a signature a concurrent request verified in its field', async () => {
+      const { token, signature } = await hybridToken();
+      const as = authorizationServer({ jwks: hybridJwks });
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            if (String(input).startsWith(`${REFERENCE}?`)) await gate;
+            return as.fetch(input, init);
+          },
+        },
+        { pqc: 'required', introspectionClient: undefined }
+      );
+      const withoutField = refusalReason(guard, token);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await expect(
+        guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+      ).resolves.toMatchObject({ pqcVerified: true });
+      release();
+      expect(await withoutField).toBe('post-quantum signature unavailable');
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+    });
+
+    it('surfaces an outage through the Fastify plugin as a 503, not a 401', async () => {
       const { token, signature } = await hybridToken();
       const as = authorizationServer({
         jwks: hybridJwks,
@@ -1428,7 +1492,7 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
         url: '/r',
         headers: { authorization: `Bearer ${token}` },
       });
-      expect(answer.statusCode).toBe(500);
+      expect(answer.statusCode).toBe(503);
       expect(answer.headers['www-authenticate']).toBeUndefined();
       await app.close();
     });
@@ -1478,6 +1542,51 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
         expect(as.references()).toBe(1);
       }
     );
+
+    it('refuses a 404 from the fallback while the metadata cannot be read, but does not keep it', async () => {
+      const elsewhere = 'https://signatures.example.com/v/pqc';
+      const { token, as } = await served({
+        metadata: { issuer: ISSUER, pqc_signature_endpoint: elsewhere },
+        referenceUrl: elsewhere,
+      });
+      let metadataDown = true;
+      let fallbackAsked = 0;
+      const notServed = (status: number) => ({
+        ok: false,
+        status,
+        json: async () => ({}),
+        text: async () => '',
+      });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            const url = String(input);
+            if (url === METADATA && metadataDown) return notServed(503);
+            if (url.startsWith(`${REFERENCE}?`)) {
+              fallbackAsked += 1;
+              return notServed(404);
+            }
+            return as.fetch(input, init);
+          },
+        },
+        { pqc: 'required', introspectionClient: undefined }
+      );
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      vi.setSystemTime(start + 30_000);
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      expect(fallbackAsked).toBe(2);
+      // The metadata reads again after a minute and names the endpoint that has it.
+      metadataDown = false;
+      vi.setSystemTime(start + 61_000);
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+      expect(fallbackAsked).toBe(2);
+    });
 
     it('is read again once the JWKS would be, and after a failed read once a minute', async () => {
       const first = await hybridToken();

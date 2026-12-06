@@ -288,12 +288,13 @@ export interface ResourceGuardConfig {
    * {@link introspectionClient} is set, and the AS's reference endpoint
    * (`pqc_signature_endpoint` of its RFC 8414 metadata, else
    * `${authorizationServer}/pqc/signature`). Each source is asked once per
-   * token: the signature is kept until the token expires (up to 1,000
-   * tokens) and verified again on every request, a token no source had one
-   * for is refused until it expires, and concurrent requests with a new
-   * token share one call. A `404` from the endpoint refuses the token as
-   * missing its signature; an endpoint that cannot be reached, a `5xx` or a
-   * timeout throws an `IntrospectionError`, as an introspection outage does.
+   * token: its answer is kept until the token expires (up to 1,000 tokens)
+   * and verified again on every request, so a token whose signature is
+   * missing or does not verify is refused until it expires, and concurrent
+   * requests with a new token share one call. A `404` from the endpoint
+   * refuses the token as missing its signature; an endpoint that cannot be
+   * reached, a `5xx` or a timeout throws an `IntrospectionError` (status
+   * 503), as an introspection outage does.
    * The ML-DSA key is taken from the AS JWKS by the token's signed
    * `pqc_kid`, by the same cache rule and deny-list as the classical key.
    *

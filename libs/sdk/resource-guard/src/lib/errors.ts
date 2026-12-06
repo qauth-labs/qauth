@@ -147,11 +147,16 @@ export class ResourceGuardConfigError extends Error {
  * clients into futile token-refresh loops (OWASP A10, mishandling exceptional
  * conditions). It propagates to the host's error handler and should surface as
  * a 5xx so operators see — and clients are told — that the failure is
- * server-side, not a bad credential.
+ * server-side, not a bad credential. It carries `statusCode` 503, the status
+ * ADR-022 §4 gives an outage of the authorization server, which Fastify's
+ * error handler answers with.
  *
  * The message is short and non-sensitive; the token is never echoed.
  */
 export class IntrospectionError extends Error {
+  /** `503 Service Unavailable`: the authorization server, not the token, failed. */
+  readonly statusCode = 503;
+
   constructor(message: string) {
     super(message);
     this.name = 'IntrospectionError';

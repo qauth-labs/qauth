@@ -297,19 +297,28 @@ export class ResourceGuard {
     const reference = this.pqcReference;
     const signatures = new DetachedSignatureCache();
     const pqc = this.buildPqcPolicy(pqcMode, local);
+    // Sources 3 and 4, once for concurrent requests; what they answer is
+    // kept, verified or not, so neither is asked again for the token.
     const fetchSignature = async (
       token: string,
-      digest: string
+      digest: string,
+      expiresAt: number | undefined
     ): Promise<Readonly<Record<string, unknown>>> => {
       if (introspection !== undefined) {
         // A token introspection reports inactive is refused here, without
         // asking the reference endpoint.
         const introspected = (await introspection.validate(token)).raw;
         if (carriesSignature(introspected)) {
+          signatures.keepAnswer(digest, introspected, expiresAt);
           return introspected;
         }
       }
-      return (await reference.fetch(digest)) ?? {};
+      const answer = await reference.fetch(digest);
+      const transport = answer.transport ?? {};
+      if (answer.lasting) {
+        signatures.keepAnswer(digest, transport, expiresAt);
+      }
+      return transport;
     };
     return {
       validate: async (token, request) => {
@@ -332,12 +341,10 @@ export class ResourceGuard {
           await pqc.verify(token, assertion, kept);
           return { ...verified.token, pqcVerified: true };
         }
-        const fetched = await signatures.fetchOnce(key, () => fetchSignature(token, key));
-        if (!carriesSignature(fetched)) {
-          signatures.keepMissing(key, expiresAt);
-        }
+        const fetched = await signatures.fetchOnce(key, () =>
+          fetchSignature(token, key, expiresAt)
+        );
         await pqc.verify(token, assertion, fetched);
-        signatures.set(key, fetched, expiresAt);
         return { ...verified.token, pqcVerified: true };
       },
     };

@@ -238,8 +238,8 @@ export class SecurityEventReceiver {
     try {
       const assertion = pqc.assess(protectedHeader);
       if (assertion === null) return;
-      const transport = await pqcSignatures.fetch(await signingInputDigest(set));
-      await pqc.verify(set, assertion, transport);
+      const answer = await pqcSignatures.fetch(await signingInputDigest(set));
+      await pqc.verify(set, assertion, answer.transport ?? {});
     } catch (error) {
       if (error instanceof InvalidTokenError) {
         // The transmitter's JWKS could not be fetched for the ML-DSA key: no
