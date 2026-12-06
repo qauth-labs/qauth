@@ -192,6 +192,8 @@ async function buildHarness(): Promise<Harness> {
   });
   app.decorate('repositories', {
     userCredentials: { findByRealmProviderSub: findCredential },
+    // The accounts the session cookie lists are read as enabled (#548).
+    users: { findById: vi.fn(async (_realmId: string, id: string) => ({ id, enabled: true })) },
   } as unknown as FastifyInstance['repositories']);
   const decided: InteractionState[] = [];
   const duringDecide: Harness['duringDecide'] = {};

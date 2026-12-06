@@ -14,7 +14,12 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { createBrowserSession, endBrowserSession } from './browser-session';
+import {
+  addBrowserAccount,
+  createBrowserSession,
+  endBrowserSession,
+  endDisplacedSessions,
+} from './browser-session';
 import {
   flowBindingOf,
   matchFlowSecret,
@@ -67,7 +72,6 @@ import {
   clearSessionCookie,
   readCookie,
   SESSION_COOKIE_NAME,
-  sessionCookieHeader,
   verifySessionCookie,
 } from './session-cookie';
 import { totpSetupDisplay } from './totp-sign-in';
@@ -1454,7 +1458,10 @@ async function settleAnswer(
   // Signed now, with the realm's cookie key from the signer (#493): a signer
   // that cannot answer fails the answer here, before the record is bound to a
   // new secret, and the session just created ends with the turn given back.
-  const sessionCookie = await sessionCookieHeader(request.server, session);
+  // The cookie lists the browser's other accounts too (#548); what the
+  // sign-in displaces from it ends once the answer is settled.
+  const addition = await addBrowserAccount(request.server, request, session);
+  const sessionCookie = addition.cookie;
   const proved: InteractionTransaction = {
     userId: signIn.userId,
     sid: session.sid,
@@ -1475,6 +1482,7 @@ async function settleAnswer(
     setFlowCookie(reply, secrets, env.INTERACTION_TTL);
     await answered('finished', { ...taken, transaction: proved });
     await endReplacedSession(request, taken, session.sid);
+    await endDisplacedSessions(request.server, addition);
     return finishedOf(
       taken,
       proved,
@@ -1508,6 +1516,7 @@ async function settleAnswer(
   );
   await answered('authenticated', next);
   await endReplacedSession(request, taken, session.sid);
+  await endDisplacedSessions(request.server, addition);
   return { kind: 'step', view: viewOf(next) };
 }
 

@@ -237,6 +237,7 @@ function makeFastify(realm: RealmRow = REALM) {
     providerRegistry: { resolve: vi.fn(), has: vi.fn().mockReturnValue(true), register: vi.fn() },
     sessionUtils,
     sessionService: sessions.service,
+    sessionEpochs: sessions.epochs,
     signer: sessions.signer,
     // `set` (with NX) claims a parked presentation.
     redis: { ...createRedis(), ...sessions.redis },

@@ -15,7 +15,11 @@ import type { FastifyInstance } from 'fastify';
 import { type Mock, vi } from 'vitest';
 
 import type { CookieKeyHolder } from '../app/helpers/cookie-keys';
-import { SESSION_COOKIE_NAME, signSessionCookie } from '../app/helpers/session-cookie';
+import {
+  SESSION_COOKIE_NAME,
+  signSessionCookie,
+  signSessionCookieContents,
+} from '../app/helpers/session-cookie';
 import {
   readSessionSideRecord,
   type SessionSideRecord,
@@ -37,6 +41,8 @@ export interface FakeSessionSeed {
   assuranceLevel?: SessionAssuranceLevel | null;
   /** Epoch milliseconds; defaults to {@link FAKE_SESSION_LIFETIME_MS} after `authTime`. */
   expiresAt?: number;
+  /** The last stored use, epoch milliseconds; defaults to `authTime`. */
+  lastSeenAt?: number;
 }
 
 /**
@@ -77,7 +83,7 @@ function browserSession(seed: FakeSessionSeed & { amr?: readonly string[] }): Br
     amr: Object.freeze([...(seed.amr ?? [])]),
     assuranceLevel: seed.assuranceLevel ?? null,
     createdAt: authTime,
-    lastSeenAt: authTime,
+    lastSeenAt: seed.lastSeenAt ?? authTime,
     expiresAt: seed.expiresAt ?? authTime + FAKE_SESSION_LIFETIME_MS,
     idleExpiresAt: null,
   };
@@ -466,6 +472,23 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
     },
     sideRecord: (session) => readSessionSideRecord(fastify, session),
   };
+}
+
+/**
+ * The `Cookie` header of a session cookie that lists `sessionIds` of the
+ * realm, `activeSessionId` active (#548), signed with the realm's current
+ * cookie key from `fastify.signer`.
+ */
+export async function browserSessionsCookie(
+  fastify: CookieKeyHolder,
+  realmId: string,
+  sessionIds: readonly string[],
+  activeSessionId: string = sessionIds[0]
+): Promise<string> {
+  return `${SESSION_COOKIE_NAME}=${await signSessionCookieContents(fastify, realmId, {
+    sessionIds,
+    activeSessionId,
+  })}`;
 }
 
 /**

@@ -12,10 +12,13 @@ import { accountCredentialRefusal } from './account-validity';
 import { predatesReset } from './password-reset';
 import { requestRealm } from './request-realm';
 import {
+  browserSessionsCookieHeader,
   clearSessionCookie,
   inspectSessionCookie,
   readCookie,
+  SESSION_COOKIE_MAX_SESSIONS,
   SESSION_COOKIE_NAME,
+  type SessionCookieContents,
 } from './session-cookie';
 import { deleteSessionSideRecord, writeSessionSideRecord } from './session-side-record';
 
@@ -138,14 +141,19 @@ export async function createBrowserSession(
  *
  * The caller is responsible for deciding what to do with a null result —
  * e.g. redirect to the login page, or render an error. A cookie that does not
- * verify, or whose session is absent, is cleared as a side-effect so the
- * browser stops sending it; one that names a key this process has not read
- * yet, and may not read again yet, is left for the next request. A signer this
- * process cannot reach is not an invalid cookie: that throws, and the cookie
- * stays. A session whose user is
- * gone or disabled is revoked and its cookie cleared the same way: disabling
- * an account must end the sign-in it already holds, not only refuse the next
- * one (as `/ui/login` and every token grant already do).
+ * verify is cleared as a side-effect so the browser stops sending it; one that
+ * names a key this process has not read yet, and may not read again yet, is
+ * left for the next request. A signer this process cannot reach is not an
+ * invalid cookie: that throws, and the cookie stays. A session whose user is
+ * gone or disabled is revoked the same way: disabling an account must end the
+ * sign-in it already holds, not only refuse the next one (as `/ui/login` and
+ * every token grant already do).
+ *
+ * The cookie may list the sessions of several accounts (#548). Only the
+ * active one is read, and used: the browser acts as it. When it has ended,
+ * the browser's other accounts stay: the cookie drops every session that has
+ * ended and makes the next live one active ({@link listBrowserAccounts}), and
+ * that one is the browser's session. With none left, the cookie is cleared.
  */
 export async function resolveBrowserSession(
   fastify: FastifyInstance,
@@ -162,20 +170,30 @@ export async function resolveBrowserSession(
     if (cookie.clear) clearSessionCookie(reply);
     return null;
   }
-  const sid = cookie.contents.activeSessionId;
-
-  const session = await fastify.sessionService.get({ realmId, sid });
-  if (!session) {
+  const session = await usableSession(fastify, realmId, cookie.contents.activeSessionId);
+  if (session !== null) return session;
+  if (cookie.contents.sessionIds.length === 1) {
     // Signature was valid but the session is absent — stale cookie.
     clearSessionCookie(reply);
     return null;
   }
+  // The active session ended, and the cookie lists others (#548).
+  const { active } = await accountsOfCookie(fastify, realmId, cookie.contents, reply);
+  return active === null ? null : usableSession(fastify, realmId, active.sid);
+}
 
-  if (!(await keepUsableSession(fastify, session))) {
-    clearSessionCookie(reply);
-    return null;
-  }
-  return session;
+/**
+ * The live session `sid` of the realm, read as a use of it, while its account
+ * may still use it ({@link keepUsableSession}); `null` otherwise.
+ */
+async function usableSession(
+  fastify: FastifyInstance,
+  realmId: string,
+  sid: string
+): Promise<BrowserSession | null> {
+  const session = await fastify.sessionService.get({ realmId, sid });
+  if (session === null) return null;
+  return (await keepUsableSession(fastify, session)) ? session : null;
 }
 
 /**
@@ -339,4 +357,388 @@ export async function endBrowserSessions(
     );
   }
   return sids;
+}
+
+/*
+ * SEVERAL ACCOUNTS ON ONE BROWSER (#548; ADR-019 Decision 3): the session
+ * cookie lists up to five sessions of the realm, one per account, the most
+ * recently signed in or chosen first, and one of them active, the account the
+ * browser acts as. Each session keeps its own `sid`, its own back-channel
+ * logout and its own sign-out. The operations below are the only writers of
+ * that list.
+ */
+
+/** The browser's accounts in one realm, as its session cookie lists them (#548). */
+export interface BrowserAccounts {
+  /** The realm the cookie is for. */
+  readonly realmId: string;
+  /**
+   * The live sessions the cookie lists, one per account, the most recently
+   * signed in or chosen first. Read without counting as a use, so an account
+   * the browser lists but does not use still reaches the realm's idle limit.
+   */
+  readonly sessions: readonly BrowserSession[];
+  /**
+   * The session the browser acts as: the cookie's active one, or, when that
+   * one has ended, the first of the others. `null` when no session is left.
+   */
+  readonly active: BrowserSession | null;
+}
+
+/**
+ * The live sessions `contents` lists, in its order, read without a use, each
+ * while its account may still use it ({@link keepUsableSession}), and at most
+ * one per account (the first): a session that ended, one of another realm or
+ * of no browser, and one whose account is gone or disabled are left out.
+ */
+async function liveListedSessions(
+  fastify: FastifyInstance,
+  realmId: string,
+  contents: SessionCookieContents
+): Promise<BrowserSession[]> {
+  const read = await Promise.all(
+    contents.sessionIds.map(async (sid) => {
+      const session = await fastify.sessionService.get({ realmId, sid, touch: false });
+      if (session === null) return null;
+      return (await keepUsableSession(fastify, session)) ? session : null;
+    })
+  );
+  const accounts = new Set<string>();
+  const live: BrowserSession[] = [];
+  for (const session of read) {
+    if (session === null || accounts.has(session.userId)) continue;
+    accounts.add(session.userId);
+    live.push(session);
+  }
+  return live;
+}
+
+/**
+ * Set the session cookie of the realm to list `sessions`, `activeSid` active,
+ * or clear it when none is left.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+async function writeBrowserAccounts(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  realmId: string,
+  sessions: readonly BrowserSession[],
+  activeSid: string | undefined
+): Promise<void> {
+  if (sessions.length === 0 || activeSid === undefined) {
+    clearSessionCookie(reply);
+    return;
+  }
+  reply.header(
+    'Set-Cookie',
+    await browserSessionsCookieHeader(fastify, {
+      realmId,
+      sessions,
+      activeSessionId: activeSid,
+    })
+  );
+}
+
+/**
+ * The accounts a verified cookie lists: its live sessions and the active one.
+ * When that differs from what the cookie says (a session dropped, the active
+ * one moved), the reply gets the cookie that says it.
+ */
+async function accountsOfCookie(
+  fastify: FastifyInstance,
+  realmId: string,
+  contents: SessionCookieContents,
+  reply: FastifyReply
+): Promise<BrowserAccounts> {
+  const sessions = await liveListedSessions(fastify, realmId, contents);
+  const active =
+    sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
+  const unchanged =
+    sessions.length === contents.sessionIds.length && active?.sid === contents.activeSessionId;
+  if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
+  return { realmId, sessions, active };
+}
+
+/**
+ * The browser's accounts in the request's realm (`listAccounts`, #548): the
+ * live sessions its session cookie lists and the active one. Dead and foreign
+ * sessions are dropped from the cookie as it is read: one that ended, lapsed,
+ * belongs to another realm, or whose account is gone or disabled (that one is
+ * ended too, as {@link resolveBrowserSession} ends it). A cookie that does not
+ * verify is cleared; one that names a key this process has not read yet lists
+ * nothing and is left for the next request.
+ *
+ * No session is used by reading it: the caller uses the one it goes on with.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function listBrowserAccounts(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<BrowserAccounts> {
+  const realmId = requestRealm(request).id;
+  const raw = readCookie(request, SESSION_COOKIE_NAME);
+  if (raw === undefined) return { realmId, sessions: [], active: null };
+  const cookie = await inspectSessionCookie(fastify, realmId, raw);
+  if (cookie.contents === null) {
+    if (cookie.clear) clearSessionCookie(reply);
+    return { realmId, sessions: [], active: null };
+  }
+  return accountsOfCookie(fastify, realmId, cookie.contents, reply);
+}
+
+/**
+ * Make `sid`, one of `accounts`' sessions, the one the browser acts as
+ * (`selectAccount`, #548): it becomes active and moves to the front of the
+ * cookie's list. Nothing is written when it is active and first already.
+ *
+ * @returns the session, or `null` when `accounts` lists no such session
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function selectBrowserAccount(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  accounts: BrowserAccounts,
+  sid: string
+): Promise<BrowserSession | null> {
+  const chosen = accounts.sessions.find((session) => session.sid === sid);
+  if (chosen === undefined) return null;
+  if (accounts.active?.sid === sid && accounts.sessions[0]?.sid === sid) return chosen;
+  await writeBrowserAccounts(
+    fastify,
+    reply,
+    accounts.realmId,
+    [chosen, ...accounts.sessions.filter((session) => session.sid !== sid)],
+    sid
+  );
+  return chosen;
+}
+
+/** Why a sign-in ended one of the browser's other sessions (#548). */
+export type DisplacedReason = Extract<SessionRevokedReason, 'reset' | 'browser_limit'>;
+
+/** What signing a new session in on this browser does to the browser's accounts. */
+export interface AccountAddition {
+  /** The realm of the new session and of the cookie. */
+  readonly realmId: string;
+  /** The `Set-Cookie` header listing the new session, active, and the accounts kept. */
+  readonly cookie: string;
+  /**
+   * The sessions the sign-in ends once its cookie is set: the account's own
+   * earlier session (`reset`), and, past five accounts, the least recently
+   * used one (`browser_limit`).
+   */
+  readonly displaced: readonly {
+    readonly session: BrowserSession;
+    readonly reason: DisplacedReason;
+  }[];
+}
+
+/**
+ * Add a session a sign-in just created to the browser's accounts
+ * (`addAccount`, #548), without writing anything yet: the caller sets
+ * {@link AccountAddition.cookie} with the rest of its answer, then ends what
+ * it displaced ({@link endDisplacedSessions}).
+ *
+ * - The new session leads the list and is active.
+ * - A live session of the same account that the browser held is replaced: it
+ *   leaves the list and ends with reason `reset`. One account, one session
+ *   per browser.
+ * - When more than five sessions would be listed, the least recently used of
+ *   the others (by the session service's last-seen time, the last listed of
+ *   equal ones) leaves the list and ends with reason `browser_limit`, until
+ *   five are left.
+ * - Sessions that ended, of another realm, or whose account may no longer
+ *   use them are dropped, as {@link listBrowserAccounts} drops them.
+ *
+ * The request's cookie is read with the new session's realm's keys. A cookie
+ * that does not verify, or names a key this process has not read yet, lists
+ * no account here, and the new cookie replaces it.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function addBrowserAccount(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  session: BrowserSession
+): Promise<AccountAddition> {
+  const { realmId } = session;
+  const raw = readCookie(request, SESSION_COOKIE_NAME);
+  const cookie = raw === undefined ? null : await inspectSessionCookie(fastify, realmId, raw);
+  const listed =
+    cookie === null || cookie.contents === null
+      ? []
+      : await liveListedSessions(fastify, realmId, cookie.contents);
+  const displaced: { session: BrowserSession; reason: DisplacedReason }[] = [];
+  const kept: BrowserSession[] = [session];
+  for (const other of listed) {
+    if (other.sid === session.sid) continue;
+    if (other.userId === session.userId) displaced.push({ session: other, reason: 'reset' });
+    else kept.push(other);
+  }
+  while (kept.length > SESSION_COOKIE_MAX_SESSIONS) {
+    // The new session is never the one pushed out: it is the one in use.
+    let leastRecent = 1;
+    for (let index = 2; index < kept.length; index += 1) {
+      if (kept[index].lastSeenAt <= kept[leastRecent].lastSeenAt) leastRecent = index;
+    }
+    displaced.push({ session: kept[leastRecent], reason: 'browser_limit' });
+    kept.splice(leastRecent, 1);
+  }
+  return {
+    realmId,
+    cookie: await browserSessionsCookieHeader(fastify, {
+      realmId,
+      sessions: kept,
+      activeSessionId: session.sid,
+    }),
+    displaced,
+  };
+}
+
+/**
+ * End the sessions a sign-in displaced from the browser
+ * ({@link AccountAddition.displaced}): the account's earlier session as the
+ * user's own (`reset`), a session pushed out by the browser limit as QAuth's
+ * (`browser_limit`). Each end queues the back-channel logout of the clients
+ * the session served, in the revocation's transaction (#624).
+ *
+ * After the cookie that no longer lists them is set, so best effort: an end
+ * that fails is logged, and the session, which no cookie names any more,
+ * ends with its lifetime.
+ */
+export async function endDisplacedSessions(
+  fastify: FastifyInstance,
+  addition: AccountAddition
+): Promise<void> {
+  for (const { session, reason } of addition.displaced) {
+    try {
+      await endBrowserSession(
+        fastify,
+        addition.realmId,
+        session.sid,
+        reason,
+        reason === 'reset' ? { type: 'user', id: session.userId } : SYSTEM_ACTOR,
+        session.userId
+      );
+    } catch (error) {
+      fastify.log.warn(
+        { err: error, realmId: addition.realmId, reason },
+        'A session the sign-in displaced from the browser could not be ended; it ends with its lifetime'
+      );
+    }
+  }
+}
+
+/**
+ * Drop `sids` from the browser's session cookie and keep its other accounts
+ * (#548): for sessions that just ended elsewhere, such as a sign-out
+ * everywhere of one account. Every other session that has ended is dropped as
+ * well; a cookie left with none is cleared. The cookie is the request's
+ * realm's; one that does not verify is cleared, one of a key not read yet is
+ * left.
+ *
+ * @returns the ids of `sids` the cookie listed
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function forgetBrowserSessions(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  sids: readonly string[]
+): Promise<string[]> {
+  const realmId = requestRealm(request).id;
+  const raw = readCookie(request, SESSION_COOKIE_NAME);
+  if (raw === undefined) return [];
+  const cookie = await inspectSessionCookie(fastify, realmId, raw);
+  if (cookie.contents === null) {
+    if (cookie.clear) clearSessionCookie(reply);
+    return [];
+  }
+  const forgotten = cookie.contents.sessionIds.filter((sid) => sids.includes(sid));
+  const live = (await liveListedSessions(fastify, realmId, cookie.contents)).filter(
+    (session) => !sids.includes(session.sid)
+  );
+  const active =
+    live.find((session) => session.sid === cookie.contents?.activeSessionId) ?? live[0];
+  const unchanged =
+    live.length === cookie.contents.sessionIds.length &&
+    active?.sid === cookie.contents.activeSessionId;
+  if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, live, active?.sid);
+  return forgotten;
+}
+
+/**
+ * Sign the browser out of one account (`signOutAccount`, #548): its session
+ * `sid` ends as a sign-out by `userId`, its owner, which queues the
+ * back-channel logout of the clients it served (#624), and the cookie drops
+ * it and keeps the browser's other accounts. When it was the active one, the
+ * next listed account becomes active. A session of another user is not
+ * ended, nor dropped.
+ *
+ * The caller records the sign-out (`user.signed_out`).
+ *
+ * @returns what the session service did with the session
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function signOutBrowserAccount(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  session: { readonly sid: string; readonly userId: string }
+): Promise<'ended' | 'already_ended' | 'not_found'> {
+  const realmId = requestRealm(request).id;
+  const outcome = await endBrowserSession(
+    fastify,
+    realmId,
+    session.sid,
+    'sign_out',
+    { type: 'user', id: session.userId },
+    session.userId
+  );
+  if (outcome !== 'not_found') await forgetBrowserSessions(fastify, request, reply, [session.sid]);
+  return outcome;
+}
+
+/**
+ * Sign the browser out of every account it holds in the request's realm
+ * (`signOutAllAccounts`, #548): each live session the cookie lists ends as a
+ * sign-out by its own account, which queues the back-channel logout of the
+ * clients it served (#624), and the cookie is cleared. The accounts' sessions
+ * on other browsers stay: this is not "sign out everywhere".
+ *
+ * The caller records the sign-outs (`user.signed_out`).
+ *
+ * @returns the sessions it ended, with their accounts
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function signOutAllBrowserAccounts(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply
+): Promise<{ readonly sid: string; readonly userId: string }[]> {
+  const realmId = requestRealm(request).id;
+  const raw = readCookie(request, SESSION_COOKIE_NAME);
+  if (raw === undefined) return [];
+  const cookie = await inspectSessionCookie(fastify, realmId, raw);
+  if (cookie.contents === null) {
+    if (cookie.clear) clearSessionCookie(reply);
+    return [];
+  }
+  const ended: { sid: string; userId: string }[] = [];
+  for (const session of await liveListedSessions(fastify, realmId, cookie.contents)) {
+    const outcome = await endBrowserSession(
+      fastify,
+      realmId,
+      session.sid,
+      'sign_out',
+      { type: 'user', id: session.userId },
+      session.userId
+    );
+    if (outcome === 'ended') ended.push({ sid: session.sid, userId: session.userId });
+  }
+  clearSessionCookie(reply);
+  return ended;
 }
