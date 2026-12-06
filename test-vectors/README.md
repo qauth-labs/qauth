@@ -92,9 +92,9 @@ written from the file's `description`, and fails on a `pqc/` file it has no read
 `source` records which implementations check which of its cases, and where they run; each of their
 tests fails when that record no longer names it. CI runs the OpenSSL readers, and `verifyHybrid` in
 `libs/server/jwt`, on every change to a file. The Go verifier runs in the `pqc interop` workflow and
-the native backend in the `crypto-native` workflow, where its addon is built. Their path filters do
-not name `test-vectors/`, so a change to a vector file alone runs neither; the `pqc interop`
-workflow does run when a generator under `libs/core/crypto/` changes.
+the native backend in the `crypto-native` workflow, where its addon is built. Both run on every
+change to a file under `test-vectors/pqc/` or to its generator under
+`libs/core/crypto/src/scripts/`, as well as on changes to their own code.
 
 ## The format
 

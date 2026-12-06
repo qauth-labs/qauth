@@ -97,12 +97,10 @@ all-zero seed, with the thumbprints RFC 9964 printed as their `kid`s.
 
 The `independent-verifier` job of the `pqc interop` workflow runs on changes to
 the code that makes the keys, the signatures, the JWKS and the introspection
-response. Its first step runs `go vet` and `go test`, the shared vectors
-included. The path filter does not name `test-vectors/`: a vector changes with
-its generator under `libs/core/crypto/`, which it does name, so a vector file
-edited by hand alone does not start the job. It then builds the auth-server
-image, seeds the client in `clients.json`, and runs `run-live.sh` twice against
-the image with hybrid signing on:
+response. It also runs on every change to a file under `test-vectors/pqc/`. Its
+first step runs `go vet` and `go test`, the shared vectors included. It then
+builds the auth-server image, seeds the client in `clients.json`, and runs
+`run-live.sh` twice against the image with hybrid signing on:
 
 - `run-live.sh native`: the image as built. The boot log must name the native
   backend, with the binding's checksum verified.

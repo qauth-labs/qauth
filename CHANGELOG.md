@@ -27,8 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   case: a composite's ML-DSA signature takes a context string, which it does
   not. Each file's `source` records which implementation checks which cases,
   and where it runs; each of those checks fails when the record stops naming
-  it. The Go and native checks run in their own workflows, whose path filters
-  do not name `test-vectors/`.
+  it. The Go and native checks run in their own workflows, which now also run
+  on every change to a file under `test-vectors/pqc/`.
 
 - **A registered resource can ask for RS256 access tokens** ([#1177],
   ADR-001 as amended 2026-12-06). A resource server that verifies RSA
