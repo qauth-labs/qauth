@@ -339,3 +339,7 @@ so that it can get its DNS name and certificate then.
   configuration.
 - [Docker](/operate/docker/) — the Compose stack, which runs one process with
   every role.
+- `deploy/reference/distributed/` in the repository — a Compose deployment
+  with every role of this page apart: one signer, two web and two api nodes,
+  a database user per role, mutual TLS between them and the reference proxy
+  in front. Its README says what it leaves out.
