@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 
-import type { SignatureAlgorithm } from './algorithms';
+import {
+  HYBRID_CLASSICAL_ALGORITHMS,
+  type HybridClassicalAlgorithm,
+  isHybridClassicalAlgorithm,
+  type SignatureAlgorithm,
+} from './algorithms';
 import { getSignatureBackend } from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import {
@@ -17,9 +22,12 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
 
 /**
  * Hybrid PQC signing (ADR-005, #245): a DETACHED PARALLEL signature combining a
- * classical Ed25519 signature (compatibility) with an ML-DSA signature
+ * classical signature (compatibility) with an ML-DSA signature
  * (forward security): ML-DSA-65, or ML-DSA-87 since #1198. The parameter set is
- * the ML-DSA key's, and the signed `pqc_alg` names it.
+ * the ML-DSA key's, and the signed `pqc_alg` names it. The classical half is
+ * Ed25519 (`EdDSA`) or, since #1245, ECDSA P-384 (`ES384`): the classical
+ * key's algorithm, which the JWS `alg` names. The carrier's members mean the
+ * same under both (ADR-022 §5). Where this text says Ed25519, read either.
  *
  * ## Wire shape (the compatibility guarantee)
  *
@@ -53,8 +61,13 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  * `requirePqc` helps: such an attacker forges a header with no PQC member.
  */
 export interface HybridSigningKey {
-  /** Classical Ed25519 private key (existing JWT signing key). */
+  /** Classical private key (existing JWT signing key), of {@link classicalAlg}. */
   ed: SigningKey;
+  /**
+   * The algorithm of {@link ed}, the JWS `alg` of the token: `EdDSA` (the
+   * default, for an Ed25519 key) or `ES384` (a P-384 key, #1245).
+   */
+  classicalAlg?: HybridClassicalAlgorithm;
   /**
    * ML-DSA private key (#243 backend / #244 native) of either parameter set:
    * its `alg` is the `pqc_alg` the token is signed with (#1198).
@@ -88,7 +101,12 @@ export type MlDsaKeyResolver = (
 ) => MlDsaKey | undefined | Promise<MlDsaKey | undefined>;
 
 export interface HybridVerifyKey {
-  /** Classical Ed25519 public key. */
+  /**
+   * Classical public key: Ed25519 or, since #1245, P-384. The token's `alg`
+   * must be the key's own algorithm (`EdDSA` or `ES384`); `jose` refuses a
+   * key of another type, so the header cannot steer the key into another
+   * primitive.
+   */
   ed: SigningKey;
   /**
    * ML-DSA public key, or a {@link MlDsaKeyResolver} invoked with the SIGNED
@@ -192,6 +210,13 @@ export async function signHybrid(
   if (!isPqcAlgorithm(pqcAlg)) {
     throw new Error(`signHybrid: '${String(pqcAlg)}' is not an ML-DSA parameter set`);
   }
+  const classicalAlg = keys.classicalAlg ?? 'EdDSA';
+  if (!isHybridClassicalAlgorithm(classicalAlg)) {
+    throw new Error(
+      `signHybrid: '${String(classicalAlg)}' is not a classical algorithm of a hybrid token ` +
+        `(${HYBRID_CLASSICAL_ALGORITHMS.join(', ')})`
+    );
+  }
   // Resolve BEFORE signing: a disabled parameter set must abort the whole
   // operation, never leave a classical-only token behind as a silent downgrade.
   const backend = getSignatureBackend(pqcAlg, options.enabledSignatureAlgorithms);
@@ -202,7 +227,7 @@ export async function signHybrid(
   if (keys.edKid !== undefined) header['kid'] = keys.edKid;
   if (keys.mlDsaKid !== undefined) header[PQC_HEADER_KID_MEMBER] = keys.mlDsaKid;
 
-  const token = await sign(claims, keys.ed, 'EdDSA', { ...options, header });
+  const token = await sign(claims, keys.ed, classicalAlg, { ...options, header });
   const signingInput = extractJwsSigningInput(token);
   const pqcSignature = Buffer.from(backend.sign(keys.mlDsa, signingInput)).toString('base64url');
 
@@ -253,12 +278,14 @@ export async function verifyHybrid(
   keys: HybridVerifyKey,
   options: VerifyOptions & PqcBackendSelection & { requirePqc: boolean }
 ): Promise<Record<string, unknown>> {
-  // 1. Classical Ed25519 — covers the header (incl. pqc_ver/pqc_alg/pqc_kid)
-  //    and the payload.
+  // 1. Classical (Ed25519 or P-384) — covers the header (incl.
+  //    pqc_ver/pqc_alg/pqc_kid) and the payload.
   //    `algorithms` is pinned AFTER the spread so a caller cannot inject `none`.
+  //    Either classical algorithm of the carrier (#1245); the key decides
+  //    which, since `jose` checks the key's type against the header `alg`.
   const { claims, protectedHeader } = await verifyWithHeader(hybrid.token, keys.ed, {
     ...options,
-    algorithms: ['EdDSA'],
+    algorithms: [...HYBRID_CLASSICAL_ALGORITHMS],
   });
 
   // 2. Read the issuer's PQC assertion from the AUTHENTICATED header only.

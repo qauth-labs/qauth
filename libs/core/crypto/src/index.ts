@@ -1,6 +1,10 @@
 export {
+  HYBRID_CLASSICAL_ALGORITHMS,
+  type HybridClassicalAlgorithm,
+  isHybridClassicalAlgorithm,
   isMlDsaAlgorithm,
   JOSE_P256_CURVE,
+  JOSE_P384_CURVE,
   JWE_CONTENT_ENCRYPTION_ALGORITHMS,
   JWE_KEY_AGREEMENT_ALGORITHMS,
   type JweContentEncryptionAlgorithm,

@@ -911,3 +911,103 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
     expect(isPqcAlgorithm('ml-dsa-87')).toBe(false);
   });
 });
+
+describe('hybrid signing (#1245) — an ES384 classical half', () => {
+  async function p384Keys() {
+    const es = await generateSigningKeyPair('ES384', { extractable: true });
+    const mlDsa = noble.generateKeyPair({ extractable: true });
+    return { es, mlDsa };
+  }
+
+  it('signs an ES384 hybrid token that a stock JOSE verifier accepts on ES384 alone', async () => {
+    const { es, mlDsa } = await p384Keys();
+    const hybrid = await signHybrid(
+      { sub: 'user-1' },
+      {
+        ed: es.privateKey,
+        classicalAlg: 'ES384',
+        mlDsa: mlDsa.privateKey,
+        edKid: 'p384-1',
+        mlDsaKid: 'p384-1-mldsa',
+      },
+      signOpts
+    );
+    const { payload, protectedHeader } = await jwtVerify(hybrid.token, es.publicKey, {
+      algorithms: ['ES384'],
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    });
+    expect(payload['sub']).toBe('user-1');
+    expect(protectedHeader).toMatchObject({
+      alg: 'ES384',
+      kid: 'p384-1',
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: PQC_ALG_ML_DSA_65,
+      pqc_kid: 'p384-1-mldsa',
+    });
+    // ES384's signature is 96 bytes: r and s of 48 bytes each (RFC 7518 §3.4).
+    expect(Buffer.from(hybrid.token.split('.')[2] ?? '', 'base64url')).toHaveLength(96);
+  });
+
+  it('verifies both halves of an ES384 hybrid token, and refuses a bit flipped in either', async () => {
+    const { es, mlDsa } = await p384Keys();
+    const hybrid = await signHybrid(
+      { sub: 'user-1' },
+      { ed: es.privateKey, classicalAlg: 'ES384', mlDsa: mlDsa.privateKey },
+      signOpts
+    );
+    const keys = { ed: es.publicKey, mlDsa: mlDsa.publicKey };
+    const options = { ...signOpts, algorithms: [], requirePqc: true };
+    await expect(verifyHybrid(hybrid, keys, options)).resolves.toMatchObject({ sub: 'user-1' });
+
+    const flipped = Buffer.from(hybrid.pqcSignature, 'base64url');
+    flipped[10] = (flipped[10] ?? 0) ^ 0x01;
+    await expect(
+      verifyHybrid({ ...hybrid, pqcSignature: flipped.toString('base64url') }, keys, options)
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
+
+    const [header, , signature] = hybrid.token.split('.');
+    const otherPayload = Buffer.from(JSON.stringify({ sub: 'user-2' })).toString('base64url');
+    await expect(
+      verifyHybrid({ ...hybrid, token: `${header}.${otherPayload}.${signature}` }, keys, options)
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
+  });
+
+  it('never checks an ES384 token with an Ed25519 key, nor an EdDSA token with a P-384 key', async () => {
+    const { es, mlDsa } = await p384Keys();
+    const ed = await generateSigningKeyPair('EdDSA', { extractable: true });
+    const options = { ...signOpts, algorithms: [], requirePqc: false };
+    const es384 = await signHybrid(
+      { sub: 'user-1' },
+      { ed: es.privateKey, classicalAlg: 'ES384', mlDsa: mlDsa.privateKey },
+      signOpts
+    );
+    await expect(
+      verifyHybrid(es384, { ed: ed.publicKey, mlDsa: mlDsa.publicKey }, options)
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
+    const eddsa = await signHybrid(
+      { sub: 'user-1' },
+      { ed: ed.privateKey, mlDsa: mlDsa.privateKey },
+      signOpts
+    );
+    await expect(
+      verifyHybrid(eddsa, { ed: es.publicKey, mlDsa: mlDsa.publicKey }, options)
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
+  });
+
+  it('refuses a classical algorithm a hybrid token does not take, before it signs', async () => {
+    const { mlDsa } = await p384Keys();
+    const rsa = await generateSigningKeyPair('RS256', { extractable: true });
+    await expect(
+      signHybrid(
+        { sub: 'user-1' },
+        {
+          ed: rsa.privateKey,
+          classicalAlg: 'RS256' as unknown as 'ES384',
+          mlDsa: mlDsa.privateKey,
+        },
+        signOpts
+      )
+    ).rejects.toThrow("signHybrid: 'RS256' is not a classical algorithm of a hybrid token");
+  });
+});
