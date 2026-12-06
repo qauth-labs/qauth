@@ -143,6 +143,43 @@ describe('a sealed value (#984)', () => {
     ).resolves.toBe(SECRET);
   });
 
+  it('zeroes the one buffer the plaintext was converted to, once sealed or refused (#1112)', async () => {
+    const handed: Uint8Array[] = [];
+    const recording = (down: boolean) => ({
+      signer: {
+        ...SIGNER.signer,
+        encrypt: async (...args: Parameters<typeof SIGNER.signer.encrypt>) => {
+          const [, request] = args;
+          handed.push(request.plaintext);
+          // The signer reads the plaintext, from a buffer of its own memory.
+          expect(Buffer.from(request.plaintext).toString('utf8')).toBe(SECRET);
+          expect(request.plaintext.byteOffset).toBe(0);
+          expect(request.plaintext.buffer.byteLength).toBe(request.plaintext.byteLength);
+          if (down) throw new Error('the signer is down');
+          return SIGNER.signer.encrypt(...args);
+        },
+      },
+    });
+
+    const sealed = await sealValue(
+      recording(false),
+      REALM,
+      PLUGINS_UPDATE,
+      MEMBER,
+      BINDING,
+      SECRET
+    );
+    await expect(
+      openSealedValue(signer, REALM, PLUGINS_UPDATE, MEMBER, BINDING, sealed)
+    ).resolves.toBe(SECRET);
+    await expect(
+      sealValue(recording(true), REALM, PLUGINS_UPDATE, MEMBER, BINDING, SECRET)
+    ).rejects.toThrow('the signer is down');
+
+    expect(handed).toHaveLength(2);
+    for (const bytes of handed) expect(bytes.every((byte) => byte === 0)).toBe(true);
+  });
+
   // Acceptance criterion: a sealed value made for another operation, member or
   // realm is refused; and one made for another resource the request acts on.
   it.each([
