@@ -41,7 +41,7 @@ x-qauth-shared-environment: &qauth-shared-environment
   JWT_ISSUER: https://auth.example.com
   DEFAULT_REALM_NAME: master
   # Only the proxy's forwarded headers are believed.
-  TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-172.30.90}.20
+  TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
   REDIS_URL: redis://redis:6379/0
   SESSION_COOKIE_SECURE: 'true'
   # Mail: verification and sign-in mail go out over SMTP.
@@ -278,7 +278,7 @@ services:
     networks:
       qauth-edge:
         # The one address TRUST_PROXY names.
-        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.90}.20
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
     depends_on:
       # nginx resolves its upstreams once, at start.
       web-1:
@@ -299,11 +299,13 @@ secrets:
 
 networks:
   # The proxy, the ceremony app, and the web and api nodes the proxy forwards
-  # to. Its fixed subnet gives the proxy the address TRUST_PROXY names.
+  # to. Its fixed subnet gives the proxy the address TRUST_PROXY names; the
+  # default lies outside Docker's own address pools (172.17-172.31 and
+  # 192.168), so no network Docker numbers itself can take it first.
   qauth-edge:
     ipam:
       config:
-        - subnet: ${QAUTH_NETWORK_PREFIX:-172.30.90}.0/24
+        - subnet: ${QAUTH_NETWORK_PREFIX:-10.231.90}.0/24
   # Postgres, Redis, the signer and every QAuth process; never the proxy or the
   # ceremony app.
   qauth-internal: {}

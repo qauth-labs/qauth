@@ -8,6 +8,7 @@
     "test-integration": {
       "executor": "nx:run-commands",
       "cache": false,
+      "parallelism": false,
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/deploy/reference/distributed/**/*",
@@ -17,6 +18,9 @@
         "{workspaceRoot}/apps/auth-server/Dockerfile",
         "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
         "{workspaceRoot}/apps/auth-server/src/main.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/app.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/plugins/jobs.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/jobs/index.ts",
         "{workspaceRoot}/apps/auth-server/src/config/**/*",
         "{workspaceRoot}/apps/auth-server/src/app/internal/**/*",
         "{workspaceRoot}/apps/auth-server/src/app/route-manifest.ts",
