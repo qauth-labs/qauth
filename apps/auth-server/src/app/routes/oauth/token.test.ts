@@ -503,6 +503,27 @@ function conflictEvent(grantType: string) {
   return { grantType, error: 'invalid_target', reason: 'audience_algorithm_conflict' };
 }
 
+/**
+ * Have the stub's client list `resources` in its `audience`, beside what it
+ * lists already: a token for a resource that asks for RS256 is issued only
+ * to a client that lists it (#1177). Call it once the client is stubbed.
+ */
+function listingResources(fastify: FastifyInstance, resources: string[] = [RSA_RESOURCE]): void {
+  const find = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
+  const found = find.getMockImplementation();
+  find.mockImplementation(async (...args: unknown[]) => {
+    const client = await found?.(...args);
+    return client === undefined || client === null
+      ? client
+      : { ...client, audience: [...(client.audience ?? []), ...resources] };
+  });
+}
+
+/** The refusal's event data for a resource the client does not list, for `grantType` (#1177). */
+function notListedEvent(grantType: string) {
+  return { grantType, error: 'invalid_target', reason: 'resource_outside_client_audience' };
+}
+
 /** The missing-key refusal's event data, for `grantType` (#1177). */
 function missingKeyEvent(grantType: string) {
   return { grantType, error: 'server_error', reason: 'access_token_signing_key_missing' };
@@ -4479,12 +4500,13 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     expect(fastify.passwordHasher.verifyPassword as unknown as Mock).not.toHaveBeenCalled();
   });
   describe('a registered resource that asks for RS256 (#1177)', () => {
-    function rsaCodeStub(resource: string[], keyHeld = true) {
+    function rsaCodeStub(resource: string[], keyHeld = true, listed = true) {
       const stub = setupAuthCodeStub();
       withRsaResource(stub.fastify, keyHeld);
       (
         stub.fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
       ).mockResolvedValue({ ...stub.authCode, resource });
+      if (listed) listingResources(stub.fastify);
       return stub;
     }
 
@@ -4518,6 +4540,17 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         expect.objectContaining({ aud: RSA_RESOURCE }),
         { algorithm: 'RS256' }
       );
+    });
+
+    it('refuses a client whose audience does not list the resource, leaving the code unspent', async () => {
+      const { fastify, ctx } = rsaCodeStub([RSA_RESOURCE], true, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent('authorization_code')]);
     });
 
     it('refuses the token with server_error while the realm holds no active RS256 key, leaving the code unspent', async () => {
@@ -6332,7 +6365,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     ).not.toHaveBeenCalled();
   });
   describe('a registered resource that asks for RS256 (#1177)', () => {
-    function rsaRefreshStub(resource: string[], keyHeld = true) {
+    function rsaRefreshStub(resource: string[], keyHeld = true, listed = true) {
       const stub = setupRefreshStub();
       withRsaResource(stub.fastify, keyHeld);
       (stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
@@ -6341,6 +6374,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       (
         stub.fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
       ).mockResolvedValue({ ...stub.storedToken, resource });
+      if (listed) listingResources(stub.fastify);
       return stub;
     }
 
@@ -6368,6 +6402,19 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
       expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent('refresh_token')]);
+    });
+
+    it('refuses a client whose audience no longer lists the resource, and keeps the refresh token live', async () => {
+      const { fastify, ctx } = rsaRefreshStub([RSA_RESOURCE], true, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(refreshRequest(), createReply())).rejects.toThrow(
+        InvalidTargetError
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent('refresh_token')]);
     });
 
     it('refuses the token with server_error once the RS256 key is gone, and keeps the refresh token live', async () => {
@@ -7368,6 +7415,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
     it('signs the delegated token for it with RS256 when the exchange narrows to it', async () => {
       const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
       withRsaResource(fastify);
+      listingResources(fastify);
       await invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }));
       expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
         IN_REQUEST_REALM,
@@ -7384,9 +7432,20 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent(GRANT)]);
     });
 
+    it('refuses an agent whose audience does not list the resource', async () => {
+      const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
+      withRsaResource(fastify);
+      await expect(
+        invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }))
+      ).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent(GRANT)]);
+    });
+
     it('refuses the token with server_error while the realm holds no active RS256 key', async () => {
       const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
       withRsaResource(fastify, false);
+      listingResources(fastify);
       await expect(
         invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }))
       ).rejects.toThrow(/no active RS256 token_signing key/);

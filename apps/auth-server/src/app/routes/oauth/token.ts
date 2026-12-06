@@ -30,6 +30,9 @@ import {
   AUDIENCE_ALGORITHM_CONFLICT_REASON,
   needsRegisteredResources,
   realmHoldsActiveTokenKey,
+  RESOURCE_NOT_LISTED_DESCRIPTION,
+  RESOURCE_NOT_LISTED_REASON,
+  unlistedAlgorithmResources,
 } from '../../helpers/access-token-algorithm';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
@@ -957,15 +960,25 @@ async function assertReservedAudiencesListed(
  *   {@link ACCESS_TOKEN_KEY_MISSING_REASON}: no token of the realm's own
  *   algorithm is issued in its place, which the resource would refuse.
  *
+ * - A resource that asked for an algorithm of its own is issued only to a
+ *   client whose operator-set list names it (`unlistedAlgorithmResources`):
+ *   any other client is refused, RFC 8707 §2 `invalid_target`, with the
+ *   reason `client_credentials` gives a resource outside the client's
+ *   audience, before the key is looked for.
+ *
  * @param registered - The realm's registered resources, when the grant read
  *   them already. Read here otherwise, unless every audience is a QAuth API
  *   audience, which always takes the realm's own algorithm.
+ * @param listed - The client's operator-set list of resources: its
+ *   `audience`, unless the grant has one of its own (the JWT bearer grant's
+ *   ID-JAG targets).
  */
 async function accessTokenSigningFor(
   ctx: HandlerContext<{ grant_type: string }>,
   aud: string | readonly string[],
   userId: string | null = null,
-  registered?: RegisteredResources
+  registered?: RegisteredResources,
+  listed: readonly string[] | null = ctx.client.audience
 ): Promise<AccessTokenSigningOptions | undefined> {
   const resources =
     registered ??
@@ -976,6 +989,10 @@ async function accessTokenSigningFor(
     throw new InvalidTargetError(AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION);
   }
   if (choice.kind === 'realm') return undefined;
+  if (unlistedAlgorithmResources(listed, aud, resources).length > 0) {
+    await emitRequestFailed(ctx, 'invalid_target', RESOURCE_NOT_LISTED_REASON, userId);
+    throw new InvalidTargetError(RESOURCE_NOT_LISTED_DESCRIPTION);
+  }
   if (!(await realmHoldsActiveTokenKey(ctx.fastify, ctx.realmId, choice.algorithm))) {
     throw withEventReason(
       new Error(
@@ -3526,8 +3543,16 @@ async function handleJwtBearer(
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
   // The assertion's `jti` is already spent (GATE 2): a refusal here burns it.
   await assertReservedAudiencesListed(ctx, aud, user.id);
-  // The algorithm the assertion's resource asks for (#1177).
-  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id);
+  // The algorithm the assertion's resource asks for (#1177). This grant's
+  // list of the resources a client may be issued a token for is its ID-JAG
+  // targets, which the assertion's resource has passed already.
+  const accessTokenSigning = await accessTokenSigningFor(
+    ctx,
+    aud,
+    user.id,
+    undefined,
+    idJagTargetAllowlist(client)
+  );
   // An admin token comes only from a sign-in at QAuth itself (ADR-019
   // Decision 7), never from another identity provider's assertion: no admin
   // scope and no admin audience here, whatever grants the user holds (#510).

@@ -6,6 +6,7 @@ import {
   accessTokenAlgorithmOf,
   needsRegisteredResources,
   realmHoldsActiveTokenKey,
+  unlistedAlgorithmResources,
 } from './access-token-algorithm';
 import type { RegisteredResource, RegisteredResources } from './protected-resources';
 
@@ -85,6 +86,34 @@ describe('accessTokenAlgorithmOf', () => {
       expect(accessTokenAlgorithmOf(OWN_RESOURCE, [resource(OWN_RESOURCE, value)])).toEqual({
         kind: 'realm',
       });
+    }
+  });
+});
+
+describe('unlistedAlgorithmResources', () => {
+  it('names each resource with an algorithm of its own that the list does not', () => {
+    expect(unlistedAlgorithmResources([RSA_RESOURCE], RSA_RESOURCE, REGISTERED)).toEqual([]);
+    expect(
+      unlistedAlgorithmResources([RSA_RESOURCE], [RSA_RESOURCE, OTHER_RSA_RESOURCE], REGISTERED)
+    ).toEqual([OTHER_RSA_RESOURCE]);
+    expect(unlistedAlgorithmResources(['my-client'], RSA_RESOURCE, REGISTERED)).toEqual([
+      RSA_RESOURCE,
+    ]);
+  });
+
+  it("asks no listing of a resource of the realm's own algorithm, an unregistered one or a client_id", () => {
+    for (const aud of [OWN_RESOURCE, 'https://unregistered.example/api', 'my-client']) {
+      expect(unlistedAlgorithmResources(null, aud, REGISTERED)).toEqual([]);
+    }
+    // A QAuth API audience takes the realm's own, whatever a row says.
+    expect(
+      unlistedAlgorithmResources(null, ADMIN_AUDIENCE, [resource(ADMIN_AUDIENCE, 'RS256')])
+    ).toEqual([]);
+  });
+
+  it('lists nothing from a list that is not one', () => {
+    for (const listed of [null, undefined, RSA_RESOURCE as unknown as string[]]) {
+      expect(unlistedAlgorithmResources(listed, RSA_RESOURCE, REGISTERED)).toEqual([RSA_RESOURCE]);
     }
   });
 });

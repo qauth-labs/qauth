@@ -22,6 +22,13 @@ import type { RegisteredResources } from './protected-resources';
  *   audience it names. A request whose audiences take different algorithms
  *   is refused (`invalid_target`, at `/oauth/authorize` and at the token
  *   endpoint): QAuth never picks one of them for both.
+ * - **Listed clients only.** A resource that asked for RS256 is often a
+ *   third party that trusts a token by its issuer and audience alone, as a
+ *   workload identity federation does, whichever client it was issued to.
+ *   So a token for it is issued only to a client whose operator-set list
+ *   names it ({@link unlistedAlgorithmResources}), as a QAuth API audience is
+ *   (`unlistedReservedAudiences`); any other client is refused
+ *   (`invalid_target`, at `/oauth/authorize` and at the token endpoint).
  * - **No fallback.** A token for a resource that asked for RS256 is signed
  *   with RS256 or not at all: a realm without an active RS256 key is refused
  *   the token (`server_error`), never handed one the resource would refuse.
@@ -83,6 +90,29 @@ export function needsRegisteredResources(aud: string | readonly string[]): boole
   return audiences.some((audience) => !isReservedAudience(audience));
 }
 
+/**
+ * The audiences of `aud` a client is not issued a token for: each a
+ * registered resource that asked for an algorithm of its own, which
+ * `listed`, the client's operator-set list, does not name. That list is the
+ * client's stored `audience`, never its id, on every grant but the JWT
+ * bearer grant, whose list is the client's ID-JAG targets (ADR-011). A
+ * dynamically registered client lists nothing, since registration stores no
+ * `audience`; a CIMD client lists what its `cimd_clients` entry gives it.
+ * Anything but an array lists nothing, so a malformed value never matches.
+ */
+export function unlistedAlgorithmResources(
+  listed: readonly string[] | null | undefined,
+  aud: string | readonly string[],
+  registered: RegisteredResources
+): string[] {
+  const named = new Set<string>(Array.isArray(listed) ? listed : []);
+  return [aud]
+    .flat()
+    .filter(
+      (audience) => algorithmOfAudience(audience, registered) !== null && !named.has(audience)
+    );
+}
+
 /** The caller role the auth server names on the signer, as the JWT plugin does. */
 const SIGNER_CALLER = 'local';
 
@@ -101,6 +131,17 @@ export async function realmHoldsActiveTokenKey(
 
 /** The reason of the failure event of a token refused for want of its key. */
 export const ACCESS_TOKEN_KEY_MISSING_REASON = 'access_token_signing_key_missing';
+
+/**
+ * The reason of the failure event of a request for a resource with an
+ * algorithm of its own that the client does not list: the reason the
+ * `client_credentials` grant gives a resource outside the client's audience.
+ */
+export const RESOURCE_NOT_LISTED_REASON = 'resource_outside_client_audience';
+
+/** What a client is told when it asks for such a resource. */
+export const RESOURCE_NOT_LISTED_DESCRIPTION =
+  'requested resource is outside the client audience allowlist';
 
 /** The reason of the failure event of a request whose audiences take different algorithms. */
 export const AUDIENCE_ALGORITHM_CONFLICT_REASON = 'audience_algorithm_conflict';

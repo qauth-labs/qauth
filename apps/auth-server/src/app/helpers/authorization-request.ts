@@ -10,6 +10,9 @@ import {
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
   AUDIENCE_ALGORITHM_CONFLICT_REASON,
   needsRegisteredResources,
+  RESOURCE_NOT_LISTED_DESCRIPTION,
+  RESOURCE_NOT_LISTED_REASON,
+  unlistedAlgorithmResources,
 } from './access-token-algorithm';
 import { mintAuthorizationCode } from './authorization-code';
 import type { AuthorizationErrorParams } from './authorization-error';
@@ -267,22 +270,31 @@ export async function checkAuthorizationRequest(
     };
   }
 
-  // #1177: the token is one credential for every resource it names, signed
-  // with one algorithm. Resources that take different ones, a registered
-  // resource that asked for RS256 beside one that did not, can share no
-  // token, so the request is refused here, before anyone signs in for a code
-  // the token endpoint would refuse. The token endpoint checks again, with
-  // the resources the token is issued for. One resource always agrees with
-  // itself, and QAuth's own audiences take the realm's own algorithm: the
-  // registrations are read only when they can decide.
+  // #1177: a registered resource that asked for RS256 is issued a token only
+  // for a client whose `audience` lists it, and the token is one credential
+  // for every resource it names, signed with one algorithm, so resources that
+  // take different ones can share no token. Either request is refused here,
+  // before anyone signs in for a code the token endpoint would refuse. The
+  // token endpoint checks again, with the resources the token is issued for.
+  // QAuth's own audiences take the realm's own algorithm: the registrations
+  // are read only when they can decide.
   const resources = query.resource ?? [];
-  if (resources.length > 1 && needsRegisteredResources(resources)) {
+  if (resources.length > 0 && needsRegisteredResources(resources)) {
     const registered = await registeredResourcesOf(fastify, realm.id);
-    if (accessTokenAlgorithmOf(resources, registered).kind === 'conflict') {
+    const refusal =
+      unlistedAlgorithmResources(client.audience, resources, registered).length > 0
+        ? { reason: RESOURCE_NOT_LISTED_REASON, description: RESOURCE_NOT_LISTED_DESCRIPTION }
+        : accessTokenAlgorithmOf(resources, registered).kind === 'conflict'
+          ? {
+              reason: AUDIENCE_ALGORITHM_CONFLICT_REASON,
+              description: AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+            }
+          : undefined;
+    if (refusal !== undefined) {
       await emitUserEvent(
         request,
         'urn:qauth:event:authorization.failed:v1-rc.0',
-        { error: 'invalid_target', reason: AUDIENCE_ALGORITHM_CONFLICT_REASON },
+        { error: 'invalid_target', reason: refusal.reason },
         clientEvent
       );
       return {
@@ -290,7 +302,7 @@ export async function checkAuthorizationRequest(
         client,
         params: {
           error: 'invalid_target',
-          error_description: AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+          error_description: refusal.description,
           state: query.state ?? undefined,
           iss,
         },
