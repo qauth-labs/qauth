@@ -187,8 +187,9 @@ signs anyone in, and an `id_token_hint` that does not verify, or was issued
 to another client, names no signed-in account. `max_age` applies to the
 account chosen. The errors go to the `redirect_uri` with `state` and `iss`,
 as any authorization error does. Under `prompt=none`, a `login_hint` whose
-account needs a sign-in, a consent or another interaction gets the same
-`login_required` as one that names no signed-in account, so a guess tells a
+account needs a sign-in, a consent or another interaction, or for which the
+request is refused, gets the same `login_required` as one that names no
+signed-in account, so a guess tells a
 client nothing about the browser's accounts. The account a request goes on
 with becomes the one the browser acts as once a code is issued for it, or the
 consent page shows it: a request answered with an error leaves the browser

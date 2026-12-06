@@ -1817,6 +1817,32 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     expect(needsConsent.state.headers['Set-Cookie']).toBeUndefined();
   });
 
+  it('answers prompt=none for a hinted account whose request is refused a scope as for one the browser does not hold', async () => {
+    // agent:exec is refused for a client that is not an agent once there is an account to act for.
+    const refused = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: BOB.identifier,
+      scope: 'email agent:exec',
+    });
+    // Consented: the scope's refusal is the only one in play.
+    (refused.fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      scopes: ['email', 'agent:exec'],
+      revokedAt: null,
+    });
+    const notHeld = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'carol@example.com',
+      scope: 'email agent:exec',
+    });
+
+    await refused.call();
+    await notHeld.call();
+
+    expect(refused.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(refused.state).error).toBe('login_required');
+    expect(refused.state.redirected).toBe(notHeld.state.redirected);
+  });
+
   it('takes the hints out of the consent page and makes the account a hint names the one the browser acts as only there', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
       login_hint: BOB.identifier,

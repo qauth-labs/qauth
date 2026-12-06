@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accounts and no hint is answered `account_selection_required` on the
   redirect URI with `iss` and `state`, and a hint that names no signed-in
   account `login_required`, as is a hinted account that needs a sign-in, a
-  consent or another interaction, so a guess tells a client nothing about
+  consent or another interaction, or for which the request is refused, so a guess tells a client nothing about
   the browser's accounts; both are recorded as `step_up.required`. The
   Interaction API defines the `add_account` path marker, "Use another
   account" beside a consent or a sign-in asked for again, which ends no

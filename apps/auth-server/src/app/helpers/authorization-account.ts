@@ -54,7 +54,7 @@ export type AuthorizationAccount =
       readonly select?: () => Promise<void>;
       /**
        * The account was picked by a `login_hint` under `prompt=none`, with no
-       * `id_token_hint`: an error the decision answers about it is answered
+       * `id_token_hint`: any error the decision answers for it is answered
        * as {@link hintedAccountUnavailable} instead, so the answer does not
        * tell a client which accounts the browser holds (#548).
        */
@@ -68,7 +68,8 @@ export type AuthorizationAccount =
 /**
  * The answer to a `prompt=none` request whose hint names an account that
  * cannot be used without the person: one the browser does not hold, or one
- * it holds that needs a sign-in, a consent or another interaction. The same
+ * it holds that needs a sign-in, a consent or another interaction, or for
+ * which the request is refused (a scope, a resource). The same
  * answer for every such account, so a client that sends guesses learns
  * nothing about which accounts the browser holds beyond what an account that
  * granted it access tells it (#548).

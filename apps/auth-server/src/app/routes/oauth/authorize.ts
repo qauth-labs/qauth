@@ -90,17 +90,6 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
 }
 
 /**
- * The `prompt=none` errors a decision answers about the account the request
- * is for (#548): a hinted account's are answered as one the browser does not
- * hold (`hintedAccountUnavailable`).
- */
-const ACCOUNT_ERRORS: ReadonlySet<string> = new Set([
-  'login_required',
-  'consent_required',
-  'interaction_required',
-]);
-
-/**
  * The authorize URL a server-rendered page carries (#548): the request
  * without the parameters that would send the person back to the same page,
  * or that the page has no use for. `prompt=select_account` asked for the
@@ -273,9 +262,11 @@ export default async function (fastify: FastifyInstance) {
       case 'error':
         // Before the person has seen any QAuth page: shown on the issuer
         // for a client no operator provisioned (RFC 9700 §4.11.2).
-        if (account?.hinted === true && ACCOUNT_ERRORS.has(outcome.params.error)) {
-          // A hinted account that needs the person is answered as one the
-          // browser does not hold (#548).
+        if (account?.hinted === true) {
+          // A hinted account the request cannot go on with is answered as one
+          // the browser does not hold, whatever the refusal (#548): a consent,
+          // a sign-in or an interaction it needs, or a scope or a resource
+          // refused for the client once an account is there.
           return sendAuthorizationError(
             reply,
             target.client,
