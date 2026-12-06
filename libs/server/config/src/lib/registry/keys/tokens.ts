@@ -53,7 +53,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'ed25519',
     since: '0.1.0',
-    docs: 'Which signature algorithms are enabled: `ed25519`, or `ed25519+ml-dsa-65` to add ML-DSA-65 and ML-DSA-87, the two ML-DSA parameter sets a hybrid pair may have (ML-DSA-65 unless a realm creates a pair with ML-DSA-87).',
+    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ed25519`, `ed25519+ml-dsa-65`, `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`; every value enables both classical algorithms, Ed25519 (`EdDSA`) and ECDSA P-384 (`ES384`, since 0.3.0), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid pair may have, ML-DSA-65 and ML-DSA-87, so a realm keeps signing with the keys it has; the classical algorithm and the ML-DSA set the value names are the ones a realm's first token and event keys and its first hybrid pair get, and an existing realm's keys do not change.",
   },
   {
     name: 'HYBRID_SIGNING_ENABLED',
@@ -63,7 +63,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'false',
     since: '0.1.0',
-    docs: "Turn on hybrid Ed25519 and ML-DSA signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, whose second key is ML-DSA-65 or, if the realm chose it, ML-DSA-87, and a realm whose active Ed25519 token key has no ML-DSA half refuses to start.",
+    docs: "Turn on hybrid signing, a classical signature (Ed25519 or P-384) with an ML-DSA one, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`); the realm's key store holds the pair, whose second key is ML-DSA-65 or ML-DSA-87, as the mode or the realm chose, and a realm whose active classical token key has no ML-DSA half refuses to start.",
   },
   {
     name: 'ML_DSA_BACKEND',

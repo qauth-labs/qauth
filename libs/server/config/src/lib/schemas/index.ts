@@ -26,7 +26,13 @@ export {
   botChallengeEnvSchema,
   type BotChallengeProviderKind,
 } from './bot-challenge';
-export { type CryptoEnv, cryptoEnvSchema } from './crypto';
+export {
+  type CryptoEnv,
+  cryptoEnvSchema,
+  HYBRID_SIGNING_ALGORITHM_MODES,
+  SIGNING_ALGORITHM_MODES,
+  type SigningAlgorithmMode,
+} from './crypto';
 export { type DatabaseEnv, databaseEnvSchema } from './database';
 export { type DeploymentNodesEnv, deploymentNodesEnvSchema } from './deployment-nodes';
 export { type DpopEnv, dpopEnvSchema } from './dpop';
