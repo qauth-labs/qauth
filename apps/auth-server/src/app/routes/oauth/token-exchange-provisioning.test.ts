@@ -256,6 +256,8 @@ function createTokenStub(persistedClient: {
         findByRealmProviderSub: vi.fn().mockResolvedValue(undefined),
       },
       userAttributes: { findVerifiedByUserIdAndKey: vi.fn().mockResolvedValue([]) },
+      // No registered resource: every token takes the realm's own algorithm (#1177).
+      protectedResources: { listByRealm: vi.fn().mockResolvedValue([]) },
       refreshTokens: {
         create: vi.fn(),
         findByTokenHashIncludingRevoked: vi.fn(),
