@@ -414,6 +414,7 @@ describe('the realm representation (#517)', () => {
     enabled: true,
     isOperator: false,
     sandboxOfRealmId: null,
+    issuer: 'https://example.com',
     createdAt: new Date('2026-11-01T10:00:00.000Z'),
     updatedAt: new Date('2026-11-02T10:00:00.000Z'),
   };
@@ -425,7 +426,14 @@ describe('the realm representation (#517)', () => {
       adminPipeline: { transaction: { id: 'tx' } },
       server: {
         repositories: {
-          realms: { findById: vi.fn(async () => ROW), findSandboxOf: vi.fn(async () => undefined) },
+          realms: {
+            findById: vi.fn(async () => ROW),
+            findSandboxOf: vi.fn(async () => undefined),
+            listHosts: vi.fn(async () => [
+              { host: 'example.com', kind: 'primary', realmId: REALM },
+              { host: 'api.example.com', kind: 'endpoint', realmId: REALM },
+            ]),
+          },
         },
         realmSecretStore: { isSet: vi.fn(async () => true) },
         policyStore: {
@@ -453,6 +461,11 @@ describe('the realm representation (#517)', () => {
       updatedAt: '2026-11-02T10:00:00.000Z',
       sandboxOf: null,
       sandbox: null,
+      issuer: 'https://example.com',
+      hosts: [
+        { host: 'example.com', kind: 'primary' },
+        { host: 'api.example.com', kind: 'endpoint' },
+      ],
       policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
     });
     const smtp = (body.policies as { mail: { smtp: Record<string, unknown> } }).mail.smtp;
