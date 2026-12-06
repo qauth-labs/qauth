@@ -8,6 +8,7 @@ import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { AUTHORIZE_BODY_LIMIT_BYTES } from '../../constants';
 import { accountPoliciesOf } from '../../helpers/account-policies';
+import { authorizationAccount } from '../../helpers/authorization-account';
 import { actionRefusal } from '../../helpers/authorization-actions';
 import { sendAuthorizationError } from '../../helpers/authorization-error';
 import {
@@ -78,7 +79,34 @@ function withoutUpstreamRoute(query: AuthorizeQuery): AuthorizeQuery {
   const held = { ...query };
   delete held.qauth_upstream;
   delete held.qauth_link;
+  // Read once, at the endpoint (#548): an ID token, with the claims it
+  // carries, is not held longer than the request that sent it.
+  delete held.id_token_hint;
   return held;
+}
+
+/**
+ * The authorize URL the sign-in page's return trip replays (#548): the
+ * request without the parameters that would send the person back to the
+ * same page. `prompt=select_account` asked for the choice the sign-in made;
+ * the hints picked among the browser's accounts, and the person may have
+ * signed in to another (the sign-in page reads neither). Rebuilt from the
+ * validated request, as a POST's is, when there is something to leave out.
+ */
+function signInReturnUrl(request: FastifyRequest, query: AuthorizeQuery): string {
+  const chooser = query.prompt === 'select_account';
+  if (!chooser && query.login_hint === undefined && query.id_token_hint === undefined) {
+    return buildAuthorizeUrlWithParams(request);
+  }
+  const held: Record<string, unknown> = { ...query };
+  if (chooser) delete held['prompt'];
+  delete held['login_hint'];
+  delete held['id_token_hint'];
+  const usp = new URLSearchParams();
+  appendAuthorizeParams(usp, held);
+  const path = request.url.split('?')[0];
+  const qs = usp.toString();
+  return qs.length > 0 ? `${path}?${qs}` : path;
 }
 
 /**
@@ -196,7 +224,19 @@ export default async function (fastify: FastifyInstance) {
     // nothing: without a session the user signs in first. A set-up
     // (`qauth_action`, #1108) takes a fresh sign-in whatever session the
     // browser has, as a link does: decided as a request with no session.
-    const browserSession = await resolveBrowserSession(fastify, request, reply);
+    let browserSession: BrowserSession | null;
+    if (linkTo !== undefined || query.qauth_action !== undefined) {
+      browserSession = await resolveBrowserSession(fastify, request, reply);
+    } else {
+      // The browser may be signed in to several accounts (#548): which one
+      // the request is for, if any, comes first.
+      const account = await authorizationAccount(fastify, request, reply, target, query);
+      if (account.kind === 'error') {
+        return sendAuthorizationError(reply, target.client, query.redirect_uri, account.params);
+      }
+      if (account.kind === 'chooser') return startChooser(request, reply, target, query);
+      browserSession = account.session;
+    }
     const outcome = await decideAuthorization(
       fastify,
       request,
@@ -230,8 +270,34 @@ export default async function (fastify: FastifyInstance) {
         if (env.INTERACTION_UI_ENABLED) {
           return startCeremony(request, reply, target, query, outcome, browserSession);
         }
-        return sendToPage(request, reply, outcome);
+        return sendToPage(request, reply, query, outcome);
     }
+  };
+
+  /**
+   * The account chooser (#548, `prompt=select_account`): the person signs in
+   * to the account they choose, whichever accounts the browser holds, and no
+   * code is issued without it. The chooser screen is the ceremony app's
+   * (#657); until it ships, the choice is the sign-in itself: an interaction
+   * at its first step, carrying no session in, so "Not you?" there ends none,
+   * or the sign-in page, its return trip without the prompt and the intent
+   * in the pending authorization.
+   */
+  const startChooser = (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    target: AuthorizationTarget,
+    query: AuthorizeQuery
+  ) => {
+    if (env.INTERACTION_UI_ENABLED) {
+      return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
+    }
+    return redirectToLoginWithPendingAuthorization(
+      fastify,
+      reply,
+      signInReturnUrl(request, query),
+      { intent: 'select_account' }
+    );
   };
 
   /**
@@ -433,12 +499,17 @@ export default async function (fastify: FastifyInstance) {
   const sendToPage = (
     request: FastifyRequest,
     reply: FastifyReply,
+    query: AuthorizeQuery,
     outcome: Extract<AuthorizationOutcome, { kind: 'sign_in' | 'consent' }>
   ) => {
-    const requestUrlWithParams = buildAuthorizeUrlWithParams(request);
     if (outcome.kind === 'sign_in') {
-      return redirectToLoginWithPendingAuthorization(fastify, reply, requestUrlWithParams);
+      return redirectToLoginWithPendingAuthorization(
+        fastify,
+        reply,
+        signInReturnUrl(request, query)
+      );
     }
+    const requestUrlWithParams = buildAuthorizeUrlWithParams(request);
     // Guard the `?` index: `buildAuthorizeUrlWithParams` can return a
     // query-less path (empty reconstructed POST body), and `slice(-1)` would
     // yield a corrupt `/ui/consent<lastchar>`.

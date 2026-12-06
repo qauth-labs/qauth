@@ -159,6 +159,35 @@ describe('[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — ui_locales, at most
   });
 });
 
+describe("[GET /oauth/authorize] OIDC Core 1.0 §3.1.2.1 — the browser's accounts: prompt=select_account and id_token_hint", () => {
+  it('sends the browser to sign in for prompt=select_account, never issuing a code (§3.1.2.1)', async () => {
+    const { params } = authorizationRequest({ prompt: 'select_account' });
+
+    const response = await call('GET /oauth/authorize', { query: params });
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get('location') ?? '', baseUrl);
+    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+    expect(location.searchParams.has('code')).toBe(false);
+  });
+
+  it('ignores an id_token_hint that does not verify, and sends the browser to sign in (§3.1.2.1)', async () => {
+    const { params } = authorizationRequest({ id_token_hint: 'e30.e30.not-a-signature' });
+
+    const response = await call('GET /oauth/authorize', { query: params });
+
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get('location') ?? '', baseUrl);
+    expect(location.pathname, 'a sign-in page of the issuer, not the client').toMatch(/^\/ui\//);
+  });
+
+  it('refuses an id_token_hint over 8192 characters with 400 invalid_request, without redirecting (§3.1.2.1)', async () => {
+    const { params } = authorizationRequest({ id_token_hint: 'a'.repeat(8193) });
+
+    await expectRefusedWithoutRedirect(await call('GET /oauth/authorize', { query: params }));
+  });
+});
+
 describe('[GET /oauth/authorize] RFC 9207 §2 — iss on every authorization response', () => {
   it('adds the iss equal to the published issuer to a login_required error under prompt=none (§2, §2.3; OIDC Core 1.0 §3.1.2.1)', async () => {
     const request = authorizationRequest({ prompt: 'none' });
