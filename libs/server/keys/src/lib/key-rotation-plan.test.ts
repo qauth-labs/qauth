@@ -95,6 +95,7 @@ describe('the rotating purposes', () => {
   it('are the automatic, unscoped purposes', () => {
     expect(AUTOMATIC_ROTATION_PURPOSES).toEqual([
       'token_signing',
+      'ml_dsa_token_signing',
       'event_signing',
       'oid4vp_response_encryption',
       'data_at_rest',

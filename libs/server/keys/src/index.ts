@@ -172,6 +172,7 @@ export {
   SIGNER_OPERATIONS,
   type SignerOperation,
   type SignHybridRequest,
+  type SignJwsAlgorithm,
   type SignJwsRequest,
   type SignWebhookRequest,
   type VerificationKey,
@@ -215,7 +216,10 @@ export {
 } from './lib/signer-service';
 export {
   CLIENT_ASSERTION_TYP,
+  ID_TOKEN_ALGORITHMS,
+  type IdTokenAlgorithm,
   idTokenAlgorithm,
+  isIdTokenAlgorithm,
   isJwksPurpose,
   isJwsSigningPurpose,
   isTypAllowed,
@@ -228,8 +232,10 @@ export {
   jwsPurposeOfTyp,
   type JwsSigningPurpose,
   type JwsTyp,
+  ML_DSA_TOKEN_TYPS,
   OID4VP_REQUEST_OBJECT_TYP,
   REALM_JWKS_PURPOSES,
+  type RealmJwksPurpose,
   VERIFICATION_KEY_PURPOSES,
   type VerificationKeyPurpose,
 } from './lib/signer-typ';

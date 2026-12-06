@@ -10,17 +10,23 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
     expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA', 'ES384']);
   });
 
-  it('enables EdDSA and both ML-DSA parameter sets in ed25519+ml-dsa-65 mode (#1198)', () => {
+  it('enables EdDSA and every ML-DSA parameter set in ed25519+ml-dsa-65 mode (#1198, #1241)', () => {
     const parsed = cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' });
-    expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384']);
+    expect(parsed.enabledSignatureAlgorithms).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'ML-DSA-87',
+      'ML-DSA-44',
+      'ES384',
+    ]);
   });
 
   // #1245: the mode's own classical algorithm and ML-DSA set come first among
   // their kind, because a realm's new keys get the first of each.
   it.each([
     ['ecdsa-p384', ['ES384', 'EdDSA']],
-    ['ecdsa-p384+ml-dsa-65', ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA']],
-    ['ecdsa-p384+ml-dsa-87', ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA']],
+    ['ecdsa-p384+ml-dsa-65', ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'EdDSA']],
+    ['ecdsa-p384+ml-dsa-87', ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'ML-DSA-44', 'EdDSA']],
   ] as const)('enables %s with its own algorithms first (#1245)', (mode, enabled) => {
     const parsed = cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: mode });
     expect(parsed.SIGNING_ALGORITHM_MODE).toBe(mode);
@@ -36,6 +42,8 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
       const hybrid = (HYBRID_SIGNING_ALGORITHM_MODES as readonly string[]).includes(mode);
       expect(enabled.includes('ML-DSA-65'), mode).toBe(hybrid);
       expect(enabled.includes('ML-DSA-87'), mode).toBe(hybrid);
+      // #1241: ML-DSA-44 signs plain ML-DSA tokens only, under the same modes.
+      expect(enabled.includes('ML-DSA-44'), mode).toBe(hybrid);
     }
   });
 

@@ -31,7 +31,11 @@ Example, an RS256 signing key for an OpenID Foundation conformance run:
 
 Example, the next pair of a realm moving to an ML-DSA-87 partner:
 
-  pnpm nx run auth-server:keys:create --purpose=token_signing --status=next --companion=ML-DSA-87`;
+  pnpm nx run auth-server:keys:create --purpose=token_signing --status=next --companion=ML-DSA-87
+
+Example, the key that signs the plain ML-DSA-65 tokens clients and resources may ask for:
+
+  pnpm nx run auth-server:keys:create --purpose=ml_dsa_token_signing --algorithm=ML-DSA-65`;
 
 /** Thrown for arguments the command does not take; the message ends with the usage. */
 export class KeysCreateUsageError extends Error {

@@ -212,6 +212,7 @@ describe('keyLifetimeOf (#542)', () => {
     expect(LONGEST_TOKEN_LIFETIME_MS).toBe(DAY);
     for (const purpose of [
       'token_signing',
+      'ml_dsa_token_signing',
       'event_signing',
       'oid4vp_response_encryption',
     ] as const) {
