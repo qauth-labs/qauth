@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   accessTokenAlgorithmOf,
   needsRegisteredResources,
-  realmHoldsActiveTokenKey,
   unlistedAlgorithmResources,
 } from './access-token-algorithm';
 import type { RegisteredResource, RegisteredResources } from './protected-resources';
+import { realmHoldsActiveTokenKey } from './token-signing-key';
 
 /**
  * Which algorithm signs an access token for an audience set (#1177): the

@@ -2,7 +2,6 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import { PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { realmHoldsActiveTokenKey } from '../../helpers/access-token-algorithm';
 import type {
   AdminOperationDefinition,
   ClassifyInput,
@@ -11,6 +10,7 @@ import type {
   RenderInput,
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import {
   CREATE_HEADER_LINES,
   resourceServerChangeLines,

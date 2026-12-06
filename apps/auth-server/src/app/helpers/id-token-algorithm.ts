@@ -2,7 +2,7 @@ import type { IdTokenSigningOptions } from '@qauth-labs/fastify-plugin-jwt';
 import { isIdTokenSignedResponseAlg } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
-import { realmHoldsActiveTokenKey } from './access-token-algorithm';
+import { realmHoldsActiveTokenKey } from './token-signing-key';
 import { withEventReason } from './user-events';
 
 /**

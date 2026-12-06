@@ -1,7 +1,6 @@
 import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
-import type { AccessTokenSigningAlgorithm, IdTokenAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
+import type { AccessTokenSigningAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
-import type { FastifyInstance } from 'fastify';
 
 import type { RegisteredResources } from './protected-resources';
 
@@ -119,36 +118,6 @@ export function unlistedAlgorithmResources(
     .filter(
       (audience) => algorithmOfAudience(audience, registered) !== null && !named.has(audience)
     );
-}
-
-/** The caller role the auth server names on the signer, as the JWT plugin does. */
-const SIGNER_CALLER = 'local';
-
-/**
- * Whether the realm holds an active key of `algorithm` that signs tokens:
- * its `token_signing` key of a classical algorithm, or its
- * `ml_dsa_token_signing` key of an ML-DSA set (#1241), never the ML-DSA key
- * of a hybrid pair. One the signer would sign a token of it with now.
- *
- * An ML-DSA set counts only while `SIGNING_ALGORITHM_MODE` enables it too:
- * the signer refuses a key of a set the mode no longer names, so the check
- * reads the jwt plugin's list of the sets it signs plain tokens with, the
- * enabled ones it holds an active key of. Without it, a token request
- * would spend its authorization code before the signer refused the token.
- */
-export async function realmHoldsActiveTokenKey(
-  fastify: Pick<FastifyInstance, 'signer' | 'jwtUtils'>,
-  realmId: string,
-  algorithm: AccessTokenSigningAlgorithm | IdTokenAlgorithm
-): Promise<boolean> {
-  if (isMlDsaAlgorithm(algorithm)) {
-    const signable: readonly string[] = await fastify.jwtUtils.getIdTokenSigningAlgorithms({
-      id: realmId,
-    });
-    return signable.includes(algorithm);
-  }
-  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, 'token_signing');
-  return keys.some((key) => key.status === 'active' && key.algorithm === algorithm);
 }
 
 /** The reason of the failure event of a token refused for want of its key. */

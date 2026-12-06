@@ -30,7 +30,6 @@ import {
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
   AUDIENCE_ALGORITHM_CONFLICT_REASON,
   needsRegisteredResources,
-  realmHoldsActiveTokenKey,
   RESOURCE_NOT_LISTED_DESCRIPTION,
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
@@ -100,6 +99,7 @@ import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { isJtiRevoked } from '../../helpers/token-revocation';
+import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
   emitUserEvent,
