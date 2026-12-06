@@ -352,32 +352,34 @@ another way.
 ## Hybrid post-quantum tokens
 
 With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005), QAuth signs every
-access token twice: an ordinary Ed25519 JWS, whose signed header carries
+access token twice: an ordinary JWS, signed with the realm's classical key
+(Ed25519, or P-384 since #1245), whose signed header carries
 `pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA signature over the
 same bytes: ML-DSA-65, or ML-DSA-87 for a realm whose pair has that partner
-(#1198). The JWKS publishes the ML-DSA public key beside the Ed25519 one, as
+(#1198). The JWKS publishes the ML-DSA public key beside the classical one, as
 a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the signature,
 4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87, does not travel with it. QAuth hands it out over introspection, as
 `pqc_signature`.
 
-A guard that checks only the Ed25519 signature gains nothing from this: whoever
-can forge Ed25519 sends a token without the `pqc_*` members, and it is
+A guard that checks only the classical signature gains nothing from this:
+whoever can forge it sends a token without the `pqc_*` members, and it is
 accepted. The `pqc` option decides what the guard requires. Left unset, it is
 `'required'` while the AS JWKS publishes an `AKP` key, and `'off'` only while
 it publishes none.
 
-| `pqc`        | A token that asserts a post-quantum signature   | A token signed with Ed25519 alone |
-| ------------ | ----------------------------------------------- | --------------------------------- |
-| `'required'` | verified; refused unless its signature is valid | refused                           |
-| `'accept'`   | verified; refused unless its signature is valid | accepted: a downgrade             |
-| `'off'`      | accepted on its Ed25519 signature, as before    | accepted                          |
+| `pqc`        | A token that asserts a post-quantum signature   | A token with a classical signature alone |
+| ------------ | ----------------------------------------------- | ---------------------------------------- |
+| `'required'` | verified; refused unless its signature is valid | refused                                  |
+| `'accept'`   | verified; refused unless its signature is valid | accepted: a downgrade                    |
+| `'off'`      | accepted on its classical signature, as before  | accepted                                 |
 
 The default follows the issuer, not this package's version: a guard pointed at
-an issuer that signs hybrid refuses a token signed with Ed25519 alone, and a
+an issuer that signs hybrid refuses a token with a classical signature alone, and a
 guard pointed at a classical issuer validates exactly as before. `'accept'` is
 for a migration window, while tokens issued before the issuer turned hybrid
 signing on are still in flight (one access token lifetime). The guard logs the
-choice once, at start, as a downgrade. `'off'` checks Ed25519 alone on purpose.
+choice once, at start, as a downgrade. `'off'` checks the classical signature
+alone on purpose, with the algorithms `allowedAlgorithms` allows.
 
 A token whose signed header asserts a post-quantum signature is held to it in
 every mode but `'off'`: it is refused when its detached signature is missing,
@@ -438,12 +440,12 @@ await app.register(resourceGuardPlugin, {
   relies on the introspection verdict; QAuth's introspection checks the
   ML-DSA half itself before it answers `active`.
 - The default reads the JWKS, not the issuer's switch. While the AS JWKS still
-  publishes its ML-DSA key, a guard with `pqc` unset refuses tokens signed
-  with Ed25519 alone, also after the issuer turns hybrid signing off. Before
+  publishes its ML-DSA key, a guard with `pqc` unset refuses tokens with a
+  classical signature alone, also after the issuer turns hybrid signing off. Before
   turning it off, set `pqc: 'accept'` on the guards, or retire the ML-DSA key
   from the JWKS.
 - In introspection mode, a JWKS outage falls through to the introspection
-  verdict only while the guard checks Ed25519 alone: `pqc: 'off'`, or `pqc`
+  verdict only while the guard checks the classical signature alone: `pqc: 'off'`, or `pqc`
   unset before the JWKS was seen to publish an `AKP` key. Otherwise the token
   is refused, as in `jwt` mode.
 - The ML-DSA signature, of either parameter set, is verified with

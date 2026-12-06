@@ -54,9 +54,9 @@ export interface ValidatedToken {
   raw: Record<string, unknown>;
   /**
    * Whether the guard verified the token's post-quantum half: the ML-DSA-65
-   * signature of a hybrid token, over the same signing input as its Ed25519
-   * signature (#741, ADR-005). `false` when the guard checked the Ed25519
-   * signature alone: with `pqc: 'off'`, for a token that asserts no
+   * signature of a hybrid token, over the same signing input as its
+   * classical signature, Ed25519 or P-384 (#741, #1245, ADR-005). `false` when
+   * the guard checked the classical signature alone: with `pqc: 'off'`, for a token that asserts no
    * post-quantum signature under `pqc: 'accept'`, and from a
    * {@link JwtValidator} or {@link IntrospectionValidator} used on its own.
    */
@@ -66,16 +66,17 @@ export interface ValidatedToken {
 /**
  * Whether the guard checks the post-quantum half of a hybrid token (#741).
  *
- * A hybrid token is an ordinary Ed25519 JWS whose signed header carries
- * `pqc_ver`, `pqc_alg` and `pqc_kid`; its ML-DSA-65 signature is detached,
- * and QAuth delivers it over introspection (ADR-005).
+ * A hybrid token is an ordinary JWS, signed with Ed25519 or, since #1245,
+ * P-384, whose signed header carries `pqc_ver`, `pqc_alg` and `pqc_kid`; its
+ * ML-DSA signature is detached, and QAuth delivers it over introspection
+ * (ADR-005).
  *
- * - `off` — the Ed25519 signature alone, as before #741. The post-quantum
+ * - `off` — the classical signature alone, as before #741. The post-quantum
  *   members are ignored.
  * - `accept` — a token whose signed header asserts a post-quantum signature
  *   must come with a valid one; a token that asserts none is accepted on its
- *   Ed25519 signature. This is a downgrade: anyone able to forge Ed25519
- *   sends a token that asserts none. Use it only while an issuer that now
+ *   classical signature. This is a downgrade: anyone able to forge the
+ *   classical signature sends a token that asserts none. Use it only while an issuer that now
  *   signs hybrid still has classical tokens in flight.
  * - `required` — every token must come with a valid post-quantum signature.
  */
@@ -247,9 +248,10 @@ export interface ResourceGuardConfig {
    *
    * Left unset, the issuer decides: `required` while the AS JWKS publishes an
    * ML-DSA key (`kty: AKP`), and `off` only while it publishes none. A guard
-   * pointed at a hybrid issuer then refuses a token signed with Ed25519 alone.
-   * Set `accept` to take such tokens during a migration (the guard logs the
-   * choice once, at start), or `off` to check Ed25519 alone.
+   * pointed at a hybrid issuer then refuses a token signed with a classical
+   * algorithm alone. Set `accept` to take such tokens during a migration (the
+   * guard logs the choice once, at start), or `off` to check the classical
+   * signature alone, with the algorithms {@link allowedAlgorithms} allows.
    *
    * The ML-DSA signature is detached from the token, and the AS hands it out
    * over introspection: checking it needs {@link introspectionClient} in
@@ -258,7 +260,7 @@ export interface ResourceGuardConfig {
    * expires (up to 1,000 tokens) and verified again on every request, and
    * concurrent requests with a new token share one call. The ML-DSA key is taken from the AS JWKS by the
    * token's signed `pqc_kid`, by the same cache rule and deny-list as the
-   * Ed25519 key.
+   * classical key.
    *
    * `accept` and `required` refuse to start without `introspectionClient`,
    * and with `introspectionLocalCheck: false`: the check needs the token's
@@ -267,8 +269,8 @@ export interface ResourceGuardConfig {
    * signature and relies on the introspection verdict.
    *
    * The default reads the JWKS, not the issuer's switch: while the JWKS
-   * still publishes an `AKP` key, a token signed with Ed25519 alone is
-   * refused, also after the issuer turns hybrid signing off.
+   * still publishes an `AKP` key, a token signed with a classical algorithm
+   * alone is refused, also after the issuer turns hybrid signing off.
    */
   pqc?: PqcMode;
 
