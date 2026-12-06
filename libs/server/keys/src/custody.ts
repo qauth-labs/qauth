@@ -36,9 +36,12 @@ export {
 } from './lib/environment-keys';
 export {
   createInProcessSigner,
+  createInProcessSignerWithKeyLists,
   DEFAULT_SIGNER_KEY_CACHE_SIZE,
   DEFAULT_SIGNER_REFRESH_INTERVAL_MS,
   type InProcessSignerOptions,
+  type InProcessSignerWithKeyLists,
+  type SignerKeyLists,
 } from './lib/in-process-signer';
 export type {
   KekEnv,

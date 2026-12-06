@@ -142,7 +142,10 @@ import {
  * stays published and verifiable, keeps signing. When the key list changes,
  * the node reads its published keys again, so it never signs with a key its
  * own verification set does not list. Two nodes can still disagree for up to
- * one interval, which the rotation's schedule must allow for. A key marked
+ * one interval, which the rotation's schedule must allow for. A change made
+ * on this process need not wait for it: once it commits, the signer's wiring
+ * drops the list it changed ({@link SignerKeyLists.drop}, #1122), and the
+ * next call reads it again. A key marked
  * `compromised` likewise stops signing, decrypting and appearing in the JWKS
  * at each node's next read. An emergency retirement (#551) does not wait for
  * it: with the node's copy of the `kid` denylist ({@link
@@ -229,6 +232,35 @@ export interface InProcessSignerOptions {
   readonly keyDenylist?: KidDenylistView;
   /** The clock, in epoch ms. Defaults to `Date.now`. */
   readonly now?: () => number;
+}
+
+/**
+ * The hold on an in-process signer's key lists that only its wiring gets
+ * ({@link createInProcessSignerWithKeyLists}, #1122). It is not part of the
+ * {@link Signer}: no caller of the signer reaches it, and neither does
+ * another process.
+ */
+export interface SignerKeyLists {
+  /**
+   * Drop the realm's key list of `purpose` and `scopeId`, so the next call
+   * that needs it reads it again. Call it once a change to those keys has
+   * committed, such as an import or a switch of a provider's client-assertion
+   * key: the signer would otherwise go on with the list it read before, an
+   * empty one included, until the refresh interval ends. A read that started
+   * before the drop is not shared with a later call, and its answer is not
+   * kept. The first read after the drop finds no earlier list, so it reads
+   * the realm's published keys again too, as a first read does.
+   *
+   * @throws SignerRequestRefusedError (`INVALID_REALM_ID`, `INVALID_SCOPE_ID`)
+   *   for a realm id or a scope id the signer refuses
+   */
+  drop(realmId: string, purpose: KeyPurpose, scopeId: string | null): void;
+}
+
+/** What {@link createInProcessSignerWithKeyLists} answers. */
+export interface InProcessSignerWithKeyLists {
+  readonly signer: Signer;
+  readonly keyLists: SignerKeyLists;
 }
 
 /**
@@ -329,6 +361,19 @@ function isJwsKeyAlgorithm(value: unknown): value is JwsKeyAlgorithm {
  *   out of range
  */
 export function createInProcessSigner(options: InProcessSignerOptions): Signer {
+  return createInProcessSignerWithKeyLists(options).signer;
+}
+
+/**
+ * Create the in-process signer of a deployment, with the hold on its key
+ * lists ({@link SignerKeyLists}) that the signer's wiring uses to drop a list
+ * a committed change made stale (#1122).
+ *
+ * @throws as {@link createInProcessSigner}
+ */
+export function createInProcessSignerWithKeyLists(
+  options: InProcessSignerOptions
+): InProcessSignerWithKeyLists {
   const { store, kekProvider, enabledSignatureAlgorithms } = options;
   // Strict, so a string 'false' from an untyped configuration path stays off.
   const hybridSigning = options.hybridSigning === true;
@@ -362,6 +407,13 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
   // map: an evicted count would restart at 0 and let that read in. An entry
   // lives only until the next stored read.
   const publicGenerations = new Map<string, number>();
+  // How many times each key-list slot was dropped (#1122). A read keeps its
+  // answer only when the count has not moved since it started, and a later
+  // call never joins a read from before a drop. A plain map, and an entry is
+  // never removed: a count back at 0 would let a read from before the drop
+  // keep its answer. It holds one entry per realm, purpose and scope that a
+  // committed change on this process dropped.
+  const keyListDrops = new Map<string, number>();
   // One store read per slot at a time: concurrent callers share it.
   const pendingReads = new Map<string, Promise<unknown>>();
   const issuers = new BoundedCache<string, string>(keyCacheSize);
@@ -442,8 +494,9 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
     scopeId: string | null,
     forceRead = false
   ): Promise<readonly SignerKeyRecord[]> {
-    const slot = `keys\u0000${realmId}\u0000${purpose}\u0000${scopeId ?? ''}`;
+    const slot = keyListSlot(realmId, purpose, scopeId);
     const revision = denylistRevision();
+    const drops = keyListDrops.get(slot) ?? 0;
     const cached = keyLists.get(slot);
     if (cached !== undefined && cached.revision === revision) {
       const age = now() - cached.readAt;
@@ -456,10 +509,13 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         return cached.value;
       }
     }
-    // A read shared across a denylist change would hand a caller after the
-    // change a list read before it.
-    return sharedRead(`${slot}\u0000${revision}`, async (readAt) => {
+    // A read shared across a denylist change or a drop would hand a caller
+    // after it a list read before it.
+    return sharedRead(`${slot}\u0000${revision}\u0000${drops}`, async (readAt) => {
       const value = withoutDenied(realmId, await store.listKeys(realmId, { purpose, scopeId }));
+      // Dropped while it ran: the list may predate the change, so its caller
+      // alone gets it.
+      if ((keyListDrops.get(slot) ?? 0) !== drops) return value;
       const current = keyLists.get(slot);
       if (replaces(current, readAt, revision)) {
         // A key changed status, or there is no earlier list to compare (a
@@ -778,7 +834,17 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
     if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
   }
 
-  return Object.freeze({
+  const keyListHold: SignerKeyLists = Object.freeze({
+    drop(realmIdInput: string, purpose: KeyPurpose, scopeIdInput: string | null): void {
+      const realmId = resolveRealmId(realmIdInput);
+      const scopeId = scopeIdInput === null ? null : resolveScope(scopeIdInput, 'scope id');
+      const slot = keyListSlot(realmId, purpose, scopeId);
+      keyListDrops.set(slot, (keyListDrops.get(slot) ?? 0) + 1);
+      keyLists.delete(slot);
+    },
+  });
+
+  const signer = Object.freeze({
     async signJws(caller: SignerCaller, request: SignJwsRequest): Promise<string> {
       const fields = readRequest(request, REQUEST_FIELDS.signJws);
       const purpose = fields['purpose'];
@@ -1305,6 +1371,13 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
       return Object.freeze({ keys: Object.freeze(keys) });
     },
   } satisfies Signer);
+
+  return Object.freeze({ signer, keyLists: keyListHold });
+}
+
+/** The cache slot of a realm's key list of one purpose and scope. */
+function keyListSlot(realmId: string, purpose: KeyPurpose, scopeId: string | null): string {
+  return `keys\u0000${realmId}\u0000${purpose}\u0000${scopeId ?? ''}`;
 }
 
 /**
