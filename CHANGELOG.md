@@ -302,8 +302,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `plugins.keys.activate`, the old key went on signing for that minute.
   Once either has committed, and before it answers, the signer of the
   process that ran it now reads the plugin's keys again, so its next client
-  assertion uses the new key. A signer on another process, on another node,
-  still reads them within a minute; [Keys](https://docs.qauth.dev/operate/keys/#a-provider-issued-client-assertion-key)
+  assertion uses the new key. A signer on any other process still reads them
+  within a minute; [Keys](https://docs.qauth.dev/operate/keys/#a-provider-issued-client-assertion-key)
   says so. Nothing was weakened: an exchange without a key signed nothing.
 
 ### Security

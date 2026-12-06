@@ -43,8 +43,8 @@ import type {
  * "At once" holds on the process that ran the operation: once its
  * transaction has committed, that process's signer reads the plugin's keys
  * again at its next client assertion (#1122), even when an exchange just
- * before the import found none. The signer of another process, on another
- * node, reads them again within its refresh interval, a minute.
+ * before the import found none. The signer of any other process reads them
+ * again within its refresh interval, a minute.
  */
 
 /** The ids of the client-assertion key operations. */
