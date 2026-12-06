@@ -39,6 +39,12 @@ import type {
  * approved switch, and the old key signs until then. The switch waits for no
  * pre-publication window: the provider holds the key's public half from the
  * moment it issued it (see `createUpstreamClientKeys` of the signer plugin).
+ *
+ * "At once" holds on the process that ran the operation: once its
+ * transaction has committed, that process's signer reads the plugin's keys
+ * again at its next client assertion (#1122), even when an exchange just
+ * before the import found none. The signer of another process, on another
+ * node, reads them again within its refresh interval, a minute.
  */
 
 /** The ids of the client-assertion key operations. */

@@ -22,6 +22,7 @@ import { PluginKeyConflictError } from '../../helpers/plugin-key-errors';
 import {
   ADMIN_SECURITY_SCHEME,
   adminTransaction,
+  afterAdminCommit,
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
@@ -43,6 +44,13 @@ import { installedPluginParams, pluginSealScope } from './routes';
  * (`fastify.upstreamClientKeys`), in the call's transaction, so the key and
  * the call's audit row commit together. A process that holds no KEK answers
  * 503: the key goes only to the signer.
+ *
+ * Once the call's transaction has committed, and before it answers, the
+ * signer of this process is told to read the plugin's keys again
+ * (`upstreamClientKeys.refreshSigner`, #1122): the next client assertion it
+ * signs uses the imported or switched-to key, rather than the list it read
+ * before, for up to its refresh interval. The signer of another process
+ * reads the keys again within that interval, a minute.
  *
  * See `./key-operations.ts` for what each operation is and why it is a
  * security operation.
@@ -205,7 +213,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
         summary:
           "Import a provider-issued private key as an AuthMethod plugin's client-assertion key",
         description:
-          "Imports a private key the provider issued, such as Sign in with Apple's .p8 key, with the provider's key id as its kid, as the key the signer signs the plugin's client assertions with in the realm. The key is sent sealed under privateKey, with a value secrets.seal sealed for plugins.keys.import, the member /privateKey and the params { plugin }; it is stored sealed under the KEK and never returned. Its algorithm must be the one the realm's configuration of the plugin asks for, so the plugin is configured first: 409 when its configuration names no client assertion. The plugin's first key of the algorithm signs at once; a second waits as next until plugins.keys.activate, and 409 while one is already waiting or the kid is taken. 400 for a key that is not an unencrypted private key of the algorithm.",
+          "Imports a private key the provider issued, such as Sign in with Apple's .p8 key, with the provider's key id as its kid, as the key the signer signs the plugin's client assertions with in the realm. The key is sent sealed under privateKey, with a value secrets.seal sealed for plugins.keys.import, the member /privateKey and the params { plugin }; it is stored sealed under the KEK and never returned. Its algorithm must be the one the realm's configuration of the plugin asks for, so the plugin is configured first: 409 when its configuration names no client assertion. The plugin's first key of the algorithm signs at once: the signer of the process that ran the import signs with it from its next client assertion, and the signer of any other process within a minute. A second waits as next until plugins.keys.activate, and 409 while one is already waiting or the kid is taken. 400 for a key that is not an unencrypted private key of the algorithm.",
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params,
         body: importBody,
@@ -256,6 +264,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         keyRefusal(error);
       }
+      afterAdminCommit(request, () => keys.refreshSigner({ realmId, providerId: plugin.type }));
 
       recordAdminChange(request, {
         change: {
@@ -286,7 +295,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Switch an AuthMethod plugin's client assertions to its next key",
         description:
-          "Makes the plugin's next key the one the signer signs its client assertions with in the realm, and retires the key that signed until then. The switch runs once approved, with no pre-publication window, since the provider already holds the key's public half. Refused with 409 when the kid names no next key of the plugin.",
+          "Makes the plugin's next key the one the signer signs its client assertions with in the realm, and retires the key that signed until then. The switch runs once approved, with no pre-publication window, since the provider already holds the key's public half: the signer of the process that ran it signs with the new key from its next client assertion, and the signer of any other process within a minute. Refused with 409 when the kid names no next key of the plugin.",
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params,
         body: activateBody,
@@ -308,6 +317,7 @@ export const pluginKeyRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         keyRefusal(error);
       }
+      afterAdminCommit(request, () => keys.refreshSigner({ realmId, providerId: plugin.type }));
 
       recordAdminChange(request, {
         change: {
