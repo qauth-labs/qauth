@@ -55,6 +55,11 @@ export interface EligibleApproversInput {
    * such a grant (#489).
    */
   readonly callerRealm: Pick<RealmRow, 'isOperator'>;
+  /**
+   * The operation of the request, when it is known: no realm-local admin
+   * approves one only an operator-realm admin requests (#694).
+   */
+  readonly operationId?: string;
   /** The admin handler's transaction. */
   readonly tx: Parameters<FastifyInstance['repositories']['adminGrants']['listLiveOnTarget']>[2];
   /** The clock, in epoch milliseconds, and the time of the request. Defaults to `Date.now`. */
@@ -124,7 +129,7 @@ export async function eligibleApprovers(
     if (accountCredentialRefusal(account, now) !== null) continue;
     const realm = await accountRealm(account.realmId);
     if (realm === undefined || !realm.enabled || realm.issuer === null) continue;
-    if (!grantGivesApprove(live, realm, targetRealm)) continue;
+    if (!grantGivesApprove(live, realm, targetRealm, input.operationId)) continue;
     const key = `${account.realmId}/${live.grant.userId}`;
     const candidate = candidates.get(key) ?? {
       account: {

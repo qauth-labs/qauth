@@ -27,10 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox exists, before an approval can be filed. Disabling, enabling and the
   endpoint hosts need `realms.write`. The two new permissions are
   operator-realm permissions: a realm-local admin never holds them, whatever
-  its role lists. Each change writes an `admin.change_applied` event. The realm
-  representation now shows the realm's `issuer` and `hosts`. The operator-realm
-  split is not part of this: a realm added now sits next to the operator realm,
-  which in simple mode is still the default realm.
+  its role lists, and never gives the second approval of such an operation,
+  on its own realm either. Where the operator realm makes a second admin
+  mandatory for one of them, it is mandatory on every realm, whatever that
+  realm's own set says. Each change writes an `admin.change_applied` event.
+  The realm representation now shows the realm's `issuer` and `hosts`. The
+  operator-realm split is not part of this: a realm added now sits next to the
+  operator realm, which in simple mode is still the default realm.
 - **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
   session cookie lists up to five sessions of the realm, one per account,
   the account the browser acts as first. A sign-in adds its account and keeps

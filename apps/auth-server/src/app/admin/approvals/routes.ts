@@ -392,6 +392,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         targetRealm: caller.targetRealm,
         requester: callerAccount(caller),
         callerRealm: caller.issuerRealm,
+        operationId: operation.id,
         tx: adminTransaction(request),
         now,
       });

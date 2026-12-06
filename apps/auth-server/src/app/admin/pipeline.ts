@@ -925,6 +925,7 @@ function approvalGate(registry: OperationRegistry) {
           targetRealm: caller.targetRealm,
           requester,
           callerRealm: caller.issuerRealm,
+          operationId,
           // The gate runs before the operation's transaction opens: there is
           // none to read in, and the operation's own consume re-checks the
           // approval it was given.
