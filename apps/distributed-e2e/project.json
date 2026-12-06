@@ -1,0 +1,49 @@
+{
+  "name": "distributed-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/distributed-e2e/src",
+  "projectType": "application",
+  "tags": ["scope:distributed-e2e", "type:testing"],
+  "targets": {
+    "test-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/deploy/reference/distributed/**/*",
+        "{workspaceRoot}/deploy/reference/proxy/nginx.conf",
+        "{workspaceRoot}/deploy/reference/proxy/qauth/**/*",
+        "{workspaceRoot}/deploy/reference/proxy/test/stub-upstream.mjs",
+        "{workspaceRoot}/apps/auth-server/Dockerfile",
+        "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
+        "{workspaceRoot}/apps/auth-server/src/main.ts",
+        "{workspaceRoot}/apps/auth-server/src/config/**/*",
+        "{workspaceRoot}/apps/auth-server/src/app/internal/**/*",
+        "{workspaceRoot}/apps/auth-server/src/app/route-manifest.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/routes/ready.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/plugins/readiness.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/deployment-nodes.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/jobs/key-rotation.ts",
+        "{workspaceRoot}/apps/migration-runner/**/*",
+        "{workspaceRoot}/libs/server/keys/src/**/*",
+        "{workspaceRoot}/libs/server/config/src/**/*",
+        "{workspaceRoot}/libs/fastify/plugins/signer/src/**/*",
+        "{workspaceRoot}/libs/infra/db/src/grants.ts",
+        "{workspaceRoot}/libs/infra/db/src/lib/role-grants.ts",
+        "{workspaceRoot}/libs/infra/db/src/lib/database-users/**/*",
+        "{workspaceRoot}/libs/infra/db/drizzle/**/*",
+        "!{workspaceRoot}/apps/auth-server/src/**/*.test.ts",
+        "!{workspaceRoot}/apps/migration-runner/**/*.test.ts",
+        "!{workspaceRoot}/libs/**/*.test.ts"
+      ],
+      "options": {
+        "command": "vitest run --config vitest.distributed.config.mts",
+        "cwd": "apps/distributed-e2e",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Start the reference distributed deployment (deploy/reference/distributed, #543, ADR-019 Decisions 8 and 9) with Docker Compose, one deployment per suite, and check it end to end: sign-in at one web node and the session at the other, the code exchanged at api, tokens verified against every node's JWKS, byte-identical discovery and JWKS, each role's database grants and signer grants, the boot refusals, a signer outage, the proxy's rules, and a key rotation. Needs Docker with Compose 2.24 or later and openssl; builds both images from the checkout unless QAUTH_E2E_AUTH_SERVER_IMAGE and QAUTH_E2E_MIGRATION_RUNNER_IMAGE name them. CI's `integration` job runs it when a change reaches its inputs. See apps/distributed-e2e/README.md."
+      }
+    }
+  }
+}

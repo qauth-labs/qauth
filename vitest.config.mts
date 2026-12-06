@@ -39,6 +39,11 @@ export default defineConfig({
       // through the `upgrade-test:populate`, `:verify` and `:smoke` targets and
       // the `upgrade-test` CI job.
       '**/*.upgrade.test.ts',
+      // The distributed end-to-end suites (#543) start the reference
+      // distributed deployment with Docker Compose.
+      // `apps/distributed-e2e/vitest.distributed.config.mts` runs them, through
+      // the `distributed-e2e:test-integration` target and CI's `integration` job.
+      '**/*.distributed.test.ts',
       // The plugin SDK's example (#1009) is a plugin in a repository of its
       // own, tested with Node's test runner against the packed SDK
       // (`scripts/sdk-release/smoke.mjs`). The SDK's own suite runs the same
