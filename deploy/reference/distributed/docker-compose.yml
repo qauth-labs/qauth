@@ -1,0 +1,315 @@
+# The reference distributed deployment (ADR-019 Decisions 8 and 9, #543).
+#
+# The auth server split into its service roles, each a process of its own with
+# its own database user and its own certificate, behind the reference proxy:
+#
+#   proxy (nginx) ──► web-1, web-2   the browser-session endpoints
+#        │       └──► api-1, api-2   token, userinfo, discovery, JWKS, the APIs
+#        └──────────► ceremony-app   /ui/* (a stub until the reference app ships)
+#   web-*, api-* ──mutual TLS──► signer   the KEK and every private key
+#   every role ──► postgres (one user per role), redis
+#
+# Two networks: qauth-edge holds the proxy, the ceremony app and the nodes the
+# proxy forwards to; qauth-internal holds the store, the signer and every QAuth
+# process. The proxy and the ceremony app cannot reach Postgres, Redis or the
+# signer.
+#
+# README.md says what it shows, what it leaves out and how to start it. In
+# short, from this directory:
+#
+#   scripts/make-secrets.sh .      # .env with the database passwords, secrets/kek
+#   scripts/make-certs.sh certs    # a test CA, one certificate per role, the realm's
+#   docker compose up -d
+#
+# then add the images you run to .env (QAUTH_AUTH_SERVER_IMAGE and
+# QAUTH_MIGRATION_RUNNER_IMAGE) and your mail relay (SMTP_*).
+#
+# apps/distributed-e2e runs this file, unchanged, with a test overlay, and
+# checks every claim above: pnpm nx run distributed-e2e:test-integration.
+
+name: qauth-distributed
+
+# The settings every node shares. Each node compares a digest of them with the
+# nodes already running and refuses to boot when one differs (#499,
+# operate/service-roles#settings-every-node-shares), so they are written once
+# here and merged into every role below.
+x-qauth-shared-environment: &qauth-shared-environment
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # The realm's one issuer (Decision 1). The proxy serves its host; nothing
+  # else does.
+  JWT_ISSUER: https://auth.example.com
+  DEFAULT_REALM_NAME: master
+  # Only the proxy's forwarded headers are believed.
+  TRUST_PROXY: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
+  REDIS_URL: redis://redis:6379/0
+  SESSION_COOKIE_SECURE: 'true'
+  # Mail: verification and sign-in mail go out over SMTP.
+  EMAIL_PROVIDER: smtp
+  EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-no-reply@example.com}
+  EMAIL_BASE_URL: https://auth.example.com
+  SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST to your mail relay}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_ALLOW_PLAINTEXT: ${SMTP_ALLOW_PLAINTEXT:-false}
+  SMTP_ALLOWED_HOSTS: ${SMTP_ALLOWED_HOSTS:-}
+  # Seeds of the realm the first boot creates; the realm's row owns them after.
+  ALLOW_SIGN_UP: ${ALLOW_SIGN_UP:-false}
+  # The signing mode describes what the signer issues, so every node sets it.
+  SIGNING_ALGORITHM_MODE: ${SIGNING_ALGORITHM_MODE:-ed25519}
+  HYBRID_SIGNING_ENABLED: ${HYBRID_SIGNING_ENABLED:-false}
+
+# What every QAuth process has: the image, the networks, the public port, and a
+# readiness check that holds the next service back until this one is ready.
+x-qauth-node: &qauth-node
+  image: ${QAUTH_AUTH_SERVER_IMAGE:?set QAUTH_AUTH_SERVER_IMAGE to the auth-server image, pinned by digest}
+  restart: unless-stopped
+  networks:
+    - qauth-edge
+    - qauth-internal
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 60s
+
+# The internal listener of a process without the signer: it calls the signer
+# with its own certificate, and serves its metrics to the scraper only.
+x-qauth-signer-client: &qauth-signer-client
+  SIGNER_URL: https://signer:3443
+  SIGNER_SAN: spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/signer
+  INTERNAL_HOST: 0.0.0.0
+  INTERNAL_TLS_CERT_PATH: /run/qauth/tls/role.crt
+  INTERNAL_TLS_KEY_PATH: /run/qauth/tls/role.key
+  INTERNAL_TLS_CA_PATH: /run/qauth/tls/ca.crt
+  INTERNAL_PEER_ROLES: '{"spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/scraper":"metrics"}'
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: qauth
+      # The owner of the tables: only the migration runner connects as it.
+      POSTGRES_USER: qauth
+      POSTGRES_PASSWORD: ${QAUTH_DB_OWNER_PASSWORD:?run scripts/make-secrets.sh first}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    networks:
+      - qauth-internal
+    healthcheck:
+      # pg_isready answers during the image's first-start restart too; a query
+      # does not.
+      test: ['CMD-SHELL', "pg_isready -U qauth -d qauth && psql -U qauth -d qauth -tAc 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - qauth-internal
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # One login user per role (#498), made by scripts/create-db-users.sh. QAuth
+  # creates no user; the migration runner below grants them.
+  db-users:
+    image: postgres:18-alpine
+    entrypoint: ['/bin/sh', '/scripts/create-db-users.sh']
+    environment:
+      PGHOST: postgres
+      PGUSER: qauth
+      PGDATABASE: qauth
+      PGPASSWORD: ${QAUTH_DB_OWNER_PASSWORD}
+      QAUTH_DB_WEB_PASSWORD: ${QAUTH_DB_WEB_PASSWORD:?run scripts/make-secrets.sh first}
+      QAUTH_DB_API_PASSWORD: ${QAUTH_DB_API_PASSWORD:?run scripts/make-secrets.sh first}
+      QAUTH_DB_ADMIN_PASSWORD: ${QAUTH_DB_ADMIN_PASSWORD:?run scripts/make-secrets.sh first}
+      QAUTH_DB_SIGNER_PASSWORD: ${QAUTH_DB_SIGNER_PASSWORD:?run scripts/make-secrets.sh first}
+      QAUTH_DB_DELIVERY_PASSWORD: ${QAUTH_DB_DELIVERY_PASSWORD:?run scripts/make-secrets.sh first}
+    volumes:
+      - ./scripts/create-db-users.sh:/scripts/create-db-users.sh:ro
+    networks:
+      - qauth-internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  # The migrations, then each role's user gets exactly the grants of its role
+  # (the same step as `pnpm nx run infra-db:db:grants`). Every upgrade runs it
+  # first.
+  migration-runner:
+    image: ${QAUTH_MIGRATION_RUNNER_IMAGE:?set QAUTH_MIGRATION_RUNNER_IMAGE to the migration-runner image, pinned by digest}
+    environment:
+      DATABASE_URL: postgresql://qauth:${QAUTH_DB_OWNER_PASSWORD}@postgres:5432/qauth
+      DEFAULT_REALM_NAME: master
+      DB_USER_WEB: qauth_web
+      DB_USER_API: qauth_api
+      DB_USER_ADMIN: qauth_admin
+      DB_USER_SIGNER: qauth_signer
+      DB_USER_DELIVERY: qauth_delivery
+    networks:
+      - qauth-internal
+    depends_on:
+      db-users:
+        condition: service_completed_successfully
+    restart: 'no'
+
+  # The only process with the KEK and the private keys (Decision 9). It serves
+  # the other roles' signing calls on its internal listener, over mutual TLS,
+  # to the certificates INTERNAL_PEER_ROLES names. A fresh realm needs no key
+  # variable: the first boot creates the keys in the store, sealed under the KEK.
+  signer:
+    <<: *qauth-node
+    environment:
+      <<: *qauth-shared-environment
+      SERVICE_ROLES: signer
+      DATABASE_URL: postgresql://qauth_signer:${QAUTH_DB_SIGNER_PASSWORD}@postgres:5432/qauth
+      KEK_PATH: /run/secrets/qauth_kek
+      INTERNAL_HOST: 0.0.0.0
+      INTERNAL_TLS_CERT_PATH: /run/qauth/tls/role.crt
+      INTERNAL_TLS_KEY_PATH: /run/qauth/tls/role.key
+      INTERNAL_TLS_CA_PATH: /run/qauth/tls/ca.crt
+      INTERNAL_PEER_ROLES: '{"spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/web":"web","spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/api":"api","spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/scraper":"metrics"}'
+    secrets:
+      - qauth_kek
+    # Not on qauth-edge: nothing there calls the signer.
+    networks:
+      - qauth-internal
+    volumes:
+      - ${QAUTH_CERTS_DIR:-./certs}/internal-ca.crt:/run/qauth/tls/ca.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/signer.crt:/run/qauth/tls/role.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/signer.key:/run/qauth/tls/role.key:ro
+    depends_on:
+      migration-runner:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # The browser-session endpoints: authorize, sign-in, consent, end-session.
+  # Two nodes, one session store: a browser signed in at one is signed in at
+  # the other. No KEK and no private key: the cookie keys come from the signer.
+  web-1:
+    <<: *qauth-node
+    environment: &web-environment
+      <<: [*qauth-shared-environment, *qauth-signer-client]
+      SERVICE_ROLES: web
+      DATABASE_URL: postgresql://qauth_web:${QAUTH_DB_WEB_PASSWORD}@postgres:5432/qauth
+    volumes: &web-volumes
+      - ${QAUTH_CERTS_DIR:-./certs}/internal-ca.crt:/run/qauth/tls/ca.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/web.crt:/run/qauth/tls/role.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/web.key:/run/qauth/tls/role.key:ro
+    depends_on: &after-signer
+      signer:
+        condition: service_healthy
+
+  web-2:
+    <<: *qauth-node
+    environment: *web-environment
+    volumes: *web-volumes
+    depends_on: *after-signer
+
+  # Token, introspection, revocation, userinfo, registration, discovery, JWKS,
+  # the account and developer APIs. No KEK, no private key and no cookie key:
+  # it signs through the signer, and verifies with the keys the realm
+  # publishes, which it reads without a KEK.
+  api-1:
+    <<: *qauth-node
+    environment: &api-environment
+      <<: [*qauth-shared-environment, *qauth-signer-client]
+      SERVICE_ROLES: api
+      DATABASE_URL: postgresql://qauth_api:${QAUTH_DB_API_PASSWORD}@postgres:5432/qauth
+    volumes: &api-volumes
+      - ${QAUTH_CERTS_DIR:-./certs}/internal-ca.crt:/run/qauth/tls/ca.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/api.crt:/run/qauth/tls/role.crt:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/api.key:/run/qauth/tls/role.key:ro
+    depends_on: *after-signer
+
+  api-2:
+    <<: *qauth-node
+    environment: *api-environment
+    volumes: *api-volumes
+    depends_on: *after-signer
+
+  # The ceremony app's place under /ui/* (Decision 5). The reference app has
+  # not shipped: this stub, shared with the proxy's own test, echoes what it
+  # receives. It is a test server: until the app ships, browser sign-in is not
+  # served through the proxy (README.md). Like the app, it sits on qauth-edge
+  # only, unprivileged and read-only.
+  ceremony-app:
+    image: node:26-alpine
+    command: ['node', '/stub/stub-upstream.mjs']
+    user: node
+    read_only: true
+    environment:
+      STUB_NAME: ceremony-app
+      PORT: '3000'
+    volumes:
+      - ../proxy/test/stub-upstream.mjs:/stub/stub-upstream.mjs:ro
+    networks:
+      - qauth-edge
+
+  # The reference proxy (#482), its rules unchanged: nginx.conf and qauth/
+  # come from deploy/reference/proxy. Only proxy/site/ is this deployment's:
+  # the upstreams, and the browser-session paths that go to the web nodes.
+  proxy:
+    image: nginx:1.30-alpine
+    ports:
+      - '${QAUTH_HTTPS_PUBLISH:-443}:443'
+    volumes:
+      - ../proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../proxy/qauth:/etc/nginx/qauth:ro
+      - ./proxy/site:/etc/nginx/site:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/realm.crt:/etc/nginx/certs/fullchain.pem:ro
+      - ${QAUTH_CERTS_DIR:-./certs}/realm.key:/etc/nginx/certs/privkey.pem:ro
+    networks:
+      qauth-edge:
+        # The one address TRUST_PROXY names.
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
+    depends_on:
+      # nginx resolves its upstreams once, at start.
+      web-1:
+        condition: service_healthy
+      web-2:
+        condition: service_healthy
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
+      ceremony-app:
+        condition: service_started
+
+secrets:
+  # The KEK, as base64 of 32 bytes. Mounted into the signer alone.
+  qauth_kek:
+    file: ${QAUTH_SECRETS_DIR:-./secrets}/kek
+
+networks:
+  # The proxy, the ceremony app, and the web and api nodes the proxy forwards
+  # to. Its fixed subnet gives the proxy the address TRUST_PROXY names; the
+  # default lies outside Docker's own address pools (172.17-172.31 and
+  # 192.168), so no network Docker numbers itself can take it first.
+  qauth-edge:
+    ipam:
+      config:
+        - subnet: ${QAUTH_NETWORK_PREFIX:-10.231.90}.0/24
+  # Postgres, Redis, the signer and every QAuth process; never the proxy or the
+  # ceremony app.
+  qauth-internal: {}
+
+volumes:
+  postgres_data:
+  redis_data:

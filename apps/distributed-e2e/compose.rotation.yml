@@ -1,0 +1,39 @@
+# The rotation suite's overlay (src/suites/rotation.distributed.test.ts), on
+# top of compose.e2e.yml: rotation windows of seconds, so that the signer's
+# rotation job replaces the realm's keys within minutes, not months.
+#
+# KEY_ROTATION_TEST_DAY_SECONDS makes the windows' day that many seconds and
+# runs the job as often. It is test support, refused unless NODE_ENV is test;
+# NODE_ENV is a setting every node shares (#499), so every node runs as test.
+# What a retired key must outlive stays in real time: a retired signing key
+# stays published a day after the switch, the longest a token it signed
+# lives, and a retired cookie key keeps verifying for a session's lifespan.
+#
+# With a day of 30 s, a period of 2 days and a pre-publication window of 1:
+# the job creates the next keys 30 s after the first ones, switches 30 s
+# later, and the switch takes effect after the activation delay, which stays
+# two minutes: the key caches of every node refresh in real time.
+
+x-test-environment: &test-environment
+  NODE_ENV: test
+
+services:
+  signer:
+    environment:
+      NODE_ENV: test
+      KEY_ROTATION_TEST_DAY_SECONDS: '30'
+      KEY_ROTATION_PERIOD_DAYS: '2'
+      KEY_PREPUBLISH_DAYS: '1'
+      KEY_RETIRED_RETENTION_DAYS: '1'
+
+  web-1:
+    environment: *test-environment
+
+  web-2:
+    environment: *test-environment
+
+  api-1:
+    environment: *test-environment
+
+  api-2:
+    environment: *test-environment

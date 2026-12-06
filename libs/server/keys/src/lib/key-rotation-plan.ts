@@ -117,14 +117,23 @@ export interface KeyRotationDays {
   readonly periodDays: number;
   readonly prepublishDays: number;
   readonly retiredRetentionDays: number;
+  /**
+   * The length of the windows' day, in ms: a real day unless a test of the
+   * rotation shortens it (`KEY_ROTATION_TEST_DAY_SECONDS`, #543). It scales
+   * these three windows only: what a retired key must outlive (the lifetime
+   * of a token, a session or a stored value) and the activation delay stay
+   * in real time.
+   */
+  readonly dayMs?: number;
 }
 
 /** The windows of {@link KeyRotationDays}, in ms. */
 export function keyRotationSettingsFromDays(days: KeyRotationDays): KeyRotationSettings {
+  const dayMs = days.dayMs ?? DAY_MS;
   return Object.freeze({
-    periodMs: days.periodDays * DAY_MS,
-    prepublishMs: days.prepublishDays * DAY_MS,
-    retiredRetentionMs: days.retiredRetentionDays * DAY_MS,
+    periodMs: days.periodDays * dayMs,
+    prepublishMs: days.prepublishDays * dayMs,
+    retiredRetentionMs: days.retiredRetentionDays * dayMs,
   });
 }
 

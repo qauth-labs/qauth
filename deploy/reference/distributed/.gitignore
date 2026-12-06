@@ -1,0 +1,4 @@
+# What scripts/make-secrets.sh and scripts/make-certs.sh write: never committed.
+.env
+secrets/
+certs/

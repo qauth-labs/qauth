@@ -1,0 +1,77 @@
+# The end-to-end suite's overlay on deploy/reference/distributed/docker-compose.yml
+# (#543). It changes no rule of the deployment; it adds what a test needs:
+#
+# - Mailpit as the mail relay, so the suite verifies accounts from their mail;
+# - each port the suite calls, published on 127.0.0.1 at a port Docker picks:
+#   every node's public port, the proxy's, and the internal listeners of the
+#   signer and web-1;
+# - the QAuth processes running as the user that ran the suite, who owns the
+#   key files the scripts wrote 0600 (an operator gives them to uid 1001);
+# - raised rate limits, since every request of the suite comes from one address.
+#
+# The suite (src/helpers/compose.ts) passes the rest through the env file:
+# images, mail relay settings, where the scripts wrote the secrets.
+#
+# Paths in this file would be read from deploy/reference/distributed, the
+# project directory: it names none.
+
+x-e2e-environment: &e2e-environment
+  RATE_LIMIT_MAX: '10000'
+  REGISTRATION_RATE_LIMIT: '100'
+  LOGIN_RATE_LIMIT: '100'
+  TOKEN_RATE_LIMIT: '1000'
+  AUTHORIZE_RATE_LIMIT: '1000'
+  INTROSPECT_RATE_LIMIT: '1000'
+  USERINFO_RATE_LIMIT: '1000'
+  VERIFICATION_RATE_LIMIT: '100'
+  REGISTER_CLIENT_RATE_LIMIT: '100'
+
+services:
+  mailpit:
+    image: axllent/mailpit:v1.27.11
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+    ports:
+      - '127.0.0.1::8025'
+    networks:
+      - qauth-internal
+
+  signer:
+    user: ${QAUTH_E2E_USER:?set by the suite}
+    environment: *e2e-environment
+    ports:
+      - '127.0.0.1::3000'
+      - '127.0.0.1::3443'
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  web-1:
+    user: ${QAUTH_E2E_USER:?set by the suite}
+    environment: *e2e-environment
+    ports:
+      - '127.0.0.1::3000'
+      - '127.0.0.1::3443'
+
+  web-2:
+    user: ${QAUTH_E2E_USER:?set by the suite}
+    environment: *e2e-environment
+    ports:
+      - '127.0.0.1::3000'
+
+  api-1:
+    user: ${QAUTH_E2E_USER:?set by the suite}
+    environment: *e2e-environment
+    ports:
+      - '127.0.0.1::3000'
+
+  api-2:
+    user: ${QAUTH_E2E_USER:?set by the suite}
+    environment: *e2e-environment
+    ports:
+      - '127.0.0.1::3000'
+
+  proxy:
+    ports: !override
+      - '127.0.0.1::443'
