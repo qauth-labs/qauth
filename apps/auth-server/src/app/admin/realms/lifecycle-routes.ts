@@ -408,7 +408,8 @@ function lifecycleOperations(fastify: FastifyInstance): LifecycleOperations | un
     throw new Error(
       `The admin operation registry holds only some realm lifecycle operations; it lacks ${missing
         .map(
-          ([key]) => REALM_LIFECYCLE_OPERATION_IDS[key as keyof typeof REALM_LIFECYCLE_OPERATION_IDS]
+          ([key]) =>
+            REALM_LIFECYCLE_OPERATION_IDS[key as keyof typeof REALM_LIFECYCLE_OPERATION_IDS]
         )
         .join(', ')}`
     );
@@ -486,13 +487,16 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       const { name, issuer } = request.body;
       const host = requireIssuerHost(issuer);
       const tx = adminTransaction(request);
-      const { realms } = request.server.repositories;
       // As the default realm's boot step and a sandbox's creation do: one
       // realm is created at a time.
-      await realms.lockProvisioning(tx as SandboxRealmTransaction);
-      let created: Awaited<ReturnType<typeof realms.createWithPrimaryHost>>;
+      await request.server.repositories.realms.lockProvisioning(tx as SandboxRealmTransaction);
+      let created;
       try {
-        created = await realms.createWithPrimaryHost({ name, issuer, enabled: true }, host, tx);
+        created = await request.server.repositories.realms.createWithPrimaryHost(
+          { name, issuer, enabled: true },
+          host,
+          tx
+        );
       } catch (error) {
         throw hostRefusal(error, '/issuer');
       }
@@ -517,17 +521,20 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
   );
 
   /** Disable or enable the realm the path names, and answer it. */
-  const setEnabled = async (request: FastifyRequest, operation: AdminOperation, enabled: boolean) => {
+  const setEnabled = async (
+    request: FastifyRequest,
+    operation: AdminOperation,
+    enabled: boolean
+  ) => {
     const caller = requestAdminCaller(request);
     const tx = adminTransaction(request);
-    const { realms } = request.server.repositories;
-    const realm = await realms.findById(caller.targetRealm.id, tx);
+    const realm = await request.server.repositories.realms.findById(caller.targetRealm.id, tx);
     if (realm === undefined) throw new NotFoundError('Realm', caller.targetRealm.id);
     // The operator realm's admins administer every realm, so it is never
     // disabled; enabling it, which it already is, changes nothing.
     if (!enabled && realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
     if (realm.enabled !== enabled) {
-      await realms.update(realm.id, { enabled }, tx);
+      await request.server.repositories.realms.update(realm.id, { enabled }, tx);
       await recordRealmChange(
         request,
         operation.id,
@@ -608,20 +615,19 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       const caller = requestAdminCaller(request);
       const realmId = caller.targetRealm.id;
       const tx = adminTransaction(request);
-      const { realms } = request.server.repositories;
       // No sandbox is created for it meanwhile: a sandbox's creation takes
       // the same lock.
-      await realms.lockProvisioning(tx as SandboxRealmTransaction);
+      await request.server.repositories.realms.lockProvisioning(tx as SandboxRealmTransaction);
       // The realm again, in the call's transaction and under its row lock:
       // it is deleted only as it was classified and approved.
-      if ((await realms.lockPolicyRecord(realmId, tx)) === undefined) {
+      if ((await request.server.repositories.realms.lockPolicyRecord(realmId, tx)) === undefined) {
         throw new NotFoundError('Realm', realmId);
       }
-      const state = await readDeletionState(realms, realmId, tx);
+      const state = await readDeletionState(request.server.repositories.realms, realmId, tx);
       if (String(state.version) !== requestClassification(request).stateVersion) {
         throw new PreconditionFailedError({ operation: operations.delete.id });
       }
-      if (!(await realms.delete(realmId, tx))) {
+      if (!(await request.server.repositories.realms.delete(realmId, tx))) {
         throw new PreconditionFailedError({ operation: operations.delete.id });
       }
       // The deleted realm's events are no longer read through the admin API:
@@ -660,11 +666,14 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { realms } = request.server.repositories;
-      const before = await realms.listHosts(realmId, tx);
-      let added: Awaited<ReturnType<typeof realms.addEndpointHost>>;
+      const before = await request.server.repositories.realms.listHosts(realmId, tx);
+      let added;
       try {
-        added = await realms.addEndpointHost(realmId, request.body.host, tx);
+        added = await request.server.repositories.realms.addEndpointHost(
+          realmId,
+          request.body.host,
+          tx
+        );
       } catch (error) {
         throw hostRefusal(error, '/host');
       }
@@ -701,16 +710,21 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { realms } = request.server.repositories;
-      const before = await realms.listHosts(realmId, tx);
+      const before = await request.server.repositories.realms.listHosts(realmId, tx);
       const asked = storedHostOf(request.params.host);
       if (before.some(({ host, kind }) => kind === 'primary' && host === asked)) {
         throw new RealmLifecycleConflictError('issuer_host_permanent');
       }
-      if (!(await realms.removeEndpointHost(realmId, request.params.host, tx))) {
+      if (
+        !(await request.server.repositories.realms.removeEndpointHost(
+          realmId,
+          request.params.host,
+          tx
+        ))
+      ) {
         throw new NotFoundError('Realm host', request.params.host);
       }
-      const after = await realms.listHosts(realmId, tx);
+      const after = await request.server.repositories.realms.listHosts(realmId, tx);
       await recordRealmChange(
         request,
         operations.removeHost.id,
@@ -804,8 +818,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { realms } = request.server.repositories;
-      const realm = await realms.findById(realmId, tx);
+      const realm = await request.server.repositories.realms.findById(realmId, tx);
       if (realm === undefined) throw new NotFoundError('Realm', realmId);
       const paired = (row: Realm) => ({
         id: row.id,
@@ -816,12 +829,12 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       let live: Realm = realm;
       let sandbox: Realm | undefined;
       if (realm.sandboxOfRealmId !== null) {
-        const found = await realms.findById(realm.sandboxOfRealmId, tx);
+        const found = await request.server.repositories.realms.findById(realm.sandboxOfRealmId, tx);
         if (found === undefined) throw new NotFoundError('Realm', realm.sandboxOfRealmId);
         live = found;
         sandbox = realm;
       } else {
-        sandbox = await realms.findSandboxOf(realm.id, tx);
+        sandbox = await request.server.repositories.realms.findSandboxOf(realm.id, tx);
       }
       reply.header('cache-control', 'no-store');
       return { live: paired(live), sandbox: sandbox === undefined ? null : paired(sandbox) };

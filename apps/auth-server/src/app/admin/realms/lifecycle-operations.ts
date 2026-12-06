@@ -3,7 +3,6 @@ import type { FastifyRequest } from 'fastify';
 
 import type {
   AdminOperationDefinition,
-  ClassifyInput,
   RenderedField,
   RenderedOperation,
   RenderInput,
@@ -124,10 +123,7 @@ export async function readDeletionState(
  * not take it. Inside an admin handler (approvals.create files the request
  * from its own) it reads in the handler's transaction (#887).
  */
-async function loadDeletionState(
-  request: FastifyRequest,
-  _input: ClassifyInput
-): Promise<RealmDeletionState> {
+async function loadDeletionState(request: FastifyRequest): Promise<RealmDeletionState> {
   // The realm the authority stage resolved; read off the pipeline's state,
   // not through the pipeline module, which imports the registry.
   const caller = request.adminPipeline?.authority;
