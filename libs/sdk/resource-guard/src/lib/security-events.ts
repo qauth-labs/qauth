@@ -13,12 +13,21 @@
  * as the token JWKS), its `typ` is `secevent+jwt`, its `iss` is the
  * authorization server and its `aud` names this receiver. Anything else is
  * refused with RFC 8935's error answer and changes nothing.
+ *
+ * Once the transmitter's JWKS publishes an ML-DSA key, a SET's post-quantum
+ * half is required too, by the rules of a hybrid token (`pqc.ts`), and its
+ * detached signature is fetched from the issuer's reference endpoint
+ * (ADR-022 §4): RFC 8935 push sends the SET alone, with no signature beside
+ * it.
  */
 
 import { errors as joseErrors, type JWTPayload, jwtVerify } from 'jose';
 
+import { IntrospectionError, InvalidTokenError } from './errors.js';
 import { DeniedKidError, type JwksCache } from './jwks-cache.js';
 import type { KidDenylist } from './kid-denylist.js';
+import type { PqcPolicy } from './pqc.js';
+import { type PqcSignatureReference, signingInputDigest } from './pqc-signature-reference.js';
 
 /** The identifier of QAuth's key-retirement security event (its SSF event reference). */
 export const KEY_EMERGENCY_RETIRED_EVENT = 'urn:qauth:secevent:key-emergency-retired:v1-rc.0';
@@ -47,7 +56,8 @@ export type SecurityEventErrorCode =
 /**
  * A pushed SET the guard refused. It changed nothing: no `kid` was denied.
  * `statusCode` is 400 with an RFC 8935 `err` code, or 503 when the
- * transmitter's JWKS could not be fetched, so the transmitter retries.
+ * transmitter's JWKS or the SET's post-quantum signature could not be
+ * fetched, so the transmitter retries.
  */
 export class SecurityEventError extends Error {
   readonly statusCode: 400 | 503;
@@ -109,6 +119,13 @@ export interface SecurityEventReceiverOptions {
   readonly denylist: KidDenylist;
   /** The exact `Authorization` value every push must carry, if any. */
   readonly authorization?: string;
+  /**
+   * The post-quantum check over the transmitter's JWKS: required while it
+   * publishes an ML-DSA key, off while it publishes none.
+   */
+  readonly pqc: PqcPolicy;
+  /** Where a SET's detached post-quantum signature is fetched: the issuer's reference endpoint. */
+  readonly pqcSignatures: PqcSignatureReference;
 }
 
 /** Verifies pushed SETs and denies the `kid` a key-retirement event names. */
@@ -193,16 +210,53 @@ export class SecurityEventReceiver {
 
   async #verify(set: string): Promise<JWTPayload> {
     const { issuer, audience, algorithms, jwks } = this.#options;
+    let verified: Awaited<ReturnType<typeof jwtVerify>>;
     try {
-      const { payload } = await jwtVerify(set, jwks.getKey, {
+      verified = await jwtVerify(set, jwks.getKey, {
         algorithms,
         issuer,
         audience,
         typ: SECEVENT_TYP,
       });
-      return payload;
     } catch (error) {
       throw refusalOf(error);
+    }
+    await this.#verifyPostQuantum(set, verified.protectedHeader);
+    return verified.payload;
+  }
+
+  /**
+   * The post-quantum half, on the header the verified classical signature
+   * covers: required while the transmitter's JWKS publishes an ML-DSA key,
+   * with the detached signature fetched by reference.
+   */
+  async #verifyPostQuantum(
+    set: string,
+    protectedHeader: Readonly<Record<string, unknown>>
+  ): Promise<void> {
+    const { pqc, pqcSignatures } = this.#options;
+    try {
+      const assertion = pqc.assess(protectedHeader);
+      if (assertion === null) return;
+      const transport = await pqcSignatures.fetch(await signingInputDigest(set));
+      await pqc.verify(set, assertion, transport);
+    } catch (error) {
+      if (error instanceof InvalidTokenError) {
+        // The transmitter's JWKS could not be fetched for the ML-DSA key: no
+        // verdict on the SET, so the transmitter is asked to retry.
+        if (error.jwksUnavailable) {
+          throw new SecurityEventError(undefined, 'the transmitter key set is unavailable');
+        }
+        throw new SecurityEventError(
+          'invalid_key',
+          `the SET post-quantum signature is refused: ${error.reason}`
+        );
+      }
+      // The reference endpoint could not be asked: no verdict either.
+      if (error instanceof IntrospectionError) {
+        throw new SecurityEventError(undefined, 'the SET post-quantum signature is unavailable');
+      }
+      throw error;
     }
   }
 }

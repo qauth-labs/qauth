@@ -236,7 +236,10 @@ export interface ResourceGuardConfig {
    * refused at once rather than at the next JWKS fetch. Off unless set. The
    * guard then accepts SETs (RFC 8417) pushed to it (RFC 8935) by the AS's
    * Shared Signals Framework transmitter; see `ResourceGuard.handleSecurityEventPush`
-   * and the Fastify plugin's `securityEventsPath`.
+   * and the Fastify plugin's `securityEventsPath`. Once the transmitter's
+   * JWKS publishes an ML-DSA key, a SET's post-quantum half is required, and
+   * its signature is fetched from the AS's reference endpoint, whatever
+   * {@link pqc} says of tokens.
    */
   securityEvents?: SecurityEventsConfig;
 

@@ -146,7 +146,7 @@ export class ResourceGuard {
   /**
    * The issuer's reference endpoint of detached post-quantum signatures
    * (ADR-022 §2), which needs no credentials: the last source of a token's
-   * signature in `jwt` mode.
+   * signature in `jwt` mode, and the source of a SET's.
    */
   private readonly pqcReference: PqcSignatureReference;
   private readonly securityEventReceiver: SecurityEventReceiver | undefined;
@@ -393,20 +393,26 @@ export class ResourceGuard {
     if (events.authorizationHeader !== undefined && events.authorizationHeader.length === 0) {
       throw new ResourceGuardConfigError('`securityEvents.authorizationHeader` must not be empty');
     }
+    // The transmitter's keys, kept by the same rule and the same deny-list
+    // as the token keys.
+    const jwks = new JwksCache({
+      url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
+      timing: this.jwksTiming,
+      denylist: this.denylist,
+      fetch: config.fetch,
+    });
     return new SecurityEventReceiver({
       issuer: this.authorizationServer,
       audience: events.audience,
       algorithms: events.allowedAlgorithms ?? [...DEFAULT_SET_ALGORITHMS],
-      // The transmitter's keys, kept by the same rule and the same deny-list
-      // as the token keys.
-      jwks: new JwksCache({
-        url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
-        timing: this.jwksTiming,
-        denylist: this.denylist,
-        fetch: config.fetch,
-      }),
+      jwks,
       denylist: this.denylist,
       authorization: events.authorizationHeader,
+      // ADR-022 §4: a SET's post-quantum half is required once the
+      // transmitter's JWKS publishes an ML-DSA key, whatever `pqc` says of
+      // tokens, and its signature is fetched by reference.
+      pqc: new PqcPolicy({ configured: undefined, jwks, logger: this.logger }),
+      pqcSignatures: this.pqcReference,
     });
   }
 
@@ -442,8 +448,10 @@ export class ResourceGuard {
    * key-retirement event (`urn:qauth:secevent:key-emergency-retired:v1-rc.0`)
    * puts its `kid` on the deny-list at once. The SET must verify with a key
    * of the transmitter's JWKS, carry `typ: secevent+jwt`, the AS as `iss` and
-   * `securityEvents.audience` in `aud`. Any other event that verifies is
-   * accepted and ignored.
+   * `securityEvents.audience` in `aud`, and, once that JWKS publishes an
+   * ML-DSA key, carry a post-quantum signature that verifies, fetched from the
+   * AS's reference endpoint. Any other event that verifies is accepted and
+   * ignored.
    *
    * @throws {SecurityEventError} when the SET is refused; nothing changed.
    * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
@@ -456,8 +464,8 @@ export class ResourceGuard {
    * The handler to mount at the endpoint the AS pushes SETs to (RFC 8935):
    * give it the request's body, `Content-Type` and `Authorization`, and send
    * back the answer it returns. 202 accepts the SET; a refusal is a 400 with
-   * an RFC 8935 error object, or a 503 when the transmitter's JWKS cannot be
-   * fetched, so the AS retries.
+   * an RFC 8935 error object, or a 503 when the transmitter's JWKS or the
+   * SET's post-quantum signature cannot be fetched, so the AS retries.
    *
    * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
    */
