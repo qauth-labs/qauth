@@ -1,4 +1,9 @@
-import { createPublicKey, verify as nodeVerify, type webcrypto } from 'node:crypto';
+import {
+  createPublicKey,
+  generateKeyPairSync,
+  verify as nodeVerify,
+  type webcrypto,
+} from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -472,14 +477,23 @@ describe("ID tokens in the client's algorithm, access tokens in the resource's (
     });
   });
 
-  describe('in a realm that holds a P-384 token key', () => {
+  describe('in a realm that signs with a P-384 token key', () => {
     beforeAll(async () => {
       if (!dockerUp) return;
-      await createKey('token_signing', 'ES384');
+      // A realm signs with one classical algorithm (#1245): the key factory
+      // refuses an ES384 key beside the active Ed25519 one. A P-384 key in
+      // JWT_PRIVATE_KEY replaces that key at boot, as a deployment moves its
+      // realm to ES384 until the planned switch (#1195).
+      const pair = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+      jwt = {
+        privateKey: pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+        publicKey: pair.publicKey.export({ format: 'pem', type: 'spki' }).toString(),
+      };
       await reboot();
     }, 120_000);
 
     it('gives a client registered with ES384 an ES384 ID token that a stock JOSE library verifies', async () => {
+      expect(await activeAlgorithms('token_signing')).toEqual(['ES384']);
       const registered = await register({ id_token_signed_response_alg: 'ES384' });
       expect(registered.statusCode, registered.body).toBe(201);
       const body = registered.json<{ client_id: string }>();
