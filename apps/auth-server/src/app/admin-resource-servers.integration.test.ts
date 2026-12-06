@@ -542,7 +542,8 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       tokenEndpointAuthMethod: 'client_secret_post',
       name: 'RSA machine',
       redirectUris: [],
-      scopes: [],
+      // A machine token needs a scope (RFC 9700): one of its own.
+      scopes: ['reports:run'],
       grantTypes: ['client_credentials'],
       audience: [body.resource],
       enabled: true,
@@ -556,6 +557,7 @@ describe('the admin resource server operations (#1087, real containers)', () => 
           grant_type: 'client_credentials',
           client_id: 'rsa-machine',
           client_secret: 'rsa-machine-secret',
+          scope: 'reports:run',
           resource: body.resource,
         }).toString(),
       });
