@@ -205,6 +205,20 @@ export interface SessionQuery {
   sid: string;
 }
 
+/** Input of {@link SessionService.get}. */
+export interface GetSessionInput extends SessionQuery {
+  /**
+   * Whether the read counts as a use of the session, which writes
+   * `last_seen_at` when the stored value is at least one interval old.
+   * `false` reads the session without writing it: a browser that holds
+   * several accounts' sessions (#548) has each of them checked whenever it
+   * lists them, and only the one it goes on with is used, so an account the
+   * browser lists but does not use still reaches the realm's idle limit.
+   * Defaults to `true`.
+   */
+  touch?: boolean;
+}
+
 /**
  * The kinds of actor that end sessions: the actor types of QAuth's events
  * (`ACTOR_TYPES` in `@qauth-labs/shared-events`), so a listener that emits an
@@ -458,9 +472,10 @@ export interface SessionService {
    * limit, in another realm, or when Postgres is needed and cannot answer.
    * Never throws for an unreachable cache or database.
    *
-   * Writes `last_seen_at` when the stored value is at least one interval old.
+   * Writes `last_seen_at` when the stored value is at least one interval old,
+   * unless `touch` is `false` ({@link GetSessionInput.touch}).
    */
-  get(query: SessionQuery): Promise<BrowserSession | null>;
+  get(query: GetSessionInput): Promise<BrowserSession | null>;
   /**
    * End one session: Postgres first, then the cache entry is replaced by a
    * short tombstone, then the listeners of {@link onSessionsEnded} hear of
