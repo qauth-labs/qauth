@@ -252,7 +252,9 @@ async function preparePemKey(
     kid,
     thumbprint,
     publicJwk: { ...jwk, alg: algorithm, use: 'sig', kid },
-    material: Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' })),
+    // The export's own buffer, never a copy of it (#1112): zeroing the
+    // material clears the only buffer that holds the key's bytes.
+    material: privateKey.export({ type: 'pkcs8', format: 'der' }),
     variables: variablesOf(source.privateKey, source.publicKey, source.kid),
   });
 }
@@ -295,7 +297,8 @@ async function prepareVerifierKey(source: EnvironmentKeySource): Promise<Environ
     kid: thumbprint,
     thumbprint,
     publicJwk: { ...jwk, alg: 'ES256', use: 'sig', kid: thumbprint },
-    material: Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' })),
+    // The export's own buffer, as in `preparePemKey` (#1112).
+    material: privateKey.export({ type: 'pkcs8', format: 'der' }),
     variables: [...source.variables],
   });
 }

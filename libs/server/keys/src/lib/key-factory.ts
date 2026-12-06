@@ -920,7 +920,9 @@ function importedKeyMaterial(
     );
   }
   const exported = createPublicKey(privateKey).export({ format: 'jwk' }) as JWK;
-  const material = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' }));
+  // The export's own buffer, never a copy of it (#1112): the caller's
+  // `fill(0)` then clears the only buffer that holds the key's bytes.
+  const material = privateKey.export({ type: 'pkcs8', format: 'der' });
   return {
     material,
     publicJwk: Object.freeze({ ...exported, kid, alg: algorithm, use: 'sig' }),

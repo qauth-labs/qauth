@@ -9,6 +9,7 @@ import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { calculateJwkThumbprint } from 'jose';
 import { describe, expect, it } from 'vitest';
 
+import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
 import {
   type EnvironmentKeySource,
   MIN_RSA_MODULUS_BITS,
@@ -501,5 +502,57 @@ describe('prepareEnvironmentKeys — every key', () => {
       'HS256',
       'ES256',
     ]);
+  });
+});
+
+describe('prepareEnvironmentKeys — the DER material (#1112)', () => {
+  const VARIABLE = 'OID4VP_VERIFIER_SIGNING_KEY';
+  const P256 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' })
+    .toString();
+
+  it("is the key's DER export itself: releasing the keys zeroes the only buffer that held each", async () => {
+    const exports = recordPrivateKeyExports();
+    let keys: Awaited<ReturnType<typeof prepareEnvironmentKeys>>;
+    try {
+      keys = await prepareEnvironmentKeys(
+        {
+          ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
+          rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') },
+          oid4vpRequestSigning: { privateKey: source(P256, VARIABLE) },
+        },
+        { enabledSignatureAlgorithms: ED25519_ONLY }
+      );
+    } finally {
+      exports.restore();
+    }
+
+    expect(exports.buffers).toHaveLength(3);
+    expect(keys.map((key) => key.material)).toEqual(exports.buffers);
+    // The caller's release, as bootRealmKeys does once the keys are stored.
+    for (const key of keys) key.material.fill(0);
+    for (const buffer of exports.buffers) expect(isZeroed(buffer)).toBe(true);
+  });
+
+  it('zeroes the export of every key it read when a later one is refused', async () => {
+    const exports = recordPrivateKeyExports();
+    try {
+      await refusal(
+        prepareEnvironmentKeys(
+          {
+            ed25519: { privateKey: source(ED25519.privateKey, 'JWT_PRIVATE_KEY') },
+            rs256: { privateKey: source(RSA.privateKey, 'JWT_RS256_PRIVATE_KEY') },
+            // An Ed25519 key where the verifier's P-256 key belongs.
+            oid4vpRequestSigning: { privateKey: source(ED25519.privateKey, VARIABLE) },
+          },
+          { enabledSignatureAlgorithms: ED25519_ONLY }
+        )
+      );
+    } finally {
+      exports.restore();
+    }
+
+    expect(exports.buffers).toHaveLength(2);
+    for (const buffer of exports.buffers) expect(isZeroed(buffer)).toBe(true);
   });
 });

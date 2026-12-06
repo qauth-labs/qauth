@@ -5,6 +5,7 @@ import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { describe, expect, it, vi } from 'vitest';
 
 import { KEK_A, localProvider } from '../testing/keks';
+import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
 import { createMemoryKeyStore, type MemoryKeyStore } from '../testing/memory-key-store';
 import { openKeyMaterial } from './envelope';
 import type { KekProvider } from './kek-provider';
@@ -1204,6 +1205,23 @@ describe('importKey', () => {
     await expect(factory.importKey(importing(pemOf('ec')))).rejects.toBeInstanceOf(
       KeyIdConflictError
     );
+  });
+
+  it("zeroes the key's DER export itself once it is sealed, imported or refused (#1112)", async () => {
+    const { factory } = setup();
+    const exports = recordPrivateKeyExports();
+    try {
+      await factory.importKey(importing(pemOf('ec')));
+      // The same kid again: the store refuses it after the key was read.
+      await expect(factory.importKey(importing(pemOf('ec')))).rejects.toBeInstanceOf(
+        KeyIdConflictError
+      );
+    } finally {
+      exports.restore();
+    }
+
+    expect(exports.buffers).toHaveLength(2);
+    for (const buffer of exports.buffers) expect(isZeroed(buffer)).toBe(true);
   });
 
   it.each([
