@@ -179,12 +179,15 @@ overrides:
   # '^10.1.0', on its locked 6.1.2 and its latest 6.1.5 alike. This override
   # first moved it off swagger-ui's old '^9.1.2' for the CVE-2026-15074 /
   # CVE-2026-7120 fixes (patched 10.1.1 / 10.1.2); it is now a floor at
-  # 10.1.12, the newest 10.x a week old. 10.1.4 and 10.1.12 are the package's
-  # own security releases (GHSA-r799-r9gc-m956, a route guard and
-  # `allowedPath` bypass on case-insensitive filesystems; GHSA-7533-p376-8gg5,
-  # a denied dot-directory listed when `list` is on), which swagger-ui's
-  # registration does not reach: it sets no `allowedPath` and no `list`, and
-  # the image runs on a case-sensitive filesystem. From 10.1.9 it asks for
+  # 10.1.12, the newest 10.x a week old. On the way it takes four of the
+  # package's own advisories, which the advisory database does not carry:
+  # route guard bypasses through non-canonical path segments
+  # (GHSA-423g-23ch-w7c6, high, 10.1.3), path case-folding
+  # (GHSA-r799-r9gc-m956, 10.1.4) and default index and extension
+  # resolution (GHSA-p497-qc9q-9hgx, 10.1.8), and a denied dot-directory
+  # listed when `list` is on (GHSA-7533-p376-8gg5, 10.1.12). swagger-ui's
+  # registration reaches none of them: it serves its own UI files with no
+  # route guard, no `allowedPath` and no `list`. From 10.1.9 it asks for
   # glob '^14.0.0', which resolves 14.0.6 and minimatch 11: that clears
   # GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c and GHSA-c6wh-w8c3-cv3g on the
   # shipped glob, and GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 on its
@@ -570,8 +573,9 @@ catalog:
   '@types/react-dom': '^19.3.0'
   '@types/supertest': '^7.2.1'
   '@types/zxcvbn': '^4.4.5'
-  '@vitest/coverage-v8': '^5.0.5'
-  '@vitest/ui': '^5.0.5'
+  # Moved with vitest below, which pins both to its own version.
+  '@vitest/coverage-v8': '^5.1.2'
+  '@vitest/ui': '^5.1.2'
   # delurio's open checker of delurio-graph/0, the format of graphs/ (ADR-021,
   # amendment of 2026-10-22): `nx run graphs:check` runs its `check` command.
   # A root devDependency only: no app or lib imports it, and no shipped image
@@ -640,7 +644,13 @@ catalog:
   # builds are published only as `typescript`. No advisory names it. EXACT pin:
   # a dev-tagged build, so a move is a reviewed change.
   '@typescript/native-preview': '7.0.0-dev.20260707.2'
-  vitest: '^5.0.5'
+  # 5.1.0 reads a cached module's source as text (vitest-dev/vitest#11682).
+  # 5.0.5 handed Vite a Buffer, which Vite from 8.3.5 cannot map an error's
+  # stack through: an error thrown in a global setup or a reporter printed
+  # "code.charCodeAt is not a function" in place of its own message, the
+  # message the wire-suite and upgrade-test config tests check. It is what
+  # lets `vite` below leave 8.3.4.
+  vitest: '^5.1.2'
   '@fastify/cors': '^11.3.1'
   '@fastify/formbody': '^9.0.1'
   '@fastify/helmet': '^13.2.0'
@@ -727,15 +737,17 @@ catalog:
   # The docs-site and TanStack build copies now resolve to the same version.
   zod: '^4.6.7'
   zxcvbn: '^4.4.2'
-  # Held at 8.3.4 for vitest, which takes it as a peer: vitest 5.0.5 hands
-  # Vite a cached module's source as a Buffer, and from 8.3.5 Vite reads it
-  # as text when it maps an error's stack, so an error thrown in a global
-  # setup or a reporter prints "code.charCodeAt is not a function" in place
-  # of its own message (vitest-dev/vitest#11682, fixed in vitest 5.1.0). The
-  # wire-suite and upgrade-test config tests check that message. The docs
-  # site's astro asks for '^8.3.6' and gets its own copy for the site's build
-  # until vitest moves to 5.1 and this to the newest 8.3.
-  vite: '8.3.4'
+  # One Vite for every consumer: the apps, vitest (a peer, from 5.1 on; see
+  # `vitest` above) and the docs site's astro, which asks for '^8.3.6' from
+  # 7.4.8 on. 8.3.7 fixes GHSA-p4f5-76q4-ffq7 (critical, CVE-2026-140097,
+  # a vitejs/vite repository advisory that the advisory database does not
+  # carry, so neither `pnpm audit` nor Dependabot reports it): one request
+  # to `/@id/__vite-browser-external:<payload>` runs code in, or reads files
+  # outside `server.fs.allow` from, a dev server it can reach, as the
+  # developer portal's in docker-compose.dev.yml is (`--host 0.0.0.0`).
+  # 8.3.8 is the newest 8.3 patch a week old. Its Rolldown ('~1.2.18')
+  # and astro 7.4.12's ('~1.2.16') are the same 1.2 line, so one copy.
+  vite: '8.3.8'
   '@vitejs/plugin-react': '6.1.2'
   '@nx/vite': '24.0.1'
   '@nx/web': '24.0.1'
@@ -769,8 +781,8 @@ catalog:
   # content and uses no View Transitions. 7.4.12 rather than 7.4.13, the newest
   # release a week old: 7.4.13 fixes no advisory, and asks for Rolldown
   # '~1.3.2' beside its Vite's '~1.2.18', two lines of the bundler in one
-  # build. 7.4.12's `vite` is '^8.3.6', above the workspace's 8.3.4 (see
-  # `vite` above), so the site builds with its own Vite 8.3 copy.
+  # build. 7.4.12's `vite` is '^8.3.6', which the workspace's `vite` above
+  # meets, so no second Vite line.
   astro: '7.4.12'
   '@astrojs/starlight': '0.42.6'
   # Astro 7.4 renders Markdown with Sätteri by default and no longer installs the
