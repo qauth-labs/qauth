@@ -557,9 +557,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `code: "FST_STATIC_FORBIDDEN_PATH"`. minimatch 11.0.10, the fix of
   GHSA-3924, is taken a day before it is a week old, as
   `minimumReleaseAgeExclude` allows for an advisory's fix. The docs site
-  moves to Astro 7.4.12 (GHSA-r3h5-4585-7x3w, GHSA-mh32-jxcr-mh9f) and the
-  workspace to Vite 8.3.8, so the site still builds on the one Vite every
-  other project uses. cross-spawn, development tooling only, moves to 7.1.2,
+  moves to Astro 7.4.12 (GHSA-r3h5-4585-7x3w, GHSA-mh32-jxcr-mh9f), which
+  builds it with its own Vite 8.3.8: the workspace stays on Vite 8.3.4,
+  as vitest 5.0.5 cannot report an error raised in a global setup under a
+  later 8.3. cross-spawn, development tooling only, moves to 7.1.2,
   which also undoes 7.1.0's regression for batch files found in `PATH`.
   Four moderate advisories have no release on the lines the development
   tooling asks for: GHSA-3g3m-2fjr-6pw4 on glob 10, GHSA-c6wh-w8c3-cv3g on

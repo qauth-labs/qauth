@@ -727,13 +727,15 @@ catalog:
   # The docs-site and TanStack build copies now resolve to the same version.
   zod: '^4.6.7'
   zxcvbn: '^4.4.2'
-  # One Vite for every consumer: the apps, vitest (a peer) and the docs site's
-  # astro, which asks for '^8.3.6' from 7.4.8 on. 8.3.8 is the newest 8.3
-  # patch at least a week old; 8.3.6 escapes HTML attributes in the dev
-  # server and refuses a `.wasm` file outside `server.fs`. Its Rolldown
-  # ('~1.2.18') and astro 7.4.12's ('~1.2.16') are the same 1.2 line, so
-  # one Rolldown copy.
-  vite: '8.3.8'
+  # Held at 8.3.4 for vitest, which takes it as a peer: vitest 5.0.5 hands
+  # Vite a cached module's source as a Buffer, and from 8.3.5 Vite reads it
+  # as text when it maps an error's stack, so an error thrown in a global
+  # setup or a reporter prints "code.charCodeAt is not a function" in place
+  # of its own message (vitest-dev/vitest#11682, fixed in vitest 5.1.0). The
+  # wire-suite and upgrade-test config tests check that message. The docs
+  # site's astro asks for '^8.3.6' and gets its own copy for the site's build
+  # until vitest moves to 5.1 and this to the newest 8.3.
+  vite: '8.3.4'
   '@vitejs/plugin-react': '6.1.2'
   '@nx/vite': '24.0.1'
   '@nx/web': '24.0.1'
@@ -766,9 +768,9 @@ catalog:
   # static site: it has no server adapter, renders only the repository's own
   # content and uses no View Transitions. 7.4.12 rather than 7.4.13, the newest
   # release a week old: 7.4.13 fixes no advisory, and asks for Rolldown
-  # '~1.3.2' beside Vite 8.3's '~1.2.18', a second copy of the bundler.
-  # 7.4.12's `vite` is '^8.3.6', which the workspace's `vite` above meets,
-  # so no second Vite line.
+  # '~1.3.2' beside its Vite's '~1.2.18', two lines of the bundler in one
+  # build. 7.4.12's `vite` is '^8.3.6', above the workspace's 8.3.4 (see
+  # `vite` above), so the site builds with its own Vite 8.3 copy.
   astro: '7.4.12'
   '@astrojs/starlight': '0.42.6'
   # Astro 7.4 renders Markdown with Sätteri by default and no longer installs the
