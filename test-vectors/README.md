@@ -26,7 +26,7 @@ test-vectors/
 | `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                          | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
 | `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                     | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
 | `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts  | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
-| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 with a detached ML-DSA-65 or ML-DSA-87 signature  | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
+| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature         | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
 | `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
 | `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
 | `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
@@ -61,7 +61,9 @@ refused at the key step. The case `unsupported-pqc-alg`, whose unknown set was M
 removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it. Since #1199 the unknown version of
 `unassigned-pqc-ver` and `unassigned-pqc-ver-pqc-required` is one that is never assigned; the case
 `unknown-pqc-ver`, whose `v1-rc.1` ADR-022 assigns to the carrier with the hash-based signature
-(#1247), was removed.
+(#1247), was removed. Since #1245 the classical half is Ed25519 (`EdDSA`) or ECDSA P-384 (`ES384`):
+the `es384` cases are signed by a P-384 key whose private scalar is SHA-384 of a fixed label, and two
+cases refuse a header `kid` that names a key of the other type than its `alg`.
 
 ## The format
 

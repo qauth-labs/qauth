@@ -237,8 +237,11 @@ function hasPqcHeader(token: string): boolean {
 /** Which check of pqc/parallel-hybrid-jws an `InvalidTokenError` reason stands for. */
 function hybridReasonOf(reason: string): string {
   switch (reason) {
+    // 'no matching signing key': no key of the set has the header kid and fits
+    // the header alg, check (1) of the family's description (#1245).
     case 'token expired':
     case 'signature verification failed':
+    case 'no matching signing key':
       return 'classical';
     case 'token carries no post-quantum signature, which this resource requires':
       return 'pqc-required';
