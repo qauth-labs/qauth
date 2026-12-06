@@ -316,7 +316,7 @@ export const idTokenHintParamSchema = z
   .optional()
   .meta({
     description:
-      'OpenID Connect Core 1.0 §3.1.2.1: an ID token this realm issued to the client, expired or not. When the browser is signed in to several accounts of the realm, it picks the account it was issued for (its `sub`); when the browser holds no session of that account, the person signs in, or, with `prompt=none`, the request is answered `login_required`. One that does not verify, or names another client in its `aud`, is ignored.',
+      'OpenID Connect Core 1.0 §3.1.2.1: an ID token this realm issued to the client, expired or not. When the browser is signed in to several accounts of the realm, it picks the account it was issued for (its `sub`); when the browser holds no session of that account, the person signs in, or, with `prompt=none`, the request is answered `login_required`. One that does not verify, or names another client in its `aud`, names no signed-in account: the person signs in, or, with `prompt=none`, the request is answered `login_required`.',
   });
 
 /** How many times `dpop_jkt` may repeat in one request; every repeat is refused while DPoP is on. */
