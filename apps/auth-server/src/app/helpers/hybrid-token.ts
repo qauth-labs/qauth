@@ -3,7 +3,7 @@ import {
   type PqcSignatureMemberOf,
   pqcSignatureMemberOf,
 } from '@qauth-labs/core-crypto';
-import type { HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
+import type { AccessTokenSigningOptions, HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
 import { PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -79,18 +79,30 @@ export type TokenMembers<M extends string> = { [K in M]: string } & {
  * component is unretrievable would silently downgrade the deployment's posture
  * to classical-only, which is exactly what #248 F1 exists to prevent.
  *
+ * A token for a registered resource that asked for another algorithm than
+ * the realm's own (#1177, `signing.algorithm`, RS256) is never hybrid: it is
+ * a plain JWS of that algorithm, with no detached signature stored or handed
+ * out, whether or not hybrid signing is on. The hybrid pair is the realm's
+ * classical key and its ML-DSA key, and the resource that asked for RS256
+ * verifies RSA signatures only.
+ *
  * @param fastify - Server instance (jwtUtils + redis).
  * @param realm - The realm the token is issued in: its keys sign it, and its
  *   issuer is the `iss` (#491).
  * @param payload - Access-token claims, as accepted by `signAccessToken`.
- * @returns The compact Ed25519 JWS to return as `access_token`, and its
- *   signature when it is hybrid.
+ * @param signing - The algorithm, when it is not the realm's own (#1177).
+ * @returns The compact JWS to return as `access_token`, and its signature
+ *   when it is hybrid.
  */
 export async function issueAccessTokenWithSignature(
   fastify: FastifyInstance,
   realm: { readonly id: string },
-  payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1]
+  payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1],
+  signing?: AccessTokenSigningOptions
 ): Promise<IssuedToken> {
+  if (signing?.algorithm !== undefined) {
+    return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
+  }
   if (!fastify.jwtUtils.isHybridSigningEnabled()) {
     return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
   }

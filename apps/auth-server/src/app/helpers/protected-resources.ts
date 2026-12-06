@@ -53,6 +53,12 @@ export interface RegisteredResource {
   readonly scopes: readonly RegisteredResourceScope[];
   readonly anyClient: boolean;
   readonly clientIds: readonly string[];
+  /**
+   * The algorithm its access tokens are signed with in place of the realm's
+   * own (#1177): `RS256`, or `null` (or absent) for the realm's own. Read by
+   * `access-token-algorithm.ts`; the scope rule does not read it.
+   */
+  readonly accessTokenSigningAlg?: string | null;
 }
 
 /** The client the rule asks about: its `client_id` and its own scope list. */

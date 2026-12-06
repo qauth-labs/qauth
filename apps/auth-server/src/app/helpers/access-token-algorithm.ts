@@ -1,0 +1,110 @@
+import type { AccessTokenSigningAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
+import { isReservedAudience } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
+
+import type { RegisteredResources } from './protected-resources';
+
+/**
+ * THE ALGORITHM OF AN ACCESS TOKEN (#1177, ADR-001 as amended 2026-12-06).
+ *
+ * Every access token is signed with the realm's own algorithm, its classical
+ * key's (EdDSA, or ES384 on a realm whose key is P-384, #1245), unless a
+ * registered protected resource (#1087) asked for another: `RS256`, signed
+ * with the realm's active RS256 `token_signing` key, the key of its ID
+ * tokens, for a resource server that verifies RSA signatures only.
+ *
+ * - **Per audience.** A registered resource gives its own algorithm. Every
+ *   other audience takes the realm's own: a resource the realm did not
+ *   register, a client's default audience, and QAuth's own `urn:qauth:aud:`
+ *   audiences, which are never a registered resource, so a token for a QAuth
+ *   API is never RS256.
+ * - **One algorithm per token.** A token is one credential for every
+ *   audience it names. A request whose audiences take different algorithms
+ *   is refused (`invalid_target`, at `/oauth/authorize` and at the token
+ *   endpoint): QAuth never picks one of them for both.
+ * - **No fallback.** A token for a resource that asked for RS256 is signed
+ *   with RS256 or not at all: a realm without an active RS256 key is refused
+ *   the token (`server_error`), never handed one the resource would refuse.
+ *
+ * The server's own verifiers take no RS256 access token: it is meant for the
+ * resource that asked for it (`accessTokenKeys` in the JWT plugin).
+ */
+
+/** What signs a token for an audience set: the realm's own algorithm, another, or nothing. */
+export type AccessTokenAlgorithmChoice =
+  /** The realm's own algorithm: no registered resource among the audiences asked for another. */
+  | { readonly kind: 'realm' }
+  /** Every audience takes `algorithm`: each a registered resource that asked for it. */
+  | { readonly kind: 'algorithm'; readonly algorithm: AccessTokenSigningAlgorithm }
+  /** The audiences take different algorithms: no one token serves them all. */
+  | { readonly kind: 'conflict' };
+
+/**
+ * The algorithm `audience` takes: the one its registration names, or `null`
+ * for the realm's own. A QAuth API audience takes the realm's own, whatever
+ * a registration that names it says: the writers refuse to register one, and
+ * a row written by hand does not change that.
+ */
+function algorithmOfAudience(
+  audience: string,
+  registered: RegisteredResources
+): AccessTokenSigningAlgorithm | null {
+  if (isReservedAudience(audience)) return null;
+  const resource = registered.find((candidate) => candidate.resource === audience);
+  return resource?.accessTokenSigningAlg === 'RS256' ? 'RS256' : null;
+}
+
+/**
+ * The algorithm an access token whose `aud` is `aud` is signed with, by the
+ * realm's registered resources `registered`.
+ */
+export function accessTokenAlgorithmOf(
+  aud: string | readonly string[],
+  registered: RegisteredResources
+): AccessTokenAlgorithmChoice {
+  const audiences = typeof aud === 'string' ? [aud] : aud;
+  const algorithms = new Set(
+    audiences.map((audience) => algorithmOfAudience(audience, registered))
+  );
+  if (algorithms.size > 1) return { kind: 'conflict' };
+  const [algorithm] = algorithms;
+  return algorithm === undefined || algorithm === null
+    ? { kind: 'realm' }
+    : { kind: 'algorithm', algorithm };
+}
+
+/**
+ * Whether the realm's registered resources need to be read to decide the
+ * algorithm of a token for `aud`: not when every audience is a QAuth API
+ * audience, which always takes the realm's own.
+ */
+export function needsRegisteredResources(aud: string | readonly string[]): boolean {
+  const audiences = typeof aud === 'string' ? [aud] : aud;
+  return audiences.some((audience) => !isReservedAudience(audience));
+}
+
+/** The caller role the auth server names on the signer, as the JWT plugin does. */
+const SIGNER_CALLER = 'local';
+
+/**
+ * Whether the realm holds an active `token_signing` key of `algorithm`: one
+ * the signer would sign a token of it with now.
+ */
+export async function realmHoldsActiveTokenKey(
+  fastify: Pick<FastifyInstance, 'signer'>,
+  realmId: string,
+  algorithm: AccessTokenSigningAlgorithm
+): Promise<boolean> {
+  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, 'token_signing');
+  return keys.some((key) => key.status === 'active' && key.algorithm === algorithm);
+}
+
+/** The reason of the failure event of a token refused for want of its key. */
+export const ACCESS_TOKEN_KEY_MISSING_REASON = 'access_token_signing_key_missing';
+
+/** The reason of the failure event of a request whose audiences take different algorithms. */
+export const AUDIENCE_ALGORITHM_CONFLICT_REASON = 'audience_algorithm_conflict';
+
+/** What a client is told when its audiences take different algorithms. */
+export const AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION =
+  'the requested audiences take access tokens signed with different algorithms: request a token for each';

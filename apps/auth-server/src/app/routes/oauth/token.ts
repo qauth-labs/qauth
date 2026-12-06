@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
-import type { ActClaim } from '@qauth-labs/fastify-plugin-jwt';
+import type { AccessTokenSigningOptions, ActClaim } from '@qauth-labs/fastify-plugin-jwt';
 import {
   InvalidClientError,
   InvalidDpopProofError,
@@ -23,6 +23,14 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES, familyScopeOf } from '../../api-conventions/families';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import {
+  ACCESS_TOKEN_KEY_MISSING_REASON,
+  accessTokenAlgorithmOf,
+  AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+  AUDIENCE_ALGORITHM_CONFLICT_REASON,
+  needsRegisteredResources,
+  realmHoldsActiveTokenKey,
+} from '../../helpers/access-token-algorithm';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
 import { adminIssuance } from '../../helpers/admin-issuance';
@@ -62,6 +70,7 @@ import {
 } from '../../helpers/id-jag';
 import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
+  type RegisteredResources,
   registeredResourcesOf,
   scopeCeilingAt,
   withoutUngrantedResourceScopes,
@@ -92,6 +101,7 @@ import {
   type EventTransaction,
   failureData,
   oauthErrorCode,
+  withEventReason,
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
@@ -929,6 +939,55 @@ async function assertReservedAudiencesListed(
 }
 
 /**
+ * How the access token for `aud` is signed (#1177,
+ * `helpers/access-token-algorithm.ts`): `undefined` for the realm's own
+ * algorithm, as every access token was signed before, or the algorithm a
+ * registered resource among the audiences asked for. Called by every grant
+ * once the audience is known, beside {@link assertReservedAudiencesListed}
+ * and before it spends its grant, so a refusal leaves the code, the refresh
+ * token or the subject token as it was (the ID-JAG's `jti` is spent already,
+ * as for every refusal after its GATE 2).
+ *
+ * - Audiences that take different algorithms are refused, RFC 8707 §2
+ *   `invalid_target`: a token is one credential for every audience it
+ *   names, and QAuth does not pick one algorithm for both.
+ * - A token for a resource that asked for RS256 while the realm holds no
+ *   active RS256 `token_signing` key is refused with `server_error`, and
+ *   the route's catch records `token.request_failed` with the reason
+ *   {@link ACCESS_TOKEN_KEY_MISSING_REASON}: no token of the realm's own
+ *   algorithm is issued in its place, which the resource would refuse.
+ *
+ * @param registered - The realm's registered resources, when the grant read
+ *   them already. Read here otherwise, unless every audience is a QAuth API
+ *   audience, which always takes the realm's own algorithm.
+ */
+async function accessTokenSigningFor(
+  ctx: HandlerContext<{ grant_type: string }>,
+  aud: string | readonly string[],
+  userId: string | null = null,
+  registered?: RegisteredResources
+): Promise<AccessTokenSigningOptions | undefined> {
+  const resources =
+    registered ??
+    (needsRegisteredResources(aud) ? await registeredResourcesOf(ctx.fastify, ctx.realmId) : []);
+  const choice = accessTokenAlgorithmOf(aud, resources);
+  if (choice.kind === 'conflict') {
+    await emitRequestFailed(ctx, 'invalid_target', AUDIENCE_ALGORITHM_CONFLICT_REASON, userId);
+    throw new InvalidTargetError(AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION);
+  }
+  if (choice.kind === 'realm') return undefined;
+  if (!(await realmHoldsActiveTokenKey(ctx.fastify, ctx.realmId, choice.algorithm))) {
+    throw withEventReason(
+      new Error(
+        `The realm holds no active ${choice.algorithm} token_signing key, which a registered resource asked its access tokens be signed with`
+      ),
+      ACCESS_TOKEN_KEY_MISSING_REASON
+    );
+  }
+  return { algorithm: choice.algorithm };
+}
+
+/**
  * Apply the admin issuance rule (#510, `helpers/admin-issuance.ts`) to the
  * token a grant is about to issue, and return the scopes to issue.
  *
@@ -1224,11 +1283,12 @@ async function handleAuthorizationCode(
   // code's binding drops the scopes of the resources it leaves out, so the
   // token's `aud` and its resource scopes agree, and a resource closed to the
   // client since the consent drops its own. Every other scope is the code's.
+  const registered = await registeredResourcesOf(fastify, ctx.realmId);
   const codeScopes = withoutUngrantedResourceScopes(
     authCode.scopes,
     client,
     effectiveResource,
-    await registeredResourcesOf(fastify, ctx.realmId)
+    registered
   );
 
   // A refresh token is standing access, and the active consent row is the
@@ -1293,6 +1353,9 @@ async function handleAuthorizationCode(
   // Not burned on a refusal, like a `resource` outside the binding: the client
   // may redeem the code again with a `resource` that names no such audience.
   await assertReservedAudiencesListed(ctx, aud, user.id);
+  // The algorithm the resources ask for (#1177), not burned on a refusal
+  // either: the client may redeem the code for one of them.
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
   // The code's scopes, without the admin scopes the account holds no grant
   // for (#510). The refresh token keeps the code's scopes: every refresh
   // applies the rule again.
@@ -1365,18 +1428,23 @@ async function handleAuthorizationCode(
     // Signed here, after the compare-and-set and before the event: a lost
     // race mints nothing, and a signing failure rolls the redemption back, so
     // the code is not spent and `token.issued` records only tokens that exist.
-    const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
-      sub: user.id,
-      ...emailClaims,
-      clientId: client.clientId,
-      ...clientNameClaim(client),
-      scope: scopeString,
-      aud,
-      ...dpopConfirmation(ctx),
-      ...signIn,
-      ...accountSessionClaim(aud, authCode.sessionId),
-      expiresInOverride: accessTokenExpiresIn,
-    });
+    const accessToken = await issueAccessTokenWithSignature(
+      fastify,
+      requestRealm(request),
+      {
+        sub: user.id,
+        ...emailClaims,
+        clientId: client.clientId,
+        ...clientNameClaim(client),
+        scope: scopeString,
+        aud,
+        ...dpopConfirmation(ctx),
+        ...signIn,
+        ...accountSessionClaim(aud, authCode.sessionId),
+        expiresInOverride: accessTokenExpiresIn,
+      },
+      accessTokenSigning
+    );
     // Recorded against the code and the family it starts, before the commit,
     // so a second redemption of the code can revoke it (ADR-017 Decision 10).
     await recordGrantAccessToken(fastify, accessToken.token, {
@@ -1607,6 +1675,8 @@ async function handleClientCredentials(
   // for the admin API's audience, the realm's admin token lifetime.
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
   await assertReservedAudiencesListed(ctx, aud, serviceAccountUserId);
+  // The algorithm the resources ask for (#1177).
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, serviceAccountUserId);
   // A service account's token is an admin token and nothing else (#522): it
   // names the account, which other resource servers would read as a person.
   if (
@@ -1634,15 +1704,20 @@ async function handleClientCredentials(
     namesUser: false,
   });
   const scopeString = issuedScopes.join(' ');
-  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
-    sub: serviceAccountUserId ?? client.clientId,
-    clientId: client.clientId,
-    ...clientNameClaim(client),
-    scope: scopeString,
-    aud,
-    ...dpopConfirmation(ctx),
-    expiresInOverride: accessTokenExpiresIn,
-  });
+  const accessToken = await issueAccessTokenWithSignature(
+    fastify,
+    requestRealm(request),
+    {
+      sub: serviceAccountUserId ?? client.clientId,
+      clientId: client.clientId,
+      ...clientNameClaim(client),
+      scope: scopeString,
+      aud,
+      ...dpopConfirmation(ctx),
+      expiresInOverride: accessTokenExpiresIn,
+    },
+    accessTokenSigning
+  );
 
   // Per-agent action audit (ADR-007 §2, #186). client_credentials has no
   // subject user and no on-behalf-of `act` chain — the client acts as itself,
@@ -2014,6 +2089,10 @@ async function handleRefreshToken(
   // Access-token lifespan under the environment policy (ADR-008 §5, #197).
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
   await assertReservedAudiencesListed(ctx, aud, user.id);
+  // The algorithm the resources ask for (#1177), read again on every
+  // refresh: a resource that changed its algorithm since gets the new one,
+  // and the presented refresh token stays live when it is refused.
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
   // An admin token comes only from a family bound to a DPoP key since its
   // start (#520): a family issued unbound, before admin tokens needed a
   // proof, never turns into one under whatever key the request proves now.
@@ -2093,19 +2172,24 @@ async function handleRefreshToken(
     // race mints nothing, and a signing failure rolls the rotation back, so
     // the presented token stays live and `token.issued` records only a token
     // that exists.
-    const signed = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
-      sub: user.id,
-      ...emailClaims,
-      clientId: client.clientId,
-      ...clientNameClaim(client),
-      scope: scopeString,
-      aud,
-      ...dpopConfirmation(ctx),
-      // The family's sign-in, as the code exchange put it on the first
-      // access token (#662).
-      ...recordedSignIn(storedToken),
-      expiresInOverride: accessTokenExpiresIn,
-    });
+    const signed = await issueAccessTokenWithSignature(
+      fastify,
+      requestRealm(request),
+      {
+        sub: user.id,
+        ...emailClaims,
+        clientId: client.clientId,
+        ...clientNameClaim(client),
+        scope: scopeString,
+        aud,
+        ...dpopConfirmation(ctx),
+        // The family's sign-in, as the code exchange put it on the first
+        // access token (#662).
+        ...recordedSignIn(storedToken),
+        expiresInOverride: accessTokenExpiresIn,
+      },
+      accessTokenSigning
+    );
     // Recorded against the family before the commit, so a replay of its code
     // or of one of its refresh tokens can revoke it (ADR-017 Decision 10).
     await recordGrantAccessToken(fastify, signed.token, { refreshFamilyId: storedToken.familyId });
@@ -2550,6 +2634,9 @@ async function handleTokenExchange(
   // account, as the jwt-bearer grant decides them, whatever grants the user
   // holds and whatever the subject token carried.
   await assertReservedAudiencesListed(ctx, aud, user.id);
+  // The algorithm the narrowed audience asks for (#1177): a delegated token
+  // for a resource that asked for RS256 is signed with it.
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id);
   // A family scope the subject token carried still reaches the delegated
   // token (#933): it names the user, and the agent's client must list the
   // family's audience. The account API refuses an act-chain token per
@@ -2602,23 +2689,28 @@ async function handleTokenExchange(
   // agent learns the address only when the user's grant included it.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
 
-  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
-    sub: user.id,
-    ...emailClaims,
-    clientId: client.clientId,
-    ...clientNameClaim(client),
-    scope: scopeString,
-    aud,
-    act,
-    // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof
-    // key, which for a bound subject token is the subject's own key (checked
-    // above).
-    ...dpopConfirmation(ctx),
-    expiresInOverride: accessTokenExpiresIn,
-    // The clamp above read the clock before the awaits since; the signer reads
-    // it again, so the subject's own `exp` caps the delegated one there too.
-    ...(subjectPayload.exp !== undefined ? { expiresNotAfter: subjectPayload.exp } : {}),
-  });
+  const accessToken = await issueAccessTokenWithSignature(
+    fastify,
+    requestRealm(request),
+    {
+      sub: user.id,
+      ...emailClaims,
+      clientId: client.clientId,
+      ...clientNameClaim(client),
+      scope: scopeString,
+      aud,
+      act,
+      // RFC 9449 §5 (#480): the delegated token is bound to the agent's proof
+      // key, which for a bound subject token is the subject's own key (checked
+      // above).
+      ...dpopConfirmation(ctx),
+      expiresInOverride: accessTokenExpiresIn,
+      // The clamp above read the clock before the awaits since; the signer reads
+      // it again, so the subject's own `exp` caps the delegated one there too.
+      ...(subjectPayload.exp !== undefined ? { expiresNotAfter: subjectPayload.exp } : {}),
+    },
+    accessTokenSigning
+  );
 
   // Per-agent action audit (ADR-007 §2, #186). The delegated token was minted
   // on behalf of `user` BY this agent: the event's subject is the user, and
@@ -2889,6 +2981,9 @@ async function handleWorkloadTokenExchange(
 
   const aud = API_FAMILY_AUDIENCES.admin;
   await assertReservedAudiencesListed(ctx, aud, userId);
+  // The admin API's audience is a QAuth API audience: the realm's own
+  // algorithm, whatever a resource asks for (#1177), with no read.
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, userId);
   const issuedScopes = await issuableScopes(ctx, {
     userId,
     scopes: grantedScopes,
@@ -2898,15 +2993,20 @@ async function handleWorkloadTokenExchange(
   const scopeString = issuedScopes.join(' ');
   // The realm's admin token lifetime (API-08), at most 900 seconds.
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, ctx.policy, aud);
-  const accessToken = await issueAccessTokenWithSignature(fastify, realm, {
-    sub: userId,
-    clientId: client.clientId,
-    ...clientNameClaim(client),
-    scope: scopeString,
-    aud,
-    ...dpopConfirmation(ctx),
-    expiresInOverride: accessTokenExpiresIn,
-  });
+  const accessToken = await issueAccessTokenWithSignature(
+    fastify,
+    realm,
+    {
+      sub: userId,
+      clientId: client.clientId,
+      ...clientNameClaim(client),
+      scope: scopeString,
+      aud,
+      ...dpopConfirmation(ctx),
+      expiresInOverride: accessTokenExpiresIn,
+    },
+    accessTokenSigning
+  );
 
   // Which workload the token went to, for the operator: the event records
   // the service account (its account and client), the log the issuer and
@@ -3426,6 +3526,8 @@ async function handleJwtBearer(
   const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
   // The assertion's `jti` is already spent (GATE 2): a refusal here burns it.
   await assertReservedAudiencesListed(ctx, aud, user.id);
+  // The algorithm the assertion's resource asks for (#1177).
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id);
   // An admin token comes only from a sign-in at QAuth itself (ADR-019
   // Decision 7), never from another identity provider's assertion: no admin
   // scope and no admin audience here, whatever grants the user holds (#510).
@@ -3439,16 +3541,21 @@ async function handleJwtBearer(
   // Only under the granted `email` scope (ANT-2026-2O0T72HY), like every other
   // grant: the assertion's scope, narrowed and capped by GATE 5, decides.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
-  const accessToken = await issueAccessTokenWithSignature(fastify, requestRealm(request), {
-    sub: user.id,
-    ...emailClaims,
-    clientId: client.clientId,
-    ...clientNameClaim(client),
-    scope: scopeString,
-    aud,
-    ...dpopConfirmation(ctx),
-    expiresInOverride: accessTokenExpiresIn,
-  });
+  const accessToken = await issueAccessTokenWithSignature(
+    fastify,
+    requestRealm(request),
+    {
+      sub: user.id,
+      ...emailClaims,
+      clientId: client.clientId,
+      ...clientNameClaim(client),
+      scope: scopeString,
+      aud,
+      ...dpopConfirmation(ctx),
+      expiresInOverride: accessTokenExpiresIn,
+    },
+    accessTokenSigning
+  );
 
   const scopeMode = isAgentClient(client) ? highestAgentModeInScopes(issuedScopes) : null;
   await emitUserEvent(
