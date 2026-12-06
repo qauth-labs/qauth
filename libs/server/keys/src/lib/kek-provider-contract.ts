@@ -120,6 +120,18 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
     },
   },
   {
+    name: 'wraps the data key of a P-384 token key as it does an Ed25519 one',
+    async run(createProvider) {
+      // A realm's classical token key may be ES384 (#1245): a provider takes
+      // the algorithm as associated data, whatever it is.
+      const provider = await createProvider();
+      const dek = randomBytes(32);
+      const aad: KeyAad = { ...AAD, kid: 'contract-kid-p384', algorithm: 'ES384' };
+      const { wrapped: bytes, kekRef } = await provider.wrap(Buffer.from(dek), aad);
+      assert.deepEqual(Buffer.from(await provider.unwrap(bytes, aad, kekRef)), dek);
+    },
+  },
+  {
     name: 'returns a fresh buffer from every unwrap, so the caller may zero it',
     async run(createProvider) {
       const provider = await createProvider();
@@ -164,6 +176,9 @@ export const KEK_PROVIDER_CONTRACT_CASES: readonly KekProviderContractCase[] = [
         ['another scopeId', scoped, { ...scopedAad, scopeId: 'contract-scope-2' }],
         ['another kid', unscoped, { ...AAD, kid: 'contract-kid-2' }],
         ['another algorithm', unscoped, { ...AAD, algorithm: 'ML-DSA-65' }],
+        // The two classical token algorithms (#1245): an Ed25519 key's data
+        // key never opens as a P-384 key's.
+        ['another classical algorithm', unscoped, { ...AAD, algorithm: 'ES384' }],
       ];
       for (const [what, sealed, aad] of variants) {
         await rejectsWith(

@@ -47,7 +47,14 @@ import { KeyDecryptionError } from './errors';
 import { eventTokenClaimsProblem, isEventTokenTyp } from './event-token-claims';
 import type { KekProvider } from './kek-provider';
 import { isScopeId, MAX_SCOPE_ID_LENGTH } from './key-factory';
-import { KEY_PURPOSES, type KeyPurpose } from './key-purposes';
+import { HYBRID_MODE_REQUIRED } from './key-generation';
+import {
+  defaultAlgorithmOf,
+  KEY_PURPOSES,
+  type KeyPurpose,
+  type KeyPurposeDefinition,
+  leadAlgorithmsOf,
+} from './key-purposes';
 import type { KidDenylistView } from './kid-denylist';
 import {
   DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS,
@@ -292,6 +299,7 @@ const JWS_IMPORT_PARAMS: Readonly<
   EdDSA: { name: 'Ed25519' },
   RS256: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
   ES256: { name: 'ECDSA', namedCurve: 'P-256' },
+  ES384: { name: 'ECDSA', namedCurve: 'P-384' },
 });
 
 /** The claims the signer sets on a client assertion. */
@@ -329,9 +337,7 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
   const keyCacheSize = options.keyCacheSize ?? DEFAULT_SIGNER_KEY_CACHE_SIZE;
 
   if (hybridSigning && !enabledSignatureAlgorithms.includes('ML-DSA-65')) {
-    throw new InvalidConfigurationError(
-      "HYBRID_SIGNING_ENABLED=true requires SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65'."
-    );
+    throw new InvalidConfigurationError(HYBRID_MODE_REQUIRED);
   }
   if (!Number.isFinite(refreshIntervalMs) || refreshIntervalMs < 0) {
     throw new InvalidConfigurationError(
@@ -819,7 +825,19 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
                 .map((key) => key.algorithm)
             )
           : undefined;
-      const algorithm = fields['algorithm'] ?? logoutAlgorithm ?? definition.defaultAlgorithm;
+      // With no algorithm named, a purpose whose keys may be EdDSA or ES384
+      // signs with the one the realm holds (#1245).
+      const algorithm =
+        fields['algorithm'] ??
+        logoutAlgorithm ??
+        (leadAlgorithmsOf(definition).length > 1
+          ? leadAlgorithmOf(
+              await listKeys(realmId, purpose, null),
+              definition,
+              enabledSignatureAlgorithms,
+              now()
+            )
+          : defaultAlgorithmOf(definition, enabledSignatureAlgorithms));
       if (logoutAlgorithm !== undefined && algorithm !== logoutAlgorithm) {
         throw new SignerRequestRefusedError(
           'ALGORITHM_NOT_ALLOWED',
@@ -902,13 +920,20 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         // sign now are one pair, before and after a scheduled switch alike.
         const records = await listKeys(realmId, 'token_signing', null);
         const at = now();
-        const edRecord = signingKeyOf(records, 'EdDSA', at);
-        // The pair's second key is the realm's choice, ML-DSA-65 or ML-DSA-87
+        // The pair's first key is the realm's classical key, EdDSA or ES384
+        // (#1245), and its second the realm's choice, ML-DSA-65 or ML-DSA-87
         // (#1198): found through the pair, never by its algorithm.
+        const classical = leadAlgorithmOf(
+          records,
+          KEY_PURPOSES.token_signing,
+          enabledSignatureAlgorithms,
+          at
+        );
+        const edRecord = signingKeyOf(records, classical, at);
         const mlDsaRecord = edRecord === undefined ? undefined : pairPartnerOf(records, edRecord);
-        if (edRecord === undefined || mlDsaRecord === undefined) {
+        if (edRecord === undefined || mlDsaRecord === undefined || !isJwsKeyAlgorithm(classical)) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
-            algorithm: 'EdDSA+ML-DSA',
+            algorithm: `${classical}+ML-DSA`,
             detail: 'no complete hybrid pair',
           });
         }
@@ -926,7 +951,7 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         // The signed pqc_alg names the parameter set of the key that signs
         // the second half; a verifier refuses any other (#1198).
         const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, edKey, {
-          alg: 'EdDSA',
+          alg: classical,
           kid: edRecord.kid,
           typ,
           [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
@@ -942,7 +967,7 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         }
         if (pick === SIGNING_KEY_PICKS) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
-            algorithm: `EdDSA+${pqcAlg}`,
+            algorithm: `${classical}+${pqcAlg}`,
             detail: 'each pair picked was denied before it signed',
           });
         }
@@ -1511,12 +1536,43 @@ export function signingKeyOf(
 }
 
 /**
+ * The algorithm a purpose's key signs with when the caller names none
+ * (#1245): for a purpose whose keys may be EdDSA or ES384
+ * (`leadAlgorithms`), the one of them the realm has a key that signs at
+ * `at` of ({@link signingKeyOf}). A realm holds keys of one of them at a time
+ * (the key factory refuses the other), so this is the realm's classical
+ * algorithm; were there two, the one the mode lists first. With none, and for
+ * every other purpose, the algorithm a new key would get
+ * (`defaultAlgorithmOf`), so the signer's refusal names it.
+ */
+function leadAlgorithmOf(
+  records: readonly SignerKeyRecord[],
+  definition: KeyPurposeDefinition,
+  enabledSignatureAlgorithms: readonly string[],
+  at: number
+): string {
+  const fallback = defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
+  const leads = leadAlgorithmsOf(definition);
+  if (leads.length < 2) return fallback;
+  // Never reached while the key factory holds a realm to one; ranked so that
+  // the choice is still the same on every node.
+  const rank = (algorithm: string) => {
+    const index = enabledSignatureAlgorithms.indexOf(algorithm);
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+  };
+  const signing = [...leads]
+    .sort((a, b) => rank(a) - rank(b))
+    .find((algorithm) => signingKeyOf(records, algorithm, at) !== undefined);
+  return signing ?? fallback;
+}
+
+/**
  * The ML-DSA key of `lead`'s hybrid pair (#1198): the one record that shares
  * its `pair_id`, has its status, and is of an ML-DSA parameter set a hybrid
  * token's `pqc_alg` may name. Both halves of a pair switch at the same moment,
- * so the partner of the EdDSA key that signs now signs now as well, before and
- * after a scheduled switch alike. `undefined` for a key without a pair, or a
- * pair that is not one EdDSA and one ML-DSA key.
+ * so the partner of the classical key (EdDSA or ES384) that signs now signs
+ * now as well, before and after a scheduled switch alike. `undefined` for a
+ * key without a pair, or a pair that is not one classical and one ML-DSA key.
  */
 function pairPartnerOf(
   records: readonly SignerKeyRecord[],

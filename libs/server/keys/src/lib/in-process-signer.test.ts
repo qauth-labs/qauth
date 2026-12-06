@@ -110,11 +110,17 @@ interface SetupOptions {
    * OID4VP request key with a certificate that names it.
    */
   readonly scoped?: boolean;
+  /**
+   * The enabled algorithms of the factory and the signer, as a
+   * `SIGNING_ALGORITHM_MODE` sets them. Defaults to EdDSA alone, with
+   * ML-DSA-65 when `hybrid`.
+   */
+  readonly enabled?: readonly SignatureAlgorithm[];
 }
 
 async function setup(options: SetupOptions = {}): Promise<Setup> {
   const hybrid = options.hybrid === true;
-  const enabled = hybrid ? HYBRID : ED25519_ONLY;
+  const enabled = options.enabled ?? (hybrid ? HYBRID : ED25519_ONLY);
   const keys = createMemoryKeyStore();
   const sealing = localProvider({ KEK: KEK_A });
   const factory = createKeyFactory({
@@ -1118,6 +1124,151 @@ describe('signHybrid', () => {
         })
       )
     ).toBe('RESERVED_CLAIM');
+  });
+});
+
+describe('an ES384 realm (#1245)', () => {
+  // The enabled lists of the ecdsa-p384 modes (SIGNING_ALGORITHM_MODES).
+  const ECDSA_P384: readonly SignatureAlgorithm[] = ['ES384', 'EdDSA'];
+  const ECDSA_P384_ML_DSA_65: readonly SignatureAlgorithm[] = [
+    'ES384',
+    'ML-DSA-65',
+    'ML-DSA-87',
+    'EdDSA',
+  ];
+  const ECDSA_P384_ML_DSA_87: readonly SignatureAlgorithm[] = [
+    'ES384',
+    'ML-DSA-87',
+    'ML-DSA-65',
+    'EdDSA',
+  ];
+
+  it('signs access tokens with its ES384 key when the caller names no algorithm', async () => {
+    const { signer, keys } = await setup({ enabled: ECDSA_P384 });
+
+    const token = await signer.signJws('local', {
+      realmId: REALM_A,
+      purpose: 'token_signing',
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(decodeProtectedHeader(token)).toEqual({
+      alg: 'ES384',
+      kid: activeKid(keys, REALM_A, 'token_signing', 'ES384'),
+      typ: 'at+jwt',
+    });
+    const jwks = await signer.getJwks('local', REALM_A);
+    expect(jwks.keys).toContainEqual(
+      expect.objectContaining({ kty: 'EC', crv: 'P-384', alg: 'ES384', use: 'sig' })
+    );
+    expect(jwks.keys.some((key) => key.alg === 'EdDSA')).toBe(false);
+    // Stock JOSE verifies it against the published key alone.
+    const jwk = jwks.keys.find((key) => key.kid === decodeProtectedHeader(token).kid) as JWK;
+    const { payload } = await compactVerify(token, await importJWK(jwk, 'ES384'));
+    expect(JSON.parse(new TextDecoder().decode(payload))).toEqual({ iss: ISSUER_A, ...CLAIMS });
+  });
+
+  it('signs security event tokens and logout tokens with ES384', async () => {
+    const { signer } = await setup({ enabled: ECDSA_P384 });
+
+    for (const typ of ['secevent+jwt', 'logout+jwt'] as const) {
+      const request = eventToken(REALM_A, typ);
+      const token = await signer.signJws('local', request);
+      expect(decodeProtectedHeader(token).alg).toBe('ES384');
+      const jwks = await signer.getJwks('local', REALM_A, request.purpose);
+      await expect(verifyWithJwks(token, jwks, ISSUER_A)).resolves.toBeDefined();
+    }
+  });
+
+  it('refuses an EdDSA signature it holds no key of', async () => {
+    const { signer } = await setup({ enabled: ECDSA_P384 });
+
+    await expect(
+      signer.signJws('local', {
+        realmId: REALM_A,
+        purpose: 'token_signing',
+        typ: 'at+jwt',
+        algorithm: 'EdDSA',
+        claims: CLAIMS,
+      })
+    ).rejects.toBeInstanceOf(SignerKeyNotFoundError);
+  });
+
+  it('keeps an Ed25519 realm on EdDSA under the ed25519 mode, ES384 enabled or not', async () => {
+    const { signer } = await setup({ enabled: ['EdDSA', 'ES384'] });
+
+    const token = await signer.signJws('local', {
+      realmId: REALM_A,
+      purpose: 'token_signing',
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(decodeProtectedHeader(token).alg).toBe('EdDSA');
+  });
+
+  it.each([
+    ['ecdsa-p384+ml-dsa-65', ECDSA_P384_ML_DSA_65, 'ML-DSA-65'],
+    ['ecdsa-p384+ml-dsa-87', ECDSA_P384_ML_DSA_87, 'ML-DSA-87'],
+  ] as const)(
+    'signs a hybrid carrier with ES384 and the ML-DSA key of %s, which verifyHybrid accepts',
+    async (_mode, enabled, pqcAlg) => {
+      const { signer, keys } = await setup({ hybrid: true, enabled });
+
+      const hybrid = await signer.signHybrid('local', {
+        realmId: REALM_A,
+        typ: 'at+jwt',
+        claims: CLAIMS,
+      });
+
+      expect(hybrid.pqcAlg).toBe(pqcAlg);
+      expect(decodeProtectedHeader(hybrid.token)).toEqual({
+        alg: 'ES384',
+        kid: activeKid(keys, REALM_A, 'token_signing', 'ES384'),
+        typ: 'at+jwt',
+        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+        pqc_alg: pqcAlg,
+        pqc_kid: activeKid(keys, REALM_A, 'token_signing', pqcAlg),
+      });
+      const verification = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
+      const ecJwk = verification.find((key) => key.algorithm === 'ES384')?.publicJwk as JWK;
+      const mlDsaJwk = verification.find((key) => key.algorithm === pqcAlg)?.publicJwk as JWK;
+      const backend = getSignatureBackend(pqcAlg, enabled);
+      const claims = await verifyHybrid(
+        hybrid,
+        {
+          ed: await importPublicSigningJwk(ecJwk, 'ES384'),
+          mlDsa: (pqcKid) =>
+            pqcKid === mlDsaJwk.kid
+              ? backend.importKey((mlDsaJwk as Record<string, unknown>)['pub'] as string, 'public')
+              : undefined,
+        },
+        {
+          algorithms: ['ES384'],
+          issuer: ISSUER_A,
+          currentDate: new Date(NOW),
+          enabledSignatureAlgorithms: enabled,
+          requirePqc: true,
+        }
+      );
+      expect(claims).toEqual({ iss: ISSUER_A, ...CLAIMS });
+      // A verifier that knows nothing of the carrier checks the ES384 half alone.
+      const { payload } = await compactVerify(hybrid.token, await importJWK(ecJwk, 'ES384'));
+      expect(JSON.parse(new TextDecoder().decode(payload))).toEqual({ iss: ISSUER_A, ...CLAIMS });
+    }
+  );
+
+  it('names the classical algorithm when the realm holds no complete ES384 pair', async () => {
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: ECDSA_P384_ML_DSA_65,
+      realms: [REALM_A],
+    });
+
+    await expect(
+      signer.signHybrid('local', { realmId: REALM_WITHOUT_KEYS, typ: 'at+jwt', claims: CLAIMS })
+    ).rejects.toMatchObject({ name: 'SignerKeyNotFoundError' });
   });
 });
 

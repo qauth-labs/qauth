@@ -25,7 +25,7 @@ import type { KeyAlgorithm } from './key-purposes';
  *
  * The private material comes back as bytes for the envelope to seal:
  *
- * - `EdDSA`, `RS256`, `ES256`, `ECDH-ES` — the private key as PKCS#8 DER;
+ * - `EdDSA`, `RS256`, `ES256`, `ES384`, `ECDH-ES` — the private key as PKCS#8 DER;
  * - `ML-DSA-65`, `ML-DSA-87` — the 32-byte FIPS 204 seed, the canonical
  *   private form;
  * - `HS256`, `A256GCM` — 32 random bytes.
@@ -70,13 +70,22 @@ export interface GenerateKeyMaterialOptions {
 }
 
 /**
- * The algorithms `SIGNING_ALGORITHM_MODE` names: `ed25519` enables `EdDSA`,
- * and `ed25519+ml-dsa-65` adds `ML-DSA-65` and `ML-DSA-87` (#1198). The mode does not name `RS256`,
- * `ES256`, `ECDH-ES` or the symmetric algorithms (see `JwsAlgorithm` in
- * `@qauth-labs/core-crypto`), so it neither allows nor refuses them; the
+ * The algorithms `SIGNING_ALGORITHM_MODE` governs: the classical `EdDSA` and
+ * `ES384` (#1245), which every mode enables, and `ML-DSA-65` and `ML-DSA-87`
+ * (#1198), which every mode with `+ml-dsa-` enables. The mode does not name
+ * `RS256`, `ES256`, `ECDH-ES` or the symmetric algorithms (see `JwsAlgorithm`
+ * in `@qauth-labs/core-crypto`), so it neither allows nor refuses them; the
  * purpose's own list does.
  */
-const MODE_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
+const MODE_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87'];
+
+/**
+ * The refusal of a deployment that turns hybrid signing on with a
+ * `SIGNING_ALGORITHM_MODE` that names no ML-DSA set.
+ */
+export const HYBRID_MODE_REQUIRED =
+  'HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: ' +
+  "'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65' or 'ecdsa-p384+ml-dsa-87'.";
 
 /**
  * Whether the deployment's `SIGNING_ALGORITHM_MODE` allows a key of
@@ -126,6 +135,7 @@ export async function generateKeyMaterial(
     case 'EdDSA':
     case 'RS256':
     case 'ES256':
+    case 'ES384':
       return generateSigningKey(algorithm);
     case 'ML-DSA-65':
     case 'ML-DSA-87':

@@ -516,7 +516,7 @@ export function decodeSignerResult<O extends SignerOperation>(
 // Errors
 // ---------------------------------------------------------------------------
 
-/** An algorithm name fit to travel, such as `EdDSA` or `EdDSA+ML-DSA-65`. */
+/** An algorithm name fit to travel, such as `EdDSA` or `ES384+ML-DSA-65`. */
 const ALGORITHM_NAME = /^[A-Za-z0-9+-]{1,32}$/;
 
 function publicAlgorithm(value: unknown): string | undefined {

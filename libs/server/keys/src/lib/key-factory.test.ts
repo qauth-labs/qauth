@@ -1316,3 +1316,203 @@ describe('importKey', () => {
     expect(store.rows).toEqual([]);
   });
 });
+
+describe('ES384 token and event keys (#1245)', () => {
+  async function retire(store: MemoryKeyStore, kid: string): Promise<void> {
+    await store.transaction((tx) =>
+      store.updateStatus(REALM, kid, { status: 'retired', retireAt: NOW, unpublishAt: NOW }, tx)
+    );
+  }
+
+  // The enabled lists of `SIGNING_ALGORITHM_MODES` in @qauth-labs/server-config.
+  const MODES = {
+    ed25519: ['EdDSA', 'ES384'],
+    'ecdsa-p384': ['ES384', 'EdDSA'],
+    'ed25519+ml-dsa-65': ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384'],
+    'ecdsa-p384+ml-dsa-65': ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+    'ecdsa-p384+ml-dsa-87': ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA'],
+  } as const satisfies Record<string, readonly SignatureAlgorithm[]>;
+
+  it('creates an ES384 token key under the ecdsa-p384 mode, with a P-384 public JWK', async () => {
+    const { factory, store } = setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'] });
+
+    const [key, ...rest] = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+
+    expect(rest).toEqual([]);
+    expect(key).toMatchObject({ algorithm: 'ES384', status: 'active', pairId: null });
+    expect(key.publicJwk).toMatchObject({
+      kty: 'EC',
+      crv: 'P-384',
+      alg: 'ES384',
+      use: 'sig',
+      kid: key.kid,
+    });
+    expect(key.publicJwk).not.toHaveProperty('d');
+    // The stored material is a P-384 private key in PKCS#8.
+    const [row] = store.rows;
+    const material = await openKeyMaterial(localProvider({ KEK: KEK_A }), row.key, {
+      realmId: REALM,
+      purpose: 'token_signing',
+      scopeId: null,
+      kid: key.kid,
+      algorithm: 'ES384',
+    });
+    const privateKey = createPrivateKey({ key: material, format: 'der', type: 'pkcs8' });
+    expect(privateKey.asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
+  });
+
+  it('keeps EdDSA where the mode names Ed25519, ES384 enabled or not', async () => {
+    for (const mode of ['ed25519', 'ed25519+ml-dsa-65'] as const) {
+      const { factory } = setup({ enabledSignatureAlgorithms: MODES[mode] });
+      const [key] = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+      expect(key.algorithm).toBe('EdDSA');
+    }
+  });
+
+  it('pairs an ES384 token key with the ML-DSA set the mode names', async () => {
+    for (const [mode, companion] of [
+      ['ecdsa-p384+ml-dsa-65', 'ML-DSA-65'],
+      ['ecdsa-p384+ml-dsa-87', 'ML-DSA-87'],
+    ] as const) {
+      const { factory } = setup({ enabledSignatureAlgorithms: MODES[mode], hybridSigning: true });
+
+      const keys = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+
+      expect(keys.map((key) => key.algorithm)).toEqual(['ES384', companion]);
+      expect(keys[0].pairId).not.toBeNull();
+      expect(keys[1].pairId).toBe(keys[0].pairId);
+    }
+  });
+
+  it('pairs an ES384 key named by the caller under an Ed25519 hybrid mode', async () => {
+    const { factory } = setup({
+      enabledSignatureAlgorithms: MODES['ed25519+ml-dsa-65'],
+      hybridSigning: true,
+    });
+
+    const keys = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      algorithm: 'ES384',
+    });
+
+    expect(keys.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-65']);
+  });
+
+  it('provisions ES384 token and event keys on an ecdsa-p384 realm', async () => {
+    const { factory } = setup({
+      enabledSignatureAlgorithms: MODES['ecdsa-p384+ml-dsa-65'],
+      hybridSigning: true,
+    });
+
+    const keys = await factory.provisionRealmKeys(REALM);
+
+    expect(keys.map((key) => [key.purpose, key.algorithm])).toEqual([
+      ['token_signing', 'ES384'],
+      ['token_signing', 'ML-DSA-65'],
+      ['event_signing', 'ES384'],
+      ['cookie_hmac', 'HS256'],
+      ['data_at_rest', 'A256GCM'],
+    ]);
+  });
+
+  it('leaves an ES384 pair alone under an Ed25519 mode: it is complete', async () => {
+    const store = createMemoryKeyStore();
+    await setup({
+      store,
+      enabledSignatureAlgorithms: MODES['ecdsa-p384+ml-dsa-65'],
+      hybridSigning: true,
+    }).factory.provisionRealmKeys(REALM);
+    const { factory } = setup({
+      store,
+      enabledSignatureAlgorithms: MODES['ed25519+ml-dsa-65'],
+      hybridSigning: true,
+    });
+
+    expect(await factory.provisionRealmKeys(REALM)).toEqual([]);
+    expect(store.rows.map((row) => row.key.algorithm)).not.toContain('EdDSA');
+  });
+
+  it('refuses a realm whose ES384 token key has no ML-DSA half once hybrid signing is on', async () => {
+    const store = createMemoryKeyStore();
+    await setup({ store, enabledSignatureAlgorithms: MODES['ecdsa-p384'] }).factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+    });
+    const { factory } = setup({
+      store,
+      enabledSignatureAlgorithms: MODES['ecdsa-p384+ml-dsa-65'],
+      hybridSigning: true,
+    });
+
+    await expect(factory.provisionRealmKeys(REALM)).rejects.toMatchObject({
+      reason: 'HYBRID_PAIR_INCOMPLETE',
+      message: expect.stringContaining('a pair is EdDSA or ES384 and one of ML-DSA-65, ML-DSA-87'),
+    });
+  });
+
+  it.each(['active', 'next'] as const)(
+    'refuses an ES384 key beside an %s EdDSA one: a realm signs with one classical algorithm',
+    async (status) => {
+      const { factory, store } = setup({ enabledSignatureAlgorithms: MODES.ed25519 });
+      const [ed25519] = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+      if (status === 'next') {
+        await retire(store, ed25519.kid);
+        await factory.createKey({ realmId: REALM, purpose: 'token_signing', status: 'next' });
+      }
+
+      for (const newStatus of ['active', 'next'] as const) {
+        await expect(
+          factory.createKey({
+            realmId: REALM,
+            purpose: 'token_signing',
+            algorithm: 'ES384',
+            status: newStatus,
+          })
+        ).rejects.toMatchObject({
+          reason: 'CLASSICAL_ALGORITHM_CONFLICT',
+          statusCode: 400,
+        });
+      }
+      expect(store.rows.map((row) => row.key.algorithm)).not.toContain('ES384');
+    }
+  );
+
+  it('refuses an EdDSA event key beside an ES384 one, and takes it once the ES384 key is retired', async () => {
+    const { factory, store } = setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'] });
+    const [es384] = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+
+    await expect(
+      factory.createKey({ realmId: REALM, purpose: 'event_signing', algorithm: 'EdDSA' })
+    ).rejects.toMatchObject({ reason: 'CLASSICAL_ALGORITHM_CONFLICT' });
+
+    await retire(store, es384.kid);
+    const [ed25519] = await factory.createKey({
+      realmId: REALM,
+      purpose: 'event_signing',
+      algorithm: 'EdDSA',
+    });
+    expect(ed25519.algorithm).toBe('EdDSA');
+  });
+
+  it('keeps the RS256 token key beside an ES384 one: RS256 is no classical lead', async () => {
+    const { factory } = setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'] });
+    await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+
+    const [rs256] = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      algorithm: 'RS256',
+    });
+
+    expect(rs256.algorithm).toBe('RS256');
+  });
+
+  it('names an ML-DSA mode in the hybrid refusal', () => {
+    expect(() =>
+      setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'], hybridSigning: true })
+    ).toThrow(
+      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65' or 'ecdsa-p384+ml-dsa-87'."
+    );
+  });
+});

@@ -5,14 +5,19 @@ import {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
+  defaultAlgorithmOf,
+  defaultCompanionOf,
   getKeyPurpose,
   hybridCompanionsOf,
   isHybridCompanion,
   isKeyPurpose,
+  isLeadAlgorithm,
   KEY_ALGORITHM_KINDS,
   KEY_ALGORITHMS,
   KEY_PURPOSES,
   type KeyPurposeDefinition,
+  leadAlgorithmsOf,
+  shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './key-purposes';
 
@@ -107,6 +112,18 @@ describe('KEY_PURPOSES', () => {
       if (definition.hybridCompanions !== undefined) {
         expect(Object.isFrozen(definition.hybridCompanions)).toBe(true);
       }
+      if (definition.leadAlgorithms !== undefined) {
+        expect(Object.isFrozen(definition.leadAlgorithms)).toBe(true);
+      }
+    });
+
+    it('leads with its default algorithm, among its own signing algorithms (#1245)', () => {
+      const leads = leadAlgorithmsOf(definition);
+      expect(leads[0]).toBe(definition.defaultAlgorithm);
+      for (const lead of leads) {
+        expect(definition.algorithms).toContain(lead);
+        expect(isHybridCompanion(definition, lead)).toBe(false);
+      }
     });
   });
 
@@ -141,6 +158,48 @@ describe('KEY_PURPOSES', () => {
     expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(false);
     expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual([]);
   });
+
+  it('signs tokens and events with EdDSA or ES384, one at a time (#1245)', () => {
+    for (const purpose of ['token_signing', 'event_signing'] as const) {
+      const definition = KEY_PURPOSES[purpose];
+      expect(definition.defaultAlgorithm).toBe('EdDSA');
+      expect(definition.algorithms).toContain('ES384');
+      expect(leadAlgorithmsOf(definition)).toEqual(['EdDSA', 'ES384']);
+      expect(isLeadAlgorithm(definition, 'ES384')).toBe(true);
+      expect(isLeadAlgorithm(definition, 'RS256')).toBe(false);
+      // EdDSA and ES384 take one place: a realm holds one active key of either.
+      expect(shareKeyPlace(definition, 'EdDSA', 'ES384')).toBe(true);
+      expect(shareKeyPlace(definition, 'ES384', 'RS256')).toBe(false);
+    }
+    expect(KEY_ALGORITHM_KINDS.ES384).toBe('signing');
+    // Only the two purposes whose keys the mode chooses take ES384.
+    expect(
+      entries
+        .filter(([, definition]) => (definition.algorithms as readonly string[]).includes('ES384'))
+        .map(([name]) => name)
+    ).toEqual(['token_signing', 'event_signing']);
+    // A purpose with one lead keeps its algorithms apart.
+    expect(shareKeyPlace(KEY_PURPOSES.cookie_hmac, 'HS256', 'HS256')).toBe(true);
+    expect(leadAlgorithmsOf(KEY_PURPOSES.cookie_hmac)).toEqual(['HS256']);
+  });
+
+  it.each([
+    [['EdDSA', 'ES384'], 'EdDSA', 'ML-DSA-65'],
+    [['ES384', 'EdDSA'], 'ES384', 'ML-DSA-65'],
+    [['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384'], 'EdDSA', 'ML-DSA-65'],
+    [['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'], 'ES384', 'ML-DSA-65'],
+    [['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA'], 'ES384', 'ML-DSA-87'],
+    [['EdDSA'], 'EdDSA', 'ML-DSA-65'],
+  ])(
+    'takes the default key and companion from the mode %j (#1245)',
+    (enabled, algorithm, companion) => {
+      expect(defaultAlgorithmOf(KEY_PURPOSES.token_signing, enabled)).toBe(algorithm);
+      expect(defaultCompanionOf(KEY_PURPOSES.token_signing, enabled)).toBe(companion);
+      // Every other purpose keeps its own default.
+      expect(defaultAlgorithmOf(KEY_PURPOSES.oid4vp_request_signing, enabled)).toBe('ES256');
+      expect(defaultAlgorithmOf(KEY_PURPOSES.cookie_hmac, enabled)).toBe('HS256');
+    }
+  );
 
   it('gives the federation purposes no post-quantum key until OpenID Federation signs (#1198)', () => {
     // ML-DSA-87 joins them as the second key of a hybrid pair with the work
