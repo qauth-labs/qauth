@@ -72,12 +72,37 @@ response, for use against any deployment:
 go run . verify -jwks jwks.json -token token.txt -introspection introspection.json
 ```
 
+## The shared vectors
+
+`go test` also reads every file under `test-vectors/pqc/` (#1200) and runs
+each case through a reader written from the file's `description`, in
+`vectors.go`:
+
+- `parallel-hybrid-jws.json`: the parallel hybrid JWS, Ed25519 (`crypto/ed25519`)
+  or ECDSA P-384 (`crypto/ecdsa`) beside ML-DSA-65 or ML-DSA-87;
+- `akp-jwk.json`: ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs,
+  and the thumbprint of each valid one;
+- `composite-jws.json`: the experimental composite JWS of
+  `draft-ietf-jose-pq-composite-sigs-07`, ML-DSA with the algorithm's label as
+  its context string beside ECDSA, as a DER `Ecdsa-Sig-Value`, or Ed25519.
+
+Every case must come out as its `expected` member says, and every file's
+`source` must record this check as a cross-check of every case. A file under
+`test-vectors/pqc/` that has no reader here fails the test. Two more tests show
+the readers really verify: a valid case with one bit of a signature flipped is
+refused, and the `rfc9964-example-*` keys are the ones Go derives from the
+all-zero seed, with the thumbprints RFC 9964 printed as their `kid`s.
+
 ## In CI
 
 The `independent-verifier` job of the `pqc interop` workflow runs on changes to
 the code that makes the keys, the signatures, the JWKS and the introspection
-response. It builds the auth-server image, seeds the client in `clients.json`,
-and runs `run-live.sh` twice against the image with hybrid signing on:
+response. Its first step runs `go vet` and `go test`, the shared vectors
+included. The path filter does not name `test-vectors/`: a vector changes with
+its generator under `libs/core/crypto/`, which it does name, so a vector file
+edited by hand alone does not start the job. It then builds the auth-server
+image, seeds the client in `clients.json`, and runs `run-live.sh` twice against
+the image with hybrid signing on:
 
 - `run-live.sh native`: the image as built. The boot log must name the native
   backend, with the binding's checksum verified.
