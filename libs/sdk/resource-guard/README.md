@@ -30,8 +30,8 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
   next JWKS fetch, or at once when QAuth's key-retirement security event
   reaches the guard (see [The JWKS cache rule](#the-jwks-cache-rule))
 - **Hybrid post-quantum verification**: the ML-DSA-65 or ML-DSA-87 half of a hybrid token
-  is checked whenever the issuer publishes an ML-DSA key (see
-  [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
+  is checked whenever the issuer publishes an ML-DSA key, with no introspection
+  credentials needed (see [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
 
 It ships both a **Fastify 5 plugin** and a **framework-agnostic core**
 (`ResourceGuard`) for non-Fastify hosts.
@@ -172,7 +172,8 @@ A route behind `requireScopes(...)` still names only its own scopes and
 `requiredScopes` on its `401` and `403`. `scopesSupported` defaults to
 `requiredScopes` and must hold every entry of it, or the guard throws
 `ResourceGuardConfigError`. The core works the same way without Fastify:
-`guard.authenticate(header)`, then `guard.assertScopes(claims, [scope])`.
+`guard.authenticate(header, [], { pqcSignature })`, then
+`guard.assertScopes(claims, [scope])`.
 
 ## The handshake (what an MCP client sees)
 
@@ -338,6 +339,15 @@ endpoint answers as RFC 8935 asks: `202` when it accepts the SET, `400` with an
 nothing), and `503` when the transmitter's JWKS cannot be fetched, so QAuth
 retries. An event the guard does not act on is accepted and ignored.
 
+Once the transmitter's JWKS publishes an ML-DSA key, a SET must also carry a
+post-quantum signature that verifies, by the rules of a
+[hybrid token](#hybrid-post-quantum-tokens). A push carries the SET alone, so
+the guard fetches the signature from the issuer's reference endpoint, by the
+digest of the SET's signing input. This follows the transmitter's JWKS,
+whatever `pqc` says of tokens. A SET whose post-quantum signature is missing or
+does not verify is refused (`400`, `invalid_key`) and changes nothing; an
+endpoint that cannot be reached answers `503`, so QAuth retries.
+
 The deny-list lives in memory, in one guard of one process. A resource server
 that runs several replicas behind one endpoint denies the key at once only on
 the replica the push reached; the others drop it at their next JWKS fetch,
@@ -358,8 +368,11 @@ access token twice: an ordinary JWS, signed with the realm's classical key
 same bytes: ML-DSA-65, or ML-DSA-87 for a realm whose pair has that partner
 (#1198). The JWKS publishes the ML-DSA public key beside the classical one, as
 a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the signature,
-4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87, does not travel with it. QAuth hands it out over introspection, as
-`pqc_signature`.
+4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87, does not travel with it. QAuth
+hands it out as `pqc_signature`, over introspection and from its reference
+endpoint, `GET /pqc/signature?digest=<d>`, which needs no credentials. It also
+gives it to the client beside the token, as `access_token_pqc_signature`, and
+the client may pass it on in a `PQC-Signature` request header (ADR-022).
 
 A guard that checks only the classical signature gains nothing from this:
 whoever can forge it sends a token without the `pqc_*` members, and it is
@@ -383,58 +396,68 @@ alone on purpose, with the algorithms `allowedAlgorithms` allows.
 
 A token whose signed header asserts a post-quantum signature is held to it in
 every mode but `'off'`: it is refused when its detached signature is missing,
-does not verify, is reported by introspection under another algorithm, or when
+does not verify, is reported by its source under another algorithm, or when
 no single ML-DSA key of the JWKS matches its `pqc_kid`, or the key it names is
 of another parameter set than the signed `pqc_alg`. A version or algorithm the
 guard does not know is refused, not read as classical: it knows `ML-DSA-65`
 and `ML-DSA-87`. `claims.pqcVerified` is `true` exactly when the guard verified
 the ML-DSA signature.
 
-**The check needs introspection credentials**, in either validation mode: the
-detached signature comes from the introspection endpoint only. In `jwt` mode
-the guard introspects a token only when it must verify its post-quantum half,
-and only once: it keeps the detached signature, under a digest of the token,
-until the token expires (up to 1,000 tokens), and verifies it again on every
-request against the JWKS key of that moment. Concurrent requests with a new
-token share one call. That is one call per token the guard does not hold, not
-per request: per guard instance, and again for a token pushed out by 1,000
-newer ones. Size the AS's introspection rate limit (`INTROSPECT_RATE_LIMIT`)
-for the distinct tokens this resource sees. An introspection call that takes
-more than 5 seconds fails with an `IntrospectionError`, in either mode. The
-claims stay those of the verified JWT. A token the introspection reports
-inactive on that call is refused; one revoked after it is accepted until it
-expires, as every token is in `jwt` mode.
+**The check needs no credentials.** In `jwt` mode, for a token that asserts a
+post-quantum signature, the guard takes the signature from the first of these
+that has it (ADR-022 §4):
 
-> **Decided, not built yet ([ADR-022](https://github.com/qauth-labs/qauth/blob/main/docs/adr/022-pqc-signature-delivery.md), #1192):**
-> the guard will check the post-quantum half without credentials. In `jwt`
-> mode it will take the detached signature from the request's `PQC-Signature`
-> header, then from the signature it keeps, then from introspection when
-> `introspectionClient` is set, and otherwise from the issuer's reference
-> endpoint (`pqc_signature_endpoint`), which needs no credentials. The
-> endpoint itself ships in the authorization server (#1232); the guard does
-> not call it yet (#1234). A
-> `PQC-Signature` header that does not verify refuses the request. Its SET
-> receiver will check the post-quantum half of a SET the same way. Until that
-> ships, the rules above hold.
+1. **The request's `PQC-Signature` header**, a Structured Field Byte Sequence
+   (RFC 9651) that signs the access token in `Authorization`. The Fastify
+   plugin reads it; on another framework, pass it as
+   `guard.authenticate(authorization, scopes, { pqcSignature: req.headers['pqc-signature'] })`.
+   A header that does not parse or does not verify refuses the request
+   (`401 invalid_token`), with no fallback to another source: a client that
+   sends a wrong signature has made an error, and a fallback would hide it.
+2. **The signature the guard keeps** for the token, under the SHA-256 digest of
+   its JWS Signing Input, until the token expires (up to 1,000 tokens).
+3. **Introspection**, when `introspectionClient` is set. A token the
+   introspection reports inactive is refused there.
+4. **The issuer's reference endpoint**: `pqc_signature_endpoint` from its
+   RFC 8414 metadata (`${authorizationServer}/.well-known/oauth-authorization-server`,
+   whose `issuer` must be `authorizationServer`), else
+   `${authorizationServer}/pqc/signature`.
+
+Each source is asked once per token. A signature that verified is kept until
+the token expires and verified again on every request, against the JWKS key of
+that moment; a token no source had a signature for is refused until it
+expires, without asking again; concurrent requests with a new token share one
+call. That is one call per token the guard does not hold, not per request: per
+guard instance, and again for a token pushed out by 1,000 newer ones. With
+`introspectionClient`, size the AS's introspection rate limit
+(`INTROSPECT_RATE_LIMIT`) for the distinct tokens this resource sees; the
+reference endpoint is under the AS's per-address rate limit. The claims stay
+those of the verified JWT. A token revoked after its first request is accepted
+until it expires, as every token is in `jwt` mode: the reference endpoint says
+nothing about revocation.
+
+A `404` from the reference endpoint refuses the token as missing its signature
+(`post-quantum signature unavailable`). An endpoint that cannot be reached,
+that answers any other status (a `5xx`, a `429`, a redirect) or a malformed
+body, or that takes more than 5 seconds, the metadata read included, throws an
+`IntrospectionError`, as an introspection call that fails does: an outage of
+the authorization server, not the token's fault. An introspection call that
+takes more than 5 seconds fails the same way, in either mode.
+
+In `introspection` mode the signature comes in the introspection answer the
+guard asks for on every request, and the `PQC-Signature` header is not read.
 
 ```ts
 await app.register(resourceGuardPlugin, {
   resource: 'https://memory.mcp.example.com',
   authorizationServer: 'https://auth.example.com',
   pqc: 'required',
-  introspectionClient: {
-    clientId: process.env.INTROSPECT_CLIENT_ID!,
-    clientSecret: process.env.INTROSPECT_CLIENT_SECRET!,
-  },
 });
 ```
 
-- `pqc: 'accept'` or `'required'` without `introspectionClient` does not start
-  (`ResourceGuardConfigError`), nor does either with
-  `introspectionLocalCheck: false`: the check reads the token's verified header
-  and the JWKS.
-- With `pqc` unset and no `introspectionClient`, a guard whose issuer publishes
-  an `AKP` key refuses every token, and logs why once (`logger.error`).
+- `pqc: 'accept'` or `'required'` with `introspectionLocalCheck: false` does
+  not start (`ResourceGuardConfigError`): the check reads the token's verified
+  header and the JWKS.
 - With `introspectionLocalCheck: false` the guard reads no JWKS, so with `pqc`
   unset it checks no post-quantum signature (`pqcVerified` stays `false`) and
   relies on the introspection verdict; QAuth's introspection checks the
@@ -456,7 +479,10 @@ await app.register(resourceGuardPlugin, {
 - Get the JWKS and the introspection answer over a connection a quantum
   attacker cannot break, as the
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)
-  says: whoever can swap the `AKP` key passes every check here.
+  says: whoever can swap the `AKP` key passes every check here. The source of
+  a signature is no trust anchor: a signature counts only once it verifies
+  under the JWKS key, so whoever serves a wrong one, by any source, only makes
+  the guard refuse.
 
 ## Configuration
 
@@ -473,10 +499,10 @@ await app.register(resourceGuardPlugin, {
 | `dangerouslyAllowJwksCacheAboveFiveMinutes` | `boolean`                                                          | `false`                                        | Allows `jwksCacheTtlMs` above 5 minutes, against the rule                                       |
 | `deniedKids`                                | `string[]`                                                         | `[]`                                           | `kid`s refused from the start                                                                   |
 | `securityEvents`                            | `{ audience, jwksUri?, allowedAlgorithms?, authorizationHeader? }` | —                                              | Receive the key-retirement event; `allowedAlgorithms` defaults to `['EdDSA', 'RS256', 'ES384']` |
-| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode, and the detached post-quantum signature                                     |
-| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode, and to check post-quantum signatures                        |
+| `introspectionEndpoint`                     | `string`                                                           | `${authorizationServer}/oauth/introspect`      | Introspection mode; in `jwt` mode with `introspectionClient`, the post-quantum signature        |
+| `introspectionClient`                       | `{ clientId, clientSecret }`                                       | —                                              | **Required** in introspection mode; in `jwt` mode, asked for a signature before the endpoint    |
 | `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                                |
-| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a downgrade or a setup that refuses every token                         |
+| `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a `pqc: 'accept'` downgrade                                             |
 | `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                             |
 | `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA', 'ES384']`                           | Pinned to defend against alg-confusion; see below if you set it                                 |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                            |
@@ -549,7 +575,8 @@ try {
   unpublishes stops verifying within 5 minutes, and a verified key-retirement
   event denies it at once. A denied `kid` is refused whatever a JWKS lists.
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed
-  tokens, and unknown signing keys all fail validation. Error reasons are short
+  tokens, unknown signing keys and a post-quantum signature that is missing or
+  does not verify all fail validation. Error reasons are short
   and non-sensitive; **the token is never echoed** in a challenge or a log.
 
 ## Runnable example

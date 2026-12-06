@@ -113,6 +113,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#the-pqc-signature-request-header)
   describes it.
 
+- **`@qauth-labs/resource-guard` checks the post-quantum half without
+  introspection credentials** ([#1234], ADR-022 §4). In `jwt` mode, for a
+  token whose signed header asserts a post-quantum signature, the guard takes
+  the detached signature from the first of: the request's `PQC-Signature`
+  header, a Structured Field Byte Sequence (RFC 9651) that signs the access
+  token in `Authorization`; the signature it keeps for the token, now keyed by
+  the SHA-256 digest of the JWS Signing Input; introspection, when
+  `introspectionClient` is set; and the issuer's reference endpoint,
+  `pqc_signature_endpoint` from its RFC 8414 metadata, else
+  `<issuer>/pqc/signature`. A header that does not parse or does not verify
+  refuses the request (`invalid_token`) with no fallback to another source;
+  it is not read in `introspection` mode, for a token that asserts no
+  post-quantum signature, or without an access token. The Fastify plugin
+  reads the header, and `ResourceGuard.authenticate` takes it as a third
+  argument, `{ pqcSignature }`. Each source is asked once per token: a
+  verified signature is kept until the token expires, a token no source had
+  one for is refused until then without asking again, and concurrent requests
+  share one call. A `404` from the endpoint refuses the token as missing its
+  signature; an endpoint that cannot be reached, any other status or a
+  5-second timeout throws an `IntrospectionError`, as an introspection outage
+  does. So `pqc: 'accept'` and `'required'` start without
+  `introspectionClient`, and a guard with `pqc` unset and no credentials
+  verifies a hybrid issuer's tokens instead of refusing them; the "no
+  signature source" refusal and its log line are gone. The guard's
+  security-event receiver requires the post-quantum half of a SET once the
+  transmitter's JWKS publishes an ML-DSA key, whatever `pqc` says of tokens,
+  and fetches its signature by reference: a SET whose signature is missing or
+  does not verify is refused with `invalid_key`, and an endpoint outage
+  answers `503`. The refusal reason for a signature reported under another
+  algorithm is now `post-quantum algorithm reported with the signature does
+  not match the token`. The guard runs the `pqc/parallel-hybrid-jws` vectors
+  by reference too.
+  [The guard's README](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md#hybrid-post-quantum-tokens)
+  and the
+  [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#5-verifying-with-resource-guard)
+  describe it.
+
 - **Discovery names the version of the hybrid carrier** ([#1199], ADR-018
   §3, ADR-005; only with `HYBRID_SIGNING_ENABLED`, which is off by default).
   The authorization server metadata and the OpenID Connect discovery
