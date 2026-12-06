@@ -145,6 +145,14 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
       }
     });
 
+    it("serves the interaction API's document, which only the api nodes serve", async () => {
+      // Every other path under /interaction/ goes to the web nodes.
+      const path = '/interaction/v1-rc.0/openapi.json';
+      const reply = await call(deployment().proxy(), path);
+      expect(reply.status, `${path} at the proxy: ${excerpt(reply.text)}`).toBe(200);
+      expect(jsonObject(`${path} at the proxy`, reply)['openapi'], path).toMatch(/^3\./);
+    });
+
     it('does not serve metrics, which a scraper reads on the internal listener', async () => {
       for (const path of ['/metrics', '/internal/metrics']) {
         expect((await call(deployment().proxy(), path)).status, `${path} at the proxy`).toBe(404);

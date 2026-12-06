@@ -104,9 +104,12 @@ services:
     networks:
       - qauth-internal
     healthcheck:
-      # pg_isready answers during the image's first-start restart too; a query
-      # does not.
-      test: ['CMD-SHELL', "pg_isready -U qauth -d qauth && psql -U qauth -d qauth -tAc 'SELECT 1'"]
+      # Over TCP, as every client connects: on its first start the image runs a
+      # server on the Unix socket alone while it initialises the database, which
+      # a check over the socket would take for the final one.
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -U qauth -d qauth && PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U qauth -d qauth -tAc 'SELECT 1'
       interval: 5s
       timeout: 5s
       retries: 20
@@ -280,17 +283,23 @@ services:
         # The one address TRUST_PROXY names.
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-10.231.90}.20
     depends_on:
-      # nginx resolves its upstreams once, at start.
+      # nginx resolves its upstreams once, at start: when Compose recreates a
+      # node, which may get a new address, it restarts the proxy too.
       web-1:
         condition: service_healthy
+        restart: true
       web-2:
         condition: service_healthy
+        restart: true
       api-1:
         condition: service_healthy
+        restart: true
       api-2:
         condition: service_healthy
+        restart: true
       ceremony-app:
         condition: service_started
+        restart: true
 
 secrets:
   # The KEK, as base64 of 32 bytes. Mounted into the signer alone.
