@@ -1144,6 +1144,26 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       );
       expect(signedOut).toHaveLength(2);
     });
+
+    it('a confirmed logout_all that cannot end an account fails, records the one it ended and keeps the cookie', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      sessions.service.revoke.mockImplementation(async (input) => {
+        if (input.sid === other.sid) throw new Error('database unavailable');
+        return revoke(input);
+      });
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      // Not a completed logout: the person is not told the browser is signed out.
+      expect(response.statusCode, response.body).toBe(500);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
+      expect(sessions.service.sessions.has(other.sid)).toBe(true);
+      // The cookie still lists the other account, so a new logout finds it.
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
+      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.sign_out_failed:v1-rc.0');
+    });
   });
 
   it('a confirmed logout without a return URI goes to the status page', async () => {

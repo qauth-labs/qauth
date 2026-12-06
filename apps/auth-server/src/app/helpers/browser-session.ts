@@ -703,6 +703,22 @@ export async function signOutBrowserAccount(
 }
 
 /**
+ * Thrown by {@link signOutAllBrowserAccounts} when a session of the browser
+ * could not be ended (#548): `ended` lists those that were. The caller must
+ * not report the browser signed out of every account.
+ */
+export class BrowserSignOutIncompleteError extends Error {
+  override readonly name = 'BrowserSignOutIncompleteError';
+
+  constructor(
+    readonly ended: readonly { readonly sid: string; readonly userId: string }[],
+    options?: { readonly cause?: unknown }
+  ) {
+    super('not every account of the browser could be signed out', options);
+  }
+}
+
+/**
  * Sign the browser out of every account it holds in the request's realm
  * (`signOutAllAccounts`, #548): each live session the cookie lists ends as a
  * sign-out by its own account, which queues the back-channel logout of the
@@ -712,6 +728,9 @@ export async function signOutBrowserAccount(
  * The caller records the sign-outs (`user.signed_out`).
  *
  * @returns the sessions it ended, with their accounts
+ * @throws {BrowserSignOutIncompleteError} when a session could not be ended:
+ *   the others were, and the cookie is left as it was, so a sign-out tried
+ *   again finds the rest (the next read drops the ended ones)
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function signOutAllBrowserAccounts(
@@ -728,17 +747,24 @@ export async function signOutAllBrowserAccounts(
     return [];
   }
   const ended: { sid: string; userId: string }[] = [];
+  let failure: unknown;
   for (const session of await liveListedSessions(fastify, realmId, cookie.contents)) {
-    const outcome = await endBrowserSession(
-      fastify,
-      realmId,
-      session.sid,
-      'sign_out',
-      { type: 'user', id: session.userId },
-      session.userId
-    );
-    if (outcome === 'ended') ended.push({ sid: session.sid, userId: session.userId });
+    try {
+      const outcome = await endBrowserSession(
+        fastify,
+        realmId,
+        session.sid,
+        'sign_out',
+        { type: 'user', id: session.userId },
+        session.userId
+      );
+      if (outcome === 'ended') ended.push({ sid: session.sid, userId: session.userId });
+    } catch (error) {
+      // The other accounts still end; this one stays in the cookie.
+      failure ??= error;
+    }
   }
+  if (failure !== undefined) throw new BrowserSignOutIncompleteError(ended, { cause: failure });
   clearSessionCookie(reply);
   return ended;
 }

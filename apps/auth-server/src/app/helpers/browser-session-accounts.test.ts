@@ -16,6 +16,7 @@ import {
 import { testRealm } from '../../testing/request-realm';
 import {
   addBrowserAccount,
+  BrowserSignOutIncompleteError,
   endDisplacedSessions,
   forgetBrowserSessions,
   listBrowserAccounts,
@@ -479,6 +480,31 @@ describe('signOutAllBrowserAccounts (#548)', () => {
     ]);
     expect([...sessions.service.sessions.keys()]).toEqual([elsewhere.sid]);
     expect(cookies[0]).toMatch(/^__Host-qauth_session=;.*Max-Age=0/);
+  });
+
+  it('ends the other accounts when one cannot be signed out, keeps the cookie and says which ended', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    const revoke = sessions.service.revoke.getMockImplementation()!;
+    sessions.service.revoke.mockImplementation(async (input) => {
+      if (input.sid === a.sid) throw new Error('database unavailable');
+      return revoke(input);
+    });
+    const { reply, cookies } = makeReply();
+
+    const failure = await signOutAllBrowserAccounts(
+      fastify,
+      makeRequest(await cookieOf([a.sid, b.sid])),
+      reply
+    ).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(BrowserSignOutIncompleteError);
+    expect((failure as BrowserSignOutIncompleteError).ended).toEqual([
+      { sid: b.sid, userId: USERS[1] },
+    ]);
+    expect(sessions.service.sessions.has(a.sid)).toBe(true);
+    expect(sessions.service.sessions.has(b.sid)).toBe(false);
+    // The cookie still lists A, so a sign-out tried again finds it.
+    expect(cookies).toEqual([]);
   });
 });
 

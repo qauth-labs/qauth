@@ -14,6 +14,7 @@ import { env } from '../../config/env';
 import type { EndSessionParams, LogoutRequest } from '../schemas/end-session';
 import { isOperatorProvisionedClient } from './authorization-error';
 import {
+  BrowserSignOutIncompleteError,
   endBrowserSession,
   forgetBrowserSessions,
   listBrowserAccounts,
@@ -620,14 +621,21 @@ async function endEveryAccount(
   reply: FastifyReply,
   realmId: string,
   carried: CarriedSession | undefined
-): Promise<CarriedSession[]> {
+): Promise<{ readonly ended: CarriedSession[]; readonly failure?: unknown }> {
   let ended: CarriedSession[] = [];
+  let failure: unknown;
   try {
     ended = await signOutAllBrowserAccounts(fastify, request, reply);
   } catch (error) {
+    // The cookie could not be read, or an account could not be signed out:
+    // the logout fails rather than tell the person the browser is signed out
+    // while an account may still be signed in, and can be tried again. What
+    // did end is recorded first.
+    failure = error;
+    if (isSignOutIncomplete(error)) ended = [...error.ended];
     request.log.warn(
       { reason: error instanceof Error ? error.name : 'unknown_error' },
-      'the session cookie could not be read at a logout of every account; only the session the logout was for ends'
+      'not every account of the browser could be signed out at a logout of every account; the logout fails'
     );
   }
   if (carried !== undefined && !ended.some((session) => session.sid === carried.sid)) {
@@ -636,7 +644,15 @@ async function endEveryAccount(
       ended = [carried, ...ended];
     }
   }
-  return ended;
+  return { ended, ...(failure === undefined ? {} : { failure }) };
+}
+
+/** Whether `error` is a sign-out of every account that ended only some (by name too: a test's module registry can load a second copy). */
+function isSignOutIncomplete(error: unknown): error is BrowserSignOutIncompleteError {
+  return (
+    error instanceof BrowserSignOutIncompleteError ||
+    (error instanceof Error && error.name === 'BrowserSignOutIncompleteError' && 'ended' in error)
+  );
 }
 
 /** A finished logout interaction: what the Interaction API hands back. */
@@ -672,11 +688,12 @@ export async function finishLogout(
     return location;
   }
   if (decision === 'logout_all') {
-    const ended = await endEveryAccount(fastify, request, reply, realm.id, carried);
-    if (ended.length === 0) {
+    const { ended, failure } = await endEveryAccount(fastify, request, reply, realm.id, carried);
+    if (ended.length === 0 && failure === undefined) {
       await recordSignOutFailed(request, realm.id, 'no_session', clientId, carried?.userId ?? null);
     }
     for (const session of ended) await recordSignedOut(request, realm.id, session, clientId);
+    if (failure !== undefined) throw failure;
     return location;
   }
   const live =
