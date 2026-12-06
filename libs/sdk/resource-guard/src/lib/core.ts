@@ -79,6 +79,12 @@ const DPOP_SCHEME_UNSUPPORTED =
   'The DPoP authorization scheme is not supported; this resource accepts unbound Bearer tokens only';
 
 /**
+ * The algorithms of a QAuth realm's `event_signing` keys, the guard's default
+ * `securityEvents.allowedAlgorithms`: EdDSA, RS256 and, since #1245, ES384.
+ */
+export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'RS256', 'ES384']);
+
+/**
  * Extract a bearer token from an `Authorization` header value (RFC 6750 §2.1).
  * The scheme match is case-insensitive; the credential is returned verbatim.
  * Returns `null` when the header is absent or not a non-empty Bearer.
@@ -88,12 +94,6 @@ const DPOP_SCHEME_UNSUPPORTED =
  * precede a line terminator, and this function is exported for callers that
  * may not have an HTTP parser's header rules in front of it.
  */
-/**
- * The algorithms of a QAuth realm's `event_signing` keys, the guard's default
- * `securityEvents.allowedAlgorithms`: EdDSA, RS256 and, since #1245, ES384.
- */
-export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'RS256', 'ES384']);
-
 export function extractBearerToken(authorization: string | undefined | null): string | null {
   if (!authorization) {
     return null;
