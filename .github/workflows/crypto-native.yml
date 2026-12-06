@@ -13,7 +13,10 @@ name: crypto-native supply chain
 #
 # Path-filtered rather than Nx-affected: the artefact is a Rust/C build, not an
 # Nx task, and nothing outside this tree and the image's builder stage can
-# change its bytes.
+# change its bytes. The two paths beyond them, the shared post-quantum
+# vectors and the scripts that write them, are here for the native test
+# that cross-checks those vectors (#1200): a vector changed on its own
+# would otherwise reach main unchecked by the native backend.
 
 on:
   push:
@@ -26,12 +29,16 @@ on:
       # The musl legs build through the auth-server image's builder stage.
       - 'apps/auth-server/Dockerfile'
       - '.dockerignore'
+      - 'test-vectors/pqc/**'
+      - 'libs/core/crypto/src/scripts/**'
       - '.github/workflows/crypto-native.yml'
   pull_request:
     paths:
       - 'libs/core/crypto-native/**'
       - 'apps/auth-server/Dockerfile'
       - '.dockerignore'
+      - 'test-vectors/pqc/**'
+      - 'libs/core/crypto/src/scripts/**'
       - '.github/workflows/crypto-native.yml'
   workflow_dispatch:
 
