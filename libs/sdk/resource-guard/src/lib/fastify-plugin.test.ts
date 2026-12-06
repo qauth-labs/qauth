@@ -395,8 +395,9 @@ describe('resource-guard Fastify plugin — operational introspection failure', 
         url: '/data',
         headers: { authorization: `Bearer ${await signToken({ sub: 'u', client_id: 'c' })}` },
       });
-      expect(res.statusCode).toBe(500);
-      // Not a Bearer challenge — the client's token was never declared invalid.
+      // An authorization-server failure (ADR-022 §4), not a Bearer challenge:
+      // the client's token was never declared invalid.
+      expect(res.statusCode).toBe(503);
       expect(res.headers['www-authenticate']).toBeUndefined();
       expect(res.json().error).not.toBe('invalid_token');
     } finally {

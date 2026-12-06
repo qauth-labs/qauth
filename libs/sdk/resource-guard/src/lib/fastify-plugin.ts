@@ -36,6 +36,7 @@ import {
   ResourceGuardError,
 } from './errors.js';
 import { PRM_WELL_KNOWN_PREFIX } from './metadata.js';
+import { PQC_SIGNATURE_FIELD } from './pqc-signature-field.js';
 import { SECEVENT_MEDIA_TYPE, SECURITY_EVENT_MAX_BYTES } from './security-events.js';
 
 declare module 'fastify' {
@@ -87,6 +88,16 @@ export interface ResourceGuardPluginOptions extends ResourceGuardConfig {
 }
 
 const PLUGIN_NAME = '@qauth-labs/resource-guard';
+
+/**
+ * The request's `PQC-Signature` field, which the guard reads in `jwt` mode
+ * for a hybrid access token (ADR-022 §3, §4).
+ */
+function presentedSignatureOf(request: FastifyRequest): {
+  pqcSignature: string | string[] | undefined;
+} {
+  return { pqcSignature: request.headers[PQC_SIGNATURE_FIELD] };
+}
 
 /**
  * Which guard validated `request.tokenClaims`. `requireScopes` may reuse
@@ -142,7 +153,11 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   // `sendBearerChallenge` helper.
   const requireBearer: preHandlerHookHandler = async (request, reply) => {
     try {
-      request.tokenClaims = await guard.authenticate(request.headers.authorization);
+      request.tokenClaims = await guard.authenticate(
+        request.headers.authorization,
+        [],
+        presentedSignatureOf(request)
+      );
       claimsValidatedBy.set(request, guard);
     } catch (error) {
       if (error instanceof ResourceGuardError) {
@@ -162,7 +177,11 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
           guard.assertScopes(request.tokenClaims, scopes);
           return;
         }
-        request.tokenClaims = await guard.authenticate(request.headers.authorization, scopes);
+        request.tokenClaims = await guard.authenticate(
+          request.headers.authorization,
+          scopes,
+          presentedSignatureOf(request)
+        );
         claimsValidatedBy.set(request, guard);
       } catch (error) {
         if (error instanceof ResourceGuardError) {

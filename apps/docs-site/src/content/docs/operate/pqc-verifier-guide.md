@@ -3,7 +3,7 @@ title: PQC Verifier Guide
 description: How token verifiers behave when hybrid post-quantum signing (ADR-005) is enabled — what changes, what doesn't, and what to do if you validate the PQC signature.
 sidebar:
   order: 6
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-06'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
@@ -19,8 +19,9 @@ and off, what to size and what to watch.
 > the post-quantum signature.
 >
 > **On `@qauth-labs/resource-guard`, the guard validates it for you** once the
-> issuer publishes an ML-DSA key, and then needs introspection credentials:
-> see [Verifying with `resource-guard`](#5-verifying-with-resource-guard).
+> issuer publishes an ML-DSA key, with no credentials: it fetches the signature
+> by reference when no other source has it. See
+> [Verifying with `resource-guard`](#5-verifying-with-resource-guard).
 
 ## Current status (read this first)
 
@@ -238,8 +239,7 @@ PQC-Signature: :g0e4CKA...:
 A resource server that reads the field verifies it like a signature from any
 other source (section 4); a field that does not verify refuses the request,
 with no fallback to another source (ADR-022 §4). `@qauth-labs/resource-guard`
-takes the signature from the field in a later release (planned, in #1234);
-today it uses introspection (section 5).
+reads the field first, in `jwt` mode (section 5).
 
 ### Decided, planned: the ID token and logout token signatures, every token hybrid (ADR-022)
 
@@ -425,34 +425,53 @@ lifetime (`ACCESS_TOKEN_LIFESPAN`, 900 seconds by default). The guard logs the
 choice once, at start. A token that does assert a PQC signature is held to it
 in `'accept'` mode as in `'required'` mode.
 
-**The guard needs introspection credentials** (`introspectionClient`) to check
-the PQC signature, in both of its validation modes, because QAuth delivers the
-detached signature over introspection only:
+**The guard needs no credentials** to check the PQC signature (ADR-022 §4,
+#1234). In `jwt` mode, for a token whose signed header asserts one, it takes
+the signature from the first of these that has it:
+
+1. **The request's `PQC-Signature` field** (section 2). The Fastify plugin
+   reads it; another host passes it to `guard.authenticate` as
+   `{ pqcSignature }`. A field that does not parse or does not verify refuses
+   the request, with no fallback to another source.
+2. **The signature the guard keeps** for the token, under the SHA-256 digest of
+   its JWS Signing Input, until the token expires (up to 1,000 tokens per
+   guard). It is verified again on every request.
+3. **Introspection**, when the guard has `introspectionClient`. A token the
+   introspection reports inactive is refused.
+4. **The reference endpoint**: `pqc_signature_endpoint` from the issuer's
+   authorization server metadata, else `<issuer>/pqc/signature`.
+
+Each source is asked once per token, and concurrent requests with a new token
+share one call. What it answers is kept until the token expires and verified on
+every request: a signature that does not verify, or none, refuses the token
+without asking again. A `404` from the endpoint refuses the token as missing
+its signature; while the guard cannot read the issuer's metadata, a `404` from
+`<issuer>/pqc/signature` refuses the request but is not kept. An endpoint that
+cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the
+authorization server: the guard throws an `IntrospectionError`, as for an
+introspection call that fails, which the Fastify plugin's host answers with
+`503`, never a `401`. With `introspectionClient`,
+size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
+minute per caller by default) for the distinct hybrid tokens the resource
+server sees.
 
 - In `introspection` mode, the response the guard already asks for carries
-  `pqc_signature`.
-- In `jwt` mode, the guard introspects a token only when it has to verify its
-  PQC half, and once per token: it keeps the detached signature until the
-  token expires (up to 1,000 tokens per guard) and verifies it again on every
-  request; concurrent requests with a new token share one call.
-  Size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
-  minute per caller by default) for the distinct hybrid tokens the resource
-  server sees. A token the introspection reports inactive on that call is
-  refused.
+  `pqc_signature`, and the `PQC-Signature` field is not read.
 - With `introspectionLocalCheck: false`, the guard reads no JWKS: with `pqc`
   unset it checks no PQC signature itself and relies on the server's
   introspection verdict, which QAuth gives only after checking the ML-DSA
-  half.
-- `pqc: 'accept'` or `'required'` without `introspectionClient` does not start.
-  With `pqc` unset and no credentials, a guard whose issuer publishes an `AKP`
-  key refuses every token and logs why.
+  half. `pqc: 'accept'` or `'required'` with it does not start.
+- The guard's security-event receiver requires the PQC half of a Security
+  Event Token once the transmitter's JWKS publishes an ML-DSA key, and fetches
+  its signature by reference.
 
 The guard takes the ML-DSA key from the JWKS by the token's signed `pqc_kid`,
 under the same cache rule and deny-list as the Ed25519 key: at most 5 minutes
 old, fetched again for an unknown `pqc_kid` at most once a minute. A validated
 token's `pqcVerified` is `true` exactly when the guard verified the ML-DSA-65
 signature. The guard passes the shared vectors,
-`test-vectors/pqc/parallel-hybrid-jws.json`, in both validation modes.
+`test-vectors/pqc/parallel-hybrid-jws.json`, in both validation modes and, with
+no credentials, by reference.
 
 ## References
 

@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
+
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
-import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import { base64url, type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { FetchLike, ResourceGuardConfig } from '../types';
@@ -111,6 +114,8 @@ interface SetOptions {
   readonly aud?: string;
   readonly exp?: number;
   readonly events?: Record<string, unknown>;
+  /** Protected-header members added to the SET's. */
+  readonly header?: Record<string, unknown>;
 }
 
 /** A SET as QAuth's transmitter signs it, retiring `kid` unless `events` says otherwise. */
@@ -129,7 +134,12 @@ async function securityEventToken(kid: string, options: SetOptions = {}): Promis
     },
     ...(options.exp === undefined ? {} : { exp: options.exp }),
   })
-    .setProtectedHeader({ alg: key.alg, kid: key.kid, typ: options.typ ?? 'secevent+jwt' })
+    .setProtectedHeader({
+      alg: key.alg,
+      kid: key.kid,
+      typ: options.typ ?? 'secevent+jwt',
+      ...options.header,
+    })
     .setIssuer(options.iss ?? ISSUER)
     .setAudience(options.aud ?? RECEIVER)
     .setIssuedAt()
@@ -324,6 +334,172 @@ describe('the push handler (RFC 8935)', () => {
       contentType: 'application/secevent+jwt; charset=utf-8',
     });
     expect(answer).toEqual({ statusCode: 202 });
+  });
+});
+
+describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
+  const REFERENCE = `${ISSUER}/pqc/signature`;
+  const ML_KID = 'event-mldsa-1';
+  const mlDsa = ml_dsa65.keygen(new Uint8Array(32).fill(5));
+  const eventAkp: JWK = {
+    kty: 'AKP',
+    alg: 'ML-DSA-65',
+    kid: ML_KID,
+    use: 'sig',
+    pub: base64url.encode(mlDsa.publicKey),
+  };
+  const HYBRID_HEADER = {
+    pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+    pqc_alg: 'ML-DSA-65',
+    pqc_kid: ML_KID,
+  };
+
+  function signingInputOf(jws: string): string {
+    return jws.slice(0, jws.lastIndexOf('.'));
+  }
+
+  /** The detached ML-DSA-65 signature of a SET, as the transmitter keeps it. */
+  function detachedSignature(set: string): string {
+    return base64url.encode(
+      ml_dsa65.sign(new TextEncoder().encode(signingInputOf(set)), mlDsa.secretKey)
+    );
+  }
+
+  /**
+   * A transmitter whose JWKS publishes an ML-DSA key beside its event key
+   * (unless `akp` is false), and whose reference endpoint hands out the
+   * signatures it keeps, by the digest of the SET's signing input.
+   */
+  function transmitter(options: { akp?: boolean; referenceStatus?: number } = {}) {
+    const signatures = new Map<string, string>();
+    const calls: string[] = [];
+    const fetch: FetchLike = async (url) => {
+      const href = String(url);
+      calls.push(href);
+      let status = 200;
+      let body: unknown;
+      if (href === TOKEN_JWKS) {
+        body = { keys: [tokenKey.jwk] };
+      } else if (href === SSF_JWKS) {
+        body = { keys: options.akp === false ? [eventKey.jwk] : [eventKey.jwk, eventAkp] };
+      } else if (href.startsWith(`${REFERENCE}?`)) {
+        const digest = new URL(href).searchParams.get('digest');
+        const signature = [...signatures].find(
+          ([set]) =>
+            createHash('sha256').update(signingInputOf(set), 'ascii').digest('base64url') === digest
+        )?.[1];
+        status = options.referenceStatus ?? (signature === undefined ? 404 : 200);
+        body = signature === undefined ? {} : { pqc_signature: signature, pqc_alg: 'ML-DSA-65' };
+      } else {
+        status = 404;
+        body = {};
+      }
+      return {
+        ok: status === 200,
+        status,
+        json: async () => structuredClone(body),
+        text: async () => JSON.stringify(body),
+      };
+    };
+    return {
+      fetch,
+      signatures,
+      references: () => calls.filter((href) => href.startsWith(`${REFERENCE}?`)).length,
+    };
+  }
+
+  function receiver(as: { fetch: FetchLike }, config: Partial<ResourceGuardConfig> = {}) {
+    return new ResourceGuard({
+      resource: RESOURCE,
+      authorizationServer: ISSUER,
+      fetch: as.fetch,
+      securityEvents: { audience: RECEIVER },
+      ...config,
+    });
+  }
+
+  async function push(guard: ResourceGuard, set: string) {
+    return guard.handleSecurityEventPush({ body: set, contentType: 'application/secevent+jwt' });
+  }
+
+  it('accepts a SET whose signature verifies by reference, and acts on it', async () => {
+    const as = transmitter();
+    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    as.signatures.set(set, detachedSignature(set));
+    const guard = receiver(as);
+    expect(await push(guard, set)).toEqual({ statusCode: 202 });
+    expect(guard.deniedKids()).toEqual([tokenKey.kid]);
+    expect(as.references()).toBe(1);
+  });
+
+  it('refuses a SET whose signature is missing, and denies nothing', async () => {
+    const as = transmitter();
+    const guard = receiver(as);
+    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    expect(await push(guard, set)).toEqual({
+      statusCode: 400,
+      contentType: 'application/json',
+      body: {
+        err: 'invalid_key',
+        description:
+          'the SET post-quantum signature is refused: post-quantum signature unavailable',
+      },
+    });
+    expect(guard.deniedKids()).toEqual([]);
+  });
+
+  it('refuses a SET whose signature does not verify', async () => {
+    const as = transmitter();
+    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    const other = await securityEventToken('another-kid', { header: HYBRID_HEADER });
+    as.signatures.set(set, detachedSignature(other));
+    const guard = receiver(as);
+    expect(await push(guard, set)).toMatchObject({
+      statusCode: 400,
+      body: {
+        err: 'invalid_key',
+        description:
+          'the SET post-quantum signature is refused: post-quantum signature verification failed',
+      },
+    });
+    expect(guard.deniedKids()).toEqual([]);
+  });
+
+  it("refuses a classical SET once the transmitter's JWKS publishes an ML-DSA key, whatever pqc says", async () => {
+    for (const pqc of [undefined, 'off', 'accept'] as const) {
+      const as = transmitter();
+      const guard = receiver(as, { pqc });
+      expect(await push(guard, await securityEventToken(tokenKey.kid))).toMatchObject({
+        statusCode: 400,
+        body: { err: 'invalid_key' },
+      });
+      expect(guard.deniedKids()).toEqual([]);
+      expect(as.references()).toBe(0);
+    }
+  });
+
+  it('checks no post-quantum half while the transmitter JWKS publishes no ML-DSA key', async () => {
+    const as = transmitter({ akp: false });
+    const guard = receiver(as);
+    expect(await push(guard, await securityEventToken(tokenKey.kid))).toEqual({ statusCode: 202 });
+    expect(await push(guard, await securityEventToken('k2', { header: HYBRID_HEADER }))).toEqual({
+      statusCode: 202,
+    });
+    expect(as.references()).toBe(0);
+  });
+
+  it('answers 503 when the reference endpoint is out of reach, so the AS retries', async () => {
+    const as = transmitter({ referenceStatus: 503 });
+    const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+    as.signatures.set(set, detachedSignature(set));
+    const guard = receiver(as);
+    expect(await push(guard, set)).toEqual({ statusCode: 503 });
+    expect(guard.deniedKids()).toEqual([]);
+    const refused = await guard.receiveSecurityEvent(set).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(SecurityEventError);
+    expect((refused as SecurityEventError).message).toBe(
+      'the SET post-quantum signature is unavailable'
+    );
   });
 });
 

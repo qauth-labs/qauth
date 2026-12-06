@@ -34,6 +34,11 @@ import {
  * `pqc_kid`, and verifies it. With `pqc` left unset, the guard sees the AKP
  * key in the realm JWKS and refuses a token signed with Ed25519 alone.
  *
+ * Without introspection credentials (ADR-022 §4, #1234), the guard takes the
+ * signature from the reference endpoint the realm's metadata names, once per
+ * token, or from the `PQC-Signature` header a client fills from the token
+ * response's `access_token_pqc_signature`, with no call at all.
+ *
  * The guard is loaded as a resource server outside this workspace loads it:
  * by its package entry point, at run time. The auth server's own code never
  * imports an SDK (the module boundaries of `.oxlintrc.json`), and the guard
@@ -147,6 +152,14 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
 
   /** A token of the machine client, from the token endpoint: hybrid, with hybrid signing on. */
   async function machineToken(): Promise<string> {
+    return (await machineTokenResponse()).access_token;
+  }
+
+  /** The machine client's token response: the token, and its detached signature beside it (#1233). */
+  async function machineTokenResponse(): Promise<{
+    access_token: string;
+    access_token_pqc_signature?: string;
+  }> {
     const response = await app().inject({
       method: 'POST',
       url: '/oauth/token',
@@ -159,7 +172,7 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       }).toString(),
     });
     expect(response.statusCode, response.body).toBe(200);
-    return response.json<{ access_token: string }>().access_token;
+    return response.json<{ access_token: string; access_token_pqc_signature?: string }>();
   }
 
   /**
@@ -178,7 +191,8 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       requests.set(url.pathname, (requests.get(url.pathname) ?? 0) + 1);
       const response = await server.inject({
         method: init?.method === 'POST' ? 'POST' : 'GET',
-        url: url.pathname,
+        // The query too: the reference endpoint takes the digest there.
+        url: `${url.pathname}${url.search}`,
         ...(init?.headers === undefined ? {} : { headers: init.headers }),
         ...(init?.body === undefined ? {} : { payload: init.body }),
       });
@@ -237,6 +251,51 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     },
     60_000
   );
+
+  it('accepts a real hybrid token by reference, with no introspection credentials (#1234)', async () => {
+    const token = await machineToken();
+    const { fetch, requests } = fetchThrough(app());
+    const rs = await resourceServer({ pqc: 'required', introspectionClient: undefined, fetch });
+    try {
+      for (let request = 0; request < 2; request += 1) {
+        const response = await rs.inject({
+          method: 'GET',
+          url: '/notes',
+          headers: { authorization: `Bearer ${token}` },
+        });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toEqual({ pqcVerified: true });
+      }
+      // The endpoint the realm's metadata names, asked once for the token.
+      expect(requests.get('/.well-known/oauth-authorization-server')).toBe(1);
+      expect(requests.get('/pqc/signature')).toBe(1);
+      expect(requests.get('/oauth/introspect')).toBeUndefined();
+    } finally {
+      await rs.close();
+    }
+  }, 60_000);
+
+  it('accepts a real hybrid token whose signature the client passes in the PQC-Signature header (#1234)', async () => {
+    const { access_token: token, access_token_pqc_signature: signature } =
+      await machineTokenResponse();
+    expect(signature).toEqual(expect.any(String));
+    const { fetch, requests } = fetchThrough(app());
+    const rs = await resourceServer({ pqc: 'required', introspectionClient: undefined, fetch });
+    try {
+      const field = `:${Buffer.from(signature ?? '', 'base64url').toString('base64')}:`;
+      const response = await rs.inject({
+        method: 'GET',
+        url: '/notes',
+        headers: { authorization: `Bearer ${token}`, 'pqc-signature': field },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({ pqcVerified: true });
+      expect(requests.get('/pqc/signature')).toBeUndefined();
+      expect(requests.get('/oauth/introspect')).toBeUndefined();
+    } finally {
+      await rs.close();
+    }
+  }, 60_000);
 
   it('refuses a token signed with Ed25519 alone with pqc unset, as the realm JWKS publishes an AKP key', async () => {
     const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });

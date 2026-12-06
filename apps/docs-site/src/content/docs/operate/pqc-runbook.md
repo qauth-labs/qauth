@@ -3,7 +3,7 @@ title: PQC Operator Runbook
 description: How an operator turns hybrid post-quantum signing on and off — the two settings, the keys each realm needs, the resource servers' policy, the Redis, JWKS and introspection sizes to plan for, rotation and emergency retirement of a hybrid pair, the TLS terminator, and the logs and events to watch.
 sidebar:
   order: 6
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-06'
 ---
 
 This page takes a deployment from classical signing to hybrid post-quantum
@@ -300,20 +300,22 @@ policy ([PQC Verifier Guide §5](/operate/pqc-verifier-guide/#5-verifying-with-r
   every token. Write down when the window ends, and set `'required'` then. The
   guard logs a warning at start while `pqc` is `'accept'`.
 - **`'off'` checks Ed25519 alone**, as a classical verifier does.
-- **The guard needs introspection credentials** (`introspectionClient`) to get
-  the detached signature. `pqc: 'accept'` or `'required'` without it does not
-  start, and a guard with `pqc` unset and no credentials refuses every token of
-  a realm that publishes an `AKP` key, and logs why.
+- **The guard needs no credentials** to get the detached signature
+  ([#1234](https://github.com/qauth-labs/qauth/issues/1234)). It takes it from
+  the request's `PQC-Signature` header when the client sends one, from its
+  cache, from introspection when it has `introspectionClient`, and otherwise
+  from the reference endpoint, `GET /pqc/signature`, which the discovery
+  documents name `pqc_signature_endpoint` while hybrid signing is on. A token
+  the endpoint answers `404` for is refused as missing its signature; an
+  endpoint that cannot be reached makes the guard throw an
+  `IntrospectionError`, as an introspection outage does, which a Fastify host
+  answers with `503`.
 
 ```ts
 await app.register(resourceGuardPlugin, {
   resource: 'https://notes.example.com',
   authorizationServer: 'https://auth.example.com',
   pqc: 'required',
-  introspectionClient: {
-    clientId: process.env.INTROSPECT_CLIENT_ID!,
-    clientSecret: process.env.INTROSPECT_CLIENT_SECRET!,
-  },
 });
 ```
 
@@ -380,11 +382,12 @@ header, cookie and URL.
 
 ## Introspection load
 
-The guard gets the detached signature from introspection only (taking it from
-the reference endpoint is planned, in
-[#1234](https://github.com/qauth-labs/qauth/issues/1234)). So
-every hybrid verification at a guard is an introspection call, or a cached
-one:
+A guard with `introspectionClient` gets the detached signature from
+introspection; one without gets it from the reference endpoint, which needs no
+credentials and costs the server one Redis read under its per-address rate
+limit, and a client that sends the `PQC-Signature` header spares both. So
+every hybrid verification at a guard with credentials is an introspection
+call, or a cached one:
 
 - **In `jwt` mode**, a guard introspects a token once, the first time it sees
   it, and keeps the signature until the token expires, up to 1,000 tokens per

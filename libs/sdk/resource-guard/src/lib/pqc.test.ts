@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
 import { base64url, type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
@@ -5,7 +7,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { FetchLike, PqcMode, ResourceGuardConfig, ValidatedToken } from '../types';
 import { ResourceGuard } from './core';
-import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors';
+import {
+  IntrospectionError,
+  InvalidTokenError,
+  MissingTokenError,
+  ResourceGuardConfigError,
+} from './errors';
 import { resourceGuardPlugin } from './fastify-plugin';
 import { IntrospectionValidator } from './introspection-validator';
 import { JwtValidator } from './jwt-validator';
@@ -13,14 +20,18 @@ import { DETACHED_SIGNATURE_CACHE_SIZE, DetachedSignatureCache } from './pqc';
 
 /**
  * The post-quantum check of a hybrid token (#741): the `pqc` option, the
- * detached ML-DSA signature fetched over introspection, the ML-DSA key
- * taken from the JWKS by `pqc_kid`, and the classical path left as it was.
+ * detached ML-DSA signature and where it comes from (the `PQC-Signature`
+ * field, the guard's cache, introspection, the reference endpoint: ADR-022
+ * §4, #1234), the ML-DSA key taken from the JWKS by `pqc_kid`, and the
+ * classical path left as it was.
  */
 
 const ISSUER = 'https://auth.example.com';
 const RESOURCE = 'https://mcp.example.com';
 const JWKS_URI = `${ISSUER}/.well-known/jwks.json`;
 const INTROSPECT = `${ISSUER}/oauth/introspect`;
+const METADATA = `${ISSUER}/.well-known/oauth-authorization-server`;
+const REFERENCE = `${ISSUER}/pqc/signature`;
 const CLIENT = { clientId: 'rs', clientSecret: 'rs-secret' };
 const HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
 const ED_KID = 'ed-1';
@@ -92,6 +103,18 @@ async function hybridToken(
   return { token, signature: detachedSignature(token) };
 }
 
+/** The base64url SHA-256 digest of a token's JWS Signing Input, computed apart from the guard. */
+function digestOf(token: string): string {
+  return createHash('sha256')
+    .update(token.slice(0, token.lastIndexOf('.')), 'ascii')
+    .digest('base64url');
+}
+
+/** `signature` (base64url) as a `PQC-Signature` field value: an RFC 9651 Byte Sequence. */
+function field(signature: string): string {
+  return `:${Buffer.from(signature, 'base64url').toString('base64')}:`;
+}
+
 /** Flip one bit of a base64url signature, keeping it valid base64url. */
 function tampered(signature: string): string {
   const bytes = base64url.decode(signature);
@@ -109,9 +132,11 @@ interface Call {
 }
 
 /**
- * An authorization server: its JWKS, and an introspection endpoint that
- * answers `active` for every token and hands out the detached signature
- * registered for it, as QAuth's does.
+ * An authorization server: its JWKS, an introspection endpoint that answers
+ * `active` for every token and hands out the detached signature registered
+ * for it, and the reference endpoint that hands out the same signature by the
+ * digest of the token's signing input, `404` for one it does not have, as
+ * QAuth's do. Its RFC 8414 metadata is `404` unless `metadata` gives one.
  */
 function authorizationServer(options: {
   /** The JWKS served; throwing makes the fetch fail, as an outage does. */
@@ -120,6 +145,16 @@ function authorizationServer(options: {
   active?: boolean;
   pqcAlg?: string;
   introspectionStatus?: number;
+  /** Whether introspection hands out the signature; the reference endpoint always does. */
+  introspectionDelivers?: boolean;
+  /** The metadata document served at the RFC 8414 path. */
+  metadata?: Record<string, unknown>;
+  /** Where the reference endpoint is served. */
+  referenceUrl?: string;
+  /** A status the reference endpoint answers with instead of its own. */
+  referenceStatus?: number;
+  /** The reference endpoint cannot be reached. */
+  referenceDown?: boolean;
 }) {
   const calls: Call[] = [];
   const fetch: FetchLike = async (input, init) => {
@@ -133,12 +168,28 @@ function authorizationServer(options: {
     });
     let body: unknown;
     let status = 200;
+    const referenceUrl = options.referenceUrl ?? REFERENCE;
     if (url === JWKS_URI) {
       body = options.jwks();
+    } else if (url === METADATA) {
+      status = options.metadata === undefined ? 404 : 200;
+      body = options.metadata ?? { title: 'Not Found' };
+    } else if (url.startsWith(`${referenceUrl}?`)) {
+      if (options.referenceDown === true) throw new TypeError('fetch failed');
+      const digest = new URL(url).searchParams.get('digest');
+      const signature = [...(options.signatures ?? [])].find(
+        ([token]) => digestOf(token) === digest
+      )?.[1];
+      status = options.referenceStatus ?? (signature === undefined ? 404 : 200);
+      body =
+        status === 200 && signature !== undefined
+          ? { pqc_signature: signature, pqc_alg: options.pqcAlg ?? 'ML-DSA-65' }
+          : { title: 'Not Found' };
     } else if (url === INTROSPECT) {
       status = options.introspectionStatus ?? 200;
       const token = new URLSearchParams(init?.body ?? '').get('token') ?? '';
-      const signature = options.signatures?.get(token);
+      const signature =
+        options.introspectionDelivers === false ? undefined : options.signatures?.get(token);
       body =
         options.active === false
           ? { active: false }
@@ -168,6 +219,9 @@ function authorizationServer(options: {
     calls,
     introspections: () => calls.filter((call) => call.url === INTROSPECT).length,
     jwksFetches: () => calls.filter((call) => call.url === JWKS_URI).length,
+    metadataReads: () => calls.filter((call) => call.url === METADATA).length,
+    references: () =>
+      calls.filter((call) => call.url.startsWith(`${options.referenceUrl ?? REFERENCE}?`)).length,
   };
 }
 
@@ -203,9 +257,13 @@ async function outcome(validation: Promise<ValidatedToken>): Promise<unknown> {
   }
 }
 
-async function refusalReason(guard: ResourceGuard, token: string): Promise<string | undefined> {
+async function refusalReason(
+  guard: ResourceGuard,
+  token: string,
+  pqcSignature?: string | string[]
+): Promise<string | undefined> {
   try {
-    await guard.authenticate(`Bearer ${token}`);
+    await guard.authenticate(`Bearer ${token}`, [], { pqcSignature });
     return undefined;
   } catch (error) {
     if (error instanceof InvalidTokenError) return error.reason;
@@ -379,19 +437,21 @@ describe('pqc unset: the issuer decides', () => {
     expect(as.jwksFetches()).toBe(2);
   });
 
-  it('refuses every token without introspection credentials against an AKP JWKS, and says why once', async () => {
+  it('verifies a hybrid token by reference without introspection credentials, and logs nothing', async () => {
     const { token, signature } = await hybridToken();
     const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });
     const logger = { warn: vi.fn(), error: vi.fn() };
     const guard = guardFor(as, { introspectionClient: undefined, logger });
-    expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
     expect(await refusalReason(guard, await classicalToken())).toBe(
       'token carries no post-quantum signature, which this resource requires'
     );
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error.mock.calls[0]?.[0]).toContain('no introspectionClient');
+    expect(logger.error).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
     expect(as.introspections()).toBe(0);
+    expect(as.references()).toBe(1);
   });
 
   it('refuses a token when the JWKS cannot be fetched after it published an ML-DSA key (introspection mode)', async () => {
@@ -485,12 +545,15 @@ describe("pqc: 'accept'", () => {
     ).toBe('post-quantum signature verification failed');
   });
 
-  it('refuses a hybrid token whose signature the AS does not deliver', async () => {
+  it('refuses a hybrid token whose signature neither introspection nor the endpoint delivers', async () => {
     const { token } = await hybridToken();
     const as = authorizationServer({ jwks: hybridJwks });
-    expect(await refusalReason(guardFor(as, { pqc: 'accept' }), token)).toBe(
-      'post-quantum signature unavailable'
-    );
+    const guard = guardFor(as, { pqc: 'accept' });
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+    // Kept as missing until the token expires: refused again without asking.
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+    expect(as.introspections()).toBe(1);
+    expect(as.references()).toBe(1);
   });
 
   it('refuses a signature made with another ML-DSA key', async () => {
@@ -634,7 +697,7 @@ describe("pqc: 'required'", () => {
       pqcAlg: 'ML-DSA-87',
     });
     expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
-      'post-quantum algorithm reported by introspection does not match the token'
+      'post-quantum algorithm reported with the signature does not match the token'
     );
   });
 
@@ -704,7 +767,7 @@ describe("pqc: 'required'", () => {
       signatures: new Map([[token, signature]]),
     });
     expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
-      'post-quantum algorithm reported by introspection does not match the token'
+      'post-quantum algorithm reported with the signature does not match the token'
     );
   });
 
@@ -801,7 +864,7 @@ describe('the detached signature in jwt mode', () => {
     expect(as.jwksFetches()).toBe(2);
   });
 
-  it('keeps no signature that did not verify', async () => {
+  it('keeps a signature that did not verify, so the token is refused without asking again', async () => {
     const { token, signature } = await hybridToken();
     const as = authorizationServer({
       jwks: hybridJwks,
@@ -810,7 +873,15 @@ describe('the detached signature in jwt mode', () => {
     const guard = guardFor(as, { pqc: 'accept' });
     expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
     expect(await refusalReason(guard, token)).toBe('post-quantum signature verification failed');
-    expect(as.introspections()).toBe(2);
+    expect(as.introspections()).toBe(1);
+    // A PQC-Signature field that verifies still replaces it.
+    await expect(
+      guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+    ).resolves.toMatchObject({ pqcVerified: true });
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    expect(as.introspections()).toBe(1);
   });
 
   it('keeps nothing in introspection mode, which introspects every request', async () => {
@@ -944,6 +1015,19 @@ describe('the detached signature in jwt mode', () => {
       await expect(cache.fetchOnce('a', async () => transport)).resolves.toBe(transport);
     });
 
+    it("keeps a source's answer without a signature as missing, and replaces nothing kept", () => {
+      const cache = new DetachedSignatureCache();
+      cache.keepAnswer('a', { active: true }, later());
+      expect(cache.get('a')).toEqual({});
+      cache.keepAnswer('a', transport, later());
+      expect(cache.get('a')).toEqual({});
+      cache.set('b', { pqc_signature: 'ZmllbGQ' }, later());
+      cache.keepAnswer('b', transport, later());
+      expect(cache.get('b')).toEqual({ pqc_signature: 'ZmllbGQ' });
+      cache.keepAnswer('c', transport, undefined);
+      expect(cache.get('c')).toBeUndefined();
+    });
+
     it('holds at most its bound, dropping the signature kept longest', () => {
       expect(DETACHED_SIGNATURE_CACHE_SIZE).toBe(1_000);
       const cache = new DetachedSignatureCache(2);
@@ -958,6 +1042,580 @@ describe('the detached signature in jwt mode', () => {
   });
 });
 
+describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
+  /** A hybrid token whose signature the AS keeps, and an AS that serves it. */
+  async function served(
+    options: Partial<Parameters<typeof authorizationServer>[0]> = {}
+  ): Promise<{ token: string; signature: string; as: ReturnType<typeof authorizationServer> }> {
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({
+      jwks: hybridJwks,
+      signatures: new Map([[token, signature]]),
+      ...options,
+    });
+    return { token, signature, as };
+  }
+
+  describe('1. the PQC-Signature field', () => {
+    it('verifies the signature it carries, asking no source', async () => {
+      const { token, signature, as } = await served();
+      for (const introspectionClient of [CLIENT, undefined]) {
+        const guard = guardFor(as, { pqc: 'required', introspectionClient });
+        await expect(
+          guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+        ).resolves.toMatchObject({ pqcVerified: true });
+      }
+      expect(as.introspections()).toBe(0);
+      expect(as.references()).toBe(0);
+      expect(as.metadataReads()).toBe(0);
+    });
+
+    it('takes the Byte Sequence without padding, and with spaces around it', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      const unpadded = `  ${field(signature).replace(/=+:$/, ':')} `;
+      await expect(
+        guard.authenticate(`Bearer ${token}`, [], { pqcSignature: unpadded })
+      ).resolves.toMatchObject({ pqcVerified: true });
+      // A field given as the list of its lines, one line long.
+      await expect(
+        guardFor(as, { pqc: 'required' }).authenticate(`Bearer ${token}`, [], {
+          pqcSignature: [field(signature)],
+        })
+      ).resolves.toMatchObject({ pqcVerified: true });
+      expect(as.introspections() + as.references()).toBe(0);
+    });
+
+    it('refuses a field that does not verify, even when introspection and the endpoint would answer', async () => {
+      const { token, signature, as } = await served();
+      for (const introspectionClient of [CLIENT, undefined]) {
+        const guard = guardFor(as, { pqc: 'required', introspectionClient });
+        expect(await refusalReason(guard, token, field(tampered(signature)))).toBe(
+          'post-quantum signature verification failed'
+        );
+        // A signature of another token, or made with another key.
+        const other = await hybridToken({ jti: 'another-token' });
+        expect(await refusalReason(guard, token, field(other.signature))).toBe(
+          'post-quantum signature verification failed'
+        );
+        expect(
+          await refusalReason(guard, token, field(detachedSignature(token, otherMlDsa.secretKey)))
+        ).toBe('post-quantum signature verification failed');
+      }
+      expect(as.introspections()).toBe(0);
+      expect(as.references()).toBe(0);
+    });
+
+    it('refuses a field that does not verify even when the guard keeps a good signature', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required', introspectionClient: undefined });
+      await guard.authenticate(`Bearer ${token}`);
+      expect(await refusalReason(guard, token, field(tampered(signature)))).toBe(
+        'post-quantum signature verification failed'
+      );
+      // The kept signature still serves a request without the field.
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+    });
+
+    it('refuses a field that does not parse, asking no source', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      const base64 = Buffer.from(signature, 'base64url').toString('base64');
+      const malformed: (string | string[])[] = [
+        '',
+        base64,
+        // The base64url alphabet is not base64's.
+        `:${base64.slice(0, 8)}-_${base64.slice(10)}:`,
+        `:${base64}`,
+        `${base64}:`,
+        `"${base64}"`,
+        `:${base64}:;alg=ML-DSA-65`,
+        `:${base64}:, :${base64}:`,
+        [field(signature), field(signature)],
+        `:${base64.replace(/=+$/, '')}A=:`,
+        ':A:',
+        '::',
+        `:${base64}:\tx`,
+        `:${'A'.repeat(20_000)}:`,
+      ];
+      for (const value of malformed) {
+        expect(await refusalReason(guard, token, value), JSON.stringify(value).slice(0, 40)).toBe(
+          'PQC-Signature field is not a byte sequence'
+        );
+      }
+      expect(as.introspections()).toBe(0);
+      expect(as.references()).toBe(0);
+    });
+
+    it('refuses a field longer than the asserted algorithm signs, before verifying it', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      const longer = Buffer.concat([Buffer.from(signature, 'base64url'), Buffer.alloc(3)]);
+      expect(await refusalReason(guard, token, `:${longer.toString('base64')}:`)).toBe(
+        'post-quantum signature verification failed'
+      );
+      expect(as.references()).toBe(0);
+    });
+
+    it('reaches the guard from the Fastify plugin, in requireBearer and requireScopes', async () => {
+      const { token, signature, as } = await served();
+      const app = Fastify();
+      await app.register(resourceGuardPlugin, {
+        resource: RESOURCE,
+        authorizationServer: ISSUER,
+        pqc: 'required',
+        logger: SILENT,
+        fetch: as.fetch,
+      });
+      app.get('/bearer', { preHandler: app.requireBearer }, async () => ({ ok: true }));
+      app.get('/scoped', { preHandler: app.requireScopes('mcp:read') }, async () => ({ ok: true }));
+      for (const url of ['/bearer', '/scoped']) {
+        const accepted = await app.inject({
+          method: 'GET',
+          url,
+          headers: { authorization: `Bearer ${token}`, 'pqc-signature': field(signature) },
+        });
+        expect(accepted.statusCode, url).toBe(200);
+        const refused = await app.inject({
+          method: 'GET',
+          url,
+          headers: {
+            authorization: `Bearer ${token}`,
+            'pqc-signature': field(tampered(signature)),
+          },
+        });
+        expect(refused.statusCode, url).toBe(401);
+        expect(refused.json(), url).toEqual({
+          error: 'invalid_token',
+          error_description: 'post-quantum signature verification failed',
+        });
+      }
+      expect(as.introspections() + as.references()).toBe(0);
+      await app.close();
+    });
+
+    it('keeps a field that verified for the requests that follow without it', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      await guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) });
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.introspections()).toBe(0);
+      expect(as.references()).toBe(0);
+    });
+
+    it('is not read in introspection mode', async () => {
+      const { token, as } = await served();
+      const guard = guardFor(as, { pqc: 'required', validationMode: 'introspection' });
+      await expect(
+        guard.authenticate(`Bearer ${token}`, [], { pqcSignature: 'not a byte sequence' })
+      ).resolves.toMatchObject({ pqcVerified: true });
+      expect(as.introspections()).toBe(1);
+      expect(as.references()).toBe(0);
+    });
+
+    it('is not read without an access token in Authorization', async () => {
+      const { token, signature, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      for (const authorization of [undefined, '', 'Basic abc', `DPoP ${token}`]) {
+        for (const pqcSignature of ['not a byte sequence', field(signature)]) {
+          await expect(
+            guard.authenticate(authorization, [], { pqcSignature })
+          ).rejects.toBeInstanceOf(MissingTokenError);
+        }
+      }
+      expect(as.calls).toEqual([]);
+    });
+
+    it('is not read for a token that asserts no post-quantum signature, or with pqc off', async () => {
+      const { token, as } = await served();
+      const classical = await classicalToken();
+      await expect(
+        guardFor(as, { pqc: 'accept' }).authenticate(`Bearer ${classical}`, [], {
+          pqcSignature: 'not a byte sequence',
+        })
+      ).resolves.toMatchObject({ pqcVerified: false });
+      await expect(
+        guardFor(as, { pqc: 'off' }).authenticate(`Bearer ${token}`, [], {
+          pqcSignature: 'not a byte sequence',
+        })
+      ).resolves.toMatchObject({ pqcVerified: false });
+      expect(as.introspections() + as.references()).toBe(0);
+    });
+  });
+
+  describe('2. the kept signature, 3. introspection, 4. the reference endpoint', () => {
+    it('asks introspection before the endpoint when it has credentials', async () => {
+      const { token, as } = await served();
+      const guard = guardFor(as, { pqc: 'required' });
+      await guard.authenticate(`Bearer ${token}`);
+      await guard.authenticate(`Bearer ${token}`);
+      expect(as.introspections()).toBe(1);
+      expect(as.references()).toBe(0);
+    });
+
+    it('asks the endpoint when introspection answers without a signature', async () => {
+      const { token, as } = await served({ introspectionDelivers: false });
+      const guard = guardFor(as, { pqc: 'required' });
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      await guard.authenticate(`Bearer ${token}`);
+      expect(as.introspections()).toBe(1);
+      expect(as.references()).toBe(1);
+    });
+
+    it('asks no endpoint for a token introspection reports inactive', async () => {
+      const { token, as } = await served({ active: false });
+      expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
+        'token is not active'
+      );
+      expect(as.references()).toBe(0);
+    });
+
+    it('verifies a hybrid token by reference with no credentials, once per token', async () => {
+      const { token, as } = await served();
+      const guard = guardFor(as, { introspectionClient: undefined });
+      for (let request = 0; request < 3; request += 1) {
+        await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+          pqcVerified: true,
+          sub: 'user-1',
+        });
+      }
+      expect(as.references()).toBe(1);
+      expect(as.metadataReads()).toBe(1);
+      expect(as.introspections()).toBe(0);
+      const reference = as.calls.find((call) => call.url.startsWith(`${REFERENCE}?`));
+      // Keyed by the SHA-256 digest of the JWS Signing Input, never the token.
+      expect(reference?.url).toBe(`${REFERENCE}?digest=${digestOf(token)}`);
+      expect(reference?.method).toBe('GET');
+      expect(reference?.headers).not.toHaveProperty('authorization');
+      expect(JSON.stringify(as.calls)).not.toContain(token.slice(token.lastIndexOf('.') + 1));
+    });
+
+    it('shares one call to the endpoint among concurrent requests with a new token', async () => {
+      const { token, as } = await served();
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            if (String(input).startsWith(`${REFERENCE}?`)) await gate;
+            return as.fetch(input, init);
+          },
+        },
+        { pqc: 'required', introspectionClient: undefined }
+      );
+      const requests = [0, 1, 2].map(() => guard.authenticate(`Bearer ${token}`));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      for (const validated of await Promise.all(requests)) {
+        expect(validated.pqcVerified).toBe(true);
+      }
+      expect(as.references()).toBe(1);
+      expect(as.metadataReads()).toBe(1);
+    });
+
+    it('refuses a token the endpoint answers 404 for as missing its signature, without asking again', async () => {
+      const { token } = await hybridToken();
+      const as = authorizationServer({ jwks: hybridJwks });
+      const guard = guardFor(as, { pqc: 'required', introspectionClient: undefined });
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      expect(as.references()).toBe(1);
+    });
+
+    it('refuses a signature from the endpoint that does not verify, or under another algorithm', async () => {
+      const { token, signature } = await hybridToken();
+      const tamperedAs = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([[token, tampered(signature)]]),
+      });
+      expect(
+        await refusalReason(guardFor(tamperedAs, { introspectionClient: undefined }), token)
+      ).toBe('post-quantum signature verification failed');
+      const otherAlgAs = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([[token, signature]]),
+        pqcAlg: 'ML-DSA-87',
+      });
+      expect(
+        await refusalReason(guardFor(otherAlgAs, { introspectionClient: undefined }), token)
+      ).toBe('post-quantum algorithm reported with the signature does not match the token');
+    });
+
+    it.each([
+      ['cannot be reached', { referenceDown: true }, /post-quantum signature endpoint unreachable/],
+      ['answers 503', { referenceStatus: 503 }, /failed with status 503/],
+      ['answers 500', { referenceStatus: 500 }, /failed with status 500/],
+      ['redirects', { referenceStatus: 302 }, /failed with status 302/],
+      ['answers 429', { referenceStatus: 429 }, /failed with status 429/],
+    ] as const)(
+      'answers an endpoint that %s as an outage, keeping nothing',
+      async (_case, failure, message) => {
+        const { token, signature } = await hybridToken();
+        const options: Parameters<typeof authorizationServer>[0] = {
+          jwks: hybridJwks,
+          signatures: new Map([[token, signature]]),
+          ...failure,
+        };
+        const as = authorizationServer(options);
+        const guard = guardFor(as, { pqc: 'required', introspectionClient: undefined });
+        const refused = await guard
+          .authenticate(`Bearer ${token}`)
+          .catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(IntrospectionError);
+        expect((refused as Error).message).toMatch(message);
+        delete options.referenceDown;
+        delete options.referenceStatus;
+        await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+          pqcVerified: true,
+        });
+        expect(as.references()).toBe(2);
+      }
+    );
+
+    it('answers a malformed answer and a timeout as an outage', async () => {
+      const { token } = await hybridToken();
+      const as = authorizationServer({ jwks: hybridJwks });
+      const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      const signals: (AbortSignal | undefined)[] = [];
+      const answers: Record<string, () => Promise<Awaited<ReturnType<FetchLike>>>> = {
+        'not JSON': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => {
+            throw new SyntaxError('Unexpected token');
+          },
+          text: async () => '<html>',
+        }),
+        'a JSON array': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => [],
+          text: async () => '[]',
+        }),
+        'an object without a signature': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({}),
+          text: async () => '{}',
+        }),
+        'a signature that is not a string': async () => ({
+          ok: true,
+          status: 200,
+          json: async () => ({ pqc_signature: 42, pqc_alg: 'ML-DSA-65' }),
+          text: async () => '',
+        }),
+        'a timeout': async () => {
+          throw timeout;
+        },
+      };
+      const expected: Record<string, string> = {
+        'not JSON': 'malformed post-quantum signature response',
+        'a JSON array': 'malformed post-quantum signature response',
+        'an object without a signature': 'malformed post-quantum signature response',
+        'a signature that is not a string': 'malformed post-quantum signature response',
+        'a timeout': 'post-quantum signature request timed out',
+      };
+      for (const [name, answer] of Object.entries(answers)) {
+        const guard = guardFor(
+          {
+            fetch: async (input, init) => {
+              if (!String(input).startsWith(`${REFERENCE}?`)) return as.fetch(input, init);
+              signals.push(init?.signal);
+              return answer();
+            },
+          },
+          { pqc: 'required', introspectionClient: undefined }
+        );
+        await expect(guard.authenticate(`Bearer ${token}`), name).rejects.toThrow(
+          new IntrospectionError(expected[name] as string)
+        );
+      }
+      expect(signals[0]).toBeInstanceOf(AbortSignal);
+    });
+
+    it('keeps no 404 over a signature a concurrent request verified in its field', async () => {
+      const { token, signature } = await hybridToken();
+      const as = authorizationServer({ jwks: hybridJwks });
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            if (String(input).startsWith(`${REFERENCE}?`)) await gate;
+            return as.fetch(input, init);
+          },
+        },
+        { pqc: 'required', introspectionClient: undefined }
+      );
+      const withoutField = refusalReason(guard, token);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await expect(
+        guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+      ).resolves.toMatchObject({ pqcVerified: true });
+      release();
+      expect(await withoutField).toBe('post-quantum signature unavailable');
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+    });
+
+    it('surfaces an outage through the Fastify plugin as a 503, not a 401', async () => {
+      const { token, signature } = await hybridToken();
+      const as = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([[token, signature]]),
+        referenceStatus: 503,
+      });
+      const app = Fastify();
+      await app.register(resourceGuardPlugin, {
+        resource: RESOURCE,
+        authorizationServer: ISSUER,
+        pqc: 'required',
+        logger: SILENT,
+        fetch: as.fetch,
+      });
+      app.get('/r', { preHandler: app.requireBearer }, async () => ({ ok: true }));
+      const answer = await app.inject({
+        method: 'GET',
+        url: '/r',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(answer.statusCode).toBe(503);
+      expect(answer.headers['www-authenticate']).toBeUndefined();
+      await app.close();
+    });
+  });
+
+  describe("the endpoint named in the issuer's metadata", () => {
+    it('is used when the metadata names it', async () => {
+      const elsewhere = 'https://signatures.example.com/v/pqc';
+      const { token, as } = await served({
+        metadata: { issuer: ISSUER, pqc_signature_endpoint: elsewhere },
+        referenceUrl: elsewhere,
+      });
+      const guard = guardFor(as, { introspectionClient: undefined });
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+      expect(as.calls.some((call) => call.url.startsWith(`${REFERENCE}?`))).toBe(false);
+    });
+
+    it.each([
+      ['has no pqc_signature_endpoint', { issuer: ISSUER }],
+      [
+        'names another issuer',
+        { issuer: 'https://other.example.com', pqc_signature_endpoint: 'https://x.example.com/s' },
+      ],
+      [
+        'names a plain http endpoint',
+        { issuer: ISSUER, pqc_signature_endpoint: 'http://x.example.com/s' },
+      ],
+      [
+        'names something that is not a URL',
+        { issuer: ISSUER, pqc_signature_endpoint: 'not a url' },
+      ],
+      ['names a non-string', { issuer: ISSUER, pqc_signature_endpoint: 42 }],
+      ['is not served', undefined],
+    ] as const)(
+      'falls back to <issuer>/pqc/signature when the metadata %s',
+      async (_case, metadata) => {
+        const { token, as } = await served(
+          metadata === undefined ? {} : { metadata: { ...metadata } }
+        );
+        const guard = guardFor(as, { introspectionClient: undefined });
+        await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+          pqcVerified: true,
+        });
+        expect(as.references()).toBe(1);
+      }
+    );
+
+    it('refuses a 404 from the fallback while the metadata cannot be read, but does not keep it', async () => {
+      const elsewhere = 'https://signatures.example.com/v/pqc';
+      const { token, as } = await served({
+        metadata: { issuer: ISSUER, pqc_signature_endpoint: elsewhere },
+        referenceUrl: elsewhere,
+      });
+      let metadataDown = true;
+      let fallbackAsked = 0;
+      const notServed = (status: number) => ({
+        ok: false,
+        status,
+        json: async () => ({}),
+        text: async () => '',
+      });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            const url = String(input);
+            if (url === METADATA && metadataDown) return notServed(503);
+            if (url.startsWith(`${REFERENCE}?`)) {
+              fallbackAsked += 1;
+              return notServed(404);
+            }
+            return as.fetch(input, init);
+          },
+        },
+        { pqc: 'required', introspectionClient: undefined }
+      );
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      vi.setSystemTime(start + 30_000);
+      expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+      expect(fallbackAsked).toBe(2);
+      // The metadata reads again after a minute and names the endpoint that has it.
+      metadataDown = false;
+      vi.setSystemTime(start + 61_000);
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(1);
+      expect(fallbackAsked).toBe(2);
+    });
+
+    it('is read again once the JWKS would be, and after a failed read once a minute', async () => {
+      const first = await hybridToken();
+      const second = await hybridToken({ pqc_kid: ML_KID, jti: 'second' });
+      const third = await hybridToken({ pqc_kid: ML_KID, jti: 'third' });
+      const as = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([
+          [first.token, first.signature],
+          [second.token, second.signature],
+          [third.token, third.signature],
+        ]),
+      });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      const guard = guardFor(as, { introspectionClient: undefined });
+      await guard.authenticate(`Bearer ${first.token}`);
+      // Not served: the fallback, read again after the unknown-kid cooldown.
+      vi.setSystemTime(start + 30_000);
+      await guard.authenticate(`Bearer ${second.token}`);
+      expect(as.metadataReads()).toBe(1);
+      vi.setSystemTime(start + 61_000);
+      await guard.authenticate(`Bearer ${third.token}`);
+      expect(as.metadataReads()).toBe(2);
+    });
+  });
+});
+
 describe('pqc configuration', () => {
   const as = authorizationServer({ jwks: hybridJwks });
 
@@ -966,11 +1624,9 @@ describe('pqc configuration', () => {
   });
 
   it.each(['accept', 'required'] as const)(
-    "refuses pqc: '%s' in jwt mode without introspection credentials",
+    "starts with pqc: '%s' in jwt mode and no introspection credentials",
     (pqc) => {
-      expect(() => guardFor(as, { pqc, introspectionClient: undefined })).toThrow(
-        /introspectionClient/
-      );
+      expect(() => guardFor(as, { pqc, introspectionClient: undefined })).not.toThrow();
     }
   );
 

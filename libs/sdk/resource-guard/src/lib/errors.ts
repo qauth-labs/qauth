@@ -135,7 +135,11 @@ export class ResourceGuardConfigError extends Error {
  * An operational failure while validating a token *that is not the token's
  * fault*: the authorization server was unreachable, returned a non-2xx (e.g.
  * because THIS resource server's introspection credentials are misconfigured),
- * or sent a malformed response.
+ * or sent a malformed response. It covers the introspection call and the
+ * reference endpoint of a hybrid token's post-quantum signature alike
+ * (ADR-022 §4): a `404` from that endpoint is a missing signature, an
+ * {@link InvalidTokenError}; a `5xx`, a timeout or an endpoint that cannot be
+ * reached is this error.
  *
  * Crucially this is **not** an {@link ResourceGuardError}, so it does not produce a
  * 401 `invalid_token` Bearer challenge. Blaming the client's token for an
@@ -143,11 +147,16 @@ export class ResourceGuardConfigError extends Error {
  * clients into futile token-refresh loops (OWASP A10, mishandling exceptional
  * conditions). It propagates to the host's error handler and should surface as
  * a 5xx so operators see — and clients are told — that the failure is
- * server-side, not a bad credential.
+ * server-side, not a bad credential. It carries `statusCode` 503, the status
+ * ADR-022 §4 gives an outage of the authorization server, which Fastify's
+ * error handler answers with.
  *
  * The message is short and non-sensitive; the token is never echoed.
  */
 export class IntrospectionError extends Error {
+  /** `503 Service Unavailable`: the authorization server, not the token, failed. */
+  readonly statusCode = 503;
+
   constructor(message: string) {
     super(message);
     this.name = 'IntrospectionError';

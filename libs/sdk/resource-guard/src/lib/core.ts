@@ -15,6 +15,7 @@
  */
 
 import type {
+  AuthenticateRequest,
   IntrospectionClientCredentials,
   PqcMode,
   ResourceGuardConfig,
@@ -40,7 +41,9 @@ import {
   metadataUrlForResource,
   type ProtectedResourceMetadata,
 } from './metadata.js';
-import { configuredPqcMode, DetachedSignatureCache, PqcPolicy } from './pqc.js';
+import { carriesSignature, configuredPqcMode, DetachedSignatureCache, PqcPolicy } from './pqc.js';
+import { presentedPqcSignatureField, signatureOfPqcSignatureField } from './pqc-signature-field.js';
+import { PqcSignatureReference } from './pqc-signature-reference.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
 import {
   type ReceivedSecurityEvent,
@@ -53,9 +56,13 @@ function stripTrailingSlash(value: string): string {
   return value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value;
 }
 
-/** A token validator: JWT-backed or introspection-backed. */
+/**
+ * A token validator: JWT-backed or introspection-backed. `request` is what
+ * else of the request the validator may read: the `PQC-Signature` field, in
+ * `jwt` mode only.
+ */
 interface TokenValidator {
-  validate(token: string): Promise<ValidatedToken>;
+  validate(token: string, request: AuthenticateRequest): Promise<ValidatedToken>;
 }
 
 /** `Bearer` plus the spaces after it; anchored, one quantifier, so matching is linear. */
@@ -136,6 +143,12 @@ export class ResourceGuard {
   private readonly denylist: KidDenylist;
   /** How every JWKS of this guard is cached: QAuth's rule unless lowered. */
   private readonly jwksTiming: JwksCacheTiming;
+  /**
+   * The issuer's reference endpoint of detached post-quantum signatures
+   * (ADR-022 §2), which needs no credentials: the last source of a token's
+   * signature in `jwt` mode, and the source of a SET's.
+   */
+  private readonly pqcReference: PqcSignatureReference;
   private readonly securityEventReceiver: SecurityEventReceiver | undefined;
   private readonly logger: ResourceGuardLogger;
 
@@ -174,6 +187,14 @@ export class ResourceGuard {
     } catch {
       throw new ResourceGuardConfigError('`deniedKids` must hold non-empty strings');
     }
+    this.pqcReference = new PqcSignatureReference({
+      issuer: this.authorizationServer,
+      // The endpoint the metadata names is read again as often as the JWKS,
+      // and after a failed read as soon as an unknown `kid` may fetch again.
+      metadataMaxAgeMs: this.jwksTiming.maxAgeMs,
+      metadataRetryMs: this.jwksTiming.unknownKidCooldownMs,
+      fetch: config.fetch,
+    });
     this.validator = this.buildValidator(config);
     this.securityEventReceiver = this.buildSecurityEventReceiver(config);
 
@@ -222,6 +243,8 @@ export class ResourceGuard {
       }
       const local = this.buildAccessTokenVerifier(config);
       const pqc = this.buildPqcPolicy(pqcMode, local);
+      // The signature comes in the introspection answer the guard asks for on
+      // every request; the `PQC-Signature` field is not read (ADR-022 §4).
       return {
         validate: async (token) => {
           let verified: VerifiedAccessToken;
@@ -252,48 +275,76 @@ export class ResourceGuard {
     // Default: local JWT verification against the AS JWKS.
     const local = this.buildAccessTokenVerifier(config);
     if (pqcMode === 'off') {
-      // The Ed25519 signature alone, exactly as before #741.
+      // The classical signature alone, exactly as before #741.
       return { validate: async (token) => (await local.verify(token)).token };
     }
-    if (pqcMode !== undefined && !config.introspectionClient) {
-      throw new ResourceGuardConfigError(
-        `\`pqc: '${pqcMode}'\` requires \`introspectionClient\` credentials: the AS hands out a ` +
-          "hybrid token's detached post-quantum signature over introspection only"
-      );
-    }
-    // The detached signature comes from introspection in this mode too, for
-    // a token that asserts one, once per token: it is kept until the token
-    // expires and verified again on every request. The claims stay those of
-    // the verified JWT.
+    // ADR-022 §4: for a token that asserts a post-quantum signature, the
+    // signature comes from the first of these that has it, so a guard needs
+    // no credentials to check it:
+    //
+    // 1. the request's `PQC-Signature` field, which alone decides: a field
+    //    that does not parse or does not verify refuses the request;
+    // 2. the signature kept for the token (or that no source had one);
+    // 3. introspection, when `introspectionClient` is set;
+    // 4. the issuer's reference endpoint.
+    //
+    // Sources 3 and 4 are asked once per token: their answer is kept until
+    // the token expires, and concurrent requests with a new token share one
+    // call. The claims stay those of the verified JWT.
     const introspection = config.introspectionClient
       ? this.buildIntrospectionValidator(config, config.introspectionClient)
       : undefined;
+    const reference = this.pqcReference;
     const signatures = new DetachedSignatureCache();
     const pqc = this.buildPqcPolicy(pqcMode, local);
-    return {
-      validate: async (token) => {
-        const verified = await local.verify(token);
-        if (introspection === undefined && pqc.mode() !== 'off') {
-          pqc.reportNoSignatureSource();
+    // Sources 3 and 4, once for concurrent requests; what they answer is
+    // kept, verified or not, so neither is asked again for the token.
+    const fetchSignature = async (
+      token: string,
+      digest: string,
+      expiresAt: number | undefined
+    ): Promise<Readonly<Record<string, unknown>>> => {
+      if (introspection !== undefined) {
+        // A token introspection reports inactive is refused here, without
+        // asking the reference endpoint.
+        const introspected = (await introspection.validate(token)).raw;
+        if (carriesSignature(introspected)) {
+          signatures.keepAnswer(digest, introspected, expiresAt);
+          return introspected;
         }
+      }
+      const answer = await reference.fetch(digest);
+      const transport = answer.transport ?? {};
+      if (answer.lasting) {
+        signatures.keepAnswer(digest, transport, expiresAt);
+      }
+      return transport;
+    };
+    return {
+      validate: async (token, request) => {
+        const verified = await local.verify(token);
         const assertion = pqc.assess(verified.protectedHeader);
         if (assertion === null) {
           return verified.token;
         }
-        if (introspection === undefined) {
-          // No source for the detached signature: refused as missing.
-          await pqc.verify(token, assertion, undefined);
+        const expiresAt = verified.token.expiresAt;
+        const key = await signatures.keyOf(token);
+        const field = presentedPqcSignatureField(request.pqcSignature);
+        if (field !== undefined) {
+          const presented = { pqc_signature: signatureOfPqcSignatureField(field) };
+          await pqc.verify(token, assertion, presented);
+          signatures.set(key, presented, expiresAt);
           return { ...verified.token, pqcVerified: true };
         }
-        const key = await signatures.keyOf(token);
         const kept = signatures.get(key);
-        const transport =
-          kept ??
-          (await signatures.fetchOnce(key, async () => (await introspection.validate(token)).raw));
-        await pqc.verify(token, assertion, transport);
-        if (kept === undefined) {
-          signatures.set(key, transport, verified.token.expiresAt);
+        if (kept !== undefined) {
+          await pqc.verify(token, assertion, kept);
+          return { ...verified.token, pqcVerified: true };
         }
+        const fetched = await signatures.fetchOnce(key, () =>
+          fetchSignature(token, key, expiresAt)
+        );
+        await pqc.verify(token, assertion, fetched);
         return { ...verified.token, pqcVerified: true };
       },
     };
@@ -349,20 +400,26 @@ export class ResourceGuard {
     if (events.authorizationHeader !== undefined && events.authorizationHeader.length === 0) {
       throw new ResourceGuardConfigError('`securityEvents.authorizationHeader` must not be empty');
     }
+    // The transmitter's keys, kept by the same rule and the same deny-list
+    // as the token keys.
+    const jwks = new JwksCache({
+      url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
+      timing: this.jwksTiming,
+      denylist: this.denylist,
+      fetch: config.fetch,
+    });
     return new SecurityEventReceiver({
       issuer: this.authorizationServer,
       audience: events.audience,
       algorithms: events.allowedAlgorithms ?? [...DEFAULT_SET_ALGORITHMS],
-      // The transmitter's keys, kept by the same rule and the same deny-list
-      // as the token keys.
-      jwks: new JwksCache({
-        url: new URL(events.jwksUri ?? `${this.authorizationServer}/ssf/jwks.json`).href,
-        timing: this.jwksTiming,
-        denylist: this.denylist,
-        fetch: config.fetch,
-      }),
+      jwks,
       denylist: this.denylist,
       authorization: events.authorizationHeader,
+      // ADR-022 §4: a SET's post-quantum half is required once the
+      // transmitter's JWKS publishes an ML-DSA key, whatever `pqc` says of
+      // tokens, and its signature is fetched by reference.
+      pqc: new PqcPolicy({ configured: undefined, jwks, logger: this.logger }),
+      pqcSignatures: this.pqcReference,
     });
   }
 
@@ -398,8 +455,10 @@ export class ResourceGuard {
    * key-retirement event (`urn:qauth:secevent:key-emergency-retired:v1-rc.0`)
    * puts its `kid` on the deny-list at once. The SET must verify with a key
    * of the transmitter's JWKS, carry `typ: secevent+jwt`, the AS as `iss` and
-   * `securityEvents.audience` in `aud`. Any other event that verifies is
-   * accepted and ignored.
+   * `securityEvents.audience` in `aud`, and, once that JWKS publishes an
+   * ML-DSA key, carry a post-quantum signature that verifies, fetched from the
+   * AS's reference endpoint. Any other event that verifies is accepted and
+   * ignored.
    *
    * @throws {SecurityEventError} when the SET is refused; nothing changed.
    * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
@@ -412,8 +471,8 @@ export class ResourceGuard {
    * The handler to mount at the endpoint the AS pushes SETs to (RFC 8935):
    * give it the request's body, `Content-Type` and `Authorization`, and send
    * back the answer it returns. 202 accepts the SET; a refusal is a 400 with
-   * an RFC 8935 error object, or a 503 when the transmitter's JWKS cannot be
-   * fetched, so the AS retries.
+   * an RFC 8935 error object, or a 503 when the transmitter's JWKS or the
+   * SET's post-quantum signature cannot be fetched, so the AS retries.
    *
    * @throws {ResourceGuardConfigError} when `securityEvents` is not configured.
    */
@@ -467,6 +526,10 @@ export class ResourceGuard {
    * @param authorization the raw header value.
    * @param scopes additional per-operation scopes to require on top of the
    *   guard's default `requiredScopes` (the step-up surface).
+   * @param request what else of the request the guard reads: its
+   *   `PQC-Signature` field, the detached post-quantum signature of the
+   *   access token in `authorization` (ADR-022 §3), read in `jwt` mode for a
+   *   token that asserts one. Ignored without an access token.
    * @returns the validated, audience-bound token claims.
    * @throws {MissingTokenError} when no bearer is present (→ 401, no `error`
    *   code), the `DPoP` scheme included: this version accepts `Bearer` only,
@@ -474,15 +537,19 @@ export class ResourceGuard {
    *   and `scopes`, or `scopesSupported` when `scopes` is empty.
    * @throws {InvalidTokenError} when validation fails (→ 401 `invalid_token`),
    *   a sender-constrained (`cnf`-carrying) token included, and a token the
-   *   post-quantum check refuses (`pqc`, #741).
-   * @throws {IntrospectionError} when the introspection call itself fails:
-   *   in `introspection` mode, or for a hybrid token's detached signature.
+   *   post-quantum check refuses (`pqc`, #741): its signature missing, or a
+   *   `PQC-Signature` field that does not parse or does not verify.
+   * @throws {IntrospectionError} when the authorization server cannot be
+   *   asked: the introspection call in `introspection` mode, or the call that
+   *   fetches a hybrid token's detached signature (introspection, or the
+   *   reference endpoint: unreachable, a `5xx`, a timeout).
    * @throws {InsufficientScopeError} when scopes are insufficient
    *   (→ 403 `insufficient_scope` step-up challenge).
    */
   async authenticate(
     authorization: string | undefined | null,
-    scopes: string[] = []
+    scopes: string[] = [],
+    request: AuthenticateRequest = {}
   ): Promise<ValidatedToken> {
     const token = extractBearerToken(authorization);
     if (!token) {
@@ -511,7 +578,7 @@ export class ResourceGuard {
       }
       throw new MissingTokenError(required);
     }
-    const validated = await this.validator.validate(token);
+    const validated = await this.validator.validate(token, request);
     this.assertScopes(validated, scopes);
     return validated;
   }

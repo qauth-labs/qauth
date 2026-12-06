@@ -24,6 +24,9 @@ describe('the SDKs of this repository', () => {
     async (_name, project) => {
       const { failures } = await checkSdk(project, { root });
       expect(failures).toEqual([]);
-    }
+    },
+    // Every case of every family it claims, some in several deliveries: more
+    // than the default 5 s on a loaded runner.
+    30_000
   );
 });
