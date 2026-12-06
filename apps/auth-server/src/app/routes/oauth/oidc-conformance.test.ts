@@ -241,7 +241,7 @@ describe('OIDC conformance — discovery document', () => {
     const { app } = await buildApp();
     try {
       const doc = await fetchDiscovery(app);
-      expect(doc['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
+      expect(doc['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
       expect(doc['response_types_supported']).toEqual(['code']);
       expect(doc['code_challenge_methods_supported']).toEqual(['S256']);
       expect(doc['subject_types_supported']).toEqual(['public']);
@@ -344,7 +344,7 @@ describe('OIDC conformance — RS256 ID token signing (#309, cert #286)', () => 
     const { app } = await buildApp({ rs256: true });
     try {
       const doc = await fetchDiscovery(app);
-      expect(doc['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+      expect(doc['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA', 'ES384']);
     } finally {
       await app.close();
     }

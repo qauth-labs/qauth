@@ -87,7 +87,9 @@ import { resolveIssuerIdentifier } from './discovery';
  *
  * The list is currently narrower than what discovery advertises for
  * `token_endpoint_auth_signing_alg_values_supported` because the crypto layer
- * carries `EdDSA` / `RS256` / `ES256` only. That is a conservative gap, not a
+ * carries `EdDSA` / `RS256` / `ES256` / `ES384` only (ES384 since #1245, so a
+ * QAuth realm that signs with P-384 is a trusted issuer like any other). That
+ * is a conservative gap, not a
  * conformance one: that metadata field describes CLIENT AUTHENTICATION
  * assertions, and no metadata field advertises which algorithms a trusted IdP's
  * ID-JAG may use. Widening `JwsAlgorithm` widens this automatically.

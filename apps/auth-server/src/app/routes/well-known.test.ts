@@ -66,7 +66,7 @@ async function buildApp(overrides?: {
   app.decorate('jwtUtils', {
     getJwks: vi.fn(async () => jwks),
     getIdTokenSigningAlgValuesSupported: vi.fn(
-      async () => overrides?.idTokenSigningAlgValuesSupported ?? ['EdDSA']
+      async () => overrides?.idTokenSigningAlgValuesSupported ?? ['EdDSA', 'ES384']
     ),
   } as unknown as never);
   app.decorate(
@@ -121,7 +121,7 @@ describe('GET /.well-known/oauth-authorization-server', () => {
         expect.arrayContaining(['authorization_code', 'client_credentials', 'refresh_token'])
       );
       expect(body['code_challenge_methods_supported']).toEqual(['S256']);
-      expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
+      expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
       // RFC 9207 §3 (#282): /oauth/authorize emits `iss` on every
       // authorization response, so the AS MUST advertise that it does.
       expect(body['authorization_response_iss_parameter_supported']).toBe(true);
@@ -324,7 +324,7 @@ describe('GET /.well-known/openid-configuration', () => {
         expect.arrayContaining(['sub', 'email', 'email_verified', 'name', 'nonce'])
       );
       // EdDSA is the only ID-token signing algorithm advertised (OIDC Core §16).
-      expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
+      expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA', 'ES384']);
       // #282: the RFC 9207 flag is inherited from the AS metadata, so a client
       // that reads only the OIDC document still learns `iss` is validatable.
       expect(body['authorization_response_iss_parameter_supported']).toBe(true);
@@ -334,7 +334,7 @@ describe('GET /.well-known/openid-configuration', () => {
   });
 
   it('advertises RS256 + EdDSA when the plugin reports an RS256 key is configured (#309)', async () => {
-    const app = await buildApp({ idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA'] });
+    const app = await buildApp({ idTokenSigningAlgValuesSupported: ['RS256', 'EdDSA', 'ES384'] });
     try {
       const res = await app.inject({
         method: 'GET',
@@ -343,7 +343,7 @@ describe('GET /.well-known/openid-configuration', () => {
       const body = res.json() as Record<string, unknown>;
       // Discovery reflects exactly what the plugin can produce keys for; when an
       // RS256 key is present RS256 is advertised (and listed first, the default).
-      expect(body['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA']);
+      expect(body['id_token_signing_alg_values_supported']).toEqual(['RS256', 'EdDSA', 'ES384']);
       // The keys asked about are the request realm's (#491).
       expect(app.jwtUtils.getIdTokenSigningAlgValuesSupported).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'realm-1', issuer: ISSUER })

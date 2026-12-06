@@ -116,6 +116,10 @@ export function deriveCryptoCapabilities(keys: ProvisionedSigningKeys): Verifier
     // — claiming it unconditionally was the same category of error as
     // claiming ES256.
     RS256: keys.tokenSigningAlgorithms.includes('RS256'),
+    // A realm's classical token key may be a P-384 key instead of an Ed25519
+    // one (#1245): read from the store as EdDSA is. No verifier profile signs
+    // with it today, so it lifts no gate.
+    ES384: keys.tokenSigningAlgorithms.includes('ES384'),
     // OPTIONAL (#377), and the ONLY entry whose predicate reads two things
     // rather than one. #298 landed `sign(..., 'ES256', ...)` years before
     // anything could use it; what was missing was never the algorithm but the

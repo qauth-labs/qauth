@@ -89,6 +89,8 @@ describe('ID_JAG_SIGNING_ALG_VALUES_SUPPORTED', () => {
   it('contains only asymmetric algorithms and never `none` or a MAC', () => {
     expect(ID_JAG_SIGNING_ALG_VALUES_SUPPORTED).toContain('EdDSA');
     expect(ID_JAG_SIGNING_ALG_VALUES_SUPPORTED).toContain('RS256');
+    // A QAuth realm that signs with P-384 is a trusted issuer too (#1245).
+    expect(ID_JAG_SIGNING_ALG_VALUES_SUPPORTED).toContain('ES384');
     expect(ID_JAG_SIGNING_ALG_VALUES_SUPPORTED).not.toContain('none');
     for (const alg of ID_JAG_SIGNING_ALG_VALUES_SUPPORTED) {
       expect(alg.startsWith('HS')).toBe(false);

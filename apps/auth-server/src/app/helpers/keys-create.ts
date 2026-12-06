@@ -13,14 +13,17 @@ export const KEYS_CREATE_USAGE = `Usage: keys:create --purpose <purpose> [--algo
 Create one key for a realm, sealed under the KEK and stored in the realm's key store.
 
   --purpose    A key purpose, such as token_signing.
-  --algorithm  One of the purpose's algorithms, such as RS256. Default: the purpose's default.
+  --algorithm  One of the purpose's algorithms, such as RS256. Default: the purpose's default,
+               which for token_signing and event_signing is the classical algorithm
+               SIGNING_ALGORITHM_MODE names: EdDSA, or ES384 under an ecdsa-p384 mode.
   --realm      The realm's name. Default: DEFAULT_REALM_NAME.
   --status     active (the default) or next. A realm has one active key per purpose and
                algorithm; create a replacement as next.
   --scope      The owner of a scoped key, for a scoped purpose only.
-  --companion  With hybrid signing on, the post-quantum partner of an EdDSA token_signing
-               pair: ML-DSA-65 (the default) or ML-DSA-87. A realm's partner changes by a
-               new pair: create it as next, and the rotation switches to it.
+  --companion  With hybrid signing on, the post-quantum partner of an EdDSA or ES384
+               token_signing pair: ML-DSA-65 or ML-DSA-87, by default the set
+               SIGNING_ALGORITHM_MODE names. A realm's partner changes by a new pair:
+               create it as next, and the rotation switches to it.
 
 Example, an RS256 signing key for an OpenID Foundation conformance run:
 
