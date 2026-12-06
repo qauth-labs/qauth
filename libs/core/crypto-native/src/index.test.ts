@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { nativeAddonLoadDiagnostics } from './addon';
 import {
   isNativeAddonAvailable,
+  mlDsa44NativeBackend,
   mlDsa87NativeBackend,
   mlDsaNativeBackend,
   NATIVE_ML_DSA_BACKENDS,
@@ -22,6 +23,7 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 // The noble backends (#243, #1198), reached through the gated registry.
 const noble = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
 const noble87 = getSignatureBackend('ML-DSA-87', ['ML-DSA-87']);
+const noble44 = getSignatureBackend('ML-DSA-44', ['ML-DSA-44']);
 
 describe('native ML-DSA-65 backend availability', () => {
   it('reports availability consistently (skips the interop suites when absent)', () => {
@@ -215,9 +217,51 @@ suite('native ↔ noble interoperability, ML-DSA-87 (#1198)', () => {
   });
 });
 
+// #1241: ML-DSA-44 signs plain ML-DSA tokens, and the native backend signs
+// it as it signs the other two sets.
+suite('native ↔ noble interoperability, ML-DSA-44 (#1241)', () => {
+  it('signs and verifies a round-trip with the sizes of FIPS 204, Table 2', () => {
+    const { privateKey, publicKey } = mlDsa44NativeBackend.generateKeyPair();
+    expect(privateKey.alg).toBe('ML-DSA-44');
+    expect(publicKey.material().length).toBe(1312);
+    const sig = mlDsa44NativeBackend.sign(privateKey, bytes('native ML-DSA-44'));
+    expect(sig.length).toBe(2420);
+    expect(() =>
+      mlDsa44NativeBackend.verify(publicKey, bytes('native ML-DSA-44'), sig)
+    ).not.toThrow();
+    expect(() => mlDsa44NativeBackend.verify(publicKey, bytes('tampered'), sig)).toThrow();
+  });
+
+  it('a native ML-DSA-44 signature verifies under the noble backend, and the reverse', () => {
+    const native = mlDsa44NativeBackend.generateKeyPair();
+    const message = bytes('native-signed, noble-verified, ML-DSA-44');
+    const nativeSig = mlDsa44NativeBackend.sign(native.privateKey, message);
+    const asNoble = noble44.importKey(mlDsa44NativeBackend.exportKey(native.publicKey), 'public');
+    expect(() => noble44.verify(asNoble, message, nativeSig)).not.toThrow();
+
+    const nobleKeys = noble44.generateKeyPair();
+    const nobleSig = noble44.sign(nobleKeys.privateKey, message);
+    const asNative = mlDsa44NativeBackend.importKey(
+      noble44.exportKey(nobleKeys.publicKey),
+      'public'
+    );
+    expect(() => mlDsa44NativeBackend.verify(asNative, message, nobleSig)).not.toThrow();
+  });
+
+  it('both backends expand one seed to the same ML-DSA-44 public key', () => {
+    const nativePair = mlDsa44NativeBackend.generateKeyPair({ extractable: true });
+    const seed = mlDsa44NativeBackend.exportKey(nativePair.privateKey);
+    const nobleSig = noble44.sign(noble44.importKey(seed, 'private'), bytes('one seed'));
+    expect(() =>
+      mlDsa44NativeBackend.verify(nativePair.publicKey, bytes('one seed'), nobleSig)
+    ).not.toThrow();
+  });
+});
+
 describe('one native backend per parameter set (#1198)', () => {
-  it('lists the ML-DSA-65 and ML-DSA-87 backends under their own algorithm', () => {
-    expect(Object.keys(NATIVE_ML_DSA_BACKENDS)).toEqual(['ML-DSA-65', 'ML-DSA-87']);
+  it('lists the ML-DSA-44, ML-DSA-65 and ML-DSA-87 backends under their own algorithm', () => {
+    expect(Object.keys(NATIVE_ML_DSA_BACKENDS)).toEqual(['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87']);
+    expect(NATIVE_ML_DSA_BACKENDS['ML-DSA-44'].algorithm).toBe('ML-DSA-44');
     expect(NATIVE_ML_DSA_BACKENDS['ML-DSA-65'].algorithm).toBe('ML-DSA-65');
     expect(NATIVE_ML_DSA_BACKENDS['ML-DSA-87'].algorithm).toBe('ML-DSA-87');
   });

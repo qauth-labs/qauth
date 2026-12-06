@@ -125,7 +125,8 @@ async function recordStep(
  * The longest a token, cookie or ciphertext made with a key of `purpose` in
  * the realm may live, in ms, or `null` when one may live for ever.
  *
- * - `token_signing`, `event_signing`, `oid4vp_response_encryption`: a day
+ * - `token_signing`, `ml_dsa_token_signing` (#1241), `event_signing`,
+ *   `oid4vp_response_encryption`: a day
  *   ({@link LONGEST_TOKEN_LIFETIME_MS}). A security event token carries no
  *   expiry, but is signed at each delivery attempt and verified on receipt;
  *   an OID4VP response lives as long as its request, 15 minutes at most.
@@ -143,6 +144,7 @@ export async function keyLifetimeOf(
 ): Promise<number | null> {
   switch (purpose) {
     case 'token_signing':
+    case 'ml_dsa_token_signing':
     case 'event_signing':
     case 'oid4vp_response_encryption':
       return LONGEST_TOKEN_LIFETIME_MS;

@@ -10,7 +10,9 @@ import {
   extractJwsSigningInput,
   getSignatureBackend,
   type HybridSignedToken,
+  isMlDsaAlgorithm,
   isPqcAlgorithm,
+  type MlDsaAlgorithm,
   type MlDsaKey,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
@@ -18,6 +20,7 @@ import {
   PQC_PARALLEL_HYBRID_ID,
   type PqcAlgorithm,
   type SignatureAlgorithm,
+  signMlDsaJwsWith,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { type JWTPayload, SignJWT } from 'jose';
@@ -105,13 +108,16 @@ import type {
 import { isSignerCallAllowed, isSignerCaller, type SignerCaller } from './signer-policy';
 import {
   CLIENT_ASSERTION_TYP,
+  ID_TOKEN_ALGORITHMS,
   idTokenAlgorithm,
+  isIdTokenAlgorithm,
   isJwsSigningPurpose,
   isTypAllowed,
   isVerificationKeyPurpose,
   JWS_TYP_BY_PURPOSE,
   type JwsSigningPurpose,
   type JwsTyp,
+  ML_DSA_TOKEN_TYPS,
   OID4VP_REQUEST_OBJECT_TYP,
 } from './signer-typ';
 import {
@@ -212,7 +218,10 @@ export interface InProcessSignerOptions {
   readonly enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
   /**
    * `HYBRID_SIGNING_ENABLED`. When off, `signHybrid` is refused and no
-   * ML-DSA private key is ever unwrapped (ADR-005, #248 F10).
+   * hybrid pair's ML-DSA private key is ever unwrapped (ADR-005, #248 F10).
+   * A plain ML-DSA token's key (`ml_dsa_token_signing`, #1241) does not
+   * depend on it: `SIGNING_ALGORITHM_MODE` gates its parameter set, and a
+   * realm holds one only once the operator created it.
    */
   readonly hybridSigning: boolean;
   /** The most unwrapped keys held at once. Defaults to {@link DEFAULT_SIGNER_KEY_CACHE_SIZE}. */
@@ -696,6 +705,7 @@ export function createInProcessSignerWithKeyLists(
       return Object.freeze({ kind: 'jws', key, publicIdentity });
     }
     switch (algorithm) {
+      case 'ML-DSA-44':
       case 'ML-DSA-65':
       case 'ML-DSA-87': {
         const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
@@ -839,6 +849,37 @@ export function createInProcessSignerWithKeyLists(
     if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
   }
 
+  /**
+   * Sign `payload` as a plain ML-DSA JWS (#1241) with the realm's active
+   * `ml_dsa_token_signing` key of `algorithm`, through the backend the
+   * operator's allowlist resolves for it.
+   */
+  async function signPlainMlDsa(
+    realmId: string,
+    algorithm: MlDsaAlgorithm,
+    typ: string,
+    payload: Record<string, unknown>
+  ): Promise<string> {
+    // Resolved before any key is read: a disabled parameter set throws here.
+    const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
+    for (let pick = 1; ; pick += 1) {
+      const record = await activeKey(realmId, 'ml_dsa_token_signing', algorithm);
+      const loaded = await loadKey(identityOf(realmId, 'ml_dsa_token_signing', record));
+      if (loaded.kind !== 'ml-dsa' || loaded.key.alg !== algorithm) {
+        throw new KeyDecryptionError({ detail: `not an ${algorithm} key` });
+      }
+      const token = signMlDsaJwsWith(backend, payload, loaded.key, { kid: record.kid, typ });
+      // The key may have been denied while it loaded or signed (#551).
+      if (!deniedNow(realmId, [record])) return token;
+      if (pick === SIGNING_KEY_PICKS) {
+        throw new SignerKeyNotFoundError(realmId, 'ml_dsa_token_signing', {
+          algorithm,
+          detail: 'each key picked was denied before it signed',
+        });
+      }
+    }
+  }
+
   const keyListHold: SignerKeyLists = Object.freeze({
     drop(realmIdInput: string, purpose: KeyPurpose, scopeIdInput: string | null): void {
       const realmId = resolveRealmId(realmIdInput);
@@ -885,11 +926,21 @@ export function createInProcessSignerWithKeyLists(
         throw new SignerAccessDeniedError(caller, 'signJws', purpose);
       }
       const definition = KEY_PURPOSES[purpose];
-      // A logout token is signed as the realm's ID tokens are, with the same
-      // key, so in their algorithm and in no other (OpenID Connect
-      // Back-Channel Logout 1.0 §2.4, #624).
+      // A logout token is signed as its client's ID tokens are, with the same
+      // keys, so in an ID-token algorithm (OpenID Connect Back-Channel Logout
+      // 1.0 §2.4, #624): the one its client registered (#1241), or the
+      // realm's when it registered none. A key the realm does not hold is
+      // refused below, as for an ID token.
+      if (typ === 'logout+jwt' && fields['algorithm'] !== undefined) {
+        if (!isIdTokenAlgorithm(fields['algorithm'])) {
+          throw new SignerRequestRefusedError(
+            'ALGORITHM_NOT_ALLOWED',
+            `A logout token is signed as its client's ID tokens are, in one of ${ID_TOKEN_ALGORITHMS.join(', ')}`
+          );
+        }
+      }
       const logoutAlgorithm =
-        typ === 'logout+jwt'
+        typ === 'logout+jwt' && fields['algorithm'] === undefined
           ? idTokenAlgorithm(
               (await listKeys(realmId, 'token_signing', null))
                 .filter((key) => key.status === 'active')
@@ -909,21 +960,35 @@ export function createInProcessSignerWithKeyLists(
               now()
             )
           : defaultAlgorithmOf(definition, enabledSignatureAlgorithms));
-      if (logoutAlgorithm !== undefined && algorithm !== logoutAlgorithm) {
-        throw new SignerRequestRefusedError(
-          'ALGORITHM_NOT_ALLOWED',
-          `A logout token is signed as the realm's ID tokens are, with ${logoutAlgorithm}`
-        );
-      }
-      if (
+      // A plain ML-DSA token (#1241): for `token_signing`'s access tokens, ID
+      // tokens and logout tokens alone, under a parameter set the operator
+      // enabled, signed by the realm's `ml_dsa_token_signing` key of it.
+      // Never by a hybrid pair's ML-DSA key: that one signs only beside its
+      // classical key, through signHybrid.
+      const plainMlDsa = purpose === 'token_signing' && isMlDsaAlgorithm(algorithm);
+      if (plainMlDsa) {
+        if (!(ML_DSA_TOKEN_TYPS as readonly string[]).includes(typ)) {
+          throw new SignerRequestRefusedError(
+            'ALGORITHM_NOT_ALLOWED',
+            `A plain ML-DSA JWS is signed for ${ML_DSA_TOKEN_TYPS.join(', ')} only`
+          );
+        }
+        if (!(enabledSignatureAlgorithms as readonly string[]).includes(algorithm)) {
+          throw new SignerRequestRefusedError(
+            'ALGORITHM_NOT_ALLOWED',
+            `${algorithm} is not enabled by SIGNING_ALGORITHM_MODE`
+          );
+        }
+      } else if (
         !isJwsKeyAlgorithm(algorithm) ||
         !(definition.algorithms as readonly string[]).includes(algorithm)
       ) {
         throw new SignerRequestRefusedError(
           'ALGORITHM_NOT_ALLOWED',
           `Key purpose '${purpose}' does not sign JWS with the requested algorithm ` +
-            `(allowed: ${definition.algorithms.filter(isJwsKeyAlgorithm).join(', ')}; ` +
-            'ML-DSA signs only through signHybrid)'
+            `(allowed: ${definition.algorithms.filter(isJwsKeyAlgorithm).join(', ')}` +
+            (purpose === 'token_signing' ? ', and ML-DSA alone from its own keys' : '') +
+            '; a hybrid pair signs only through signHybrid)'
         );
       }
       const claims = resolveClaims(fields['claims']);
@@ -940,6 +1005,9 @@ export function createInProcessSignerWithKeyLists(
       assertActChainProfile(caller, claims);
 
       const issuer = await realmIssuer(realmId);
+      if (plainMlDsa) {
+        return signPlainMlDsa(realmId, algorithm, typ, { iss: issuer, ...claims });
+      }
       for (let pick = 1; ; pick += 1) {
         const record = await activeKey(realmId, purpose, algorithm);
         const key = await jwsKey(realmId, purpose, record);

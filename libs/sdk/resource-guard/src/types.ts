@@ -324,7 +324,11 @@ export interface ResourceGuardConfig {
    * detached, see {@link pqc}). Constrained to defend against
    * algorithm-confusion attacks: the key the token's `kid` and `alg` name in
    * the JWKS must be of the algorithm's type. A guard that sets this itself
-   * must add `ES384` before its issuer's realm signs with P-384.
+   * must add `ES384` before its issuer's realm signs with P-384. A resource
+   * registered for RS256 access tokens (#1177) names `RS256`, and one
+   * registered for plain ML-DSA access tokens (#1241) its set: `ML-DSA-44`,
+   * `ML-DSA-65` or `ML-DSA-87`, verified with the `AKP` key its `kid` names,
+   * which meets every {@link pqc} mode.
    */
   allowedAlgorithms?: string[];
 

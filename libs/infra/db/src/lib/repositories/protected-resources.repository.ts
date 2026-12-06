@@ -29,7 +29,8 @@ export interface ProtectedResource {
   readonly clientIds: readonly string[];
   /**
    * The algorithm the resource's access tokens are signed with (#1177):
-   * `RS256`, or `null` for the realm's own access-token algorithm.
+   * `RS256`, an ML-DSA parameter set (#1241), or `null` for the realm's own
+   * access-token algorithm.
    */
   readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
   /** Raised by one with every write. */
@@ -40,9 +41,25 @@ export interface ProtectedResource {
 
 /**
  * The algorithms a protected resource may have its access tokens signed with
- * in place of the realm's own (#1177): the column's CHECK holds the same.
+ * in place of the realm's own (#1177; the ML-DSA sets since #1241): the
+ * column's CHECK holds the same.
  */
-export type ProtectedResourceAccessTokenAlg = 'RS256';
+export const PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES = Object.freeze([
+  'RS256',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+] as const);
+
+/** An algorithm of {@link PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES}. */
+export type ProtectedResourceAccessTokenAlg =
+  (typeof PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES)[number];
+
+function isProtectedResourceAccessTokenAlg(
+  value: unknown
+): value is ProtectedResourceAccessTokenAlg {
+  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALG_VALUES.some((candidate) => candidate === value);
+}
 
 /** What a write sets: everything but the resource indicator, which never changes. */
 export interface ProtectedResourceSettings {
@@ -50,7 +67,7 @@ export interface ProtectedResourceSettings {
   readonly anyClient: boolean;
   /** Empty when {@link anyClient} is true. */
   readonly clientIds: readonly string[];
-  /** `RS256`, or `null` for the realm's own access-token algorithm (#1177). */
+  /** `RS256`, an ML-DSA set (#1241), or `null` for the realm's own access-token algorithm (#1177). */
   readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
 }
 
@@ -126,7 +143,9 @@ function columnsOf(settings: ProtectedResourceSettings) {
     anyClient: settings.anyClient === true,
     clientIds: settings.anyClient === true ? [] : [...settings.clientIds],
     // Anything but a value the column takes is the realm's own algorithm.
-    accessTokenSigningAlg: settings.accessTokenSigningAlg === 'RS256' ? ('RS256' as const) : null,
+    accessTokenSigningAlg: isProtectedResourceAccessTokenAlg(settings.accessTokenSigningAlg)
+      ? settings.accessTokenSigningAlg
+      : null,
   };
 }
 

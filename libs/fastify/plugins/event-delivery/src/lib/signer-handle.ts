@@ -1,5 +1,5 @@
 import type { DeliverySigner } from '@qauth-labs/server-event-delivery';
-import { jwsPurposeOfTyp, type Signer } from '@qauth-labs/server-keys';
+import { jwsPurposeOfTyp, type Signer, type SignJwsAlgorithm } from '@qauth-labs/server-keys';
 
 /**
  * The signer handle of the delivery role (ADR-019 Decision 9, issue #460).
@@ -34,6 +34,12 @@ export function deliverySignerHandle(signer: Signer): DeliverySigner {
         purpose: jwsPurposeOfTyp(request.typ) ?? 'event_signing',
         typ: request.typ,
         claims: request.claims,
+        // A logout token's client algorithm (#1241). The signer takes an
+        // ID-token algorithm for a logout token only, and refuses anything
+        // else as a misuse.
+        ...(request.algorithm === undefined
+          ? {}
+          : { algorithm: request.algorithm as SignJwsAlgorithm }),
       }),
     decrypt: async (request) =>
       new Uint8Array(

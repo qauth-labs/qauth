@@ -22,6 +22,11 @@ export interface BackchannelLogoutClientForDelivery extends BackchannelLogoutCli
   readonly uriSource: 'client' | 'admin' | null;
   /** `backchannel_logout_session_required`. */
   readonly sessionRequired: boolean;
+  /**
+   * Its `id_token_signed_response_alg` (#1241): the algorithm its logout
+   * tokens are signed with, as its ID tokens are; `null` for the realm's rule.
+   */
+  readonly idTokenSignedResponseAlg: string | null;
   /** It is enabled and not suspended. */
   readonly active: boolean;
   /** Its realm's name, which the egress allowlist's entries name. */

@@ -285,6 +285,7 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
       'backchannel_logout_uri',
       'backchannel_logout_uri_source',
       'backchannel_logout_session_required',
+      'id_token_signed_response_alg',
     ],
   },
   realms: {

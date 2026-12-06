@@ -8,11 +8,13 @@ import {
 
 import {
   getSignatureBackend,
+  importPublicMlDsaJwk,
   importPublicSigningJwk,
   type JwsAlgorithm,
   MlDsaKey,
   type SignatureAlgorithm,
   verifyHybrid,
+  verifyMlDsaJwsWithHeader,
   verifyWithHeader,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -535,7 +537,8 @@ describe('signJws', () => {
 
       const kid = activeKid(keys, REALM_A, 'token_signing', 'RS256');
       expect(decodeProtectedHeader(token)).toEqual({ alg: 'RS256', kid, typ: 'logout+jwt' });
-      // A caller that names the algorithm names the ID tokens' one.
+      // A caller that names the algorithm names its client's ID-token one
+      // (#1241): one the realm signs ID tokens with, by a key it holds.
       const named = (algorithm: string) =>
         signer.signJws('delivery', {
           realmId: REALM_A,
@@ -544,8 +547,10 @@ describe('signJws', () => {
           algorithm,
           claims: logoutToken,
         } as SignJwsRequest);
-      expect(await refusal(named('EdDSA'))).toBe('ALGORITHM_NOT_ALLOWED');
+      expect(decodeProtectedHeader(await named('EdDSA')).alg).toBe('EdDSA');
       await expect(named('RS256')).resolves.toEqual(expect.any(String));
+      expect(await refusal(named('ES256'))).toBe('ALGORITHM_NOT_ALLOWED');
+      await expect(named('ES384')).rejects.toBeInstanceOf(SignerKeyNotFoundError);
     });
 
     it('lets the delivery role sign SETs and logout tokens, and no other token of either key', async () => {
@@ -1472,6 +1477,127 @@ describe('signHybrid for the admin role (#523)', () => {
     expect(
       await refusal(signer.signHybrid('admin', { realmId: REALM_A, typ: 'at+jwt', claims: CLAIMS }))
     ).toBe('INVALID_CLAIMS');
+  });
+});
+
+describe('plain ML-DSA tokens (#1241)', () => {
+  const PLAIN: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+  const iat = Math.floor(NOW / 1000);
+  const logoutClaims = {
+    aud: 'rp',
+    iat,
+    exp: iat + 120,
+    jti: 'logout-ml-dsa',
+    events: { 'http://schemas.openid.net/event/backchannel-logout': {} },
+    sid: 'session-1',
+  };
+
+  async function withMlDsaKeys(
+    algorithms: readonly ('ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87')[],
+    options: SetupOptions = {}
+  ) {
+    const context = await setup({ enabled: PLAIN, ...options });
+    for (const algorithm of algorithms) {
+      await context.factory.createKey({
+        realmId: REALM_A,
+        purpose: 'ml_dsa_token_signing',
+        algorithm,
+      });
+    }
+    context.advance(REFRESH_MS);
+    return context;
+  }
+
+  it.each(['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const)(
+    'signs an access token, an ID token and a logout token with the realm ml_dsa_token_signing %s key',
+    async (algorithm) => {
+      const { signer, keys } = await withMlDsaKeys([algorithm]);
+      const kid = activeKid(keys, REALM_A, 'ml_dsa_token_signing', algorithm);
+      const [published] = (
+        await signer.getVerificationKeys('api', REALM_A, 'ml_dsa_token_signing')
+      ).filter((key) => key.algorithm === algorithm);
+      const publicKey = importPublicMlDsaJwk(
+        published.publicJwk as Record<string, unknown>,
+        algorithm,
+        { enabledSignatureAlgorithms: PLAIN }
+      );
+      const tokens = [
+        await signer.signJws('api', accessToken(REALM_A, { algorithm })),
+        await signer.signJws('api', accessToken(REALM_A, { typ: 'JWT', algorithm })),
+        await signer.signJws('delivery', {
+          realmId: REALM_A,
+          purpose: 'token_signing',
+          typ: 'logout+jwt',
+          algorithm,
+          claims: logoutClaims,
+        }),
+      ];
+      for (const [token, typ] of [
+        [tokens[0], 'at+jwt'],
+        [tokens[1], 'JWT'],
+        [tokens[2], 'logout+jwt'],
+      ] as const) {
+        expect(decodeProtectedHeader(token)).toEqual({ alg: algorithm, kid, typ });
+        const verified = await verifyMlDsaJwsWithHeader(token, publicKey, {
+          enabledSignatureAlgorithms: PLAIN,
+          issuer: ISSUER_A,
+          currentDate: new Date(NOW),
+        });
+        expect(verified.claims['iss']).toBe(ISSUER_A);
+      }
+    }
+  );
+
+  it('signs with hybrid signing off: the operator mode gates it, not HYBRID_SIGNING_ENABLED', async () => {
+    const { signer } = await withMlDsaKeys(['ML-DSA-65'], { hybrid: false });
+    const token = await signer.signJws('api', accessToken(REALM_A, { algorithm: 'ML-DSA-65' }));
+    expect(decodeProtectedHeader(token).alg).toBe('ML-DSA-65');
+  });
+
+  it("never signs with a hybrid pair's ML-DSA key", async () => {
+    const { signer } = await setup({ hybrid: true });
+    // The pair's ML-DSA-65 key is a token_signing key: a plain token needs
+    // an ml_dsa_token_signing one, which this realm does not hold.
+    await expect(
+      signer.signJws('api', accessToken(REALM_A, { algorithm: 'ML-DSA-65' }))
+    ).rejects.toBeInstanceOf(SignerKeyNotFoundError);
+  });
+
+  it('refuses a parameter set the operator did not enable, and a purpose or type that is not its own', async () => {
+    const { signer } = await withMlDsaKeys(['ML-DSA-65'], { enabled: ['EdDSA', 'ML-DSA-65'] });
+    expect(
+      await refusal(signer.signJws('api', accessToken(REALM_A, { algorithm: 'ML-DSA-87' })))
+    ).toBe('ALGORITHM_NOT_ALLOWED');
+    expect(
+      await refusal(
+        signer.signJws(
+          'api',
+          accessToken(REALM_A, { typ: 'oauth-id-jag+jwt', algorithm: 'ML-DSA-65' })
+        )
+      )
+    ).toBe('ALGORITHM_NOT_ALLOWED');
+    expect(
+      await refusal(
+        signer.signJws('delivery', {
+          ...eventToken(REALM_A, 'secevent+jwt'),
+          algorithm: 'ML-DSA-65',
+        })
+      )
+    ).toBe('ALGORITHM_NOT_ALLOWED');
+  });
+
+  it('publishes the keys in the realm JWKS, which getJwks serves for token_signing too', async () => {
+    const { signer, keys } = await withMlDsaKeys(['ML-DSA-44', 'ML-DSA-87']);
+    const jwks = await signer.getJwks('api', REALM_A);
+    const kids = jwks.keys.map((jwk) => jwk.kid);
+    expect(kids).toContain(activeKid(keys, REALM_A, 'ml_dsa_token_signing', 'ML-DSA-44'));
+    expect(kids).toContain(activeKid(keys, REALM_A, 'ml_dsa_token_signing', 'ML-DSA-87'));
+    expect(jwks.keys.filter((jwk) => jwk.kty === 'AKP').map((jwk) => jwk.alg)).toEqual(
+      expect.arrayContaining(['ML-DSA-44', 'ML-DSA-87'])
+    );
+    expect(await signer.getJwks('api', REALM_A, 'token_signing')).toEqual(jwks);
+    // The token keys come first, so every node serves one document.
+    expect(jwks.keys[0].kty).not.toBe('AKP');
   });
 });
 

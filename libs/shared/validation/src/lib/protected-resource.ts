@@ -199,12 +199,20 @@ export const protectedResourceClientsSchema = z.union([
  * The algorithms a protected resource may have its access tokens signed with
  * in place of the realm's own (#1177): `RS256`, with the realm's active RS256
  * `token_signing` key, the one its ID tokens are signed with, for a resource
- * server that verifies RSA signatures only. Without one (`null`, or left out
- * of a manifest entry), the resource's tokens are signed as every access
- * token is: with the realm's classical key, EdDSA, or ES384 on a realm whose
- * key is P-384.
+ * server that verifies RSA signatures only; or (#1241) `ML-DSA-44`,
+ * `ML-DSA-65` or `ML-DSA-87`, a plain ML-DSA JWS (RFC 9964) signed with the
+ * realm's `ml_dsa_token_signing` key of the set, for a resource server that
+ * verifies ML-DSA: a token with no classical signature. Without one (`null`,
+ * or left out of a manifest entry), the resource's tokens are signed as every
+ * access token is: with the realm's classical key, EdDSA, or ES384 on a realm
+ * whose key is P-384.
  */
-export const protectedResourceAccessTokenAlgSchema = z.enum(['RS256']);
+export const protectedResourceAccessTokenAlgSchema = z.enum([
+  'RS256',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+]);
 
 /** An algorithm {@link protectedResourceAccessTokenAlgSchema} takes. */
 export type ProtectedResourceAccessTokenAlg = z.infer<typeof protectedResourceAccessTokenAlgSchema>;

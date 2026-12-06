@@ -1,4 +1,10 @@
-import { generateKeyPairSync, KeyObject } from 'node:crypto';
+import {
+  createPublicKey,
+  generateKeyPairSync,
+  KeyObject,
+  verify as nodeVerify,
+  type webcrypto,
+} from 'node:crypto';
 
 import { jwsSigningInputDigest, type SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import {
@@ -85,10 +91,13 @@ async function createRealms(
     refreshIntervalMs?: number;
     /** The second key of realm A's token pair, with hybrid signing on (#1198). */
     hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+    /** Realm A's keys of plain ML-DSA tokens (#1241); the mode then enables ML-DSA. */
+    mlDsaTokenKeys?: readonly ('ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87')[];
   } = {}
 ): Promise<TestRealms> {
   const signer = createTestSigner({
     hybridSigning: options.hybridSigning === true,
+    mlDsa: options.mlDsaTokenKeys !== undefined,
     ...(options.refreshIntervalMs === undefined
       ? {}
       : { refreshIntervalMs: options.refreshIntervalMs }),
@@ -104,6 +113,7 @@ async function createRealms(
       ...(options.hybridCompanion === undefined
         ? {}
         : { hybridCompanion: options.hybridCompanion }),
+      ...(options.mlDsaTokenKeys === undefined ? {} : { mlDsaTokenKeys: options.mlDsaTokenKeys }),
     }),
     issuer: ISSUER_A,
   };
@@ -2805,4 +2815,185 @@ describe('a realm that signs with ES384 (#1245)', () => {
       }
     }
   );
+});
+
+describe('plain ML-DSA tokens (#1241)', () => {
+  /** SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65: every ML-DSA set is enabled. */
+  const ML_DSA_ENABLED: readonly SignatureAlgorithm[] = [
+    'EdDSA',
+    'ML-DSA-65',
+    'ML-DSA-87',
+    'ML-DSA-44',
+    'ES384',
+  ];
+
+  async function mlDsaKid(realms: TestRealms, realm: TokenRealm, algorithm: string) {
+    const keys = await realms.signer.signer.getVerificationKeys(
+      'local',
+      realm.id,
+      'ml_dsa_token_signing'
+    );
+    const key = keys.find((candidate) => candidate.algorithm === algorithm);
+    if (key === undefined) throw new Error(`no ${algorithm} key`);
+    return key.kid;
+  }
+
+  it("signs a client's ML-DSA-65 ID token that OpenSSL verifies against the realm JWKS", async () => {
+    const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
+    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    try {
+      const idToken = await app.jwtUtils.signIdToken(
+        realms.a,
+        { sub: 'user-1', audience: 'client-1', nonce: 'n-1' },
+        { algorithm: 'ML-DSA-65' }
+      );
+      const kid = await mlDsaKid(realms, realms.a, 'ML-DSA-65');
+      expect(header(idToken)).toEqual({ alg: 'ML-DSA-65', kid, typ: 'JWT' });
+      expect(payload(idToken)).toMatchObject({ iss: ISSUER_A, aud: 'client-1', nonce: 'n-1' });
+
+      const jwks = await app.jwtUtils.getJwks(realms.a);
+      const jwk = jwks.keys.find((candidate) => candidate.kid === kid);
+      expect(jwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-65', use: 'sig' });
+      const [encodedHeader, encodedPayload, signature] = idToken.split('.');
+      const publicKey = createPublicKey({
+        key: { kty: 'AKP', alg: 'ML-DSA-65', pub: jwk?.['pub'] } as webcrypto.JsonWebKey,
+        format: 'jwk',
+      });
+      expect(
+        nodeVerify(
+          null,
+          Buffer.from(`${encodedHeader}.${encodedPayload}`),
+          publicKey,
+          Buffer.from(signature, 'base64url')
+        )
+      ).toBe(true);
+
+      // The end-session endpoint takes it back as an id_token_hint.
+      const hint = await app.jwtUtils.verifyIdTokenHint(realms.a, idToken);
+      expect(hint).toMatchObject({ sub: 'user-1', aud: ['client-1'], expired: false });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('signs the realm ID token, header unchanged, for a client that names no algorithm', async () => {
+    const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
+    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    try {
+      const idToken = await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+      });
+      expect(header(idToken)).toEqual({
+        alg: 'EdDSA',
+        kid: await activeKid(realms, realms.a, 'EdDSA'),
+        typ: 'JWT',
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses an algorithm the realm holds no key of, never signing with another', async () => {
+    const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-65'] });
+    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    try {
+      for (const algorithm of ['ES384', 'RS256', 'ML-DSA-87'] as const) {
+        await expect(
+          app.jwtUtils.signIdToken(realms.a, { sub: 'user-1', audience: 'client-1' }, { algorithm })
+        ).rejects.toThrow();
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('lists the ML-DSA sets the realm signs ID tokens with, after its classical ones', async () => {
+    const realms = await createRealms({ mlDsaTokenKeys: ['ML-DSA-87', 'ML-DSA-44'] });
+    const app = await buildTestApp(realms, { enabledSignatureAlgorithms: ML_DSA_ENABLED });
+    const without = await buildTestApp(realms, { enabledSignatureAlgorithms: ['EdDSA'] });
+    try {
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
+        'EdDSA',
+        'ML-DSA-44',
+        'ML-DSA-87',
+      ]);
+      expect(await app.jwtUtils.getIdTokenSigningAlgorithms(realms.a)).toEqual([
+        'EdDSA',
+        'ML-DSA-44',
+        'ML-DSA-87',
+      ]);
+      // A realm with no such key lists what it did before.
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
+      // An operator mode that enables no ML-DSA lists none.
+      expect(await without.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
+        'EdDSA',
+      ]);
+    } finally {
+      await app.close();
+      await without.close();
+    }
+  });
+
+  it("verifies a resource's ML-DSA-87 access token as one of its own, with no stored signature, hybrid signing on", async () => {
+    const realms = await createRealms({ hybridSigning: true, mlDsaTokenKeys: ['ML-DSA-87'] });
+    const lookup = vi.fn(async () => undefined);
+    const app = await buildTestApp(realms, {
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: ML_DSA_ENABLED,
+      pqcSignatureLookup: lookup,
+    });
+    try {
+      const token = await app.jwtUtils.signAccessToken(
+        realms.a,
+        { sub: 'user-1', clientId: 'client-1', aud: 'https://rs.example' },
+        { algorithm: 'ML-DSA-87' }
+      );
+      expect(header(token)).toEqual({
+        alg: 'ML-DSA-87',
+        kid: await mlDsaKid(realms, realms.a, 'ML-DSA-87'),
+        typ: 'at+jwt',
+      });
+      const claims = await app.jwtUtils.verifyOwnAccessToken(realms.a, token);
+      expect(claims).toMatchObject({ sub: 'user-1', clientId: 'client-1', iss: ISSUER_A });
+      expect(lookup).not.toHaveBeenCalled();
+      // Never as the classical half of a hybrid token.
+      await expect(
+        app.jwtUtils.verifyHybridAccessToken(
+          realms.a,
+          { token, pqcSignature: 'AAAA', pqcAlg: 'ML-DSA-87' },
+          { requirePqc: true }
+        )
+      ).rejects.toThrow(JWTInvalidError);
+      // Not in another realm, and not where the operator enables no ML-DSA.
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.b, token)).rejects.toThrow(
+        JWTInvalidError
+      );
+    } finally {
+      await app.close();
+    }
+    const classicalOnly = await buildTestApp(
+      await createRealms({ mlDsaTokenKeys: ['ML-DSA-87'] }),
+      {
+        enabledSignatureAlgorithms: ['EdDSA'],
+      }
+    );
+    try {
+      const signing = await createRealms({ mlDsaTokenKeys: ['ML-DSA-87'] });
+      const signingApp = await buildTestApp(signing, {
+        enabledSignatureAlgorithms: ML_DSA_ENABLED,
+      });
+      const token = await signingApp.jwtUtils.signAccessToken(
+        signing.a,
+        { sub: 'user-1', clientId: 'client-1' },
+        { algorithm: 'ML-DSA-87' }
+      );
+      await signingApp.close();
+      await expect(classicalOnly.jwtUtils.verifyAccessToken(signing.a, token)).rejects.toThrow(
+        JWTInvalidError
+      );
+    } finally {
+      await classicalOnly.close();
+    }
+  });
 });

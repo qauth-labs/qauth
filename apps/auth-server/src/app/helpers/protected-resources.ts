@@ -55,7 +55,8 @@ export interface RegisteredResource {
   readonly clientIds: readonly string[];
   /**
    * The algorithm its access tokens are signed with in place of the realm's
-   * own (#1177): `RS256`, or `null` (or absent) for the realm's own. Read by
+   * own (#1177): `RS256`, an ML-DSA set (#1241), or `null` (or absent) for
+   * the realm's own. Read by
    * `access-token-algorithm.ts`; the scope rule does not read it.
    */
   readonly accessTokenSigningAlg?: string | null;

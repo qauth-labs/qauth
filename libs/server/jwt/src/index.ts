@@ -7,4 +7,5 @@ export * from './lib/jwks-resolution';
 export * from './lib/jwt-service';
 export * from './lib/key-management';
 export * from './lib/refresh-token-generator';
+export * from './lib/token-key';
 export type * from './types';

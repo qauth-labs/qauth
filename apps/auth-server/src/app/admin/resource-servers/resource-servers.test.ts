@@ -102,7 +102,7 @@ function signerHolding(...algorithms: string[]) {
 /** A server whose realm holds active `token_signing` keys of `algorithms`. */
 function serverHolding(...algorithms: string[]) {
   const signer = signerHolding(...algorithms);
-  return { signer, server: { signer } as unknown as Pick<FastifyInstance, 'signer'> };
+  return { signer, server: { signer } as unknown as Pick<FastifyInstance, 'signer' | 'jwtUtils'> };
 }
 
 /**

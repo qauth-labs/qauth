@@ -242,6 +242,7 @@ function columnsOf(client: StoredClient) {
     // The operator wrote it, as the seed manifest's entry does (#624).
     backchannelLogoutUriSource: backchannelLogoutUri === null ? null : ('admin' as const),
     backchannelLogoutSessionRequired: client.backchannel_logout_session_required as boolean,
+    idTokenSignedResponseAlg: client.id_token_signed_response_alg as never,
     requirePkce: client.require_pkce as boolean,
     tokenEndpointAuthMethod: client.token_endpoint_auth_method as never,
     isAgent: client.is_agent as boolean,

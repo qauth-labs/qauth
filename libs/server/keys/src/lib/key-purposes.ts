@@ -25,8 +25,9 @@ export type KeyKind = 'signing' | 'encryption' | 'symmetric';
  *
  * The JOSE names (RFC 7518, RFC 8037, RFC 9964) are used throughout, also for
  * the symmetric secrets that never appear in a JOSE object: `HS256` is
- * HMAC-SHA-256 and `A256GCM` is AES-256-GCM. `ML-DSA-65` and `ML-DSA-87`
- * (#1198) are the two FIPS 204 parameter sets, NIST categories 3 and 5.
+ * HMAC-SHA-256 and `A256GCM` is AES-256-GCM. `ML-DSA-44`, `ML-DSA-65` and
+ * `ML-DSA-87` are the FIPS 204 parameter sets, NIST categories 2, 3 and 5
+ * (#1198; ML-DSA-44 since #1241, for plain ML-DSA tokens only).
  * `ES384` (#1245) is ECDSA on P-384, the classical half of QAuth's tokens
  * from ADR-005's 2026-12-05 amendment on.
  */
@@ -35,6 +36,7 @@ export const KEY_ALGORITHMS = [
   'RS256',
   'ES256',
   'ES384',
+  'ML-DSA-44',
   'ML-DSA-65',
   'ML-DSA-87',
   'ECDH-ES',
@@ -51,6 +53,7 @@ export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> = Obje
   RS256: 'signing',
   ES256: 'signing',
   ES384: 'signing',
+  'ML-DSA-44': 'signing',
   'ML-DSA-65': 'signing',
   'ML-DSA-87': 'signing',
   'ECDH-ES': 'encryption',
@@ -208,6 +211,18 @@ export interface KeyPurposeDefinition {
  *   so it is neither published nor rotated automatically.
  * - `agent_wrap` is one AES-256-GCM key per realm. It wraps uploaded upstream
  *   keys and pass-through tokens (ADR-016 §4).
+ * - `ml_dsa_token_signing` (#1241, ADR-022 as amended 2026-12-06) holds the
+ *   keys of plain ML-DSA tokens: an ID token for a client that registered
+ *   `id_token_signed_response_alg` with an ML-DSA value, its logout tokens,
+ *   and an access token for a resource that asked for an ML-DSA algorithm.
+ *   One key per parameter set, each its own place, so a realm may hold an
+ *   ML-DSA-44, an ML-DSA-65 and an ML-DSA-87 key at once. They are apart
+ *   from the second key of a `token_signing` hybrid pair, which signs only
+ *   beside its classical key: the associated data of each key binds its
+ *   purpose, so neither signs as the other. No realm gets one when it is
+ *   created; the operator creates the first key of a parameter set, and the
+ *   job rotates it from then on like the realm's other token keys. They are
+ *   published in the realm JWKS (`REALM_JWKS_PURPOSES`).
  */
 export const KEY_PURPOSES = freezeRegistry({
   token_signing: {
@@ -226,6 +241,16 @@ export const KEY_PURPOSES = freezeRegistry({
     // amendment); until then a realm takes it by creating a new pair with it.
     hybridCompanion: 'ML-DSA-65',
     hybridCompanions: ['ML-DSA-65', 'ML-DSA-87'],
+  },
+  ml_dsa_token_signing: {
+    description:
+      'Signs plain ML-DSA ID tokens, logout tokens and access tokens for the clients and resources that ask for them.',
+    kind: 'signing',
+    algorithms: ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'],
+    defaultAlgorithm: 'ML-DSA-65',
+    scoped: false,
+    published: true,
+    rotation: AUTOMATIC,
   },
   event_signing: {
     description: 'Signs Security Event Tokens.',

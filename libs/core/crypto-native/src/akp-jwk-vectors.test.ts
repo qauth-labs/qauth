@@ -14,14 +14,13 @@ import { isNativeAddonAvailable, NATIVE_ML_DSA_BACKENDS } from './index';
 
 /**
  * The AKP JWK vectors (`test-vectors/pqc/akp-jwk.json`, #1200) under the
- * native ML-DSA backends. The `pub` of every valid ML-DSA-65 and ML-DSA-87 case
- * is the public key of the seed it was derived from: the throwaway seed of the
+ * native ML-DSA backends. The `pub` of every valid case, ML-DSA-44 (#1241),
+ * ML-DSA-65 or ML-DSA-87, is the public key of the seed it was derived from: the throwaway seed of the
  * generator (`libs/core/crypto/src/scripts/export-akp-jwk-vectors.ts`), or for
  * an `rfc9964-example-*` case the all-zero seed of RFC 9964 Appendix A. The
  * native backend signs with that seed, and its own verify and the noble
  * backend's both take the signature under the case's `pub`. A case refused
- * for the length of its `pub` is refused by the native import too. The native
- * backend has no ML-DSA-44, which the file also holds. The file is read by
+ * for the length of its `pub` is refused by the native import too. The file is read by
  * path; skipped where the addon is not built, like the other interop suites.
  */
 interface VectorCase {
@@ -39,10 +38,12 @@ const file = JSON.parse(
 const throwawaySeed = (label: string) =>
   createHash('sha256').update(`qauth test-vectors throwaway ${label}`).digest();
 
-/** The seed of each valid ML-DSA-65 and ML-DSA-87 key, by its kid. */
+/** The seed of each valid key, by its kid. */
 const SEEDS: Readonly<Record<string, Buffer>> = {
+  'throwaway-test-akp-jwk-ml-dsa-44-1': throwawaySeed('akp-jwk ml-dsa-44 key 1'),
   'throwaway-test-akp-jwk-ml-dsa-65-1': throwawaySeed('akp-jwk ml-dsa-65 key 1'),
   'throwaway-test-akp-jwk-ml-dsa-87-1': throwawaySeed('akp-jwk ml-dsa-87 key 1'),
+  'throwaway-test-rfc9964-example-ml-dsa-44': Buffer.alloc(32),
   'throwaway-test-rfc9964-example-ml-dsa-65': Buffer.alloc(32),
   'throwaway-test-rfc9964-example-ml-dsa-87': Buffer.alloc(32),
 };
@@ -58,6 +59,7 @@ const validCases = file.cases.filter((c) => c.expected.valid && isMlDsaAlgorithm
 
 /** The raw public key of each native parameter set, in bytes (FIPS 204, Table 2). */
 const PUBLIC_KEY_LENGTHS: Readonly<Record<MlDsaAlgorithm, number>> = {
+  'ML-DSA-44': 1312,
   'ML-DSA-65': 1952,
   'ML-DSA-87': 2592,
 };
@@ -79,8 +81,8 @@ const MESSAGE = new TextEncoder().encode('qauth test-vectors pqc/akp-jwk native 
 const suite = isNativeAddonAvailable() ? describe : describe.skip;
 
 describe('the AKP JWK vectors the native cross-check reads', () => {
-  it('hold a valid key of both native parameter sets, each with a known seed, and wrong lengths', () => {
-    for (const alg of ['ML-DSA-65', 'ML-DSA-87'] as const) {
+  it('hold a valid key of every native parameter set, each with a known seed, and wrong lengths', () => {
+    for (const alg of ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'] as const) {
       expect(validCases.filter((c) => algOf(c) === alg).length, alg).toBeGreaterThanOrEqual(2);
     }
     for (const vector of validCases) {

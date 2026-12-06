@@ -24,6 +24,8 @@ import {
 /** ADR-019 Decision 9's list, with the two purposes added on 2026-10-10 and ADR-014/016's pair. */
 const ADR_019_PURPOSES = [
   'token_signing',
+  // #1241: the keys of plain ML-DSA tokens, apart from the hybrid pairs'.
+  'ml_dsa_token_signing',
   'event_signing',
   'federation_entity',
   'trust_anchor',

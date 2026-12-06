@@ -8,12 +8,7 @@ import type { RealmJwks, Signer, VerificationKey } from './signer';
 import { SignerAccessDeniedError, SignerRequestRefusedError } from './signer-errors';
 import type { PublicKeyRecord, SignerKeyStore } from './signer-key-store';
 import { isSignerCallAllowed, isSignerCaller } from './signer-policy';
-import {
-  isJwksPurpose,
-  isVerificationKeyPurpose,
-  type JwksPurpose,
-  REALM_JWKS_PURPOSES,
-} from './signer-typ';
+import { isJwksPurpose, isVerificationKeyPurpose, REALM_JWKS_PURPOSES } from './signer-typ';
 
 /**
  * A realm's published keys (`realm_public_keys`), read without a KEK
@@ -141,13 +136,14 @@ export function realmJwksOf(
 
 /**
  * The purposes of the JWKS `getJwks` serves for `purpose`: the realm JWKS's
- * when none is given, else that purpose alone.
+ * when none is given or `token_signing` is (its plain ML-DSA keys included,
+ * #1241), else that purpose alone.
  *
  * @throws SignerRequestRefusedError (`PURPOSE_NOT_ALLOWED`) for a purpose no
  *   JWKS is served for
  */
-export function jwksPurposesOf(purpose: unknown): readonly JwksPurpose[] {
-  if (purpose === undefined) return REALM_JWKS_PURPOSES as readonly JwksPurpose[];
+export function jwksPurposesOf(purpose: unknown): readonly string[] {
+  if (purpose === undefined || purpose === 'token_signing') return REALM_JWKS_PURPOSES;
   if (!isJwksPurpose(purpose)) {
     throw new SignerRequestRefusedError(
       'PURPOSE_NOT_ALLOWED',

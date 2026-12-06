@@ -165,6 +165,10 @@ function createFastifyStub(
         addresses: ['203.0.113.10'],
       })),
     },
+    // The algorithms the realm signs ID tokens with now (#1241).
+    jwtUtils: {
+      getIdTokenSigningAlgorithms: vi.fn(async () => ['EdDSA', 'ML-DSA-65']),
+    },
     // A realm with no policies yet is capped with its fill's list (#516).
     policyStore: {
       ofRealm: vi.fn(() => ({
@@ -544,6 +548,71 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
           .success
       ).toBe(false);
     });
+  });
+
+  describe('id_token_signed_response_alg (OpenID Connect Dynamic Client Registration 1.0 §2, #1241)', () => {
+    const registerWith = async (body: Record<string, unknown>) => {
+      const { fastify, ctx, state } = createFastifyStub();
+      await registerRoute(fastify);
+      const run = () =>
+        ctx.handler!(
+          {
+            body: dynamicClientRegistrationRequestSchema.parse({
+              redirect_uris: ['https://app.example/cb'],
+              ...body,
+            }),
+            ip: '127.0.0.1',
+            headers: {},
+          },
+          createReply().reply
+        ) as Promise<Record<string, unknown>>;
+      return { run, state, fastify };
+    };
+
+    it('stores an algorithm the realm signs ID tokens with, and echoes it', async () => {
+      const { run, state, fastify } = await registerWith({
+        id_token_signed_response_alg: 'ML-DSA-65',
+      });
+      const result = await run();
+      expect(state.createdClients[0]).toMatchObject({ idTokenSignedResponseAlg: 'ML-DSA-65' });
+      expect(result.id_token_signed_response_alg).toBe('ML-DSA-65');
+      expect(fastify.jwtUtils.getIdTokenSigningAlgorithms).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'realm-1' })
+      );
+    });
+
+    it("stores none and echoes nothing when the request names none: the realm's rule", async () => {
+      const { run, state, fastify } = await registerWith({});
+      const result = await run();
+      expect(state.createdClients[0]).toMatchObject({ idTokenSignedResponseAlg: null });
+      expect(result).not.toHaveProperty('id_token_signed_response_alg');
+      expect(fastify.jwtUtils.getIdTokenSigningAlgorithms).not.toHaveBeenCalled();
+    });
+
+    it.each(['ML-DSA-87', 'ES384', 'RS256'])(
+      'refuses %s, which the realm does not sign ID tokens with, as invalid_client_metadata',
+      async (alg) => {
+        const { run, state } = await registerWith({ id_token_signed_response_alg: alg });
+        const error = await run().catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(InvalidClientMetadataError);
+        expect((error as { errorDescription?: string }).errorDescription).toBe(
+          'id_token_signed_response_alg must be one of the algorithms this realm signs ID tokens with: EdDSA, ML-DSA-65'
+        );
+        expect(state.createdClients).toHaveLength(0);
+      }
+    );
+
+    it.each(['none', 'HS256', 'ml-dsa-65', 'ML-DSA-65+EdDSA', 'PS256'])(
+      'refuses %s at the schema boundary',
+      (alg) => {
+        expect(
+          dynamicClientRegistrationRequestSchema.safeParse({
+            redirect_uris: ['https://app.example/cb'],
+            id_token_signed_response_alg: alg,
+          }).success
+        ).toBe(false);
+      }
+    );
   });
 
   describe('backchannel_logout_uri (OpenID Connect Back-Channel Logout 1.0 §2.2, #624)', () => {

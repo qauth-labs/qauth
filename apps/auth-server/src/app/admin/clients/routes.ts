@@ -5,6 +5,7 @@ import {
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
+  idTokenSignedResponseAlgSchema,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -187,6 +188,7 @@ const VALUE_SCHEMAS = {
   firstPartyReason: z.string().min(1).max(FIRST_PARTY_REASON_MAX_LENGTH),
   accessTokenLifespanSeconds: z.int().min(1).max(CLIENT_ACCESS_TOKEN_LIFESPAN_MAX),
   refreshTokenLifespanSeconds: z.int().min(1).max(CLIENT_REFRESH_TOKEN_LIFESPAN_MAX),
+  idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema,
 } satisfies Record<PatchableClientField, z.ZodType>;
 
 /** The members a create cannot leave out: they have no default. */
@@ -340,6 +342,7 @@ function columnsOf(client: AdminClient) {
     firstPartyReason: client.firstPartyReason,
     accessTokenLifespanSeconds: client.accessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: client.refreshTokenLifespanSeconds,
+    idTokenSignedResponseAlg: client.idTokenSignedResponseAlg,
   };
 }
 
@@ -490,6 +493,7 @@ function newClientTemplate(): AdminClient {
     firstPartyReason: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    idTokenSignedResponseAlg: null,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),
     lastUsedAt: null,

@@ -1,7 +1,7 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { realmHoldsActiveTokenKey } from '../../helpers/access-token-algorithm';
 import type {
   AdminOperationDefinition,
   ClassifyInput,
@@ -10,6 +10,7 @@ import type {
   RenderInput,
 } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import {
   CREATE_HEADER_LINES,
   resourceServerChangeLines,
@@ -51,8 +52,9 @@ import {
  *   sets the algorithm of the resource's access tokens (#1177), `null` the
  *   realm's own. The resource indicator never changes (422): another
  *   indicator is another resource server.
- * - A registration or a change that sets `RS256` is refused (422) while the
- *   realm holds no active RS256 `token_signing` key
+ * - A registration or a change that sets an algorithm is refused (422)
+ *   while the realm holds no active key of it (an RS256 `token_signing` key,
+ *   or an `ml_dsa_token_signing` key of the ML-DSA set, #1241)
  *   ({@link assertAccessTokenKeyHeld}): the token endpoint would refuse every
  *   token for the resource. An update and its preview refuse it before it
  *   is filed for an approval; a registration, which reads no state, when it
@@ -167,18 +169,19 @@ export function applyResourceServerPatch(
   };
 }
 
-/** A body's algorithm: `RS256`, or `null` for the realm's own (#1177). */
+/** A body's algorithm: `RS256`, an ML-DSA set (#1241), or `null` for the realm's own (#1177). */
 export function signingAlgOf(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
-  return value === 'RS256' ? 'RS256' : null;
+  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find((algorithm) => algorithm === value) ?? null;
 }
 
 /** The pointer and message of a write refused for want of its key (#1177). */
 export function missingAccessTokenKeyProblem(
   algorithm: NonNullable<AdminResourceServer['accessTokenSigningAlg']>
 ): ResourceServerLineProblem {
+  const purpose = algorithm.startsWith('ML-DSA-') ? 'ml_dsa_token_signing' : 'token_signing';
   return {
     pointer: '/accessTokenSigningAlg',
-    message: `the realm holds no active ${algorithm} token_signing key, which would sign this resource's access tokens: create one (keys:create --purpose=token_signing --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
+    message: `the realm holds no active ${algorithm} ${purpose} key, which would sign this resource's access tokens: create one (keys:create --purpose=${purpose} --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
   };
 }
 
@@ -197,7 +200,7 @@ export const RESOURCE_SERVER_KEY_MISSING_MESSAGE =
  *   missing key
  */
 export async function assertAccessTokenKeyHeld(
-  server: Pick<FastifyInstance, 'signer'>,
+  server: Pick<FastifyInstance, 'signer' | 'jwtUtils'>,
   realmId: string,
   settings: Pick<ResourceServerSettings, 'accessTokenSigningAlg'>,
   named: boolean
@@ -456,7 +459,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
-        "Register a resource server: its resource indicator (RFC 8707), the scopes it defines with their consent texts by locale and whether each is sensitive, who may ask for them, any client of the realm or the listed client_ids, and the algorithm of its access tokens when it is not the realm's own (RS256); each scope is then granted only for that resource, whatever a client's own scopes list.",
+        "Register a resource server: its resource indicator (RFC 8707), the scopes it defines with their consent texts by locale and whether each is sensitive, who may ask for them, any client of the realm or the listed client_ids, and the algorithm of its access tokens when it is not the realm's own (RS256, or ML-DSA-44, ML-DSA-65 or ML-DSA-87 for a plain ML-DSA token with no classical signature); each scope is then granted only for that resource, whatever a client's own scopes list.",
       render: renderResourceServerCreate,
     },
     {

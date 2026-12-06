@@ -106,11 +106,12 @@ const pathOf = (pointer: string): (string | number)[] =>
 
 /**
  * The algorithm of the resource's access tokens in a body (#1177): `RS256`,
- * or `null` (or left out of a registration) for the realm's own.
+ * an ML-DSA set (#1241), or `null` (or left out of a registration) for the
+ * realm's own.
  */
 const accessTokenSigningAlgBodySchema = protectedResourceAccessTokenAlgSchema.nullable().meta({
   description:
-    'RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; refused (422) while the realm holds none. null: the realm’s own algorithm.',
+    'RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm.',
 });
 
 /**
@@ -316,7 +317,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Register a resource server',
         description:
-          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. RS256 while the realm holds no active RS256 token_signing key is refused (422) when the registration is applied.',
+          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key, or an ML-DSA set for a plain ML-DSA token, in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. An algorithm the realm holds no active key of is refused (422) when the registration is applied.',
         'x-qauth-errors': [400, 401, 403, 404, 409, 422],
         params: realmParams,
         body: resourceServerCreateBodySchema,
@@ -372,7 +373,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a resource server',
         description:
-          'A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, and null returns them to the realm’s own algorithm; RS256 while the realm holds no active RS256 token_signing key is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
+          'A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, an ML-DSA set as a plain ML-DSA token with the realm’s key of the set, and null returns them to the realm’s own algorithm; an algorithm the realm holds no active key of is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
         'x-qauth-errors': [400, 401, 403, 404, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: resourceServerParams,

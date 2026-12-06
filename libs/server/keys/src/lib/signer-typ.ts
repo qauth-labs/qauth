@@ -85,7 +85,8 @@ export function jwsPurposeOfTyp(typ: unknown): JwsSigningPurpose | undefined {
 
 /**
  * The algorithm a realm signs its ID tokens with, and so its logout tokens
- * (OpenID Connect Back-Channel Logout 1.0 §2.4, #624): `RS256` while the realm
+ * (OpenID Connect Back-Channel Logout 1.0 §2.4, #624), for a client that
+ * registered no `id_token_signed_response_alg` (#1241): `RS256` while the realm
  * holds an active RS256 `token_signing` key, which the OpenID certification
  * suite verifies (#309); otherwise its classical key's, `ES384` while it holds
  * an active P-384 key (#1245), and `EdDSA` else. The auth server's ID tokens
@@ -105,7 +106,8 @@ export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 
 /**
  * The purposes whose published keys make up the realm's JWKS (`jwks_uri`):
  * the keys that verify the realm's access tokens, ID tokens and logout tokens
- * (Back-Channel Logout 1.0 §2.6, #624). The
+ * (Back-Channel Logout 1.0 §2.6, #624), plain ML-DSA ones among them
+ * (`ml_dsa_token_signing`, #1241). The
  * `event_signing` keys are published apart, at the SSF transmitter's own JWKS
  * (`getJwks` for `event_signing`, d-1026-09), so a token of one purpose never
  * verifies against the key set of the other. The other published purposes appear
@@ -114,9 +116,50 @@ export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 
  * client-assertion key in the JWKS served to that provider
  * (`getUpstreamJwks`, #547).
  */
-export const REALM_JWKS_PURPOSES: readonly JwsSigningPurpose[] = Object.freeze([
+export const REALM_JWKS_PURPOSES: readonly RealmJwksPurpose[] = Object.freeze([
   'token_signing',
+  'ml_dsa_token_signing',
 ] as const);
+
+/**
+ * A purpose whose keys the realm JWKS publishes. See {@link REALM_JWKS_PURPOSES}.
+ * `ml_dsa_token_signing` holds the keys of plain ML-DSA tokens (#1241), which
+ * `signJws` signs for `token_signing` when the caller names an ML-DSA
+ * algorithm ({@link ML_DSA_TOKEN_TYPS}).
+ */
+export type RealmJwksPurpose = 'token_signing' | 'ml_dsa_token_signing';
+
+/**
+ * The token types `signJws` signs as a plain ML-DSA JWS (#1241, ADR-022 as
+ * amended 2026-12-06), with a key of `ml_dsa_token_signing`, when the caller
+ * names an ML-DSA algorithm: an access token for a resource that asked for
+ * one, an ID token for a client that registered one, and that client's logout
+ * tokens. Never an Identity Assertion JWT Authorization Grant.
+ */
+export const ML_DSA_TOKEN_TYPS = Object.freeze(['at+jwt', 'JWT', 'logout+jwt'] as const);
+
+/**
+ * The algorithms an ID token may be signed with (`id_token_signed_response_alg`,
+ * #1241), and so its client's logout tokens: the realm's classical
+ * algorithms and the ML-DSA parameter sets. A realm signs with one only while
+ * it holds an active key of it.
+ */
+export const ID_TOKEN_ALGORITHMS = Object.freeze([
+  'RS256',
+  'ES384',
+  'EdDSA',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+] as const);
+
+/** An algorithm of {@link ID_TOKEN_ALGORITHMS}. */
+export type IdTokenAlgorithm = (typeof ID_TOKEN_ALGORITHMS)[number];
+
+/** Whether `value` is one of {@link ID_TOKEN_ALGORITHMS}. */
+export function isIdTokenAlgorithm(value: unknown): value is IdTokenAlgorithm {
+  return typeof value === 'string' && (ID_TOKEN_ALGORITHMS as readonly string[]).includes(value);
+}
 
 /**
  * The purposes `getJwks` serves a key set for, each its own: `token_signing`,
@@ -154,18 +197,23 @@ export const OID4VP_REQUEST_OBJECT_TYP = 'oauth-authz-req+jwt';
 
 /**
  * The purposes whose published keys `getVerificationKeys` lists: the
- * `signJws` purposes and the OID4VP request key (#546). Nothing in QAuth
+ * `signJws` purposes, the keys of plain ML-DSA tokens (#1241) and the OID4VP
+ * request key (#546). Nothing in QAuth
  * verifies a request object; the auth server reads the request key's public
  * half to check, at boot, that the configured certificate chain names it, on
  * a process that holds no key.
  */
 export const VERIFICATION_KEY_PURPOSES = Object.freeze([
   ...JWS_SIGNING_PURPOSES,
+  'ml_dsa_token_signing',
   'oid4vp_request_signing',
 ] as const);
 
 /** A purpose whose verification keys the signer lists. See {@link VERIFICATION_KEY_PURPOSES}. */
-export type VerificationKeyPurpose = JwsSigningPurpose | 'oid4vp_request_signing';
+export type VerificationKeyPurpose =
+  | JwsSigningPurpose
+  | 'ml_dsa_token_signing'
+  | 'oid4vp_request_signing';
 
 /** Whether `purpose` is one whose verification keys the signer lists. */
 export function isVerificationKeyPurpose(purpose: unknown): purpose is VerificationKeyPurpose {

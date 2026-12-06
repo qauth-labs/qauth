@@ -134,9 +134,9 @@ describe('key creation integration (real Postgres)', () => {
     });
   }
 
-  // What SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 enables (#1198).
+  // What SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 enables (#1198, #1241).
   const hybridOn = {
-    enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'],
+    enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44'],
     hybridSigning: true,
   } as const;
 
@@ -236,7 +236,10 @@ describe('key creation integration (real Postgres)', () => {
 
   describe('createKey', () => {
     it.each(
-      (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter((purpose) => purpose !== 'trust_anchor')
+      (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter(
+        // An ML-DSA key needs a mode that enables ML-DSA (#1241).
+        (purpose) => purpose !== 'trust_anchor' && purpose !== 'ml_dsa_token_signing'
+      )
     )('stores a %s key in a standard deployment', async (purpose) => {
       const realmId = await seedRealm();
       const definition = KEY_PURPOSES[purpose];
@@ -322,6 +325,7 @@ describe('key creation integration (real Postgres)', () => {
           'ES384',
           'RS256',
           'ES256',
+          'ML-DSA-44',
           'ML-DSA-65',
           'ML-DSA-87',
           'ECDH-ES',

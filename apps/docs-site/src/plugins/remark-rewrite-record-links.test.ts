@@ -441,7 +441,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // (#1197): seven external links, its sources (the noble-post-quantum and
     // mldsa-native READMEs, mldsa-native's SOUNDNESS.md, the native crate's
     // import record and releases, and CMVP certificates #5595 and #5596).
-    expect(extractAllLinks()).toHaveLength(653);
+    //
+    // 653 → 658 with the 2026-12-06 plain ML-DSA amendment to ADR-022 (#1241):
+    // four external links (the OpenID Foundation's post, OpenID Connect
+    // Dynamic Client Registration 1.0 §2, RFC 9964 and RFC 9864) and one →
+    // ROUTE (ADR-005's pointer to the amendment).
+    expect(extractAllLinks()).toHaveLength(658);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -587,7 +592,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // the PQC Operator Runbook in place of the item's two links).
     // The native-backend amendment to ADR-005 (#1197): 321 → 328 external
     // (its seven sources). Anchors unchanged.
-    expect(untouchedExternalOrAnchor).toBe(328 + 40);
+    // The plain ML-DSA amendment to ADR-022 (#1241): 328 → 332 external (the
+    // OpenID Foundation's post, OIDC DCR 1.0 §2, RFC 9964, RFC 9864).
+    expect(untouchedExternalOrAnchor).toBe(332 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -613,7 +620,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // crypto inventory and ADR-022).
     // The hash-based amendment to ADR-022 (#1247): 255 → 258 route (ADR-022 →
     // ADR-005 and ADR-019; ADR-005 → ADR-022).
-    expect(rewrittenToRoute).toBe(258);
+    // The plain ML-DSA amendment (#1241): 258 → 259 route (ADR-005 → ADR-022).
+    expect(rewrittenToRoute).toBe(259);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.

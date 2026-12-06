@@ -10,6 +10,8 @@ export type * from './lib/first-party-profile';
 export * from './lib/first-party-profile';
 export type * from './lib/hosted-flows';
 export * from './lib/hosted-flows';
+export type * from './lib/id-token-signing-alg';
+export * from './lib/id-token-signing-alg';
 export type * from './lib/not-valid-before';
 export * from './lib/not-valid-before';
 export type * from './lib/operator-verification';

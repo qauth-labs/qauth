@@ -256,7 +256,8 @@ describe('token endpoint — environment-aware access-token lifespan (#197)', ()
 
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ expiresInOverride: SHORT_LIFESPAN })
+      expect.objectContaining({ expiresInOverride: SHORT_LIFESPAN }),
+      {}
     );
   });
 

@@ -86,6 +86,12 @@ The [API conventions](/reference/api-conventions/) say how an approval is filed,
 
 [Clients](/operate/clients/) explains each one, and which changes need an approval.
 
+A client's `idTokenSignedResponseAlg` is the algorithm of its ID tokens and
+of the logout tokens it is sent (#1241): `RS256`, `ES384`, `EdDSA`,
+`ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, one the realm signs ID tokens with,
+else 422 at `/idTokenSignedResponseAlg`; `null` takes the realm's own. See
+[Keys for plain ML-DSA tokens](/operate/keys/#keys-for-plain-ml-dsa-tokens).
+
 ## Resource servers
 
 | Operation                                                                          | `operationId`             | What it does                                           |
@@ -99,11 +105,14 @@ The [API conventions](/reference/api-conventions/) say how an approval is filed,
 
 A resource server's `accessTokenSigningAlg` is `RS256` when its access tokens
 are signed with the realm's RS256 key, for a resource server that verifies RSA
-signatures only, and `null` when they take the realm's own algorithm (#1177).
+signatures only (#1177), `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` when they are
+plain ML-DSA tokens signed with the realm's key of that set (#1241), and `null`
+when they take the realm's own algorithm.
 `resourceServers.create` takes it, `resourceServers.update` sets it, or gives
 back the realm's own with `null`, and the preview and the approval show it.
-`RS256` is refused with 422, naming `accessTokenSigningAlg`, while the realm
-holds no active RS256 `token_signing` key. A token for such a resource is
+An algorithm is refused with 422, naming `accessTokenSigningAlg`, while the
+realm holds no active key of it (`token_signing` for RS256,
+`ml_dsa_token_signing` for an ML-DSA set). A token for such a resource is
 issued only to a client whose `audience` lists it. See
 [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only).
 

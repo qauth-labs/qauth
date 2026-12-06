@@ -13,6 +13,10 @@ import {
  * from the Rust `snake_case`.
  */
 export interface NativeMlDsaAddon {
+  /** ML-DSA-44 (#1241): `aws_lc_rs::signature::ML_DSA_44_SIGNING` from the seed. */
+  mldsa44PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
+  mldsa44Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
+  mldsa44Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
   mldsa65PublicKeyFromSeed(seed: Uint8Array): Uint8Array;
   mldsa65Sign(seed: Uint8Array, message: Uint8Array): Uint8Array;
   mldsa65Verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean;
@@ -28,7 +32,7 @@ export interface NativeMlDsaAddon {
  * - `loaded`: a binding was found, passed its integrity check (or, under
  *   `QAUTH_NATIVE_ADDON_INTEGRITY=permissive`, had no sidecar) and loaded.
  * - `absent`: no binding is built for this host under any name it is looked
- *   for by. The pure-TS backend serves ML-DSA-65 and ML-DSA-87.
+ *   for by. The pure-TS backend serves ML-DSA-44, ML-DSA-65 and ML-DSA-87.
  * - `refused`: a binding was found but was not loaded: its checksum did not
  *   match its sidecar, its sidecar is missing or malformed in `enforce` mode,
  *   or it failed to load. A tampering signal or a broken installation, never

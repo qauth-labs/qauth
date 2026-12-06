@@ -2,9 +2,13 @@ import {
   CryptoVerificationError,
   getSignatureBackend,
   type HybridSignedToken,
+  importPublicMlDsaJwk,
   importPublicSigningJwk,
+  isMlDsaAlgorithm,
   isPqcAlgorithm,
   jwsSigningInputDigest,
+  ML_DSA_ALGORITHMS,
+  type MlDsaAlgorithm,
   type MlDsaKey,
   PQC_ALG_ML_DSA_65,
   type PqcAlgorithm,
@@ -22,15 +26,20 @@ import {
   generateRefreshToken,
   hashRefreshToken,
   ID_TOKEN_TYP,
-  type IdTokenSigningAlgorithm,
   isAccessTokenAlgorithm,
   type PublishedJwk,
   selectJwksKey,
+  type TokenVerificationKey,
   verifyAccessToken,
   verifyHybridAccessToken,
   verifyIdTokenHint,
 } from '@qauth-labs/server-jwt';
-import { idTokenAlgorithm, type VerificationKey } from '@qauth-labs/server-keys';
+import {
+  ID_TOKEN_ALGORITHMS,
+  idTokenAlgorithm,
+  isIdTokenAlgorithm,
+  type VerificationKey,
+} from '@qauth-labs/server-keys';
 import {
   JWTExpiredError,
   JWTInvalidError,
@@ -43,6 +52,7 @@ import fp from 'fastify-plugin';
 import packageJson from '../../package.json';
 import type {
   AccessTokenCheckPolicy,
+  IdTokenAlgorithm,
   JWTPayload,
   JwtPluginOptions,
   JwtUtils,
@@ -100,19 +110,18 @@ const SIGNER_CALLER = 'local';
 const MAX_IMPORTED_KEYS = 256;
 
 /** A key that may verify a token, with the `kid` the realm publishes it under. */
-interface VerifyingKey {
+interface VerifyingKey<K extends TokenVerificationKey = TokenVerificationKey> {
   readonly kid: string;
-  readonly key: SigningKey;
+  readonly key: K;
 }
 
 /**
- * The algorithms an ID token is signed with: RS256 when the realm has an RS256
- * key (#309), else its classical key's, EdDSA or ES384 (#1245).
+ * The purpose whose verification keys verify a token of `alg`: the realm's
+ * `token_signing` keys, or for a plain ML-DSA token (#1241) its
+ * `ml_dsa_token_signing` keys, never the ML-DSA key of a hybrid pair.
  */
-const ID_TOKEN_ALGORITHMS: readonly IdTokenSigningAlgorithm[] = ['RS256', 'EdDSA', 'ES384'];
-
-function isIdTokenAlgorithm(alg: unknown): alg is IdTokenSigningAlgorithm {
-  return ID_TOKEN_ALGORITHMS.some((candidate) => candidate === alg);
+function purposeOfAlgorithm(alg: string): 'token_signing' | 'ml_dsa_token_signing' {
+  return isMlDsaAlgorithm(alg) ? 'ml_dsa_token_signing' : 'token_signing';
 }
 
 /**
@@ -243,6 +252,17 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       );
     }
 
+    /**
+     * The ML-DSA parameter sets a plain ML-DSA token (#1241) may be verified
+     * under: those the operator enabled. Empty: no plain ML-DSA token
+     * verifies here, and the realm signs no ML-DSA ID token.
+     */
+    const plainMlDsaAlgorithms: readonly MlDsaAlgorithm[] = ML_DSA_ALGORITHMS.filter(
+      (algorithm) => options.enabledSignatureAlgorithms?.includes(algorithm) === true
+    );
+    const isEnabledMlDsa = (alg: unknown): alg is MlDsaAlgorithm =>
+      plainMlDsaAlgorithms.some((candidate) => candidate === alg);
+
     /** The keys a token without a `kid` may be tried against (#491), by `kid`. */
     const kidlessKeyIds: ReadonlySet<string> = new Set(options.kidlessKeyIds ?? []);
 
@@ -250,26 +270,36 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * The public keys imported for verification, by realm and key. Public
      * material only, and bounded: the oldest entry goes first.
      */
-    const importedKeys = new Map<string, Promise<SigningKey>>();
+    const importedKeys = new Map<string, Promise<TokenVerificationKey>>();
 
     function importVerifyingKey(
       realmId: string,
       key: VerificationKey,
-      alg: IdTokenSigningAlgorithm
-    ): Promise<SigningKey> {
+      alg: IdTokenAlgorithm
+    ): Promise<TokenVerificationKey> {
       // The public value (`x` of an OKP key, `x` and `y` of an EC key, `n` of
-      // an RSA key) is part of the key, so a kid a realm ever reused for
-      // another key would not find the old one.
+      // an RSA key, `pub` of an AKP key) is part of the key, so a kid a realm
+      // ever reused for another key would not find the old one.
       const publicValue =
         alg === 'RS256'
           ? String(key.publicJwk.n)
           : alg === 'ES384'
             ? `${String(key.publicJwk.x)}.${String(key.publicJwk.y)}`
-            : String(key.publicJwk.x);
+            : isMlDsaAlgorithm(alg)
+              ? String(key.publicJwk['pub'])
+              : String(key.publicJwk.x);
       const cacheKey = `${realmId}\u0000${alg}\u0000${key.kid}\u0000${publicValue}`;
       let imported = importedKeys.get(cacheKey);
       if (imported === undefined) {
-        imported = importPublicSigningJwk(key.publicJwk, alg);
+        // A plain ML-DSA token's key (#1241) imports through the operator's
+        // allowlist, pinned to the token's parameter set.
+        imported = isMlDsaAlgorithm(alg)
+          ? Promise.resolve().then(() =>
+              importPublicMlDsaJwk(key.publicJwk as Record<string, unknown>, alg, {
+                enabledSignatureAlgorithms: plainMlDsaAlgorithms,
+              })
+            )
+          : importPublicSigningJwk(key.publicJwk, alg);
         // A failed import is not kept, so a later call tries again.
         imported.catch(() => importedKeys.delete(cacheKey));
         if (importedKeys.size >= MAX_IMPORTED_KEYS) {
@@ -293,19 +323,27 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * read unverified, only to pick the key; the signature check with that key
      * comes next.
      *
+     * A plain ML-DSA access token (#1241), which the server signs for a
+     * registered resource that asked for it, verifies with the realm's
+     * `ml_dsa_token_signing` key its `(kid, alg)` names, under a parameter
+     * set the operator enabled, when `plainMlDsa` lets it: never as the
+     * classical half of a hybrid token.
+     *
      * @throws JWTInvalidError when the token is malformed, is neither EdDSA
-     *   nor ES384, or names a key the realm does not list for verification.
-     *   An RS256 access token, which the server signs only for a registered
-     *   resource that asked for it (#1177), is refused here: it is for that
-     *   resource, never for the server's own APIs.
+     *   nor ES384 (nor a plain ML-DSA token where one is let in), or names a
+     *   key the realm does not list for verification. An RS256 access token,
+     *   which the server signs only for a registered resource that asked for
+     *   it (#1177), is refused here: it is for that resource, never for the
+     *   server's own APIs.
      */
     async function accessTokenKeys(
       realm: Pick<TokenRealm, 'id'>,
-      token: string
+      token: string,
+      plainMlDsa: boolean
     ): Promise<{ keys: VerifyingKey[]; verificationKeys: readonly VerificationKey[] }> {
       const header = decodeProtectedHeaderUnsafe(token);
       const alg = header['alg'];
-      if (!isAccessTokenAlgorithm(alg)) {
+      if (!isAccessTokenAlgorithm(alg) && !(plainMlDsa && isEnabledMlDsa(alg))) {
         throw new JWTInvalidError(
           'Invalid JWT token: an access token is signed with EdDSA or ES384'
         );
@@ -331,13 +369,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      */
     async function realmKeysFor(
       realm: Pick<TokenRealm, 'id'>,
-      alg: IdTokenSigningAlgorithm,
+      alg: IdTokenAlgorithm,
       kid: string | undefined
     ): Promise<{ keys: VerifyingKey[]; verificationKeys: readonly VerificationKey[] }> {
       const verificationKeys = await signer.getVerificationKeys(
         SIGNER_CALLER,
         realm.id,
-        'token_signing'
+        purposeOfAlgorithm(alg)
       );
       const namedKids =
         kid !== undefined
@@ -388,10 +426,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * denylist first, so a caller that reads an expired token's claims (a
      * logout) never reads a denied key's as merely expired.
      */
-    async function withEachKey<T>(
+    async function withEachKey<T, K extends TokenVerificationKey>(
       realm: Pick<TokenRealm, 'id'>,
-      keys: readonly VerifyingKey[],
-      verify: (key: SigningKey) => Promise<T>
+      keys: readonly VerifyingKey<K>[],
+      verify: (key: K) => Promise<T>
     ): Promise<T> {
       let failure: unknown;
       for (const { kid, key } of keys) {
@@ -418,12 +456,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       token: string,
       verifyOptions: { audience?: string | string[]; pinIssuer: boolean; requireTyp: boolean }
     ): Promise<JWTPayload> {
-      const { keys } = await accessTokenKeys(realm, token);
+      const { keys } = await accessTokenKeys(realm, token, true);
       return withEachKey(realm, keys, (key) =>
         verifyAccessToken(token, key, {
           ...(verifyOptions.pinIssuer ? { issuer: realm.issuer } : {}),
           ...(verifyOptions.audience !== undefined ? { audience: verifyOptions.audience } : {}),
           requireTyp: verifyOptions.requireTyp,
+          enabledSignatureAlgorithms: plainMlDsaAlgorithms,
         })
       );
     }
@@ -451,7 +490,12 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       if (pqcBackend === undefined) {
         throw new JWTInvalidError('PQC verification is not configured on this server');
       }
-      const { keys, verificationKeys } = await accessTokenKeys(realm, hybrid.token);
+      // The classical half only: a plain ML-DSA token is no hybrid carrier.
+      const { keys: anyKeys, verificationKeys } = await accessTokenKeys(realm, hybrid.token, false);
+      const keys = anyKeys.filter(
+        (candidate): candidate is VerifyingKey<SigningKey> =>
+          !isMlDsaAlgorithm((candidate.key as { readonly alg?: unknown }).alg)
+      );
       // The ML-DSA key is resolved from the Ed25519-SIGNED `pqc_kid` (#248
       // F5) and `pqc_alg` (#1198) by `(pqc_kid, pqc_alg)` among the realm's
       // verification keys, active and retired (#492), so the ML-DSA half of
@@ -526,6 +570,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // token never reaches it, and an expired token is refused as expired.
       const claims = await verifyRealmAccessToken(realm, token, verifyOptions);
       if (!hybridSigningEnabled || pqcSignatureLookup === undefined) return claims;
+      // A plain ML-DSA token (#1241) is post-quantum-signed itself, by its
+      // ML-DSA key, which just verified it under the alg its signed header
+      // names: no detached signature applies to it.
+      if (isMlDsaAlgorithm(decodeProtectedHeaderUnsafe(token)['alg'])) return claims;
 
       // Every hybrid token of this server carries a random `jti` (ADR-022
       // §2), and a token signed before #1232 has its signature under it.
@@ -582,6 +630,26 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     }
 
     /**
+     * The ML-DSA parameter sets the realm signs plain ML-DSA tokens with now
+     * (#1241): those it holds an active `ml_dsa_token_signing` key of, among
+     * the ones the operator enabled, smallest first.
+     */
+    async function activePlainMlDsaAlgorithms(
+      realm: Pick<TokenRealm, 'id'>
+    ): Promise<MlDsaAlgorithm[]> {
+      if (plainMlDsaAlgorithms.length === 0) return [];
+      const keys = await signer.getVerificationKeys(
+        SIGNER_CALLER,
+        realm.id,
+        'ml_dsa_token_signing'
+      );
+      const active = new Set(
+        keys.filter((key) => key.status === 'active').map((key) => key.algorithm)
+      );
+      return plainMlDsaAlgorithms.filter((algorithm) => active.has(algorithm));
+    }
+
+    /**
      * A realm's classical token algorithms (#1245): ID tokens and access
      * tokens are signed with one of them when the realm has no RS256 key.
      */
@@ -598,11 +666,14 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         const { claims, audience } = buildAccessTokenClaims(fields);
         // #1177: a registered resource that asked for RS256 gets its token
         // signed with the realm's RS256 key, the one that signs its ID
-        // tokens; `typ: at+jwt` tells the two apart. Named only then: with no
+        // tokens; `typ: at+jwt` tells the two apart. #1241: one that asked
+        // for an ML-DSA parameter set gets a plain ML-DSA token from the
+        // realm's ml_dsa_token_signing key of it. Named only then: with no
         // algorithm the signer takes the realm's classical key (#1245). A
-        // realm with no active RS256 key is refused by the signer, never
-        // signed with another key.
-        const algorithm = signingOptions.algorithm === 'RS256' ? 'RS256' : undefined;
+        // realm with no active key of the algorithm is refused by the signer,
+        // never signed with another key.
+        const named = signingOptions.algorithm;
+        const algorithm = named === 'RS256' || isMlDsaAlgorithm(named) ? named : undefined;
         return signer.signJws(SIGNER_CALLER, {
           realmId: realm.id,
           purpose: 'token_signing',
@@ -648,7 +719,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           requireTyp: options.requireAccessTokenTyp === true,
         });
       },
-      async signIdToken(realm, payload) {
+      async signIdToken(realm, payload, signingOptions = {}) {
         // OIDC ID tokens share the lifespan of access tokens: the token
         // endpoint passes its realm's access token lifetime as
         // `expiresInOverride` (#527), and the configured lifespan is the
@@ -662,10 +733,19 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // registered resource asked for RS256 (#1177). Either
         // way the signer stamps the key's `kid`, so the ID token resolves
         // unambiguously against the realm's JWKS.
+        //
+        // #1241: a client that registered `id_token_signed_response_alg` gets
+        // its ID tokens in that algorithm, a plain ML-DSA JWS for an ML-DSA
+        // value, or none at all: the signer refuses when the realm holds no
+        // active key of it, and nothing signs with another key instead.
         const { expiresInOverride, ...fields } = payload;
         const { claims, audience } = buildIdTokenClaims(fields);
+        const named = signingOptions.algorithm;
+        if (named !== undefined && !isIdTokenAlgorithm(named)) {
+          throw new Error(`signIdToken: ${String(named)} is no ID-token algorithm`);
+        }
         // The signer signs logout tokens by the same rule (#624).
-        const algorithm = idTokenAlgorithm(await activeTokenAlgorithms(realm));
+        const algorithm = named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
         return signer.signJws(SIGNER_CALLER, {
           realmId: realm.id,
           purpose: 'token_signing',
@@ -689,11 +769,13 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // read unverified
         // only to pick the key; the lib verifies the signature, the issuer
         // and the signed `typ` with it.
+        // A plain ML-DSA ID token (#1241) verifies under a parameter set the
+        // operator enabled, with the realm's ml_dsa_token_signing key.
         const header = decodeProtectedHeaderUnsafe(token);
         const alg = header['alg'];
-        if (!isIdTokenAlgorithm(alg)) {
+        if (!isIdTokenAlgorithm(alg) || (isMlDsaAlgorithm(alg) && !isEnabledMlDsa(alg))) {
           throw new JWTInvalidError(
-            'Invalid ID token hint: an ID token is signed with RS256, EdDSA or ES384'
+            'Invalid ID token hint: an ID token is signed with RS256, EdDSA or ES384, or an ML-DSA set this server enables'
           );
         }
         const kid = header['kid'];
@@ -705,7 +787,11 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           throw new JWTInvalidError('Invalid ID token hint: no key of this realm verifies it');
         }
         return withEachKey(realm, keys, (key) =>
-          verifyIdTokenHint(token, key, { issuer: realm.issuer, algorithms: [alg] })
+          verifyIdTokenHint(token, key, {
+            issuer: realm.issuer,
+            algorithms: [alg],
+            enabledSignatureAlgorithms: plainMlDsaAlgorithms,
+          })
         );
       },
       async verifyAccessToken(realm, token, verifyOptions = {}) {
@@ -761,7 +847,17 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           published.has(algorithm)
         ).sort((left, right) => Number(active.has(right)) - Number(active.has(left)));
         const listed = classical.length > 0 ? classical : ['EdDSA'];
-        return active.has('RS256') ? ['RS256', ...listed] : listed;
+        // #1241: then each ML-DSA set a client may register, smallest first.
+        const mlDsa = await activePlainMlDsaAlgorithms(realm);
+        return [...(active.has('RS256') ? ['RS256'] : []), ...listed, ...mlDsa];
+      },
+      async getIdTokenSigningAlgorithms(realm) {
+        const active = await activeTokenAlgorithms(realm);
+        const classical = ID_TOKEN_ALGORITHMS.filter(
+          (algorithm): algorithm is IdTokenAlgorithm =>
+            !isMlDsaAlgorithm(algorithm) && active.has(algorithm)
+        );
+        return [...classical, ...(await activePlainMlDsaAlgorithms(realm))];
       },
       async getJwks(realm) {
         // The realm's published `token_signing` keys in their window: the

@@ -753,6 +753,73 @@ lifetime is `tokens.accessTokenLifespanSeconds` (900 seconds by default), and
 
 ---
 
+## Choosing the algorithm of ID tokens and access tokens
+
+A relying party whose library verifies ML-DSA (RFC 9964) may ask for
+post-quantum ID tokens when it is ready, and a resource server for
+post-quantum access tokens, one at a time
+([#1241](https://github.com/qauth-labs/qauth/issues/1241)). A client or a
+resource that asks for nothing gets the tokens it gets today.
+
+**A client's ID tokens.** Register `id_token_signed_response_alg` (OpenID
+Connect Dynamic Client Registration 1.0 §2) at `/oauth/register`, or have the
+operator set it (`idTokenSignedResponseAlg` in the admin API,
+`id_token_signed_response_alg` in the realm file). It must be an algorithm
+the realm signs ID tokens with now, each of which its
+`id_token_signing_alg_values_supported` lists: `RS256`, `ES384` or `EdDSA`
+while the realm holds an active key of it, and `ML-DSA-44`, `ML-DSA-65` or
+`ML-DSA-87` while it holds one for plain ML-DSA tokens of that set. Any
+other value is refused with `invalid_client_metadata`, the description
+naming the ones it takes. While a realm moves from EdDSA to ES384 or back,
+discovery also lists the old algorithm as long as its retired key verifies,
+and registration refuses it.
+
+A registration that names an algorithm the realm does not sign with was
+registered before this release, the member ignored; it is now refused. A
+client library that sends `id_token_signed_response_alg: RS256` by default
+registers with a realm that holds an RS256 key, as a new deployment's realm
+does; against a realm without one it leaves the member out or names one the
+realm lists.
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"redirect_uris":["https://app.example.com/callback"],
+       "token_endpoint_auth_method":"client_secret_post",
+       "id_token_signed_response_alg":"ML-DSA-65"}'
+```
+
+The client's ID tokens are then signed in that algorithm, and so are the
+[back-channel logout](#back-channel-logout) tokens it is sent. An ML-DSA ID
+token's protected header is `{"alg":"ML-DSA-65","kid":"<the realm's ML-DSA-65 key>","typ":"JWT"}`;
+verify it against the `AKP` key of the realm's JWKS that `kid` names. The
+access token stays the realm's own: the choice is the client's ID tokens'.
+
+**A resource's access tokens.** The operator registers the resource with
+`access_token_signing_alg` set to `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`,
+as for [RS256](#access-tokens-for-a-resource-server-that-verifies-rsa-only),
+and lists it in the client's `audience`. Every grant then signs a token for it
+with the realm's key of that set, `typ: at+jwt`, and introspection reports it
+active. `@qauth-labs/resource-guard` takes it with
+`allowedAlgorithms: ['ML-DSA-87']` (the set the resource registered); its
+default takes the classical algorithms only.
+
+**What you give up.** A plain ML-DSA token carries no classical signature.
+A verifier that does not know ML-DSA cannot check it, and the token holds only
+while ML-DSA holds, where the default hybrid token holds while either of its
+signatures does. It is larger too: its signature is 3.2 KB in base64url for
+ML-DSA-44, 4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87. Choose it when your
+verifier checks ML-DSA and you want one post-quantum signature in the token
+itself.
+
+- **No fallback.** While the realm holds no active key of the algorithm, the
+  token endpoint refuses the token with `server_error`, and the code stays
+  unspent. It never signs one with another key.
+- **One algorithm per access token.** A request whose audiences take
+  different algorithms is refused with `invalid_target`, as for RS256.
+
+---
+
 ## Token Exchange — agent on-behalf-of delegation (RFC 8693)
 
 > ADR-007 §2 / agent-native authorization. On-behalf-of delegation is an MCP
@@ -1310,14 +1377,15 @@ with it too.
 `POST /oauth/register` is **open** (no `initial_access_token`) and rate-limited.
 See the example in [step 0](#0-prerequisites--a-client). Key fields:
 
-| Field                        | Notes                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `redirect_uris`              | Required for `authorization_code`. Schemes: see below.                  |
-| `post_logout_redirect_uris`  | Optional. Where [RP-initiated logout](#rp-initiated-logout) may return. |
-| `backchannel_logout_uri`     | Optional. Where [back-channel logout](#back-channel-logout) POSTs.      |
-| `grant_types`                | Subset of `authorization_code`, `refresh_token`, `client_credentials`.  |
-| `token_endpoint_auth_method` | `none` (public/PKCE), `client_secret_basic`, or `client_secret_post`.   |
-| `scope`                      | Space-separated; **capped to the realm allowlist**. No `qauth:` scope.  |
+| Field                          | Notes                                                                                                                                    |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `redirect_uris`                | Required for `authorization_code`. Schemes: see below.                                                                                   |
+| `post_logout_redirect_uris`    | Optional. Where [RP-initiated logout](#rp-initiated-logout) may return.                                                                  |
+| `backchannel_logout_uri`       | Optional. Where [back-channel logout](#back-channel-logout) POSTs.                                                                       |
+| `id_token_signed_response_alg` | Optional. The algorithm of the client's ID tokens: see [Choosing the algorithm](#choosing-the-algorithm-of-id-tokens-and-access-tokens). |
+| `grant_types`                  | Subset of `authorization_code`, `refresh_token`, `client_credentials`.                                                                   |
+| `token_endpoint_auth_method`   | `none` (public/PKCE), `client_secret_basic`, or `client_secret_post`.                                                                    |
+| `scope`                        | Space-separated; **capped to the realm allowlist**. No `qauth:` scope.                                                                   |
 
 Each redirect URI must be `https`, `http` to a loopback host (`127.0.0.1`,
 `[::1]` or `localhost`), or an RFC 8252 §7.1 private-use scheme for a native

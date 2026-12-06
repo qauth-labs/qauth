@@ -215,12 +215,13 @@ Each entry is a seed-manifest client, with its OAuth metadata names
 ([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591)): `client_id`, `name`,
 `description`, `grant_types`, `response_types`, `scopes`, `audience`,
 `redirect_uris`, `require_pkce`, `token_endpoint_auth_method`, `is_agent`,
-`max_agent_mode`, `jwks`, `jwks_uri`, and the other operator-set fields the
+`max_agent_mode`, `jwks`, `jwks_uri`, `id_token_signed_response_alg`, and the other operator-set fields the
 [seed manifest](/operate/docker/#first-party-clients-adr-017) takes, such as
 `client_credentials_scopes`, `id_jag_targets` and the first-party profile. The
 manifest's rules between fields hold here too: `jwks` or `jwks_uri` but not both,
 a key set for `private_key_jwt`, and the rest. A key set, `jwks`, holds `keys`
-and nothing else.
+and nothing else. An `id_token_signed_response_alg` the target realm does not
+sign ID tokens with is refused, as the admin API refuses it.
 
 One field is the realm file's own:
 
@@ -251,8 +252,9 @@ Natural key: `resource`, the resource indicator
 ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)).
 
 Each entry registers a protected resource: its `resource`, the `scopes` it
-defines with their consent texts by locale, and `clients`, `"any_client"` or a
-list of `client_id`s
+defines with their consent texts by locale, `clients`, `"any_client"` or a
+list of `client_id`s, and `access_token_signing_alg`, `RS256` or an ML-DSA set
+when its access tokens are not the realm's own algorithm
 ([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)).
 
 ### `system_client`

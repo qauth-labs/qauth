@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
 import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 import type { AccessTokenSigningOptions, ActClaim } from '@qauth-labs/fastify-plugin-jwt';
 import {
@@ -29,7 +30,6 @@ import {
   AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
   AUDIENCE_ALGORITHM_CONFLICT_REASON,
   needsRegisteredResources,
-  realmHoldsActiveTokenKey,
   RESOURCE_NOT_LISTED_DESCRIPTION,
   RESOURCE_NOT_LISTED_REASON,
   unlistedAlgorithmResources,
@@ -71,6 +71,7 @@ import {
   type ValidatedIdJag,
   validateIdJagAssertion,
 } from '../../helpers/id-jag';
+import { idTokenSigningOf } from '../../helpers/id-token-algorithm';
 import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
   type RegisteredResources,
@@ -98,6 +99,7 @@ import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { isJtiRevoked } from '../../helpers/token-revocation';
+import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
 import {
   emitUserEvent,
@@ -996,7 +998,7 @@ async function accessTokenSigningFor(
   if (!(await realmHoldsActiveTokenKey(ctx.fastify, ctx.realmId, choice.algorithm))) {
     throw withEventReason(
       new Error(
-        `The realm holds no active ${choice.algorithm} token_signing key, which a registered resource asked its access tokens be signed with`
+        `The realm holds no active ${choice.algorithm} ${isMlDsaAlgorithm(choice.algorithm) ? 'ml_dsa_token_signing' : 'token_signing'} key, which a registered resource asked its access tokens be signed with`
       ),
       ACCESS_TOKEN_KEY_MISSING_REASON
     );
@@ -1373,6 +1375,11 @@ async function handleAuthorizationCode(
   // The algorithm the resources ask for (#1177), not burned on a refusal
   // either: the client may redeem the code for one of them.
   const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
+  // The client's ID-token algorithm (#1241), checked here for the same
+  // reason: a realm that lost its key refuses before the code is spent.
+  const idTokenSigning = codeScopes.includes('openid')
+    ? await idTokenSigningOf(fastify, ctx.realmId, client)
+    : undefined;
   // The code's scopes, without the admin scopes the account holds no grant
   // for (#510). The refresh token keeps the code's scopes: every refresh
   // applies the rule again.
@@ -1475,47 +1482,52 @@ async function handleAuthorizationCode(
     // the access token), and the authorization request's `nonce` is echoed when
     // present (OIDC Core §3.1.3.6). Signed through the signer with the realm's
     // keys (RS256 when the realm has an RS256 key, #309), so the realm's JWKS
-    // verifies both.
+    // verifies both; in the client's own algorithm when it registered one
+    // (#1241).
     const idToken = codeScopes.includes('openid')
-      ? await fastify.jwtUtils.signIdToken(requestRealm(request), {
-          sub: user.id,
-          audience: client.clientId,
-          // BREAKING (#259, data minimization): email claims are released only
-          // under the `email` scope, matching userinfo's gating (OIDC Core
-          // §5.4). `emailClaims` is already empty without it, and the shared
-          // resolution keeps the access token and ID token consistent.
-          ...emailClaims,
-          // BREAKING (#755): `name` is released only under the `profile` scope,
-          // through the same helper userinfo uses, so the two cannot drift.
-          ...resolveProfileClaimsForScopes(user, codeScopes),
-          nonce: authCode.nonce ?? undefined,
-          // OIDC Core §2 `auth_time`: the real end-user authentication time
-          // (session establishment), captured on the auth code at mint time. In
-          // epoch MS here; signIdToken floors to seconds. Nullable on in-flight
-          // codes minted before the column existed → omit the claim. And its
-          // `amr` (#662), absent for a session that stored no method. Written
-          // out, not spread, so `id-token-sid.test.ts` reads every member.
-          authTime: signIn.authTime,
-          amr: signIn.amr,
-          // OIDC Core §2 `acr` (#237, ADR-004/ADR-010): the eIDAS Level of
-          // Assurance of the authentication this code represents, rendered into
-          // the deployment's `acr` vocabulary here rather than at mint time. A
-          // NULL column — every password login, and every wallet login whose
-          // issuer the realm assures nothing about — spreads to NOTHING, so the
-          // claim is absent rather than present-and-low.
-          ...resolveAcrClaims(authCode.assuranceLevel),
-          // ADR-019 Decisions 3 and 4 (#549): the browser session behind the
-          // code, as back-channel logout will name it. The only place an ID
-          // token gets `sid` (`id-token-sid.test.ts`). A code from the legacy
-          // Bearer path (retired by #524) has none, and neither does one
-          // minted before migration 0042: the claim is then absent. Never on the access
-          // token, the introspection response or the refresh row.
-          sid: authCode.sessionId ?? undefined,
-          // The realm's access token lifetime (#527), the `short` tier's
-          // whatever the client's environment: an ID token is read once, at
-          // sign-in, and the development tier is for access tokens alone.
-          expiresInOverride: ctx.tokenLifetimes.accessTokenLifespanSeconds,
-        })
+      ? await fastify.jwtUtils.signIdToken(
+          requestRealm(request),
+          {
+            sub: user.id,
+            audience: client.clientId,
+            // BREAKING (#259, data minimization): email claims are released only
+            // under the `email` scope, matching userinfo's gating (OIDC Core
+            // §5.4). `emailClaims` is already empty without it, and the shared
+            // resolution keeps the access token and ID token consistent.
+            ...emailClaims,
+            // BREAKING (#755): `name` is released only under the `profile` scope,
+            // through the same helper userinfo uses, so the two cannot drift.
+            ...resolveProfileClaimsForScopes(user, codeScopes),
+            nonce: authCode.nonce ?? undefined,
+            // OIDC Core §2 `auth_time`: the real end-user authentication time
+            // (session establishment), captured on the auth code at mint time. In
+            // epoch MS here; signIdToken floors to seconds. Nullable on in-flight
+            // codes minted before the column existed → omit the claim. And its
+            // `amr` (#662), absent for a session that stored no method. Written
+            // out, not spread, so `id-token-sid.test.ts` reads every member.
+            authTime: signIn.authTime,
+            amr: signIn.amr,
+            // OIDC Core §2 `acr` (#237, ADR-004/ADR-010): the eIDAS Level of
+            // Assurance of the authentication this code represents, rendered into
+            // the deployment's `acr` vocabulary here rather than at mint time. A
+            // NULL column — every password login, and every wallet login whose
+            // issuer the realm assures nothing about — spreads to NOTHING, so the
+            // claim is absent rather than present-and-low.
+            ...resolveAcrClaims(authCode.assuranceLevel),
+            // ADR-019 Decisions 3 and 4 (#549): the browser session behind the
+            // code, as back-channel logout will name it. The only place an ID
+            // token gets `sid` (`id-token-sid.test.ts`). A code from the legacy
+            // Bearer path (retired by #524) has none, and neither does one
+            // minted before migration 0042: the claim is then absent. Never on the access
+            // token, the introspection response or the refresh row.
+            sid: authCode.sessionId ?? undefined,
+            // The realm's access token lifetime (#527), the `short` tier's
+            // whatever the client's environment: an ID token is read once, at
+            // sign-in, and the development tier is for access tokens alone.
+            expiresInOverride: ctx.tokenLifetimes.accessTokenLifespanSeconds,
+          },
+          idTokenSigning
+        )
       : undefined;
 
     await emitUserEvent(

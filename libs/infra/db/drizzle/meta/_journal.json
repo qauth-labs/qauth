@@ -610,6 +610,13 @@
       "when": 1796543652052,
       "tag": "0086_protected_resources_access_token_signing_alg",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796564835204,
+      "tag": "0087_oauth_clients_id_token_signed_response_alg",
+      "breakpoints": true
     }
   ]
 }

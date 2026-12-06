@@ -56,6 +56,16 @@ export interface MlDsaLengths {
   readonly signature: number;
 }
 
+/** FIPS 204 ML-DSA-44 byte lengths (from `@noble/post-quantum`; FIPS 204, Table 2; #1241). */
+export const ML_DSA_44_LENGTHS = {
+  /** Seed (ξ) — the canonical private-key form; keys expand deterministically from it. */
+  seed: 32,
+  publicKey: 1312,
+  /** Expanded secret key (derived from the seed; used for signing). */
+  secretKey: 2560,
+  signature: 2420,
+} as const satisfies MlDsaLengths;
+
 /** FIPS 204 ML-DSA-65 byte lengths (from `@noble/post-quantum`). */
 export const ML_DSA_65_LENGTHS = {
   /** Seed (ξ) — the canonical private-key form; keys expand deterministically from it. */
@@ -78,6 +88,7 @@ export const ML_DSA_87_LENGTHS = {
 
 /** The byte lengths of each ML-DSA parameter set, by its JOSE name. */
 export const ML_DSA_LENGTHS: Readonly<Record<MlDsaAlgorithm, MlDsaLengths>> = Object.freeze({
+  'ML-DSA-44': ML_DSA_44_LENGTHS,
   'ML-DSA-65': ML_DSA_65_LENGTHS,
   'ML-DSA-87': ML_DSA_87_LENGTHS,
 });
@@ -88,7 +99,8 @@ export const ML_DSA_LENGTHS: Readonly<Record<MlDsaAlgorithm, MlDsaLengths>> = Ob
  *
  * The two shipped ML-DSA backends store DIFFERENT bytes in
  * {@link MlDsaKey.material}: the pure-TS `@noble/post-quantum` backend stores
- * the expanded secret key (4032 bytes for ML-DSA-65, 4896 for ML-DSA-87) and
+ * the expanded secret key (2560 bytes for ML-DSA-44, 4032 for ML-DSA-65, 4896
+ * for ML-DSA-87) and
  * signs from it, while the native backend stores (and signs from) the 32-byte
  * seed. The two are
  * interoperable at the SEED/WIRE level, but a key OBJECT is not portable between
@@ -117,7 +129,7 @@ export type MlDsaBackendId = 'noble' | 'native';
  * (#248 F2).
  */
 export class MlDsaKey {
-  /** The parameter set the key is of — `'ML-DSA-65'` or `'ML-DSA-87'`. Set once, by its backend. */
+  /** The parameter set the key is of — `'ML-DSA-44'`, `'ML-DSA-65'` or `'ML-DSA-87'`. Set once, by its backend. */
   readonly alg: MlDsaAlgorithm;
   readonly kind: 'public' | 'private';
   /** Whether the private key material may be exported (advisory — see docs). */

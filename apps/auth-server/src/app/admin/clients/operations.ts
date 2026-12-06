@@ -149,6 +149,11 @@ export interface ClientCheckContext {
   realmAccessLifetime(environment: AdminClient['environment']): number;
   /** The realm's refresh token lifetime. */
   readonly realmRefreshLifetime: number;
+  /**
+   * The algorithms the realm signs ID tokens with now (#1241): the only
+   * values a client's `idTokenSignedResponseAlg` takes.
+   */
+  readonly idTokenSigningAlgorithms: readonly string[];
 }
 
 /** The context of the checks, for the realm `realm` of the request. */
@@ -167,6 +172,7 @@ export async function clientCheckContext(
         ? lifetimes.developmentAccessTokenLifespanSeconds
         : lifetimes.accessTokenLifespanSeconds,
     realmRefreshLifetime: lifetimes.refreshTokenLifespanSeconds,
+    idTokenSigningAlgorithms: await request.server.jwtUtils.getIdTokenSigningAlgorithms(realm),
   };
 }
 
@@ -243,6 +249,18 @@ export function clientSettingsProblems(
   if (named('backchannelLogoutUri') && client.backchannelLogoutUri !== null) {
     const problem = backchannelLogoutUriProblem(client.backchannelLogoutUri);
     if (problem !== undefined) refuse('/backchannelLogoutUri', `backchannelLogoutUri ${problem}`);
+  }
+  // #1241: an algorithm the realm cannot sign ID tokens with now is never
+  // stored, to be refused at every token request.
+  if (
+    named('idTokenSignedResponseAlg') &&
+    client.idTokenSignedResponseAlg !== null &&
+    !context.idTokenSigningAlgorithms.includes(client.idTokenSignedResponseAlg)
+  ) {
+    refuse(
+      '/idTokenSignedResponseAlg',
+      `idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: ${context.idTokenSigningAlgorithms.join(', ')}`
+    );
   }
   if (named('jwksUri') && client.jwksUri !== null && !isHttpsUri(client.jwksUri)) {
     refuse('/jwksUri', 'jwksUri must be an absolute https URL with no credentials and no fragment');
