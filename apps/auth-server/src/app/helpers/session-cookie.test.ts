@@ -23,6 +23,7 @@ vi.mock('../../config/env', () => ({
 import { createFakeCookieSigner, type FakeCookieSigner } from '../../testing/cookie-keys';
 import type { CookieSecretSource } from './cookie-keys';
 import {
+  browserSessionsCookieHeader,
   clearLoginCsrfCookie,
   clearSessionCookie,
   clearWalletFlowCookie,
@@ -31,7 +32,6 @@ import {
   findWalletFlowBinder,
   generateCsrfToken,
   LOGIN_CSRF_COOKIE_NAME,
-  browserSessionsCookieHeader,
   readCookie,
   readSessionCookie,
   readSessionCookieAtSigner,

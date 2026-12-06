@@ -14,8 +14,8 @@ import { requestRealm } from '../../helpers/request-realm';
 import {
   clearSessionCookie,
   readCookie,
-  SESSION_COOKIE_NAME,
   readSessionCookieAtSigner,
+  SESSION_COOKIE_NAME,
 } from '../../helpers/session-cookie';
 import { revokeJti } from '../../helpers/token-revocation';
 import { inactiveSubjectError } from '../../helpers/token-subject';

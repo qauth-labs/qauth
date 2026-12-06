@@ -37,8 +37,8 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 
 import { env } from '../../../config/env';
 import {
-  browserSessionsCookie,
   type BrowserSessionFixture,
+  browserSessionsCookie,
   createBrowserSessionFixture,
 } from '../../../testing/browser-sessions';
 import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
