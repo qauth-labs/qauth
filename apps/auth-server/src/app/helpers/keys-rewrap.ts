@@ -2,23 +2,36 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 import {
+  countKeysPerKek,
   KEK_ROTATE_OPERATION,
   type KekRefCensus,
   KekRewrapRefusedError,
   type KekRewrapReport,
+  type KekRotationDependencies,
   type KekRotationRecord,
+  listRealmIdsWithKeys,
   newOperationNonce,
+  rotateKek,
   type RotateKekInput,
 } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 
 import { RESERVED_OPERATIONS } from './admin-operations-reserved';
+import {
+  eventActorOf,
+  type HostAuditEntry,
+  type HostRecordTransaction,
+  type HostSecurityRecordLog,
+  recordHostSecurityOperation,
+} from './host-security-record';
 
 /**
  * The operator command `auth-server:keys:rewrap` (ADR-019 Decision 9, issue
  * #545): a KEK rotation on a host that holds both KEKs. It re-wraps every
  * stored key's data key from the old KEK to the new one, then prints the
- * stored keys per `kek_ref` and whether the old KEK may go.
+ * stored keys per `kek_ref` and whether the old KEK may go. Before any key
+ * moves, it records the run in the admin audit log of every realm that holds
+ * a key and announces it there as a critical `key.kek_rotated` event (#1137).
  *
  * Everything but the database and the KEK provider is here, so a unit test
  * runs the command with both faked.
@@ -124,16 +137,14 @@ export function hostKekRotationApproval(operatingSystemUser: string): RotateKekI
   });
 }
 
-type AdminAuditLog = FastifyInstance['repositories']['adminAuditLog'];
+/** The transaction the rotation uses its approval up in, which the run's record commits in. */
+type DbTransaction = HostRecordTransaction;
 
-/** One row of the admin audit log, as the repository takes it. */
-type AdminAuditEntry = Parameters<AdminAuditLog['appendAdminAudit']>[1];
-
-/** The transaction the rotation uses its approval up in, which the audit rows commit in. */
-type DbTransaction = Parameters<AdminAuditLog['appendAdminAudit']>[0];
-
-/** Where the command records a run: the admin audit log, and the realms whose keys it moves. */
-export interface KekRotationAuditLog {
+/**
+ * Where the command records a run: each realm's event store and admin audit
+ * log, and the realms whose keys it moves.
+ */
+export interface KekRotationAuditLog extends HostSecurityRecordLog {
   /**
    * The realms that hold a stored key, after `afterRealmId`, in realm id
    * order (`listRealmIdsWithKeys` of the signer's wiring).
@@ -143,8 +154,6 @@ export interface KekRotationAuditLog {
     limit: number,
     tx: DbTransaction
   ) => Promise<readonly string[]>;
-  /** `appendAdminAudit` of the admin audit log repository. */
-  readonly appendAdminAudit: (tx: DbTransaction, entry: AdminAuditEntry) => Promise<unknown>;
 }
 
 /** How many realms the audit write lists at a time. */
@@ -157,21 +166,78 @@ const KEK_ROTATE_EFFECTS = (() => {
   return reserved.effects;
 })();
 
+/** The event type that announces a host run of the KEK rotation (#1137). */
+export const KEK_ROTATED_EVENT = 'urn:qauth:event:key.kek_rotated:v1-rc.0' as const;
+
+/** A KEK rotation record of a host run: its actor is this host's operator. */
+type HostKekRotationRecord = KekRotationRecord & {
+  readonly actor: Extract<KekRotationRecord['actor'], { kind: 'break_glass' }>;
+};
+
 /**
- * Record a host run of the KEK rotation in the admin audit log, inside the
- * transaction that uses its approval up, before any key moves: one row in the
- * chain of every realm that holds a stored key, as the realms' keys are what
- * it re-wraps. Each row names the operating-system user (actor
- * `break_glass_operator`), the operation `kek.rotate` with its effects, the
- * two KEK references, the operation digest and the approval id, so the rows
- * of one run are found together. ADR-019 Decision 7: a run that stands
- * outside the approval rule is recorded, and a failed write stops the run
- * with nothing moved.
+ * The `key.kek_rotated` event of a host run in one realm: the two KEK
+ * references (never a KEK), the operating-system user and the approval id.
+ */
+export function kekRotatedEvent(record: HostKekRotationRecord, realmId: string) {
+  return {
+    type: KEK_ROTATED_EVENT,
+    realm: realmId,
+    actor: eventActorOf(record.actor),
+    data: {
+      fromKekRef: record.from,
+      toKekRef: record.to,
+      operatingSystemUser: record.actor.operatingSystemUser,
+      approvalId: record.approvalId,
+    },
+  };
+}
+
+/**
+ * The admin audit row of a host run in one realm: the operation `kek.rotate`
+ * with its effects, the operating-system user (actor
+ * `break_glass_operator`), the two KEK references, the operation digest and
+ * the approval id as its trace id.
+ */
+export function kekRotationAuditEntry(
+  record: HostKekRotationRecord,
+  realmId: string
+): HostAuditEntry {
+  return {
+    realmId,
+    actorKind: 'break_glass_operator',
+    actorId: record.actor.operatingSystemUser,
+    actorRealmId: null,
+    actChain: null,
+    operationId: KEK_ROTATE_OPERATION,
+    operationClass: 'security',
+    effects: KEK_ROTATE_EFFECTS,
+    outcome: 'succeeded',
+    diff: {
+      change: { before: { kekRef: record.from }, after: { kekRef: record.to } },
+      annotations: {},
+    },
+    approvals: [],
+    requestDigest: Buffer.from(record.operationDigest),
+    traceId: record.approvalId,
+  };
+}
+
+/**
+ * Record and announce a host run of the KEK rotation, inside the transaction
+ * that uses its approval up, before any key moves: in every realm that holds
+ * a stored key, as the realms' keys are what it re-wraps, a critical
+ * `key.kek_rotated` event ({@link kekRotatedEvent}), which every event route
+ * of the realm sends, and a row in the realm's admin audit log
+ * ({@link kekRotationAuditEntry}). The events and the rows of one run name
+ * the same approval id, so they are found together. ADR-019 Decision 7: a
+ * run that stands outside the approval rule is recorded and announced, and a
+ * failed write stops the run with nothing moved. It writes through
+ * `./host-security-record.ts`, as the emergency retirement does.
  *
- * The rows record that the rotation started under the approval; where the
- * keys stand afterwards is what the command prints.
+ * The rows and events record that the rotation started under the approval;
+ * where the keys stand afterwards is what the command prints.
  *
- * @returns how many realms' logs recorded it
+ * @returns how many realms recorded and announced it
  * @throws TypeError when the record's actor is not this host's operator
  */
 export async function recordHostKekRotation(
@@ -179,33 +245,19 @@ export async function recordHostKekRotation(
   record: KekRotationRecord,
   tx: DbTransaction
 ): Promise<number> {
-  const { actor } = record;
-  if (actor.kind !== 'break_glass') {
+  if (record.actor.kind !== 'break_glass') {
     throw new TypeError("The host command records only its own run, by this host's operator");
   }
+  const hostRecord = record as HostKekRotationRecord;
   let written = 0;
   let after: string | null = null;
   for (;;) {
     const page = await log.listRealmIds(after, AUDIT_REALM_PAGE, tx);
-    // In realm id order, the order appends to several realms take their locks in.
+    // In realm id order, the order writes to several realms take their locks in.
     for (const realmId of page) {
-      await log.appendAdminAudit(tx, {
-        realmId,
-        actorKind: 'break_glass_operator',
-        actorId: actor.operatingSystemUser,
-        actorRealmId: null,
-        actChain: null,
-        operationId: KEK_ROTATE_OPERATION,
-        operationClass: 'security',
-        effects: KEK_ROTATE_EFFECTS,
-        outcome: 'succeeded',
-        diff: {
-          change: { before: { kekRef: record.from }, after: { kekRef: record.to } },
-          annotations: {},
-        },
-        approvals: [],
-        requestDigest: Buffer.from(record.operationDigest),
-        traceId: record.approvalId,
+      await recordHostSecurityOperation(log, tx, {
+        events: [kekRotatedEvent(hostRecord, realmId)],
+        audit: kekRotationAuditEntry(hostRecord, realmId),
       });
       written += 1;
     }
@@ -219,9 +271,9 @@ export interface KeysRewrapDependencies {
   /** `rotateKek` of the signer's wiring, over the database and this host's KEK settings. */
   readonly rotateKek: (input: RotateKekInput) => Promise<KekRewrapReport>;
   /**
-   * Records the run in the admin audit log, in the transaction that uses its
-   * approval up ({@link recordHostKekRotation}). Returns how many realms'
-   * logs recorded it.
+   * Records the run in the admin audit log and announces it as
+   * `key.kek_rotated`, in the transaction that uses its approval up
+   * ({@link recordHostKekRotation}). Returns how many realms recorded it.
    */
   readonly recordRotation: (record: KekRotationRecord, tx: DbTransaction) => Promise<number>;
   /** `countKeysPerKek` of the signer's wiring, likewise. */
@@ -232,6 +284,50 @@ export interface KeysRewrapDependencies {
   readonly out: (line: string) => void;
   /** Writes one line of an error. */
   readonly err: (line: string) => void;
+}
+
+/** What {@link keysRewrapDependencies} takes besides the server. */
+export interface KeysRewrapHostOptions {
+  /** The KEK provider's settings: this host's environment. */
+  readonly kekEnv: KekRotationDependencies['kekEnv'];
+  readonly operatingSystemUser: () => string;
+  readonly out: (line: string) => void;
+  readonly err: (line: string) => void;
+}
+
+/**
+ * The command's dependencies over a server with the database plugin: the
+ * signer's wiring over its database and `options.kekEnv`, and the run's
+ * record in its event store and admin audit log. The command builds them
+ * over its own process; an integration test over a booted server.
+ */
+export function keysRewrapDependencies(
+  server: Pick<FastifyInstance, 'db' | 'repositories' | 'log'>,
+  options: KeysRewrapHostOptions
+): KeysRewrapDependencies {
+  const wiring: KekRotationDependencies = {
+    db: server.db,
+    kekEnv: options.kekEnv,
+    warn: ({ variable, message }) => server.log.warn({ variable }, message),
+  };
+  return {
+    rotateKek: (input) => rotateKek(wiring, input),
+    recordRotation: (record, tx) =>
+      recordHostKekRotation(
+        {
+          listRealmIds: (afterRealmId, limit, client) =>
+            listRealmIdsWithKeys(client, afterRealmId, limit),
+          events: server.repositories.events,
+          adminAuditLog: server.repositories.adminAuditLog,
+        },
+        record,
+        tx
+      ),
+    countKeysPerKek: () => countKeysPerKek(wiring),
+    operatingSystemUser: options.operatingSystemUser,
+    out: options.out,
+    err: options.err,
+  };
 }
 
 /** The exit code of a run that left keys on the old KEK, or on a KEK this host cannot open. */
@@ -375,7 +471,9 @@ export async function runKeysRewrap(
       onAudit: async (record, tx) => {
         const realms = await deps.recordRotation(record, tx);
         deps.out(formatKekRotationStart(record));
-        deps.out(`Recorded in the admin audit log of ${realms} realms.`);
+        deps.out(
+          `Recorded in the admin audit log of ${realms} realms, and announced in each as key.kek_rotated.`
+        );
       },
     });
   } catch (error) {

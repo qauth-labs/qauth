@@ -13,6 +13,9 @@ import {
   describeKeysRewrapError,
   formatKekRefCounts,
   hostKekRotationApproval,
+  KEK_ROTATED_EVENT,
+  kekRotatedEvent,
+  kekRotationAuditEntry,
   type KekRotationAuditLog,
   KEYS_REWRAP_INCOMPLETE,
   KEYS_REWRAP_USAGE,
@@ -160,11 +163,16 @@ describe('formatKekRefCounts', () => {
 });
 
 describe('recordHostKekRotation', () => {
-  function auditLog(realms: readonly string[]) {
-    const entries: {
-      tx: unknown;
-      entry: Parameters<KekRotationAuditLog['appendAdminAudit']>[1];
-    }[] = [];
+  type AuditEntry = Parameters<KekRotationAuditLog['adminAuditLog']['appendAdminAudit']>[1];
+  /** An event as the fake store keeps it. */
+  type Event = { readonly type: string; readonly realm: string; readonly data: unknown };
+
+  /** The log over fakes; `failOn` names a realm whose event the store refuses. */
+  function auditLog(realms: readonly string[], failOn?: string) {
+    const entries: { tx: unknown; entry: AuditEntry }[] = [];
+    const events: { tx: unknown; event: Event }[] = [];
+    /** Every write, in order: `event <realm>` or `audit <realm>`. */
+    const writes: string[] = [];
     const pages: (string | null)[] = [];
     const log: KekRotationAuditLog = {
       listRealmIds: async (after, limit, tx) => {
@@ -173,19 +181,52 @@ describe('recordHostKekRotation', () => {
         const start = after === null ? 0 : realms.indexOf(after) + 1;
         return realms.slice(start, start + limit);
       },
-      appendAdminAudit: async (tx, entry) => {
-        entries.push({ tx, entry });
+      events: {
+        emit: async (tx, event) => {
+          if (event.realm === failOn) throw new Error('the event store refused the event');
+          events.push({ tx, event });
+          writes.push(`event ${event.realm}`);
+          return 'event-id';
+        },
+      },
+      adminAuditLog: {
+        appendAdminAudit: async (tx, entry) => {
+          entries.push({ tx, entry });
+          writes.push(`audit ${entry.realmId}`);
+          return {} as never;
+        },
       },
     };
-    return { log, entries, pages };
+    return { log, entries, events, writes, pages };
   }
 
-  it("writes one row per realm that holds a key, naming the host's user, the references and the digest", async () => {
+  it("announces the run and writes its row in every realm that holds a key, naming the host's user, the references and the digest", async () => {
     const realms = ['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01', '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02'];
-    const { log, entries } = auditLog(realms);
+    const { log, entries, events, writes } = auditLog(realms);
 
     await expect(recordHostKekRotation(log, START, TX as never)).resolves.toBe(2);
 
+    // Realm by realm, the event first, then the row: the order the admin
+    // API's pipeline takes a realm's two chain locks in.
+    expect(writes).toEqual([
+      `event ${realms[0]}`,
+      `audit ${realms[0]}`,
+      `event ${realms[1]}`,
+      `audit ${realms[1]}`,
+    ]);
+    expect(events.map(({ tx }) => tx)).toEqual([TX, TX]);
+    expect(events[0].event).toEqual({
+      type: KEK_ROTATED_EVENT,
+      realm: realms[0],
+      actor: { type: 'operator_cli', id: 'qauth-ops' },
+      data: {
+        fromKekRef: OLD,
+        toKekRef: NEW,
+        operatingSystemUser: 'qauth-ops',
+        approvalId: START.approvalId,
+      },
+    });
+    expect(events[1].event).toEqual({ ...events[0].event, realm: realms[1] });
     expect(entries.map(({ tx }) => tx)).toEqual([TX, TX]);
     expect(entries.map(({ entry }) => entry.realmId)).toEqual(realms);
     expect(entries[0].entry).toEqual({
@@ -220,14 +261,35 @@ describe('recordHostKekRotation', () => {
   });
 
   it("refuses a record whose actor is not this host's operator", async () => {
-    const { log, entries } = auditLog(['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01']);
+    const { log, writes } = auditLog(['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01']);
     const human: KekRotationRecord = {
       ...START,
       actor: { kind: 'human', realmId: REALM, accountId: '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6ecc' },
     };
 
     await expect(recordHostKekRotation(log, human, TX as never)).rejects.toThrow(TypeError);
-    expect(entries).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it('stops at the first event the store refuses, so the transaction rolls back with the rows before it', async () => {
+    const realms = ['0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01', '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02'];
+    const { log, writes } = auditLog(realms, realms[1]);
+
+    await expect(recordHostKekRotation(log, START, TX as never)).rejects.toThrow(
+      'the event store refused the event'
+    );
+    // Nothing is written for the realm whose event failed; what was written
+    // before it is in the same transaction, which the throw rolls back.
+    expect(writes).toEqual([`event ${realms[0]}`, `audit ${realms[0]}`]);
+  });
+
+  it('builds the event and the row of one realm from the same run', () => {
+    const record = START as Parameters<typeof kekRotatedEvent>[0];
+    const event = kekRotatedEvent(record, REALM);
+    const entry = kekRotationAuditEntry(record, REALM);
+    expect(event.actor.id).toBe(entry.actorId);
+    expect(event.data.approvalId).toBe(entry.traceId);
+    expect(event.realm).toBe(entry.realmId);
   });
 });
 
@@ -278,7 +340,7 @@ describe('the keys:rewrap command', () => {
     expect(out).toEqual([
       `kek.rotate from ${OLD} to ${NEW}, by qauth-ops on this host, approval ${START.approvalId}, ` +
         `operation digest ${'ab'.repeat(32)}: 104 keys to re-wrap.`,
-      'Recorded in the admin audit log of 3 realms.',
+      'Recorded in the admin audit log of 3 realms, and announced in each as key.kek_rotated.',
       `Re-wrapped 100 keys from ${OLD} to ${NEW}; 4 were moved or deleted by another writer first.`,
       '',
       'Stored keys per kek_ref:',
