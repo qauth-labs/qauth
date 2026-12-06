@@ -69,8 +69,8 @@ async function listed(header: string) {
 }
 
 /** A live session of `userId`, last used `minutesAgo` minutes ago. */
-function seed(userId: string, minutesAgo = 0, realmId = REALM.id) {
-  const at = Date.now() - minutesAgo * MINUTE;
+function seed(userId: string, minutesAgo = 0, realmId = REALM.id, now = Date.now()) {
+  const at = now - minutesAgo * MINUTE;
   return sessions.service.seed({ realmId, userId, authTime: at, lastSeenAt: at });
 }
 
@@ -293,7 +293,9 @@ describe('addBrowserAccount (#548)', () => {
   });
 
   it('pushes out the last listed of equally recent sessions', async () => {
-    const held = [0, 1, 2, 3, 4].map((i) => seed(USERS[i], 30));
+    // One clock reading for all five: a millisecond between seeds would make the first the least recent.
+    const now = Date.now();
+    const held = [0, 1, 2, 3, 4].map((i) => seed(USERS[i], 30, REALM.id, now));
     const sixth = seed(USERS[5]);
 
     const addition = await addBrowserAccount(
