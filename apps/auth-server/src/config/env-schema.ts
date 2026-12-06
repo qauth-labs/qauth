@@ -22,6 +22,7 @@ import {
   keyAttestationEnvSchema,
   keyRotationEnvSchema,
   keyRotationProblems,
+  keyRotationTestDayProblems,
   observabilityEnvSchema,
   otlpExporterProblems,
   passwordEnvSchema,
@@ -218,6 +219,15 @@ export const envSchema = z
     // of the deployment.
     for (const message of keyRotationProblems(env)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['KEY_ROTATION_PERIOD_DAYS'], message });
+    }
+    // #543 — a rotation day of seconds is test support: refused on every role
+    // unless NODE_ENV is test.
+    for (const message of keyRotationTestDayProblems(env)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['KEY_ROTATION_TEST_DAY_SECONDS'],
+        message,
+      });
     }
 
     // F-12 — reject a published SESSION_COOKIE_SECRET in production. The

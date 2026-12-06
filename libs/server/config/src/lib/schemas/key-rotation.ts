@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 /**
+ * The shortest day `KEY_ROTATION_TEST_DAY_SECONDS` takes: the rotation job
+ * runs four times a day, and a run must find the key store settled.
+ */
+export const MIN_KEY_ROTATION_TEST_DAY_SECONDS = 10;
+
+/**
  * The scheduled key rotation (ADR-019 Decision 9 and its answers on the
  * retired-key lifetime, issue #542): how long a realm's key signs before the
  * rotation job replaces it, how long the next key is published before it
@@ -27,6 +33,19 @@ export const keyRotationEnvSchema = z.object({
    * of what it signed or sealed.
    */
   KEY_RETIRED_RETENTION_DAYS: z.coerce.number().int().min(0).max(365).default(14),
+
+  /**
+   * Test support (#543): the length, in seconds, of the day the three windows
+   * above count in, so that a test sees a rotation within minutes. Refused
+   * unless `NODE_ENV` is `test` ({@link keyRotationTestDayProblems}). Unset,
+   * a day is a day.
+   */
+  KEY_ROTATION_TEST_DAY_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(MIN_KEY_ROTATION_TEST_DAY_SECONDS)
+    .max(86_400)
+    .optional(),
 });
 
 /** The scheduled key rotation's windows, in days. */
@@ -48,4 +67,19 @@ export function keyRotationProblems(
     ];
   }
   return [];
+}
+
+/**
+ * What is wrong with `KEY_ROTATION_TEST_DAY_SECONDS`: set while `NODE_ENV` is
+ * not `test`. A day of seconds replaces every key of every realm within
+ * minutes, which is test support only (#543). Empty when it is unset or the
+ * process runs as a test. The auth server refuses to boot with any.
+ */
+export function keyRotationTestDayProblems(
+  env: Pick<KeyRotationEnv, 'KEY_ROTATION_TEST_DAY_SECONDS'> & { readonly NODE_ENV: string }
+): string[] {
+  if (env.KEY_ROTATION_TEST_DAY_SECONDS === undefined || env.NODE_ENV === 'test') return [];
+  return [
+    `KEY_ROTATION_TEST_DAY_SECONDS is test support: it makes the rotation windows' day ${env.KEY_ROTATION_TEST_DAY_SECONDS} seconds long, and is refused unless NODE_ENV is test (it is ${env.NODE_ENV}). Remove it.`,
+  ];
 }
