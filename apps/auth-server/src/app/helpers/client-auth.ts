@@ -166,6 +166,11 @@ export type OAuthClientLike = {
    * public client without any as browser-based.
    */
   redirectUris?: string[];
+  /**
+   * `id_token_signed_response_alg` (#1241): the algorithm of the client's ID
+   * tokens; `null` (or absent) for the realm's rule.
+   */
+  idTokenSignedResponseAlg?: string | null;
 };
 
 /**

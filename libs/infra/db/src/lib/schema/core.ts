@@ -927,6 +927,33 @@ export const oauthClients = pgTable(
      * gives the realm's. At most 90 days, as the realm's own.
      */
     refreshTokenLifespanSeconds: integer('refresh_token_lifespan_seconds'),
+    /**
+     * OpenID Connect Dynamic Client Registration 1.0 §2
+     * `id_token_signed_response_alg` (#1241): the algorithm the client's ID
+     * tokens, and the logout tokens QAuth sends it (#624), are signed with.
+     * NULL (every row until the client or an operator sets one) keeps the
+     * realm's rule: RS256 while the realm holds an active RS256 key, else its
+     * classical key's algorithm, EdDSA or ES384.
+     *
+     * `RS256`, `ES384` and `EdDSA` sign with the realm's active
+     * `token_signing` key of that algorithm. `ML-DSA-44`, `ML-DSA-65` and
+     * `ML-DSA-87` sign a plain ML-DSA JWS (RFC 9964) with the realm's
+     * `ml_dsa_token_signing` key of the set: a token with no classical
+     * signature, never one signed by the ML-DSA key of a hybrid pair
+     * (ADR-022, amended 2026-12-06). A token for a client whose algorithm the
+     * realm holds no active key of is refused, never signed with another.
+     *
+     * CLIENT METADATA, as `backchannel_logout_uri` is: the client's own
+     * dynamic registration sets it, and an operator through the admin API's
+     * client operations or the realm file. Each refuses a value the realm
+     * cannot sign with now. CIMD materialisation and `/api/clients` never
+     * name it, and `UpdateOAuthClient` excludes it, so no path writes it
+     * unchecked. CHECK `oauth_clients_id_token_signed_response_alg` holds it
+     * to the six values above.
+     */
+    idTokenSignedResponseAlg: varchar('id_token_signed_response_alg', { length: 16 }).$type<
+      'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null
+    >(),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -1027,6 +1054,12 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_refresh_token_lifespan_bounds',
       sql`${t.refreshTokenLifespanSeconds} IS NULL OR ${t.refreshTokenLifespanSeconds} BETWEEN 1 AND 7776000`
+    ),
+    // #1241: the ID-token algorithms QAuth signs with (`ID_TOKEN_ALGORITHMS`
+    // of server-keys), or NULL for the realm's rule.
+    check(
+      'oauth_clients_id_token_signed_response_alg',
+      sql`${t.idTokenSignedResponseAlg} IS NULL OR ${t.idTokenSignedResponseAlg} IN ('RS256', 'ES384', 'EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87')`
     ),
   ]
 );

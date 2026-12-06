@@ -81,7 +81,7 @@ describe('accessTokenAlgorithmOf', () => {
     expect(accessTokenAlgorithmOf(ADMIN_AUDIENCE, forged)).toEqual({ kind: 'realm' });
   });
 
-  it('reads no value but RS256 as an algorithm', () => {
+  it('reads no classical value but RS256 as an algorithm', () => {
     for (const value of ['rs256', 'EdDSA', 'ES384', 'none', '']) {
       expect(accessTokenAlgorithmOf(OWN_RESOURCE, [resource(OWN_RESOURCE, value)])).toEqual({
         kind: 'realm',
@@ -145,5 +145,57 @@ describe('realmHoldsActiveTokenKey', () => {
     if (rsaKid === undefined) throw new Error('no RS256 key');
     signer.setKeyStatus(withRsa, rsaKid, 'retired');
     expect(await realmHoldsActiveTokenKey(server, withRsa, 'RS256')).toBe(false);
+  });
+});
+
+describe('realmHoldsActiveTokenKey for an ML-DSA set (#1241)', () => {
+  it("answers from the realm's ml_dsa_token_signing keys, never the hybrid pair's", async () => {
+    const signer = createTestSigner({ refreshIntervalMs: 0, hybridSigning: true });
+    const realm = await signer.addRealm({
+      issuer: 'https://a.example',
+      hybridCompanion: 'ML-DSA-65',
+      mlDsaTokenKeys: ['ML-DSA-87'],
+    });
+    const server = { signer: signer.signer } as unknown as Pick<FastifyInstance, 'signer'>;
+
+    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-87')).toBe(true);
+    // The hybrid pair's ML-DSA-65 key signs no plain token.
+    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-65')).toBe(false);
+    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-44')).toBe(false);
+
+    const keys = await signer.signer.getVerificationKeys('local', realm, 'ml_dsa_token_signing');
+    const kid = keys.find((key) => key.algorithm === 'ML-DSA-87')?.kid;
+    if (kid === undefined) throw new Error('no ML-DSA-87 key');
+    signer.setKeyStatus(realm, kid, 'retired');
+    expect(await realmHoldsActiveTokenKey(server, realm, 'ML-DSA-87')).toBe(false);
+  });
+});
+
+describe('accessTokenAlgorithmOf for ML-DSA resources (#1241)', () => {
+  const ML_DSA_RESOURCE = 'https://pq.example/api';
+  const registered: RegisteredResources = [
+    resource(ML_DSA_RESOURCE, 'ML-DSA-87'),
+    resource(RSA_RESOURCE, 'RS256'),
+  ];
+
+  it('gives the set a resource asked for, and refuses one token for two algorithms', () => {
+    expect(accessTokenAlgorithmOf(ML_DSA_RESOURCE, registered)).toEqual({
+      kind: 'algorithm',
+      algorithm: 'ML-DSA-87',
+    });
+    expect(accessTokenAlgorithmOf([ML_DSA_RESOURCE, RSA_RESOURCE], registered)).toEqual({
+      kind: 'conflict',
+    });
+    expect(unlistedAlgorithmResources(null, ML_DSA_RESOURCE, registered)).toEqual([
+      ML_DSA_RESOURCE,
+    ]);
+  });
+
+  it('reads no other spelling as an ML-DSA set', () => {
+    for (const value of ['ml-dsa-87', 'ML-DSA-65+EdDSA', 'ML-DSA-128']) {
+      expect(accessTokenAlgorithmOf(ML_DSA_RESOURCE, [resource(ML_DSA_RESOURCE, value)])).toEqual({
+        kind: 'realm',
+      });
+    }
   });
 });

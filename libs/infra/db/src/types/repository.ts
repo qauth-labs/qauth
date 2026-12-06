@@ -87,6 +87,10 @@ export type UpdateOAuthClient = Partial<
     // the admin API's client operations, so no owner can lengthen them.
     | 'accessTokenLifespanSeconds'
     | 'refreshTokenLifespanSeconds'
+    // #1241: checked against what the realm signs with only by dynamic
+    // registration, the admin API and the realm file, so no owner path
+    // writes it unchecked.
+    | 'idTokenSignedResponseAlg'
   >
 > & {
   updatedAt?: number;
@@ -132,6 +136,7 @@ export type AdminUpdateOAuthClient = Partial<
     | 'firstPartyReason'
     | 'accessTokenLifespanSeconds'
     | 'refreshTokenLifespanSeconds'
+    | 'idTokenSignedResponseAlg'
     | 'enabled'
     | 'suspended'
     | 'suspendedAt'
@@ -180,6 +185,7 @@ export type ImportUpdateOAuthClient = Partial<
     | 'firstPartyReason'
     | 'hostedFlows'
     | 'registrationChallenge'
+    | 'idTokenSignedResponseAlg'
   >
 >;
 

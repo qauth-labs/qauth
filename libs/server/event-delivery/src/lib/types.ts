@@ -107,6 +107,12 @@ export interface DeliverySigner {
     readonly typ: string;
     /** The claims set, without `iss`; the signer adds the realm's issuer. */
     readonly claims: Readonly<Record<string, unknown>>;
+    /**
+     * A logout token's algorithm (#1241): the client's
+     * `id_token_signed_response_alg`, an ID-token algorithm the signer
+     * checks. Absent: the realm's rule, as for its ID tokens.
+     */
+    readonly algorithm?: string;
   }): Promise<string>;
 
   /**

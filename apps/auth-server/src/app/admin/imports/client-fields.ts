@@ -296,6 +296,11 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
     stored: (entry) => entry.backchannel_logout_session_required ?? false,
     direction: neutral,
   },
+  id_token_signed_response_alg: {
+    admin: 'idTokenSignedResponseAlg',
+    stored: (entry) => entry.id_token_signed_response_alg ?? null,
+    direction: neutral,
+  },
   require_pkce: {
     admin: 'requirePkce',
     stored: (entry) => entry.require_pkce ?? true,

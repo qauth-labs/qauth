@@ -1,3 +1,4 @@
+import { idTokenSignedResponseAlgSchema } from '@qauth-labs/shared-validation';
 import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
@@ -814,6 +815,13 @@ export const dynamicClientRegistrationRequestSchema = z.object({
   backchannel_logout_uri: z.string().min(1).max(2048).optional(),
   // Back-Channel Logout 1.0 §2.2: the client needs `sid` in every logout token.
   backchannel_logout_session_required: z.boolean().optional(),
+  // OpenID Connect Dynamic Client Registration 1.0 §2 (#1241): the algorithm
+  // of the client's ID tokens and logout tokens. The handler refuses one the
+  // realm does not sign ID tokens with now; omitted, the realm's rule.
+  id_token_signed_response_alg: idTokenSignedResponseAlgSchema.optional().meta({
+    description:
+      "The algorithm the client's ID tokens, and the logout tokens it is sent, are signed with: one of the realm's id_token_signing_alg_values_supported it signs with now, else invalid_client_metadata. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. Omitted: the realm's own algorithm.",
+  }),
   grant_types: boundedArray(
     z.array(
       z.enum([
@@ -879,6 +887,8 @@ export const dynamicClientRegistrationResponseSchema = z.object({
   backchannel_logout_uri: z.string().optional(),
   /** Echoed with the URI (#624). */
   backchannel_logout_session_required: z.boolean().optional(),
+  /** Echoed when the client registered one (#1241). */
+  id_token_signed_response_alg: z.string().optional(),
   grant_types: z.array(z.string()),
   response_types: z.array(z.string()),
   token_endpoint_auth_method: z.string(),

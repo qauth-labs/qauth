@@ -1,4 +1,5 @@
-import type { AccessTokenSigningAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
+import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
+import type { AccessTokenSigningAlgorithm, IdTokenAlgorithm } from '@qauth-labs/fastify-plugin-jwt';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
@@ -11,7 +12,10 @@ import type { RegisteredResources } from './protected-resources';
  * key's (EdDSA, or ES384 on a realm whose key is P-384, #1245), unless a
  * registered protected resource (#1087) asked for another: `RS256`, signed
  * with the realm's active RS256 `token_signing` key, the key of its ID
- * tokens, for a resource server that verifies RSA signatures only.
+ * tokens, for a resource server that verifies RSA signatures only; or
+ * (#1241) `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, a plain ML-DSA JWS signed
+ * with the realm's `ml_dsa_token_signing` key of the set, for a resource
+ * server that verifies ML-DSA: a token with no classical signature.
  *
  * - **Per audience.** A registered resource gives its own algorithm. Every
  *   other audience takes the realm's own: a resource the realm did not
@@ -29,12 +33,15 @@ import type { RegisteredResources } from './protected-resources';
  *   names it ({@link unlistedAlgorithmResources}), as a QAuth API audience is
  *   (`unlistedReservedAudiences`); any other client is refused
  *   (`invalid_target`, at `/oauth/authorize` and at the token endpoint).
- * - **No fallback.** A token for a resource that asked for RS256 is signed
- *   with RS256 or not at all: a realm without an active RS256 key is refused
- *   the token (`server_error`), never handed one the resource would refuse.
+ * - **No fallback.** A token for a resource that asked for an algorithm is
+ *   signed with it or not at all: a realm without an active key of it is
+ *   refused the token (`server_error`), never handed one the resource would
+ *   refuse.
  *
  * The server's own verifiers take no RS256 access token: it is meant for the
- * resource that asked for it (`accessTokenKeys` in the JWT plugin).
+ * resource that asked for it (`accessTokenKeys` in the JWT plugin). They do
+ * take a plain ML-DSA one, under a set the operator enabled, so that
+ * introspection answers for it (#1241).
  */
 
 /** What signs a token for an audience set: the realm's own algorithm, another, or nothing. */
@@ -58,7 +65,8 @@ function algorithmOfAudience(
 ): AccessTokenSigningAlgorithm | null {
   if (isReservedAudience(audience)) return null;
   const resource = registered.find((candidate) => candidate.resource === audience);
-  return resource?.accessTokenSigningAlg === 'RS256' ? 'RS256' : null;
+  const algorithm = resource?.accessTokenSigningAlg;
+  return algorithm === 'RS256' || isMlDsaAlgorithm(algorithm) ? algorithm : null;
 }
 
 /**
@@ -117,15 +125,18 @@ export function unlistedAlgorithmResources(
 const SIGNER_CALLER = 'local';
 
 /**
- * Whether the realm holds an active `token_signing` key of `algorithm`: one
- * the signer would sign a token of it with now.
+ * Whether the realm holds an active key of `algorithm` that signs tokens:
+ * its `token_signing` key of a classical algorithm, or its
+ * `ml_dsa_token_signing` key of an ML-DSA set (#1241), never the ML-DSA key
+ * of a hybrid pair. One the signer would sign a token of it with now.
  */
 export async function realmHoldsActiveTokenKey(
   fastify: Pick<FastifyInstance, 'signer'>,
   realmId: string,
-  algorithm: AccessTokenSigningAlgorithm
+  algorithm: AccessTokenSigningAlgorithm | IdTokenAlgorithm
 ): Promise<boolean> {
-  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, 'token_signing');
+  const purpose = isMlDsaAlgorithm(algorithm) ? 'ml_dsa_token_signing' : 'token_signing';
+  const keys = await fastify.signer.getVerificationKeys(SIGNER_CALLER, realmId, purpose);
   return keys.some((key) => key.status === 'active' && key.algorithm === algorithm);
 }
 

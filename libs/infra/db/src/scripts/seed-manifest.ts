@@ -17,6 +17,7 @@ import {
   hostedFlowsSchema,
   InvalidVerifiedDomainError,
   InvalidWebAuthnOriginError,
+  idTokenSignedResponseAlgSchema,
   isNativeBrowserLegRedirectUri,
   isReservedAudience,
   isReservedQauthScope,
@@ -146,6 +147,12 @@ export const clientSpecSchema = z
     // Back-Channel Logout 1.0 §2.2: the client needs `sid` in every logout
     // token. Omitted ⇒ false.
     backchannel_logout_session_required: z.boolean().optional(),
+    // OpenID Connect Dynamic Client Registration 1.0 §2 (#1241): the
+    // algorithm of the client's ID tokens and the logout tokens it is sent.
+    // The import refuses one the realm does not sign ID tokens with when it
+    // applies the file. An ML-DSA value gives a plain ML-DSA JWS with no
+    // classical signature. Omitted ⇒ NULL ⇒ the realm's own algorithm.
+    id_token_signed_response_alg: idTokenSignedResponseAlgSchema.optional(),
     require_pkce: z.boolean().optional(),
     token_endpoint_auth_method: tokenEndpointAuthMethodZ.optional(),
     // ADR-007 §2: classify a seeded client as an autonomous AI agent.
@@ -471,7 +478,7 @@ export const resourceSpecSchema = z
     access_token_signing_alg: protectedResourceAccessTokenAlgSchema
       .optional()
       .describe(
-        "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only. Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target)."
+        "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS with no classical signature, with the realm's active ml_dsa_token_signing key of the set (#1241). Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target)."
       ),
   })
   .strict();

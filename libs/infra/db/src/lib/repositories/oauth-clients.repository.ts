@@ -89,6 +89,7 @@ const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof AdminUpdateOAuth
   'firstPartyReason',
   'accessTokenLifespanSeconds',
   'refreshTokenLifespanSeconds',
+  'idTokenSignedResponseAlg',
   'enabled',
   'suspended',
   'suspendedAt',
@@ -135,6 +136,7 @@ const IMPORT_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof ImportUpdateOAu
   'firstPartyReason',
   'hostedFlows',
   'registrationChallenge',
+  'idTokenSignedResponseAlg',
 ]);
 
 /**

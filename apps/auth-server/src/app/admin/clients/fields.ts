@@ -277,6 +277,9 @@ export const CLIENT_FIELDS = Object.freeze({
     'The client’s own refresh token lifetime, at most the realm’s: shortening it is a write, lengthening it or giving it back to the realm’s a security change.',
     lifetimeDirection
   ),
+  idTokenSignedResponseAlg: WRITE_FIELD(
+    'The algorithm of the client’s ID tokens and logout tokens (#1241): client metadata it may register itself, one the realm signs with.'
+  ),
   createdAt: READ_ONLY('Set by the server.'),
   updatedAt: READ_ONLY('Set by the server.'),
   lastUsedAt: READ_ONLY('Set when the client obtains a token.'),
@@ -338,6 +341,7 @@ export const CLIENT_FIELD_DEFAULTS: Readonly<Partial<Record<PatchableClientField
     firstPartyReason: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    idTokenSignedResponseAlg: null,
   });
 
 /** One member a request got wrong: a JSON Pointer and a message. */

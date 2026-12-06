@@ -1039,6 +1039,21 @@
           "backchannel_logout_session_required": {
             "type": "boolean"
           },
+          "id_token_signed_response_alg": {
+            "type": "string",
+            "enum": [
+              "RS256",
+              "ES384",
+              "EdDSA",
+              "ML-DSA-44",
+              "ML-DSA-65",
+              "ML-DSA-87"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
           "require_pkce": {
             "type": "boolean"
           },
@@ -1438,10 +1453,13 @@
             ]
           },
           "access_token_signing_alg": {
-            "description": "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only. Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target).",
+            "description": "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS with no classical signature, with the realm's active ml_dsa_token_signing key of the set (#1241). Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target).",
             "type": "string",
             "enum": [
-              "RS256"
+              "RS256",
+              "ML-DSA-44",
+              "ML-DSA-65",
+              "ML-DSA-87"
             ],
             "not": {
               "type": "string",
