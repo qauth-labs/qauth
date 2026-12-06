@@ -293,6 +293,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A private key read from a key variable or imported is zeroed where it
+  was exported, not in a copy of it** ([#1112], ADR-019 Decision 9). A key
+  from `JWT_PRIVATE_KEY`, `JWT_RS256_PRIVATE_KEY` or
+  `OID4VP_VERIFIER_SIGNING_KEY`, or a provider's key imported into the key
+  store, was exported as PKCS#8 DER and copied, and only the copy was zeroed
+  once the key was sealed: the export kept the key's bytes until the garbage
+  collector reused its memory. The export is now the material itself, and a
+  test refuses a copy of a private key's export anywhere in
+  `libs/server/keys`. A value sealed for an admin operation (`secrets.seal`)
+  arrives as a string, which JavaScript cannot zero; the one buffer it is
+  converted to is now zeroed once it is sealed. Reading the leftover bytes
+  takes access to the process's memory, so this is defence in depth.
 - **What a client held before its suspension stays refused once the
   suspension lifts, its access tokens included** ([#1111], ADR-012). A
   suspension by the tool or the admin API revoked the client's refresh tokens
@@ -6010,6 +6022,7 @@ It adds migrations 0068 and 0069.
 [#1109]: https://github.com/qauth-labs/qauth/issues/1109
 [#1110]: https://github.com/qauth-labs/qauth/issues/1110
 [#1111]: https://github.com/qauth-labs/qauth/issues/1111
+[#1112]: https://github.com/qauth-labs/qauth/issues/1112
 [#1118]: https://github.com/qauth-labs/qauth/issues/1118
 [#1138]: https://github.com/qauth-labs/qauth/issues/1138
 [#1143]: https://github.com/qauth-labs/qauth/issues/1143

@@ -7,8 +7,9 @@ import {
   type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { calculateJwkThumbprint, type JWK } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { isZeroed } from '../testing/key-exports';
 import { KeyCreationRefusedError } from './key-creation-errors';
 import {
   generateKeyMaterial,
@@ -198,4 +199,37 @@ describe('isAllowedBySigningMode', () => {
   ] as const)('%s with %j → %s', (algorithm, enabled, allowed) => {
     expect(isAllowedBySigningMode(algorithm as KeyAlgorithm, enabled)).toBe(allowed);
   });
+});
+
+describe('the material of a generated asymmetric key (#1112)', () => {
+  it.each(['EdDSA', 'RS256', 'ES256', 'ECDH-ES'] as const)(
+    '%s: is a view of the WebCrypto export, so zeroing it clears the export itself',
+    async (algorithm) => {
+      const subtle = crypto.subtle as unknown as {
+        exportKey(format: string, key: CryptoKey): Promise<unknown>;
+      };
+      const exportKey = subtle.exportKey;
+      const exported: ArrayBuffer[] = [];
+      const spy = vi
+        .spyOn(subtle, 'exportKey')
+        .mockImplementation(async (format: string, key: CryptoKey) => {
+          const result = await exportKey.call(crypto.subtle, format, key);
+          if (format === 'pkcs8' && result instanceof ArrayBuffer) exported.push(result);
+          return result;
+        });
+      let material: Buffer;
+      try {
+        ({ material } = await generateKeyMaterial(algorithm, {
+          enabledSignatureAlgorithms: ED25519_ONLY,
+        }));
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(exported).toHaveLength(1);
+      expect(material.buffer).toBe(exported[0]);
+      material.fill(0);
+      expect(isZeroed(new Uint8Array(exported[0]))).toBe(true);
+    }
+  );
 });

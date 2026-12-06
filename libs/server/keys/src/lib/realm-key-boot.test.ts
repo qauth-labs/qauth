@@ -15,6 +15,7 @@ vi.mock('node:crypto', async (importOriginal) => {
 });
 
 import { KEK_A, localProvider } from '../testing/keks';
+import { isZeroed, recordPrivateKeyExports } from '../testing/key-exports';
 import {
   createMemoryKeyStore,
   type MemoryKeyStore,
@@ -428,6 +429,32 @@ describe('bootRealmKeys — later boots', () => {
       kid: 'rsa-1',
     });
     expect(store.rows.map(({ key }) => `${key.kid}:${key.status}`)).toEqual(before);
+  });
+
+  it("zeroes each configured key's DER export once the boot stored it, or refused it (#1112)", async () => {
+    const store = createMemoryKeyStore();
+    const replacement = pem('rsa');
+    const exports = recordPrivateKeyExports();
+    try {
+      await boot(store, { environmentKeys: UPGRADE });
+      // A new key under the stored key's kid: refused after it was read.
+      await refusal(
+        boot(store, {
+          environmentKeys: {
+            rs256: {
+              privateKey: source(replacement, 'JWT_RS256_PRIVATE_KEY'),
+              kid: source('rsa-1', 'JWT_RS256_KID'),
+            },
+          },
+        })
+      );
+    } finally {
+      exports.restore();
+    }
+
+    // The Ed25519 and RSA keys of the first boot, the RSA key of the second.
+    expect(exports.buffers).toHaveLength(3);
+    for (const buffer of exports.buffers) expect(isZeroed(buffer)).toBe(true);
   });
 
   it('changes nothing for a variable that holds a key the store retired, and reports it', async () => {

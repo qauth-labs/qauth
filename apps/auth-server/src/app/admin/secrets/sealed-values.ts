@@ -108,11 +108,23 @@ export async function sealValue(
   plaintext: string
 ): Promise<string> {
   requireDeclaredMember(operation, member);
-  return fastify.signer.encrypt(SEALED_VALUE_SIGNER_CALLER, {
-    realmId,
-    plaintext: Buffer.from(plaintext, 'utf8'),
-    context: sealedValueContext(operation.id, member, binding),
-  });
+  // The plaintext arrives as a string, and a JavaScript string cannot be
+  // zeroed: its bytes stay in the heap until the garbage collector reuses
+  // them. What can be cleared is the one buffer it is converted to, which is
+  // zeroed once the signer has sealed it (#1112). `Buffer.alloc` gives that
+  // buffer memory of its own; a short `Buffer.from(string)` would be a slice
+  // of Node's shared pool.
+  const bytes = Buffer.alloc(Buffer.byteLength(plaintext, 'utf8'));
+  bytes.write(plaintext, 'utf8');
+  try {
+    return await fastify.signer.encrypt(SEALED_VALUE_SIGNER_CALLER, {
+      realmId,
+      plaintext: bytes,
+      context: sealedValueContext(operation.id, member, binding),
+    });
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 /** Whether `operation` declares `member` among its secret members. */

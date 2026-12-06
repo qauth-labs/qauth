@@ -225,7 +225,12 @@ async function withThumbprintKid(
   return Object.freeze({ algorithm, kid, material, publicJwk: { ...publicJwk, kid } });
 }
 
-/** The private key as PKCS#8 DER, in a buffer the caller owns and zeroes. */
+/**
+ * The private key as PKCS#8 DER, in a buffer the caller owns and zeroes.
+ * WebCrypto exports an `ArrayBuffer`, and `Buffer.from` of an `ArrayBuffer`
+ * is a view of its memory, not a copy: zeroing the result clears the export
+ * itself (#1112).
+ */
 async function exportPkcs8(privateKey: SigningKey | EncryptionKey): Promise<Buffer> {
   return Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey));
 }
