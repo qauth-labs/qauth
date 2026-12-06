@@ -39,6 +39,11 @@ export interface BackchannelLogoutClient {
   readonly uriSource: 'client' | 'admin' | null;
   /** `backchannel_logout_session_required`: the client needs `sid`. */
   readonly sessionRequired: boolean;
+  /**
+   * Its `id_token_signed_response_alg` (#1241): its logout tokens are signed
+   * in the algorithm of its ID tokens. `null` (or absent): the realm's rule.
+   */
+  readonly idTokenSignedResponseAlg?: string | null;
   /** It is enabled and not suspended. */
   readonly active: boolean;
   /** Its realm's name, which the egress allowlist's entries name. */
@@ -170,9 +175,14 @@ export function createBackchannelLogoutRoute(
       if (client.sessionRequired && sid === undefined) return dropped('sid_unavailable');
       if (subject === undefined && sid === undefined) return dropped('event_not_offered');
 
+      // #1241: signed as the client's ID tokens are, in its own algorithm
+      // when it registered one; the signer refuses one the realm holds no
+      // key of, and nothing signs with another key instead.
+      const algorithm = client.idTokenSignedResponseAlg ?? undefined;
       const token = await context.signer.signEventToken({
         realmId: client.realmId,
         typ: LOGOUT_TOKEN_TYP,
+        ...(algorithm === undefined ? {} : { algorithm }),
         claims: logoutTokenClaims({
           audience: client.clientId,
           ...(subject === undefined ? {} : { subject }),

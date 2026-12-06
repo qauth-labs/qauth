@@ -162,7 +162,10 @@ describe('createKey', () => {
   });
 
   it.each(
-    (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter((purpose) => purpose !== 'trust_anchor')
+    (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter(
+      // An ML-DSA key needs a mode that enables ML-DSA (below).
+      (purpose) => purpose !== 'trust_anchor' && purpose !== 'ml_dsa_token_signing'
+    )
   )('creates a %s key in a standard deployment', async (purpose) => {
     const { factory, store } = setup();
 
@@ -176,6 +179,47 @@ describe('createKey', () => {
     expect(key.algorithm).toBe(definition.defaultAlgorithm);
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0].publicJwk !== undefined).toBe(definition.published);
+  });
+
+  describe('a key of plain ML-DSA tokens (#1241)', () => {
+    const PLAIN: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
+
+    it('is refused where SIGNING_ALGORITHM_MODE enables no ML-DSA', async () => {
+      const { factory, store } = setup();
+      await expect(
+        factory.createKey({ realmId: REALM, purpose: 'ml_dsa_token_signing' })
+      ).rejects.toMatchObject({ reason: 'ALGORITHM_NOT_ENABLED' });
+      expect(store.rows).toHaveLength(0);
+    });
+
+    it('is one key per parameter set, published, never paired, with hybrid signing on or off', async () => {
+      for (const hybridSigning of [false, true]) {
+        const { factory, store } = setup({ enabledSignatureAlgorithms: PLAIN, hybridSigning });
+        const [byDefault] = await factory.createKey({
+          realmId: REALM,
+          purpose: 'ml_dsa_token_signing',
+        });
+        expect(byDefault.algorithm).toBe('ML-DSA-65');
+        for (const algorithm of ['ML-DSA-44', 'ML-DSA-87'] as const) {
+          const created = await factory.createKey({
+            realmId: REALM,
+            purpose: 'ml_dsa_token_signing',
+            algorithm,
+          });
+          expect(created).toHaveLength(1);
+        }
+        expect(store.rows.map((row) => row.key.algorithm).sort()).toEqual([
+          'ML-DSA-44',
+          'ML-DSA-65',
+          'ML-DSA-87',
+        ]);
+        for (const row of store.rows) {
+          expect(row.key.status).toBe('active');
+          expect(row.key.pairId).toBeNull();
+          expect(row.publicJwk).toMatchObject({ kty: 'AKP', alg: row.key.algorithm, use: 'sig' });
+        }
+      }
+    });
   });
 
   describe('with hybrid signing on', () => {
@@ -546,7 +590,10 @@ describe('createKey', () => {
 
     it.each(
       (Object.keys(KEY_PURPOSES) as KeyPurpose[]).filter(
-        (purpose) => purpose !== 'trust_anchor' && purpose !== 'webhook_signing'
+        (purpose) =>
+          purpose !== 'trust_anchor' &&
+          purpose !== 'webhook_signing' &&
+          purpose !== 'ml_dsa_token_signing'
       )
     )('is never returned for a %s key', async (purpose) => {
       const { factory } = setup();

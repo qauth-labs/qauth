@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A client can ask for ML-DSA-signed ID tokens, and a resource for
+  ML-DSA-signed access tokens** ([#1241], ADR-022 as amended 2026-12-06). The
+  OpenID Foundation's post "Post-Quantum OpenID Connect" describes the move
+  of ID tokens to post-quantum signatures as each relying party's choice, made
+  when its own software verifies them. A client may now register
+  `id_token_signed_response_alg` (OpenID Connect Dynamic Client Registration
+  1.0 §2) through dynamic registration, the admin API
+  (`idTokenSignedResponseAlg`) and the realm file, stored in
+  `oauth_clients.id_token_signed_response_alg` (migration 0087): `RS256`,
+  `ES384`, `EdDSA`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`. A value the
+  realm does not sign ID tokens with is refused, as `invalid_client_metadata`
+  at registration: a registration that named one, such as a client
+  library's default `RS256` against a realm without an RS256 key, was
+  registered before with the member ignored, and is now refused. The client's ID tokens, and the logout tokens it is sent,
+  are signed in it; an ML-DSA value gives a plain ML-DSA JWS (RFC 9964),
+  signed by the realm's ML-DSA key alone, with no classical signature. A
+  client that registers none gets the ID token it got before. A registered
+  resource may ask for `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` access tokens
+  beside `RS256` ([#1177]); migration 0087 widens the column's check. Plain
+  tokens are signed with keys of a new purpose, `ml_dsa_token_signing`, one
+  per parameter set and apart from a hybrid pair's ML-DSA key: the operator
+  creates the first with
+  `keys:create --purpose=ml_dsa_token_signing --algorithm=ML-DSA-65`, the
+  rotation job rotates it, and the realm JWKS publishes it with its `alg`.
+  Every `SIGNING_ALGORITHM_MODE` that names an ML-DSA set enables ML-DSA-44
+  too, which signs only plain tokens. A realm without the key a client or a
+  resource asked for refuses the token with `server_error` before the code is
+  spent, and never signs it with another key. Discovery's
+  `id_token_signing_alg_values_supported` lists the ML-DSA sets the realm
+  holds a key of. Introspection, revocation and the server's other checks
+  verify a plain ML-DSA access token with its key, and no detached signature
+  applies to it. `@qauth-labs/resource-guard` accepts one once
+  `allowedAlgorithms` names its set, with `pqcVerified: true`. The default
+  does not change, and a token with no classical signature is the client's
+  or the resource's own choice: it holds only while ML-DSA holds.
+
 - **Shared post-quantum test vectors for `AKP` keys and the composite profile,
   cross-checked by an independent implementation** ([#1200], ADR-018 §6 and
   §7). `test-vectors/pqc/akp-jwk.json` holds ML-DSA-44, -65 and -87 public
@@ -287,9 +323,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an ES384 header never verifies with an Ed25519 key or the other way
   round. A token is 42 bytes longer and the JWKS 89 bytes per pair; ADR-005
   has the measured table. The parallel hybrid vectors gain ES384 cases from
-  a throwaway P-384 key, and keep their id and format. A client may not yet
-  register `id_token_signed_response_alg=ES384`: dynamic registration does
-  not store the member. With wallet federation on, a default realm that signs
+  a throwaway P-384 key, and keep their id and format. A client may register
+  `id_token_signed_response_alg=ES384` ([#1241]). With wallet federation on, a default realm that signs
   with P-384 boots only with the OID4VP verifier certificate chain, as the
   `oid4vp-1.0-base` profile's boot check counts an Ed25519 token key and not
   a P-384 one.
@@ -6165,6 +6200,7 @@ It adds migrations 0068 and 0069.
 [#1233]: https://github.com/qauth-labs/qauth/issues/1233
 [#1234]: https://github.com/qauth-labs/qauth/issues/1234
 [#1235]: https://github.com/qauth-labs/qauth/issues/1235
+[#1241]: https://github.com/qauth-labs/qauth/issues/1241
 [#1245]: https://github.com/qauth-labs/qauth/issues/1245
 [#1247]: https://github.com/qauth-labs/qauth/issues/1247
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251

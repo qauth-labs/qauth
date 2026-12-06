@@ -59,7 +59,12 @@ describe('bootMlDsaBackend', () => {
 
     expect(backend).toBe('native');
     // One backend per parameter set, both from the binding (#1198).
-    expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual(ML_DSA);
+    expect(register.mock.calls.map(([registered]) => registered.algorithm)).toEqual([
+      // Every set the binding has, ML-DSA-44 included (#1241): the registry's
+      // own gate refuses a set the operator did not enable.
+      'ML-DSA-44',
+      ...ML_DSA,
+    ]);
     expect(log.info).toHaveBeenCalledExactlyOnceWith(
       {
         mlDsaBackend: 'native',

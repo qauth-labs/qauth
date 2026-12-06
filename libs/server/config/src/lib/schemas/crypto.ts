@@ -77,7 +77,9 @@ function describeInvalidMlDsaSeed(seed: string): string | null {
  *
  * Every mode enables both classical algorithms, `EdDSA` (Ed25519) and `ES384`
  * (P-384, #1245), and every mode that names an ML-DSA set enables both sets,
- * ML-DSA-65 and ML-DSA-87 (#1198): a realm keeps signing and rotating the keys
+ * ML-DSA-65 and ML-DSA-87 (#1198), and ML-DSA-44 (#1241), which signs only the
+ * plain ML-DSA tokens a client or a resource asks for and is never the second
+ * key of a hybrid pair: a realm keeps signing and rotating the keys
  * it has, whichever mode the deployment moves to, and every verifier accepts
  * all of them before any realm signs with them. What a mode chooses is what a
  * realm's NEW keys get when nobody names an algorithm: its first token and
@@ -92,10 +94,10 @@ function describeInvalidMlDsaSeed(seed: string): string | null {
  */
 export const SIGNING_ALGORITHM_MODES = {
   ed25519: ['EdDSA', 'ES384'],
-  'ed25519+ml-dsa-65': ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384'],
+  'ed25519+ml-dsa-65': ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384'],
   'ecdsa-p384': ['ES384', 'EdDSA'],
-  'ecdsa-p384+ml-dsa-65': ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
-  'ecdsa-p384+ml-dsa-87': ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA'],
+  'ecdsa-p384+ml-dsa-65': ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'EdDSA'],
+  'ecdsa-p384+ml-dsa-87': ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'ML-DSA-44', 'EdDSA'],
 } as const satisfies Record<string, readonly SignatureAlgorithm[]>;
 
 /** A value of `SIGNING_ALGORITHM_MODE`. See {@link SIGNING_ALGORITHM_MODES}. */

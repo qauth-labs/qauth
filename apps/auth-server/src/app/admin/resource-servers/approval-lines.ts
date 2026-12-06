@@ -97,7 +97,9 @@ const ALGORITHM_LABEL = 'access tokens signed with';
 /** An algorithm as a line shows it: its name and the key that signs with it, or the realm's own. */
 function algorithmLine(algorithm: string | null | undefined): string {
   return typeof algorithm === 'string'
-    ? `${algorithm}, with the realm's active ${algorithm} token_signing key`
+    ? algorithm.startsWith('ML-DSA-')
+      ? `${algorithm}, a plain ML-DSA token with no classical signature, with the realm's active ${algorithm} ml_dsa_token_signing key`
+      : `${algorithm}, with the realm's active ${algorithm} token_signing key`
     : REALM_ALGORITHM_LINE;
 }
 

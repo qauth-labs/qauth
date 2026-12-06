@@ -225,6 +225,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A registered protected resource may ask for RS256 access tokens (#1177), for a resource server that verifies RSA signatures only, such as a third-party API reached through workload identity federation: every grant signs a token for it with the realm's active RS256 `token_signing` key, the key of its ID tokens, with `typ: at+jwt`, and never hybrid. It is set per resource, as `access_token_signing_alg` in the seed manifest and the realm file or `accessTokenSigningAlg` in the admin API, which refuses RS256 while the realm holds no such key. A token for such a resource is issued only to a client whose `audience` lists it, a request whose audiences take different algorithms is refused with `invalid_target`, and QAuth's own APIs and introspection take no RS256 access token.",
   },
   {
+    id: 'ml-dsa-tokens-on-request',
+    feature: 'ML-DSA ID tokens and access tokens on request',
+    state: 'shipped',
+    summary:
+      "A client may register `id_token_signed_response_alg` (OpenID Connect Dynamic Client Registration 1.0 §2) through dynamic registration, the admin API and the realm file, and its ID tokens and logout tokens are signed in it: `RS256`, `ES384` or `EdDSA` with the realm's key of it, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` as a plain ML-DSA JWS (RFC 9964) with no classical signature (#1241, ADR-022 as amended 2026-12-06). A registered resource may ask for the same ML-DSA sets for its access tokens, beside RS256 (#1177). The realm refuses a value it does not sign with, discovery lists the algorithms it signs ID tokens with, the server's own checks and introspection verify a plain ML-DSA access token with its key, and `@qauth-labs/resource-guard` takes one once `allowedAlgorithms` names its set. Plain tokens are signed only with keys of their own, one per set, which the operator creates (`keys:create --purpose=ml_dsa_token_signing`) under a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set. The hybrid default does not change.",
+  },
+  {
     id: 'rp-initiated-logout',
     feature: 'RP-initiated logout',
     state: 'shipped',

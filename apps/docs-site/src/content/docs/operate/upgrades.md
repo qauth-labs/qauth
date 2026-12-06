@@ -1859,6 +1859,30 @@ rows. No migration comes with it.
   lists `urn:qauth:secevent:kek-rotated:v1-rc.0` in `events_supported`,
   between `break-glass-used` and `key-emergency-retired`.
 
+### The delivery role reads `oauth_clients.id_token_signed_response_alg`
+
+A client's [back-channel logout](/integrate/oauth-flow/#back-channel-logout)
+tokens are signed in the algorithm it registered for its ID tokens
+([#1241](https://github.com/qauth-labs/qauth/issues/1241)), so the delivery
+role reads `oauth_clients.id_token_signed_response_alg`, the column migration
+0087 adds. A deployment whose delivery role connects as the server's own
+database user needs nothing, nor does one whose migration runner grants the
+roles' users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)). One that runs
+it as a database user of its own, with the grants of
+`eventDeliveryGrantStatements` from `@qauth-labs/infra-db` applied by hand,
+gives that user the new column before the new version starts, by applying
+those statements again or with the one statement they add:
+
+```sql
+GRANT SELECT ("id_token_signed_response_alg") ON TABLE "oauth_clients" TO <delivery_role>;
+```
+
+Nothing checks the grants at boot. Without this one, every back-channel
+logout delivery fails with `permission denied for table oauth_clients` and is
+retried until its attempts run out; the delivery role logs
+`a delivery route threw`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

@@ -122,6 +122,18 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     ]);
   });
 
+  it("names the client's ID-token algorithm to the signer, the logout token's too (#1241)", async () => {
+    const { route, signer, context } = setup({
+      found: client({ idTokenSignedResponseAlg: 'ML-DSA-65' }),
+    });
+
+    await route.deliver(delivery, ended(), context);
+
+    expect(signer.signEventToken).toHaveBeenCalledWith(
+      expect.objectContaining({ typ: 'logout+jwt', algorithm: 'ML-DSA-65' })
+    );
+  });
+
   it('signs a logout token through the signer handle and POSTs it as the logout_token form parameter (§2.5)', async () => {
     const { route, request, signer, context } = setup();
 

@@ -157,6 +157,7 @@
           "description": "What the key was for, one of the purposes whose keys QAuth publishes, such as `token_signing` or `event_signing`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "token_signing",
+            "ml_dsa_token_signing",
             "event_signing",
             "federation_entity",
             "trust_anchor",

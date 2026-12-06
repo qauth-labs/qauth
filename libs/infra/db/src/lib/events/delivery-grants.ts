@@ -27,8 +27,9 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   holds the `ssf:stream` scope; and the realm's issuer, the `iss` of the
  *   `iss_sub` subject identifier a SET names a user by (#540). For the
  *   back-channel logout route (#624), a client's identity (`realm_id`,
- *   `client_id`), its back-channel logout metadata, and its realm's name,
- *   which the egress allowlist's entries name.
+ *   `client_id`), its back-channel logout metadata, the algorithm its logout
+ *   tokens are signed with (`id_token_signed_response_alg`, #1241), and its
+ *   realm's name, which the egress allowlist's entries name.
  *
  * Nothing else: no key table, no session or token table. The role holds no
  * private key (ADR-019 Decision 9); it asks the signer to sign.
@@ -58,6 +59,7 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<Record<string, readonly string[]>>
     'backchannel_logout_uri',
     'backchannel_logout_uri_source',
     'backchannel_logout_session_required',
+    'id_token_signed_response_alg',
   ]),
   ssf_stream_subjects: Object.freeze(['stream_id', 'event_subject_type', 'event_subject_id']),
 });

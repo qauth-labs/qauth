@@ -9,20 +9,32 @@
  * QAuth contract (auth-server): tokens are EdDSA- or ES384-signed (#1245) compact JWTs with
  * claims `sub`, `client_id`, `scope` (space-separated), `aud` (string or
  * array), `iss`, `iat`, `exp`; JWKS is served at
- * `${authorizationServer}/.well-known/jwks.json`.
+ * `${authorizationServer}/.well-known/jwks.json`. A resource registered for
+ * plain ML-DSA access tokens (#1241) gets them signed by an ML-DSA key alone
+ * (`alg: ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, RFC 9964), verified here
+ * with the `AKP` key of the same JWKS once `allowedAlgorithms` names the set.
  */
 
 import {
+  base64url,
+  decodeProtectedHeader,
   errors as joseErrors,
   type JWSHeaderParameters,
   type JWTPayload as JoseJWTPayload,
   jwtVerify,
+  UnsecuredJWT,
 } from 'jose';
 
 import type { FetchLike, ValidatedToken } from '../types.js';
 import { InvalidTokenError } from './errors.js';
 import { DeniedKidError, JwksCache, resolveJwksCacheTiming } from './jwks-cache.js';
 import { KidDenylist } from './kid-denylist.js';
+import {
+  isPlainMlDsaAlgorithm,
+  PLAIN_ML_DSA_PARAMETER_SETS,
+  type PlainMlDsaAlgorithm,
+  verifyMlDsa,
+} from './ml-dsa.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -30,7 +42,9 @@ import { refuseNonBearerToken } from './sender-constraint.js';
  * The algorithms a QAuth access token is signed with, the guard's default
  * `allowedAlgorithms`: a realm's classical key is Ed25519 (`EdDSA`) or, since
  * #1245, P-384 (`ES384`). A resource registered to take RS256 access tokens
- * (#1177) passes `allowedAlgorithms: ['RS256']`: the default takes none.
+ * (#1177) passes `allowedAlgorithms: ['RS256']`, and one registered for plain
+ * ML-DSA access tokens (#1241) the set it registered, such as
+ * `['ML-DSA-87']`: the default takes none.
  */
 export const DEFAULT_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'ES384']);
 
@@ -111,12 +125,48 @@ function toValidatedToken(payload: JoseJWTPayload): ValidatedToken {
   };
 }
 
-/** A token that passed the classical checks, with the header its signature covers. */
+/** A token that passed the checks of its signature, with the header that signature covers. */
 export interface VerifiedAccessToken {
-  /** The normalised claims; `pqcVerified` is `false`, as no post-quantum check ran. */
+  /**
+   * The normalised claims. `pqcVerified` is `true` for a plain ML-DSA token
+   * alone, whose one signature is post-quantum; `false` otherwise, as no
+   * post-quantum check ran yet.
+   */
   readonly token: ValidatedToken;
-  /** The protected header the verified Ed25519 signature covers. */
+  /** The protected header the verified signature covers. */
   readonly protectedHeader: Readonly<Record<string, unknown>>;
+  /**
+   * A plain ML-DSA token (#1241): signed by its ML-DSA key alone, so no
+   * detached signature applies to it, and the post-quantum policy is met.
+   */
+  readonly plainMlDsa: boolean;
+}
+
+/** Members a plain ML-DSA token's header never carries: it is no hybrid carrier, and nothing is critical. */
+const PLAIN_ML_DSA_REFUSED_MEMBERS = ['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid'] as const;
+
+/** Unpadded base64url (RFC 4648 §5), the alphabet only. */
+const BASE64URL = /^[A-Za-z0-9_-]+$/;
+
+/**
+ * `value` decoded as canonical unpadded base64url of at most `maxBytes`
+ * bytes, or `undefined`: a value one decoder would read the same as another
+ * form of it (a set unused bit) is refused, so a token has one form.
+ */
+function decodeCanonical(value: unknown, maxBytes: number): Uint8Array | undefined {
+  if (
+    typeof value !== 'string' ||
+    value.length > Math.ceil((maxBytes * 4) / 3) ||
+    !BASE64URL.test(value)
+  ) {
+    return undefined;
+  }
+  try {
+    const bytes = base64url.decode(value);
+    return base64url.encode(bytes) === value ? bytes : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -205,6 +255,10 @@ export class AccessTokenVerifier {
    * `error_description`/logs); the token is never included.
    */
   async verify(token: string): Promise<VerifiedAccessToken> {
+    const plainMlDsa = this.plainMlDsaAlgorithmOf(token);
+    if (plainMlDsa !== undefined) {
+      return this.verifyPlainMlDsa(token, plainMlDsa);
+    }
     let payload: JoseJWTPayload;
     let protectedHeader: Record<string, unknown>;
     try {
@@ -230,7 +284,112 @@ export class AccessTokenVerifier {
     // possession, and this SDK verifies none, so it is refused rather than
     // accepted as a plain bearer. Read from the verified payload only.
     refuseNonBearerToken(payload['cnf']);
-    return { token: toValidatedToken(payload), protectedHeader };
+    return { token: toValidatedToken(payload), protectedHeader, plainMlDsa: false };
+  }
+
+  /**
+   * The ML-DSA parameter set of a plain ML-DSA token (#1241) whose `alg` this
+   * validator allows, or `undefined` for any other token, which jose checks
+   * as before (and refuses, an ML-DSA `alg` not allowed included). The
+   * header is decoded unverified only to pick the path:
+   * {@link verifyPlainMlDsa} verifies the signature over it.
+   */
+  private plainMlDsaAlgorithmOf(token: string): PlainMlDsaAlgorithm | undefined {
+    let alg: unknown;
+    try {
+      ({ alg } = decodeProtectedHeader(token));
+    } catch {
+      return undefined;
+    }
+    return isPlainMlDsaAlgorithm(alg) && this.algorithms.includes(alg) ? alg : undefined;
+  }
+
+  /**
+   * A plain ML-DSA token (#1241, RFC 9964), checked in the order jose checks
+   * a classical one: the header is a JSON object whose `alg` is the set, with
+   * no `crit`, `b64` or `pqc_*` member; the `AKP` key of the set that its
+   * `kid` names, by the JWKS cache rule and the deny-list; the signature,
+   * canonical and of the set's length, over the JWS signing input; then the
+   * claims, by jose's own checks (`iss`, `aud`, `nbf`, `exp`); then `typ`
+   * and `cnf`, as for every token.
+   */
+  private async verifyPlainMlDsa(
+    token: string,
+    alg: PlainMlDsaAlgorithm
+  ): Promise<VerifiedAccessToken> {
+    const refuse = (reason = 'token verification failed'): never => {
+      throw new InvalidTokenError(reason);
+    };
+    const parts = token.split('.');
+    if (parts.length !== 3 || parts.some((part) => part.length === 0)) refuse();
+    const [encodedHeader, encodedPayload, encodedSignature] = parts as [string, string, string];
+
+    let protectedHeader: Record<string, unknown> = {};
+    const headerBytes = decodeCanonical(encodedHeader, 8192);
+    if (headerBytes === undefined) refuse();
+    try {
+      const parsed: unknown = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(headerBytes)
+      );
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) refuse();
+      protectedHeader = parsed as Record<string, unknown>;
+    } catch (error) {
+      if (error instanceof InvalidTokenError) throw error;
+      refuse();
+    }
+    if (protectedHeader['alg'] !== alg) refuse();
+    if (PLAIN_ML_DSA_REFUSED_MEMBERS.some((member) => Object.hasOwn(protectedHeader, member))) {
+      refuse();
+    }
+    const kid = protectedHeader['kid'];
+    if (kid !== undefined && typeof kid !== 'string') refuse('no matching signing key');
+
+    const set = PLAIN_ML_DSA_PARAMETER_SETS[alg] as (typeof PLAIN_ML_DSA_PARAMETER_SETS)[string];
+    let pub: unknown;
+    try {
+      ({ pub } = await this.jwks.resolveAkpKey(alg, kid as string | undefined));
+    } catch (error) {
+      if (
+        error instanceof joseErrors.JWKSNoMatchingKey ||
+        error instanceof joseErrors.JWKSMultipleMatchingKeys
+      ) {
+        refuse('no matching signing key');
+      }
+      throw new InvalidTokenError(describeJoseError(error), {
+        jwksUnavailable: isJwksUnavailable(error),
+      });
+    }
+    const publicKey = decodeCanonical(pub, set.publicKeyBytes);
+    if (publicKey === undefined || publicKey.length !== set.publicKeyBytes) {
+      refuse('no matching signing key');
+    }
+    const signature = decodeCanonical(encodedSignature, set.signatureBytes);
+    const signingInput = new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`);
+    if (
+      signature === undefined ||
+      !verifyMlDsa(alg, publicKey as Uint8Array, signingInput, signature)
+    ) {
+      refuse('signature verification failed');
+    }
+
+    // The signature covers the payload exactly as sent: jose's claim checks
+    // read the same bytes, as an unsecured JWT that carries nothing else.
+    let payload: JoseJWTPayload;
+    try {
+      ({ payload } = UnsecuredJWT.decode(
+        `${base64url.encode(JSON.stringify({ alg: 'none' }))}.${encodedPayload}.`,
+        { issuer: this.issuer, audience: this.audience }
+      ));
+    } catch (error) {
+      throw new InvalidTokenError(describeJoseError(error));
+    }
+    this.assertAccessTokenTyp(protectedHeader['typ']);
+    refuseNonBearerToken(payload['cnf']);
+    return {
+      token: { ...toValidatedToken(payload), pqcVerified: true },
+      protectedHeader,
+      plainMlDsa: true,
+    };
   }
 
   /**
@@ -264,9 +423,10 @@ export class AccessTokenVerifier {
 /**
  * A reusable JWT validator. Construct once and call
  * {@link JwtValidator.validate} per request: the JWKS is cached by QAuth's
- * JWKS cache rule (see `jwks-cache.ts`). It checks the Ed25519 signature
- * alone, so its tokens carry `pqcVerified: false`; `ResourceGuard` adds the
- * post-quantum check of a hybrid token (#741).
+ * JWKS cache rule (see `jwks-cache.ts`). It checks a hybrid token's classical
+ * signature alone, so its tokens carry `pqcVerified: false`; `ResourceGuard`
+ * adds the post-quantum check of a hybrid token (#741). A plain ML-DSA token
+ * (#1241), whose one signature is post-quantum, carries `pqcVerified: true`.
  */
 export class JwtValidator {
   private readonly verifier: AccessTokenVerifier;

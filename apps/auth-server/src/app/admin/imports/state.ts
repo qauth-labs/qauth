@@ -72,6 +72,7 @@ export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
     client_credentials_scopes: row.clientCredentialsScopes,
     audience: row.audience !== null && row.audience.length > 0 ? row.audience : null,
     backchannel_logout_uri: row.backchannelLogoutUri,
+    id_token_signed_response_alg: row.idTokenSignedResponseAlg,
     max_agent_mode: row.maxAgentMode,
     jwks: row.jwks === null ? null : publicKeySet(row.jwks),
     jwks_uri: row.jwksUri,

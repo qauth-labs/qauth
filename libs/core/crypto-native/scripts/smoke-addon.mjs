@@ -8,9 +8,10 @@
  *
  * 1. the binding must match its `.sha256` sidecar, as the loader requires;
  * 2. it must load into this Node.js (its C library, its architecture);
- * 3. for each parameter set, ML-DSA-65 and ML-DSA-87 (#1198), the public key
- *    it derives from a fixed seed must equal the one OpenSSL derives from the
- *    same seed (Node.js 26 links OpenSSL 3.5, which has both), and OpenSSL
+ * 3. for each parameter set, ML-DSA-44 (#1241), ML-DSA-65 and ML-DSA-87
+ *    (#1198), the public key it derives from a fixed seed must equal the one
+ *    OpenSSL derives from the same seed (Node.js 26 links OpenSSL 3.5, which
+ *    has all three), and OpenSSL
  *    must accept its signature while the binding refuses a tampered message.
  *
  * Usage: node scripts/smoke-addon.mjs <path of the .node file>
@@ -25,9 +26,18 @@ const PREFIX = '[crypto-native]';
 /**
  * The parameter sets the binding signs, with their FIPS 204 sizes and the
  * PKCS#8 prefix of a private key given as its 32-byte seed alone (RFC 9881,
- * the `seed` CHOICE), under the set's OID 2.16.840.1.101.3.4.3.18 or .19.
+ * the `seed` CHOICE), under the set's OID 2.16.840.1.101.3.4.3.17, .18 or .19.
  */
 const PARAMETER_SETS = [
+  {
+    name: 'ML-DSA-44',
+    publicKeyFromSeed: 'mldsa44PublicKeyFromSeed',
+    sign: 'mldsa44Sign',
+    verify: 'mldsa44Verify',
+    publicKeyBytes: 1312,
+    signatureBytes: 2420,
+    seedPkcs8Prefix: Buffer.from('3034020100300b060960864801650304031104228020', 'hex'),
+  },
   {
     name: 'ML-DSA-65',
     publicKeyFromSeed: 'mldsa65PublicKeyFromSeed',

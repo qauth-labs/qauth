@@ -12,8 +12,13 @@ const { baseUrl } = wireConfig();
  */
 const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'] as const;
 
-/** The post-quantum key the server publishes beside the classical ones when hybrid signing is on. */
-const HYBRID_ALGORITHM = 'ML-DSA-65';
+/**
+ * The ML-DSA sets a published key may be of: the second key of a hybrid pair,
+ * which signs only beside a classical key and so is no ID token's algorithm,
+ * or the key of plain ML-DSA tokens (#1241), which discovery lists. The key
+ * set does not tell the two apart.
+ */
+const ML_DSA_ALGORITHMS = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
 
 /** `application/jwk-set+json` (RFC 7517 §8.5); plain JSON is accepted too. */
 const JWK_SET_CONTENT_TYPE = /^application\/(jwk-set\+)?json\b/i;
@@ -74,9 +79,9 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
     for (const key of keys) {
       if (key['use'] !== undefined) expect(key['use'], JSON.stringify(key)).toBe('sig');
       expect(key['alg'], JSON.stringify(key)).toBeTypeOf('string');
-      // The hybrid key signs beside a classical signature; it is never an ID
-      // token's only algorithm, so discovery does not list it.
-      if (key['alg'] !== HYBRID_ALGORITHM) {
+      // A hybrid pair's ML-DSA key signs beside a classical signature; it is
+      // never an ID token's only algorithm, so discovery does not list it.
+      if (!ML_DSA_ALGORITHMS.includes(key['alg'] as string)) {
         expect(advertised, JSON.stringify(key)).toContain(key['alg']);
       }
     }

@@ -1,4 +1,11 @@
 {
   "frozen": false,
-  "exceptions": []
+  "exceptions": [
+    {
+      "migration": "0087_oauth_clients_id_token_signed_response_alg.sql",
+      "statement": "drop-constraint",
+      "reason": "Widens protected_resources_access_token_signing_alg: the CHECK is dropped and added again, in the same transaction, with a superset of its values (RS256 and the ML-DSA sets). Every value the old release writes, NULL or RS256, still passes.",
+      "issue": "#1241"
+    }
+  ]
 }

@@ -5,6 +5,8 @@ import {
   FIRST_PARTY_FLOWS,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
+  idTokenSignedResponseAlgSchema,
+  isIdTokenSignedResponseAlg,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -182,6 +184,10 @@ export const adminClientSchema = z
       description:
         'The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s.',
     }),
+    idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema.nullable().meta({
+      description:
+        'OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place.',
+    }),
     createdAt: isoTime,
     updatedAt: isoTime,
     lastUsedAt: isoTime.nullable().meta({
@@ -305,6 +311,10 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     firstPartyReason: row.firstPartyReason,
     accessTokenLifespanSeconds: row.accessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: row.refreshTokenLifespanSeconds,
+    // Anything but a value the column's CHECK takes is the realm's own.
+    idTokenSignedResponseAlg: isIdTokenSignedResponseAlg(row.idTokenSignedResponseAlg)
+      ? row.idTokenSignedResponseAlg
+      : null,
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),
     lastUsedAt: rfc3339OrNull(row.lastUsedAt),

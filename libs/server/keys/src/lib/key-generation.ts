@@ -26,7 +26,7 @@ import type { KeyAlgorithm } from './key-purposes';
  * The private material comes back as bytes for the envelope to seal:
  *
  * - `EdDSA`, `RS256`, `ES256`, `ES384`, `ECDH-ES` — the private key as PKCS#8 DER;
- * - `ML-DSA-65`, `ML-DSA-87` — the 32-byte FIPS 204 seed, the canonical
+ * - `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` — the 32-byte FIPS 204 seed, the canonical
  *   private form;
  * - `HS256`, `A256GCM` — 32 random bytes.
  *
@@ -71,13 +71,19 @@ export interface GenerateKeyMaterialOptions {
 
 /**
  * The algorithms `SIGNING_ALGORITHM_MODE` governs: the classical `EdDSA` and
- * `ES384` (#1245), which every mode enables, and `ML-DSA-65` and `ML-DSA-87`
- * (#1198), which every mode with `+ml-dsa-` enables. The mode does not name
+ * `ES384` (#1245), which every mode enables, and `ML-DSA-65`, `ML-DSA-87`
+ * (#1198) and `ML-DSA-44` (#1241), which every mode with `+ml-dsa-` enables. The mode does not name
  * `RS256`, `ES256`, `ECDH-ES` or the symmetric algorithms (see `JwsAlgorithm`
  * in `@qauth-labs/core-crypto`), so it neither allows nor refuses them; the
  * purpose's own list does.
  */
-const MODE_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87'];
+const MODE_ALGORITHMS: readonly KeyAlgorithm[] = [
+  'EdDSA',
+  'ES384',
+  'ML-DSA-44',
+  'ML-DSA-65',
+  'ML-DSA-87',
+];
 
 /**
  * The refusal of a deployment that turns hybrid signing on with a
@@ -137,6 +143,7 @@ export async function generateKeyMaterial(
     case 'ES256':
     case 'ES384':
       return generateSigningKey(algorithm);
+    case 'ML-DSA-44':
     case 'ML-DSA-65':
     case 'ML-DSA-87':
       return generateMlDsaKey(algorithm, options.enabledSignatureAlgorithms);

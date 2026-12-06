@@ -1,4 +1,8 @@
-import { ANY_CLIENT, protectedResourceAccessTokenAlgSchema } from '@qauth-labs/shared-validation';
+import {
+  ANY_CLIENT,
+  PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS,
+  protectedResourceAccessTokenAlgSchema,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -54,7 +58,7 @@ export const adminResourceServerSchema = z
     }),
     accessTokenSigningAlg: protectedResourceAccessTokenAlgSchema.nullable().meta({
       description:
-        'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active RS256 key fails (server_error): no token of another algorithm is issued in its place.',
+        'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place.',
     }),
     version: z.int().min(1).meta({
       description: 'Raised by one with every change: the resource server’s ETag.',
@@ -86,7 +90,7 @@ export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResour
       sensitive: entry.sensitive === true,
     })),
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds],
-    accessTokenSigningAlg: row.accessTokenSigningAlg === 'RS256' ? 'RS256' : null,
+    accessTokenSigningAlg: signingAlgOfRow(row.accessTokenSigningAlg),
     version: row.version,
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),
@@ -100,4 +104,9 @@ export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResour
  */
 export function adminResourceServerVersion(server: Pick<AdminResourceServer, 'version'>): string {
   return String(server.version);
+}
+
+/** A stored algorithm (#1177, #1241): anything but a value the column takes is the realm's own. */
+function signingAlgOfRow(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
+  return PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS.find((algorithm) => algorithm === value) ?? null;
 }

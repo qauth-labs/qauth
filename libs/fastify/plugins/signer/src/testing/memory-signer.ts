@@ -46,6 +46,13 @@ export interface TestSignerOptions {
    * (`hybridCompanion`).
    */
   readonly hybridSigning?: boolean;
+  /**
+   * `SIGNING_ALGORITHM_MODE` names an ML-DSA set, so every ML-DSA parameter
+   * set is enabled, with hybrid signing off as well as on (#1241): a realm
+   * may then hold the keys of plain ML-DSA tokens (`mlDsaTokenKeys`). On
+   * whenever `hybridSigning` is.
+   */
+  readonly mlDsa?: boolean;
   /** How long the signer trusts a key lookup, in ms. The production default when absent. */
   readonly refreshIntervalMs?: number;
   /**
@@ -76,6 +83,13 @@ export interface TestRealmKeys {
    * `ML-DSA-87` for a realm that chose it (#1198). ML-DSA-65 when absent.
    */
   readonly hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+  /**
+   * The `ml_dsa_token_signing` keys the realm holds, one active key per
+   * parameter set (#1241): what signs a plain ML-DSA token for a client or a
+   * resource that asked for one. Needs a signer whose mode enables ML-DSA
+   * (`mlDsa` or `hybridSigning`). None when absent.
+   */
+  readonly mlDsaTokenKeys?: readonly ('ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87')[];
   /**
    * An Ed25519 private key, PKCS#8 PEM, to import as the realm's EdDSA
    * `token_signing` key, as the key boot step imports `JWT_PRIVATE_KEY`: for
@@ -156,9 +170,11 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   const hybridSigning = options.hybridSigning === true;
   // The enabled lists of the `ed25519` and `ed25519+ml-dsa-65` modes
   // (SIGNING_ALGORITHM_MODES): ES384 is enabled in both, for `es384` realms.
-  const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] = hybridSigning
-    ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384']
-    : ['EdDSA', 'ES384'];
+  // With ML-DSA on, every set, as `ed25519+ml-dsa-65` enables them (#1241).
+  const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
+    hybridSigning || options.mlDsa === true
+      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384']
+      : ['EdDSA', 'ES384'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
     warn: () => undefined,
@@ -364,6 +380,9 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       }
       if (realm.rs256 === true) {
         await factory.createKey({ realmId: id, purpose: 'token_signing', algorithm: 'RS256' });
+      }
+      for (const algorithm of realm.mlDsaTokenKeys ?? []) {
+        await factory.createKey({ realmId: id, purpose: 'ml_dsa_token_signing', algorithm });
       }
       if (realm.oid4vpRequestSigningKey !== undefined) {
         // The realm has its token keys by now, so the step imports this key alone.

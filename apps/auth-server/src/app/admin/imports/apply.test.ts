@@ -55,6 +55,7 @@ const CLIENT_CHECKS: ClientCheckContext = {
   customSchemes: [],
   realmAccessLifetime: (environment) => (environment === 'development' ? 28_800 : 900),
   realmRefreshLifetime: 2_592_000,
+  idTokenSigningAlgorithms: ['EdDSA', 'ML-DSA-65'],
 };
 
 let ids = 0;
@@ -429,6 +430,23 @@ describe('applyPlan (#531)', () => {
     realm.clients.set('app', { ...stored, accessTokenLifespanSeconds: 600 });
     await realm.apply(plan, CLIENT_CHECKS);
     expect(realm.clients.get('app')?.environment).toBe('production');
+  });
+
+  it('refuses an ID-token algorithm the realm does not sign with, as clients.update does (#1241)', async () => {
+    const realm = new FakeRealm([rowOf(APP)]);
+    const refused = realm.plan({
+      clients: [{ ...APP, id_token_signed_response_alg: 'ML-DSA-87' }],
+    });
+    expect(refused.changes.map((change) => change.path)).toEqual(['id_token_signed_response_alg']);
+    await expect(realm.apply(refused, CLIENT_CHECKS)).rejects.toThrow(
+      'The client app fails the checks clients.update makes: idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: EdDSA, ML-DSA-65'
+    );
+
+    const accepted = realm.plan({
+      clients: [{ ...APP, id_token_signed_response_alg: 'ML-DSA-65' }],
+    });
+    await realm.apply(accepted, CLIENT_CHECKS);
+    expect(realm.clients.get('app')?.idTokenSignedResponseAlg).toBe('ML-DSA-65');
   });
 
   it('leaves the checks of clients.update to the caller that gives them: a host tool gives none', async () => {

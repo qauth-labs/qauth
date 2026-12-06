@@ -9,8 +9,10 @@ import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/bac
 import { assertDeveloperClientLimit } from '../../helpers/developer-client-limit';
 import {
   registrationSchemaError,
+  rejectRegistration,
   validateAndNormalize,
 } from '../../helpers/dynamic-client-registration';
+import { idTokenAlgorithmProblem } from '../../helpers/id-token-algorithm';
 import { dynamicRegistrationScopesOf } from '../../helpers/realm-policy-readers';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { resolveRegistrationDeveloperId } from '../../helpers/registration-attribution';
@@ -132,6 +134,18 @@ export default async function (fastify: FastifyInstance) {
         );
       }
 
+      // OpenID Connect Dynamic Client Registration 1.0 §2 (#1241): an ID-token
+      // algorithm the realm cannot sign with now is invalid client metadata,
+      // never stored to be refused at every token request.
+      const idTokenProblem = await idTokenAlgorithmProblem(
+        fastify,
+        realm,
+        normalized.idTokenSignedResponseAlg
+      );
+      if (idTokenProblem !== undefined) {
+        rejectRegistration('invalid_client_metadata', idTokenProblem);
+      }
+
       // A registration attributed to a developer adds to the same list as
       // `POST /api/clients`, so it counts against the same ceiling, checked
       // before the argon2id hash. An anonymous one belongs to no developer.
@@ -183,6 +197,7 @@ export default async function (fastify: FastifyInstance) {
         backchannelLogoutUri: normalized.backchannelLogoutUri,
         backchannelLogoutUriSource: normalized.backchannelLogoutUri === null ? null : 'client',
         backchannelLogoutSessionRequired: normalized.backchannelLogoutSessionRequired,
+        idTokenSignedResponseAlg: normalized.idTokenSignedResponseAlg,
         scopes: normalized.scopes,
         grantTypes: normalized.grantTypes,
         responseTypes: normalized.responseTypes,
@@ -314,6 +329,9 @@ export default async function (fastify: FastifyInstance) {
               backchannel_logout_uri: normalized.backchannelLogoutUri,
               backchannel_logout_session_required: normalized.backchannelLogoutSessionRequired,
             }
+          : {}),
+        ...(normalized.idTokenSignedResponseAlg !== null
+          ? { id_token_signed_response_alg: normalized.idTokenSignedResponseAlg }
           : {}),
         grant_types: normalized.grantTypes,
         response_types: normalized.responseTypes,

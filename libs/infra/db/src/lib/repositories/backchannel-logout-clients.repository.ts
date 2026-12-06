@@ -51,6 +51,7 @@ export function createBackchannelLogoutClientsRepository(
           uri: oauthClients.backchannelLogoutUri,
           uriSource: oauthClients.backchannelLogoutUriSource,
           sessionRequired: oauthClients.backchannelLogoutSessionRequired,
+          idTokenSignedResponseAlg: oauthClients.idTokenSignedResponseAlg,
           enabled: oauthClients.enabled,
           suspended: oauthClients.suspended,
           realmName: realms.name,

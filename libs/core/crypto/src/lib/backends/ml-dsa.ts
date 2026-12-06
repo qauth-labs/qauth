@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
-import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa44, ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 
 import type { MlDsaAlgorithm } from '../algorithms';
 import { CryptoVerificationError } from '../errors';
@@ -19,12 +19,13 @@ import type {
 
 /**
  * ML-DSA (FIPS 204) signing backends over the pure-TypeScript
- * `@noble/post-quantum` library (ADR-005, #243): ML-DSA-65 (NIST category 3)
- * and, since #1198, ML-DSA-87 (category 5). No native code — the AC's "no
+ * `@noble/post-quantum` library (ADR-005, #243): ML-DSA-65 (NIST category 3),
+ * since #1198 ML-DSA-87 (category 5), and since #1241 ML-DSA-44 (category
+ * 2), which signs plain ML-DSA tokens only. No native code — the AC's "no
  * native dependencies" holds by construction.
  *
  * `@noble/post-quantum` v0.7.1 API used here, the same for both parameter
- * sets (`ml_dsa65` and `ml_dsa87` from `@noble/post-quantum/ml-dsa.js`):
+ * sets (`ml_dsa44`, `ml_dsa65` and `ml_dsa87` from `@noble/post-quantum/ml-dsa.js`):
  * - `keygen(seed)` → `{ publicKey, secretKey }` (deterministic from a 32-byte
  *   seed).
  * - `sign(message, secretKey)` → signature. Default signing is HEDGED
@@ -55,6 +56,7 @@ const NOBLE_BACKEND: MlDsaBackendId = 'noble';
 
 /** The noble implementation of each parameter set. */
 const NOBLE_ML_DSA = Object.freeze({
+  'ML-DSA-44': ml_dsa44,
   'ML-DSA-65': ml_dsa65,
   'ML-DSA-87': ml_dsa87,
 } satisfies Record<MlDsaAlgorithm, typeof ml_dsa65>);
@@ -203,6 +205,9 @@ function nobleMlDsaBackend(alg: MlDsaAlgorithm): SignatureBackend {
     },
   });
 }
+
+/** ML-DSA-44 over `@noble/post-quantum` (`ml_dsa44`, #1241). */
+export const mlDsa44Backend: SignatureBackend = nobleMlDsaBackend('ML-DSA-44');
 
 /** ML-DSA-65 over `@noble/post-quantum` (`ml_dsa65`). */
 export const mlDsa65Backend: SignatureBackend = nobleMlDsaBackend('ML-DSA-65');

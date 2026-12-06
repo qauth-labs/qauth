@@ -53,7 +53,10 @@ export interface ProtectedResourceScope {
  * - `access_token_signing_alg` (#1177): the algorithm the resource's access
  *   tokens are signed with when it is not the realm's own. `RS256` signs them
  *   with the realm's active RS256 `token_signing` key, the key of its ID
- *   tokens, for a resource server that verifies RSA signatures only. NULL,
+ *   tokens, for a resource server that verifies RSA signatures only.
+ *   `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` (#1241) sign a plain ML-DSA JWS
+ *   with the realm's `ml_dsa_token_signing` key of the set, a token with no
+ *   classical signature, for a resource server that verifies ML-DSA. NULL,
  *   the default, signs them as every access token: with the realm's
  *   classical key, EdDSA, or ES384 on a realm whose key is P-384 (#1245).
  * - `version` rises by one with every write: the admin API's entity tag.
@@ -81,9 +84,12 @@ export const protectedResources = pgTable(
     clientIds: jsonb('client_ids').$type<string[]>().notNull().default(JSONB_EMPTY_ARRAY),
     /**
      * The algorithm the resource's access tokens are signed with (#1177):
-     * `RS256`, or NULL for the realm's own access-token algorithm.
+     * `RS256`, an ML-DSA parameter set (#1241), or NULL for the realm's own
+     * access-token algorithm.
      */
-    accessTokenSigningAlg: varchar('access_token_signing_alg', { length: 16 }).$type<'RS256'>(),
+    accessTokenSigningAlg: varchar('access_token_signing_alg', { length: 16 }).$type<
+      'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'
+    >(),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -107,7 +113,7 @@ export const protectedResources = pgTable(
     // The realm's own algorithm (NULL), or one the realm also signs with.
     check(
       'protected_resources_access_token_signing_alg',
-      sql`${t.accessTokenSigningAlg} IS NULL OR ${t.accessTokenSigningAlg} IN ('RS256')`
+      sql`${t.accessTokenSigningAlg} IS NULL OR ${t.accessTokenSigningAlg} IN ('RS256', 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87')`
     ),
   ]
 );

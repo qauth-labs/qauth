@@ -1,4 +1,4 @@
-import type { HybridSignedToken } from '@qauth-labs/core-crypto';
+import type { HybridSignedToken, MlDsaAlgorithm } from '@qauth-labs/core-crypto';
 import type { JWK } from 'jose';
 
 import type { SignerCaller } from './signer-policy';
@@ -213,8 +213,9 @@ export interface Signer {
    * The public keys that may verify tokens of `purpose`: its `active` keys and
    * its `retired` keys still inside their publication window. A `next` key has
    * signed nothing and a `compromised` one verifies nothing, so neither is
-   * listed. ML-DSA-65 keys of a hybrid pair are listed with the rest. The
-   * purposes are `VERIFICATION_KEY_PURPOSES`: the `signJws` purposes and the
+   * listed. The ML-DSA keys of a hybrid pair are listed with the rest. The
+   * purposes are `VERIFICATION_KEY_PURPOSES`: the `signJws` purposes, the
+   * keys of plain ML-DSA tokens (`ml_dsa_token_signing`, #1241) and the
    * OID4VP request key.
    */
   getVerificationKeys(
@@ -225,13 +226,14 @@ export interface Signer {
 
   /**
    * The realm's JWKS (RFC 7517 §5): every published key of
-   * `REALM_JWKS_PURPOSES` inside its publication window, `next` keys included,
+   * `REALM_JWKS_PURPOSES` (`token_signing` and, since #1241,
+   * `ml_dsa_token_signing`) inside its publication window, `next` keys included,
    * so relying parties learn a key before it signs. Never a `compromised` key.
    * The order is fixed, so every node returns the same document.
    *
    * With `purpose`, the key set of that purpose alone, by the same rules:
    * `event_signing` is the SSF transmitter's JWKS, which SET receivers read
-   * (`JWKS_PURPOSES`).
+   * (`JWKS_PURPOSES`). `token_signing` is the realm JWKS.
    *
    * @throws SignerRequestRefusedError (`PURPOSE_NOT_ALLOWED`) for a purpose
    *   no JWKS is served for
@@ -248,8 +250,19 @@ export interface Signer {
   getUpstreamJwks(caller: SignerCaller, realmId: string, providerId: string): Promise<RealmJwks>;
 }
 
-/** The JWS algorithms `signJws` signs with. ML-DSA-65 signs only through `signHybrid`. */
+/**
+ * The classical JWS algorithms `signJws` and `signClientAssertion` sign with.
+ * The second key of a hybrid pair signs only through `signHybrid`; a plain
+ * ML-DSA token is a {@link SignJwsAlgorithm} (#1241).
+ */
 export type JwsKeyAlgorithm = 'EdDSA' | 'RS256' | 'ES256' | 'ES384';
+
+/**
+ * The algorithms `signJws` signs with: the classical ones, and for
+ * `token_signing` the ML-DSA parameter sets, each signed alone by the realm's
+ * `ml_dsa_token_signing` key of it, never by a hybrid pair's key (#1241).
+ */
+export type SignJwsAlgorithm = JwsKeyAlgorithm | MlDsaAlgorithm;
 
 /** Input of {@link Signer.signJws}. */
 export interface SignJwsRequest {
@@ -266,11 +279,18 @@ export interface SignJwsRequest {
   /**
    * The algorithm of the key to sign with. Defaults to the realm's classical
    * key's for `token_signing` and `event_signing`, `EdDSA` or `ES384` (#1245),
+   * to the realm's ID-token algorithm for a logout token (`idTokenAlgorithm`),
    * and to the purpose's default algorithm otherwise. An ID token for a
    * client that registered `id_token_signed_response_alg=RS256` passes
-   * `RS256`.
+   * `RS256`, and that client's logout tokens too.
+   *
+   * An ML-DSA parameter set (#1241) is taken for `token_signing` only, for an
+   * access token, an ID token or a logout token (`ML_DSA_TOKEN_TYPS`), and
+   * only where `SIGNING_ALGORITHM_MODE` enables it: the token is a plain
+   * ML-DSA JWS signed by the realm's active `ml_dsa_token_signing` key of
+   * that parameter set. A logout token takes any of `ID_TOKEN_ALGORITHMS`.
    */
-  readonly algorithm?: JwsKeyAlgorithm;
+  readonly algorithm?: SignJwsAlgorithm;
   /** The claims set, without `iss`. */
   readonly claims: Readonly<Record<string, unknown>>;
 }
@@ -410,7 +430,7 @@ export interface DecryptRequest {
 /** A key that may verify, as {@link Signer.getVerificationKeys} returns it. */
 export interface VerificationKey {
   readonly kid: string;
-  /** `EdDSA`, `ES384`, `RS256`, `ES256`, `ML-DSA-65` or `ML-DSA-87`. */
+  /** `EdDSA`, `ES384`, `RS256`, `ES256`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`. */
   readonly algorithm: string;
   readonly status: 'active' | 'retired';
   /** The public JWK with `kid`, `alg` and `use`. Never a private member. */

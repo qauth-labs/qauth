@@ -2140,7 +2140,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ expiresInOverride: 300 })
+      expect.objectContaining({ expiresInOverride: 300 }),
+      {}
     );
   });
 
@@ -2277,7 +2278,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ expiresInOverride: 300 })
+      expect.objectContaining({ expiresInOverride: 300 }),
+      {}
     );
     const stored = (fastify.repositories.refreshTokens.create as unknown as Mock).mock
       .calls[0][0] as { familyCreatedAt: number; expiresAt: number };
@@ -2704,7 +2706,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         email_verified: user.emailVerified,
         name: 'Ada Lovelace',
         nonce: 'n-0S6_WzA2Mj',
-      })
+      }),
+      {}
     );
     expect(result).toMatchObject({
       access_token: 'signed.jwt.token',
@@ -2768,7 +2771,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // The route passes epoch ms; signIdToken (jwt plugin) floors to seconds.
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ authTime: authTimeMs })
+      expect.objectContaining({ authTime: authTimeMs }),
+      {}
     );
   });
 
@@ -2823,7 +2827,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // RFC 9068 §2.2.1 and OIDC Core §2: the same sign-in on both tokens.
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ authTime: authTimeMs, amr: ['pwd'] })
+      expect.objectContaining({ authTime: authTimeMs, amr: ['pwd'] }),
+      {}
     );
     expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
@@ -2915,7 +2920,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // level stored on the code (ADR-010).
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ acr: 'http://eidas.europa.eu/LoA/high' })
+      expect.objectContaining({ acr: 'http://eidas.europa.eu/LoA/high' }),
+      {}
     );
   });
 
@@ -2993,7 +2999,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ sid })
+      expect.objectContaining({ sid }),
+      {}
     );
     // Not on the access token, nor on the refresh row the exchange stores.
     const [, accessClaims] = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls[0];
@@ -3081,7 +3088,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ email: 'user@example.com', email_verified: true })
+      expect.objectContaining({ email: 'user@example.com', email_verified: true }),
+      {}
     );
   });
 
@@ -3197,7 +3205,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       );
       expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
         IN_REQUEST_REALM,
-        expect.objectContaining({ email: expected, email_verified: true })
+        expect.objectContaining({ email: expected, email_verified: true }),
+        {}
       );
     }
   });
@@ -3220,7 +3229,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
 
     expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ nonce: undefined })
+      expect.objectContaining({ nonce: undefined }),
+      {}
     );
     expect(result).toHaveProperty('id_token', 'signed.id.token');
   });

@@ -549,14 +549,14 @@ tsx src/keys-create.ts --purpose token_signing --algorithm RS256
 docker compose exec auth-server tsx src/keys-create.ts --purpose token_signing --algorithm RS256
 ```
 
-| Flag          | Default               | Meaning                                                                                                                                                                                                                                        |
-| ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--purpose`   | required              | The key's purpose, such as `token_signing`, `event_signing` or `cookie_hmac`. `trust_anchor` is refused.                                                                                                                                       |
-| `--algorithm` | the purpose's default | The algorithm, such as `EdDSA`, `ES384` or `RS256` for `token_signing`; the default classical algorithm is the one `SIGNING_ALGORITHM_MODE` names. ML-DSA is never created alone: with hybrid signing on, `EdDSA` or `ES384` creates the pair. |
-| `--realm`     | `DEFAULT_REALM_NAME`  | The realm that gets the key.                                                                                                                                                                                                                   |
-| `--status`    | `active`              | `active`, or `next` for a key that is published before it signs.                                                                                                                                                                               |
-| `--scope`     | none                  | The scope of a purpose that has one per subscription or upstream, such as `webhook_signing`; refused for any other purpose.                                                                                                                    |
-| `--companion` | the mode's ML-DSA set | With hybrid signing on, the post-quantum partner of an `EdDSA` or `ES384` `token_signing` pair: `ML-DSA-65` or `ML-DSA-87`. Refused for any other key.                                                                                         |
+| Flag          | Default               | Meaning                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--purpose`   | required              | The key's purpose, such as `token_signing`, `event_signing` or `cookie_hmac`. `trust_anchor` is refused.                                                                                                                                                                                                                                                 |
+| `--algorithm` | the purpose's default | The algorithm, such as `EdDSA`, `ES384` or `RS256` for `token_signing`; the default classical algorithm is the one `SIGNING_ALGORITHM_MODE` names. A `token_signing` ML-DSA key is never created alone: with hybrid signing on, `EdDSA` or `ES384` creates the pair. `ml_dsa_token_signing` takes `ML-DSA-44`, `ML-DSA-65` (its default) or `ML-DSA-87`. |
+| `--realm`     | `DEFAULT_REALM_NAME`  | The realm that gets the key.                                                                                                                                                                                                                                                                                                                             |
+| `--status`    | `active`              | `active`, or `next` for a key that is published before it signs.                                                                                                                                                                                                                                                                                         |
+| `--scope`     | none                  | The scope of a purpose that has one per subscription or upstream, such as `webhook_signing`; refused for any other purpose.                                                                                                                                                                                                                              |
+| `--companion` | the mode's ML-DSA set | With hybrid signing on, the post-quantum partner of an `EdDSA` or `ES384` `token_signing` pair: `ML-DSA-65` or `ML-DSA-87`. Refused for any other key.                                                                                                                                                                                                   |
 
 It prints each new key as one JSON line, with its `kid`, status and public JWK,
 and exits `0`. A usage error exits `2`, and any other error, such as a realm
@@ -600,6 +600,46 @@ know ML-DSA-87 before the switch: the server's own check, `verifyHybrid` and
 refuses the realm's tokens rather than reading them as classical. The
 federation keys (`federation_entity`, `trust_anchor`) take no ML-DSA key yet:
 that waits for OpenID Federation to name one.
+
+### Keys for plain ML-DSA tokens
+
+A client that registers an ML-DSA `id_token_signed_response_alg`, and a
+resource that asks for ML-DSA access tokens, get plain ML-DSA tokens
+([#1241](https://github.com/qauth-labs/qauth/issues/1241),
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/), the 2026-12-06
+amendment): a JWS whose `alg` is `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`
+(RFC 9964), signed by the realm's ML-DSA key alone. They are signed with keys
+of their own purpose, `ml_dsa_token_signing`, one per parameter set, never
+with the ML-DSA key of a hybrid pair. No realm gets one by itself: create the
+first key of each set the realm's clients and resources need.
+
+```bash
+pnpm nx run auth-server:keys:create --realm=<realm> --purpose=ml_dsa_token_signing --algorithm=ML-DSA-65
+```
+
+- **The setting.** `SIGNING_ALGORITHM_MODE` must name an ML-DSA set
+  (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`);
+  each of those enables all three sets for plain tokens, ML-DSA-44 included,
+  with hybrid signing on or off. Under `ed25519` or `ecdsa-p384` the command
+  refuses the key, and the realm signs no plain token.
+- **Discovery and the JWKS.** Once each process reads the realm's key list
+  again, within a minute, the JWKS publishes the key as an `AKP` entry with
+  its `alg`, and `id_token_signing_alg_values_supported` lists the set.
+  Registration, the admin API and the realm file accept the set from then on.
+- **Rotation.** The scheduled rotation rotates each key like the realm's other
+  token keys: the next key is published before it signs, and a retired key
+  stays published for its retention.
+- **No fallback.** Retire the last active key of a set, and every token for a
+  client or a resource that asked for it is refused with `server_error`, the
+  event reason `id_token_signing_key_missing` or
+  `access_token_signing_key_missing`, before an authorization code is spent.
+  It is never signed with another key, which its verifier would refuse.
+- **The trade-off.** A plain ML-DSA token has no classical signature: a
+  verifier that does not know ML-DSA cannot check it, and the token holds only
+  while ML-DSA holds, where a hybrid token holds while either of its
+  signatures does. Its signature is 3.2 KB in base64url for ML-DSA-44, 4.4 KB
+  for ML-DSA-65 and 6.2 KB for ML-DSA-87. It is the client's or the
+  resource's choice, never the realm's default.
 
 ## Rotating the KEK: `auth-server:keys:rewrap`
 
@@ -1050,6 +1090,11 @@ shows the client's side.
   Revocation does not reach one either: `/oauth/revoke` answers `200` and the
   token stays valid at the resource until it expires, so its lifetime is the
   only bound on a leaked one.
+
+A resource may ask for `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` the same way,
+for a resource server that verifies ML-DSA: its tokens are then signed with
+the realm's key of that set, and introspection reports them active. See
+[Keys for plain ML-DSA tokens](#keys-for-plain-ml-dsa-tokens).
 
 ### ML-DSA-65 seed — only with hybrid signing
 

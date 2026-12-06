@@ -10319,6 +10319,18 @@
                   "backchannel_logout_session_required": {
                     "type": "boolean"
                   },
+                  "id_token_signed_response_alg": {
+                    "description": "The algorithm the client's ID tokens, and the logout tokens it is sent, are signed with: one of the realm's id_token_signing_alg_values_supported it signs with now, else invalid_client_metadata. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. Omitted: the realm's own algorithm.",
+                    "type": "string",
+                    "enum": [
+                      "RS256",
+                      "ES384",
+                      "EdDSA",
+                      "ML-DSA-44",
+                      "ML-DSA-65",
+                      "ML-DSA-87"
+                    ]
+                  },
                   "grant_types": {
                     "maxItems": 8,
                     "type": "array",
@@ -10445,6 +10457,9 @@
                     },
                     "backchannel_logout_session_required": {
                       "type": "boolean"
+                    },
+                    "id_token_signed_response_alg": {
+                      "type": "string"
                     },
                     "grant_types": {
                       "type": "array",

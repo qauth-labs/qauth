@@ -1,6 +1,7 @@
 import { InvalidClientMetadataError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
 import {
   backchannelLogoutUriProblem,
+  type IdTokenSignedResponseAlg,
   isReservedQauthScope,
   redirectTarget,
 } from '@qauth-labs/shared-validation';
@@ -223,6 +224,12 @@ export interface NormalizedRegistrationRequest {
   backchannelLogoutUri: string | null;
   /** Back-Channel Logout 1.0 §2.2 `backchannel_logout_session_required`; `false` when omitted. */
   backchannelLogoutSessionRequired: boolean;
+  /**
+   * OpenID Connect Dynamic Client Registration 1.0 §2
+   * `id_token_signed_response_alg` (#1241); NULL when the request named none.
+   * The route refuses one the realm does not sign ID tokens with now.
+   */
+  idTokenSignedResponseAlg: IdTokenSignedResponseAlg | null;
   grantTypes: DynRegGrantType[];
   responseTypes: 'code'[];
   tokenEndpointAuthMethod: 'none' | 'client_secret_basic' | 'client_secret_post';
@@ -387,6 +394,7 @@ export function validateAndNormalize(
     // client metadata document's is.
     backchannelLogoutSessionRequired:
       backchannelLogoutUri !== null && (body.backchannel_logout_session_required ?? false),
+    idTokenSignedResponseAlg: body.id_token_signed_response_alg ?? null,
     grantTypes,
     responseTypes,
     tokenEndpointAuthMethod,

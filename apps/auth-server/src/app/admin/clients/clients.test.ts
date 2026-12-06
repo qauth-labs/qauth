@@ -123,6 +123,7 @@ const context: ClientCheckContext = {
   customSchemes: [],
   realmAccessLifetime: (environment) => (environment === 'development' ? 3600 : 900),
   realmRefreshLifetime: 2_592_000,
+  idTokenSigningAlgorithms: ['EdDSA', 'ES384', 'ML-DSA-65'],
 };
 
 const operation = (id: string) => {
@@ -167,6 +168,7 @@ describe('the client field table (#632)', () => {
       requirePkce: 'security-when',
       dpopBoundAccessTokens: 'security-when',
       environment: 'security-when',
+      idTokenSignedResponseAlg: 'write',
       isAgent: 'security',
       maxAgentMode: 'security',
       verifiedDomain: 'security',
@@ -614,6 +616,20 @@ describe('the checks of a client’s settings (#632)', () => {
     expect(problems(client(), { refreshTokenLifespanSeconds: 2_592_001 })).toMatchObject([
       { pointer: '/refreshTokenLifespanSeconds' },
     ]);
+  });
+
+  it('refuses an ID-token algorithm the realm does not sign with, as registration does (#1241)', () => {
+    expect(problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-87' })).toEqual([
+      {
+        pointer: '/idTokenSignedResponseAlg',
+        message:
+          'idTokenSignedResponseAlg must be one of the algorithms this realm signs ID tokens with: EdDSA, ES384, ML-DSA-65',
+      },
+    ]);
+    expect(problems(client(), { idTokenSignedResponseAlg: 'ML-DSA-65' })).toEqual([]);
+    expect(problems(client(), { idTokenSignedResponseAlg: null })).toEqual([]);
+    // A value stored before the realm lost its key is checked only when named.
+    expect(problems(client({ idTokenSignedResponseAlg: 'RS256' }), { name: 'x' })).toEqual([]);
   });
 
   it('checks the redirect URIs as every registration path does', () => {
