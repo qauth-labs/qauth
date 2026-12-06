@@ -7,7 +7,7 @@ import { loadVectors } from './load';
 /**
  * The parallel hybrid JWS vectors (draft-ayan-jose-parallel-hybrid-jws-00,
  * #740), checked by a reader written here from the file's description alone,
- * with `node:crypto`: OpenSSL's Ed25519, ML-DSA-65 and ML-DSA-87, not the
+ * with `node:crypto`: OpenSSL's Ed25519, ECDSA P-384 (#1245), ML-DSA-65 and ML-DSA-87, not the
  * `@noble/post-quantum` backend of libs/core/crypto that signed them. This is
  * the independent ML-DSA implementation the vectors are cross-checked with;
  * libs/server/jwt runs the same file through `verifyHybrid`.
@@ -40,15 +40,34 @@ function read(input: ParallelHybridInput): Expected {
   const header = json(encodedHeader);
   const signingInput = Buffer.from(`${encodedHeader}.${encodedPayload}`, 'ascii');
 
-  // (1) An ordinary JWS and JWT.
-  const ed = input.jwks.keys.find(
-    (key) => key.kty === 'OKP' && key.alg === 'EdDSA' && key.kid === header['kid']
+  // (1) An ordinary JWS and JWT, with the key the header kid names, of the
+  // type the header alg needs.
+  const alg = header['alg'];
+  const classical = input.jwks.keys.find(
+    (key) =>
+      key.kid === header['kid'] &&
+      ((alg === 'EdDSA' && key.kty === 'OKP' && key.crv === 'Ed25519' && key.alg === 'EdDSA') ||
+        (alg === 'ES384' && key.kty === 'EC' && key.crv === 'P-384' && key.alg === 'ES384'))
   );
-  if (header['alg'] !== 'EdDSA' || ed === undefined) return fail('classical');
-  const edKey = createPublicKey({ key: { kty: ed.kty, crv: ed.crv, x: ed.x }, format: 'jwk' });
-  if (!verify(null, signingInput, edKey, Buffer.from(signature, 'base64url'))) {
-    return fail('classical');
-  }
+  if (classical === undefined) return fail('classical');
+  const classicalKey = createPublicKey({
+    key:
+      alg === 'ES384'
+        ? { kty: 'EC', crv: 'P-384', x: classical.x, y: classical.y }
+        : { kty: 'OKP', crv: 'Ed25519', x: classical.x },
+    format: 'jwk',
+  });
+  // RFC 7518 §3.4: an ES384 signature is R || S, 48 bytes each, not DER.
+  const classicalVerified =
+    alg === 'ES384'
+      ? verify(
+          'sha384',
+          signingInput,
+          { key: classicalKey, dsaEncoding: 'ieee-p1363' },
+          Buffer.from(signature, 'base64url')
+        )
+      : verify(null, signingInput, classicalKey, Buffer.from(signature, 'base64url'));
+  if (!classicalVerified) return fail('classical');
   const exp = json(encodedPayload)['exp'];
   if (typeof exp !== 'number' || input.now >= exp) return fail('classical');
 
@@ -111,6 +130,20 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
       valid: false,
       reason: 'pqc-signature',
     });
+  });
+
+  it('reads an ES384 case with OpenSSL ECDSA P-384, and fails it with its classical signature cut (#1245)', () => {
+    const valid = vectors.cases.find(({ id }) => id === 'hybrid-es384');
+    expect(valid?.expected).toEqual({ valid: true });
+    if (valid === undefined) return;
+    const [header = '', payload = '', signature = ''] = valid.input.token.split('.');
+    // RFC 7518 §3.4: R || S, 48 bytes each.
+    expect(Buffer.from(signature, 'base64url')).toHaveLength(96);
+    const flipped = Buffer.from(signature, 'base64url');
+    flipped[0] = (flipped[0] ?? 0) ^ 0x80;
+    expect(
+      read({ ...valid.input, token: `${header}.${payload}.${flipped.toString('base64url')}` })
+    ).toEqual({ valid: false, reason: 'classical' });
   });
 
   it('fails a valid case whose detached signature has one bit flipped', () => {

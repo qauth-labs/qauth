@@ -53,7 +53,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'ed25519',
     since: '0.1.0',
-    docs: 'Which signature algorithms are enabled: `ed25519`, or `ed25519+ml-dsa-65` to add ML-DSA-65 and ML-DSA-87, the two ML-DSA parameter sets a hybrid pair may have (ML-DSA-65 unless a realm creates a pair with ML-DSA-87).',
+    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ed25519`, `ed25519+ml-dsa-65`, `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`; every value enables both classical algorithms, Ed25519 (`EdDSA`) and ECDSA P-384 (`ES384`, since 0.3.0), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid pair may have, ML-DSA-65 and ML-DSA-87, so a realm keeps signing with the keys it has; the classical algorithm and the ML-DSA set the value names are the ones a realm's first token and event keys and its first hybrid pair get, and an existing realm's keys do not change.",
   },
   {
     name: 'HYBRID_SIGNING_ENABLED',
@@ -63,7 +63,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'false',
     since: '0.1.0',
-    docs: "Turn on hybrid Ed25519 and ML-DSA signing, which requires `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`; the realm's key store holds the pair, whose second key is ML-DSA-65 or, if the realm chose it, ML-DSA-87, and a realm whose active Ed25519 token key has no ML-DSA half refuses to start.",
+    docs: "Turn on hybrid signing, a classical signature (Ed25519 or P-384) with an ML-DSA one, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`); the realm's key store holds the pair, whose second key is ML-DSA-65 or ML-DSA-87, as the mode or the realm chose, and a realm whose active classical token key has no ML-DSA half refuses to start.",
   },
   {
     name: 'ML_DSA_BACKEND',
@@ -83,7 +83,7 @@ export const TOKEN_KEYS = defineKeys([
     default: { computed: 'none; the key store holds the signing keys' },
     since: '0.1.0',
     secret: true,
-    docs: "An Ed25519 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active Ed25519 token key; tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
+    docs: "An Ed25519 or, since 0.3.0, an EC P-384 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active classical token key, Ed25519 or P-384, whichever the realm has (a realm signs with one classical algorithm, so a P-384 key in place of an Ed25519 one moves the realm to ES384, and the Ed25519 key, retired, verifies no more tokens); tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
   },
   {
     name: 'JWT_PRIVATE_KEY_PATH',
@@ -93,7 +93,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: 'A file holding the Ed25519 private key; it takes precedence over `JWT_PRIVATE_KEY`.',
+    docs: 'A file holding the Ed25519 or P-384 private key; it takes precedence over `JWT_PRIVATE_KEY`.',
   },
   {
     name: 'JWT_PUBLIC_KEY',
@@ -103,7 +103,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: "The Ed25519 public key, PEM; derived from the private key when unset, and refused at boot when it is not the private key's public half; a process without the `signer` role does not need it, as it verifies tokens with the realm's published keys.",
+    docs: "The Ed25519 or P-384 public key, PEM; derived from the private key when unset, and refused at boot when it is not the private key's public half; a process without the `signer` role does not need it, as it verifies tokens with the realm's published keys.",
   },
   {
     name: 'JWT_PUBLIC_KEY_PATH',
@@ -113,7 +113,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: 'A file holding the Ed25519 public key; it takes precedence over `JWT_PUBLIC_KEY`.',
+    docs: 'A file holding the Ed25519 or P-384 public key; it takes precedence over `JWT_PUBLIC_KEY`.',
   },
   {
     name: 'JWT_RS256_PRIVATE_KEY',

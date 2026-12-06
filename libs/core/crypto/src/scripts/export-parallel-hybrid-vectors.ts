@@ -3,7 +3,8 @@
  * of ADR-005 under its versioned identifier (#740), made by this library —
  * `signHybrid` for the tokens QAuth issues, `sign` and the ML-DSA-65 and
  * ML-DSA-87 backends (#1198) for the ones it never issues — from throwaway
- * keys derived from fixed seeds.
+ * keys derived from fixed seeds. The classical half is Ed25519 or, since
+ * #1245, ECDSA P-384 (ES384).
  * The same cases are the test-vector appendix of
  * draft-ayan-jose-parallel-hybrid-jws-00. Run through
  * `pnpm exec nx run core-crypto:vectors-export`. Nothing imports this script.
@@ -15,7 +16,7 @@
  * case, give it a new id and delete the old one by hand.
  */
 import { execFileSync } from 'node:child_process';
-import { createHash, createPrivateKey, createPublicKey } from 'node:crypto';
+import { createECDH, createHash, createPrivateKey, createPublicKey } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
@@ -42,6 +43,7 @@ const AUDIENCE = 'https://rs.example.com';
 const LIFETIME = 3600;
 
 const ED_KID = 'throwaway-test-parallel-hybrid-ed25519-1';
+const EC_KID = 'throwaway-test-parallel-hybrid-p384-1';
 const ML1_KID = 'throwaway-test-parallel-hybrid-ml-dsa-65-1';
 const ML2_KID = 'throwaway-test-parallel-hybrid-ml-dsa-65-2';
 const ML87_KID = 'throwaway-test-parallel-hybrid-ml-dsa-87-1';
@@ -68,6 +70,31 @@ async function ed25519Key() {
   return {
     privateKey: await importPrivateSigningKey(pem, 'EdDSA'),
     jwk: { kty, crv, x, kid: ED_KID, use: 'sig', alg: 'EdDSA' },
+  };
+}
+
+/**
+ * The P-384 key of the ES384 cases (#1245): its private scalar is SHA-384 of a
+ * label that says it is a throwaway test key (below the group order, as any
+ * 384-bit hash value is but with a chance of about 2^-190).
+ */
+async function p384Key() {
+  const d = createHash('sha384')
+    .update('qauth test-vectors throwaway parallel-hybrid p384 key 1')
+    .digest();
+  const ecdh = createECDH('secp384r1');
+  ecdh.setPrivateKey(d);
+  const point = ecdh.getPublicKey();
+  const x = point.subarray(1, 49).toString('base64url');
+  const y = point.subarray(49, 97).toString('base64url');
+  const keyObject = createPrivateKey({
+    key: { kty: 'EC', crv: 'P-384', x, y, d: d.toString('base64url') },
+    format: 'jwk',
+  });
+  const pem = keyObject.export({ format: 'pem', type: 'pkcs8' }).toString();
+  return {
+    privateKey: await importPrivateSigningKey(pem, 'ES384'),
+    jwk: { kty: 'EC', crv: 'P-384', x, y, kid: EC_KID, use: 'sig', alg: 'ES384' },
   };
 }
 
@@ -112,6 +139,7 @@ interface VectorCase {
 
 async function cases(): Promise<VectorCase[]> {
   const ed = await ed25519Key();
+  const ec = await p384Key();
   const ml1 = mlDsaKey('parallel-hybrid ml-dsa-65 key 1', ML1_KID);
   const ml2 = mlDsaKey('parallel-hybrid ml-dsa-65 key 2', ML2_KID);
   const ml87 = mlDsaKey('parallel-hybrid ml-dsa-87 key 1', ML87_KID, PQC_ALG_ML_DSA_87);
@@ -119,6 +147,9 @@ async function cases(): Promise<VectorCase[]> {
   const jwksTwoMlDsa = { keys: [ed.jwk, ml1.jwk, ml2.jwk] };
   // A realm moving from an ML-DSA-65 partner to an ML-DSA-87 one publishes both (#1198).
   const jwksBothSets = { keys: [ed.jwk, ml1.jwk, ml87.jwk] };
+  // A realm that signs with P-384 (#1245), and one that publishes both classical keys.
+  const jwksP384 = { keys: [ec.jwk, ml1.jwk, ml87.jwk] };
+  const jwksBothClassical = { keys: [ed.jwk, ec.jwk, ml1.jwk] };
 
   const claims = (n: number) => ({
     sub: 'throwaway-test-subject',
@@ -137,6 +168,18 @@ async function cases(): Promise<VectorCase[]> {
       claims(n),
       { ed: ed.privateKey, mlDsa: ml87.privateKey, edKid: ED_KID, mlDsaKid: ML87_KID },
       { ...signOptions, enabledSignatureAlgorithms: ENABLED }
+    );
+  const hybridEs384 = (n: number, mlDsa: { privateKey: MlDsaKey }, mlDsaKid: string) =>
+    signHybrid(
+      claims(n),
+      {
+        ed: ec.privateKey,
+        classicalAlg: 'ES384',
+        mlDsa: mlDsa.privateKey,
+        edKid: EC_KID,
+        mlDsaKid,
+      },
+      { ...signOptions, enabledSignatureAlgorithms: ['ES384', ...ENABLED] }
     );
   /**
    * A token whose header QAuth never writes, with a real ML-DSA signature by
@@ -219,6 +262,33 @@ async function cases(): Promise<VectorCase[]> {
   });
   const flipped87 = Buffer.from(t87.pqcSignature, 'base64url');
   flipped87[100] = (flipped87[100] ?? 0) ^ 0x01;
+
+  // ES384, the classical half of a realm that signs with P-384 (#1245).
+  const tEc = await hybridEs384(15, ml1, ML1_KID);
+  const tEc87 = await hybridEs384(16, ml87, ML87_KID);
+  const classicalEc = await sign(claims(17), ec.privateKey, 'ES384', {
+    ...signOptions,
+    header: { kid: EC_KID },
+  });
+  // An ES384 signature by the P-384 key whose header names the Ed25519 key.
+  const ecSignedEdKid = await sign(claims(18), ec.privateKey, 'ES384', {
+    ...signOptions,
+    header: {
+      kid: ED_KID,
+      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_alg: PQC_ALG_ML_DSA_65,
+      pqc_kid: ML1_KID,
+    },
+  });
+  // An EdDSA signature by the Ed25519 key whose header names the P-384 key.
+  const edSignedEcKid = await sign(claims(19), ed.privateKey, 'EdDSA', {
+    ...signOptions,
+    header: { kid: EC_KID },
+  });
+  const [hEc, , sEc] = tEc.token.split('.');
+  const tamperedEc = `${hEc}.${b64url({ ...payloadOf(tEc.token), sub: 'throwaway-test-other-subject' })}.${sEc}`;
+  const flippedEc = Buffer.from(tEc.pqcSignature, 'base64url');
+  flippedEc[100] = (flippedEc[100] ?? 0) ^ 0x01;
 
   const [h1, , s1] = t1.token.split('.');
   const tamperedPayload = `${h1}.${b64url({ ...payloadOf(t1.token), sub: 'throwaway-test-other-subject' })}.${s1}`;
@@ -490,15 +560,116 @@ async function cases(): Promise<VectorCase[]> {
       expected: { valid: false, reason: 'transport-alg' },
       notes: 'The transport pqc_alg contradicts the signed one.',
     },
+    {
+      id: 'hybrid-es384',
+      input: input(tEc.token, {
+        pqc_signature: tEc.pqcSignature,
+        pqc_alg: tEc.pqcAlg,
+        jwks: jwksP384,
+      }),
+      expected: { valid: true },
+      notes:
+        'A token as QAuth issues it for a realm that signs with P-384 (#1245): alg ES384 and an ML-DSA-65 partner, the key set holding an EC P-384 key.',
+    },
+    {
+      id: 'hybrid-es384-pqc-required',
+      input: input(tEc.token, {
+        pqc_signature: tEc.pqcSignature,
+        pqc_alg: tEc.pqcAlg,
+        jwks: jwksP384,
+        require_pqc: true,
+      }),
+      expected: { valid: true },
+      notes: 'The same ES384 token at a verifier whose policy requires the post-quantum signature.',
+    },
+    {
+      id: 'hybrid-es384-ml-dsa-87',
+      input: input(tEc87.token, {
+        pqc_signature: tEc87.pqcSignature,
+        pqc_alg: tEc87.pqcAlg,
+        jwks: jwksP384,
+      }),
+      expected: { valid: true },
+      notes: 'An ES384 token with an ML-DSA-87 partner, the pair of the ecdsa-p384+ml-dsa-87 mode.',
+    },
+    {
+      id: 'hybrid-es384-both-classical-keys',
+      input: input(tEc.token, {
+        pqc_signature: tEc.pqcSignature,
+        pqc_alg: tEc.pqcAlg,
+        jwks: jwksBothClassical,
+      }),
+      expected: { valid: true },
+      notes:
+        'The key set holds an Ed25519 and a P-384 key: the header kid names the key, and the key fits alg ES384.',
+    },
+    {
+      id: 'classical-es384',
+      input: input(classicalEc, { jwks: jwksP384 }),
+      expected: { valid: true },
+      notes:
+        'An ES384 token with no PQC member: an ordinary JWS, valid where the policy allows it.',
+    },
+    {
+      id: 'classical-es384-pqc-required',
+      input: input(classicalEc, { jwks: jwksP384, require_pqc: true }),
+      expected: { valid: false, reason: 'pqc-required' },
+      notes: 'An ES384 token with no PQC member at a verifier whose policy requires one.',
+    },
+    {
+      id: 'es384-stripped-signature',
+      input: input(tEc.token, { jwks: jwksP384 }),
+      expected: { valid: false, reason: 'signature-missing' },
+      notes: 'Stripping applies to an ES384 token as to an EdDSA one.',
+    },
+    {
+      id: 'es384-signature-bit-flipped',
+      input: input(tEc.token, {
+        pqc_signature: flippedEc.toString('base64url'),
+        pqc_alg: tEc.pqcAlg,
+        jwks: jwksP384,
+      }),
+      expected: { valid: false, reason: 'pqc-signature' },
+      notes: 'One bit of the detached signature of an ES384 token flipped (byte 100).',
+    },
+    {
+      id: 'es384-tampered-payload',
+      input: input(tamperedEc, {
+        pqc_signature: tEc.pqcSignature,
+        pqc_alg: tEc.pqcAlg,
+        jwks: jwksP384,
+      }),
+      expected: { valid: false, reason: 'classical' },
+      notes:
+        'The payload of an ES384 token changed after signing: the ECDSA signature fails first.',
+    },
+    {
+      id: 'es384-kid-names-ed25519-key',
+      input: input(ecSignedEdKid, {
+        pqc_signature: pqcSign(ml1.privateKey, ecSignedEdKid),
+        pqc_alg: PQC_ALG_ML_DSA_65,
+        jwks: jwksBothClassical,
+      }),
+      expected: { valid: false, reason: 'classical' },
+      notes:
+        'Alg ES384, but the header kid names the OKP Ed25519 key: no key of the set fits both, so the classical check fails, though the detached signature is valid.',
+    },
+    {
+      id: 'eddsa-kid-names-p384-key',
+      input: input(edSignedEcKid, { jwks: jwksBothClassical }),
+      expected: { valid: false, reason: 'classical' },
+      notes:
+        'Alg EdDSA, but the header kid names the EC P-384 key: the key must fit the header alg.',
+    },
   ];
 }
 
 const DESCRIPTION = [
   'The parallel hybrid JWS of draft-ayan-jose-parallel-hybrid-jws-00, under the QAuth identifier urn:qauth:jws:parallel-hybrid:v1-rc.0 (ADR-005, ADR-018 section 5).',
-  'input.token is a compact JWS signed with Ed25519 (alg EdDSA). input.pqc_signature, when present, is the detached signature, base64url; input.pqc_alg, when present, is the algorithm the transport (an introspection response) reports with it.',
-  'input.jwks is the issuer key set: an OKP Ed25519 key and AKP ML-DSA-65 and ML-DSA-87 keys (RFC 9964). input.now is the time in seconds. input.require_pqc is the verifier policy.',
+  'input.token is a compact JWS signed with Ed25519 (alg EdDSA) or with ECDSA over P-384 and SHA-384 (alg ES384, RFC 7518 section 3.4). input.pqc_signature, when present, is the detached signature, base64url; input.pqc_alg, when present, is the algorithm the transport (an introspection response) reports with it.',
+  'input.jwks is the issuer key set: an OKP Ed25519 key, an EC P-384 key, or both, and AKP ML-DSA-65 and ML-DSA-87 keys (RFC 9964). input.now is the time in seconds. input.require_pqc is the verifier policy.',
   'A reader runs these checks in this order and stops at the first that fails, with the reason in brackets.',
-  '(1) The token is an ordinary JWS and JWT: alg is EdDSA, the signature verifies with the OKP key of the set whose kid is the header kid, and now is before exp [classical].',
+  '(1) The token is an ordinary JWS and JWT: alg is EdDSA or ES384, the key of the set whose kid is the header kid fits alg (kty OKP and crv Ed25519 for EdDSA, kty EC and crv P-384 for ES384), the signature verifies with it, and now is before exp [classical].',
   '(2) If the protected header has none of pqc_ver, pqc_alg and pqc_kid, the token is valid unless require_pqc is true [pqc-required]; input.pqc_signature is then ignored. Otherwise the remaining checks all apply.',
   '(3) pqc_ver is the string urn:qauth:jws:parallel-hybrid:v1-rc.0 [version].',
   '(4) pqc_alg is the string ML-DSA-65 or the string ML-DSA-87 [algorithm].',
@@ -522,7 +693,7 @@ async function main(): Promise<void> {
     id: ID,
     description: DESCRIPTION,
     source:
-      'Generated by libs/core/crypto (signHybrid, sign and its ML-DSA-65 and ML-DSA-87 backends over @noble/post-quantum) from throwaway keys whose seeds are SHA-256 of fixed labels, with libs/core/crypto/src/scripts/export-parallel-hybrid-vectors.ts.',
+      'Generated by libs/core/crypto (signHybrid, sign and its ML-DSA-65 and ML-DSA-87 backends over @noble/post-quantum) from throwaway keys whose seeds are SHA-256 of fixed labels (the P-384 private scalar SHA-384 of one), with libs/core/crypto/src/scripts/export-parallel-hybrid-vectors.ts.',
     cases: [...committed, ...added],
   };
   mkdirSync(dirname(path), { recursive: true });

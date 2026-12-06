@@ -27,11 +27,14 @@ export type KeyKind = 'signing' | 'encryption' | 'symmetric';
  * the symmetric secrets that never appear in a JOSE object: `HS256` is
  * HMAC-SHA-256 and `A256GCM` is AES-256-GCM. `ML-DSA-65` and `ML-DSA-87`
  * (#1198) are the two FIPS 204 parameter sets, NIST categories 3 and 5.
+ * `ES384` (#1245) is ECDSA on P-384, the classical half of QAuth's tokens
+ * from ADR-005's 2026-12-05 amendment on.
  */
 export const KEY_ALGORITHMS = [
   'EdDSA',
   'RS256',
   'ES256',
+  'ES384',
   'ML-DSA-65',
   'ML-DSA-87',
   'ECDH-ES',
@@ -47,6 +50,7 @@ export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> = Obje
   EdDSA: 'signing',
   RS256: 'signing',
   ES256: 'signing',
+  ES384: 'signing',
   'ML-DSA-65': 'signing',
   'ML-DSA-87': 'signing',
   'ECDH-ES': 'encryption',
@@ -94,8 +98,25 @@ export interface KeyPurposeDefinition {
   readonly kind: KeyKind;
   /** The algorithms its keys may have. */
   readonly algorithms: readonly KeyAlgorithm[];
-  /** The algorithm a new key gets when the caller names none. One of {@link algorithms}. */
+  /**
+   * The algorithm a new key gets when the caller names none, unless
+   * `SIGNING_ALGORITHM_MODE` names another of {@link leadAlgorithms} (see
+   * {@link defaultAlgorithmOf}). One of {@link algorithms}.
+   */
   readonly defaultAlgorithm: KeyAlgorithm;
+  /**
+   * The algorithms that stand in for {@link defaultAlgorithm} (#1245): the
+   * classical algorithms a key that signs the purpose's own tokens may have,
+   * `EdDSA` and `ES384`. They count as one algorithm. A realm holds one
+   * active key and one next key of them at a time, and never an active or
+   * next key of one beside an active or next key of another: a realm signs
+   * with one classical algorithm, and moving it to another is a planned
+   * switch (#1195), never a key created beside the old one. A hybrid pair's
+   * first key is of one of them. `SIGNING_ALGORITHM_MODE` names the one a new
+   * key gets when the caller names none. Absent: {@link defaultAlgorithm}
+   * alone.
+   */
+  readonly leadAlgorithms?: readonly KeyAlgorithm[];
   /**
    * Whether each key belongs to one owner inside the realm, named by
    * `realm_keys.scope_id`, such as a webhook subscription. A scoped purpose
@@ -113,11 +134,12 @@ export interface KeyPurposeDefinition {
   readonly rotation: KeyRotationDefault;
   /**
    * The default algorithm of the second key of a hybrid pair (ADR-005). With
-   * hybrid signing on, a new key of {@link defaultAlgorithm} is created
+   * hybrid signing on, a new key of one of {@link leadAlgorithms} is created
    * together with a second key, and both share one `pair_id`. The second key
    * is of the algorithm the realm's current pair has, so a realm keeps its
    * choice through every rotation; of this one when the realm has no pair
-   * yet; and of another of {@link hybridCompanions} only when the operator
+   * yet, unless `SIGNING_ALGORITHM_MODE` names another of
+   * {@link hybridCompanions} (#1245); and of another only when the operator
    * asks for it, which creates a new pair: the choice is never edited in
    * place (#1198). A key of a companion algorithm is never created on its own.
    */
@@ -191,8 +213,12 @@ export const KEY_PURPOSES = freezeRegistry({
   token_signing: {
     description: 'Signs access tokens, ID tokens and logout tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'RS256', 'ML-DSA-65', 'ML-DSA-87'],
+    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87'],
+    // ES384 becomes the default with #1195 (ADR-005, the 2026-12-05
+    // amendment); until then a realm's new keys are ES384 where
+    // SIGNING_ALGORITHM_MODE names it (#1245).
     defaultAlgorithm: 'EdDSA',
+    leadAlgorithms: ['EdDSA', 'ES384'],
     scoped: false,
     published: true,
     rotation: AUTOMATIC,
@@ -204,8 +230,9 @@ export const KEY_PURPOSES = freezeRegistry({
   event_signing: {
     description: 'Signs Security Event Tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'RS256'],
+    algorithms: ['EdDSA', 'ES384', 'RS256'],
     defaultAlgorithm: 'EdDSA',
+    leadAlgorithms: ['EdDSA', 'ES384'],
     scoped: false,
     published: true,
     rotation: AUTOMATIC,
@@ -309,6 +336,7 @@ export const KEY_PURPOSES = freezeRegistry({
 function freezeRegistry<T extends Record<string, KeyPurposeDefinition>>(registry: T): T {
   for (const definition of Object.values(registry)) {
     Object.freeze(definition.algorithms);
+    if (definition.leadAlgorithms !== undefined) Object.freeze(definition.leadAlgorithms);
     if (definition.hybridCompanions !== undefined) Object.freeze(definition.hybridCompanions);
     Object.freeze(definition);
   }
@@ -356,4 +384,78 @@ export function hybridCompanionsOf(definition: KeyPurposeDefinition): readonly K
  */
 export function isHybridCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
   return (hybridCompanionsOf(definition) as readonly string[]).includes(algorithm);
+}
+
+/**
+ * The algorithms that stand in for `definition`'s default algorithm:
+ * {@link KeyPurposeDefinition.leadAlgorithms}, or the default algorithm
+ * alone.
+ */
+export function leadAlgorithmsOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
+  return definition.leadAlgorithms ?? [definition.defaultAlgorithm];
+}
+
+/**
+ * Whether `algorithm` is one of `definition`'s lead algorithms
+ * ({@link leadAlgorithmsOf}): with hybrid signing on and a purpose that has
+ * hybrid companions, a new key of it leads a pair.
+ */
+export function isLeadAlgorithm(definition: KeyPurposeDefinition, algorithm: string): boolean {
+  return (leadAlgorithmsOf(definition) as readonly string[]).includes(algorithm);
+}
+
+/**
+ * Whether keys of `a` and `b` take one place in a realm (#1198, #1245): the
+ * same algorithm, two hybrid companions of the purpose (ML-DSA-65 and
+ * ML-DSA-87), or two of its lead algorithms (EdDSA and ES384). A realm holds
+ * one active key and one next key per place.
+ */
+export function shareKeyPlace(definition: KeyPurposeDefinition, a: string, b: string): boolean {
+  if (a === b) return true;
+  if (isHybridCompanion(definition, a) && isHybridCompanion(definition, b)) return true;
+  return (
+    (definition.leadAlgorithms?.length ?? 0) > 1 &&
+    isLeadAlgorithm(definition, a) &&
+    isLeadAlgorithm(definition, b)
+  );
+}
+
+/**
+ * The algorithm a new key of `definition` gets when the caller names none
+ * (#1245): the first of its lead algorithms that `enabledSignatureAlgorithms`
+ * lists, which puts the algorithm `SIGNING_ALGORITHM_MODE` names first
+ * (`SIGNING_ALGORITHM_MODES` in `@qauth-labs/server-config`), so an
+ * `ecdsa-p384` deployment's new token and event keys are ES384. The purpose's
+ * {@link KeyPurposeDefinition.defaultAlgorithm} when it has one lead
+ * algorithm, or the mode lists none of them.
+ */
+export function defaultAlgorithmOf(
+  definition: KeyPurposeDefinition,
+  enabledSignatureAlgorithms: readonly string[]
+): KeyAlgorithm {
+  const leads = leadAlgorithmsOf(definition);
+  if (leads.length < 2) return definition.defaultAlgorithm;
+  const chosen = enabledSignatureAlgorithms.find((algorithm) =>
+    (leads as readonly string[]).includes(algorithm)
+  );
+  return (chosen as KeyAlgorithm | undefined) ?? definition.defaultAlgorithm;
+}
+
+/**
+ * The algorithm of the second key of a new hybrid pair of `definition` when
+ * the caller names none and the realm has no pair to keep (#1245): the first
+ * of its hybrid companions that `enabledSignatureAlgorithms` lists, which puts
+ * the ML-DSA set `SIGNING_ALGORITHM_MODE` names first (ML-DSA-87 under
+ * `ecdsa-p384+ml-dsa-87`). The purpose's
+ * {@link KeyPurposeDefinition.hybridCompanion} when the mode lists none.
+ */
+export function defaultCompanionOf(
+  definition: KeyPurposeDefinition,
+  enabledSignatureAlgorithms: readonly string[]
+): KeyAlgorithm | undefined {
+  const companions = hybridCompanionsOf(definition);
+  const chosen = enabledSignatureAlgorithms.find((algorithm) =>
+    (companions as readonly string[]).includes(algorithm)
+  );
+  return (chosen as KeyAlgorithm | undefined) ?? definition.hybridCompanion ?? companions[0];
 }

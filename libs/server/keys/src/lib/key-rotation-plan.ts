@@ -6,6 +6,7 @@ import {
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
   hybridCompanionsOf,
   isHybridCompanion,
+  isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -343,14 +344,16 @@ function incomingKeys(
  * `ML-DSA-87` (#1198): the companion a new pair keeps, so that the realm's
  * choice holds through every rotation, and changes only with a pair an
  * operator creates with another. `undefined` when the active key of the
- * purpose's default algorithm has no partner, or there is no one such key.
+ * purpose's lead algorithms (EdDSA or ES384, #1245) has no partner, or there
+ * is no one such key.
  */
 export function pairCompanionOf(
   definition: KeyPurposeDefinition,
   keys: readonly StoredKeySummary[]
 ): KeyAlgorithm | undefined {
+  // The pair's first key is of any of the purpose's lead algorithms (#1245).
   const leads = keys.filter(
-    (key) => key.status === 'active' && key.algorithm === definition.defaultAlgorithm
+    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
   );
   if (leads.length !== 1 || leads[0].pairId === null) return undefined;
   const [lead] = leads;
@@ -365,8 +368,8 @@ export function pairCompanionOf(
 
 /**
  * The refusal of `incoming` when switching to it would split a hybrid pair:
- * hybrid signing is on, and the next key of the purpose's default algorithm
- * has no companion, of any of the purpose's companion algorithms. `null`
+ * hybrid signing is on, and the next key of one of the purpose's lead
+ * algorithms has no companion, of any of the purpose's companion algorithms. `null`
  * otherwise.
  */
 function splitPairRefusal(
@@ -383,7 +386,7 @@ function splitPairRefusal(
   if (
     input.hybridSigning === true &&
     companions.length > 0 &&
-    algorithm === definition.defaultAlgorithm &&
+    isLeadAlgorithm(definition, algorithm) &&
     !incoming.some((key) => isHybridCompanion(definition, key.algorithm))
   ) {
     return {

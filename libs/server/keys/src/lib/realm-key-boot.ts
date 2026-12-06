@@ -18,7 +18,12 @@ import {
 } from './key-creation-errors';
 import { type CreatedKey, createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import { jwkThumbprintKid } from './key-generation';
-import { isHybridCompanion, KEY_PURPOSES, type KeyPurposeDefinition } from './key-purposes';
+import {
+  isLeadAlgorithm,
+  KEY_PURPOSES,
+  type KeyPurposeDefinition,
+  shareKeyPlace,
+} from './key-purposes';
 import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
 import { publicKeyIdentity } from './published-keys';
 import { isRealmId } from './realm-id';
@@ -41,7 +46,9 @@ import type { WrappedSignerKey } from './signer-key-store';
  *    same bytes: each stored cookie key is opened with the KEK and compared
  *    with the secret in constant time (#493).
  * 3. A signing key or a cookie secret the store lacks, while the realm has an
- *    active key of its algorithm, replaces that key: the stored key, and its
+ *    active key of its algorithm (for a classical token key, of either
+ *    classical algorithm, EdDSA or ES384, as a realm signs with one, #1245),
+ *    replaces that key: the stored key, and its
  *    hybrid partner, are retired, and a published one is unpublished at once.
  *    Changing the variable is how a deployment replaces a signing key or the
  *    cookie key until rotation through the store ships (manual rotation #544,
@@ -315,14 +322,11 @@ async function sortEnvironmentKeys<Tx>(
       tx
     );
     // A configured ML-DSA-65 key replaces the realm's pair partner whatever
-    // its parameter set: a pair has one second key (#1198).
+    // its parameter set: a pair has one second key (#1198). A configured
+    // classical key replaces the realm's active classical key whatever its
+    // algorithm, EdDSA or ES384: a realm signs with one (#1245).
     const definition: KeyPurposeDefinition = KEY_PURPOSES[key.purpose];
-    const current = active.find(
-      (row) =>
-        row.algorithm === key.algorithm ||
-        (isHybridCompanion(definition, key.algorithm) &&
-          isHybridCompanion(definition, row.algorithm))
-    );
+    const current = active.find((row) => shareKeyPlace(definition, key.algorithm, row.algorithm));
 
     let match: { readonly kid: string; readonly status: StoredKeyStatus } | undefined;
     if (key.purpose === 'cookie_hmac') {
@@ -335,6 +339,7 @@ async function sortEnvironmentKeys<Tx>(
       )?.key;
     }
     if (match === undefined) {
+      await refuseClassicalSwitchPastNextKey(store, realmId, key, tx);
       pending.push(current === undefined ? { key } : { key, replaces: current });
       continue;
     }
@@ -421,17 +426,18 @@ function checkHybridPair(
 ): void {
   const mlDsa = keys.find((key) => key.algorithm === 'ML-DSA-65');
   if (mlDsa === undefined) return;
-  const ed25519 = keys.find((key) => key.algorithm === 'EdDSA');
+  // The pair's first key: the configured Ed25519 or P-384 key (#1245).
+  const classical = keys.find((key) => isPairLead(key));
   const mlDsaIsNew = toImport.includes(mlDsa);
-  if (ed25519 !== undefined && toImport.includes(ed25519) === mlDsaIsNew) return;
-  if (ed25519 === undefined) {
+  if (classical !== undefined && toImport.includes(classical) === mlDsaIsNew) return;
+  if (classical === undefined) {
     if (!mlDsaIsNew) return;
     throw new InvalidConfigurationError(
-      `${mlDsa.variables.join(' and ')} holds an ML-DSA-65 key to import, but no Ed25519 key comes with it: both keys of a hybrid pair are stored together.`,
+      `${mlDsa.variables.join(' and ')} holds an ML-DSA-65 key to import, but no Ed25519 or P-384 key comes with it: both keys of a hybrid pair are stored together.`,
       { variables: mlDsa.variables, realmId }
     );
   }
-  const [fresh, kept] = mlDsaIsNew ? [mlDsa, ed25519] : [ed25519, mlDsa];
+  const [fresh, kept] = mlDsaIsNew ? [mlDsa, classical] : [classical, mlDsa];
   throw new InvalidConfigurationError(
     `${fresh.variables.join(' and ')} holds a ${fresh.algorithm} key the realm's key store lacks, but ${kept.variables.join(' and ')} holds the ${kept.algorithm} key it already stores. Both keys of a hybrid pair are stored, and replaced, together: set ${kept.variables[0]} to a new key as well, and boot again.`,
     { variables: fresh.variables, realmId }
@@ -506,8 +512,54 @@ async function thumbprintsOf(
 }
 
 /**
- * Seal and store the keys to import, as `active` keys. The Ed25519 and
- * ML-DSA-65 keys share one `pair_id` when both are imported.
+ * Refuse a configured classical key of one algorithm while the realm holds a
+ * `next` key of the other (#1245). A realm signs with one classical
+ * algorithm, EdDSA or ES384: the replacement retires the active key, but a
+ * `next` key of its algorithm, published ahead by a rotation, would stay
+ * beside the new key, and every later key the factory creates for the new
+ * algorithm, a rotation's or an emergency retirement's replacement, would be
+ * refused (`CLASSICAL_ALGORITHM_CONFLICT`). A `next` key cannot be retired,
+ * only activated or marked compromised, so the operator decides which.
+ */
+async function refuseClassicalSwitchPastNextKey<Tx>(
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  key: EnvironmentKey,
+  tx: Tx
+): Promise<void> {
+  const definition: KeyPurposeDefinition = KEY_PURPOSES[key.purpose];
+  if ((definition.leadAlgorithms?.length ?? 0) < 2) return;
+  if (!isLeadAlgorithm(definition, key.algorithm)) return;
+  const waiting = (
+    await store.listByRealm(realmId, { purpose: key.purpose, scopeId: null, status: 'next' }, tx)
+  ).find((row) => row.algorithm !== key.algorithm && isLeadAlgorithm(definition, row.algorithm));
+  if (waiting === undefined) return;
+  throw new InvalidConfigurationError(
+    `${key.variables.join(' and ')} holds an ${key.algorithm} key, but the realm's next '${key.purpose}' key '${waiting.kid}' is an ${waiting.algorithm} key, and a realm signs with one classical algorithm. ` +
+      `Take that key out first: let the rotation make it active, or retire it in an emergency retirement, which takes a next key out without a replacement. Or set the variable back.`,
+    {
+      variables: key.variables,
+      realmId,
+      kid: waiting.kid,
+      algorithm: key.algorithm,
+      waitingAlgorithm: waiting.algorithm,
+    }
+  );
+}
+
+/**
+ * Whether a configured key leads the hybrid pair it is imported in: a
+ * `token_signing` key of a lead algorithm, Ed25519 or, since #1245, P-384.
+ */
+function isPairLead(key: EnvironmentKey): boolean {
+  return (
+    key.purpose === 'token_signing' && isLeadAlgorithm(KEY_PURPOSES.token_signing, key.algorithm)
+  );
+}
+
+/**
+ * Seal and store the keys to import, as `active` keys. The classical (Ed25519
+ * or P-384) and ML-DSA-65 keys share one `pair_id` when both are imported.
  */
 async function importKeys<Tx>(
   store: RealmKeyBootStore<Tx>,
@@ -517,8 +569,8 @@ async function importKeys<Tx>(
   at: number,
   tx: Tx
 ): Promise<EnvironmentKeyOutcome[]> {
-  // An ML-DSA-65 key to import comes with its Ed25519 key (`checkHybridPair`),
-  // so the two are the realm's new pair.
+  // An ML-DSA-65 key to import comes with its classical key
+  // (`checkHybridPair`), so the two are the realm's new pair.
   const pairId = keys.some((key) => key.algorithm === 'ML-DSA-65') ? randomUUID() : null;
 
   const imported: EnvironmentKeyOutcome[] = [];
@@ -546,7 +598,7 @@ async function importKeys<Tx>(
       algorithm: key.algorithm,
       kid: key.kid,
       status: 'active' as const,
-      pairId: key.algorithm === 'EdDSA' || key.algorithm === 'ML-DSA-65' ? pairId : null,
+      pairId: isPairLead(key) || key.algorithm === 'ML-DSA-65' ? pairId : null,
       ciphertext: sealed.ciphertext,
       iv: sealed.iv,
       wrappedDek: sealed.wrappedDek,

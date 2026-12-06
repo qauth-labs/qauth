@@ -22,6 +22,7 @@ import { isAllowedBySigningMode } from './key-generation';
 import {
   isHybridCompanion,
   isKeyPurpose,
+  isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -376,7 +377,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     algorithm: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): KeyAlgorithm | undefined {
-    if (!hybridSigning || algorithm !== definition.defaultAlgorithm) return undefined;
+    if (!hybridSigning || !isLeadAlgorithm(definition, algorithm)) return undefined;
     return pairCompanionOf(definition, keys);
   }
 

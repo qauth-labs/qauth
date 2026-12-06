@@ -87,16 +87,19 @@ export function jwsPurposeOfTyp(typ: unknown): JwsSigningPurpose | undefined {
  * The algorithm a realm signs its ID tokens with, and so its logout tokens
  * (OpenID Connect Back-Channel Logout 1.0 §2.4, #624): `RS256` while the realm
  * holds an active RS256 `token_signing` key, which the OpenID certification
- * suite verifies (#309), and `EdDSA` otherwise. The auth server's ID tokens
+ * suite verifies (#309); otherwise its classical key's, `ES384` while it holds
+ * an active P-384 key (#1245), and `EdDSA` else. The auth server's ID tokens
  * and the signer's logout tokens both take it from here.
  *
  * @param activeAlgorithms - the algorithms of the realm's active `token_signing` keys
  */
-export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 'EdDSA' {
+export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 'ES384' | 'EdDSA' {
+  let es384 = false;
   for (const algorithm of activeAlgorithms) {
     if (algorithm === 'RS256') return 'RS256';
+    if (algorithm === 'ES384') es384 = true;
   }
-  return 'EdDSA';
+  return es384 ? 'ES384' : 'EdDSA';
 }
 
 /**

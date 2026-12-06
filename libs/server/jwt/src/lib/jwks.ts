@@ -45,6 +45,24 @@ export interface Rs256Jwk extends Record<string, unknown> {
 }
 
 /**
+ * An `EC` P-384 JWK publishing a realm's ES384 public key on
+ * `/.well-known/jwks.json` (#1245): the classical token or event key of a
+ * realm that signs with P-384 instead of Ed25519. Public members only (RFC
+ * 7518 §6.2.1); never `d`.
+ */
+export interface Es384Jwk extends Record<string, unknown> {
+  kty: 'EC';
+  crv: 'P-384';
+  /** base64url x coordinate (RFC 7518 §6.2.1.2). */
+  x: string;
+  /** base64url y coordinate (RFC 7518 §6.2.1.3). */
+  y: string;
+  use: 'sig';
+  alg: 'ES384';
+  kid?: string;
+}
+
+/**
  * RSA JWK members that carry PRIVATE key material (RFC 7518 §6.3.2). None may
  * ever appear in a published JWK; {@link exportRs256PublicJwk} builds its result
  * from the public members only, and additionally asserts none of these leaked.

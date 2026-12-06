@@ -15,17 +15,26 @@ import {
   KeyIdConflictError,
   NextKeyConflictError,
 } from './key-creation-errors';
-import { assertAllowedBySigningMode, generateKeyMaterial } from './key-generation';
+import {
+  assertAllowedBySigningMode,
+  generateKeyMaterial,
+  HYBRID_MODE_REQUIRED,
+} from './key-generation';
 import {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
+  defaultAlgorithmOf,
+  defaultCompanionOf,
   hybridCompanionsOf,
   isHybridCompanion,
   isKeyPurpose,
+  isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
   type KeyPurposeDefinition,
+  leadAlgorithmsOf,
+  shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './key-purposes';
 import type { NewKeyStatus, NewStoredKey, RealmKeyStore, StoredKeySummary } from './key-store';
@@ -58,8 +67,8 @@ export interface KeyFactoryOptions<Tx> {
    */
   readonly enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
   /**
-   * `HYBRID_SIGNING_ENABLED`. When on, a new EdDSA `token_signing` key is
-   * created together with an ML-DSA-65 key, and both share one `pair_id`
+   * `HYBRID_SIGNING_ENABLED`. When on, a new EdDSA or ES384 `token_signing`
+   * key is created together with an ML-DSA key, and both share one `pair_id`
    * (ADR-005).
    */
   readonly hybridSigning: boolean;
@@ -212,8 +221,8 @@ export interface ActivatedKey {
 export interface KeyFactory<Tx> {
   /**
    * Generate, seal and store one key, in one transaction. With hybrid signing
-   * on, an EdDSA `token_signing` key comes with its ML-DSA-65 companion, and
-   * both are stored together.
+   * on, an EdDSA or ES384 `token_signing` key comes with its ML-DSA
+   * companion, and both are stored together.
    *
    * @returns the stored keys: the requested key first, then its hybrid
    *   companion if there is one.
@@ -403,9 +412,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
   }
 
   if (hybridSigning && !enabledSignatureAlgorithms.includes('ML-DSA-65')) {
-    throw new InvalidConfigurationError(
-      "HYBRID_SIGNING_ENABLED=true requires SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65'."
-    );
+    throw new InvalidConfigurationError(HYBRID_MODE_REQUIRED);
   }
 
   function resolveRequest(input: Omit<CreateKeyInput<Tx>, 'tx'>): KeyRequest {
@@ -425,7 +432,9 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
     const scopeId = resolveScopeId(purpose, definition, input.scopeId);
 
-    const algorithm = input.algorithm ?? definition.defaultAlgorithm;
+    // The mode names the default where the purpose has more than one lead
+    // algorithm (#1245): ES384 under an ecdsa-p384 mode.
+    const algorithm = input.algorithm ?? defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
     if (!definition.algorithms.includes(algorithm)) {
       throw new KeyCreationRefusedError(
         'ALGORITHM_NOT_ALLOWED',
@@ -438,14 +447,13 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       throw new KeyCreationRefusedError(
         'HYBRID_COMPANION_ONLY',
         `A '${algorithm}' key of purpose '${purpose}' is created only with its ` +
-          `'${definition.defaultAlgorithm}' key, as a hybrid pair`
+          `'${leadAlgorithmsOf(definition).join("' or '")}' key, as a hybrid pair`
       );
     }
 
     const algorithms: KeyAlgorithm[] = [algorithm];
     const companions = hybridCompanionsOf(definition);
-    const pairs =
-      hybridSigning && companions.length > 0 && algorithm === definition.defaultAlgorithm;
+    const pairs = hybridSigning && companions.length > 0 && isLeadAlgorithm(definition, algorithm);
     const { companion } = input;
     if (companion !== undefined) {
       if (!pairs) {
@@ -465,7 +473,11 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       }
     }
     if (pairs) {
-      const second = companion ?? definition.hybridCompanion ?? companions[0];
+      // The mode names the default where the purpose has more than one (#1245).
+      const second = companion ?? defaultCompanionOf(definition, enabledSignatureAlgorithms);
+      if (second === undefined) {
+        throw new Error(`Key purpose '${purpose}' pairs its keys but names no companion`);
+      }
       assertAllowedBySigningMode(second, enabledSignatureAlgorithms);
       algorithms.push(second);
     }
@@ -573,25 +585,46 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       if ((await store.findByKid(created.realmId, created.kid, tx)) !== undefined) {
         throw new KeyIdConflictError(created.kid);
       }
+      const definition: KeyPurposeDefinition = KEY_PURPOSES[created.purpose];
+      // A realm signs with one classical algorithm (#1245): no active or next
+      // ES384 key beside an active or next EdDSA one, nor the reverse. Moving
+      // a realm to another is a planned switch (#1195), never a key created
+      // beside the old one, so the signer never has two to choose from.
+      if ((definition.leadAlgorithms?.length ?? 0) > 1) {
+        const other = (
+          await store.listByRealm(
+            created.realmId,
+            { purpose: created.purpose, scopeId: created.scopeId },
+            tx
+          )
+        ).find(
+          (key) =>
+            (key.status === 'active' || key.status === 'next') &&
+            key.algorithm !== created.algorithm &&
+            isLeadAlgorithm(definition, key.algorithm) &&
+            isLeadAlgorithm(definition, created.algorithm)
+        );
+        if (other !== undefined) {
+          throw new KeyCreationRefusedError(
+            'CLASSICAL_ALGORITHM_CONFLICT',
+            `The realm's '${created.purpose}' keys are ${other.algorithm} keys (a ${other.status} ` +
+              `one is '${other.kid}'), so it takes no ${created.status} ${created.algorithm} key: ` +
+              'a realm signs with one classical algorithm'
+          );
+        }
+      }
       // One key of each status signs or waits per realm, purpose, scope and
       // algorithm. The active rule has the one-active index behind it; the
       // next rule is this check alone. The second keys of hybrid pairs count
       // as one algorithm (#1198): a realm's active pair has one companion,
-      // ML-DSA-65 or ML-DSA-87, never one of each.
+      // ML-DSA-65 or ML-DSA-87, never one of each; and so do the lead
+      // algorithms, EdDSA and ES384 (#1245).
       const sameStatus = await store.listByRealm(
         created.realmId,
         { purpose: created.purpose, scopeId: created.scopeId, status: created.status },
         tx
       );
-      const definition: KeyPurposeDefinition = KEY_PURPOSES[created.purpose];
-      const companion = isHybridCompanion(definition, created.algorithm);
-      if (
-        sameStatus.some(
-          (key) =>
-            key.algorithm === created.algorithm ||
-            (companion && isHybridCompanion(definition, key.algorithm))
-        )
-      ) {
+      if (sameStatus.some((key) => shareKeyPlace(definition, key.algorithm, created.algorithm))) {
         throw created.status === 'active'
           ? new ActiveKeyConflictError(created.purpose, created.algorithm)
           : new NextKeyConflictError(created.purpose, created.algorithm);
@@ -729,23 +762,25 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
             { purpose, scopeId: null, status: 'active' },
             tx
           );
-          // The pair's second key may be of any of the purpose's companion
-          // algorithms: the one the realm chose (#1198).
+          // The pair's first key may be of any of the purpose's lead
+          // algorithms (#1245), and its second of any of its companion
+          // algorithms (#1198): the ones the realm has.
           const present = active
             .map((key) => key.algorithm)
             .filter(
               (algorithm) =>
-                algorithm === definition.defaultAlgorithm ||
+                isLeadAlgorithm(definition, algorithm) ||
                 (pairs && isHybridCompanion(definition, algorithm))
             );
-          const lead = present.includes(definition.defaultAlgorithm);
+          const lead = present.some((algorithm) => isLeadAlgorithm(definition, algorithm));
           const second = present.some((algorithm) => isHybridCompanion(definition, algorithm));
           if (lead && (!pairs || second)) continue;
           if (present.length > 0) {
             throw new KeyCreationRefusedError(
               'HYBRID_PAIR_INCOMPLETE',
               `The realm's active '${purpose}' keys are not a complete hybrid pair ` +
-                `(active: ${present.join(', ')}; a pair is ${definition.defaultAlgorithm} and ` +
+                `(active: ${present.join(', ')}; a pair is ` +
+                `${leadAlgorithmsOf(definition).join(' or ')} and ` +
                 `one of ${companions.join(', ')}). Rotate them to a new pair.`
             );
           }

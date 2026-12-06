@@ -23,6 +23,7 @@ import {
   hashRefreshToken,
   ID_TOKEN_TYP,
   type IdTokenSigningAlgorithm,
+  isAccessTokenAlgorithm,
   type PublishedJwk,
   selectJwksKey,
   verifyAccessToken,
@@ -104,11 +105,11 @@ interface VerifyingKey {
   readonly key: SigningKey;
 }
 
-/** The algorithm every access token is signed with. */
-const ACCESS_TOKEN_ALGORITHM = 'EdDSA';
-
-/** The algorithms an ID token is signed with: RS256 when the realm has an RS256 key (#309), else EdDSA. */
-const ID_TOKEN_ALGORITHMS: readonly IdTokenSigningAlgorithm[] = ['RS256', 'EdDSA'];
+/**
+ * The algorithms an ID token is signed with: RS256 when the realm has an RS256
+ * key (#309), else its classical key's, EdDSA or ES384 (#1245).
+ */
+const ID_TOKEN_ALGORITHMS: readonly IdTokenSigningAlgorithm[] = ['RS256', 'EdDSA', 'ES384'];
 
 function isIdTokenAlgorithm(alg: unknown): alg is IdTokenSigningAlgorithm {
   return ID_TOKEN_ALGORITHMS.some((candidate) => candidate === alg);
@@ -229,7 +230,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         : undefined;
     if (hybridSigningEnabled && pqcBackend === undefined) {
       throw new Error(
-        "jwtPlugin: hybridSigningEnabled requires enabledSignatureAlgorithms with ML-DSA-65 (SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65')."
+        'jwtPlugin: hybridSigningEnabled requires enabledSignatureAlgorithms with ML-DSA-65 (a SIGNING_ALGORITHM_MODE that names an ML-DSA set).'
       );
     }
     // #1187: with hybrid signing on, the server checks the ML-DSA half of
@@ -256,10 +257,15 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       key: VerificationKey,
       alg: IdTokenSigningAlgorithm
     ): Promise<SigningKey> {
-      // The public value (`x` of an OKP key, `n` of an RSA key) is part of
-      // the key, so a kid a realm ever reused for another key would not find
-      // the old one.
-      const publicValue = String(alg === 'RS256' ? key.publicJwk.n : key.publicJwk.x);
+      // The public value (`x` of an OKP key, `x` and `y` of an EC key, `n` of
+      // an RSA key) is part of the key, so a kid a realm ever reused for
+      // another key would not find the old one.
+      const publicValue =
+        alg === 'RS256'
+          ? String(key.publicJwk.n)
+          : alg === 'ES384'
+            ? `${String(key.publicJwk.x)}.${String(key.publicJwk.y)}`
+            : String(key.publicJwk.x);
       const cacheKey = `${realmId}\u0000${alg}\u0000${key.kid}\u0000${publicValue}`;
       let imported = importedKeys.get(cacheKey);
       if (imported === undefined) {
@@ -276,7 +282,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     }
 
     /**
-     * The realm's EdDSA keys that may have signed `token`, from its
+     * The realm's classical keys (EdDSA or, since #1245, ES384) that may have
+     * signed `token`, from its
      * verification set ({@link verificationKeyFor}), so a token a retired key
      * signed still verifies until that key's retention ends (#492): the one
      * key its `(kid, alg)` names or, for a token issued before tokens named
@@ -286,22 +293,27 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * read unverified, only to pick the key; the signature check with that key
      * comes next.
      *
-     * @throws JWTInvalidError when the token is malformed, is not EdDSA, or
-     *   names a key the realm does not list for verification
+     * @throws JWTInvalidError when the token is malformed, is neither EdDSA
+     *   nor ES384, or names a key the realm does not list for verification
      */
     async function accessTokenKeys(
       realm: Pick<TokenRealm, 'id'>,
       token: string
     ): Promise<{ keys: VerifyingKey[]; verificationKeys: readonly VerificationKey[] }> {
       const header = decodeProtectedHeaderUnsafe(token);
-      if (header['alg'] !== ACCESS_TOKEN_ALGORITHM) {
-        throw new JWTInvalidError('Invalid JWT token: an access token is signed with EdDSA');
+      const alg = header['alg'];
+      if (!isAccessTokenAlgorithm(alg)) {
+        throw new JWTInvalidError(
+          'Invalid JWT token: an access token is signed with EdDSA or ES384'
+        );
       }
       const kid = header['kid'];
       if (kid !== undefined && typeof kid !== 'string') {
         throw new JWTInvalidError('Invalid JWT token: kid is not a string');
       }
-      const found = await realmKeysFor(realm, ACCESS_TOKEN_ALGORITHM, kid);
+      // The key `(kid, alg)` names must be of that algorithm, so the header's
+      // `alg` picks no key of the other type (verificationKeyFor).
+      const found = await realmKeysFor(realm, alg, kid);
       if (found.keys.length === 0) {
         throw new JWTInvalidError('Invalid JWT token: no key of this realm verifies it');
       }
@@ -566,6 +578,12 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       return new Set(keys.filter((key) => key.status === 'active').map((key) => key.algorithm));
     }
 
+    /**
+     * A realm's classical token algorithms (#1245): ID tokens and access
+     * tokens are signed with one of them when the realm has no RS256 key.
+     */
+    const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384'] as const;
+
     const jwtUtils: JwtUtils = {
       async signAccessToken(realm, payload) {
         // `expiresInOverride` replaces the configured lifespan, verbatim: the
@@ -628,9 +646,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         //
         // #309: a realm with an active RS256 key signs its ID tokens with
         // RS256 (what the OIDC Basic/Config certification suite, #286,
-        // requires to verify); otherwise with its EdDSA key. Access tokens
-        // always stay EdDSA. Either way the signer stamps the key's `kid`, so
-        // the ID token resolves unambiguously against the realm's JWKS.
+        // requires to verify); otherwise with its classical key, EdDSA or
+        // ES384 (#1245). Access tokens always take the classical key. Either
+        // way the signer stamps the key's `kid`, so the ID token resolves
+        // unambiguously against the realm's JWKS.
         const { expiresInOverride, ...fields } = payload;
         const { claims, audience } = buildIdTokenClaims(fields);
         // The signer signs logout tokens by the same rule (#624).
@@ -654,14 +673,15 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // expired or not. The key is picked as for an access token, by the
         // header's `(kid, alg)` among the realm's verification keys, so a
         // retired key verifies within its retention (#492); but an ID token
-        // may be RS256 as well as EdDSA (#309). The header is read unverified
+        // may be RS256 as well as EdDSA or ES384 (#309, #1245). The header is
+        // read unverified
         // only to pick the key; the lib verifies the signature, the issuer
         // and the signed `typ` with it.
         const header = decodeProtectedHeaderUnsafe(token);
         const alg = header['alg'];
         if (!isIdTokenAlgorithm(alg)) {
           throw new JWTInvalidError(
-            'Invalid ID token hint: an ID token is signed with RS256 or EdDSA'
+            'Invalid ID token hint: an ID token is signed with RS256, EdDSA or ES384'
           );
         }
         const kid = header['kid'];
@@ -712,11 +732,24 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       },
       async getIdTokenSigningAlgValuesSupported(realm) {
         // #309: RS256 is advertised FIRST and is the default ID-token signature
-        // when the realm has an RS256 key (what OIDC Basic/Config
-        // certification, #286, requires). EdDSA stays advertised so existing
-        // RPs keep working.
-        const algorithms = await activeTokenAlgorithms(realm);
-        return algorithms.has('RS256') ? ['RS256', 'EdDSA'] : ['EdDSA'];
+        // when the realm has an active RS256 key (what OIDC Basic/Config
+        // certification, #286, requires). Then the classical algorithms the
+        // realm has a verification key for (#1245): the one its active key
+        // signs with first, then the other while a retired key of it still
+        // verifies. Discovery names only algorithms the realm's JWKS has a
+        // key for, so a realm that holds no P-384 key does not advertise
+        // ES384 and an Ed25519 realm's document is what it was. EdDSA is the
+        // fallback of a realm with no classical key, as it always was.
+        const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+        const active = new Set(
+          keys.filter((key) => key.status === 'active').map((key) => key.algorithm)
+        );
+        const published = new Set(keys.map((key) => key.algorithm));
+        const classical = CLASSICAL_TOKEN_ALGORITHMS.filter((algorithm) =>
+          published.has(algorithm)
+        ).sort((left, right) => Number(active.has(right)) - Number(active.has(left)));
+        const listed = classical.length > 0 ? classical : ['EdDSA'];
+        return active.has('RS256') ? ['RS256', ...listed] : listed;
       },
       async getJwks(realm) {
         // The realm's published `token_signing` keys in their window: the

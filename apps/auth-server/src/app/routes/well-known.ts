@@ -85,9 +85,10 @@ export default async function (fastify: FastifyInstance) {
     // so advertising the grant would be a false capability claim.
     idJagEnabled: env.ID_JAG_ENABLED && env.ID_JAG_TRUSTED_ISSUERS.length > 0,
     // #309: advertise exactly the ID-token signing algorithms the realm has
-    // active keys for — `['RS256','EdDSA']` when it publishes an active RS256
-    // key, else `['EdDSA']` (#491). Read from the realm's published keys, as
-    // its JWKS is, never from the process.
+    // keys for — `['RS256','EdDSA']` when it publishes an active RS256
+    // key, else `['EdDSA']` (#491), with `ES384` for a realm that signs with
+    // P-384 keys (#1245). Read from the realm's published keys, as its JWKS
+    // is, never from the process.
     idTokenSigningAlgValuesSupported:
       await fastify.jwtUtils.getIdTokenSigningAlgValuesSupported(realm),
     // RFC 9449 §5.1 (#480): the DPoP proof algorithms, only while DPOP_ENABLED
@@ -156,7 +157,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
+          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },

@@ -8,7 +8,8 @@ signing/verification from any specific cryptographic backend, per
 ## Why
 
 QAuth signs OAuth 2.1 access tokens and OIDC ID tokens as a core function. To
-keep crypto-agility (Ed25519 by default; hybrid ML-DSA-65 or ML-DSA-87 + Ed25519 as an option)
+keep crypto-agility (Ed25519 by default, ECDSA P-384 as an option; hybrid
+ML-DSA-65 or ML-DSA-87 + Ed25519 or P-384 as an option)
 without rewriting service code on every backend change, signing,
 verification, and key generation are meant to go through this small interface.
 `@qauth-labs/server-jwt` signs, verifies and imports keys through it, but calls
@@ -21,7 +22,7 @@ signing and key generation.
 Behind the seam, `jose` signs the classical JWS. ML-DSA-65 and ML-DSA-87
 (#1198) run on `@noble/post-quantum` (`ml_dsa65`, `ml_dsa87`), one backend
 each, and a key is of one set only: `MlDsaKey.alg`. Hybrid ML-DSA + Ed25519
-signing (`signHybrid` / `verifyHybrid`) has shipped, off by default behind
+or P-384 signing (`signHybrid` / `verifyHybrid`) has shipped, off by default behind
 `HYBRID_SIGNING_ENABLED`. The signed `pqc_alg` names the key's set, and
 `verifyHybrid` refuses a key of another set than the one it names.
 The native binding in
@@ -96,7 +97,7 @@ the pin.
 
 ## ES256 and JWE (#298)
 
-`JwsAlgorithm` is `'EdDSA' | 'RS256' | 'ES256'`. `ES256` (ECDSA P-256 +
+`JwsAlgorithm` is `'EdDSA' | 'RS256' | 'ES256' | 'ES384'`. `ES256` (ECDSA P-256 +
 SHA-256) exists for the **wallet-federation** surface — OID4VP request-object
 signing and verification of wallet-supplied JWTs — because HAIP §7 names it as
 the one mandatory signature algorithm and wallet secure elements do P-256.
@@ -107,10 +108,18 @@ Two properties are load-bearing and must not be relaxed:
   byte-level `SignatureBackend` dispatch seam behind ADR-005 hybrid signing.
   Keeping ES256 out of it means `getSignatureBackend`, `PqcBackendSelection` and
   `SIGNING_ALGORITHM_MODE` cannot even name it, so QAuth's own token issuance
-  stays EdDSA/hybrid as a _structural_ fact rather than a convention.
+  stays EdDSA/ES384/hybrid as a _structural_ fact rather than a convention.
 - **Widening the union widens nothing at any verifier.** Acceptance is decided
   per call site by `VerifyOptions.algorithms`, which every verifier pins
-  explicitly. `verifyAccessToken` still pins `['EdDSA']`.
+  explicitly. `verifyAccessToken` pins `['EdDSA', 'ES384']`.
+
+`ES384` (ECDSA P-384 + SHA-384, #1245) is the other classical half of QAuth's
+own tokens, beside `EdDSA` (`HYBRID_CLASSICAL_ALGORITHMS`): ADR-005's
+2026-12-05 amendment moves the classical half to P-384. It IS a
+`SignatureAlgorithm`, so `SIGNING_ALGORITHM_MODE` can name it, but like
+`EdDSA` it has no byte-level backend: `jose` signs it. `signHybrid` takes the
+classical key's algorithm as `classicalAlg` (`EdDSA` by default), and
+`verifyHybrid` takes either, the key deciding which.
 
 ### JWE — `ECDH-ES` (P-256) with `A128GCM` / `A256GCM`
 

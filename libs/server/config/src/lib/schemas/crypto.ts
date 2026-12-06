@@ -7,12 +7,13 @@ import { z } from 'zod';
  * Crypto / signing environment configuration (ADR-005, #243 + #245).
  *
  * `SIGNING_ALGORITHM_MODE` (#243) is the runtime algorithm-selection flag —
- * both the classical Ed25519 path and the ML-DSA-65 backend are compiled in,
- * and this decides which are ENABLED at runtime.
+ * the classical Ed25519 and P-384 paths and the ML-DSA backends are compiled
+ * in, and this decides which are ENABLED at runtime, and which of them a
+ * realm's new token keys get (see {@link SIGNING_ALGORITHM_MODES}).
  *
- * `HYBRID_SIGNING_ENABLED` (#245, #275) turns on hybrid (Ed25519 + ML-DSA-65)
- * access-token issuance. Enabling it REQUIRES `SIGNING_ALGORITHM_MODE` =
- * `ed25519+ml-dsa-65` — enforced here at startup (fail-fast). The ML-DSA-65
+ * `HYBRID_SIGNING_ENABLED` (#245, #275) turns on hybrid (classical + ML-DSA)
+ * access-token issuance. Enabling it REQUIRES a `SIGNING_ALGORITHM_MODE` that
+ * names an ML-DSA set — enforced here at startup (fail-fast). The ML-DSA-65
  * key is the realm's, in its key store (ADR-019 Decision 9, #491): a fresh
  * deployment generates the pair, `JWT_MLDSA_PRIVATE_KEY` imports one, and the
  * key boot step refuses to start a realm whose active token keys are half a
@@ -28,7 +29,8 @@ import { z } from 'zod';
  * which once did, and `PQC_SELF_CONTAINED_ACK` are removed keys
  * (`registry/removed.ts`).
  *
- * FAIL-SAFE DEFAULTS: `ed25519`, hybrid off — post-quantum is strictly opt-in.
+ * FAIL-SAFE DEFAULTS: `ed25519`, hybrid off — post-quantum is strictly opt-in,
+ * and so is P-384 until #1195.
  */
 function resolveMlDsaSeed(directValue?: string, filePath?: string): string | undefined {
   if (filePath) {
@@ -69,9 +71,51 @@ function describeInvalidMlDsaSeed(seed: string): string | null {
   return null;
 }
 
+/**
+ * The values of `SIGNING_ALGORITHM_MODE`, and the signature algorithms each
+ * enables (`enabledSignatureAlgorithms`).
+ *
+ * Every mode enables both classical algorithms, `EdDSA` (Ed25519) and `ES384`
+ * (P-384, #1245), and every mode that names an ML-DSA set enables both sets,
+ * ML-DSA-65 and ML-DSA-87 (#1198): a realm keeps signing and rotating the keys
+ * it has, whichever mode the deployment moves to, and every verifier accepts
+ * all of them before any realm signs with them. What a mode chooses is what a
+ * realm's NEW keys get when nobody names an algorithm: its first token and
+ * event keys, and the second key of its first hybrid pair. That is why the
+ * list is ordered: the classical algorithm and the ML-DSA set the mode names
+ * come first among their kind (`ecdsa-p384+ml-dsa-87` lists `ES384` before
+ * `EdDSA` and `ML-DSA-87` before `ML-DSA-65`), and the key factory reads the
+ * first of each kind (`defaultAlgorithmOf` in `@qauth-labs/server-keys`).
+ *
+ * The `ecdsa-p384` values are ADR-005's 2026-12-05 amendment (#1245). No
+ * default changes here: `ed25519` stays the default until #1195.
+ */
+export const SIGNING_ALGORITHM_MODES = {
+  ed25519: ['EdDSA', 'ES384'],
+  'ed25519+ml-dsa-65': ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384'],
+  'ecdsa-p384': ['ES384', 'EdDSA'],
+  'ecdsa-p384+ml-dsa-65': ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+  'ecdsa-p384+ml-dsa-87': ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA'],
+} as const satisfies Record<string, readonly SignatureAlgorithm[]>;
+
+/** A value of `SIGNING_ALGORITHM_MODE`. See {@link SIGNING_ALGORITHM_MODES}. */
+export type SigningAlgorithmMode = keyof typeof SIGNING_ALGORITHM_MODES;
+
+/** The modes that name an ML-DSA set: the ones `HYBRID_SIGNING_ENABLED=true` requires. */
+export const HYBRID_SIGNING_ALGORITHM_MODES = [
+  'ed25519+ml-dsa-65',
+  'ecdsa-p384+ml-dsa-65',
+  'ecdsa-p384+ml-dsa-87',
+] as const satisfies readonly SigningAlgorithmMode[];
+
+const SIGNING_ALGORITHM_MODE_NAMES = Object.keys(SIGNING_ALGORITHM_MODES) as [
+  SigningAlgorithmMode,
+  ...SigningAlgorithmMode[],
+];
+
 export const cryptoEnvSchema = z
   .object({
-    SIGNING_ALGORITHM_MODE: z.enum(['ed25519', 'ed25519+ml-dsa-65']).default('ed25519'),
+    SIGNING_ALGORITHM_MODE: z.enum(SIGNING_ALGORITHM_MODE_NAMES).default('ed25519'),
     HYBRID_SIGNING_ENABLED: z
       .enum(['true', 'false', '1', '0'])
       .default('false')
@@ -122,11 +166,13 @@ export const cryptoEnvSchema = z
     // process of a hybrid deployment sets it, whatever its roles (#495): a
     // process without the signer verifies hybrid tokens with the realm's
     // published ML-DSA-65 keys (#491), and answers 503 when asked to sign.
-    if (data.SIGNING_ALGORITHM_MODE !== 'ed25519+ml-dsa-65') {
+    if (
+      !(HYBRID_SIGNING_ALGORITHM_MODES as readonly string[]).includes(data.SIGNING_ALGORITHM_MODE)
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['SIGNING_ALGORITHM_MODE'],
-        message: "HYBRID_SIGNING_ENABLED=true requires SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65'.",
+        message: `HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: ${HYBRID_SIGNING_ALGORITHM_MODES.map((mode) => `'${mode}'`).join(', ')}.`,
       });
     }
     // No ML-DSA-65 variable is required (#491): the realm's key store holds
@@ -134,15 +180,10 @@ export const cryptoEnvSchema = z
     // refuses to start a realm whose active token keys are half a pair.
   })
   .transform((data) => {
-    // The hybrid mode enables both ML-DSA parameter sets (#1198): ML-DSA-65,
-    // the default partner of a new pair, and ML-DSA-87, which a realm takes by
-    // creating a pair with it. Every verifier accepts either set before any
-    // realm signs with ML-DSA-87; ADR-005's `ecdsa-p384+ml-dsa-87` comes with
-    // the P-384 classical half (#1245).
+    // Ordered: the algorithms the mode names come first among their kind
+    // (SIGNING_ALGORITHM_MODES).
     const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
-      data.SIGNING_ALGORITHM_MODE === 'ed25519+ml-dsa-65'
-        ? (['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const)
-        : (['EdDSA'] as const);
+      SIGNING_ALGORITHM_MODES[data.SIGNING_ALGORITHM_MODE];
     return {
       SIGNING_ALGORITHM_MODE: data.SIGNING_ALGORITHM_MODE,
       HYBRID_SIGNING_ENABLED: data.HYBRID_SIGNING_ENABLED,

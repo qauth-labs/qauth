@@ -42,8 +42,8 @@ import introspectRoute from './routes/oauth/introspect';
 import pqcSignatureRoute from './routes/pqc/signature';
 
 /**
- * Size measurement for ADR-005 (#247, re-measured by #1194, and for an
- * ML-DSA-87 partner by #1198).
+ * Size measurement for ADR-005 (#247, re-measured by #1194, for an ML-DSA-87
+ * partner by #1198, and for a realm whose classical key is P-384 by #1245).
  *
  * Every number comes from the path a deployment with hybrid signing on runs
  * today, once for a realm whose pair has an ML-DSA-65 partner and once for
@@ -121,6 +121,9 @@ const BUDGETS = Object.freeze({
     storeEntry: 6912,
   }),
 } satisfies Record<Companion, Record<string, number>>);
+
+/** RFC 7518 §3.4: an ES384 signature is R || S, 48 bytes each. */
+const ES384_SIGNATURE_BYTES = 96;
 
 /**
  * FIPS 204 Table 2: an ML-DSA-65 signature is 3309 bytes, so its unpadded
@@ -212,12 +215,16 @@ function createRedisDouble() {
 }
 
 /**
- * A server with hybrid signing on, whose realm holds an EdDSA token pair with
- * a `companion` partner, the introspection route and the reference endpoint.
- * Every client authenticates and every user is enabled: the bench measures
- * the answer, not the checks.
+ * A server with hybrid signing on, whose realm holds a token pair of
+ * `classical` (EdDSA unless named, ES384 for #1245) with a `companion`
+ * partner, the introspection route and the reference endpoint. Every client
+ * authenticates and every user is enabled: the bench measures the answer,
+ * not the checks.
  */
-async function buildApp(companion: Companion): Promise<{
+async function buildApp(
+  companion: Companion,
+  classical: 'EdDSA' | 'ES384' = 'EdDSA'
+): Promise<{
   app: FastifyInstance;
   redis: ReturnType<typeof createRedisDouble>;
   realm: TokenRealm;
@@ -227,7 +234,11 @@ async function buildApp(companion: Companion): Promise<{
   // A refresh interval of 0, so the JWKS shows a rotation at once.
   const signer = createTestSigner({ hybridSigning: true, refreshIntervalMs: 0 });
   const realm = {
-    id: await signer.addRealm({ issuer: ISSUER, hybridCompanion: companion }),
+    id: await signer.addRealm({
+      issuer: ISSUER,
+      hybridCompanion: companion,
+      ...(classical === 'ES384' ? { es384: true } : {}),
+    }),
     issuer: ISSUER,
   };
   const rs256Realm = {
@@ -262,7 +273,11 @@ async function buildApp(companion: Companion): Promise<{
     accessTokenLifespan: 900,
     refreshTokenLifespan: 3600,
     hybridSigningEnabled: true,
-    enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65, PQC_ALG_ML_DSA_87],
+    // The order of the realm's SIGNING_ALGORITHM_MODE: its classical algorithm first.
+    enabledSignatureAlgorithms:
+      classical === 'ES384'
+        ? ['ES384', PQC_ALG_ML_DSA_65, PQC_ALG_ML_DSA_87, 'EdDSA']
+        : ['EdDSA', PQC_ALG_ML_DSA_65, PQC_ALG_ML_DSA_87, 'ES384'],
     pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
   });
   await app.register(introspectRoute, { prefix: '/oauth' });
@@ -515,6 +530,132 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
 
       // Each number within its budget. The store budget bounds the memory for
       // 10 000 and 100 000 live tokens too, which is that entry times the count.
+      for (const name of Object.keys(BUDGET) as (keyof typeof BUDGET)[]) {
+        expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(BUDGET[name]);
+      }
+
+      await app.close();
+    }
+  );
+});
+
+describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => {
+  it.each([PQC_ALG_ML_DSA_65, PQC_ALG_ML_DSA_87] as const)(
+    'measures its hybrid tokens, its ID token and its JWKS with P-384 pairs, within budget, for an %s partner',
+    async (companion) => {
+      // Held to the budgets of an EdDSA realm (#1194, #1198): measured
+      // 2026-12-06, a P-384 signature's 42 more characters and a P-384 key's
+      // `y` leave every number under its budget.
+      const EDDSA_BUDGET = BUDGETS[companion];
+      const BUDGET = {
+        userAccessToken: EDDSA_BUDGET.userAccessToken,
+        agentAccessToken: EDDSA_BUDGET.agentAccessToken,
+        idTokenEs384: EDDSA_BUDGET.idTokenEdDsa,
+        introspectionUser: EDDSA_BUDGET.introspectionUser,
+        jwksOnePair: EDDSA_BUDGET.jwksOnePair,
+        jwksActiveAndRetiredPair: EDDSA_BUDGET.jwksActiveAndRetiredPair,
+      };
+      const { app, realm, signer } = await buildApp(companion, 'ES384');
+
+      const userToken = await issueAccessToken(app, realm, USER_TOKEN);
+      const agentToken = await issueAccessToken(app, realm, AGENT_TOKEN);
+      const idToken = await app.jwtUtils.signIdToken(realm, ID_TOKEN);
+
+      // The same carrier as an EdDSA token's, with ES384 as its alg.
+      for (const token of [userToken, agentToken]) {
+        expect(protectedHeaderOf(token)).toEqual({
+          alg: 'ES384',
+          kid: expect.any(String),
+          typ: 'at+jwt',
+          pqc_ver: PQC_PARALLEL_HYBRID_ID,
+          pqc_alg: companion,
+          pqc_kid: expect.any(String),
+        });
+        expect(token.split('.')[2]).toHaveLength(base64urlLength(ES384_SIGNATURE_BYTES));
+      }
+      expect(protectedHeaderOf(idToken)).toEqual({
+        alg: 'ES384',
+        kid: expect.any(String),
+        typ: 'JWT',
+      });
+
+      const userIntrospection = await introspect(app, userToken, PORTAL_CLIENT_ID, companion);
+
+      // The realm JWKS with its one P-384 pair, then after a rotation that
+      // keeps the realm on P-384: the new pair active, the old one retired.
+      const onePair = await jwksOf(app, realm);
+      expect(onePair.jwks.keys.map((key) => [key['kty'], key['alg']])).toEqual(
+        expect.arrayContaining([
+          ['EC', 'ES384'],
+          ['AKP', companion],
+        ])
+      );
+      expect(onePair.jwks.keys).toHaveLength(2);
+      expect(onePair.jwks.keys.find((key) => key['kty'] === 'EC')).toMatchObject({
+        crv: 'P-384',
+        use: 'sig',
+      });
+      await signer.rotateTokenKeys(realm.id, { algorithm: 'ES384' });
+      const twoPairs = await jwksOf(app, realm);
+      expect(twoPairs.jwks.keys.map((key) => key['kty']).sort()).toEqual([
+        'AKP',
+        'AKP',
+        'EC',
+        'EC',
+      ]);
+
+      const sizes = {
+        userAccessToken: utf8(userToken),
+        agentAccessToken: utf8(agentToken),
+        idTokenEs384: utf8(idToken),
+        introspectionUser: userIntrospection.bytes,
+        jwksOnePair: onePair.bytes,
+        jwksActiveAndRetiredPair: twoPairs.bytes,
+      };
+
+      console.log(
+        [
+          '',
+          `=== ADR-005 sizes of a realm that signs with ES384, ${companion} partner (bytes, #1245) ===`,
+          row(
+            'user access token (bearer JWS)',
+            sizes.userAccessToken,
+            `${budget(sizes.userAccessToken, BUDGET.userAccessToken)}; ${fits(sizes.userAccessToken)}`
+          ),
+          row(
+            'agent access token, act chain of depth 2',
+            sizes.agentAccessToken,
+            `${budget(sizes.agentAccessToken, BUDGET.agentAccessToken)}; ${fits(sizes.agentAccessToken)}`
+          ),
+          row(
+            'ID token, ES384',
+            sizes.idTokenEs384,
+            budget(sizes.idTokenEs384, BUDGET.idTokenEs384)
+          ),
+          row(
+            'introspection response, user token',
+            sizes.introspectionUser,
+            budget(sizes.introspectionUser, BUDGET.introspectionUser)
+          ),
+          row(
+            'JWKS, one active P-384 pair',
+            sizes.jwksOnePair,
+            budget(sizes.jwksOnePair, BUDGET.jwksOnePair)
+          ),
+          row(
+            'JWKS, one active + one retired P-384 pair',
+            sizes.jwksActiveAndRetiredPair,
+            budget(sizes.jwksActiveAndRetiredPair, BUDGET.jwksActiveAndRetiredPair)
+          ),
+          '==============================================================================',
+          '',
+        ].join('\n')
+      );
+
+      // A P-384 bearer token still fits every channel, the point of the
+      // detached design (#245).
+      expect(sizes.userAccessToken).toBeLessThanOrEqual(URL_CEILING);
+      expect(sizes.agentAccessToken).toBeLessThanOrEqual(URL_CEILING);
       for (const name of Object.keys(BUDGET) as (keyof typeof BUDGET)[]) {
         expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(BUDGET[name]);
       }

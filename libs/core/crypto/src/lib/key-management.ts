@@ -6,7 +6,7 @@
  */
 import { exportJWK, generateKeyPair, importJWK, importPKCS8, importSPKI, type JWK } from 'jose';
 
-import { JOSE_P256_CURVE, type JwsAlgorithm } from './algorithms';
+import { JOSE_P256_CURVE, JOSE_P384_CURVE, type JwsAlgorithm } from './algorithms';
 import { findPrivateJwkMember, type SigningKey, type SigningKeyPair } from './keys';
 
 /**
@@ -40,8 +40,10 @@ export interface GenerateSigningKeyPairOptions {
  * cannot be confused even though both live on P-256.
  *
  * An `RS256` pair has a {@link RSA_SIGNING_KEY_MODULUS_BITS}-bit modulus.
+ * `ES384` (#1245) yields an ECDSA P-384 pair, the classical half of QAuth's
+ * tokens from ADR-005's 2026-12-05 amendment on.
  *
- * @param alg - Signature algorithm (`EdDSA`, `RS256`, or `ES256`).
+ * @param alg - Signature algorithm (`EdDSA`, `RS256`, `ES256` or `ES384`).
  * @param options - Generation options — see {@link GenerateSigningKeyPairOptions}.
  */
 export async function generateSigningKeyPair(
@@ -59,7 +61,7 @@ export async function generateSigningKeyPair(
  * Import a PKCS#8 PEM-encoded private key for the given algorithm.
  *
  * @param pem - PKCS#8 PEM string.
- * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, or `ES256`).
+ * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, `ES256` or `ES384`).
  */
 export async function importPrivateSigningKey(pem: string, alg: JwsAlgorithm): Promise<SigningKey> {
   return importPKCS8(pem, alg);
@@ -69,7 +71,7 @@ export async function importPrivateSigningKey(pem: string, alg: JwsAlgorithm): P
  * Import an SPKI PEM-encoded public key for the given algorithm.
  *
  * @param pem - SPKI PEM string.
- * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, or `ES256`).
+ * @param alg - Signature algorithm the key is used with (`EdDSA`, `RS256`, `ES256` or `ES384`).
  */
 export async function importPublicSigningKey(pem: string, alg: JwsAlgorithm): Promise<SigningKey> {
   return importSPKI(pem, alg);
@@ -131,6 +133,13 @@ const EXPECTED_KTY: Record<JwsAlgorithm, string> = {
   EdDSA: 'OKP',
   RS256: 'RSA',
   ES256: 'EC',
+  ES384: 'EC',
+};
+
+/** The `crv` an EC `alg` must be published under: RFC 7518 §3.4 fixes the curve per algorithm. */
+const EXPECTED_CRV: Partial<Record<JwsAlgorithm, string>> = {
+  ES256: JOSE_P256_CURVE,
+  ES384: JOSE_P384_CURVE,
 };
 
 /**
@@ -145,8 +154,9 @@ const EXPECTED_KTY: Record<JwsAlgorithm, string> = {
  *
  * - `kty` must be the one the algorithm requires ({@link EXPECTED_KTY}), so an
  *   `RSA` JWK can never be imported as an `ES256` key.
- * - for `ES256`, `crv` must be `P-256`. `jose` enforces this itself for `ES256`,
- *   but the check is written here anyway because it does NOT enforce it for
+ * - for `ES256`, `crv` must be `P-256`, and for `ES384` (#1245) `P-384`. `jose`
+ *   enforces this itself for both, but the check is written here anyway because
+ *   it does NOT enforce it for
  *   `ECDH-ES` (see `importEncryptionPublicJwk`) — relying on a library's
  *   per-algorithm inconsistency is not a control.
  * - a JWK `alg` member that CONTRADICTS the pin is rejected rather than ignored:
@@ -172,8 +182,9 @@ export async function importPublicSigningJwk(jwk: JWK, alg: JwsAlgorithm): Promi
   if (jwk.kty !== expectedKty) {
     throw new Error(`JWK 'kty' must be '${expectedKty}' for ${alg}, got '${String(jwk.kty)}'.`);
   }
-  if (alg === 'ES256' && jwk.crv !== JOSE_P256_CURVE) {
-    throw new Error(`JWK 'crv' must be '${JOSE_P256_CURVE}' for ES256, got '${String(jwk.crv)}'.`);
+  const expectedCrv = EXPECTED_CRV[alg];
+  if (expectedCrv !== undefined && jwk.crv !== expectedCrv) {
+    throw new Error(`JWK 'crv' must be '${expectedCrv}' for ${alg}, got '${String(jwk.crv)}'.`);
   }
   if (jwk.alg !== undefined && jwk.alg !== alg) {
     throw new Error(`JWK declares alg '${jwk.alg}' but is being imported as '${alg}'.`);

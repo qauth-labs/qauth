@@ -41,8 +41,9 @@ const TEST_KEK = Buffer.alloc(32, 0x7e).toString('base64');
 /** Options of {@link createTestSigner}. */
 export interface TestSignerOptions {
   /**
-   * `HYBRID_SIGNING_ENABLED`: each realm then gets an EdDSA and ML-DSA pair,
-   * ML-DSA-65 unless the realm names another (`hybridCompanion`).
+   * `HYBRID_SIGNING_ENABLED`: each realm then gets an EdDSA (or, with
+   * `es384`, ES384) and ML-DSA pair, ML-DSA-65 unless the realm names another
+   * (`hybridCompanion`).
    */
   readonly hybridSigning?: boolean;
   /** How long the signer trusts a key lookup, in ms. The production default when absent. */
@@ -64,6 +65,12 @@ export interface TestRealmKeys {
   readonly id?: string;
   /** Add an RS256 `token_signing` key beside the standard keys. */
   readonly rs256?: boolean;
+  /**
+   * The realm signs with ES384 (#1245): its `token_signing` and
+   * `event_signing` keys are P-384 keys, as on a deployment whose
+   * `SIGNING_ALGORITHM_MODE` names `ecdsa-p384`. EdDSA when absent.
+   */
+  readonly es384?: boolean;
   /**
    * The second key of the realm's token pair with hybrid signing on:
    * `ML-DSA-87` for a realm that chose it (#1198). ML-DSA-65 when absent.
@@ -147,9 +154,11 @@ interface MemoryRow {
 /** The signer of `options`, with no realm yet. */
 export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   const hybridSigning = options.hybridSigning === true;
+  // The enabled lists of the `ed25519` and `ed25519+ml-dsa-65` modes
+  // (SIGNING_ALGORITHM_MODES): ES384 is enabled in both, for `es384` realms.
   const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] = hybridSigning
-    ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87']
-    : ['EdDSA'];
+    ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384']
+    : ['EdDSA', 'ES384'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
     warn: () => undefined,
@@ -324,12 +333,19 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
       if (realm.ed25519PrivateKey === undefined) {
-        if (realm.hybridCompanion !== undefined) {
+        const classical = realm.es384 === true ? { algorithm: 'ES384' as const } : {};
+        if (realm.hybridCompanion !== undefined || realm.es384 === true) {
           await factory.createKey({
             realmId: id,
             purpose: 'token_signing',
-            companion: realm.hybridCompanion,
+            ...classical,
+            ...(hybridSigning && realm.hybridCompanion !== undefined
+              ? { companion: realm.hybridCompanion }
+              : {}),
           });
+        }
+        if (realm.es384 === true) {
+          await factory.createKey({ realmId: id, purpose: 'event_signing', ...classical });
         }
         await factory.provisionRealmKeys(id);
       } else {

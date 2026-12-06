@@ -24,16 +24,18 @@ const VERIFICATION_EVENT = 'https://schemas.openid.net/secevent/ssf/event-type/v
 
 interface SigningKey {
   readonly kid: string;
+  readonly alg: 'EdDSA' | 'ES384';
   readonly privateKey: CryptoKey;
   readonly jwk: JWK;
 }
 
-async function signingKey(kid: string): Promise<SigningKey> {
-  const pair = await generateKeyPair('EdDSA', { extractable: true });
+async function signingKey(kid: string, alg: SigningKey['alg'] = 'EdDSA'): Promise<SigningKey> {
+  const pair = await generateKeyPair(alg, { extractable: true });
   return {
     kid,
+    alg,
     privateKey: pair.privateKey,
-    jwk: { ...(await exportJWK(pair.publicKey)), kid, alg: 'EdDSA', use: 'sig' },
+    jwk: { ...(await exportJWK(pair.publicKey)), kid, alg, use: 'sig' },
   };
 }
 
@@ -48,8 +50,12 @@ beforeAll(async () => {
   attackerKey = await signingKey('event-key-1');
 });
 
-/** Serves the token JWKS and the transmitter's JWKS by URL, and counts each one's fetches. */
-function authorizationServer() {
+/**
+ * Serves the token JWKS and the transmitter's JWKS by URL, and counts each
+ * one's fetches. The realm's keys are `tokenKey` and `eventKey` unless `keys`
+ * names others.
+ */
+function authorizationServer(keys: { token?: SigningKey; event?: SigningKey } = {}) {
   const as = {
     fetches: { [TOKEN_JWKS]: 0, [SSF_JWKS]: 0 } as Record<string, number>,
     ssfDown: false,
@@ -57,8 +63,13 @@ function authorizationServer() {
       const href = String(url);
       as.fetches[href] = (as.fetches[href] ?? 0) + 1;
       if (href === SSF_JWKS && as.ssfDown) throw new TypeError('fetch failed');
-      const keys = href === TOKEN_JWKS ? [tokenKey.jwk] : href === SSF_JWKS ? [eventKey.jwk] : [];
-      const body = { keys };
+      const published =
+        href === TOKEN_JWKS
+          ? [(keys.token ?? tokenKey).jwk]
+          : href === SSF_JWKS
+            ? [(keys.event ?? eventKey).jwk]
+            : [];
+      const body = { keys: published };
       return {
         ok: true,
         status: 200,
@@ -85,7 +96,7 @@ function guardFor(
 
 async function accessToken(key = tokenKey): Promise<string> {
   return new SignJWT({ sub: 'user-1', client_id: 'client-1', scope: 'mcp:read' })
-    .setProtectedHeader({ alg: 'EdDSA', typ: 'at+jwt', kid: key.kid })
+    .setProtectedHeader({ alg: key.alg, typ: 'at+jwt', kid: key.kid })
     .setIssuer(ISSUER)
     .setAudience(RESOURCE)
     .setIssuedAt()
@@ -118,7 +129,7 @@ async function securityEventToken(kid: string, options: SetOptions = {}): Promis
     },
     ...(options.exp === undefined ? {} : { exp: options.exp }),
   })
-    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid, typ: options.typ ?? 'secevent+jwt' })
+    .setProtectedHeader({ alg: key.alg, kid: key.kid, typ: options.typ ?? 'secevent+jwt' })
     .setIssuer(options.iss ?? ISSUER)
     .setAudience(options.aud ?? RECEIVER)
     .setIssuedAt()
@@ -133,6 +144,41 @@ async function refusalOf(promise: Promise<unknown>): Promise<SecurityEventError>
   expect(error).toBeInstanceOf(SecurityEventError);
   return error as SecurityEventError;
 }
+
+describe('a realm that signs with ES384 (#1245)', () => {
+  it('verifies its tokens and its security events with the default algorithms', async () => {
+    const token = await signingKey('ec-token-1', 'ES384');
+    const event = await signingKey('ec-event-1', 'ES384');
+    const guard = guardFor(authorizationServer({ token, event }));
+    const accessed = await accessToken(token);
+    await expect(guard.authenticate(`Bearer ${accessed}`)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
+
+    const received = await guard.receiveSecurityEvent(
+      await securityEventToken(token.kid, { key: event })
+    );
+
+    expect(received.retiredKids).toEqual([token.kid]);
+    expect(guard.isKidDenied(token.kid)).toBe(true);
+  });
+
+  it('refuses its security events when the operator pinned the algorithms of before', async () => {
+    const event = await signingKey('ec-event-1', 'ES384');
+    const guard = guardFor(authorizationServer({ event }), {
+      securityEvents: {
+        audience: RECEIVER,
+        authorizationHeader: SECRET,
+        allowedAlgorithms: ['EdDSA', 'RS256'],
+      },
+    });
+
+    await refusalOf(
+      guard.receiveSecurityEvent(await securityEventToken(tokenKey.kid, { key: event }))
+    );
+    expect(guard.deniedKids()).toEqual([]);
+  });
+});
 
 describe('a key-retirement security event', () => {
   it('with a valid signature denies the kid at once', async () => {

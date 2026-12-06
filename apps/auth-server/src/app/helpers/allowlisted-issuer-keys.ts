@@ -85,7 +85,7 @@ import { egressGet } from './egress-get';
  * BEFORE any key is resolved.
  */
 export const ALLOWLISTED_ISSUER_SIGNING_ALG_VALUES: readonly JwsAlgorithm[] = Object.freeze(
-  (['EdDSA', 'RS256', 'ES256'] satisfies JwsAlgorithm[]).filter((alg) =>
+  (['EdDSA', 'RS256', 'ES256', 'ES384'] satisfies JwsAlgorithm[]).filter((alg) =>
     (ASSERTION_SIGNING_ALG_VALUES_SUPPORTED as readonly string[]).includes(alg)
   )
 );

@@ -15,13 +15,19 @@ get into it, how they are replaced, and what relying parties do with the
 published keys. What QAuth imports is verified against
 `libs/server/keys/src/lib/environment-keys.ts`.
 
-QAuth signs tokens with up to three key types:
+QAuth signs tokens with these key types:
 
-| Key             | Variable needed?                                              | Signs                                                           |
-| --------------- | ------------------------------------------------------------- | --------------------------------------------------------------- |
-| EdDSA (Ed25519) | No — generated for a fresh realm                              | Access tokens always; ID tokens when the realm has no RS256 key |
-| RS256           | No — generated for a fresh realm; import one to keep yours    | ID tokens, when the realm has one (access tokens stay EdDSA)    |
-| ML-DSA-65 seed  | No — generated with the Ed25519 key when hybrid signing is on | The post-quantum half of a hybrid access token                  |
+| Key             | Variable needed?                                                                         | Signs                                                                 |
+| --------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| EdDSA (Ed25519) | No — generated for a fresh realm                                                         | Access tokens always; ID tokens when the realm has no RS256 key       |
+| ES384 (P-384)   | No — generated for a fresh realm in place of the Ed25519 key, under an `ecdsa-p384` mode | What the Ed25519 key signs, for a realm that signs with P-384 (#1245) |
+| RS256           | No — generated for a fresh realm; import one to keep yours                               | ID tokens, when the realm has one (access tokens stay classical)      |
+| ML-DSA-65 seed  | No — generated with the classical key when hybrid signing is on                          | The post-quantum half of a hybrid access token                        |
+
+A realm signs with one classical algorithm, EdDSA or ES384, which
+`SIGNING_ALGORITHM_MODE` names for its first keys. Every mode lets the server
+verify both, so a realm keeps signing with the keys it has when the mode
+changes; moving a realm from one to the other is #1195.
 
 ## The key store
 
@@ -39,18 +45,21 @@ A key has one of four statuses:
 | `retired`     | No    | Yes      | Yes, until its retention ends |
 | `compromised` | No    | No       | No                            |
 
-A realm has one active key per purpose and algorithm. A fresh default realm
-gets these keys at its first boot:
+A realm has one active key per purpose and algorithm, and EdDSA and ES384
+count as one algorithm there: the key factory refuses an active or next key of
+one beside an active or next key of the other, for the same purpose
+(`CLASSICAL_ALGORITHM_CONFLICT`). A fresh default realm gets these keys at its
+first boot:
 
-| Purpose         | Algorithm | When                   | Published at                                     |
-| --------------- | --------- | ---------------------- | ------------------------------------------------ |
-| `token_signing` | EdDSA     | Always                 | `/.well-known/jwks.json`                         |
-| `token_signing` | RS256     | A fresh realm only     | `/.well-known/jwks.json`                         |
-| `token_signing` | ML-DSA-65 | With hybrid signing on | `/.well-known/jwks.json`                         |
-| `token_signing` | ML-DSA-87 | Only when created      | `/.well-known/jwks.json`                         |
-| `event_signing` | EdDSA     | Always                 | `/ssf/jwks.json`, for the SSF transmitter's SETs |
-| `cookie_hmac`   | HS256     | Always                 | Never: it signs the browser cookies              |
-| `data_at_rest`  | A256GCM   | Always                 | Never: it encrypts the realm's secrets           |
+| Purpose         | Algorithm | When                                     | Published at                                     |
+| --------------- | --------- | ---------------------------------------- | ------------------------------------------------ |
+| `token_signing` | EdDSA     | Always; ES384 under an `ecdsa-p384` mode | `/.well-known/jwks.json`                         |
+| `token_signing` | RS256     | A fresh realm only                       | `/.well-known/jwks.json`                         |
+| `token_signing` | ML-DSA-65 | With hybrid signing on                   | `/.well-known/jwks.json`                         |
+| `token_signing` | ML-DSA-87 | Only when created                        | `/.well-known/jwks.json`                         |
+| `event_signing` | EdDSA     | Always; ES384 under an `ecdsa-p384` mode | `/ssf/jwks.json`, for the SSF transmitter's SETs |
+| `cookie_hmac`   | HS256     | Always                                   | Never: it signs the browser cookies              |
+| `data_at_rest`  | A256GCM   | Always                                   | Never: it encrypts the realm's secrets           |
 
 The OID4VP request-signing key exists only when the key boot step imports it
 from `OID4VP_VERIFIER_SIGNING_KEY`. A key a realm lacks, such as an RS256 key
@@ -162,8 +171,9 @@ The boot stops, and names the variable, when:
 - with hybrid signing on, only one of `JWT_PRIVATE_KEY` and
   `JWT_MLDSA_PRIVATE_KEY` holds a new key: the two keys of a pair are stored,
   and replaced, together;
-- with hybrid signing on, the realm's active Ed25519 signing key has no
-  ML-DSA-65 key beside it: tokens would be signed classical-only. Set
+- with hybrid signing on, the realm's active classical (Ed25519 or P-384)
+  signing key has no ML-DSA key beside it: tokens would be signed
+  classical-only. Set
   `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` to a new pair, or turn hybrid
   signing off.
 
@@ -539,14 +549,14 @@ tsx src/keys-create.ts --purpose token_signing --algorithm RS256
 docker compose exec auth-server tsx src/keys-create.ts --purpose token_signing --algorithm RS256
 ```
 
-| Flag          | Default               | Meaning                                                                                                                                            |
-| ------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--purpose`   | required              | The key's purpose, such as `token_signing`, `event_signing` or `cookie_hmac`. `trust_anchor` is refused.                                           |
-| `--algorithm` | the purpose's default | The algorithm, such as `EdDSA` or `RS256` for `token_signing`. ML-DSA-65 is never created alone: with hybrid signing on, `EdDSA` creates the pair. |
-| `--realm`     | `DEFAULT_REALM_NAME`  | The realm that gets the key.                                                                                                                       |
-| `--status`    | `active`              | `active`, or `next` for a key that is published before it signs.                                                                                   |
-| `--scope`     | none                  | The scope of a purpose that has one per subscription or upstream, such as `webhook_signing`; refused for any other purpose.                        |
-| `--companion` | `ML-DSA-65`           | With hybrid signing on, the post-quantum partner of an `EdDSA` `token_signing` pair: `ML-DSA-65` or `ML-DSA-87`. Refused for any other key.        |
+| Flag          | Default               | Meaning                                                                                                                                                                                                                                        |
+| ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--purpose`   | required              | The key's purpose, such as `token_signing`, `event_signing` or `cookie_hmac`. `trust_anchor` is refused.                                                                                                                                       |
+| `--algorithm` | the purpose's default | The algorithm, such as `EdDSA`, `ES384` or `RS256` for `token_signing`; the default classical algorithm is the one `SIGNING_ALGORITHM_MODE` names. ML-DSA is never created alone: with hybrid signing on, `EdDSA` or `ES384` creates the pair. |
+| `--realm`     | `DEFAULT_REALM_NAME`  | The realm that gets the key.                                                                                                                                                                                                                   |
+| `--status`    | `active`              | `active`, or `next` for a key that is published before it signs.                                                                                                                                                                               |
+| `--scope`     | none                  | The scope of a purpose that has one per subscription or upstream, such as `webhook_signing`; refused for any other purpose.                                                                                                                    |
+| `--companion` | the mode's ML-DSA set | With hybrid signing on, the post-quantum partner of an `EdDSA` or `ES384` `token_signing` pair: `ML-DSA-65` or `ML-DSA-87`. Refused for any other key.                                                                                         |
 
 It prints each new key as one JSON line, with its `kid`, status and public JWK,
 and exits `0`. A usage error exits `2`, and any other error, such as a realm
@@ -897,6 +907,41 @@ the key and could not derive its public half, so a boot without
 `JWT_PUBLIC_KEY` failed ([issue #359](https://github.com/qauth-labs/qauth/issues/359)).
 The plugin no longer holds a key, so that failure no longer happens.
 
+### ES384 (P-384)
+
+Signs what the Ed25519 key signs, for a realm that signs with P-384 (#1245).
+A fresh realm gets one generated in place of the Ed25519 key when
+`SIGNING_ALGORITHM_MODE` is `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` or
+`ecdsa-p384+ml-dsa-87`. The JWKS publishes it as `kty: "EC"`, `crv: "P-384"`,
+`alg: "ES384"`.
+
+```bash
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out jwt-p384-private.pem
+openssl pkey -in jwt-p384-private.pem -pubout -out jwt-p384-public.pem
+```
+
+`JWT_PRIVATE_KEY` (or `JWT_PRIVATE_KEY_PATH`) takes it as it takes an Ed25519
+key, and `JWT_PUBLIC_KEY` is checked against it the same way. Like any new key
+there, it replaces the realm's active classical token key at the next boot,
+whether that key is Ed25519 or P-384: the replaced key is retired and leaves
+the JWKS at once, so the tokens it signed stop verifying. The boot refuses the
+switch while a rotation has a `next` key of the other algorithm waiting: let
+the rotation make it active first, or take it out with an emergency
+retirement. This release has no
+gentler way to move a realm that already signs with Ed25519: the key factory
+refuses a `next` P-384 key beside an active Ed25519 one. #1195 moves each
+realm with a pair published ahead.
+
+With wallet federation on (`WALLET_FEDERATION_ENABLED`), a default realm that
+signs with P-384 needs the OID4VP verifier certificate chain and its ES256
+key: the boot check of the `oid4vp-1.0-base` profile counts an Ed25519 token
+key as its signing capability and not a P-384 one, so without the chain the
+boot stops.
+
+Every verifier QAuth ships accepts ES384 in this release. A resource server
+running `@qauth-labs/resource-guard` with its own `allowedAlgorithms` must add
+`ES384` to it before a realm it trusts signs with P-384.
+
 ### RS256 — optional, for OIDF certification
 
 OpenID Foundation Basic/Config OP certification hard-fails an EdDSA-only OP on
@@ -955,8 +1000,10 @@ openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n'
 
 Set the result as `JWT_MLDSA_PRIVATE_KEY` (or point
 `JWT_MLDSA_PRIVATE_KEY_PATH` at a file containing it). Hybrid signing also
-needs `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`, or the boot fails fast, and a
-realm whose active Ed25519 key has no ML-DSA-65 key beside it refuses to boot.
+needs a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set
+(`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`), or the
+boot fails fast, and a realm whose active classical key has no ML-DSA key
+beside it refuses to boot.
 An optional `JWT_MLDSA_KID` names the key in the published JWKS.
 
 **Treat the seed like a private key** — anyone with it can forge the

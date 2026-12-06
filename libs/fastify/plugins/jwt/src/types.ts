@@ -273,8 +273,9 @@ export interface JwtUtils {
    * omitted for every non-delegated token. Pass `expiresInOverride` to clamp
    * the delegated token's lifetime to the subject token's remaining lifetime.
    *
-   * The signer signs it with the realm's active EdDSA key: `iss` is the
-   * realm's issuer and the protected header names the key's `kid`.
+   * The signer signs it with the realm's active classical key, EdDSA or
+   * ES384 (#1245): `iss` is the realm's issuer and the protected header names
+   * the key's `kid`.
    */
   signAccessToken(
     realm: Pick<TokenRealm, 'id'>,
@@ -330,7 +331,8 @@ export interface JwtUtils {
    * out-of-band via introspection (`reference` delivery, #247).
    *
    * The signer signs it with the realm's hybrid pair: the protected header
-   * names the EdDSA key's `kid` and the ML-DSA-65 key's `pqc_kid`.
+   * names the classical (EdDSA or ES384) key's `kid` and the ML-DSA key's
+   * `pqc_kid`.
    *
    * @throws Error if hybrid signing is not enabled on this server.
    */
@@ -379,7 +381,8 @@ export interface JwtUtils {
    * Issued by the token endpoint when the granted scope includes `openid`.
    * Signed with the realm's active RS256 `token_signing` key when it has one
    * (#309, what OIDC Basic/Config certification requires), otherwise with its
-   * EdDSA key, and with the lifespan of access tokens (`expiresInOverride`,
+   * classical key, EdDSA or ES384 (#1245), and with the lifespan of access
+   * tokens (`expiresInOverride`,
    * else the configured one); `aud` is the client
    * identifier, `nonce` is echoed when the client supplied one in the
    * authorization request. Identity claims (`email`, `email_verified`,
@@ -497,7 +500,7 @@ export interface JwtUtils {
    * #675): an ID token of `realm`, expired or not.
    *
    * The token verifies only with the realm's `token_signing` key its
-   * `(kid, alg)` names, under RS256 or EdDSA (#309); a token without a `kid`
+   * `(kid, alg)` names, under RS256, EdDSA or ES384 (#309, #1245); a token without a `kid`
    * only under EdDSA, with the keys `kidlessKeyIds` names, as an access token.
    * Its `iss` MUST be the realm's issuer, and its signed `typ` MUST be `JWT`:
    * an access token, an ID-JAG or a logout token is refused. An expired token
@@ -539,8 +542,11 @@ export interface JwtUtils {
   /**
    * The `id_token_signing_alg_values_supported` values discovery must advertise
    * for `realm` (OIDC Discovery 1.0), reflecting its active `token_signing`
-   * keys: `['RS256','EdDSA']` when it has an RS256 key (#309, RS256 is the
-   * default ID-token signature then), otherwise `['EdDSA']`.
+   * keys: RS256 first when it has an active RS256 key (#309, RS256 is the
+   * default ID-token signature then), then each classical algorithm, EdDSA or
+   * ES384, the realm has a verification key for, its active key's first
+   * (#1245): `['EdDSA']` for an Ed25519 realm, `['ES384', 'EdDSA']` while an
+   * Ed25519 key a P-384 key replaced still verifies.
    */
   getIdTokenSigningAlgValuesSupported(realm: Pick<TokenRealm, 'id'>): Promise<string[]>;
   /**

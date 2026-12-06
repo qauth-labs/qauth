@@ -1,17 +1,17 @@
 # JWT Service Library
 
-JWT (JSON Web Token) service library for QAuth with token signing and verification, key import, JWKS export, and refresh token generation. Access tokens are signed with EdDSA (Ed25519). ID tokens are signed with EdDSA or RS256. Signing and verification go through [`@qauth-labs/core-crypto`](../../core/crypto/README.md).
+JWT (JSON Web Token) service library for QAuth with token signing and verification, key import, JWKS export, and refresh token generation. Access tokens are signed with EdDSA (Ed25519) or ES384 (P-384). ID tokens are signed with EdDSA, ES384 or RS256. Signing and verification go through [`@qauth-labs/core-crypto`](../../core/crypto/README.md).
 
 ## Overview
 
 The `@qauth-labs/server-jwt` library provides:
 
-- **JWT Signing & Verification** - EdDSA (Ed25519) access tokens, EdDSA or RS256 ID tokens
+- **JWT Signing & Verification** - EdDSA (Ed25519) or ES384 (P-384, #1245) access tokens, EdDSA, ES384 or RS256 ID tokens
 - **Key Management** - Ed25519 key pair generation, Ed25519 and RS256 PEM import, public key export
-- **JWKS export** - public JWKs for Ed25519 (`OKP`), RS256 (`RSA`) and ML-DSA-65 or ML-DSA-87 (`AKP`) keys
+- **JWKS export** - public JWKs for Ed25519 (`OKP`), P-384 (`EC`), RS256 (`RSA`) and ML-DSA-65 or ML-DSA-87 (`AKP`) keys
 - **DPoP binding** - the `cnf.jkt` claim of RFC 9449 and the `DPoP` authorization scheme
 - **Refresh Token Generation** - Secure refresh token generation with SHA-256 hashing
-- **Hybrid post-quantum signing** - detached-parallel ML-DSA-65 or ML-DSA-87 + Ed25519 ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md)), off by default
+- **Hybrid post-quantum signing** - detached-parallel ML-DSA-65 or ML-DSA-87 + Ed25519 or P-384 ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md)), off by default
 - **Type-Safe API** - Full TypeScript support with proper error handling
 - **Custom Error Types** - Domain-specific errors for JWT operations
 

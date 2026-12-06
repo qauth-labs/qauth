@@ -175,9 +175,10 @@ function cryptoCapabilities(
 /**
  * The token algorithms the gate is first checked against, while the server
  * registers: the key boot step, which runs when the server is ready, leaves
- * the default realm an active EdDSA `token_signing` key or refuses to start
- * (`provisionRealmKeys`). Once it has run, the gate is checked again against
- * the keys the store holds.
+ * the default realm an active classical `token_signing` key or refuses to
+ * start (`provisionRealmKeys`). The first check assumes EdDSA; once the step
+ * has run, the gate is checked again against the keys the store holds, which
+ * for a realm that signs with P-384 are ES384 (#1245).
  */
 const BOOT_TOKEN_SIGNING_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA']);
 

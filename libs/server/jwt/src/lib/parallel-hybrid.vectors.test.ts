@@ -70,12 +70,19 @@ function reasonOf(error: unknown, pqcSignatureChecked: boolean): string {
 }
 
 async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpected> {
-  const { kid, pqc_alg: signedAlg } = decodeProtectedHeader(input.token);
-  const edJwk = input.jwks.keys.find(
-    (key) => key.kty === 'OKP' && key.alg === 'EdDSA' && key.kid === kid
+  const { kid, alg, pqc_alg: signedAlg } = decodeProtectedHeader(input.token);
+  // Check (1): the key the header kid names, of the type the header alg needs
+  // (an Ed25519 key for EdDSA, a P-384 key for ES384, #1245).
+  const classicalJwk = input.jwks.keys.find(
+    (key) =>
+      key.kid === kid &&
+      ((alg === 'EdDSA' && key.kty === 'OKP' && key.alg === 'EdDSA') ||
+        (alg === 'ES384' && key.kty === 'EC' && key.crv === 'P-384' && key.alg === 'ES384'))
   );
-  if (edJwk === undefined) return { valid: false, reason: 'classical' };
-  const ed = await importPublicSigningJwk(edJwk, 'EdDSA');
+  if (classicalJwk === undefined || (alg !== 'EdDSA' && alg !== 'ES384')) {
+    return { valid: false, reason: 'classical' };
+  }
+  const ed = await importPublicSigningJwk(classicalJwk, alg);
 
   const hybrid: HybridSignedToken = {
     token: input.token,
@@ -98,7 +105,7 @@ async function outcome(input: ParallelHybridInput): Promise<ParallelHybridExpect
         },
       },
       {
-        algorithms: ['EdDSA'],
+        algorithms: ['EdDSA', 'ES384'],
         currentDate: new Date(input.now * 1000),
         requirePqc: input.require_pqc,
         enabledSignatureAlgorithms: ENABLED,
@@ -125,6 +132,19 @@ describe('pqc/parallel-hybrid-jws shared vectors, through verifyHybrid', () => {
       ])
     );
     expect(ids).not.toContain('unsupported-pqc-alg');
+  });
+
+  it('holds ES384 cases, valid and refused (#1245)', () => {
+    const ids = vectors.cases.map(({ id }) => id);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'hybrid-es384',
+        'hybrid-es384-ml-dsa-87',
+        'classical-es384',
+        'es384-kid-names-ed25519-key',
+        'eddsa-kid-names-p384-key',
+      ])
+    );
   });
 
   it('covers every reason the description names', () => {

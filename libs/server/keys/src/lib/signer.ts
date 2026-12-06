@@ -57,15 +57,16 @@ export interface Signer {
 
   /**
    * Sign `claims` with the realm's hybrid `token_signing` pair: the
-   * detached-parallel carrier of ADR-005. `token` is an ordinary EdDSA compact
-   * JWS whose protected header also names the ML-DSA-65 key (`pqc_alg`,
-   * `pqc_kid`); `pqcSignature` is the ML-DSA-65 signature over the same JWS
-   * signing input. `verifyHybrid` in `@qauth-labs/core-crypto` checks both.
+   * detached-parallel carrier of ADR-005. `token` is an ordinary compact JWS,
+   * EdDSA or ES384 as the realm's classical key is (#1245), whose protected
+   * header also names the ML-DSA key (`pqc_alg`, `pqc_kid`); `pqcSignature`
+   * is the ML-DSA signature over the same JWS signing input. `verifyHybrid`
+   * in `@qauth-labs/core-crypto` checks both.
    *
    * @throws SignerRequestRefusedError (`HYBRID_SIGNING_DISABLED`) when
    *   `HYBRID_SIGNING_ENABLED` is off: the ML-DSA-65 key is then never unwrapped
-   * @throws SignerKeyNotFoundError when the realm has no active EdDSA and
-   *   ML-DSA-65 `token_signing` keys that form one pair
+   * @throws SignerKeyNotFoundError when the realm has no active classical
+   *   (EdDSA or ES384) and ML-DSA `token_signing` keys that form one pair
    * @throws the errors of {@link signJws} otherwise
    */
   signHybrid(caller: SignerCaller, request: SignHybridRequest): Promise<HybridSignedToken>;
@@ -248,7 +249,7 @@ export interface Signer {
 }
 
 /** The JWS algorithms `signJws` signs with. ML-DSA-65 signs only through `signHybrid`. */
-export type JwsKeyAlgorithm = 'EdDSA' | 'RS256' | 'ES256';
+export type JwsKeyAlgorithm = 'EdDSA' | 'RS256' | 'ES256' | 'ES384';
 
 /** Input of {@link Signer.signJws}. */
 export interface SignJwsRequest {
@@ -263,9 +264,11 @@ export interface SignJwsRequest {
   /** The token type. It must be one that `purpose` signs (`JWS_TYP_BY_PURPOSE`). */
   readonly typ: string;
   /**
-   * The algorithm of the key to sign with. Defaults to the purpose's default
-   * algorithm (`EdDSA`). An ID token for a client that registered
-   * `id_token_signed_response_alg=RS256` passes `RS256`.
+   * The algorithm of the key to sign with. Defaults to the realm's classical
+   * key's for `token_signing` and `event_signing`, `EdDSA` or `ES384` (#1245),
+   * and to the purpose's default algorithm otherwise. An ID token for a
+   * client that registered `id_token_signed_response_alg=RS256` passes
+   * `RS256`.
    */
   readonly algorithm?: JwsKeyAlgorithm;
   /** The claims set, without `iss`. */
@@ -407,7 +410,7 @@ export interface DecryptRequest {
 /** A key that may verify, as {@link Signer.getVerificationKeys} returns it. */
 export interface VerificationKey {
   readonly kid: string;
-  /** `EdDSA`, `RS256`, `ES256` or `ML-DSA-65`. */
+  /** `EdDSA`, `ES384`, `RS256`, `ES256`, `ML-DSA-65` or `ML-DSA-87`. */
   readonly algorithm: string;
   readonly status: 'active' | 'retired';
   /** The public JWK with `kid`, `alg` and `use`. Never a private member. */

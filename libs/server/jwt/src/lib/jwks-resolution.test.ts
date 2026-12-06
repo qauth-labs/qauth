@@ -113,6 +113,27 @@ describe('selectJwksKey — resolution is keyed on (kid, alg), never kid alone (
   it('returns undefined for an empty JWKS', () => {
     expect(selectJwksKey([], { kid: 'ed-2026', alg: 'EdDSA' })).toBeUndefined();
   });
+
+  it('resolves an ES384 entry only as an EC P-384 key (#1245)', () => {
+    const p384: PublishedJwk = {
+      kty: 'EC',
+      crv: 'P-384',
+      x: 'x-bytes',
+      y: 'y-bytes',
+      use: 'sig',
+      alg: 'ES384',
+      kid: 'ec-2026',
+    };
+    expect(selectJwksKey([okp('ed-2026'), p384], { kid: 'ec-2026', alg: 'ES384' })).toBe(p384);
+    // Never as EdDSA, and an EdDSA kid never as ES384.
+    expect(selectJwksKey([p384], { kid: 'ec-2026', alg: 'EdDSA' })).toBeUndefined();
+    expect(selectJwksKey([okp('ed-2026')], { kid: 'ed-2026', alg: 'ES384' })).toBeUndefined();
+    // An entry that says ES384 on another curve or key type is refused.
+    const p256 = { ...p384, crv: 'P-256' } as unknown as PublishedJwk;
+    expect(selectJwksKey([p256], { kid: 'ec-2026', alg: 'ES384' })).toBeUndefined();
+    const okpLying = { ...okp('ec-2026'), alg: 'ES384' } as unknown as PublishedJwk;
+    expect(selectJwksKey([okpLying], { kid: 'ec-2026', alg: 'ES384' })).toBeUndefined();
+  });
 });
 
 describe('assertDistinctJwksKeyIds — the JWKS this server publishes (#248 F9)', () => {

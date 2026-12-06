@@ -1,7 +1,8 @@
 /**
  * Signature algorithm identifiers understood by the crypto abstraction.
  *
- * ADR-005's PQC roadmap: Phase 1 ships the classical `EdDSA` (JOSE identifier);
+ * ADR-005's PQC roadmap: Phase 1 ships the classical `EdDSA` (JOSE identifier),
+ * and #1245 the classical `ES384`;
  * `ML-DSA-65` (FIPS 204, NIST category 3) is added by #243 as a byte-level
  * signing backend (see the `SignatureBackend` seam), and `ML-DSA-87` (FIPS 204,
  * category 5) by #1198. This is deliberately a named union rather than a bare
@@ -12,7 +13,31 @@
  *
  * @see docs/adr/005-pqc-hybrid-signing.md
  */
-export type SignatureAlgorithm = 'EdDSA' | MlDsaAlgorithm;
+export type SignatureAlgorithm = HybridClassicalAlgorithm | MlDsaAlgorithm;
+
+/**
+ * The classical algorithms QAuth signs its own tokens with, the first half of
+ * a hybrid token (ADR-005): `EdDSA` (Ed25519) and, since #1245, `ES384`
+ * (ECDSA on P-384 with SHA-384, RFC 7518 §3.4), the interim classical choice
+ * of CNSA 1.0 that the 2026-12-05 amendment of ADR-005 moves QAuth to.
+ *
+ * Both are carried by the jose token layer, so neither has a byte-level
+ * backend; they are {@link SignatureAlgorithm}s so that
+ * `SIGNING_ALGORITHM_MODE` can name the one a deployment's new keys get.
+ * The carrier of a hybrid token takes either (ADR-022 §5): `pqc_ver`,
+ * `pqc_alg` and `pqc_kid` mean the same under both.
+ */
+export const HYBRID_CLASSICAL_ALGORITHMS = ['EdDSA', 'ES384'] as const;
+
+/** A classical algorithm of {@link HYBRID_CLASSICAL_ALGORITHMS}. */
+export type HybridClassicalAlgorithm = (typeof HYBRID_CLASSICAL_ALGORITHMS)[number];
+
+/** Whether `value` names a classical algorithm of {@link HYBRID_CLASSICAL_ALGORITHMS}. */
+export function isHybridClassicalAlgorithm(value: unknown): value is HybridClassicalAlgorithm {
+  return (
+    typeof value === 'string' && (HYBRID_CLASSICAL_ALGORITHMS as readonly string[]).includes(value)
+  );
+}
 
 /**
  * The ML-DSA parameter sets (FIPS 204) the byte-level backends implement, in
@@ -68,6 +93,11 @@ export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
  * than a convention: `PqcBackendSelection`, `getSignatureBackend`, and
  * `SIGNING_ALGORITHM_MODE` cannot even name `ES256`.
  *
+ * `ES384` (#1245) is ECDSA on P-384 with SHA-384, the classical half of
+ * QAuth's own tokens from ADR-005's 2026-12-05 amendment on (see
+ * {@link HYBRID_CLASSICAL_ALGORITHMS}). Unlike `ES256`, it IS a
+ * {@link SignatureAlgorithm}, because `SIGNING_ALGORITHM_MODE` names it.
+ *
  * Widening this union does NOT widen what any verifier accepts. Acceptance is
  * decided per call site by `VerifyOptions.algorithms`, which every verifier
  * pins explicitly (RFC 9700 / the classic JOSE algorithm-confusion class);
@@ -81,7 +111,7 @@ export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
  * boundary. #245 (hybrid composite signing) reaches ML-DSA only through the
  * byte-level `SignatureBackend` seam.
  */
-export type JwsAlgorithm = 'EdDSA' | 'RS256' | 'ES256';
+export type JwsAlgorithm = 'EdDSA' | 'RS256' | 'ES256' | 'ES384';
 
 /**
  * The elliptic curve every ES256 signature and every ECDH-ES key agreement in
@@ -94,6 +124,13 @@ export type JwsAlgorithm = 'EdDSA' | 'RS256' | 'ES256';
  * explicitly at every JWK boundary. See `importEncryptionPublicJwk`.
  */
 export const JOSE_P256_CURVE = 'P-256';
+
+/**
+ * The curve of every `ES384` key (#1245): RFC 7518 §3.4 defines `ES384` as
+ * ECDSA on P-384 with SHA-384. Checked at the JWK boundary like
+ * {@link JOSE_P256_CURVE}, so a key of another curve is never imported for it.
+ */
+export const JOSE_P384_CURVE = 'P-384';
 
 /**
  * JWE key-management (`alg`) identifiers this library supports (#298).

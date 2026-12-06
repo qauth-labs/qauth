@@ -136,7 +136,94 @@ describe('prepareEnvironmentKeys — Ed25519', () => {
       )
     );
 
-    expect(error.message).toBe('JWT_PRIVATE_KEY must hold an Ed25519 private key.');
+    expect(error.message).toBe('JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.');
+  });
+});
+
+describe('prepareEnvironmentKeys — P-384 (#1245)', () => {
+  const p384 = generateKeyPairSync('ec', { namedCurve: 'P-384' });
+  const P384_PKCS8 = p384.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const P384_SEC1 = p384.privateKey.export({ type: 'sec1', format: 'pem' }).toString();
+
+  it("reads a P-384 JWT_PRIVATE_KEY as the realm's ES384 token key", async () => {
+    const [key] = await prepareEnvironmentKeys(
+      { ed25519: { privateKey: source(P384_PKCS8, 'JWT_PRIVATE_KEY') } },
+      { enabledSignatureAlgorithms: ED25519_ONLY }
+    );
+
+    const expectedJwk = p384.publicKey.export({ format: 'jwk' });
+    const thumbprint = await calculateJwkThumbprint(expectedJwk, 'sha256');
+    expect(key).toMatchObject({
+      purpose: 'token_signing',
+      algorithm: 'ES384',
+      kid: thumbprint,
+      thumbprint,
+      publicJwk: { ...expectedJwk, kty: 'EC', crv: 'P-384', alg: 'ES384', use: 'sig' },
+      variables: ['JWT_PRIVATE_KEY'],
+    });
+    expect(key.publicJwk).not.toHaveProperty('d');
+    const stored = createPrivateKey({ key: key.material, format: 'der', type: 'pkcs8' });
+    expect(stored.asymmetricKeyDetails?.namedCurve).toBe('secp384r1');
+  });
+
+  it('takes a SEC1 PEM P-384 key and stores it as PKCS#8', async () => {
+    const [fromSec1] = await prepareEnvironmentKeys(
+      { ed25519: { privateKey: source(P384_SEC1, 'JWT_PRIVATE_KEY') } },
+      { enabledSignatureAlgorithms: ED25519_ONLY }
+    );
+    const [fromPkcs8] = await prepareEnvironmentKeys(
+      { ed25519: { privateKey: source(P384_PKCS8, 'JWT_PRIVATE_KEY') } },
+      { enabledSignatureAlgorithms: ED25519_ONLY }
+    );
+
+    expect(fromSec1.kid).toBe(fromPkcs8.kid);
+    expect(fromSec1.material.equals(fromPkcs8.material)).toBe(true);
+  });
+
+  it('checks a configured JWT_PUBLIC_KEY against the P-384 key', async () => {
+    const other = generateKeyPairSync('ec', { namedCurve: 'P-384' })
+      .publicKey.export({ type: 'spki', format: 'pem' })
+      .toString();
+    const error = await refusal(
+      prepareEnvironmentKeys(
+        {
+          ed25519: {
+            privateKey: source(P384_PKCS8, 'JWT_PRIVATE_KEY'),
+            publicKey: source(other, 'JWT_PUBLIC_KEY'),
+          },
+        },
+        { enabledSignatureAlgorithms: ED25519_ONLY }
+      )
+    );
+
+    expect(error.message).toContain('JWT_PUBLIC_KEY does not match JWT_PRIVATE_KEY');
+  });
+
+  it.each(['P-256', 'P-521'] as const)('refuses a %s key: ES384 is P-384', async (namedCurve) => {
+    const pem = generateKeyPairSync('ec', { namedCurve })
+      .privateKey.export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+
+    const error = await refusal(
+      prepareEnvironmentKeys(
+        { ed25519: { privateKey: source(pem, 'JWT_PRIVATE_KEY') } },
+        { enabledSignatureAlgorithms: ED25519_ONLY }
+      )
+    );
+
+    expect(error.message).toBe('JWT_PRIVATE_KEY must hold an Ed25519 or EC P-384 private key.');
+    expect(error.details).toMatchObject({ keyType: 'ec' });
+  });
+
+  it('refuses a P-384 key in JWT_RS256_PRIVATE_KEY', async () => {
+    const error = await refusal(
+      prepareEnvironmentKeys(
+        { rs256: { privateKey: source(P384_PKCS8, 'JWT_RS256_PRIVATE_KEY') } },
+        { enabledSignatureAlgorithms: ED25519_ONLY }
+      )
+    );
+
+    expect(error.message).toBe('JWT_RS256_PRIVATE_KEY must hold an RSA private key.');
   });
 });
 

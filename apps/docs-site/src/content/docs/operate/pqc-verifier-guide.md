@@ -130,6 +130,14 @@ private material (no `priv`, no `d`).
 > realm changes its partner only by a new pair, so while the old pair's
 > retention runs its JWKS holds one key of each. Pick the key by the signed
 > `pqc_kid`, and refuse it unless its `alg` is the signed `pqc_alg`.
+>
+> A realm may sign with a P-384 key in place of the Ed25519 one (#1245, under
+> an `ecdsa-p384` value of `SIGNING_ALGORITHM_MODE`). Its JWKS entry is
+> `"kty": "EC"`, `"crv": "P-384"`, `"alg": "ES384"`, with `x` and `y`, and its
+> tokens' `alg` is `ES384`; the carrier, the `pqc_*` members and the detached
+> signature are the same. Select the classical key by `kid` and refuse it
+> unless it fits the header `alg`: an `OKP` Ed25519 key for `EdDSA`, an `EC`
+> P-384 key for `ES384`. The shared test vectors hold both.
 
 ## 2. Token delivery: reference-token / introspection is the default
 
@@ -319,8 +327,11 @@ to the individual `-prabel-` draft) — and would be pinned under its own consta
 - [ ] You fetch keys from `GET /.well-known/jwks.json` and **select by `kid` /
       `alg`** (as every JOSE library does), rather than assuming a single-entry
       JWKS. You will simply skip the `AKP` entry.
-- [ ] You pin the accepted algorithm to `EdDSA` (you should already — it blocks
-      `alg` confusion). The bearer token's `alg` stays `EdDSA` under hybrid.
+- [ ] You pin the accepted algorithms (you should already — it blocks `alg`
+      confusion). The bearer token's `alg` stays the realm's classical one
+      under hybrid: `EdDSA`, or `ES384` for a realm that signs with P-384
+      (#1245). Add `ES384` to your list before a realm you trust moves to
+      P-384 (#1195); `@qauth-labs/resource-guard` accepts both by default.
 
 That's it. Your integration is unaffected by the rollout.
 

@@ -86,27 +86,27 @@ export const MAX_REFRESH_TOKEN_LIFESPAN_SECONDS = 90 * 86_400;
 export const jwtEnvSchema = z
   .object({
     /**
-     * EdDSA private key in PEM format (optional). The key boot step imports it
-     * into the default realm's key store when the store lacks it; tokens are
-     * signed with the stored key.
+     * Ed25519 or P-384 (#1245) private key in PEM format (optional). The key
+     * boot step imports it into the default realm's key store when the store
+     * lacks it; tokens are signed with the stored key.
      */
     JWT_PRIVATE_KEY: z.string().optional(),
 
     /**
-     * Path to EdDSA private key file in PEM format (optional). Takes precedence
+     * Path to the Ed25519 or P-384 private key file in PEM format (optional). Takes precedence
      * over JWT_PRIVATE_KEY.
      */
     JWT_PRIVATE_KEY_PATH: z.string().optional(),
 
     /**
-     * EdDSA public key in SPKI PEM (optional). When unset, the key boot step
+     * Ed25519 or P-384 public key in SPKI PEM (optional). When unset, the key boot step
      * derives it from the private key with `node:crypto` (#359); when set
      * with JWT_PRIVATE_KEY, the boot stops unless it is that key's public half.
      */
     JWT_PUBLIC_KEY: z.string().optional(),
 
     /**
-     * Path to EdDSA public key file in SPKI PEM (optional). Takes precedence
+     * Path to the Ed25519 or P-384 public key file in SPKI PEM (optional). Takes precedence
      * over JWT_PUBLIC_KEY; when neither is set, the key is derived.
      */
     JWT_PUBLIC_KEY_PATH: z.string().optional(),

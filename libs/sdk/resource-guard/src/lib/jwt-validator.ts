@@ -6,7 +6,7 @@
  * defend against algorithm-confusion, and enforces `iss` and — the core
  * no-passthrough control — that `aud` contains THIS resource (RFC 8707).
  *
- * QAuth contract (auth-server): tokens are EdDSA-signed compact JWTs with
+ * QAuth contract (auth-server): tokens are EdDSA- or ES384-signed (#1245) compact JWTs with
  * claims `sub`, `client_id`, `scope` (space-separated), `aud` (string or
  * array), `iss`, `iat`, `exp`; JWKS is served at
  * `${authorizationServer}/.well-known/jwks.json`.
@@ -26,6 +26,13 @@ import { KidDenylist } from './kid-denylist.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
+/**
+ * The algorithms a QAuth access token is signed with, the guard's default
+ * `allowedAlgorithms`: a realm's classical key is Ed25519 (`EdDSA`) or, since
+ * #1245, P-384 (`ES384`).
+ */
+export const DEFAULT_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'ES384']);
+
 export interface JwtValidatorOptions {
   /** JWKS document URL. */
   jwksUri: string;
@@ -33,7 +40,7 @@ export interface JwtValidatorOptions {
   issuer: string;
   /** Resource identifier that MUST appear in `aud`. */
   audience: string;
-  /** Permitted signature algorithms. Defaults to `['EdDSA']`. */
+  /** Permitted signature algorithms. Defaults to {@link DEFAULT_TOKEN_ALGORITHMS}. */
   allowedAlgorithms?: string[];
   /**
    * Require the RFC 9068 `typ: at+jwt` protected header to be PRESENT (#283).
@@ -134,7 +141,7 @@ export class AccessTokenVerifier {
   constructor(options: JwtValidatorOptions) {
     this.issuer = options.issuer;
     this.audience = options.audience;
-    this.algorithms = options.allowedAlgorithms ?? ['EdDSA'];
+    this.algorithms = options.allowedAlgorithms ?? [...DEFAULT_TOKEN_ALGORITHMS];
     this.requireAccessTokenTyp = options.requireAccessTokenTyp === true;
     this.denylist = options.denylist ?? new KidDenylist();
     this.jwks = new JwksCache({

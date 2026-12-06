@@ -28,6 +28,7 @@ import { openKeyMaterial } from './envelope';
 import { createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import {
   isHybridCompanion,
+  isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -69,16 +70,17 @@ interface PublicKeyRow {
 }
 
 const NOW = 1_800_000_000_000;
-const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'RS256', 'ES256', 'ECDH-ES'];
+const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'RS256', 'ES256', 'ECDH-ES'];
 
 /**
  * The start of every PKCS#8 private key this library writes (RFC 5208 §5):
  * version 0, then the algorithm identifier, as DER. Ed25519 (RFC 8410), EC on
- * P-256 (RFC 5480) and rsaEncryption (RFC 8017).
+ * P-256 and on P-384 (RFC 5480, #1245) and rsaEncryption (RFC 8017).
  */
 const PKCS8_HEADERS = [
   '020100300506032b6570',
   '020100301306072a8648ce3d020106082a8648ce3d030107',
+  '020100301006072a8648ce3d020106052b81040022',
   '020100300d06092a864886f70d0101010500',
 ].map((hex) => Buffer.from(hex, 'hex'));
 
@@ -209,12 +211,21 @@ describe('key creation integration (real Postgres)', () => {
     }
   }
 
-  /** Every purpose and algorithm pair, without the hybrid companions, which are never created alone. */
+  /**
+   * Every purpose and algorithm pair one realm may hold at once: without the
+   * hybrid companions, which are never created alone, and without the lead
+   * algorithms other than the default (ES384), which a realm holds instead of
+   * EdDSA, never beside it (#1245).
+   */
   function everyPurposeAndAlgorithm(): [KeyPurpose, KeyAlgorithm][] {
     return (Object.keys(KEY_PURPOSES) as KeyPurpose[]).flatMap((purpose) => {
       const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
       return definition.algorithms
         .filter((algorithm) => !isHybridCompanion(definition, algorithm))
+        .filter(
+          (algorithm) =>
+            !isLeadAlgorithm(definition, algorithm) || algorithm === definition.defaultAlgorithm
+        )
         .map((algorithm): [KeyPurpose, KeyAlgorithm] => [purpose, algorithm]);
     });
   }
@@ -294,11 +305,21 @@ describe('key creation integration (real Postgres)', () => {
         companion: 'ML-DSA-87',
         status: 'next',
       });
+      // ES384 keys come in a realm of their own, which signs with them (#1245).
+      const p384RealmId = await seedRealm();
+      const p384 = factory({
+        enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+        hybridSigning: true,
+      });
+      for (const purpose of ['token_signing', 'event_signing'] as const) {
+        await p384.createKey({ realmId: p384RealmId, purpose });
+      }
 
-      const rows = await keyRows(realmId);
+      const rows = [...(await keyRows(realmId)), ...(await keyRows(p384RealmId))];
       expect(new Set(rows.map((row) => row.algorithm))).toEqual(
         new Set([
           'EdDSA',
+          'ES384',
           'RS256',
           'ES256',
           'ML-DSA-65',
@@ -315,7 +336,10 @@ describe('key creation integration (real Postgres)', () => {
         }
         expectNoPlaintextKey(row, material);
       }
-      for (const { public_jwk: jwk } of await publicRows(realmId)) {
+      for (const { public_jwk: jwk } of [
+        ...(await publicRows(realmId)),
+        ...(await publicRows(p384RealmId)),
+      ]) {
         for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'priv']) {
           expect(jwk).not.toHaveProperty(member);
         }

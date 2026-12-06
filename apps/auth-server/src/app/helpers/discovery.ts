@@ -66,8 +66,10 @@ export interface DiscoveryMetadataInput {
    * RFC 8414). Defaults to {@link DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES} (`EdDSA`).
    * The route passes the plugin's live value: `['RS256','EdDSA']` when an RS256
    * signing key is configured (#309, needed for OIDC Basic/Config certification,
-   * #286), otherwise `['EdDSA']`. MUST reflect the keys actually published in the
-   * JWKS — advertising an algorithm with no matching key is a conformance failure.
+   * #286), otherwise `['EdDSA']`; a realm that signs with P-384 keys lists
+   * `ES384` in place of or before `EdDSA` (#1245). MUST reflect the keys
+   * actually published in the JWKS — advertising an algorithm with no matching
+   * key is a conformance failure.
    */
   idTokenSigningAlgValuesSupported?: readonly string[];
   /**

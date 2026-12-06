@@ -1,4 +1,4 @@
-import type { SignatureAlgorithm } from './algorithms';
+import { isHybridClassicalAlgorithm, type SignatureAlgorithm } from './algorithms';
 import { mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
 import type { SignatureBackend } from './primitives';
 
@@ -32,9 +32,9 @@ const overrides = new Map<SignatureAlgorithm, SignatureBackend>();
  * @throws Error if `backend.algorithm` has no byte-level backend slot.
  */
 export function registerSignatureBackend(backend: SignatureBackend): void {
-  if (backend.algorithm === 'EdDSA') {
+  if (isHybridClassicalAlgorithm(backend.algorithm)) {
     throw new Error(
-      "'EdDSA' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify)."
+      `'${backend.algorithm}' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify).`
     );
   }
   overrides.set(backend.algorithm, backend);
@@ -57,8 +57,9 @@ export function resetSignatureBackends(): void {
  * decorative. Callers MUST thread the operator's configured set through
  * (`cryptoEnv.enabledSignatureAlgorithms`) rather than passing a hardcoded
  * literal — a hardcoded `['ML-DSA-65']` silently bypasses the allowlist
- * (#248 F7). `'EdDSA'` has no byte-level backend — it is served by the jose
- * token layer (`sign`/`verify`) — so requesting it here is a usage error.
+ * (#248 F7). `'EdDSA'` and `'ES384'` have no byte-level backend — they are
+ * served by the jose token layer (`sign`/`verify`) — so requesting either here
+ * is a usage error.
  *
  * A backend installed via {@link registerSignatureBackend} wins over the
  * built-in default, which is how the optional native backend (#244) is
@@ -88,8 +89,9 @@ export function getSignatureBackend(
     case 'ML-DSA-87':
       return overrides.get('ML-DSA-87') ?? mlDsa87Backend;
     case 'EdDSA':
+    case 'ES384':
       throw new Error(
-        "'EdDSA' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify)."
+        `'${alg}' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify).`
       );
     default:
       return assertNever(alg);

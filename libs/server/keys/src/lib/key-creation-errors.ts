@@ -37,6 +37,12 @@ export type KeyCreationRefusalReason =
    * so provisioning would have to create the other half alone.
    */
   | 'HYBRID_PAIR_INCOMPLETE'
+  /**
+   * The realm holds an active or next key of another of the purpose's lead
+   * algorithms (EdDSA beside ES384, #1245): a realm signs with one classical
+   * algorithm.
+   */
+  | 'CLASSICAL_ALGORITHM_CONFLICT'
   /** An import names a purpose that takes no imported key (`importable`). */
   | 'NOT_IMPORTABLE'
   /** An imported key's `kid` is empty, too long or holds a character other than printable ASCII. */

@@ -207,6 +207,130 @@ describe('bootRealmKeys — first boot after the upgrade', () => {
   });
 });
 
+describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
+  const P384_PEM = generateKeyPairSync('ec', { namedCurve: 'P-384' })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' })
+    .toString();
+  const ECDSA_P384: readonly SignatureAlgorithm[] = ['ES384', 'EdDSA'];
+  const ECDSA_P384_HYBRID: readonly SignatureAlgorithm[] = [
+    'ES384',
+    'ML-DSA-65',
+    'ML-DSA-87',
+    'EdDSA',
+  ];
+
+  it("imports it as the realm's ES384 token key, and generates no EdDSA token key beside it", async () => {
+    const store = createMemoryKeyStore();
+
+    const { imported, generated } = await boot(store, {
+      enabledSignatureAlgorithms: ECDSA_P384,
+      environmentKeys: { ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') } },
+    });
+
+    expect(imported).toEqual([
+      expect.objectContaining({ purpose: 'token_signing', algorithm: 'ES384' }),
+    ]);
+    expect(storedKey(store, imported[0].kid)).toMatchObject({
+      algorithm: 'ES384',
+      status: 'active',
+      pairId: null,
+    });
+    expect(generated.map((key) => `${key.purpose}/${key.algorithm}`)).toEqual([
+      'event_signing/ES384',
+      'cookie_hmac/HS256',
+      'data_at_rest/A256GCM',
+    ]);
+  });
+
+  it('imports the P-384 and ML-DSA-65 keys as one hybrid pair', async () => {
+    const store = createMemoryKeyStore();
+
+    const { imported, generated } = await boot(store, {
+      enabledSignatureAlgorithms: ECDSA_P384_HYBRID,
+      hybridSigning: true,
+      environmentKeys: {
+        ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') },
+        mlDsa: { seed: source(SEED, 'JWT_MLDSA_PRIVATE_KEY') },
+      },
+    });
+
+    const [es384, mlDsa] = imported;
+    expect(es384.algorithm).toBe('ES384');
+    const pairId = storedKey(store, es384.kid).pairId;
+    expect(pairId).toEqual(expect.any(String));
+    expect(storedKey(store, mlDsa.kid)).toMatchObject({ algorithm: 'ML-DSA-65', pairId });
+    expect(generated.some((key) => key.purpose === 'token_signing')).toBe(false);
+  });
+
+  it('replaces the stored Ed25519 token key with it: a realm signs with one classical key', async () => {
+    const store = createMemoryKeyStore();
+    const { imported } = await boot(store, { environmentKeys: UPGRADE });
+    const oldKid = imported[0].kid;
+
+    const result = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: ECDSA_P384,
+      environmentKeys: { ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') } },
+    });
+
+    const [replacement] = result.imported;
+    expect(replacement).toMatchObject({ purpose: 'token_signing', algorithm: 'ES384' });
+    expect(result.replaced).toEqual([{ ...replacement, retiredKids: [oldKid] }]);
+    expect(storedKey(store, oldKid)).toMatchObject({ status: 'retired', unpublishAt: LATER });
+    const active = store.rows
+      .map(({ key }) => key)
+      .filter((key) => key.purpose === 'token_signing' && key.status === 'active');
+    expect(active.map((key) => key.algorithm).sort()).toEqual(['ES384', 'RS256']);
+  });
+
+  it('refuses it while a rotation has an Ed25519 key waiting as next, and stores nothing', async () => {
+    const store = createMemoryKeyStore();
+    await boot(store, { environmentKeys: UPGRADE });
+    const factory = createKeyFactory({
+      store,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      enabledSignatureAlgorithms: ED25519_ONLY,
+      hybridSigning: false,
+      now: () => NOW,
+    });
+    const [waiting] = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      algorithm: 'EdDSA',
+      status: 'next',
+    });
+    const statuses = () => store.rows.map(({ key }) => `${key.kid}:${key.status}`).sort();
+    const before = statuses();
+
+    const error = await refusal(
+      boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: ECDSA_P384,
+        environmentKeys: { ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') } },
+      })
+    );
+
+    expect(error.message).toContain(`next 'token_signing' key '${waiting.kid}' is an EdDSA key`);
+    expect(error.message).not.toContain('PRIVATE KEY');
+    expect(statuses()).toEqual(before);
+  });
+
+  it('refuses an ML-DSA-65 key that comes without the P-384 key of its pair', async () => {
+    const store = createMemoryKeyStore();
+
+    const error = await refusal(
+      boot(store, {
+        enabledSignatureAlgorithms: ECDSA_P384_HYBRID,
+        hybridSigning: true,
+        environmentKeys: { mlDsa: { seed: source(SEED, 'JWT_MLDSA_PRIVATE_KEY') } },
+      })
+    );
+
+    expect(error.message).toContain('no Ed25519 or P-384 key comes with it');
+    expect(store.rows).toEqual([]);
+  });
+});
+
 describe('bootRealmKeys — later boots', () => {
   it('imports nothing when the variables are still set, and reports them as stored', async () => {
     const store = createMemoryKeyStore();

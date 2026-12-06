@@ -84,10 +84,13 @@ export {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
+  defaultAlgorithmOf,
+  defaultCompanionOf,
   getKeyPurpose,
   hybridCompanionsOf,
   isHybridCompanion,
   isKeyPurpose,
+  isLeadAlgorithm,
   KEY_ALGORITHM_KINDS,
   KEY_ALGORITHMS,
   KEY_PURPOSES,
@@ -96,6 +99,8 @@ export {
   type KeyPurpose,
   type KeyPurposeDefinition,
   type KeyRotationDefault,
+  leadAlgorithmsOf,
+  shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './lib/key-purposes';
 export {

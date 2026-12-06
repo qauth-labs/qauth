@@ -35,13 +35,13 @@ export interface VerifyIdTokenHintOptions {
   readonly issuer: string;
   /**
    * The algorithms the key may verify with. Narrows the ID-token algorithms
-   * (`RS256`, `EdDSA`); it never widens them. Default: both.
+   * (`RS256`, `EdDSA`, `ES384`); it never widens them. Default: all three.
    */
   readonly algorithms?: readonly IdTokenSigningAlgorithm[];
 }
 
-/** The algorithms QAuth signs ID tokens with (#309). */
-const ID_TOKEN_ALGORITHMS: readonly IdTokenSigningAlgorithm[] = ['RS256', 'EdDSA'];
+/** The algorithms QAuth signs ID tokens with (#309, #1245). */
+const ID_TOKEN_ALGORITHMS: readonly IdTokenSigningAlgorithm[] = ['RS256', 'EdDSA', 'ES384'];
 
 const nonEmptyString = z.string().min(1);
 
@@ -62,8 +62,8 @@ const idTokenHintClaimsSchema = z.looseObject({
  * Verify an `id_token_hint` with one key (OpenID Connect RP-Initiated Logout
  * 1.0 §2, #675): an ID token this server issued, expired or not.
  *
- * - The signature must verify with `publicKey`, under RS256 or EdDSA only:
- *   `none`, HMAC, ES256 and ML-DSA are refused before any key is tried.
+ * - The signature must verify with `publicKey`, under RS256, EdDSA or ES384
+ *   only: `none`, HMAC, ES256 and ML-DSA are refused before any key is tried.
  * - `iss` must equal `options.issuer`.
  * - The signed protected header's `typ` must be exactly {@link ID_TOKEN_TYP}.
  *   An access token (`at+jwt`), an ID-JAG, a logout token or a token without

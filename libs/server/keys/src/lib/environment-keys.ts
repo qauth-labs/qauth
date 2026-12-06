@@ -23,8 +23,10 @@ import { jwkThumbprintKid, RANDOM_KID_BYTES } from './key-generation';
  * first and hands over the values, with the names of the variables that set
  * them, so every error and warning names a variable and never a value.
  *
- * - `JWT_PRIVATE_KEY` becomes the Ed25519 `token_signing` key, and
- *   `JWT_RS256_PRIVATE_KEY` the RS256 one. Their public halves are derived
+ * - `JWT_PRIVATE_KEY` becomes the classical `token_signing` key: an Ed25519
+ *   key (`EdDSA`) or, since #1245, an EC P-384 key (`ES384`), as PKCS#8 or,
+ *   for P-384, SEC1 PEM. `JWT_RS256_PRIVATE_KEY` becomes the RS256 one.
+ *   Their public halves are derived
  *   from the private keys with `node:crypto`. A configured public key that is
  *   not that half is refused.
  * - `JWT_MLDSA_PRIVATE_KEY`, a 32-byte seed, becomes the ML-DSA-65 key of the
@@ -66,7 +68,10 @@ export interface EnvironmentKeySource {
 
 /** The key variables of a deployment, each absent when it is not set. */
 export interface EnvironmentKeySettings {
-  /** `JWT_PRIVATE_KEY`, with `JWT_PUBLIC_KEY` when set. PEM. */
+  /**
+   * `JWT_PRIVATE_KEY`, with `JWT_PUBLIC_KEY` when set. PEM: an Ed25519 key or,
+   * since #1245, an EC P-384 key, the realm's classical token key either way.
+   */
   readonly ed25519?: {
     readonly privateKey: EnvironmentKeySource;
     readonly publicKey?: EnvironmentKeySource;
@@ -93,7 +98,7 @@ export interface EnvironmentKeySettings {
 /** A configured key, ready to be sealed and stored. */
 export interface EnvironmentKey {
   readonly purpose: 'token_signing' | 'cookie_hmac' | 'oid4vp_request_signing';
-  readonly algorithm: 'EdDSA' | 'RS256' | 'ML-DSA-65' | 'HS256' | 'ES256';
+  readonly algorithm: 'EdDSA' | 'ES384' | 'RS256' | 'ML-DSA-65' | 'HS256' | 'ES256';
   /** The configured `kid`, the thumbprint, or a random id for the cookie secret. */
   readonly kid: string;
   /** The RFC 7638 thumbprint of the public key; `null` for the cookie secret. */
@@ -135,7 +140,7 @@ export async function prepareEnvironmentKeys(
   const keys: EnvironmentKey[] = [];
   try {
     if (settings.ed25519 !== undefined) {
-      keys.push(await preparePemKey('EdDSA', settings.ed25519));
+      keys.push(await preparePemKey('classical', settings.ed25519));
     }
     if (settings.rs256 !== undefined) {
       keys.push(await preparePemKey('RS256', settings.rs256));
@@ -162,20 +167,43 @@ export function describeSource(source: EnvironmentKeySource, fallback: string): 
 }
 
 const PEM_KEY_TYPES = {
-  EdDSA: { asymmetricKeyType: 'ed25519', label: 'an Ed25519 private key' },
-  RS256: { asymmetricKeyType: 'rsa', label: 'an RSA private key' },
+  classical: { label: 'an Ed25519 or EC P-384 private key', fallback: 'the token signing key' },
+  RS256: { label: 'an RSA private key', fallback: 'the RS256 private key' },
 } as const;
 
+/** The curve of an `ES384` key, as `node:crypto` names it (RFC 7518 §3.4: P-384). */
+const P384_CURVE = 'secp384r1';
+
+/**
+ * The algorithm a configured `kind` key is for, or `undefined` for a key of
+ * another type: `JWT_PRIVATE_KEY` holds an Ed25519 key (`EdDSA`) or, since
+ * #1245, an EC P-384 key (`ES384`); `JWT_RS256_PRIVATE_KEY` an RSA key.
+ */
+function pemKeyAlgorithm(
+  kind: keyof typeof PEM_KEY_TYPES,
+  privateKey: KeyObject
+): 'EdDSA' | 'ES384' | 'RS256' | undefined {
+  if (kind === 'RS256') return privateKey.asymmetricKeyType === 'rsa' ? 'RS256' : undefined;
+  if (privateKey.asymmetricKeyType === 'ed25519') return 'EdDSA';
+  if (
+    privateKey.asymmetricKeyType === 'ec' &&
+    privateKey.asymmetricKeyDetails?.namedCurve === P384_CURVE
+  ) {
+    return 'ES384';
+  }
+  return undefined;
+}
+
 async function preparePemKey(
-  algorithm: 'EdDSA' | 'RS256',
+  kind: keyof typeof PEM_KEY_TYPES,
   source: {
     readonly privateKey: EnvironmentKeySource;
     readonly publicKey?: EnvironmentKeySource;
     readonly kid?: EnvironmentKeySource;
   }
 ): Promise<EnvironmentKey> {
-  const { asymmetricKeyType, label } = PEM_KEY_TYPES[algorithm];
-  const name = describeSource(source.privateKey, `the ${algorithm} private key`);
+  const { label, fallback } = PEM_KEY_TYPES[kind];
+  const name = describeSource(source.privateKey, fallback);
   const details = { variables: source.privateKey.variables };
 
   let privateKey: KeyObject;
@@ -188,10 +216,14 @@ async function preparePemKey(
       details
     );
   }
-  if (privateKey.asymmetricKeyType !== asymmetricKeyType) {
+  const algorithm = pemKeyAlgorithm(kind, privateKey);
+  if (algorithm === undefined) {
     throw new InvalidConfigurationError(`${name} must hold ${label}.`, {
       ...details,
       keyType: privateKey.asymmetricKeyType,
+      ...(privateKey.asymmetricKeyType === 'ec'
+        ? { curve: privateKey.asymmetricKeyDetails?.namedCurve }
+        : {}),
     });
   }
   if (algorithm === 'RS256') {

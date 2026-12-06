@@ -78,9 +78,11 @@ export const ID_JAG_DRAFT = 'draft-ietf-oauth-identity-assertion-authz-grant-04'
 export const ID_JAG_TYP = 'oauth-id-jag+jwt';
 
 /**
- * The algorithm QAuth signs the ID-JAGs it MINTS with.
+ * QAuth signs the ID-JAGs it MINTS with the realm's classical token key, the
+ * key that signs its access tokens: EdDSA or, on a realm that signs with
+ * P-384, ES384 (#1245). The signer picks it when no algorithm is named.
  *
- * Pinned to the same EdDSA key that signs access tokens, so a third-party
+ * The same key that signs access tokens, so a third-party
  * resource authorization server verifies an ID-JAG from the JWKS it already
  * fetches from `/.well-known/jwks.json` — no second key to publish, rotate or
  * explain. Deliberately NOT the hybrid (ADR-005) signer: the detached ML-DSA
@@ -88,8 +90,6 @@ export const ID_JAG_TYP = 'oauth-id-jag+jwt';
  * foreign AS has no introspection relationship with QAuth, so a hybrid ID-JAG
  * would be unverifiable at exactly the party that must verify it.
  */
-const ID_JAG_SIGNING_ALGORITHM = 'EdDSA';
-
 /**
  * Why an inbound assertion was refused.
  *
@@ -682,7 +682,7 @@ export interface MintedIdJag {
  * The exact claim set:
  *
  * ```
- * header  { alg: "EdDSA", typ: "oauth-id-jag+jwt" }
+ * header  { alg: "EdDSA" | "ES384", typ: "oauth-id-jag+jwt" }
  * payload { jti, iss, sub, aud, resource, client_id, iat, exp, scope? }
  * ```
  *
@@ -700,8 +700,8 @@ export interface MintedIdJag {
  *    pointless) or reject the assertion (making it harmful). The delegation
  *    DEPTH bound is still enforced by the caller before minting.
  *
- * Signed through the signer with the realm's active EdDSA `token_signing` key,
- * the key of its access tokens (see {@link ID_JAG_SIGNING_ALGORITHM}), so the
+ * Signed through the signer with the realm's active classical `token_signing`
+ * key, EdDSA or ES384 (#1245), the key of its access tokens, so the
  * target AS verifies it from the realm's published JWKS with no extra
  * provisioning; the signer sets `iss` to the realm's issuer and names the key
  * in the `kid` header (#491). `iss` is the CANONICAL issuer
@@ -737,7 +737,6 @@ export async function mintIdJag(
     realmId: realm.id,
     purpose: 'token_signing',
     typ: ID_JAG_TYP,
-    algorithm: ID_JAG_SIGNING_ALGORITHM,
     claims,
   });
 

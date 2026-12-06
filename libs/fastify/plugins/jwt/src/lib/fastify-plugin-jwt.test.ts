@@ -2298,7 +2298,7 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
         const token = `${encode({ alg, typ: 'JWT', kid })}.${claims}.c2ln`;
         await refused(
           app.jwtUtils.verifyIdTokenHint(realms.a, token),
-          'an ID token is signed with RS256 or EdDSA'
+          'an ID token is signed with RS256, EdDSA or ES384'
         );
       }
       await refused(app.jwtUtils.verifyIdTokenHint(realms.a, 'not-a-jwt'));
@@ -2527,4 +2527,207 @@ describe('the kid denylist of emergency key retirement (ADR-019 Decision 9, #551
       await app.close();
     }
   });
+});
+
+describe('a realm that signs with ES384 (#1245)', () => {
+  /** Realm A signs with P-384 keys, realm B with Ed25519 ones. */
+  async function es384Realms(options: { hybridSigning?: boolean } = {}): Promise<TestRealms> {
+    const signer = createTestSigner({ hybridSigning: options.hybridSigning === true });
+    const a = {
+      id: await signer.addRealm({ issuer: ISSUER_A, es384: true }),
+      issuer: ISSUER_A,
+    };
+    const b = { id: await signer.addRealm({ issuer: ISSUER_B }), issuer: ISSUER_B };
+    return { signer, a, b, realmAKey: '' };
+  }
+
+  function callProtected(app: FastifyInstance, token: string, realm: 'a' | 'b' = 'a') {
+    return app.inject({
+      method: 'GET',
+      url: '/protected',
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(realm === 'b' ? { 'x-test-realm': 'b' } : {}),
+      },
+    });
+  }
+
+  it('signs and verifies access tokens with ES384, beside a realm that keeps EdDSA', async () => {
+    const realms = await es384Realms();
+    const app = await buildTestApp(realms);
+    try {
+      const token = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      expect(header(token)).toMatchObject({
+        alg: 'ES384',
+        kid: await activeKid(realms, realms.a, 'ES384'),
+        typ: 'at+jwt',
+      });
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      const response = await callProtected(app, token);
+      expect(response.statusCode, response.body).toBe(200);
+
+      const edToken = await app.jwtUtils.signAccessToken(realms.b, {
+        sub: 'user-2',
+        clientId: 'client-1',
+      });
+      expect(header(edToken)['alg']).toBe('EdDSA');
+      expect((await callProtected(app, edToken, 'b')).statusCode).toBe(200);
+      // Each realm's token verifies only with its own keys.
+      expect((await callProtected(app, token, 'b')).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('publishes the P-384 key and stock JOSE verifies the token with it', async () => {
+    const realms = await es384Realms();
+    const app = await buildTestApp(realms);
+    try {
+      const token = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      const jwks = await app.jwtUtils.getJwks(realms.a);
+      const jwk = jwks.keys.find((key) => key.kid === header(token)['kid']);
+      expect(jwk).toMatchObject({ kty: 'EC', crv: 'P-384', alg: 'ES384', use: 'sig' });
+      expect(jwk).not.toHaveProperty('d');
+      const verified = await jwtVerify(token, createLocalJWKSet(jwks as JSONWebKeySet), {
+        issuer: ISSUER_A,
+        algorithms: ['ES384'],
+      });
+      expect(verified.payload['sub']).toBe('user-1');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("refuses an EdDSA token that names the realm's P-384 key", async () => {
+    const realms = await es384Realms();
+    const app = await buildTestApp(realms);
+    try {
+      const kid = await activeKid(realms, realms.a, 'ES384');
+      const forged = await signWithPem(ed25519Pem(), { iss: ISSUER_A, kid, typ: 'at+jwt' });
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, forged)).rejects.toThrow(
+        'no key of this realm verifies it'
+      );
+      expect((await callProtected(app, forged)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('signs ID tokens with ES384 and verifies them as hints', async () => {
+    const realms = await es384Realms();
+    const app = await buildTestApp(realms);
+    try {
+      const idToken = await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+        sid: 'session-1',
+      });
+      expect(header(idToken)).toMatchObject({ alg: 'ES384', typ: 'JWT' });
+      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+        expired: false,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('advertises the classical algorithms the realm has a key for, its active one first', async () => {
+    const realms = await es384Realms();
+    const { signer } = realms.signer;
+    const app = await buildTestApp(realms);
+    // Realm A as it is after a move to P-384 (#1195): an Ed25519 key it
+    // replaced still verifies in its retention window.
+    const moved = await buildTestApp(realms, {
+      signer: {
+        ...signer,
+        async getVerificationKeys(caller, realmId, purpose) {
+          const keys = await signer.getVerificationKeys(caller, realmId, purpose);
+          if (realmId !== realms.a.id) return keys;
+          const replaced = await signer.getVerificationKeys(caller, realms.b.id, purpose);
+          return [...keys, ...replaced.map((key) => ({ ...key, status: 'retired' as const }))];
+        },
+      },
+    });
+    try {
+      // No key, no algorithm: a realm advertises ES384 only once it holds a
+      // P-384 key, and an Ed25519 realm's document does not change.
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual(['ES384']);
+      expect(await app.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.b)).toEqual(['EdDSA']);
+      expect(await moved.jwtUtils.getIdTokenSigningAlgValuesSupported(realms.a)).toEqual([
+        'ES384',
+        'EdDSA',
+      ]);
+    } finally {
+      await app.close();
+      await moved.close();
+    }
+  });
+
+  it.each(['ML-DSA-65', 'ML-DSA-87'] as const)(
+    'checks both halves of an ES384 hybrid token with %s at its own check',
+    async (pqcAlg) => {
+      const signer = createTestSigner({ hybridSigning: true });
+      const realms: TestRealms = {
+        signer,
+        a: {
+          id: await signer.addRealm({ issuer: ISSUER_A, es384: true, hybridCompanion: pqcAlg }),
+          issuer: ISSUER_A,
+        },
+        b: { id: await signer.addRealm({ issuer: ISSUER_B }), issuer: ISSUER_B },
+        realmAKey: '',
+      };
+      const entries = new Map<string, StoredPqcSignature>();
+      const app = await buildTestApp(realms, {
+        hybridSigningEnabled: true,
+        enabledSignatureAlgorithms: PQC_ENABLED,
+        pqcSignatureLookup: async ({ digest }) => entries.get(digest),
+      });
+      try {
+        const hybrid = await app.jwtUtils.signHybridAccessToken(realms.a, {
+          sub: 'user-1',
+          clientId: 'client-1',
+        });
+        expect(header(hybrid.token)).toMatchObject({ alg: 'ES384', pqc_alg: pqcAlg });
+        expect(hybrid.pqcAlg).toBe(pqcAlg);
+        await expect(
+          app.jwtUtils.verifyHybridAccessToken(realms.a, hybrid, { requirePqc: true })
+        ).resolves.toMatchObject({ sub: 'user-1' });
+
+        // Nothing stored: the ES384 half alone is never enough here.
+        await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, hybrid.token)).rejects.toThrow();
+        entries.set(jwsSigningInputDigest(hybrid.token), {
+          pqcSignature: hybrid.pqcSignature,
+          pqcAlg: hybrid.pqcAlg,
+        });
+        await expect(
+          app.jwtUtils.verifyOwnAccessToken(realms.a, hybrid.token)
+        ).resolves.toMatchObject({ sub: 'user-1' });
+        // A stored signature that is not this token's is refused.
+        const other = await app.jwtUtils.signHybridAccessToken(realms.a, {
+          sub: 'user-1',
+          clientId: 'client-1',
+        });
+        entries.set(jwsSigningInputDigest(other.token), {
+          pqcSignature: hybrid.pqcSignature,
+          pqcAlg: hybrid.pqcAlg,
+        });
+        await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, other.token)).rejects.toThrow(
+          JWTInvalidError
+        );
+      } finally {
+        await app.close();
+      }
+    }
+  );
 });

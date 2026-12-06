@@ -123,4 +123,9 @@ describe('idTokenAlgorithm (#309, #624)', () => {
     expect(idTokenAlgorithm(['EdDSA', 'ML-DSA-65'])).toBe('EdDSA');
     expect(idTokenAlgorithm([])).toBe('EdDSA');
   });
+
+  it("is the realm's ES384 key's algorithm on a realm that signs with one (#1245)", () => {
+    expect(idTokenAlgorithm(['ES384', 'ML-DSA-65'])).toBe('ES384');
+    expect(idTokenAlgorithm(['ES384', 'RS256'])).toBe('RS256');
+  });
 });

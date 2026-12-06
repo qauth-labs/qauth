@@ -145,6 +145,84 @@ describe('hybrid jwt-service (#245)', () => {
   });
 });
 
+describe('hybrid jwt-service — an ES384 classical half (#1245)', () => {
+  async function p384HybridKeys() {
+    const ec = await generateSigningKeyPair('ES384', { extractable: true });
+    const mlDsa = noble.generateKeyPair({ extractable: true });
+    return {
+      signing: {
+        ed: ec.privateKey,
+        mlDsa: mlDsa.privateKey,
+        edKid: 'ec-1',
+        mlDsaKid: 'ec-1-mldsa',
+        classicalAlg: 'ES384' as const,
+      },
+      verify: { ed: ec.publicKey, mlDsa: mlDsa.publicKey } satisfies HybridVerifyKey,
+      ecPublic: ec.publicKey,
+    };
+  }
+
+  it('signs an ES384 hybrid access token that both halves verify, and stock jose its ES384 half', async () => {
+    const { signing, verify, ecPublic } = await p384HybridKeys();
+    const hybrid = await signHybridAccessToken(
+      { sub: 'user-1', clientId: 'client-1' },
+      signing,
+      ISSUER,
+      900,
+      PQC_BACKEND
+    );
+
+    const { protectedHeader } = await jwtVerify(hybrid.token, ecPublic, {
+      algorithms: ['ES384'],
+    });
+    expect(protectedHeader).toMatchObject({ alg: 'ES384', typ: 'at+jwt', pqc_alg: 'ML-DSA-65' });
+    await expect(
+      verifyHybridAccessToken(hybrid, verify, {
+        issuer: ISSUER,
+        requirePqc: true,
+        ...PQC_BACKEND,
+      })
+    ).resolves.toMatchObject({ sub: 'user-1' });
+    // The classical path takes the same token's ES384 half.
+    await expect(
+      verifyAccessToken(hybrid.token, ecPublic, { issuer: ISSUER })
+    ).resolves.toMatchObject({
+      sub: 'user-1',
+    });
+  });
+
+  it('refuses the ES384 half with an Ed25519 key, and an Ed25519 token with a P-384 key', async () => {
+    const p384 = await p384HybridKeys();
+    const ed25519 = await hybridKeys();
+    const ecToken = await signHybridAccessToken(
+      { sub: 'user-1', clientId: 'client-1' },
+      p384.signing,
+      ISSUER,
+      900,
+      PQC_BACKEND
+    );
+    const edToken = await signAccessToken(
+      { sub: 'user-1', clientId: 'client-1' },
+      ed25519.signing.ed,
+      ISSUER,
+      900
+    );
+
+    await expect(
+      verifyHybridAccessToken(
+        ecToken,
+        { ...p384.verify, ed: ed25519.edPublic },
+        {
+          requirePqc: true,
+          ...PQC_BACKEND,
+        }
+      )
+    ).rejects.toThrow();
+    await expect(verifyAccessToken(edToken, p384.ecPublic)).rejects.toThrow();
+    await expect(verifyAccessToken(ecToken.token, ed25519.edPublic)).rejects.toThrow();
+  });
+});
+
 describe('hybrid jwt-service — RFC 9068 typ (#283 × ADR-005)', () => {
   it('stamps typ: at+jwt alongside pqc_alg / pqc_kid in the SIGNED header', async () => {
     const { signing, edPublic } = await hybridKeys();

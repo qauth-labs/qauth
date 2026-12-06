@@ -73,6 +73,24 @@ describe('verifyIdTokenHint (#675)', () => {
     expect(typeof hint.exp).toBe('number');
   });
 
+  it('accepts an ES384 ID token this issuer signed (#1245)', async () => {
+    const p384 = await generateKeyPair('ES384');
+    const idToken = await signIdToken(
+      { sub: 'user-1', audience: 'client-1' },
+      p384.privateKey,
+      ISSUER,
+      900,
+      'ES384'
+    );
+    await expect(
+      verifyIdTokenHint(idToken, p384.publicKey, { issuer: ISSUER })
+    ).resolves.toMatchObject({ sub: 'user-1', expired: false });
+    // Narrowed to EdDSA, the same token is refused.
+    await refused(
+      verifyIdTokenHint(idToken, p384.publicKey, { issuer: ISSUER, algorithms: ['EdDSA'] })
+    );
+  });
+
   it('accepts an RS256 ID token this issuer signed', async () => {
     const idToken = await signIdToken(
       { sub: 'user-1', audience: 'client-1' },

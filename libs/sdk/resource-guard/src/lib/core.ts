@@ -79,6 +79,12 @@ const DPOP_SCHEME_UNSUPPORTED =
   'The DPoP authorization scheme is not supported; this resource accepts unbound Bearer tokens only';
 
 /**
+ * The algorithms of a QAuth realm's `event_signing` keys, the guard's default
+ * `securityEvents.allowedAlgorithms`: EdDSA, RS256 and, since #1245, ES384.
+ */
+export const DEFAULT_SET_ALGORITHMS: readonly string[] = Object.freeze(['EdDSA', 'RS256', 'ES384']);
+
+/**
  * Extract a bearer token from an `Authorization` header value (RFC 6750 §2.1).
  * The scheme match is case-insensitive; the credential is returned verbatim.
  * Returns `null` when the header is absent or not a non-empty Bearer.
@@ -346,7 +352,7 @@ export class ResourceGuard {
     return new SecurityEventReceiver({
       issuer: this.authorizationServer,
       audience: events.audience,
-      algorithms: events.allowedAlgorithms ?? ['EdDSA', 'RS256'],
+      algorithms: events.allowedAlgorithms ?? [...DEFAULT_SET_ALGORITHMS],
       // The transmitter's keys, kept by the same rule and the same deny-list
       // as the token keys.
       jwks: new JwksCache({

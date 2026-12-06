@@ -156,7 +156,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown set was ML-DSA-87. The federation keys take no ML-DSA key until
   OpenID Federation names one.
 
+- **A realm may sign with ES384, on a P-384 key** ([#1245], ADR-005,
+  ADR-022 §5). ECDSA over P-384 with SHA-384 joins Ed25519 as the classical
+  algorithm of `token_signing` and `event_signing` keys, alone or as the
+  classical half of a hybrid pair with ML-DSA-65 or ML-DSA-87.
+  `SIGNING_ALGORITHM_MODE` takes `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` and
+  `ecdsa-p384+ml-dsa-87`, which give a realm's first keys P-384, and every
+  mode enables both classical algorithms, so a realm keeps signing with the
+  keys it has; the default stays `ed25519`, and no existing realm's keys
+  move (#1195 moves them). A realm signs with one classical algorithm: the
+  key factory refuses an active or next ES384 key beside an active or next
+  EdDSA one of the same purpose, and the other way round
+  (`CLASSICAL_ALGORITHM_CONFLICT`). `keys:create --algorithm=ES384` creates
+  one, and `JWT_PRIVATE_KEY` may hold a P-384 key, which then replaces the
+  realm's active Ed25519 token key as any changed key there does. The JWKS
+  publishes the key as `kty: "EC"`, `crv: "P-384"`, `alg: "ES384"`; the
+  token, ID token, logout token and ID-JAG of such a realm carry
+  `alg: "ES384"`, and its hybrid tokens keep the same carrier
+  (`urn:qauth:jws:parallel-hybrid:v1-rc.0`). The server's own check, the JWT
+  plugin, the `id_token_hint` check, `verifyHybrid` and
+  `@qauth-labs/resource-guard` accept ES384 before any realm signs with it,
+  and an ES384 header never verifies with an Ed25519 key or the other way
+  round. A token is 42 bytes longer and the JWKS 89 bytes per pair; ADR-005
+  has the measured table. The parallel hybrid vectors gain ES384 cases from
+  a throwaway P-384 key, and keep their id and format. A client may not yet
+  register `id_token_signed_response_alg=ES384`: dynamic registration does
+  not store the member. With wallet federation on, a default realm that signs
+  with P-384 boots only with the OID4VP verifier certificate chain, as the
+  `oid4vp-1.0-base` profile's boot check counts an Ed25519 token key and not
+  a P-384 one.
+
 ### Changed
+
+- **`@qauth-labs/resource-guard` accepts ES384 by default** ([#1245]). The
+  default `allowedAlgorithms` is `['EdDSA', 'ES384']`, and for Security
+  Event Tokens `['EdDSA', 'RS256', 'ES384']`, so a guard of this release
+  accepts the tokens of a realm that moves to P-384. A guard whose operator
+  set `allowedAlgorithms` (or `securityEvents.allowedAlgorithms`) keeps that
+  list and refuses ES384 until `ES384` is added to it, which the guard's
+  README asks for before the issuer's realm switches.
+
+- **An ID-JAG is signed with the realm's classical token key** ([#1245],
+  ADR-005), EdDSA or ES384, rather than always EdDSA, and an ES384 ID-JAG
+  or workload token from a trusted issuer is accepted. Discovery's
+  `id_token_signing_alg_values_supported` names `ES384` for a realm that has
+  a P-384 token key, after RS256 and before EdDSA while an Ed25519 key it
+  replaced still verifies; it names only algorithms the realm's JWKS has a
+  key for, so an Ed25519 realm's document does not change.
 
 - **The post-quantum signature store is keyed by the token's digest**
   ([#1232], ADR-022 §2). Each hybrid access token's ML-DSA-65 signature is
@@ -5948,6 +5994,7 @@ It adds migrations 0068 and 0069.
 [#1233]: https://github.com/qauth-labs/qauth/issues/1233
 [#1234]: https://github.com/qauth-labs/qauth/issues/1234
 [#1235]: https://github.com/qauth-labs/qauth/issues/1235
+[#1245]: https://github.com/qauth-labs/qauth/issues/1245
 [#1247]: https://github.com/qauth-labs/qauth/issues/1247
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
