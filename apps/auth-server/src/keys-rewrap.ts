@@ -15,25 +15,21 @@
  * ```
  *
  * It records the run in the admin audit log of every realm that holds a key,
- * before any key moves, and prints the stored keys per `kek_ref` and whether
+ * and announces it there as a critical `key.kek_rotated` event, before any
+ * key moves, and prints the stored keys per `kek_ref` and whether
  * `KEK_PREVIOUS` may be removed. No key material, data key or KEK is ever
  * printed.
  */
 import { userInfo } from 'node:os';
 
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
-import {
-  countKeysPerKek,
-  listRealmIdsWithKeys,
-  rotateKek,
-} from '@qauth-labs/fastify-plugin-signer';
 import Fastify from 'fastify';
 
 import {
   describeKeysRewrapError,
+  keysRewrapDependencies,
   KeysRewrapUsageError,
   parseKeysRewrapArguments,
-  recordHostKekRotation,
   runKeysRewrap,
 } from './app/helpers/keys-rewrap';
 import { env } from './config/env';
@@ -64,30 +60,15 @@ async function main(): Promise<number> {
       config: { connectionString: env.DATABASE_URL, pool: { max: 2, min: 0 } },
     });
     await server.ready();
-    const deps = {
-      db: server.db,
-      kekEnv: process.env,
-      warn: ({ variable, message }: { variable: string; message: string }) =>
-        server.log.warn({ variable }, message),
-    };
-    const { adminAuditLog } = server.repositories;
-    return await runKeysRewrap(argv, {
-      rotateKek: (input) => rotateKek(deps, input),
-      recordRotation: (record, tx) =>
-        recordHostKekRotation(
-          {
-            listRealmIds: (afterRealmId, limit, client) =>
-              listRealmIdsWithKeys(client, afterRealmId, limit),
-            appendAdminAudit: (client, entry) => adminAuditLog.appendAdminAudit(client, entry),
-          },
-          record,
-          tx
-        ),
-      countKeysPerKek: () => countKeysPerKek(deps),
-      operatingSystemUser,
-      out: (line) => process.stdout.write(`${line}\n`),
-      err: (line) => process.stderr.write(`${line}\n`),
-    });
+    return await runKeysRewrap(
+      argv,
+      keysRewrapDependencies(server, {
+        kekEnv: process.env,
+        operatingSystemUser,
+        out: (line) => process.stdout.write(`${line}\n`),
+        err: (line) => process.stderr.write(`${line}\n`),
+      })
+    );
   } finally {
     await server.close();
   }

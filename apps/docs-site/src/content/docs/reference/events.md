@@ -273,6 +273,7 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:request.account_operation_refused:v1-rc.0`](#requestaccount_operation_refused-v1-rc0) | user     | info     | v0.2.0  |
 | [`urn:qauth:event:ssf.stream.verification_requested:v1-rc.0`](#ssfstreamverification_requested-v1-rc0)  | user     | info     | v0.2.0  |
 | [`urn:qauth:event:key.emergency_retired:v1-rc.0`](#keyemergency_retired-v1-rc0)                         | admin    | critical | v0.2.0  |
+| [`urn:qauth:event:key.kek_rotated:v1-rc.0`](#keykek_rotated-v1-rc0)                                     | admin    | critical | v0.2.11 |
 | [`urn:qauth:event:key.next_created:v1-rc.0`](#keynext_created-v1-rc0)                                   | admin    | info     | v0.2.5  |
 | [`urn:qauth:event:key.rotated:v1-rc.0`](#keyrotated-v1-rc0)                                             | admin    | info     | v0.2.5  |
 | [`urn:qauth:event:admin.change_applied:v1-rc.0`](#adminchange_applied-v1-rc0)                           | admin    | info     | v0.2.0  |
@@ -1195,6 +1196,23 @@ An operator retired a published key of the realm that may be compromised (ADR-01
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `keyId`   | string                                                                                                                                                                              | yes      | The `kid` of the retired key. Never the key itself.                                                                                                    |
 | `purpose` | one of `token_signing`, `event_signing`, `federation_entity`, `trust_anchor`, `oid4vp_request_signing`, `oid4vp_response_encryption`, `upstream_client_assertion`, or a later value | yes      | What the key was for, one of the purposes whose keys QAuth publishes, such as `token_signing` or `event_signing`. The set may grow in a minor release. |
+
+### key.kek_rotated v1-rc.0
+
+An operator started a KEK rotation on a host that holds both KEKs, with `auth-server:keys:rewrap` (ADR-019 Decisions 7 and 9): the run re-wraps every stored key's data key from the old KEK to the new one. The command approves its own run, as whoever holds the host and both KEKs stands outside the approval rule, so every run is announced: once in every realm that holds a stored key, in the transaction that uses the run's approval up and writes its admin audit rows, before any key moves. It announces the run, not its end: a run may stop part way, and only the command's report of the stored keys per KEK reference says whether the old KEK still holds any. A run whose event cannot be written moves no key. No published key changes. A rotation that admins approve through the admin API is recorded as that operation's admin event, not as this type.
+
+- Identifier: `urn:qauth:event:key.kek_rotated:v1-rc.0`
+- Category: `admin` · Severity: `critical` · Since: v0.2.11
+- Subject: none: the event never carries one
+- Schema: [key.kek_rotated.v1-rc.0.json](/schemas/events/key.kek_rotated.v1-rc.0.json)
+- Security type · SSF: `urn:qauth:secevent:kek-rotated:v1-rc.0` ([SSF events](/reference/ssf-events/))
+
+| Member                | Type   | Required | Meaning                                                                                                                                                                                                         |
+| --------------------- | ------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fromKekRef`          | string | yes      | The `kek_ref` of the old KEK, which the keys move from: for the default provider the first 8 bytes of the KEK's SHA-256 in hex, for a key service adapter its key and version. Never the KEK.                   |
+| `toKekRef`            | string | yes      | The `kek_ref` of the new KEK, which the keys move to: the KEK the host wraps under. Never the KEK.                                                                                                              |
+| `operatingSystemUser` | string | yes      | The operating-system user that ran the command, as the host names it: the envelope's `actor.id` too. Each realm's admin audit log records it with the run.                                                      |
+| `approvalId`          | UUID   | yes      | The id of the approval the command made on the host for its own run, used once. The admin audit row of the run carries it as its trace id in every realm, so the rows and events of one run are found together. |
 
 ### key.next_created v1-rc.0
 

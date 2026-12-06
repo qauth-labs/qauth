@@ -1840,6 +1840,25 @@ The rest of this note applies only to a deployment that sets
   answers `200` with `active: false` and no `Retry-After`, so a resource server
   cannot tell that answer from an inactive token. Alert on the log line.
 
+### A host KEK rotation writes the `key.kek_rotated` event
+
+`auth-server:keys:rewrap`
+([#1137](https://github.com/qauth-labs/qauth/issues/1137),
+[Keys](/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)) now announces
+each run, before any key moves, as a critical `key.kek_rotated` event in
+every realm that holds a key, in the transaction that writes its admin audit
+rows. No migration comes with it.
+
+- **Run it once every node runs this release.** A node of the previous
+  release does not know the new event type, which every run writes.
+- **Its database user writes the event log now.** Run it as a user that may
+  write the keys, the event log and the audit log: in a deployment that
+  splits the roles, the owner, as for `keys:retire`. A user that cannot write
+  the event log stops the run with nothing moved and exit code `1`.
+- **SSF receivers see a new event type.** The transmitter's configuration
+  lists `urn:qauth:secevent:kek-rotated:v1-rc.0` in `events_supported`,
+  between `break-glass-used` and `key-emergency-retired`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

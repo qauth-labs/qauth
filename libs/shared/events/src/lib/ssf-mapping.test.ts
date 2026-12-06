@@ -10,6 +10,7 @@ import {
   CAEP_TOKEN_CLAIMS_CHANGE,
   initiatingEntityOf,
   QAUTH_BREAK_GLASS_USED,
+  QAUTH_KEK_ROTATED,
   QAUTH_SECEVENT_PATTERN,
   QAUTH_SSF_EVENTS,
   QAUTH_TOKEN_REVOKED,
@@ -504,6 +505,22 @@ describe('the mapping table of #540', () => {
       event: QAUTH_BREAK_GLASS_USED,
       subject: 'realm',
       members: { command: { data: 'command' } },
+    });
+  });
+
+  it('announces a host KEK rotation to every stream of the realm, naming both references and the operator (#1137)', () => {
+    const definition = getEventType(
+      'urn:qauth:event:key.kek_rotated:v1-rc.0'
+    ) as EventTypeDefinition;
+    expect(definition).toMatchObject({ category: 'admin', severity: 'critical', security: true });
+    expect(ssfMappingOf(definition)).toEqual({
+      event: QAUTH_KEK_ROTATED,
+      subject: 'realm',
+      members: {
+        from_kek_ref: { data: 'fromKekRef' },
+        to_kek_ref: { data: 'toKekRef' },
+        operating_system_user: { data: 'operatingSystemUser' },
+      },
     });
   });
 

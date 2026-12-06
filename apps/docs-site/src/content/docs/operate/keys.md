@@ -680,19 +680,34 @@ such as a `--from` the host holds no KEK for, exits `1` with a message on
 stderr and the stored keys per `kek_ref`. Nothing is moved before the command
 has checked that the host wraps under the new KEK and opens the old one.
 
-The command records the rotation as a `kek.rotate` operation by the
-operating-system user that ran it: before any key moves, in one transaction,
-it writes a row in the admin audit log of every realm that holds a key (actor
-`break_glass_operator`, the two references, the operation digest and the
-approval id), and prints that record. If the row cannot be written, for
+The command records and announces the rotation as a `kek.rotate` operation
+by the operating-system user that ran it. Before any key moves, in one
+transaction, every realm that holds a key gets:
+
+- a critical
+  [`key.kek_rotated`](/reference/events/#keykek_rotated-v1-rc0) security
+  event, naming both references, the operating-system user and the approval
+  id, which every event route of the realm sends: the event API, and the
+  SSF streams that request
+  [`kek-rotated`](/reference/ssf-events/#kek-rotated)
+  ([#1137](https://github.com/qauth-labs/qauth/issues/1137));
+- a row in its admin audit log (actor `break_glass_operator`, the two
+  references, the operation digest, and the approval id as its trace id).
+
+The command prints that record. If an event or a row cannot be written, for
 example because the database user lacks the grant, nothing moves and the
-command exits `1`. It runs where both KEKs are, so it needs no admin's
-approval: whoever holds the host and both KEKs can open every stored key
-anyway, and ADR-019 Decision 7 puts that holder outside the approval rule on
-the condition that each use is recorded. Started from the admin
-API, the rotation will run only under an approval of exactly that rotation
-(the two references, who asked, and a nonce); no admin API route starts it
-yet.
+command exits `1`; run it again once the cause is fixed. Its database user
+must be allowed to write the keys, the event log and the audit log: in a
+deployment that splits the roles, the owner's, not one process role's.
+
+It runs where both KEKs are, so it needs no admin's approval: whoever holds
+the host and both KEKs can open every stored key anyway, and ADR-019
+Decision 7 puts that holder outside the approval rule on the condition that
+each use is recorded and announced. Started from the admin API, the rotation
+will run only under an approval of exactly that rotation (the two
+references, who asked, and a nonce), and will be recorded as that
+operation's admin event, not as `key.kek_rotated`: its approvers already
+stand behind it. No admin API route starts it yet.
 
 A key service adapter rotates the same way. Its `kek_ref` names the key and
 its version, so once the key service has rotated its key, `--from` names the

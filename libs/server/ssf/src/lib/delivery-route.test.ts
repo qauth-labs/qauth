@@ -7,6 +7,7 @@ import {
   EVENT_TYPES,
   type EventEnvelope,
   QAUTH_BREAK_GLASS_USED,
+  QAUTH_KEK_ROTATED,
   QAUTH_KEY_EMERGENCY_RETIRED,
   QAUTH_TOKEN_REVOKED,
   RISC_ACCOUNT_DISABLED,
@@ -285,6 +286,7 @@ describe('the SETs of mapped event types (#540)', () => {
   const walletLinked = typeOf('wallet.linked');
   const keyEmergencyRetired = typeOf('key.emergency_retired');
   const adminBreakGlassUsed = typeOf('admin.break_glass_used');
+  const keyKekRotated = typeOf('key.kek_rotated');
   const ISSUER = 'https://auth.example.com';
   const USER = '0192a000-0000-7000-8000-0000000000b1';
   const TIME = '2026-10-30T09:30:00.900Z';
@@ -403,6 +405,18 @@ describe('the SETs of mapped event types (#540)', () => {
       actor: { type: 'operator_cli', id: 'root' },
       subject: undefined,
       data: { command: 'enrol-admin' },
+    }),
+    // A host run of `keys:rewrap`, in each realm that holds a key (#1137).
+    [keyKekRotated.type]: event(keyKekRotated.type, {
+      category: 'admin',
+      actor: { type: 'operator_cli', id: 'root' },
+      subject: undefined,
+      data: {
+        fromKekRef: '3f1c0b2a9d8e7f60',
+        toKekRef: 'a1b2c3d4e5f60718',
+        operatingSystemUser: 'root',
+        approvalId: '0192a000-0000-7000-8000-0000000000e1',
+      },
     }),
   };
 
@@ -725,6 +739,27 @@ describe('the SETs of mapped event types (#540)', () => {
     expect(noIssuer.requests).toHaveLength(0);
   });
 
+  it('sends a host KEK rotation about the realm, naming both references and the operator, and nothing for a realm with no issuer', async () => {
+    const { claims } = await signed(SAMPLES[keyKekRotated.type]);
+    expect(claims).toMatchObject({
+      sub_id: { format: 'uri', uri: ISSUER },
+      events: {
+        [QAUTH_KEK_ROTATED]: {
+          from_kek_ref: '3f1c0b2a9d8e7f60',
+          to_kek_ref: 'a1b2c3d4e5f60718',
+          operating_system_user: 'root',
+          initiating_entity: 'admin',
+          event_timestamp: SECONDS,
+        },
+      },
+    });
+    // The approval id stays in the event's data: the SET does not carry it.
+    expect(JSON.stringify(claims)).not.toContain('0192a000-0000-7000-8000-0000000000e1');
+    const noIssuer = await signed(SAMPLES[keyKekRotated.type], { issuer: null });
+    expect(noIssuer.outcome).toEqual({ ok: false, errorClass: 'event_not_offered', retry: false });
+    expect(noIssuer.requests).toHaveLength(0);
+  });
+
   // A delivery waits in the queue: held while its stream is paused, retried
   // for hours. It is sent as the stream is at the attempt, not as it was at
   // the fan-out.
@@ -763,7 +798,7 @@ describe('the SETs of mapped event types (#540)', () => {
   });
 
   it('sends a key or realm event whatever subjects the stream has', async () => {
-    for (const type of [keyEmergencyRetired.type, adminBreakGlassUsed.type]) {
+    for (const type of [keyEmergencyRetired.type, adminBreakGlassUsed.type, keyKekRotated.type]) {
       const { outcome, hasSubject } = await signed(SAMPLES[type], {}, { hasSubject: false });
       expect(outcome, type).toEqual({ ok: true, statusCode: 202 });
       expect(hasSubject, type).not.toHaveBeenCalled();
@@ -792,6 +827,7 @@ describe('the SETs of mapped event types (#540)', () => {
             CAEP_CREDENTIAL_CHANGE,
             QAUTH_KEY_EMERGENCY_RETIRED,
             QAUTH_BREAK_GLASS_USED,
+            QAUTH_KEK_ROTATED,
           ],
           subjects: [{ type: 'user', id: USER }],
         },
@@ -808,6 +844,7 @@ describe('the SETs of mapped event types (#540)', () => {
         apiKeyRevoked.type,
         keyEmergencyRetired.type,
         adminBreakGlassUsed.type,
+        keyKekRotated.type,
       ])
     );
     expect(listed.typeRules).toEqual({
@@ -817,6 +854,7 @@ describe('the SETs of mapped event types (#540)', () => {
       [apiKeyRevoked.type]: { subjectFrom: 'client', clientId: 'receiver' },
       [keyEmergencyRetired.type]: { subjectFrom: 'none' },
       [adminBreakGlassUsed.type]: { subjectFrom: 'none' },
+      [keyKekRotated.type]: { subjectFrom: 'none' },
     });
   });
 

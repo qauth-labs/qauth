@@ -1,3 +1,4 @@
+import { KEK_REF_MAX_LENGTH } from '@qauth-labs/shared-events';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -247,6 +248,12 @@ describe('the canonical record of a KEK rotation (#545)', () => {
     expect(isKekRef('a'.repeat(MAX_KEK_REF_LENGTH))).toBe(true);
     expect(isKekRef(42)).toBe(false);
     expect(isKekRef(undefined)).toBe(false);
+  });
+
+  // `key.kek_rotated` (#1137) names both references of a host rotation: its
+  // schema takes every reference a rotation takes, and no longer one.
+  it('bounds a KEK reference as the key.kek_rotated event does', () => {
+    expect(KEK_REF_MAX_LENGTH).toBe(MAX_KEK_REF_LENGTH);
   });
 });
 

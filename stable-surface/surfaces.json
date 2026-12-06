@@ -327,6 +327,15 @@
       "stability": "stable"
     },
     {
+      "name": "event-key-kek-rotated-v1",
+      "description": "The urn:qauth:event:key.kek_rotated:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, ADR-019 Decision 7, #1137).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/key.kek_rotated.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-key-next-created-v1",
       "description": "The urn:qauth:event:key.next_created:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #542).",
       "format": "json-schema",

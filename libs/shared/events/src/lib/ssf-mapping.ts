@@ -182,6 +182,9 @@ export const QAUTH_KEY_EMERGENCY_RETIRED = 'urn:qauth:secevent:key-emergency-ret
 /** A break-glass command ran on a key-holding host (ADR-019 Decision 7, #602). */
 export const QAUTH_BREAK_GLASS_USED = 'urn:qauth:secevent:break-glass-used:v1-rc.0';
 
+/** A KEK rotation ran on a host that holds both KEKs (ADR-019 Decisions 7 and 9, #1137). */
+export const QAUTH_KEK_ROTATED = 'urn:qauth:secevent:kek-rotated:v1-rc.0';
+
 /**
  * The QAuth-defined SSF events. Each identifier is versioned, and is a
  * release candidate until QAuth 1.0.0: a breaking change raises `<M>`, and
@@ -226,6 +229,31 @@ export const QAUTH_SSF_EVENTS: readonly SsfEventDefinition[] = Object.freeze<Ssf
       command: {
         kind: 'string',
         description: 'The command that ran, such as `enrol-admin` or `retire-key`.',
+        required: true,
+      },
+    },
+  },
+  {
+    uri: QAUTH_KEK_ROTATED,
+    name: 'kek-rotated',
+    definedIn: 'QAuth',
+    description:
+      "An operator started a rotation of the key-encryption key (KEK) on a host that holds both the old and the new one (ADR-019 Decisions 7 and 9): the run re-wraps the stored keys of the deployment from the old KEK to the new one. It is recorded before any key moves, and delivered after, so it announces the run, not its end: a run may stop part way, and the event is no sign that the old KEK can be removed. The run approves itself, as whoever holds the host and both KEKs stands outside the realm's approval rule, so every run is announced. No published key changes, so a verifier has nothing to drop. The subject is the realm, as a `uri` identifier holding its issuer, and every stream of the realm that requested the event receives it.",
+    members: {
+      from_kek_ref: {
+        kind: 'string',
+        description:
+          "The reference of the old KEK, which the keys move from: a fingerprint, or a key service's key and version. Never the KEK.",
+        required: true,
+      },
+      to_kek_ref: {
+        kind: 'string',
+        description: 'The reference of the new KEK, which the keys move to. Never the KEK.',
+        required: true,
+      },
+      operating_system_user: {
+        kind: 'string',
+        description: 'The operating-system user that ran the command on the host.',
         required: true,
       },
     },

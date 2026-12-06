@@ -8,6 +8,9 @@ import {
 import type { FastifyInstance } from 'fastify';
 
 import { RESERVED_OPERATIONS } from './admin-operations-reserved';
+import { eventActorOf, recordHostSecurityOperation } from './host-security-record';
+
+export { eventActorOf };
 
 /**
  * EMERGENCY KEY RETIREMENT, as the auth server runs it (ADR-019 Decisions 7
@@ -113,13 +116,6 @@ export interface KeyRetirementOutcome {
   readonly families: FamiliesRevocation;
   /** The browser sessions ended after the commit. */
   readonly sessions: SessionsRevocation;
-}
-
-/** The event actor of a security operation's requester. */
-export function eventActorOf(actor: SecurityOperationActor) {
-  return actor.kind === 'break_glass'
-    ? { type: 'operator_cli' as const, id: actor.operatingSystemUser }
-    : { type: 'user' as const, id: actor.accountId };
 }
 
 /** The `key.emergency_retired` event of one retired key. */
@@ -229,10 +225,10 @@ export function keyRetirementRepeatAuditEntry(repeat: KeyRetirementRepeat): Admi
 }
 
 /**
- * Record a run again in one transaction: its admin audit row and the
- * critical `key.emergency_retired` event of the key, which every event route
- * sends again. `before`, when given, writes first in the same transaction:
- * the break-glass CLI's record of its run (#602).
+ * Record a run again in one transaction: the critical
+ * `key.emergency_retired` event of the key, which every event route sends
+ * again, and its admin audit row. `before`, when given, writes first in the
+ * same transaction: the break-glass CLI's record of its run (#602).
  */
 export async function recordKeyRetirementRepeat(
   deps: {
@@ -245,11 +241,10 @@ export async function recordKeyRetirementRepeat(
 ): Promise<void> {
   await deps.transaction(async (tx) => {
     await before?.(tx);
-    await deps.events.emit(
-      tx,
-      emergencyRetiredEvent({ ...repeat, purpose: 'token_signing' }, repeat.kid)
-    );
-    await deps.adminAuditLog.appendAdminAudit(tx, keyRetirementRepeatAuditEntry(repeat));
+    await recordHostSecurityOperation(deps, tx, {
+      events: [emergencyRetiredEvent({ ...repeat, purpose: 'token_signing' }, repeat.kid)],
+      audit: keyRetirementRepeatAuditEntry(repeat),
+    });
   });
 }
 
@@ -286,10 +281,12 @@ export async function retireKeyNow(
           tx
         );
       }
-      for (const key of retired.retired) {
-        await deps.events.emit(tx, emergencyRetiredEvent(retired, key.kid));
-      }
-      await deps.adminAuditLog.appendAdminAudit(tx, keyRetirementAuditEntry(retired));
+      // The announcement and the record, through the path every host run
+      // takes (`./host-security-record.ts`).
+      await recordHostSecurityOperation(deps, tx, {
+        events: retired.retired.map((key) => emergencyRetiredEvent(retired, key.kid)),
+        audit: keyRetirementAuditEntry(retired),
+      });
     },
   });
   await deps.invalidateDenylist(
