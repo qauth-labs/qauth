@@ -687,8 +687,8 @@ transaction, every realm that holds a key gets:
 - a critical
   [`key.kek_rotated`](/reference/events/#keykek_rotated-v1-rc0) security
   event, naming both references, the operating-system user and the approval
-  id, which every event route of the realm sends: the event API, webhooks,
-  and SSF streams that request
+  id, which every event route of the realm sends: the event API, and the
+  SSF streams that request
   [`kek-rotated`](/reference/ssf-events/#kek-rotated)
   ([#1137](https://github.com/qauth-labs/qauth/issues/1137));
 - a row in its admin audit log (actor `break_glass_operator`, the two

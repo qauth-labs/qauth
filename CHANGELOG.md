@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a stored key, naming the two KEK references (never a KEK), the
   operating-system user and the approval id, which the realm's audit row
   carries as its trace id. Every route that reads the event store sends it:
-  the event API, webhooks, and SSF streams as the QAuth-defined
+  the event API, and SSF streams as the QAuth-defined
   `urn:qauth:secevent:kek-rotated:v1-rc.0` about the realm, which the
   transmitter's `events_supported` now lists. A run whose event cannot be
   written moves no key, writes no audit row and exits `1`. The emergency key

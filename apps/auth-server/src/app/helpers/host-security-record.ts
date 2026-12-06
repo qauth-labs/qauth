@@ -14,7 +14,7 @@ import type { FastifyInstance } from 'fastify';
  * each realm the run acts on gets:
  *
  * - its critical security events, which every event route of the realm
- *   sends (the event API, webhooks and SSF streams read the event store);
+ *   sends (the event API and SSF streams read the event store);
  * - the run's row in its admin audit log, which names the operating-system
  *   user (actor kind `break_glass_operator`).
  *

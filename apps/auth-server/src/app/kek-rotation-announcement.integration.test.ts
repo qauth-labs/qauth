@@ -78,7 +78,7 @@ describe('a host KEK rotation announces itself on every event route (#1137)', ()
   let routeRealms: string[] = [];
   const handed: Handed[] = [];
 
-  /** A route that takes every event of each realm, as the event API and a webhook without a filter do. */
+  /** A route that takes every event of each realm, as the event API does. */
   const everyEvent: DeliveryRoute = {
     kind: ROUTE_KIND,
     destinations: async () => routeRealms.map((realmId) => ({ id: `all-${realmId}`, realmId })),
