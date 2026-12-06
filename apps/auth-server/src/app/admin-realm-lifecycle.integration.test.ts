@@ -736,8 +736,17 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     expect((await send('POST', `${realmPath(realm.id)}/disable`, viewer.token)).statusCode).toBe(
       403
     );
-    expect(
-      (await auditRows(realm.id, 'realms.disable')).filter((row) => row.outcome === 'succeeded')
-    ).toMatchObject([{ operation_class: 'write', masked_diff: { before: { enabled: true } } }]);
+    // Both disables are audited; only the first changed the realm, so only it
+    // carries a diff, and only it has an event.
+    const disables = (await auditRows(realm.id, 'realms.disable')).filter(
+      (row) => row.outcome === 'succeeded'
+    );
+    expect(disables).toHaveLength(2);
+    expect(disables[0]).toMatchObject({
+      operation_class: 'write',
+      masked_diff: { before: { enabled: true } },
+    });
+    expect(disables[1]?.masked_diff ?? null).toBeNull();
+    expect(await changeEvents(realm.id, 'realms.disable')).toHaveLength(1);
   });
 });
