@@ -1,7 +1,7 @@
 # JWT Plugin
 
 Fastify plugin wrapping `@qauth-labs/server-jwt` for JWT signing, verification, and route protection.
-It also serves each realm's JWKS, and can sign hybrid ML-DSA-65 + Ed25519 tokens and accept DPoP-bound tokens.
+It also serves each realm's JWKS, and can sign hybrid ML-DSA + Ed25519 or P-384 tokens and accept DPoP-bound tokens.
 
 The plugin holds no key (ADR-019 Decision 9). Every token is signed through the signer for its
 realm, which sets `iss` from the realm row and `kid` from the realm's active key, and every token
@@ -66,9 +66,10 @@ The auth-server's source for each option is named in parentheses.
 - The realm's keys live in its encrypted key store; the plugin is given none. The auth-server's
   key boot step imports the `JWT_*` variables into the default realm's store, and a fresh realm
   gets generated keys. See [Keys](https://docs.qauth.dev/operate/keys/).
-- Access tokens are always signed with the realm's active Ed25519 key, and carry its `kid`.
+- Access tokens are signed with the realm's active classical key, Ed25519 (`EdDSA`) or, for a
+  realm that signs with P-384, `ES384` (#1245), and carry its `kid`. The plugin verifies both.
 - A realm with an active RS256 key signs its ID tokens with RS256, under that key's `kid`. Without
-  one, they use the Ed25519 key.
+  one, they use the classical key.
 - With `hybridSigningEnabled`, `signHybridAccessToken` adds a detached ML-DSA signature with
   the realm's hybrid pair, naming its ML-DSA key in `pqc_kid` and its set (`ML-DSA-65` or
   `ML-DSA-87`) in `pqc_alg`. Registration fails unless
@@ -96,8 +97,8 @@ With `verifyDpopProof` set, `requireJwt` also accepts `Authorization: DPoP <toke
 
 ### `fastify.jwtUtils`
 
-- `signAccessToken(realm, payload)` - Sign an EdDSA access token; `expiresInOverride` sets its lifetime in place of `accessTokenLifespan`
-- `signIdToken(realm, payload)` - Sign an ID token with RS256 when the realm has an RS256 key, otherwise EdDSA; `expiresInOverride` as for access tokens
+- `signAccessToken(realm, payload)` - Sign an access token with the realm's classical key (EdDSA or ES384); `expiresInOverride` sets its lifetime in place of `accessTokenLifespan`
+- `signIdToken(realm, payload)` - Sign an ID token with RS256 when the realm has an RS256 key, otherwise its classical algorithm (EdDSA or ES384); `expiresInOverride` as for access tokens
 - `isHybridSigningEnabled()` - Whether hybrid issuance is on
 - `signHybridAccessToken(realm, payload)` - Sign a hybrid access token; throws when hybrid signing is off
 - `verifyHybridAccessToken(realm, hybrid, options)` - Verify both signatures; throws `JWTInvalidError` without ML-DSA-65 enabled
@@ -109,7 +110,7 @@ With `verifyDpopProof` set, `requireJwt` also accepts `Authorization: DPoP <toke
 - `decodeTokenUnsafe(token)` - Decode without verification (expired tokens, debugging)
 - `getAccessTokenLifespan()` - Get configured access token TTL
 - `getRefreshTokenLifespan()` - Get configured refresh token TTL
-- `getIdTokenSigningAlgValuesSupported(realm)` - `['RS256', 'EdDSA']` when the realm has an RS256 key, otherwise `['EdDSA']`
+- `getIdTokenSigningAlgValuesSupported(realm)` - `RS256` first when the realm has an RS256 key, then `EdDSA` and `ES384`, the realm's own classical algorithm first (ES384 is listed before a realm signs with it, ADR-005)
 - `getJwks(realm)` - The realm's JWKS document for `/.well-known/jwks.json`
 
 ### `fastify.requireJwt`

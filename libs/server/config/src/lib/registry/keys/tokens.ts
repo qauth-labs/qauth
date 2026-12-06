@@ -83,7 +83,7 @@ export const TOKEN_KEYS = defineKeys([
     default: { computed: 'none; the key store holds the signing keys' },
     since: '0.1.0',
     secret: true,
-    docs: "An Ed25519 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active Ed25519 token key; tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
+    docs: "An Ed25519 or, since 0.3.0, an EC P-384 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active classical token key, Ed25519 or P-384, whichever the realm has (a realm signs with one classical algorithm, so a P-384 key in place of an Ed25519 one moves the realm to ES384, and the Ed25519 key, retired, verifies no more tokens); tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
   },
   {
     name: 'JWT_PRIVATE_KEY_PATH',
@@ -93,7 +93,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: 'A file holding the Ed25519 private key; it takes precedence over `JWT_PRIVATE_KEY`.',
+    docs: 'A file holding the Ed25519 or P-384 private key; it takes precedence over `JWT_PRIVATE_KEY`.',
   },
   {
     name: 'JWT_PUBLIC_KEY',
@@ -103,7 +103,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: "The Ed25519 public key, PEM; derived from the private key when unset, and refused at boot when it is not the private key's public half; a process without the `signer` role does not need it, as it verifies tokens with the realm's published keys.",
+    docs: "The Ed25519 or P-384 public key, PEM; derived from the private key when unset, and refused at boot when it is not the private key's public half; a process without the `signer` role does not need it, as it verifies tokens with the realm's published keys.",
   },
   {
     name: 'JWT_PUBLIC_KEY_PATH',
@@ -113,7 +113,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'key-custody',
     default: null,
     since: '0.1.0',
-    docs: 'A file holding the Ed25519 public key; it takes precedence over `JWT_PUBLIC_KEY`.',
+    docs: 'A file holding the Ed25519 or P-384 public key; it takes precedence over `JWT_PUBLIC_KEY`.',
   },
   {
     name: 'JWT_RS256_PRIVATE_KEY',

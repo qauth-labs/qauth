@@ -46,7 +46,9 @@ import type { WrappedSignerKey } from './signer-key-store';
  *    same bytes: each stored cookie key is opened with the KEK and compared
  *    with the secret in constant time (#493).
  * 3. A signing key or a cookie secret the store lacks, while the realm has an
- *    active key of its algorithm, replaces that key: the stored key, and its
+ *    active key of its algorithm (for a classical token key, of either
+ *    classical algorithm, EdDSA or ES384, as a realm signs with one, #1245),
+ *    replaces that key: the stored key, and its
  *    hybrid partner, are retired, and a published one is unpublished at once.
  *    Changing the variable is how a deployment replaces a signing key or the
  *    cookie key until rotation through the store ships (manual rotation #544,

@@ -155,20 +155,20 @@ runKekProviderContract({ name: 'my-adapter', createProvider, describe, it });
 exist, so a purpose that has no consumer yet still has its entry. The first algorithm is the
 default.
 
-| Purpose                      | Kind       | Algorithms                                 | Scoped | Published | Rotation |
-| ---------------------------- | ---------- | ------------------------------------------ | ------ | --------- | -------- |
-| `token_signing`              | signing    | `EdDSA`, `RS256`, `ML-DSA-65`, `ML-DSA-87` | no     | yes       | 90 days  |
-| `event_signing`              | signing    | `EdDSA`, `RS256`                           | no     | yes       | 90 days  |
-| `federation_entity`          | signing    | `RS256`, `ES256`, `EdDSA`                  | no     | yes       | manual   |
-| `trust_anchor`               | signing    | `RS256`, `ES256`, `EdDSA`                  | no     | yes       | manual   |
-| `oid4vp_request_signing`     | signing    | `ES256`                                    | no     | yes       | manual   |
-| `oid4vp_response_encryption` | encryption | `ECDH-ES`                                  | no     | yes       | 90 days  |
-| `data_at_rest`               | symmetric  | `A256GCM`                                  | no     | no        | 90 days  |
-| `cookie_hmac`                | symmetric  | `HS256`                                    | no     | no        | 90 days  |
-| `webhook_signing`            | symmetric  | `HS256`                                    | yes    | no        | manual   |
-| `upstream_client_assertion`  | signing    | `RS256`, `ES256`, `EdDSA`                  | yes    | yes       | manual   |
-| `agent_upstream_identity`    | signing    | `RS256`, `ES256`, `EdDSA`                  | yes    | no        | manual   |
-| `agent_wrap`                 | symmetric  | `A256GCM`                                  | no     | no        | 90 days  |
+| Purpose                      | Kind       | Algorithms                                          | Scoped | Published | Rotation |
+| ---------------------------- | ---------- | --------------------------------------------------- | ------ | --------- | -------- |
+| `token_signing`              | signing    | `EdDSA`, `ES384`, `RS256`, `ML-DSA-65`, `ML-DSA-87` | no     | yes       | 90 days  |
+| `event_signing`              | signing    | `EdDSA`, `ES384`, `RS256`                           | no     | yes       | 90 days  |
+| `federation_entity`          | signing    | `RS256`, `ES256`, `EdDSA`                           | no     | yes       | manual   |
+| `trust_anchor`               | signing    | `RS256`, `ES256`, `EdDSA`                           | no     | yes       | manual   |
+| `oid4vp_request_signing`     | signing    | `ES256`                                             | no     | yes       | manual   |
+| `oid4vp_response_encryption` | encryption | `ECDH-ES`                                           | no     | yes       | 90 days  |
+| `data_at_rest`               | symmetric  | `A256GCM`                                           | no     | no        | 90 days  |
+| `cookie_hmac`                | symmetric  | `HS256`                                             | no     | no        | 90 days  |
+| `webhook_signing`            | symmetric  | `HS256`                                             | yes    | no        | manual   |
+| `upstream_client_assertion`  | signing    | `RS256`, `ES256`, `EdDSA`                           | yes    | yes       | manual   |
+| `agent_upstream_identity`    | signing    | `RS256`, `ES256`, `EdDSA`                           | yes    | no        | manual   |
+| `agent_wrap`                 | symmetric  | `A256GCM`                                           | no     | no        | 90 days  |
 
 - **Scoped**: each key belongs to one owner inside the realm, named by `scope_id`: a webhook
   subscription, an upstream provider, or an upstream app identity (ADR-014 §13).
@@ -216,21 +216,30 @@ anything is generated when:
 
 - the purpose is unknown, or is `trust_anchor` outside a federation-operator deployment;
 - the purpose does not allow the algorithm;
-- `SIGNING_ALGORITHM_MODE` does not enable the algorithm. The mode governs `EdDSA`, `ML-DSA-65` and
-  `ML-DSA-87` (`ed25519+ml-dsa-65` enables both ML-DSA sets); it does not name the other algorithms;
+- `SIGNING_ALGORITHM_MODE` does not enable the algorithm. The mode governs `EdDSA`, `ES384`,
+  `ML-DSA-65` and `ML-DSA-87`: every mode enables both classical algorithms, and every mode with
+  `+ml-dsa-` both ML-DSA sets; it does not name the other algorithms;
 - a scoped purpose gets no scope id, or an unscoped one gets one.
 
 A `kid` the realm already uses gives a `KeyIdConflictError`. A second `active` key for the same
 realm, purpose, scope and algorithm gives an `ActiveKeyConflictError`; a replacement is created as
 `next`. A second `next` key for the same realm, purpose, scope and algorithm gives a
-`NextKeyConflictError`: a rotation has one key waiting. Nothing is stored in any of these cases.
+`NextKeyConflictError`: a rotation has one key waiting. `EdDSA` and `ES384` count as one algorithm
+here, the purpose's `leadAlgorithms`: an `active` or `next` key of one beside an `active` or `next`
+key of the other gives a `KeyCreationRefusedError` with the reason `CLASSICAL_ALGORITHM_CONFLICT`,
+since a realm signs with one classical algorithm (#1245). Nothing is stored in any of these cases.
+
+A key created with no `algorithm` gets the purpose's default: for `token_signing` and
+`event_signing`, the first classical algorithm of the enabled list, so `ES384` under an
+`ecdsa-p384` mode and `EdDSA` otherwise.
 
 A `webhook_signing` key's result carries `secret`, the new secret in the Standard Webhooks form
 (`whsec_` and the base64 of its 32 bytes). That result is the only place the secret ever appears: no
 later call of the factory or the signer returns it. No other purpose's result carries a secret.
 
-With `HYBRID_SIGNING_ENABLED` on, an `EdDSA` `token_signing` key is created with an `ML-DSA-65` key,
-or the `ML-DSA-87` key its `companion` names, and both rows share one `pair_id`. A `companion` given
+With `HYBRID_SIGNING_ENABLED` on, an `EdDSA` or `ES384` `token_signing` key is created with an
+ML-DSA key, the one its `companion` names or else the mode's set, and both rows share one
+`pair_id`. A `companion` given
 for any other key is refused (`NO_HYBRID_PAIR`).
 
 `provisionRealmKeys` creates a realm's standard keys in one transaction: all of them or none. It
@@ -336,7 +345,7 @@ const record = await rotation.rotateNow({
 
 - **`kid`**: the RFC 7638 SHA-256 thumbprint of the public JWK for an asymmetric key, and 128 random
   bits for a symmetric one.
-- **Sealed material**: PKCS#8 DER for `EdDSA`, `RS256`, `ES256` and `ECDH-ES`; the 32-byte seed for
+- **Sealed material**: PKCS#8 DER for `EdDSA`, `ES384`, `RS256`, `ES256` and `ECDH-ES`; the 32-byte seed for
   `ML-DSA-65`; 32 random bytes for `HS256` and `A256GCM`. The plaintext is zeroed after sealing.
 - **Public JWK**: fully specified, with `kid`, `alg` and `use`, for a published purpose only.
 
@@ -372,9 +381,9 @@ const result = await bootRealmKeys({
 
 | Variable                                           | Becomes                                                                                      |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `JWT_PRIVATE_KEY` (or `_PATH`)                     | The active Ed25519 `token_signing` key.                                                      |
+| `JWT_PRIVATE_KEY` (or `_PATH`)                     | The active classical `token_signing` key: an Ed25519 or a P-384 one.                         |
 | `JWT_RS256_PRIVATE_KEY` (or `_PATH`)               | The active RS256 `token_signing` key.                                                        |
-| `JWT_MLDSA_PRIVATE_KEY` (or `_PATH`)               | With hybrid signing on only: the ML-DSA-65 key, in one hybrid pair with the Ed25519 key.     |
+| `JWT_MLDSA_PRIVATE_KEY` (or `_PATH`)               | With hybrid signing on only: the ML-DSA-65 key, in one hybrid pair with the classical key.   |
 | `SESSION_COOKIE_SECRET`                            | The active `cookie_hmac` key, the secret's UTF-8 bytes.                                      |
 | `OID4VP_VERIFIER_SIGNING_KEY` (or `_PATH`)         | The active ES256 `oid4vp_request_signing` key: EC P-256, PKCS#8 or SEC1 PEM, kept as PKCS#8. |
 | `JWT_PUBLIC_KEY`, `JWT_RS256_PUBLIC_KEY` (`_PATH`) | Nothing: the public key is derived with `node:crypto`, and one that differs stops the boot.  |
@@ -436,20 +445,20 @@ const token = await signer.signJws('api', {
 });
 ```
 
-| Operation                                                                    | Returns                                                                                                                                                                                       |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `signJws({ realmId, purpose, typ, algorithm?, claims })`                     | A compact JWS signed by the realm's active key of the purpose. `algorithm` defaults to the purpose's default (`EdDSA`); a logout token's is the ID tokens' (`idTokenAlgorithm`) and no other. |
-| `signHybrid({ realmId, typ, claims })`                                       | The detached-parallel hybrid carrier of ADR-005: `{ token, pqcSignature, pqcAlg }`. Needs `HYBRID_SIGNING_ENABLED`.                                                                           |
-| `signWebhook({ realmId, subscriptionId, id, timestamp, body })`              | The `webhook-signature` header value. See [Webhook signatures](#webhook-signatures).                                                                                                          |
-| `signClientAssertion({ realmId, providerId, audience, algorithm?, claims })` | A `private_key_jwt` client assertion toward an upstream provider. See [Client assertions](#client-assertions).                                                                                |
-| `signRequestObject({ realmId, certificateChain, claims })`                   | An OID4VP request object signed by the realm's ES256 verifier key. See [Request objects](#request-objects).                                                                                   |
-| `getCookieSecrets(realmId, { kid? })`                                        | The active cookie HMAC secret and the most recently retired one, as fresh buffers; a `kid` its list lacks reads the store again.                                                              |
-| `encrypt({ realmId, plaintext, context? })`                                  | A `data_at_rest` ciphertext that names its key. See [Data at rest](#data-at-rest).                                                                                                            |
-| `decrypt({ realmId, ciphertext, context? })`                                 | The plaintext. An `active` or `retired` key decrypts; a `compromised` one is refused.                                                                                                         |
-| `getVerificationKeys(realmId, purpose)`                                      | The public keys that may verify the purpose's tokens: `active` keys and `retired` keys still inside their publication window.                                                                 |
-|                                                                              | The purposes are `token_signing`, `event_signing` and `oid4vp_request_signing` (`VERIFICATION_KEY_PURPOSES`).                                                                                 |
-| `getJwks(realmId)`                                                           | The realm's JWKS: the published `token_signing` keys in their window, `next` keys included, in a fixed order. No `event_signing` key.                                                         |
-| `getUpstreamJwks(realmId, providerId)`                                       | The JWKS of one upstream provider's client-assertion keys, by the same window rules as `getJwks`.                                                                                             |
+| Operation                                                                    | Returns                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `signJws({ realmId, purpose, typ, algorithm?, claims })`                     | A compact JWS signed by the realm's active key of the purpose. `algorithm` defaults to the realm's active classical algorithm for `token_signing` and `event_signing` (`EdDSA` or `ES384`), else the purpose's default; a logout token's is the ID tokens' (`idTokenAlgorithm`) and no other. |
+| `signHybrid({ realmId, typ, claims })`                                       | The detached-parallel hybrid carrier of ADR-005: `{ token, pqcSignature, pqcAlg }`. Needs `HYBRID_SIGNING_ENABLED`.                                                                                                                                                                           |
+| `signWebhook({ realmId, subscriptionId, id, timestamp, body })`              | The `webhook-signature` header value. See [Webhook signatures](#webhook-signatures).                                                                                                                                                                                                          |
+| `signClientAssertion({ realmId, providerId, audience, algorithm?, claims })` | A `private_key_jwt` client assertion toward an upstream provider. See [Client assertions](#client-assertions).                                                                                                                                                                                |
+| `signRequestObject({ realmId, certificateChain, claims })`                   | An OID4VP request object signed by the realm's ES256 verifier key. See [Request objects](#request-objects).                                                                                                                                                                                   |
+| `getCookieSecrets(realmId, { kid? })`                                        | The active cookie HMAC secret and the most recently retired one, as fresh buffers; a `kid` its list lacks reads the store again.                                                                                                                                                              |
+| `encrypt({ realmId, plaintext, context? })`                                  | A `data_at_rest` ciphertext that names its key. See [Data at rest](#data-at-rest).                                                                                                                                                                                                            |
+| `decrypt({ realmId, ciphertext, context? })`                                 | The plaintext. An `active` or `retired` key decrypts; a `compromised` one is refused.                                                                                                                                                                                                         |
+| `getVerificationKeys(realmId, purpose)`                                      | The public keys that may verify the purpose's tokens: `active` keys and `retired` keys still inside their publication window.                                                                                                                                                                 |
+|                                                                              | The purposes are `token_signing`, `event_signing` and `oid4vp_request_signing` (`VERIFICATION_KEY_PURPOSES`).                                                                                                                                                                                 |
+| `getJwks(realmId)`                                                           | The realm's JWKS: the published `token_signing` keys in their window, `next` keys included, in a fixed order. No `event_signing` key.                                                                                                                                                         |
+| `getUpstreamJwks(realmId, providerId)`                                       | The JWKS of one upstream provider's client-assertion keys, by the same window rules as `getJwks`.                                                                                                                                                                                             |
 
 What the signer guarantees:
 
