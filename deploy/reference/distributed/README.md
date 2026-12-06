@@ -31,9 +31,11 @@ a process of its own, with its own Postgres user and its own certificate, behind
 - **The proxy's rules.** Browser-session paths go to the web nodes, every other path to the api
   nodes, `/ui/*` to the ceremony app; `/metrics` and `/internal/*` answer `404`, and an unknown
   host `421`.
+- **Two networks.** The proxy and the ceremony app are on `qauth-edge` with the web and api nodes
+  only. Postgres, Redis and the signer are on `qauth-internal`, which neither of them joins.
 
 `apps/distributed-e2e` runs this file and proves each of these:
-`pnpm nx run distributed-e2e:e2e` (Docker, Docker Compose 2.24 or later, `openssl`; it builds
+`pnpm nx run distributed-e2e:test-integration` (Docker, Docker Compose 2.24 or later, `openssl`; it builds
 both images from the checkout).
 
 ## What it leaves out
@@ -45,7 +47,11 @@ both images from the checkout).
 - **Browser sign-in through the proxy.** The proxy sends `/ui/*` to the ceremony app and strips
   QAuth's cookies there, as the reference rules say. The auth server still renders its own
   `/ui` pages on the web nodes until the reference ceremony app ships, so sign-in works only on a
-  web node directly, as the end-to-end suite does it.
+  web node directly, as the end-to-end suite does it from the test host. Do not publish a web
+  node's port to serve sign-in: a node reached directly is outside the proxy's rules (the cookie
+  stripping, the `404` for `/metrics` and `/internal/*`, the one trusted proxy address). Until the
+  app ships, this deployment shows the roles; it is not a front for browser sign-in, and the
+  `ceremony-app` stub is a test server to replace, not to serve.
 - **Production secrets handling.** The scripts make a test CA, test certificates and random
   passwords. Issue the role certificates from your own CA, mesh or SPIFFE agent, the realm
   host's from a public CA, and keep the KEK in a KMS adapter or a secret store

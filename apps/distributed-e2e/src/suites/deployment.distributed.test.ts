@@ -159,6 +159,31 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     });
   });
 
+  describe('the networks', () => {
+    it('the ceremony app reaches the web and api nodes, and not Postgres, Redis or the signer', async () => {
+      // The probe works: the nodes the proxy forwards to share its network.
+      for (const service of ['web-1', 'api-1']) {
+        expect(await deployment().probe('ceremony-app', service, 3000), service).toBe('connected');
+      }
+      // Neither by name nor by address, as a QAuth process on both networks
+      // resolves it.
+      for (const [service, port] of [
+        ['postgres', 5432],
+        ['redis', 6379],
+        ['signer', 3443],
+      ] as const) {
+        expect(await deployment().probe('ceremony-app', service, port), service).not.toBe(
+          'connected'
+        );
+        const address = await deployment().addressOf('web-1', service);
+        expect(
+          await deployment().probe('ceremony-app', address, port),
+          `${service} at ${address}`
+        ).not.toBe('connected');
+      }
+    });
+  });
+
   describe('keys and secrets', () => {
     it("only the signer's database user reads realm_keys", async () => {
       for (const user of ['qauth_web', 'qauth_api']) {

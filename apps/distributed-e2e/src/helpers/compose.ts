@@ -400,6 +400,45 @@ export class Deployment {
     ]);
   }
 
+  /** Run a command in a running service's container, without a TTY. */
+  exec(service: string, command: readonly string[]): Promise<CommandResult> {
+    return this.compose(['exec', '--no-TTY', service, ...command]);
+  }
+
+  /**
+   * Whether `service`'s container opens a TCP connection to `host`:`port`
+   * within 3 s: `connected`, or the reason it did not (`timeout`, or the
+   * error code, such as `ENOTFOUND` for a name its networks do not know).
+   * It runs Node in the container, so the service's image must have it.
+   */
+  async probe(service: string, host: string, port: number): Promise<string> {
+    const script = [
+      "const socket = require('node:net').connect({ host: process.argv[1], port: Number(process.argv[2]), timeout: 3000 });",
+      "socket.on('connect', () => { console.log('connected'); process.exit(0); });",
+      "socket.on('timeout', () => { console.log('timeout'); process.exit(0); });",
+      "socket.on('error', (error) => { console.log(error.code ?? error.message); process.exit(0); });",
+    ].join(' ');
+    const result = await this.exec(service, ['node', '-e', script, host, String(port)]);
+    if (result.code !== 0) {
+      throw new Error(`The probe in ${service} failed (${result.code}): ${result.stderr.trim()}`);
+    }
+    return result.stdout.trim();
+  }
+
+  /** The address `name` resolves to in `service`'s container. */
+  async addressOf(service: string, name: string): Promise<string> {
+    const result = await this.exec(service, [
+      'node',
+      '-e',
+      "require('node:dns').promises.lookup(process.argv[1]).then((found) => console.log(found.address))",
+      name,
+    ]);
+    if (result.code !== 0 || result.stdout.trim() === '') {
+      throw new Error(`${name} does not resolve in ${service}: ${result.stderr.trim()}`);
+    }
+    return result.stdout.trim();
+  }
+
   /** The last lines each service logged, for a failure report. */
   async logs(services: readonly string[] = [], tail = 150): Promise<string> {
     const result = await this.compose(
