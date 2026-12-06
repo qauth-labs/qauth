@@ -1,12 +1,12 @@
-import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
+import { isMlDsaAlgorithm, JOSE_P384_CURVE } from '@qauth-labs/core-crypto';
 
-import type { AkpJwk, PublicJwk, Rs256Jwk } from './jwks';
+import type { AkpJwk, Es384Jwk, PublicJwk, Rs256Jwk } from './jwks';
 
 /**
- * Any key entry publishable on `/.well-known/jwks.json`: OKP Ed25519, RSA
- * RS256 (#309), or AKP ML-DSA.
+ * Any key entry publishable on `/.well-known/jwks.json`: OKP Ed25519, EC
+ * P-384 (#1245), RSA RS256 (#309), or AKP ML-DSA.
  */
-export type PublishedJwk = PublicJwk | Rs256Jwk | AkpJwk;
+export type PublishedJwk = PublicJwk | Es384Jwk | Rs256Jwk | AkpJwk;
 
 /**
  * How a verifier asks for a key (#248 F9).
@@ -20,13 +20,17 @@ export type PublishedJwk = PublicJwk | Rs256Jwk | AkpJwk;
 export interface JwksKeySelector {
   /** `kid` from the token's protected header (`kid` for OKP, `pqc_kid` for AKP). */
   kid?: string;
-  /** Required algorithm — `'EdDSA'`, `'ML-DSA-65'` or `'ML-DSA-87'`. Never inferred from `kid`. */
+  /**
+   * Required algorithm — `'EdDSA'`, `'ES384'`, `'RS256'`, `'ML-DSA-65'` or
+   * `'ML-DSA-87'`. Never inferred from `kid`.
+   */
   alg: string;
 }
 
 /** The `kty` a given `alg` must be published under (fully-specified, RFC 9864 spirit). */
 function expectedKty(alg: string): string | undefined {
   if (alg === 'EdDSA') return 'OKP';
+  if (alg === 'ES384') return 'EC';
   if (alg === 'RS256') return 'RSA';
   if (isMlDsaAlgorithm(alg)) return 'AKP';
   return undefined;
@@ -72,6 +76,8 @@ export function selectJwksKey(
   const [match] = matches;
   const kty = expectedKty(selector.alg);
   if (kty !== undefined && match['kty'] !== kty) return undefined;
+  // An EC key's curve is its algorithm's (RFC 7518 §3.4): ES384 is P-384.
+  if (selector.alg === 'ES384' && match['crv'] !== JOSE_P384_CURVE) return undefined;
   return match;
 }
 

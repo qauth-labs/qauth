@@ -280,7 +280,23 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
  * this to a smaller union (or `never`) and stops the callers compiling, instead
  * of leaving a name behind that nothing can sign.
  */
-export type IdTokenSigningAlgorithm = Extract<JwsAlgorithm, 'EdDSA' | 'RS256'>;
+export type IdTokenSigningAlgorithm = Extract<JwsAlgorithm, 'EdDSA' | 'ES384' | 'RS256'>;
+
+/**
+ * The algorithms QAuth signs access tokens with: a realm's classical token
+ * key, Ed25519 (`EdDSA`) or, since #1245, P-384 (`ES384`). A verifier pins
+ * them; the key it verifies with decides which one a token may use, as jose
+ * refuses an `alg` that does not fit the key's type.
+ */
+export const ACCESS_TOKEN_ALGORITHMS = Object.freeze(['EdDSA', 'ES384'] as const);
+
+/** One of {@link ACCESS_TOKEN_ALGORITHMS}. */
+export type AccessTokenAlgorithm = (typeof ACCESS_TOKEN_ALGORITHMS)[number];
+
+/** Whether `alg` is one of {@link ACCESS_TOKEN_ALGORITHMS}. */
+export function isAccessTokenAlgorithm(alg: unknown): alg is AccessTokenAlgorithm {
+  return ACCESS_TOKEN_ALGORITHMS.some((candidate) => candidate === alg);
+}
 
 export async function signIdToken(
   payload: SignIdTokenPayload,
@@ -342,7 +358,7 @@ export async function signIdToken(
  *   a SECOND deploy, at least one access-token lifespan after the first.
  *
  * @param token - JWT token string to verify
- * @param publicKey - EdDSA public key for verification
+ * @param publicKey - the realm's Ed25519 or P-384 public key (#1245)
  * @param options - Verification constraints; `requireTyp` opts into strict
  *   RFC 9068 `typ` enforcement (see above) and defaults to `false`.
  * @returns Promise resolving to decoded JWT payload
@@ -401,11 +417,12 @@ export async function verifyAccessToken(
   let protectedHeader: Record<string, unknown>;
   try {
     ({ claims: payload, protectedHeader } = await verifyWithHeader(token, publicKey, {
-      algorithms: ['EdDSA'],
+      algorithms: [...ACCESS_TOKEN_ALGORITHMS],
       // RFC 9700 / mix-up defence: when the caller supplies the expected
       // issuer, the abstraction asserts the `iss` claim matches and rejects
-      // otherwise. The alg stays pinned to EdDSA so `none`/alg-confusion is
-      // impossible.
+      // otherwise. The alg stays pinned to EdDSA and ES384 (#1245) so
+      // `none`/alg-confusion is impossible; jose refuses either one with a
+      // key of the other's type.
       ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
       ...(options.audience !== undefined ? { audience: options.audience } : {}),
     }));

@@ -10,6 +10,7 @@ import {
 import type { SignAccessTokenPayload, SignIdTokenPayload } from '../types/jwt-service';
 import { decodeProtectedHeaderUnsafe } from './jose-utils';
 import {
+  ACCESS_TOKEN_ALGORITHMS,
   ACCESS_TOKEN_TYP,
   assertAccessTokenTyp,
   buildAccessTokenClaims,
@@ -78,8 +79,9 @@ export async function signHybridIdToken(
 }
 
 /**
- * Verify a hybrid access token: the classical Ed25519 component always, and the
- * ML-DSA-65 component when `requirePqc` (or when a PQC signature is present).
+ * Verify a hybrid access token: the classical component (Ed25519 or, since
+ * #1245, P-384) always, and the ML-DSA component when `requirePqc` (or when a
+ * PQC signature is present).
  * Returns the verified claims. The live verify path stays classical-only for
  * #245; this is the tested capability #249 promotes into introspection/resource-guard.
  */
@@ -95,7 +97,8 @@ export async function verifyHybridAccessToken(
   }
 ): Promise<Record<string, unknown>> {
   const claims = await verifyHybrid(hybrid, keys, {
-    algorithms: ['EdDSA'],
+    // The realm's classical key is Ed25519 or P-384 (#1245); the key decides.
+    algorithms: [...ACCESS_TOKEN_ALGORITHMS],
     requirePqc: options.requirePqc,
     enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
