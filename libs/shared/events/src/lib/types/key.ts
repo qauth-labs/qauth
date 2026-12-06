@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 import { defineEventType } from '../definition';
 import { extensibleEnum } from '../envelope';
-import { QAUTH_KEY_EMERGENCY_RETIRED } from '../ssf-mapping';
-import { FIRST_RELEASE } from './fields';
+import { QAUTH_KEK_ROTATED, QAUTH_KEY_EMERGENCY_RETIRED } from '../ssf-mapping';
+import { FIRST_RELEASE, recordId } from './fields';
 
 /**
  * The realm's keys (ADR-019 Decision 9). A rotation is routine and records no
@@ -15,6 +15,12 @@ import { FIRST_RELEASE } from './fields';
  * The scheduled rotation (#542) records each of its steps as an admin event,
  * in the step's transaction: the realm's audit trail shows when each key was
  * created, switched to and retired, by QAuth itself (actor `system`).
+ *
+ * A KEK rotation run on a host that holds both KEKs (`auth-server:keys:rewrap`,
+ * #545) approves itself, as an emergency retirement from the host does, so
+ * it is announced on every event route too (#1137): whoever holds the host
+ * and the KEK stands outside the approval rule only on the condition that
+ * each use is recorded and announced (ADR-019 Decision 7).
  */
 
 /**
@@ -61,6 +67,59 @@ export const keyEmergencyRetired = defineEventType({
   },
   ssfNote:
     "Recorded once per retired `kid` by the emergency retirement (`auth-server:keys:retire`, #551): retiring one key of a hybrid pair retires both, and sends two events. A receiver that caches the realm's JWKS drops the key on it, without waiting for its cache to expire.",
+});
+
+/**
+ * The longest KEK reference (`MAX_KEK_REF_LENGTH` of `@qauth-labs/server-keys`,
+ * whose tests check that the two agree).
+ */
+export const KEK_REF_MAX_LENGTH = 1024;
+
+/** The longest operating-system user name a host security operation records. */
+const OPERATING_SYSTEM_USER_MAX_LENGTH = 255;
+
+const kekRefSchema = (description: string) =>
+  z.string().min(1).max(KEK_REF_MAX_LENGTH).describe(description);
+
+export const keyKekRotated = defineEventType({
+  name: 'key.kek_rotated',
+  version: 1,
+  rc: 0,
+  description:
+    "An operator rotated the KEK on a host that holds both KEKs, with `auth-server:keys:rewrap` (ADR-019 Decisions 7 and 9): every stored key's data key is re-wrapped from the old KEK to the new one. The command approves its own run, as whoever holds the host and both KEKs stands outside the approval rule, so every run is announced: once in every realm that holds a stored key, in the transaction that uses the run's approval up and writes its admin audit rows, before any key moves. A run whose event cannot be written moves no key. No published key changes. A rotation that admins approve through the admin API is recorded as that operation's admin event, not as this type.",
+  category: 'admin',
+  severity: 'critical',
+  since: 'v0.2.11',
+  data: z.strictObject({
+    fromKekRef: kekRefSchema(
+      "The `kek_ref` of the old KEK, which the keys move from: for the default provider the first 8 bytes of the KEK's SHA-256 in hex, for a key service adapter its key and version. Never the KEK."
+    ),
+    toKekRef: kekRefSchema(
+      'The `kek_ref` of the new KEK, which the keys move to: the KEK the host wraps under. Never the KEK.'
+    ),
+    operatingSystemUser: z
+      .string()
+      .min(1)
+      .max(OPERATING_SYSTEM_USER_MAX_LENGTH)
+      .describe(
+        "The operating-system user that ran the command, as the host names it: the envelope's `actor.id` too. Each realm's admin audit log records it with the run."
+      ),
+    approvalId: recordId(
+      'The id of the approval the command made on the host for its own run, used once. The admin audit row of the run carries it as its trace id in every realm, so the rows and events of one run are found together.'
+    ),
+  }),
+  security: true,
+  ssf: {
+    event: QAUTH_KEK_ROTATED,
+    subject: 'realm',
+    members: {
+      from_kek_ref: { data: 'fromKekRef' },
+      to_kek_ref: { data: 'toKekRef' },
+      operating_system_user: { data: 'operatingSystemUser' },
+    },
+  },
+  ssfNote:
+    'Recorded once per realm that holds a stored key, for each run of `auth-server:keys:rewrap` (#1137). Every stream of the realm that requested the event receives it. A receiver has no key to drop: the event says that the host operator acted outside the approval rule.',
 });
 
 /**
@@ -165,4 +224,9 @@ export const keyRotated = defineEventType({
   }),
 });
 
-export const KEY_EVENT_TYPES = [keyEmergencyRetired, keyNextCreated, keyRotated] as const;
+export const KEY_EVENT_TYPES = [
+  keyEmergencyRetired,
+  keyKekRotated,
+  keyNextCreated,
+  keyRotated,
+] as const;
