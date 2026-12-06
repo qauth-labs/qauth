@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -76,6 +76,16 @@ interface AuditRow {
 }
 
 const NOTES_READ = { scope: 'notes:read', text: { en: 'Read your notes', de: 'Notizen lesen' } };
+
+/**
+ * The default realm's RS256 key, as `JWT_RS256_PRIVATE_KEY` gives it (#1177):
+ * a realm whose token key comes from `JWT_PRIVATE_KEY` gets no RS256 key
+ * generated, and a resource server asks for RS256 only in a realm that holds
+ * one. The boot step imports it again after every reset.
+ */
+const RS256_PRIVATE_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
 const NOTES_DELETE = { scope: 'notes:delete', text: { en: 'Delete your notes' }, sensitive: true };
 
 describe('the admin resource server operations (#1087, real containers)', () => {
@@ -85,7 +95,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        JWT_RS256_PRIVATE_KEY: RS256_PRIVATE_KEY,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
