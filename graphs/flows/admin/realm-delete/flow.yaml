@@ -1,0 +1,361 @@
+# Deleting a realm through the admin API (#694, ADR-019 Decisions 1 and 11): who may do it, what each refusal
+# answers, and the order the deletion takes in its transaction.
+#
+# - Written with the operation, so every state cites the code (`source:`): the If-Match and classification stage
+#   (apps/auth-server/src/app/plugins/admin-operations.ts), the admin pipeline's permission check and approval gate
+#   (apps/auth-server/src/app/admin/pipeline.ts), the operator-realm permissions
+#   (apps/auth-server/src/app/helpers/admin-permissions.ts), the state the deletion is judged against
+#   (apps/auth-server/src/app/admin/realms/lifecycle-operations.ts) and the route
+#   (apps/auth-server/src/app/admin/realms/lifecycle-routes.ts).
+# - Filing and giving the approval (approvals.create, the approval page, the factor) are drawn as the precondition
+#   `approval`. What the approver is shown is in the description of `checkingApproval`.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-delete
+status: captured
+title: Delete a realm
+summary: >-
+  An operator-realm admin asks the admin API to delete a realm, with If-Match and an approval. The request needs
+  If-Match first; the pipeline then checks the permission realms.security, which only operator-realm admins hold and
+  only a token with qauth:admin:security uses, reads the realm and refuses the operator realm and a live realm whose
+  sandbox exists, checks If-Match against the realm's ETag, and runs the call only with its approval. The handler
+  takes the realm provisioning lock and the realm's row lock, reads the realm again, and deletes it with everything
+  in it, in one transaction; the deletion's event joins the operator realm's chain.
+
+scope:
+  shows: one call deleting one realm, from the If-Match check to the answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'filing and giving the approval (approvals.create, the approval page, the factor): approvals.create reads the
+      realm as this call does and refuses what it refuses, so no approval is filed for the operator realm or a live
+      realm whose sandbox exists'
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin
+      pipeline, which run before every state drawn here; a realm that does not exist, or is outside the caller's
+      grants, answers 404 there, and a realm-local admin's token targets only its own realm"
+    - "other nodes' realm host caches, which answer the deleted realm's hosts only until their entries expire (30
+      seconds), and resource servers' key caches, which verify its tokens until they read its keys again"
+
+context:
+  caller:
+    values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
+    initial: any
+    say:
+      operatorSecurityAdmin: >-
+        an operator-realm admin whose grant on the realm gives realms.security, and whose token carries
+        qauth:admin:security
+      writeScopeOnly: 'an operator-realm admin whose role holds realms.security, with a token of qauth:admin:write only'
+      noPermission: 'an operator-realm admin whose role holds no permission of the operation, such as an editor'
+      realmLocalAdmin: >-
+        an admin of the realm itself, signed in with its token, whose role lists realms.security: an operator-realm
+        permission, which a realm-local admin never holds
+  ifMatch:
+    values: [star, current, stale, missing]
+    initial: any
+    say:
+      star: 'If-Match is *: the call acts on the realm as it stands, and the approval still binds the state it was filed against'
+      current: "If-Match names the realm's ETag, the version of its policies"
+      stale: 'If-Match names another ETag: the realm changed since the caller read it'
+      missing: 'the request sends no If-Match'
+  realm:
+    values: [deletable, operatorRealm, liveWithSandbox]
+    initial: any
+    say:
+      deletable: 'a realm that is not the operator realm: a sandbox, or a live realm without one'
+      operatorRealm: 'the operator realm'
+      liveWithSandbox: 'a live realm whose sandbox exists'
+  approval:
+    values: [approved, missing]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
+      missing: 'the request names no approval, or one that does not approve exactly this request'
+  underLock:
+    values: [same, gone, sandboxAdded, moved]
+    initial: any
+    say:
+      same: 'under the locks the realm is as it was classified and approved'
+      gone: 'a concurrent deletion removed it after the classification'
+      sandboxAdded: 'a sandbox was created for it after the classification'
+      moved: 'its policies changed after the approval was filed: its ETag is another'
+  deleted: { values: [false, true], initial: false }
+
+guards:
+  noIfMatch: "ifMatch == 'missing'"
+  roleLacksPermission: "caller == 'noPermission'"
+  operatorOnlyWithheld: "caller == 'realmLocalAdmin'"
+  scopeLacksSecurity: "caller == 'writeScopeOnly'"
+  isOperatorRealm: "realm == 'operatorRealm'"
+  hasSandbox: "realm == 'liveWithSandbox'"
+  staleIfMatch: "ifMatch == 'stale'"
+  noApproval: "approval == 'missing'"
+  goneUnderLock: "underLock == 'gone'"
+  sandboxUnderLock: "underLock == 'sandboxAdded'"
+  movedUnderLock: "underLock == 'moved'"
+
+effects:
+  removeRealm: { set: { deleted: true } }
+
+# The main story: an operator-realm security admin deletes a sandbox realm with If-Match * and an approval.
+main:
+  given:
+    caller: operatorSecurityAdmin
+    ifMatch: star
+    realm: deletable
+    approval: approved
+    underLock: same
+  events: [DELETE]
+
+initial: realmExists
+states:
+  realmExists:
+    title: The realm, before the call
+    description: >-
+      The realm the path names: the call's answer follows from what the realm is when the call is classified, and
+      again under the locks.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:597
+    on:
+      DELETE:
+        target: checkingIfMatch
+        say: 'an admin sends DELETE /admin/v1-rc.0/realms/{realmId}'
+
+  checkingIfMatch:
+    title: Check that the request names the state it was written against
+    description: >-
+      realms.delete reads the realm it acts on, so the request names its ETag in If-Match, or * for the realm as it
+      stands. A request without it is refused before validation.
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:269
+    always:
+      - guard: noIfMatch
+        target: precondition_required.no_if_match
+        say: 'no If-Match: the call is not classified and nothing is read'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:269
+      - target: preauthorizing
+        say: 'If-Match is present'
+
+  preauthorizing:
+    title: Check the permission before the realm is read
+    description: >-
+      realms.delete is a security operation with the effect realm-lifecycle and the permission realms.security, which
+      a token uses only with qauth:admin:security. realms.security is an operator-realm permission: the authority
+      stage drops it from a realm-local admin's permissions, whatever its role lists. A caller that holds none of it
+      is refused before the realm is read.
+    source: apps/auth-server/src/app/admin/pipeline.ts:813
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - guard: operatorOnlyWithheld
+        target: forbidden.no_permission
+        say: 'a realm-local admin: the operator-realm permission is withheld from its role'
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - target: readingRealm
+        say: 'the caller holds the permission, and its token the scope'
+
+  readingRealm:
+    title: Read the realm and check If-Match against it
+    description: >-
+      The realm is read with its issuer, its hosts, whether it is enabled and the live realm it is the sandbox of,
+      versioned by its policies' counter, its ETag. The operator realm is never deleted, and a live realm whose
+      sandbox exists keeps it: the sandbox goes first. Both are refused here, before an approval could be checked.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:97
+    always:
+      - guard: isOperatorRealm
+        target: conflict.operator_realm
+        say: 'the operator realm'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+      - guard: hasSandbox
+        target: conflict.live_realm_has_sandbox
+        say: 'a live realm whose sandbox exists'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+      - guard: staleIfMatch
+        target: precondition_failed.state_moved
+        say: 'If-Match names another version than the realm as it stands'
+        source: apps/auth-server/src/app/plugins/admin-operations.ts:297
+      - target: checkingApproval
+        say: 'the realm is classified at this version'
+
+  checkingApproval:
+    title: Check the approval of the deletion
+    description: >-
+      A security operation runs only with the approval its request names. The approver was shown the realm's name,
+      id, issuer, hosts, whether it is enabled and the live realm it is the sandbox of, and that the deletion takes
+      everything in the realm and cannot be undone. The approval binds the realm's state at that version.
+    source: apps/auth-server/src/app/admin/pipeline.ts:890
+    always:
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:935
+      - target: lockingRealm
+        say: 'the approval holds, and the handler transaction consumes it'
+
+  lockingRealm:
+    title: Lock the realm and read it again
+    description: >-
+      In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
+      created for the realm meanwhile; then the realm's row, locked FOR UPDATE; then the realm again, which is
+      deleted only as it was classified and approved.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:620
+    always:
+      - guard: goneUnderLock
+        target: not_found.realm_gone
+        say: 'a concurrent deletion removed it'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:623
+      - guard: sandboxUnderLock
+        target: conflict.live_realm_has_sandbox
+        say: 'a sandbox was created for it since the classification'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+      - guard: movedUnderLock
+        target: precondition_failed.state_moved
+        say: 'its policies changed since the approval was filed'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:628
+      - target: deletingRealm
+        say: 'the realm is as it was approved'
+
+  deletingRealm:
+    title: Delete the realm and record it
+    description: >-
+      The realm row is deleted, and with it, through the database's cascades, everything that names it: its accounts
+      and their credentials, clients, keys, sessions, tokens, grants, roles, policies, secrets and hosts. Its audit
+      log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
+      the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
+      cached hosts.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:630
+    always:
+      - target: deleted
+        effect: [removeRealm]
+        say: 'the realm is gone, and the transaction commits'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:636
+
+  # The answers.
+
+  deleted:
+    type: final
+    title: Answer the deletion
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
+    response:
+      status: 204
+
+  precondition_required.no_if_match:
+    type: final
+    title: Refuse a request that names no state
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:269
+    response:
+      status: 428
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-required
+        status: 428
+        code: precondition_required
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller that does not hold realms.security
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Refuse a token without qauth:admin:security, naming the scope
+    description: >-
+      The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
+      scope="qauth:admin:security".
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  conflict.operator_realm:
+    type: final
+    title: Refuse to delete the operator realm
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.live_realm_has_sandbox:
+    type: final
+    title: Refuse to delete a live realm whose sandbox exists
+    description: 'The sandbox is deleted first; the database refuses the deletion too (ON DELETE RESTRICT).'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  precondition_failed.state_moved:
+    type: final
+    title: Refuse a request written against another state
+    source: apps/auth-server/src/app/plugins/admin-operations.ts:297
+    response:
+      status: 412
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#precondition-failed
+        status: 412
+        code: precondition_failed
+
+  approval_required.no_approval:
+    type: final
+    title: Refuse a security operation without its approval
+    source: apps/auth-server/src/app/admin/pipeline.ts:935
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+
+  not_found.realm_gone:
+    type: final
+    title: Answer a realm a concurrent deletion removed as missing
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:624
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+assertions:
+  - id: no-deletion-without-approval
+    never: 'deleted and noApproval'
+    say: 'A realm is deleted only by a request an approval was given for'
+    source: apps/auth-server/src/app/admin/pipeline.ts:935
+  - id: write-scope-never-deletes
+    never: 'deleted and scopeLacksSecurity'
+    say: 'A token that carries qauth:admin:write but not qauth:admin:security never deletes a realm'
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+  - id: realm-local-admins-delete-nothing
+    never: 'deleted and operatorOnlyWithheld'
+    say: 'A realm-local admin never deletes a realm, its own included, whatever its role lists'
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+  - id: the-operator-realm-stays
+    never: 'deleted and isOperatorRealm'
+    say: 'The operator realm is never deleted'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:104
+  - id: a-sandbox-goes-first
+    never: 'deleted and (hasSandbox or sandboxUnderLock)'
+    say: 'A live realm is deleted only once its sandbox is gone'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:106
+  - id: an-approval-binds-the-state-it-was-filed-against
+    never: 'deleted and (staleIfMatch or movedUnderLock)'
+    say: 'A realm is deleted only as it stood when its approval was filed'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:628
