@@ -50,7 +50,7 @@ export async function createServiceSigner(
   options: { readonly hybrid?: boolean } = {}
 ): Promise<ServiceSigner> {
   const hybrid = options.hybrid === true;
-  const enabled = hybrid ? (['EdDSA', 'ML-DSA-65'] as const) : (['EdDSA'] as const);
+  const enabled = hybrid ? (['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const) : (['EdDSA'] as const);
   const keys = createMemoryKeyStore();
   const kekProvider = localProvider({ KEK: KEK_A });
   const factory = createKeyFactory({

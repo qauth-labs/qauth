@@ -22,7 +22,7 @@ import { KEY_PURPOSES, type KeyPurpose } from './key-purposes';
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const NOW = 1_800_000_000_000;
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
-const HYBRID_CAPABLE: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
+const HYBRID_CAPABLE: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
 const DAY_MS = 86_400_000;
 
 type FactoryOverrides = Partial<Omit<KeyFactoryOptions<unknown>, 'store' | 'kekProvider'>> & {
@@ -209,6 +209,107 @@ describe('createKey', () => {
         'second insert fails'
       );
       expect(store.rows).toEqual([]);
+    });
+
+    it('pairs the Ed25519 token key with ML-DSA-87 when the operator chooses it (#1198)', async () => {
+      const { factory, store } = setup(hybrid);
+
+      const keys = await factory.createKey({
+        realmId: REALM,
+        purpose: 'token_signing',
+        companion: 'ML-DSA-87',
+      });
+
+      expect(keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+      const [ed25519, mlDsa] = keys;
+      expect(mlDsa.pairId).toBe(ed25519.pairId);
+      expect(ed25519.pairId).not.toBeNull();
+      expect(mlDsa.publicJwk).toMatchObject({
+        kty: 'AKP',
+        alg: 'ML-DSA-87',
+        use: 'sig',
+        kid: mlDsa.kid,
+      });
+      // RFC 9964: the public key is 2592 bytes, 3456 characters of base64url.
+      expect(String(mlDsa.publicJwk?.['pub'])).toHaveLength(3456);
+      expect(store.rows.map((row) => row.key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+    });
+
+    it('creates the ML-DSA-65 pair when the companion is named as the default', async () => {
+      const { factory } = setup(hybrid);
+
+      const keys = await factory.createKey({
+        realmId: REALM,
+        purpose: 'token_signing',
+        companion: 'ML-DSA-65',
+      });
+
+      expect(keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+    });
+
+    it('refuses an ML-DSA-87 key on its own, as it refuses an ML-DSA-65 one', async () => {
+      const { factory, store } = setup(hybrid);
+
+      for (const algorithm of ['ML-DSA-65', 'ML-DSA-87'] as const) {
+        await expect(
+          factory.createKey({ realmId: REALM, purpose: 'token_signing', algorithm })
+        ).rejects.toMatchObject({ reason: 'HYBRID_COMPANION_ONLY' });
+      }
+      expect(store.rows).toEqual([]);
+    });
+
+    it('refuses a companion that is not one of the purpose’s ML-DSA parameter sets', async () => {
+      const { factory, store } = setup(hybrid);
+
+      await expect(
+        factory.createKey({ realmId: REALM, purpose: 'token_signing', companion: 'RS256' })
+      ).rejects.toMatchObject({ reason: 'ALGORITHM_NOT_ALLOWED' });
+      expect(store.rows).toEqual([]);
+    });
+
+    it('refuses a companion for a key that is created alone', async () => {
+      const { factory, store } = setup(hybrid);
+
+      await expect(
+        factory.createKey({
+          realmId: REALM,
+          purpose: 'token_signing',
+          algorithm: 'RS256',
+          companion: 'ML-DSA-87',
+        })
+      ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
+      await expect(
+        factory.createKey({ realmId: REALM, purpose: 'event_signing', companion: 'ML-DSA-87' })
+      ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
+      expect(store.rows).toEqual([]);
+    });
+
+    it('refuses an ML-DSA-87 companion the signing mode does not enable', async () => {
+      const { factory, store } = setup({
+        enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65'],
+        hybridSigning: true,
+      });
+
+      await expect(
+        factory.createKey({ realmId: REALM, purpose: 'token_signing', companion: 'ML-DSA-87' })
+      ).rejects.toMatchObject({ reason: 'ALGORITHM_NOT_ENABLED' });
+      expect(store.rows).toEqual([]);
+    });
+
+    it('waits one next pair at a time, whatever its companion', async () => {
+      const { factory, store } = setup(hybrid);
+      await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+      await factory.createKey({ realmId: REALM, purpose: 'token_signing', status: 'next' });
+
+      await expect(
+        factory.createKey({
+          realmId: REALM,
+          purpose: 'token_signing',
+          companion: 'ML-DSA-87',
+          status: 'next',
+        })
+      ).rejects.toBeInstanceOf(NextKeyConflictError);
+      expect(store.rows).toHaveLength(4);
     });
 
     it('creates one key for a purpose with no hybrid companion', async () => {
@@ -618,6 +719,21 @@ describe('provisionRealmKeys', () => {
 
     expect(await factory.provisionRealmKeys(REALM)).toEqual([]);
     expect(store.rows).toHaveLength(5);
+  });
+
+  it('leaves an Ed25519 and ML-DSA-87 pair alone: it is complete (#1198)', async () => {
+    const options = { enabledSignatureAlgorithms: HYBRID_CAPABLE, hybridSigning: true };
+    const { factory, store } = setup(options);
+    await factory.createKey({ realmId: REALM, purpose: 'token_signing', companion: 'ML-DSA-87' });
+
+    const keys = await factory.provisionRealmKeys(REALM);
+
+    expect(keys.map((key) => key.purpose)).not.toContain('token_signing');
+    expect(
+      store.rows
+        .filter((row) => row.key.purpose === 'token_signing')
+        .map((row) => row.key.algorithm)
+    ).toEqual(['EdDSA', 'ML-DSA-87']);
   });
 
   it('refuses a realm whose token key has no ML-DSA-65 half once hybrid signing is on', async () => {

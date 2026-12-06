@@ -134,9 +134,14 @@ export const cryptoEnvSchema = z
     // refuses to start a realm whose active token keys are half a pair.
   })
   .transform((data) => {
+    // The hybrid mode enables both ML-DSA parameter sets (#1198): ML-DSA-65,
+    // the default partner of a new pair, and ML-DSA-87, which a realm takes by
+    // creating a pair with it. Every verifier accepts either set before any
+    // realm signs with ML-DSA-87; ADR-005's `ecdsa-p384+ml-dsa-87` comes with
+    // the P-384 classical half (#1245).
     const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
       data.SIGNING_ALGORITHM_MODE === 'ed25519+ml-dsa-65'
-        ? (['EdDSA', 'ML-DSA-65'] as const)
+        ? (['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const)
         : (['EdDSA'] as const);
     return {
       SIGNING_ALGORITHM_MODE: data.SIGNING_ALGORITHM_MODE,

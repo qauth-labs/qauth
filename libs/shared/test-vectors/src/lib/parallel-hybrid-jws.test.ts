@@ -7,7 +7,7 @@ import { loadVectors } from './load';
 /**
  * The parallel hybrid JWS vectors (draft-ayan-jose-parallel-hybrid-jws-00,
  * #740), checked by a reader written here from the file's description alone,
- * with `node:crypto`: OpenSSL's Ed25519 and ML-DSA-65, not the
+ * with `node:crypto`: OpenSSL's Ed25519, ML-DSA-65 and ML-DSA-87, not the
  * `@noble/post-quantum` backend of libs/core/crypto that signed them. This is
  * the independent ML-DSA implementation the vectors are cross-checked with;
  * libs/server/jwt runs the same file through `verifyHybrid`.
@@ -58,7 +58,8 @@ function read(input: ParallelHybridInput): Expected {
   }
   // (3) to (6).
   if (header['pqc_ver'] !== VERSION) return fail('version');
-  if (header['pqc_alg'] !== 'ML-DSA-65') return fail('algorithm');
+  const pqcAlg = header['pqc_alg'];
+  if (pqcAlg !== 'ML-DSA-65' && pqcAlg !== 'ML-DSA-87') return fail('algorithm');
   if (!input.pqc_signature) return fail('signature-missing');
   if (input.pqc_alg !== undefined && input.pqc_alg !== header['pqc_alg']) {
     return fail('transport-alg');
@@ -72,9 +73,9 @@ function read(input: ParallelHybridInput): Expected {
   );
   const [akp] = candidates;
   if (candidates.length !== 1 || akp === undefined) return fail('key');
-  // (8) ML-DSA-65, pure, empty context, over the same signing input.
+  // (8) The parameter set pqc_alg names, pure, empty context, over the same signing input.
   const pqcKey = createPublicKey({
-    key: { kty: 'AKP', alg: 'ML-DSA-65', pub: akp.pub } as JsonWebKey,
+    key: { kty: 'AKP', alg: pqcAlg, pub: akp.pub } as JsonWebKey,
     format: 'jwk',
   });
   if (!verify(null, signingInput, pqcKey, Buffer.from(input.pqc_signature, 'base64url'))) {
@@ -96,6 +97,20 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
       expect(key).not.toHaveProperty('d');
       expect(key).not.toHaveProperty('priv');
     }
+  });
+
+  it('reads an ML-DSA-87 case with OpenSSL ML-DSA-87, and fails it with one bit flipped (#1198)', () => {
+    const valid = vectors.cases.find(({ id }) => id === 'hybrid-ml-dsa-87');
+    expect(valid?.expected).toEqual({ valid: true });
+    if (valid === undefined) return;
+    // FIPS 204, Table 2: 4627 bytes.
+    expect(Buffer.from(valid.input.pqc_signature ?? '', 'base64url')).toHaveLength(4627);
+    const flipped = Buffer.from(valid.input.pqc_signature ?? '', 'base64url');
+    flipped[0] = (flipped[0] ?? 0) ^ 0x80;
+    expect(read({ ...valid.input, pqc_signature: flipped.toString('base64url') })).toEqual({
+      valid: false,
+      reason: 'pqc-signature',
+    });
   });
 
   it('fails a valid case whose detached signature has one bit flipped', () => {

@@ -155,20 +155,20 @@ runKekProviderContract({ name: 'my-adapter', createProvider, describe, it });
 exist, so a purpose that has no consumer yet still has its entry. The first algorithm is the
 default.
 
-| Purpose                      | Kind       | Algorithms                    | Scoped | Published | Rotation |
-| ---------------------------- | ---------- | ----------------------------- | ------ | --------- | -------- |
-| `token_signing`              | signing    | `EdDSA`, `RS256`, `ML-DSA-65` | no     | yes       | 90 days  |
-| `event_signing`              | signing    | `EdDSA`, `RS256`              | no     | yes       | 90 days  |
-| `federation_entity`          | signing    | `RS256`, `ES256`, `EdDSA`     | no     | yes       | manual   |
-| `trust_anchor`               | signing    | `RS256`, `ES256`, `EdDSA`     | no     | yes       | manual   |
-| `oid4vp_request_signing`     | signing    | `ES256`                       | no     | yes       | manual   |
-| `oid4vp_response_encryption` | encryption | `ECDH-ES`                     | no     | yes       | 90 days  |
-| `data_at_rest`               | symmetric  | `A256GCM`                     | no     | no        | 90 days  |
-| `cookie_hmac`                | symmetric  | `HS256`                       | no     | no        | 90 days  |
-| `webhook_signing`            | symmetric  | `HS256`                       | yes    | no        | manual   |
-| `upstream_client_assertion`  | signing    | `RS256`, `ES256`, `EdDSA`     | yes    | yes       | manual   |
-| `agent_upstream_identity`    | signing    | `RS256`, `ES256`, `EdDSA`     | yes    | no        | manual   |
-| `agent_wrap`                 | symmetric  | `A256GCM`                     | no     | no        | 90 days  |
+| Purpose                      | Kind       | Algorithms                                 | Scoped | Published | Rotation |
+| ---------------------------- | ---------- | ------------------------------------------ | ------ | --------- | -------- |
+| `token_signing`              | signing    | `EdDSA`, `RS256`, `ML-DSA-65`, `ML-DSA-87` | no     | yes       | 90 days  |
+| `event_signing`              | signing    | `EdDSA`, `RS256`                           | no     | yes       | 90 days  |
+| `federation_entity`          | signing    | `RS256`, `ES256`, `EdDSA`                  | no     | yes       | manual   |
+| `trust_anchor`               | signing    | `RS256`, `ES256`, `EdDSA`                  | no     | yes       | manual   |
+| `oid4vp_request_signing`     | signing    | `ES256`                                    | no     | yes       | manual   |
+| `oid4vp_response_encryption` | encryption | `ECDH-ES`                                  | no     | yes       | 90 days  |
+| `data_at_rest`               | symmetric  | `A256GCM`                                  | no     | no        | 90 days  |
+| `cookie_hmac`                | symmetric  | `HS256`                                    | no     | no        | 90 days  |
+| `webhook_signing`            | symmetric  | `HS256`                                    | yes    | no        | manual   |
+| `upstream_client_assertion`  | signing    | `RS256`, `ES256`, `EdDSA`                  | yes    | yes       | manual   |
+| `agent_upstream_identity`    | signing    | `RS256`, `ES256`, `EdDSA`                  | yes    | no        | manual   |
+| `agent_wrap`                 | symmetric  | `A256GCM`                                  | no     | no        | 90 days  |
 
 - **Scoped**: each key belongs to one owner inside the realm, named by `scope_id`: a webhook
   subscription, an upstream provider, or an upstream app identity (ADR-014 §13).
@@ -178,8 +178,10 @@ default.
 - **Manual rotation**: someone outside the deployment holds the key or its public half, such as
   the subscriber of a webhook secret, the certificate that names the OID4VP verifier key, or the
   superior whose subordinate statement lists the federation entity keys.
-- `ML-DSA-65` is never created alone. It is the second key of a hybrid `token_signing` pair
-  (ADR-005).
+- `ML-DSA-65` and `ML-DSA-87` are never created alone. Each is the second key of a hybrid
+  `token_signing` pair (ADR-005): `ML-DSA-65` unless `createKey` names `ML-DSA-87` as its
+  `companion` (#1198). A realm changes its partner only by a new pair, and a rotation keeps the
+  active pair's partner. The federation keys take no ML-DSA key until OpenID Federation names one.
 - Only a federation-operator deployment creates `trust_anchor` keys.
 
 ## Creating keys
@@ -214,8 +216,8 @@ anything is generated when:
 
 - the purpose is unknown, or is `trust_anchor` outside a federation-operator deployment;
 - the purpose does not allow the algorithm;
-- `SIGNING_ALGORITHM_MODE` does not enable the algorithm. The mode governs `EdDSA` and `ML-DSA-65`;
-  it does not name the other algorithms;
+- `SIGNING_ALGORITHM_MODE` does not enable the algorithm. The mode governs `EdDSA`, `ML-DSA-65` and
+  `ML-DSA-87` (`ed25519+ml-dsa-65` enables both ML-DSA sets); it does not name the other algorithms;
 - a scoped purpose gets no scope id, or an unscoped one gets one.
 
 A `kid` the realm already uses gives a `KeyIdConflictError`. A second `active` key for the same
@@ -228,7 +230,8 @@ A `webhook_signing` key's result carries `secret`, the new secret in the Standar
 later call of the factory or the signer returns it. No other purpose's result carries a secret.
 
 With `HYBRID_SIGNING_ENABLED` on, an `EdDSA` `token_signing` key is created with an `ML-DSA-65` key,
-and both rows share one `pair_id`.
+or the `ML-DSA-87` key its `companion` names, and both rows share one `pair_id`. A `companion` given
+for any other key is refused (`NO_HYBRID_PAIR`).
 
 `provisionRealmKeys` creates a realm's standard keys in one transaction: all of them or none. It
 skips a purpose that already holds an active key of its default algorithm (with hybrid signing on,

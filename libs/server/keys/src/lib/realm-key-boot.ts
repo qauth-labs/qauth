@@ -18,7 +18,7 @@ import {
 } from './key-creation-errors';
 import { type CreatedKey, createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import { jwkThumbprintKid } from './key-generation';
-import { KEY_PURPOSES } from './key-purposes';
+import { isHybridCompanion, KEY_PURPOSES, type KeyPurposeDefinition } from './key-purposes';
 import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
 import { publicKeyIdentity } from './published-keys';
 import { isRealmId } from './realm-id';
@@ -314,7 +314,15 @@ async function sortEnvironmentKeys<Tx>(
       { purpose: key.purpose, scopeId: null, status: 'active' },
       tx
     );
-    const current = active.find((row) => row.algorithm === key.algorithm);
+    // A configured ML-DSA-65 key replaces the realm's pair partner whatever
+    // its parameter set: a pair has one second key (#1198).
+    const definition: KeyPurposeDefinition = KEY_PURPOSES[key.purpose];
+    const current = active.find(
+      (row) =>
+        row.algorithm === key.algorithm ||
+        (isHybridCompanion(definition, key.algorithm) &&
+          isHybridCompanion(definition, row.algorithm))
+    );
 
     let match: { readonly kid: string; readonly status: StoredKeyStatus } | undefined;
     if (key.purpose === 'cookie_hmac') {

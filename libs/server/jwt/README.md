@@ -8,10 +8,10 @@ The `@qauth-labs/server-jwt` library provides:
 
 - **JWT Signing & Verification** - EdDSA (Ed25519) access tokens, EdDSA or RS256 ID tokens
 - **Key Management** - Ed25519 key pair generation, Ed25519 and RS256 PEM import, public key export
-- **JWKS export** - public JWKs for Ed25519 (`OKP`), RS256 (`RSA`) and ML-DSA-65 (`AKP`) keys
+- **JWKS export** - public JWKs for Ed25519 (`OKP`), RS256 (`RSA`) and ML-DSA-65 or ML-DSA-87 (`AKP`) keys
 - **DPoP binding** - the `cnf.jkt` claim of RFC 9449 and the `DPoP` authorization scheme
 - **Refresh Token Generation** - Secure refresh token generation with SHA-256 hashing
-- **Hybrid post-quantum signing** - detached-parallel ML-DSA-65 + Ed25519 ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md)), off by default
+- **Hybrid post-quantum signing** - detached-parallel ML-DSA-65 or ML-DSA-87 + Ed25519 ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md)), off by default
 - **Type-Safe API** - Full TypeScript support with proper error handling
 - **Custom Error Types** - Domain-specific errors for JWT operations
 

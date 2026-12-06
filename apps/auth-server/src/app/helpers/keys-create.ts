@@ -8,7 +8,7 @@ import type { CreateRealmKeyInput } from '@qauth-labs/fastify-plugin-signer';
  * algorithm on a host that holds the KEK.
  */
 
-export const KEYS_CREATE_USAGE = `Usage: keys:create --purpose <purpose> [--algorithm <algorithm>] [--realm <name>] [--status active|next] [--scope <id>]
+export const KEYS_CREATE_USAGE = `Usage: keys:create --purpose <purpose> [--algorithm <algorithm>] [--realm <name>] [--status active|next] [--scope <id>] [--companion ML-DSA-65|ML-DSA-87]
 
 Create one key for a realm, sealed under the KEK and stored in the realm's key store.
 
@@ -18,10 +18,17 @@ Create one key for a realm, sealed under the KEK and stored in the realm's key s
   --status     active (the default) or next. A realm has one active key per purpose and
                algorithm; create a replacement as next.
   --scope      The owner of a scoped key, for a scoped purpose only.
+  --companion  With hybrid signing on, the post-quantum partner of an EdDSA token_signing
+               pair: ML-DSA-65 (the default) or ML-DSA-87. A realm's partner changes by a
+               new pair: create it as next, and the rotation switches to it.
 
 Example, an RS256 signing key for an OpenID Foundation conformance run:
 
-  pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`;
+  pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256
+
+Example, the next pair of a realm moving to an ML-DSA-87 partner:
+
+  pnpm nx run auth-server:keys:create --purpose=token_signing --status=next --companion=ML-DSA-87`;
 
 /** Thrown for arguments the command does not take; the message ends with the usage. */
 export class KeysCreateUsageError extends Error {
@@ -53,6 +60,7 @@ export function parseKeysCreateArguments(
         realm: { type: 'string' },
         status: { type: 'string' },
         scope: { type: 'string' },
+        companion: { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -61,7 +69,7 @@ export function parseKeysCreateArguments(
     throw new KeysCreateUsageError(error instanceof Error ? error.message : String(error));
   }
 
-  const { purpose, algorithm, realm, status, scope } = values;
+  const { purpose, algorithm, realm, status, scope, companion } = values;
   if (purpose === undefined || purpose.length === 0) {
     throw new KeysCreateUsageError('--purpose is required.');
   }
@@ -74,5 +82,6 @@ export function parseKeysCreateArguments(
     ...(algorithm === undefined ? {} : { algorithm }),
     ...(status === undefined ? {} : { status }),
     ...(scope === undefined ? {} : { scopeId: scope }),
+    ...(companion === undefined ? {} : { companion }),
   };
 }

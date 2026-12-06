@@ -19,6 +19,8 @@ import { assertAllowedBySigningMode, generateKeyMaterial } from './key-generatio
 import {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
+  hybridCompanionsOf,
+  isHybridCompanion,
   isKeyPurpose,
   KEY_PURPOSES,
   type KeyAlgorithm,
@@ -92,6 +94,16 @@ export interface CreateKeyInput<Tx> {
   readonly scopeId?: string | null;
   /** One of the purpose's algorithms. Defaults to the purpose's default algorithm. */
   readonly algorithm?: KeyAlgorithm;
+  /**
+   * The algorithm of the hybrid pair's second key, one of the purpose's
+   * `hybridCompanions`, such as `ML-DSA-87` for `token_signing` (#1198).
+   * Defaults to the purpose's `hybridCompanion`. Given only when the call
+   * creates a pair: hybrid signing on and a key of the purpose's default
+   * algorithm; otherwise the call is refused (`NO_HYBRID_PAIR`). A realm
+   * changes its companion this way, with a new pair that a rotation switches
+   * to; a stored key's algorithm never changes.
+   */
+  readonly companion?: KeyAlgorithm;
   /** Defaults to `active`. */
   readonly status?: NewKeyStatus;
   /** An outer transaction to create the key in, such as the one that creates the realm. */
@@ -422,7 +434,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       );
     }
     assertAllowedBySigningMode(algorithm, enabledSignatureAlgorithms);
-    if (algorithm === definition.hybridCompanion) {
+    if (isHybridCompanion(definition, algorithm)) {
       throw new KeyCreationRefusedError(
         'HYBRID_COMPANION_ONLY',
         `A '${algorithm}' key of purpose '${purpose}' is created only with its ` +
@@ -431,13 +443,31 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     }
 
     const algorithms: KeyAlgorithm[] = [algorithm];
-    if (
-      hybridSigning &&
-      definition.hybridCompanion !== undefined &&
-      algorithm === definition.defaultAlgorithm
-    ) {
-      assertAllowedBySigningMode(definition.hybridCompanion, enabledSignatureAlgorithms);
-      algorithms.push(definition.hybridCompanion);
+    const companions = hybridCompanionsOf(definition);
+    const pairs =
+      hybridSigning && companions.length > 0 && algorithm === definition.defaultAlgorithm;
+    const { companion } = input;
+    if (companion !== undefined) {
+      if (!pairs) {
+        throw new KeyCreationRefusedError(
+          'NO_HYBRID_PAIR',
+          `A '${algorithm}' key of purpose '${purpose}' is created alone, so it takes no ` +
+            'hybrid companion' +
+            (hybridSigning ? '' : ' (hybrid signing is off)')
+        );
+      }
+      if (!(companions as readonly unknown[]).includes(companion)) {
+        throw new KeyCreationRefusedError(
+          'ALGORITHM_NOT_ALLOWED',
+          `Key purpose '${purpose}' does not pair its keys with '${String(companion)}' ` +
+            `(allowed: ${companions.join(', ')})`
+        );
+      }
+    }
+    if (pairs) {
+      const second = companion ?? definition.hybridCompanion ?? companions[0];
+      assertAllowedBySigningMode(second, enabledSignatureAlgorithms);
+      algorithms.push(second);
     }
 
     const status = input.status ?? 'active';
@@ -545,13 +575,23 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       }
       // One key of each status signs or waits per realm, purpose, scope and
       // algorithm. The active rule has the one-active index behind it; the
-      // next rule is this check alone.
+      // next rule is this check alone. The second keys of hybrid pairs count
+      // as one algorithm (#1198): a realm's active pair has one companion,
+      // ML-DSA-65 or ML-DSA-87, never one of each.
       const sameStatus = await store.listByRealm(
         created.realmId,
         { purpose: created.purpose, scopeId: created.scopeId, status: created.status },
         tx
       );
-      if (sameStatus.some((key) => key.algorithm === created.algorithm)) {
+      const definition: KeyPurposeDefinition = KEY_PURPOSES[created.purpose];
+      const companion = isHybridCompanion(definition, created.algorithm);
+      if (
+        sameStatus.some(
+          (key) =>
+            key.algorithm === created.algorithm ||
+            (companion && isHybridCompanion(definition, key.algorithm))
+        )
+      ) {
         throw created.status === 'active'
           ? new ActiveKeyConflictError(created.purpose, created.algorithm)
           : new NextKeyConflictError(created.purpose, created.algorithm);
@@ -682,25 +722,31 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
         const created: CreatedKey[] = [];
         for (const purpose of STANDARD_REALM_KEY_PURPOSES) {
           const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-          const wanted =
-            hybridSigning && definition.hybridCompanion !== undefined
-              ? [definition.defaultAlgorithm, definition.hybridCompanion]
-              : [definition.defaultAlgorithm];
+          const companions = hybridCompanionsOf(definition);
+          const pairs = hybridSigning && companions.length > 0;
           const active = await store.listByRealm(
             realmId,
             { purpose, scopeId: null, status: 'active' },
             tx
           );
-          const present = wanted.filter((algorithm) =>
-            active.some((key) => key.algorithm === algorithm)
-          );
-          if (present.length === wanted.length) continue;
+          // The pair's second key may be of any of the purpose's companion
+          // algorithms: the one the realm chose (#1198).
+          const present = active
+            .map((key) => key.algorithm)
+            .filter(
+              (algorithm) =>
+                algorithm === definition.defaultAlgorithm ||
+                (pairs && isHybridCompanion(definition, algorithm))
+            );
+          const lead = present.includes(definition.defaultAlgorithm);
+          const second = present.some((algorithm) => isHybridCompanion(definition, algorithm));
+          if (lead && (!pairs || second)) continue;
           if (present.length > 0) {
             throw new KeyCreationRefusedError(
               'HYBRID_PAIR_INCOMPLETE',
               `The realm's active '${purpose}' keys are not a complete hybrid pair ` +
-                `(active: ${present.join(', ')}; a pair is ${wanted.join(' and ')}). ` +
-                'Rotate them to a new pair.'
+                `(active: ${present.join(', ')}; a pair is ${definition.defaultAlgorithm} and ` +
+                `one of ${companions.join(', ')}). Rotate them to a new pair.`
             );
           }
 

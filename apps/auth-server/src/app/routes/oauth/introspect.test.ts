@@ -1301,10 +1301,10 @@ describe('POST /oauth/introspect route', () => {
     }
 
     it.each([
-      ['nothing is stored for it', 'Invalid token: no ML-DSA-65 signature is stored for it'],
+      ['nothing is stored for it', 'Invalid token: no ML-DSA signature is stored for it'],
       [
         'its stored signature does not verify',
-        'Invalid token: its ML-DSA-65 signature does not verify',
+        'Invalid token: its ML-DSA signature does not verify',
       ],
     ])('reports a token as inactive when %s', async (_case, message) => {
       const { result, request, client } = await introspectRefused(new JWTInvalidError(message));

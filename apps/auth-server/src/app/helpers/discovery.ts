@@ -336,7 +336,7 @@ export function buildAuthorizationServerMetadata(
       ? { dpop_signing_alg_values_supported: [...input.dpopSigningAlgValuesSupported] }
       : {}),
     // ADR-022 §2 (#1232): where a verifier fetches a hybrid token's detached
-    // ML-DSA-65 signature by the digest of its JWS Signing Input, with no
+    // ML-DSA signature by the digest of its JWS Signing Input, with no
     // credentials. Named only while hybrid signing is on: with it off the
     // server signs no hybrid token. The endpoint itself stays up either way,
     // so a token signed before the switch went off keeps its signature.

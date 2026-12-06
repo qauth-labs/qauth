@@ -1,4 +1,4 @@
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
 import { base64url, type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import { DETACHED_SIGNATURE_CACHE_SIZE, DetachedSignatureCache } from './pqc';
 
 /**
  * The post-quantum check of a hybrid token (#741): the `pqc` option, the
- * detached ML-DSA-65 signature fetched over introspection, the ML-DSA key
+ * detached ML-DSA signature fetched over introspection, the ML-DSA key
  * taken from the JWKS by `pqc_kid`, and the classical path left as it was.
  */
 
@@ -29,14 +29,17 @@ const SILENT = { warn: () => undefined, error: () => undefined };
 
 const mlDsa = ml_dsa65.keygen(new Uint8Array(32).fill(7));
 const otherMlDsa = ml_dsa65.keygen(new Uint8Array(32).fill(9));
+/** The ML-DSA-87 key of an issuer whose pair has an ML-DSA-87 partner (#1198). */
+const mlDsa87 = ml_dsa87.keygen(new Uint8Array(32).fill(11));
+const ML87_KID = 'mldsa87-1';
 
 let edPrivateKey: CryptoKey;
 let edJwk: JWK;
 
-function akpJwk(publicKey: Uint8Array, kid: string | undefined): JWK {
+function akpJwk(publicKey: Uint8Array, kid: string | undefined, alg = 'ML-DSA-65'): JWK {
   return {
     kty: 'AKP',
-    alg: 'ML-DSA-65',
+    alg,
     pub: base64url.encode(publicKey),
     use: 'sig',
     ...(kid === undefined ? {} : { kid }),
@@ -642,9 +645,79 @@ describe("pqc: 'required'", () => {
     expect(await refusalReason(guard, version.token)).toBe(
       'unsupported post-quantum carrier version'
     );
-    const algorithm = await hybridToken({ pqc_alg: 'ML-DSA-87' });
-    expect(await refusalReason(guard, algorithm.token)).toBe('unsupported post-quantum algorithm');
+    for (const pqcAlg of ['ML-DSA-44', 'ml-dsa-87', 87]) {
+      const algorithm = await hybridToken({ pqc_alg: pqcAlg });
+      expect(await refusalReason(guard, algorithm.token)).toBe(
+        'unsupported post-quantum algorithm'
+      );
+    }
     expect(as.introspections()).toBe(0);
+  });
+
+  /** A JWKS with the Ed25519 key and an ML-DSA-65 and an ML-DSA-87 key, as during a switch. */
+  const bothSetsJwks = (): { keys: JWK[] } => ({
+    keys: [...hybridJwks().keys, akpJwk(mlDsa87.publicKey, ML87_KID, 'ML-DSA-87')],
+  });
+
+  /** A token whose header is extended by `header`, its half signed by the ML-DSA-87 key. */
+  async function hybrid87Token(header: Record<string, unknown> = {}) {
+    const token = await classicalToken({
+      pqc_ver: HYBRID_ID,
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: ML87_KID,
+      ...header,
+    });
+    const signingInput = new TextEncoder().encode(token.slice(0, token.lastIndexOf('.')));
+    return { token, signature: base64url.encode(ml_dsa87.sign(signingInput, mlDsa87.secretKey)) };
+  }
+
+  it('accepts a hybrid token whose half is ML-DSA-87, in both modes (#1198)', async () => {
+    const { token, signature } = await hybrid87Token();
+    expect(base64url.decode(signature)).toHaveLength(4627);
+    for (const validationMode of ['jwt', 'introspection'] as const) {
+      const as = authorizationServer({
+        jwks: bothSetsJwks,
+        signatures: new Map([[token, signature]]),
+        pqcAlg: 'ML-DSA-87',
+      });
+      await expect(
+        guardFor(as, { pqc: 'required', validationMode }).authenticate(`Bearer ${token}`)
+      ).resolves.toMatchObject({ pqcVerified: true, sub: CLAIMS.sub });
+    }
+  });
+
+  it('refuses a token whose signed pqc_alg is ML-DSA-65 while its pqc_kid names the ML-DSA-87 key (#1198)', async () => {
+    const { token, signature } = await hybrid87Token({ pqc_alg: 'ML-DSA-65' });
+    const as = authorizationServer({
+      jwks: bothSetsJwks,
+      signatures: new Map([[token, signature]]),
+    });
+    expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
+      'no matching post-quantum key'
+    );
+  });
+
+  it('refuses an ML-DSA-87 token whose transport reports ML-DSA-65 (#1198)', async () => {
+    const { token, signature } = await hybrid87Token();
+    const as = authorizationServer({
+      jwks: bothSetsJwks,
+      signatures: new Map([[token, signature]]),
+    });
+    expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
+      'post-quantum algorithm reported by introspection does not match the token'
+    );
+  });
+
+  it('refuses an ML-DSA-65 signature presented for an ML-DSA-87 half (#1198)', async () => {
+    const { token } = await hybrid87Token();
+    const as = authorizationServer({
+      jwks: bothSetsJwks,
+      signatures: new Map([[token, detachedSignature(token)]]),
+      pqcAlg: 'ML-DSA-87',
+    });
+    expect(await refusalReason(guardFor(as, { pqc: 'required' }), token)).toBe(
+      'post-quantum signature verification failed'
+    );
   });
 
   it('refuses a signature that is not base64url, or too long', async () => {

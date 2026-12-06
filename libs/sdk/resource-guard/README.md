@@ -29,7 +29,7 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
 - **QAuth's JWKS cache rule** by default, and **retired keys dropped**: at the
   next JWKS fetch, or at once when QAuth's key-retirement security event
   reaches the guard (see [The JWKS cache rule](#the-jwks-cache-rule))
-- **Hybrid post-quantum verification**: the ML-DSA-65 half of a hybrid token
+- **Hybrid post-quantum verification**: the ML-DSA-65 or ML-DSA-87 half of a hybrid token
   is checked whenever the issuer publishes an ML-DSA key (see
   [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
 
@@ -341,10 +341,11 @@ another way.
 
 With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005), QAuth signs every
 access token twice: an ordinary Ed25519 JWS, whose signed header carries
-`pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA-65 signature over the
-same bytes. The JWKS publishes the ML-DSA public key beside the Ed25519 one, as
-a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the 4.4 KB
-signature does not travel with it. QAuth hands it out over introspection, as
+`pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA signature over the
+same bytes: ML-DSA-65, or ML-DSA-87 for a realm whose pair has that partner
+(#1198). The JWKS publishes the ML-DSA public key beside the Ed25519 one, as
+a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the signature,
+4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87, does not travel with it. QAuth hands it out over introspection, as
 `pqc_signature`.
 
 A guard that checks only the Ed25519 signature gains nothing from this: whoever
@@ -369,9 +370,11 @@ choice once, at start, as a downgrade. `'off'` checks Ed25519 alone on purpose.
 A token whose signed header asserts a post-quantum signature is held to it in
 every mode but `'off'`: it is refused when its detached signature is missing,
 does not verify, is reported by introspection under another algorithm, or when
-no single ML-DSA key of the JWKS matches its `pqc_kid`. A version or algorithm
-the guard does not know is refused, not read as classical. `claims.pqcVerified`
-is `true` exactly when the guard verified the ML-DSA-65 signature.
+no single ML-DSA key of the JWKS matches its `pqc_kid`, or the key it names is
+of another parameter set than the signed `pqc_alg`. A version or algorithm the
+guard does not know is refused, not read as classical: it knows `ML-DSA-65`
+and `ML-DSA-87`. `claims.pqcVerified` is `true` exactly when the guard verified
+the ML-DSA signature.
 
 **The check needs introspection credentials**, in either validation mode: the
 detached signature comes from the introspection endpoint only. In `jwt` mode
@@ -431,7 +434,7 @@ await app.register(resourceGuardPlugin, {
   verdict only while the guard checks Ed25519 alone: `pqc: 'off'`, or `pqc`
   unset before the JWKS was seen to publish an `AKP` key. Otherwise the token
   is refused, as in `jwt` mode.
-- The ML-DSA-65 signature is verified with
+- The ML-DSA signature, of either parameter set, is verified with
   [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum),
   the library QAuth's server verifies it with, behind one module
   (`src/lib/ml-dsa.ts`); the verify half of QAuth's post-quantum library

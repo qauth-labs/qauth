@@ -5,6 +5,7 @@ import {
   type HybridSignedToken,
   jwsSigningInputDigest,
   PQC_ALG_ML_DSA_65,
+  PQC_ALG_ML_DSA_87,
   PQC_PARALLEL_HYBRID_ID,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
@@ -36,8 +37,8 @@ import { failureData } from './user-events';
  */
 
 const ISSUER = 'https://auth.test.example.com';
-/** Operator-enabled algorithm set (SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65). */
-const PQC_ENABLED = ['EdDSA', 'ML-DSA-65'] as const;
+/** Operator-enabled algorithm set (SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65, #1198). */
+const PQC_ENABLED = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const;
 const noble = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
 
 /** Minimal in-memory stand-in for the `fastify.redis` decorator (no TTL clock). */
@@ -74,17 +75,24 @@ function keepAsBeforeTheUpgrade(
 }
 
 /**
- * A server whose one realm holds the keys of `opts`: a hybrid EdDSA +
- * ML-DSA-65 pair when `hybrid`, otherwise an EdDSA key alone.
+ * A server whose one realm holds the keys of `opts`: a hybrid pair when
+ * `hybrid`, EdDSA with an ML-DSA-65 partner unless `companion` names
+ * ML-DSA-87 (#1198), otherwise an EdDSA key alone.
  */
-async function buildApp(opts: { hybrid: boolean }): Promise<{
+async function buildApp(opts: { hybrid: boolean; companion?: 'ML-DSA-65' | 'ML-DSA-87' }): Promise<{
   app: FastifyInstance;
   redis: ReturnType<typeof createRedisDouble>;
   realm: TokenRealm;
   signer: TestSigner;
 }> {
   const signer = createTestSigner({ hybridSigning: opts.hybrid });
-  const realm = { id: await signer.addRealm({ issuer: ISSUER }), issuer: ISSUER };
+  const realm = {
+    id: await signer.addRealm({
+      issuer: ISSUER,
+      ...(opts.companion === undefined ? {} : { hybridCompanion: opts.companion }),
+    }),
+    issuer: ISSUER,
+  };
 
   const app = Fastify();
   const redis = createRedisDouble();
@@ -270,6 +278,75 @@ describe('#275 — live hybrid issuance', () => {
   });
 });
 
+describe('#1198 — a realm whose pair has an ML-DSA-87 partner', () => {
+  const noble87 = getSignatureBackend('ML-DSA-87', ['ML-DSA-87']);
+
+  it('issues hybrid tokens that verify, and publishes the AKP key with alg ML-DSA-87', async () => {
+    const { app, realm, signer } = await buildApp({ hybrid: true, companion: 'ML-DSA-87' });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+
+    // The signed header names the partner's parameter set and key.
+    const header = JSON.parse(
+      Buffer.from(token.split('.')[0], 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
+    expect(header['pqc_alg']).toBe(PQC_ALG_ML_DSA_87);
+    expect(header['pqc_kid']).toBe(await activeKid(signer, realm, 'ML-DSA-87'));
+    // The bearer is the same small Ed25519 JWS: the larger signature travels apart.
+    expect(token.length).toBeLessThan(1500);
+
+    // The server's own check reads the stored ML-DSA-87 half and accepts it.
+    const claims = await app.jwtUtils.verifyOwnAccessToken(realm, token);
+    expect(claims.sub).toBe('user-1');
+
+    // The JWKS publishes the partner as AKP with alg ML-DSA-87, and no ML-DSA-65 key.
+    const jwks = await app.jwtUtils.getJwks(realm);
+    const akp = jwks.keys.filter((k) => (k as { kty?: string }).kty === 'AKP') as unknown as {
+      kid: string;
+      alg: string;
+      pub: string;
+    }[];
+    expect(akp).toHaveLength(1);
+    expect(akp[0]).toMatchObject({ alg: 'ML-DSA-87', kid: header['pqc_kid'] });
+    // FIPS 204, Table 2: a 2592-byte key and a 4627-byte signature.
+    expect(Buffer.from(akp[0]?.pub ?? '', 'base64url')).toHaveLength(2592);
+
+    // A verifier that holds only the JWKS checks the stored signature with it.
+    const stored = await getPqcSignature(app, token, app.jwtUtils.decodeTokenUnsafe(token).jti);
+    expect(stored?.pqcAlg).toBe(PQC_ALG_ML_DSA_87);
+    const signature = new Uint8Array(Buffer.from(stored?.pqcSignature ?? '', 'base64url'));
+    expect(signature).toHaveLength(4627);
+    expect(() =>
+      noble87.verify(
+        noble87.importKey(akp[0]?.pub ?? '', 'public'),
+        extractJwsSigningInput(token),
+        signature
+      )
+    ).not.toThrow();
+
+    // And the whole token verifies as a resource server reassembles it.
+    await expect(
+      app.jwtUtils.verifyHybridAccessToken(
+        realm,
+        { token, pqcSignature: stored?.pqcSignature ?? '', pqcAlg: PQC_ALG_ML_DSA_87 },
+        { requirePqc: true }
+      )
+    ).resolves.toMatchObject({ sub: 'user-1' });
+    await app.close();
+  });
+
+  it('refuses a token whose stored half is ML-DSA-65 while its signed pqc_alg is ML-DSA-87', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true, companion: 'ML-DSA-87' });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
+    redis.store.set(digestKey(token), JSON.stringify({ ...entry, pqcAlg: PQC_ALG_ML_DSA_65 }));
+
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
+      JWTInvalidError
+    );
+    await app.close();
+  });
+});
+
 describe('#275 — end-to-end: issue a hybrid token, validate it via introspection', () => {
   let app: FastifyInstance;
   let realm: TokenRealm;
@@ -435,7 +512,7 @@ describe('#1187 — the server checks the ML-DSA-65 half of its own tokens', () 
       lookupPqcSignature(app, { digest: jwsSigningInputDigest(token), jti })
     ).resolves.toBeUndefined();
     await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toThrow(
-      'no ML-DSA-65 signature is stored'
+      'no ML-DSA signature is stored'
     );
     await app.close();
   });
@@ -547,7 +624,7 @@ describe('#1232 — an entry kept under the jti before the upgrade', () => {
     redis.store.delete(digestKey(borrower));
 
     await expect(app.jwtUtils.verifyOwnAccessToken(realm, borrower)).rejects.toThrow(
-      'ML-DSA-65 signature does not verify'
+      'ML-DSA signature does not verify'
     );
     await app.close();
   });

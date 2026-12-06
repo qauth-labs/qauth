@@ -20,6 +20,7 @@ import { KeyChangeRefusedError } from './key-creation-errors';
 import { createRotationKeyFactory, type KeyFactory, type RotationKeyFactory } from './key-factory';
 import { isAllowedBySigningMode } from './key-generation';
 import {
+  isHybridCompanion,
   isKeyPurpose,
   KEY_PURPOSES,
   type KeyAlgorithm,
@@ -34,6 +35,7 @@ import {
   type KeyRotationStep,
   keySignedSince,
   type NextKeyCreatedStep,
+  pairCompanionOf,
   planKeyRotation,
   planKeyRotationNow,
   type ResolvedKeyRotationSettings,
@@ -363,6 +365,21 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
   const hybridSigning = options.hybridSigning === true;
   const settings = resolveKeyRotationSettings(options.settings ?? DEFAULT_KEY_ROTATION_SETTINGS);
 
+  /**
+   * The companion of a new pair led by a key of `algorithm`: the one of the
+   * realm's pair among `keys` (#1198), so that a realm with an ML-DSA-87
+   * partner keeps it. `undefined`, the factory's default, when the new key
+   * leads no pair or the realm's key has no partner.
+   */
+  function companionFor(
+    definition: KeyPurposeDefinition,
+    algorithm: KeyAlgorithm,
+    keys: readonly StoredKeySummary[]
+  ): KeyAlgorithm | undefined {
+    if (!hybridSigning || algorithm !== definition.defaultAlgorithm) return undefined;
+    return pairCompanionOf(definition, keys);
+  }
+
   async function rotatePurpose(
     realmId: string,
     purpose: KeyPurpose,
@@ -378,7 +395,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       );
     }
     const leads = definition.algorithms.filter(
-      (algorithm) => algorithm !== definition.hybridCompanion
+      (algorithm) => !isHybridCompanion(definition, algorithm)
     );
 
     return store.transaction(async (tx) => {
@@ -404,6 +421,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             realmId,
             purpose,
             algorithm,
+            // The new pair keeps the realm's companion (#1198).
+            companion: companionFor(definition, algorithm, keys),
             status: 'next',
             tx,
           });
@@ -530,7 +549,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     const digest = operationDigest(operation);
     const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
     const leads = definition.algorithms.filter(
-      (algorithm) => algorithm !== definition.hybridCompanion
+      (algorithm) => !isHybridCompanion(definition, algorithm)
     );
     const factory = factoryFor(now);
 
@@ -591,7 +610,13 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         // The planned moment is written on the key: the scheduled rotation
         // switches to it once its window has run, not the active key's period.
         const created = await factory.createPlannedNextKey(
-          { realmId, purpose, algorithm, tx },
+          {
+            realmId,
+            purpose,
+            algorithm,
+            companion: companionFor(definition, algorithm, keys),
+            tx,
+          },
           plan.activatesAt
         );
         const rotated = Object.freeze(
@@ -686,7 +711,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         ...new Set(
           retiring
             .filter(
-              (key) => key.status === 'active' && key.algorithm !== definition.hybridCompanion
+              (key) => key.status === 'active' && !isHybridCompanion(definition, key.algorithm)
             )
             .map((key) => key.algorithm as KeyAlgorithm)
         ),
@@ -721,6 +746,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           realmId,
           purpose,
           algorithm,
+          // The replacement pair keeps the retired pair's companion (#1198).
+          companion: companionFor(definition, algorithm, retiring),
           status: 'active',
           tx,
         });

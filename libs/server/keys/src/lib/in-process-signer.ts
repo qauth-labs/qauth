@@ -10,12 +10,13 @@ import {
   extractJwsSigningInput,
   getSignatureBackend,
   type HybridSignedToken,
+  isPqcAlgorithm,
   type MlDsaKey,
-  PQC_ALG_ML_DSA_65,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_VERSION_MEMBER,
   PQC_PARALLEL_HYBRID_ID,
+  type PqcAlgorithm,
   type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -124,7 +125,7 @@ import {
  * in memory, unwrapped, under a size limit ({@link DEFAULT_SIGNER_KEY_CACHE_SIZE}).
  * Signing and encryption keys are imported as non-extractable WebCrypto keys,
  * so not even this module can export them again. The plaintext material is
- * zeroed as soon as the key is imported; the ML-DSA-65 backend takes its seed
+ * zeroed as soon as the key is imported; the ML-DSA backends take their seed
  * as a base64url string, a copy that cannot be zeroed.
  *
  * Which key is active is read from the store at most once per refresh
@@ -196,12 +197,12 @@ export interface InProcessSignerOptions {
   readonly kekProvider: KekProvider;
   /**
    * The signature algorithms `SIGNING_ALGORITHM_MODE` enables
-   * (`cryptoEnv.enabledSignatureAlgorithms`). They gate the ML-DSA-65 backend.
+   * (`cryptoEnv.enabledSignatureAlgorithms`). They gate the ML-DSA backends.
    */
   readonly enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
   /**
    * `HYBRID_SIGNING_ENABLED`. When off, `signHybrid` is refused and no
-   * ML-DSA-65 private key is ever unwrapped (ADR-005, #248 F10).
+   * ML-DSA private key is ever unwrapped (ADR-005, #248 F10).
    */
   readonly hybridSigning: boolean;
   /** The most unwrapped keys held at once. Defaults to {@link DEFAULT_SIGNER_KEY_CACHE_SIZE}. */
@@ -628,8 +629,9 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
       return Object.freeze({ kind: 'jws', key, publicIdentity });
     }
     switch (algorithm) {
-      case 'ML-DSA-65': {
-        const backend = getSignatureBackend('ML-DSA-65', enabledSignatureAlgorithms);
+      case 'ML-DSA-65':
+      case 'ML-DSA-87': {
+        const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
         const key = backend.importKey(material.toString('base64url'), 'private', {
           extractable: false,
         });
@@ -832,7 +834,7 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
           'ALGORITHM_NOT_ALLOWED',
           `Key purpose '${purpose}' does not sign JWS with the requested algorithm ` +
             `(allowed: ${definition.algorithms.filter(isJwsKeyAlgorithm).join(', ')}; ` +
-            'ML-DSA-65 signs only through signHybrid)'
+            'ML-DSA signs only through signHybrid)'
         );
       }
       const claims = resolveClaims(fields['claims']);
@@ -901,34 +903,34 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         const records = await listKeys(realmId, 'token_signing', null);
         const at = now();
         const edRecord = signingKeyOf(records, 'EdDSA', at);
-        const mlDsaRecord = signingKeyOf(records, PQC_ALG_ML_DSA_65, at);
-        if (
-          edRecord === undefined ||
-          mlDsaRecord === undefined ||
-          edRecord.pairId === null ||
-          edRecord.pairId !== mlDsaRecord.pairId
-        ) {
+        // The pair's second key is the realm's choice, ML-DSA-65 or ML-DSA-87
+        // (#1198): found through the pair, never by its algorithm.
+        const mlDsaRecord = edRecord === undefined ? undefined : pairPartnerOf(records, edRecord);
+        if (edRecord === undefined || mlDsaRecord === undefined) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
-            algorithm: `EdDSA+${PQC_ALG_ML_DSA_65}`,
+            algorithm: 'EdDSA+ML-DSA',
             detail: 'no complete hybrid pair',
           });
         }
+        const pqcAlg = mlDsaRecord.algorithm;
 
         // Resolved before anything is signed, so a disabled backend never
         // leaves a classical-only token behind.
-        const backend = getSignatureBackend(PQC_ALG_ML_DSA_65, enabledSignatureAlgorithms);
+        const backend = getSignatureBackend(pqcAlg, enabledSignatureAlgorithms);
         const edKey = await jwsKey(realmId, 'token_signing', edRecord);
         const mlDsa = await loadKey(identityOf(realmId, 'token_signing', mlDsaRecord));
-        if (mlDsa.kind !== 'ml-dsa') {
-          throw new KeyDecryptionError({ detail: 'not an ML-DSA-65 key' });
+        if (mlDsa.kind !== 'ml-dsa' || mlDsa.key.alg !== pqcAlg) {
+          throw new KeyDecryptionError({ detail: `not an ${pqcAlg} key` });
         }
 
+        // The signed pqc_alg names the parameter set of the key that signs
+        // the second half; a verifier refuses any other (#1198).
         const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, edKey, {
           alg: 'EdDSA',
           kid: edRecord.kid,
           typ,
           [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
-          [PQC_HEADER_ALG_MEMBER]: PQC_ALG_ML_DSA_65,
+          [PQC_HEADER_ALG_MEMBER]: pqcAlg,
           [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
         });
         const pqcSignature = Buffer.from(
@@ -936,11 +938,11 @@ export function createInProcessSigner(options: InProcessSignerOptions): Signer {
         ).toString('base64url');
         // Either key may have been denied while the pair loaded or signed (#551).
         if (!deniedNow(realmId, [edRecord, mlDsaRecord])) {
-          return Object.freeze({ token, pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 });
+          return Object.freeze({ token, pqcSignature, pqcAlg });
         }
         if (pick === SIGNING_KEY_PICKS) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
-            algorithm: `EdDSA+${PQC_ALG_ML_DSA_65}`,
+            algorithm: `EdDSA+${pqcAlg}`,
             detail: 'each pair picked was denied before it signed',
           });
         }
@@ -1506,6 +1508,30 @@ export function signingKeyOf(
       record.retireAt > at
   );
   return outgoing.length === 1 ? outgoing[0] : key;
+}
+
+/**
+ * The ML-DSA key of `lead`'s hybrid pair (#1198): the one record that shares
+ * its `pair_id`, has its status, and is of an ML-DSA parameter set a hybrid
+ * token's `pqc_alg` may name. Both halves of a pair switch at the same moment,
+ * so the partner of the EdDSA key that signs now signs now as well, before and
+ * after a scheduled switch alike. `undefined` for a key without a pair, or a
+ * pair that is not one EdDSA and one ML-DSA key.
+ */
+function pairPartnerOf(
+  records: readonly SignerKeyRecord[],
+  lead: SignerKeyRecord
+): (SignerKeyRecord & { readonly algorithm: PqcAlgorithm }) | undefined {
+  if (lead.pairId === null) return undefined;
+  const partners = records.filter(
+    (record) =>
+      record.kid !== lead.kid && record.pairId === lead.pairId && record.status === lead.status
+  );
+  if (partners.length !== 1) return undefined;
+  const [partner] = partners;
+  return isPqcAlgorithm(partner.algorithm)
+    ? (partner as SignerKeyRecord & { readonly algorithm: PqcAlgorithm })
+    : undefined;
 }
 
 /**

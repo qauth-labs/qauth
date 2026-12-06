@@ -1,4 +1,4 @@
-import type { HybridSignedToken } from '@qauth-labs/core-crypto';
+import { type HybridSignedToken, isPqcAlgorithm } from '@qauth-labs/core-crypto';
 import type { JWK } from 'jose';
 
 import { isKeyCustodyError } from './errors';
@@ -451,14 +451,15 @@ export function decodeSignerResult<O extends SignerOperation>(
         !isPlainObject(value) ||
         !isNonEmptyString(value['token']) ||
         !isNonEmptyString(value['pqcSignature']) ||
-        !isNonEmptyString(value['pqcAlg'])
+        // A parameter set this side knows, or the answer is malformed (#1198).
+        !isPqcAlgorithm(value['pqcAlg'])
       ) {
         return fail();
       }
       const signed: HybridSignedToken = {
         token: value['token'],
         pqcSignature: value['pqcSignature'],
-        pqcAlg: value['pqcAlg'] as HybridSignedToken['pqcAlg'],
+        pqcAlg: value['pqcAlg'],
       };
       return Object.freeze(signed) as SignerOperationResult<O>;
     }

@@ -359,6 +359,12 @@ export interface CreateRealmKeyInput {
   readonly scopeId?: string;
   /** `active` (the default) or `next`. */
   readonly status?: NewKeyStatus;
+  /**
+   * The post-quantum partner of a hybrid `token_signing` pair: `ML-DSA-65` or
+   * `ML-DSA-87` (#1198). The purpose's own when absent. Given for anything
+   * but the lead key of a pair, under hybrid signing, it is refused.
+   */
+  readonly companion?: string;
 }
 
 /**
@@ -368,7 +374,9 @@ export interface CreateRealmKeyInput {
  *
  * The key is generated, sealed and stored under the realm's key lock, so it
  * never races a node's boot step. With hybrid signing on, an EdDSA
- * `token_signing` key comes with its ML-DSA-65 key.
+ * `token_signing` key comes with its ML-DSA key: ML-DSA-65, or the
+ * `companion` the input names (#1198). A realm's partner changes only so: a
+ * `next` pair of the other set, which the rotation switches to whole.
  *
  * @returns the stored keys, with their `kid`s and public JWKs; never material
  * @throws Error when the realm does not exist
@@ -386,6 +394,7 @@ export async function createRealmKey(
     throw new KeyCreationRefusedError('UNKNOWN_PURPOSE', `Unknown key purpose '${purpose}'`);
   }
   const algorithm = resolveAlgorithm(input.algorithm);
+  const companion = resolveAlgorithm(input.companion);
   const kekProvider = await loadKekProvider({ env: deps.kekEnv, warn: deps.warn });
   try {
     const realm = await createRealmsRepository(deps.db).findByName(input.realmName);
@@ -408,6 +417,7 @@ export async function createRealmKey(
         ...(algorithm === undefined ? {} : { algorithm }),
         ...(input.scopeId === undefined ? {} : { scopeId: input.scopeId }),
         ...(input.status === undefined ? {} : { status: input.status }),
+        ...(companion === undefined ? {} : { companion }),
         tx,
       });
     });

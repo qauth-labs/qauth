@@ -6,6 +6,8 @@ import {
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
   getKeyPurpose,
+  hybridCompanionsOf,
+  isHybridCompanion,
   isKeyPurpose,
   KEY_ALGORITHM_KINDS,
   KEY_ALGORITHMS,
@@ -76,10 +78,19 @@ describe('KEY_PURPOSES', () => {
     });
 
     it('names a hybrid companion only among its own algorithms, beside an EdDSA default', () => {
-      if (definition.hybridCompanion === undefined) return;
+      if (definition.hybridCompanion === undefined) {
+        expect(definition.hybridCompanions).toBeUndefined();
+        return;
+      }
       expect(definition.algorithms).toContain(definition.hybridCompanion);
       expect(definition.defaultAlgorithm).toBe('EdDSA');
       expect(definition.hybridCompanion).not.toBe(definition.defaultAlgorithm);
+      // The default companion is one of the companions a realm may choose.
+      expect(hybridCompanionsOf(definition)).toContain(definition.hybridCompanion);
+      for (const companion of hybridCompanionsOf(definition)) {
+        expect(definition.algorithms).toContain(companion);
+        expect(companion).not.toBe(definition.defaultAlgorithm);
+      }
     });
 
     it('fits the purpose and algorithm columns of realm_keys', () => {
@@ -93,6 +104,9 @@ describe('KEY_PURPOSES', () => {
     it('cannot be changed at run time', () => {
       expect(Object.isFrozen(definition)).toBe(true);
       expect(Object.isFrozen(definition.algorithms)).toBe(true);
+      if (definition.hybridCompanions !== undefined) {
+        expect(Object.isFrozen(definition.hybridCompanions)).toBe(true);
+      }
     });
   });
 
@@ -109,11 +123,35 @@ describe('KEY_PURPOSES', () => {
     ]);
   });
 
-  it('pairs only token signing for hybrid signing, with ML-DSA-65 (ADR-005)', () => {
+  it('pairs only token signing for hybrid signing, with ML-DSA-65 by default (ADR-005)', () => {
     const hybrid = entries.filter(([, definition]) => definition.hybridCompanion !== undefined);
     expect(hybrid.map(([name, definition]) => [name, definition.hybridCompanion])).toEqual([
       ['token_signing', 'ML-DSA-65'],
     ]);
+  });
+
+  it('lets a realm pair its token keys with ML-DSA-87 instead (#1198)', () => {
+    const definition = KEY_PURPOSES.token_signing;
+    expect(KEY_ALGORITHMS).toContain('ML-DSA-87');
+    expect(KEY_ALGORITHM_KINDS['ML-DSA-87']).toBe('signing');
+    expect(hybridCompanionsOf(definition)).toEqual(['ML-DSA-65', 'ML-DSA-87']);
+    expect(isHybridCompanion(definition, 'ML-DSA-87')).toBe(true);
+    expect(isHybridCompanion(definition, 'ML-DSA-65')).toBe(true);
+    expect(isHybridCompanion(definition, 'EdDSA')).toBe(false);
+    expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(false);
+    expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual([]);
+  });
+
+  it('gives the federation purposes no post-quantum key until OpenID Federation signs (#1198)', () => {
+    // ML-DSA-87 joins them as the second key of a hybrid pair with the work
+    // that makes either purpose sign anything; until then their keys are
+    // classical, and no pair is made for them.
+    for (const purpose of ['federation_entity', 'trust_anchor'] as const) {
+      const definition = KEY_PURPOSES[purpose];
+      expect(definition.algorithms).not.toContain('ML-DSA-87');
+      expect(definition.algorithms).not.toContain('ML-DSA-65');
+      expect(hybridCompanionsOf(definition)).toEqual([]);
+    }
   });
 
   it('keeps the trust anchor, and only it, to federation-operator deployments', () => {

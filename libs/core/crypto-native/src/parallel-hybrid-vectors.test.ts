@@ -6,15 +6,19 @@ import {
   deriveMlDsaPublicKey,
   extractJwsSigningInput,
   getSignatureBackend,
+  isMlDsaAlgorithm,
+  type MlDsaAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { describe, expect, it } from 'vitest';
 
-import { isNativeAddonAvailable, mlDsaNativeBackend } from './index';
+import { isNativeAddonAvailable, NATIVE_ML_DSA_BACKENDS } from './index';
 
 /**
  * The parallel hybrid JWS vectors (`test-vectors/pqc/parallel-hybrid-jws.json`,
- * #740), cross-checked with the native ML-DSA-65 backend of this library: every case
- * whose outcome rests on the ML-DSA-65 signature itself, the valid ones and
+ * #740), cross-checked with the native ML-DSA backends of this library, each
+ * case under the parameter set its signed `pqc_alg` names (ML-DSA-65 or, since
+ * #1198, ML-DSA-87): every case whose outcome rests on the ML-DSA signature
+ * itself, the valid ones and
  * the `pqc-signature` failures, comes out the same here as under the noble
  * backend that signed them. The other way round too (#1197): the native
  * backend signs each valid case's signing input again with the case's key,
@@ -39,22 +43,44 @@ const file = JSON.parse(
   readFileSync(join(root, 'test-vectors', 'pqc', 'parallel-hybrid-jws.json'), 'utf8')
 ) as { cases: VectorCase[] };
 
-/** The ML-DSA-65 key the case's signed header names, as check (7) finds it. */
+/** The ML-DSA key the case's signed header names, as check (7) finds it. */
 function publicKeyOf(vector: VectorCase): string | undefined {
   return mlDsaKeyOf(vector)?.pub;
 }
 
-function mlDsaKeyOf({
-  input,
-}: VectorCase): VectorCase['input']['jwks']['keys'][number] | undefined {
+/**
+ * The parameter set the case's signed `pqc_alg` names, when it is one this
+ * library has. A header without `pqc_alg` names none; its detached signature,
+ * as in `classical-unvouched-signature`, is the set's ML-DSA-65 key's.
+ */
+function signedAlgOf({ input }: VectorCase): MlDsaAlgorithm | undefined {
+  const header = JSON.parse(
+    Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+  ) as Record<string, unknown>;
+  const alg = header['pqc_alg'];
+  if (alg === undefined) return 'ML-DSA-65';
+  return isMlDsaAlgorithm(alg) ? alg : undefined;
+}
+
+function mlDsaKeyOf(vector: VectorCase): VectorCase['input']['jwks']['keys'][number] | undefined {
+  const { input } = vector;
   const header = JSON.parse(
     Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
   ) as Record<string, unknown>;
   const kid = header['pqc_kid'];
+  const alg = signedAlgOf(vector);
+  if (alg === undefined) return undefined;
   const keys = input.jwks.keys.filter(
-    (key) => key.kty === 'AKP' && key.alg === 'ML-DSA-65' && (kid === undefined || key.kid === kid)
+    (key) => key.kty === 'AKP' && key.alg === alg && (kid === undefined || key.kid === kid)
   );
   return keys.length === 1 ? keys[0] : undefined;
+}
+
+/** The case's parameter set; only cases with one reach the suites below. */
+function algOf(vector: VectorCase): MlDsaAlgorithm {
+  const alg = signedAlgOf(vector);
+  if (alg === undefined) throw new Error(`${vector.id}: no ML-DSA pqc_alg`);
+  return alg;
 }
 
 /**
@@ -64,6 +90,7 @@ function mlDsaKeyOf({
 const SEED_LABELS: Readonly<Record<string, string>> = {
   'throwaway-test-parallel-hybrid-ml-dsa-65-1': 'parallel-hybrid ml-dsa-65 key 1',
   'throwaway-test-parallel-hybrid-ml-dsa-65-2': 'parallel-hybrid ml-dsa-65 key 2',
+  'throwaway-test-parallel-hybrid-ml-dsa-87-1': 'parallel-hybrid ml-dsa-87 key 1',
 };
 
 /** A 32-byte seed: SHA-256 of a label that says it is a throwaway test key, as the generator makes it. */
@@ -89,9 +116,20 @@ const signatureCases = file.cases.filter(
 const suite = isNativeAddonAvailable() ? describe : describe.skip;
 
 describe('the vectors the native cross-check reads', () => {
-  it('include valid cases and pqc-signature failures', () => {
+  it('include valid cases and pqc-signature failures, of both parameter sets', () => {
     expect(signatureCases.some((c) => c.expected.valid)).toBe(true);
     expect(signatureCases.some((c) => c.expected.reason === 'pqc-signature')).toBe(true);
+    for (const alg of ['ML-DSA-65', 'ML-DSA-87'] as const) {
+      const ofAlg = signatureCases.filter((c) => algOf(c) === alg);
+      expect(
+        ofAlg.some((c) => c.expected.valid),
+        alg
+      ).toBe(true);
+      expect(
+        ofAlg.some((c) => c.expected.reason === 'pqc-signature'),
+        alg
+      ).toBe(true);
+    }
   });
 
   it("derive each valid case's key from the seed the generator derived it from", () => {
@@ -100,6 +138,7 @@ describe('the vectors the native cross-check reads', () => {
       const published = mlDsaKeyOf(vector);
       const label = SEED_LABELS[published?.kid ?? ''];
       expect(label, vector.id).toBeDefined();
+      const noble = nobleOf(algOf(vector));
       const derived = deriveMlDsaPublicKey(noble.importKey(seedOf(label ?? ''), 'private'));
       expect(noble.exportKey(derived), vector.id).toBe(published?.pub);
     }
@@ -109,13 +148,15 @@ describe('the vectors the native cross-check reads', () => {
 /** The valid cases that carry a signature: their key and signing input are what a hybrid token has. */
 const validCases = signatureCases.filter((c) => c.expected.valid);
 
-const noble = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
+/** The noble backend of `alg`, the one that signed the vectors. */
+const nobleOf = (alg: MlDsaAlgorithm) => getSignatureBackend(alg, [alg]);
 
-suite('pqc/parallel-hybrid-jws vectors under the native ML-DSA-65 backend', () => {
+suite('pqc/parallel-hybrid-jws vectors under the native ML-DSA backends', () => {
   it.each(signatureCases)('$id', (vector) => {
-    const key = mlDsaNativeBackend.importKey(publicKeyOf(vector) ?? '', 'public');
+    const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
+    const key = native.importKey(publicKeyOf(vector) ?? '', 'public');
     const check = () =>
-      mlDsaNativeBackend.verify(
+      native.verify(
         key,
         extractJwsSigningInput(vector.input.token),
         new Uint8Array(Buffer.from(vector.input.pqc_signature ?? '', 'base64url'))
@@ -134,11 +175,10 @@ suite(
       if (published?.pub === undefined || label === undefined)
         throw new Error('no key for the case');
       const message = extractJwsSigningInput(vector.input.token);
+      const native = NATIVE_ML_DSA_BACKENDS[algOf(vector)];
+      const noble = nobleOf(algOf(vector));
 
-      const signature = mlDsaNativeBackend.sign(
-        mlDsaNativeBackend.importKey(seedOf(label), 'private'),
-        message
-      );
+      const signature = native.sign(native.importKey(seedOf(label), 'private'), message);
 
       // The published key is the noble backend's derivation of the same seed:
       // it verifies only if both backends make one key of it.

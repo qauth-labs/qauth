@@ -2,17 +2,40 @@
  * Signature algorithm identifiers understood by the crypto abstraction.
  *
  * ADR-005's PQC roadmap: Phase 1 ships the classical `EdDSA` (JOSE identifier);
- * `ML-DSA-65` (FIPS 204, NIST Level 3) is added by #243 as a byte-level
- * signing backend (see the `SignatureBackend` seam). This is deliberately a
- * named union rather than a bare `string`: it is the extension point where
- * future backends (hybrid composites, #245) are added, and backend dispatch in
- * the `backend-registry` switches EXHAUSTIVELY over it — a newly added
- * algorithm must be handled there before the code compiles. Existing call
- * sites keep compiling unchanged when the union widens.
+ * `ML-DSA-65` (FIPS 204, NIST category 3) is added by #243 as a byte-level
+ * signing backend (see the `SignatureBackend` seam), and `ML-DSA-87` (FIPS 204,
+ * category 5) by #1198. This is deliberately a named union rather than a bare
+ * `string`: it is the extension point where future backends are added, and
+ * backend dispatch in the `backend-registry` switches EXHAUSTIVELY over it — a
+ * newly added algorithm must be handled there before the code compiles.
+ * Existing call sites keep compiling unchanged when the union widens.
  *
  * @see docs/adr/005-pqc-hybrid-signing.md
  */
-export type SignatureAlgorithm = 'EdDSA' | 'ML-DSA-65';
+export type SignatureAlgorithm = 'EdDSA' | MlDsaAlgorithm;
+
+/**
+ * The ML-DSA parameter sets (FIPS 204) the byte-level backends implement, in
+ * their RFC 9964 JOSE spelling, which is also how a hybrid token's signed
+ * `pqc_alg` and an AKP JWK's `alg` name them.
+ *
+ * - `ML-DSA-65`: NIST security category 3. A 1952-byte public key and a
+ *   3309-byte signature.
+ * - `ML-DSA-87`: category 5 (#1198), the highest level FIPS 204 defines. A
+ *   2592-byte public key and a 4627-byte signature (FIPS 204, Table 2).
+ *
+ * A key is of exactly one of them ({@link import('./keys').MlDsaKey.alg}), and
+ * nothing signs or verifies under a parameter set other than its key's.
+ */
+export const ML_DSA_ALGORITHMS = ['ML-DSA-65', 'ML-DSA-87'] as const;
+
+/** An ML-DSA parameter set. See {@link ML_DSA_ALGORITHMS}. */
+export type MlDsaAlgorithm = (typeof ML_DSA_ALGORITHMS)[number];
+
+/** Whether `value` names an ML-DSA parameter set of {@link ML_DSA_ALGORITHMS}. */
+export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
+  return typeof value === 'string' && (ML_DSA_ALGORITHMS as readonly string[]).includes(value);
+}
 
 /**
  * The subset of {@link SignatureAlgorithm}, plus classical JOSE algorithms that
@@ -50,8 +73,8 @@ export type SignatureAlgorithm = 'EdDSA' | 'ML-DSA-65';
  * pins explicitly (RFC 9700 / the classic JOSE algorithm-confusion class);
  * `verifyAccessToken` still pins `['EdDSA']` and must keep doing so.
  *
- * `ML-DSA-65` IS a registered JOSE `alg` identifier (RFC 9964), but the `jose`
- * library cannot produce or verify an ML-DSA JWS, so `'ML-DSA-65'` is
+ * `ML-DSA-65` and `ML-DSA-87` ARE registered JOSE `alg` identifiers (RFC 9964),
+ * but the `jose` library cannot produce or verify an ML-DSA JWS, so both are
  * intentionally EXCLUDED here.
  * Handing a non-JWS algorithm to the token layer is therefore a COMPILE error,
  * not a runtime throw — the strongest algorithm-confusion defence at that

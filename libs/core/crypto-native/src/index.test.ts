@@ -2,7 +2,13 @@ import { getSignatureBackend, type SignatureBackend } from '@qauth-labs/core-cry
 import { describe, expect, it } from 'vitest';
 
 import { nativeAddonLoadDiagnostics } from './addon';
-import { isNativeAddonAvailable, mlDsaNativeBackend, nativeAddonStatus } from './index';
+import {
+  isNativeAddonAvailable,
+  mlDsa87NativeBackend,
+  mlDsaNativeBackend,
+  NATIVE_ML_DSA_BACKENDS,
+  nativeAddonStatus,
+} from './index';
 
 // The native addon is built locally (crypto-native:build-native), by the
 // crypto-native workflow's matrix and in the auth-server image (#1196), but NOT
@@ -13,8 +19,9 @@ const available = isNativeAddonAvailable();
 const suite = available ? describe : describe.skip;
 
 const bytes = (s: string) => new TextEncoder().encode(s);
-// The noble backend (#243), reached through the gated registry.
+// The noble backends (#243, #1198), reached through the gated registry.
 const noble = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
+const noble87 = getSignatureBackend('ML-DSA-87', ['ML-DSA-87']);
 
 describe('native ML-DSA-65 backend availability', () => {
   it('reports availability consistently (skips the interop suites when absent)', () => {
@@ -152,5 +159,85 @@ describe('backend tagging across the native/noble seam (#248 F2)', () => {
     const asNative = mlDsaNativeBackend.importKey(seed, 'private', { extractable: true });
     const asNoble = noble.importKey(seed, 'private', { extractable: true });
     expect(mlDsaNativeBackend.exportKey(asNative)).toBe(noble.exportKey(asNoble));
+  });
+});
+
+// The acceptance criterion of #1198: both backends verify each other's
+// ML-DSA-87 signatures. Like the ML-DSA-65 suites above, it runs where the
+// addon is built, which the crypto-native workflow enforces with
+// QAUTH_REQUIRE_NATIVE_ADDON=1.
+suite('native ↔ noble interoperability, ML-DSA-87 (#1198)', () => {
+  it('signs and verifies a round-trip with the sizes of FIPS 204, Table 2', () => {
+    const { privateKey, publicKey } = mlDsa87NativeBackend.generateKeyPair();
+    expect(privateKey.alg).toBe('ML-DSA-87');
+    expect(publicKey.material().length).toBe(2592);
+    const sig = mlDsa87NativeBackend.sign(privateKey, bytes('native ML-DSA-87'));
+    expect(sig.length).toBe(4627);
+    expect(() =>
+      mlDsa87NativeBackend.verify(publicKey, bytes('native ML-DSA-87'), sig)
+    ).not.toThrow();
+    expect(() => mlDsa87NativeBackend.verify(publicKey, bytes('tampered'), sig)).toThrow();
+  });
+
+  it('a native ML-DSA-87 signature verifies under the noble backend', () => {
+    const { privateKey, publicKey } = mlDsa87NativeBackend.generateKeyPair();
+    const message = bytes('native-signed, noble-verified, ML-DSA-87');
+    const sig = mlDsa87NativeBackend.sign(privateKey, message);
+    const pub = noble87.importKey(mlDsa87NativeBackend.exportKey(publicKey), 'public');
+    expect(() => noble87.verify(pub, message, sig)).not.toThrow();
+  });
+
+  it('a noble ML-DSA-87 signature verifies under the native backend', () => {
+    const { privateKey, publicKey } = noble87.generateKeyPair();
+    const message = bytes('noble-signed, native-verified, ML-DSA-87');
+    const sig = noble87.sign(privateKey, message);
+    const pub = mlDsa87NativeBackend.importKey(noble87.exportKey(publicKey), 'public');
+    expect(() => mlDsa87NativeBackend.verify(pub, message, sig)).not.toThrow();
+  });
+
+  it('both backends expand one seed to the same ML-DSA-87 public key', () => {
+    const nativePair = mlDsa87NativeBackend.generateKeyPair({ extractable: true });
+    const seed = mlDsa87NativeBackend.exportKey(nativePair.privateKey);
+    const noblePriv = noble87.importKey(seed, 'private');
+    const nobleSig = noble87.sign(noblePriv, bytes('one seed'));
+    expect(() =>
+      mlDsa87NativeBackend.verify(nativePair.publicKey, bytes('one seed'), nobleSig)
+    ).not.toThrow();
+  });
+
+  it('an ML-DSA-65 signature never verifies under the ML-DSA-87 backend, nor the reverse', () => {
+    const a = mlDsaNativeBackend.generateKeyPair();
+    const b = mlDsa87NativeBackend.generateKeyPair();
+    const sig65 = mlDsaNativeBackend.sign(a.privateKey, bytes('m'));
+    const sig87 = mlDsa87NativeBackend.sign(b.privateKey, bytes('m'));
+    expect(() => mlDsa87NativeBackend.verify(a.publicKey, bytes('m'), sig65)).toThrow();
+    expect(() => mlDsaNativeBackend.verify(b.publicKey, bytes('m'), sig87)).toThrow();
+  });
+});
+
+describe('one native backend per parameter set (#1198)', () => {
+  it('lists the ML-DSA-65 and ML-DSA-87 backends under their own algorithm', () => {
+    expect(Object.keys(NATIVE_ML_DSA_BACKENDS)).toEqual(['ML-DSA-65', 'ML-DSA-87']);
+    expect(NATIVE_ML_DSA_BACKENDS['ML-DSA-65'].algorithm).toBe('ML-DSA-65');
+    expect(NATIVE_ML_DSA_BACKENDS['ML-DSA-87'].algorithm).toBe('ML-DSA-87');
+  });
+
+  it('refuses an ML-DSA-65 key at the ML-DSA-87 sign(), before any key bytes are read', () => {
+    // Needs no addon: the parameter set is checked before the binding is called.
+    const seed = noble.exportKey(noble.generateKeyPair({ extractable: true }).privateKey);
+    const key65 = mlDsaNativeBackend.importKey(seed, 'private');
+    expect(() => mlDsa87NativeBackend.sign(key65, bytes('m'))).toThrow(
+      /ML-DSA-87 sign requires a private ML-DSA-87 key/
+    );
+    const key87 = mlDsa87NativeBackend.importKey(seed, 'private');
+    expect(key87.alg).toBe('ML-DSA-87');
+    expect(() => mlDsaNativeBackend.sign(key87, bytes('m'))).toThrow(
+      /ML-DSA-65 sign requires a private ML-DSA-65 key/
+    );
+  });
+
+  it('refuses a public key of the other set by its length at import', () => {
+    const pub65 = noble.exportKey(noble.generateKeyPair().publicKey);
+    expect(() => mlDsa87NativeBackend.importKey(pub65, 'public')).toThrow(/must be 2592 bytes/);
   });
 });

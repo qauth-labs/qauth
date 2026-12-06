@@ -688,7 +688,7 @@ configurable), and, when the realm's CIMD policy is on,
 
 ### `GET /pqc/signature`
 
-The detached ML-DSA-65 signature of a hybrid access token, by reference
+The detached ML-DSA signature of a hybrid access token, by reference
 ([ADR-022](/reference/records/adr/022-pqc-signature-delivery/) §2). A hybrid
 token is an ordinary EdDSA JWS; its post-quantum signature covers the same JWS
 Signing Input but travels apart from it. A verifier that holds the token asks
@@ -704,9 +704,10 @@ Host: auth.example.com
   `.`), base64url without padding: 43 characters. A missing or malformed
   `digest` answers `400`.
 - **`200`** with `application/json`: `pqc_signature`, the signature in
-  base64url, and `pqc_alg`, the token's `pqc_alg` (`ML-DSA-65`), the members
-  introspection returns. Verify it over the signing input with the realm's
-  `AKP` key whose `kid` is the token's `pqc_kid`
+  base64url, and `pqc_alg`, the token's `pqc_alg` (`ML-DSA-65` or
+  `ML-DSA-87`), the members introspection returns. Verify it over the signing
+  input with the realm's `AKP` key whose `kid` is the token's `pqc_kid` and
+  whose `alg` is its `pqc_alg`
   ([PQC verifier guide](/operate/pqc-verifier-guide/)).
   `Cache-Control: public, max-age=<seconds until the token expires>, immutable`:
   a cache may keep it until then and no longer.

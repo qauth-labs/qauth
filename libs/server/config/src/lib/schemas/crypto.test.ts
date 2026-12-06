@@ -9,9 +9,9 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
     expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA']);
   });
 
-  it('enables both algorithms in ed25519+ml-dsa-65 mode', () => {
+  it('enables EdDSA and both ML-DSA parameter sets in ed25519+ml-dsa-65 mode (#1198)', () => {
     const parsed = cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' });
-    expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA', 'ML-DSA-65']);
+    expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA', 'ML-DSA-65', 'ML-DSA-87']);
   });
 
   it('rejects an unknown mode at parse time', () => {

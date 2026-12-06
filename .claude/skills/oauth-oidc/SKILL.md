@@ -61,7 +61,7 @@ gated on a distinct condition rather than on wallet federation shipping (checked
   authorization requests via JAR with `request_uri`; SIOPv2 is not the mechanism
   (see [ADR-004 § Spec status (2026-07-20)](../../../docs/adr/004-wallet-agnostic-federation.md)).
   HAIP 1.0 §7 requires `ES256` at minimum, and **QAuth supports ES256** — `JwsAlgorithm`
-  carries it (`libs/core/crypto/src/lib/algorithms.ts:61`, #298, closed 2026-07-26) and the
+  carries it (`libs/core/crypto/src/lib/algorithms.ts:84`, #298, closed 2026-07-26) and the
   Status List Token verifier requires it (`libs/server/federation/src/status/status-list-token.ts:104`).
   Note ES256 is deliberately absent from `SignatureAlgorithm`: it exists for the
   wallet-federation seam only, and QAuth's own token signing stays EdDSA/hybrid per ADR-005.

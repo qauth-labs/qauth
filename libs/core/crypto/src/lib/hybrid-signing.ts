@@ -5,19 +5,21 @@ import { getSignatureBackend } from './backend-registry';
 import { CryptoVerificationError } from './errors';
 import {
   assertsPqc,
-  PQC_ALG_ML_DSA_65,
+  isPqcAlgorithm,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_VERSION_MEMBER,
   PQC_PARALLEL_HYBRID_ID,
+  type PqcAlgorithm,
 } from './hybrid-constants';
 import type { MlDsaKey, SigningKey } from './keys';
 import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './signing';
 
 /**
  * Hybrid PQC signing (ADR-005, #245): a DETACHED PARALLEL signature combining a
- * classical Ed25519 signature (compatibility) with an ML-DSA-65 signature
- * (forward security).
+ * classical Ed25519 signature (compatibility) with an ML-DSA signature
+ * (forward security): ML-DSA-65, or ML-DSA-87 since #1198. The parameter set is
+ * the ML-DSA key's, and the signed `pqc_alg` names it.
  *
  * ## Wire shape (the compatibility guarantee)
  *
@@ -27,7 +29,7 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  * members (#245 AC#2: classical-only verifiers keep working with zero changes).
  * `pqc_ver` names the carrier's versioned identifier,
  * `urn:qauth:jws:parallel-hybrid:v1-rc.0` (#740, ADR-018 §5). The
- * ML-DSA-65 signature covers the IDENTICAL JWS signing-input and is carried
+ * ML-DSA signature covers the IDENTICAL JWS signing-input and is carried
  * ALONGSIDE in {@link HybridSignedToken.pqcSignature}, NEVER inside the compact
  * string. A PQC-capable verifier checks both components.
  *
@@ -53,7 +55,10 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
 export interface HybridSigningKey {
   /** Classical Ed25519 private key (existing JWT signing key). */
   ed: SigningKey;
-  /** ML-DSA-65 private key (#243 backend / #244 native). */
+  /**
+   * ML-DSA private key (#243 backend / #244 native) of either parameter set:
+   * its `alg` is the `pqc_alg` the token is signed with (#1198).
+   */
   mlDsa: MlDsaKey;
   /** Optional classical key id, stamped into the protected header. */
   edKid?: string;
@@ -62,28 +67,34 @@ export interface HybridSigningKey {
 }
 
 /**
- * Resolves the ML-DSA-65 public key to verify with, from the key id the ISSUER
- * SIGNED into the `pqc_kid` protected-header member (#248 F5).
+ * Resolves the ML-DSA public key to verify with, from the key id and the
+ * parameter set the ISSUER SIGNED into the `pqc_kid` and `pqc_alg`
+ * protected-header members (#248 F5, #1198).
  *
- * The argument is always the value read from the Ed25519-verified protected
- * header — never an unauthenticated transport field — so an attacker cannot
- * steer verification at a key of their choosing. Return `undefined` when the
- * kid is unknown; {@link verifyHybrid} then fails closed.
+ * Both arguments are always the values read from the Ed25519-verified
+ * protected header — never an unauthenticated transport field — so an attacker
+ * cannot steer verification at a key of their choosing. Return `undefined` when
+ * the kid is unknown, or names a key of another parameter set;
+ * {@link verifyHybrid} then fails closed. It refuses a resolved key of another
+ * parameter set than `signedPqcAlg` itself as well.
  *
  * @param signedPqcKid - Verified `pqc_kid`, or `undefined` when the issuer
  *   stamped no key id (single-active-key deployments).
+ * @param signedPqcAlg - Verified `pqc_alg`: the parameter set the key must be of.
  */
 export type MlDsaKeyResolver = (
-  signedPqcKid: string | undefined
+  signedPqcKid: string | undefined,
+  signedPqcAlg: PqcAlgorithm
 ) => MlDsaKey | undefined | Promise<MlDsaKey | undefined>;
 
 export interface HybridVerifyKey {
   /** Classical Ed25519 public key. */
   ed: SigningKey;
   /**
-   * ML-DSA-65 public key, or a {@link MlDsaKeyResolver} invoked with the SIGNED
-   * `pqc_kid`. Pass a resolver whenever more than one ML-DSA key may be active
-   * (rotation, multi-issuer JWKS); a bare key is the single-active-key case.
+   * ML-DSA public key, or a {@link MlDsaKeyResolver} invoked with the SIGNED
+   * `pqc_kid` and `pqc_alg`. Pass a resolver whenever more than one ML-DSA key
+   * may be active (rotation, multi-issuer JWKS); a bare key is the
+   * single-active-key case, and it must be of the signed `pqc_alg`.
    */
   mlDsa: MlDsaKey | MlDsaKeyResolver;
 }
@@ -100,17 +111,17 @@ export interface HybridVerifyKey {
  * registered native backend serve the same call sites.
  */
 export interface PqcBackendSelection {
-  /** Operator-enabled algorithms; `ML-DSA-65` must be among them. */
+  /** Operator-enabled algorithms; the ML-DSA parameter set in use must be among them. */
   enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
 }
 
 export interface HybridSignedToken {
   /** The classical Ed25519 compact JWS — a complete, stock-verifiable token. */
   token: string;
-  /** base64url detached ML-DSA-65 signature over `token`'s JWS signing-input. */
+  /** base64url detached ML-DSA signature over `token`'s JWS signing-input. */
   pqcSignature: string;
   /**
-   * The parallel PQC algorithm (`ML-DSA-65`). This is an UNAUTHENTICATED
+   * The parallel PQC algorithm (`ML-DSA-65` or `ML-DSA-87`). This is an UNAUTHENTICATED
    * transport hint: {@link verifyHybrid} cross-checks it against the signed
    * `pqc_alg` protected-header member and rejects on mismatch. Never use it to
    * negotiate an algorithm on its own.
@@ -119,7 +130,7 @@ export interface HybridSignedToken {
    * drives key resolution must come from the signed header, so carrying an
    * unsigned copy would only invite misuse.
    */
-  pqcAlg: typeof PQC_ALG_ML_DSA_65;
+  pqcAlg: PqcAlgorithm;
 }
 
 /**
@@ -166,20 +177,27 @@ export function isJwsSigningInputDigest(value: string): boolean {
 
 /**
  * Produce a hybrid-signed token: an Ed25519 compact JWS with `kid`/`pqc_ver`/
- * `pqc_alg`/`pqc_kid` in its (signed) protected header, plus a detached
- * ML-DSA-65 signature over the same signing-input.
+ * `pqc_alg`/`pqc_kid` in its (signed) protected header, plus a detached ML-DSA
+ * signature over the same signing-input, under the parameter set of
+ * `keys.mlDsa`, which `pqc_alg` names.
  */
 export async function signHybrid(
   claims: Record<string, unknown>,
   keys: HybridSigningKey,
   options: SignOptions & PqcBackendSelection
 ): Promise<HybridSignedToken> {
-  // Resolve BEFORE signing: a disabled ML-DSA-65 must abort the whole
+  // The key's own parameter set, checked before anything is signed: a key of
+  // a set the carrier does not name must never produce a token.
+  const pqcAlg = keys.mlDsa.alg;
+  if (!isPqcAlgorithm(pqcAlg)) {
+    throw new Error(`signHybrid: '${String(pqcAlg)}' is not an ML-DSA parameter set`);
+  }
+  // Resolve BEFORE signing: a disabled parameter set must abort the whole
   // operation, never leave a classical-only token behind as a silent downgrade.
-  const backend = getSignatureBackend('ML-DSA-65', options.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(pqcAlg, options.enabledSignatureAlgorithms);
   const header: Record<string, unknown> = {
     [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
-    [PQC_HEADER_ALG_MEMBER]: PQC_ALG_ML_DSA_65,
+    [PQC_HEADER_ALG_MEMBER]: pqcAlg,
   };
   if (keys.edKid !== undefined) header['kid'] = keys.edKid;
   if (keys.mlDsaKid !== undefined) header[PQC_HEADER_KID_MEMBER] = keys.mlDsaKid;
@@ -191,7 +209,7 @@ export async function signHybrid(
   // The key id is deliberately NOT echoed as an unsigned transport field: the
   // authoritative copy is the `pqc_kid` member inside the Ed25519-signed
   // protected header, which is what verifyHybrid resolves keys from (#248 F5).
-  return { token, pqcSignature, pqcAlg: PQC_ALG_ML_DSA_65 };
+  return { token, pqcSignature, pqcAlg };
 }
 
 /**
@@ -206,8 +224,10 @@ export async function signHybrid(
  * - **Any signed `pqc_ver`, `pqc_alg` or `pqc_kid` present** → BINDING,
  *   irrespective of `requirePqc` (#740 widened it from `pqc_alg` alone). The
  *   signed `pqc_ver` MUST be {@link PQC_PARALLEL_HYBRID_ID} and the signed
- *   `pqc_alg` `ML-DSA-65`; the detached signature MUST be present and valid,
- *   and `hybrid.pqcAlg` must match the signed value. Stripping `pqcSignature`
+ *   `pqc_alg` one of `PQC_ALGORITHMS` (`ML-DSA-65`, `ML-DSA-87`); the
+ *   detached signature MUST be present and valid under that parameter set,
+ *   the ML-DSA key MUST be of it too (#1198), and `hybrid.pqcAlg` must match
+ *   the signed value. Stripping `pqcSignature`
  *   off such a token is rejected even with `requirePqc: false` — an attacker
  *   cannot strip their way back to classical-only. A version this code does
  *   not know is refused, not read as classical: the issuer asserted rules it
@@ -217,14 +237,16 @@ export async function signHybrid(
  *   ordinary Ed25519 token. Any attached `pqcSignature` is IGNORED, because
  *   nothing the issuer signed vouches for it.
  *
- * The ML-DSA key is resolved from the signed `pqc_kid` (#248 F5) when the
- * caller supplies a {@link MlDsaKeyResolver}.
+ * The ML-DSA key is resolved from the signed `pqc_kid` and `pqc_alg` (#248 F5)
+ * when the caller supplies a {@link MlDsaKeyResolver}. A key of another
+ * parameter set than the signed `pqc_alg` is refused (#1198), so a token that
+ * names `ML-DSA-65` never verifies under an `ML-DSA-87` key, nor the reverse.
  *
  * @throws CryptoVerificationError if the classical component fails, if a signed
  * PQC assertion is unsatisfied (unknown version, unsupported algorithm,
- * absent/mismatched/invalid signature), if no ML-DSA key resolves for the
- * signed `pqc_kid`, or if `requirePqc` is set on a token carrying no signed
- * PQC assertion.
+ * absent/mismatched/invalid signature), if no ML-DSA key of the signed
+ * `pqc_alg` resolves for the signed `pqc_kid`, or if `requirePqc` is set on a
+ * token carrying no signed PQC assertion.
  */
 export async function verifyHybrid(
   hybrid: HybridSignedToken,
@@ -264,7 +286,7 @@ export async function verifyHybrid(
     });
   }
   const signedPqcAlg = protectedHeader[PQC_HEADER_ALG_MEMBER];
-  if (signedPqcAlg !== PQC_ALG_ML_DSA_65) {
+  if (!isPqcAlgorithm(signedPqcAlg)) {
     throw new CryptoVerificationError('invalid', {
       detail: `unsupported signed pqc_alg: ${String(signedPqcAlg)}`,
     });
@@ -282,7 +304,7 @@ export async function verifyHybrid(
     });
   }
 
-  // 3. Resolve the ML-DSA key from the SIGNED pqc_kid (#248 F5).
+  // 3. Resolve the ML-DSA key from the SIGNED pqc_kid and pqc_alg (#248 F5).
   const signedPqcKid = protectedHeader[PQC_HEADER_KID_MEMBER];
   if (signedPqcKid !== undefined && typeof signedPqcKid !== 'string') {
     throw new CryptoVerificationError('invalid', {
@@ -295,25 +317,34 @@ export async function verifyHybrid(
   // not have to distinguish that from any other verification error.
   let mlDsaKey: MlDsaKey | undefined;
   try {
-    mlDsaKey = typeof keys.mlDsa === 'function' ? await keys.mlDsa(signedPqcKid) : keys.mlDsa;
+    mlDsaKey =
+      typeof keys.mlDsa === 'function' ? await keys.mlDsa(signedPqcKid, signedPqcAlg) : keys.mlDsa;
   } catch (cause) {
     throw new CryptoVerificationError('invalid', {
-      detail: 'failed to resolve an ML-DSA-65 key for the signed pqc_kid',
+      detail: `failed to resolve an ${signedPqcAlg} key for the signed pqc_kid`,
       cause,
     });
   }
   if (mlDsaKey === undefined) {
     throw new CryptoVerificationError('invalid', {
-      detail: 'no ML-DSA-65 key resolved for the signed pqc_kid',
+      detail: `no ${signedPqcAlg} key resolved for the signed pqc_kid`,
+    });
+  }
+  // The signed pqc_alg names the parameter set, and the key must be of it
+  // (#1198): a token that names ML-DSA-65 is never checked with an ML-DSA-87
+  // key, nor the reverse, whatever key the caller handed in or resolved.
+  if (mlDsaKey.alg !== signedPqcAlg) {
+    throw new CryptoVerificationError('invalid', {
+      detail: `the signed pqc_alg is ${signedPqcAlg}, but the key for its pqc_kid is ${String(mlDsaKey.alg)}`,
     });
   }
 
-  // Resolved OUTSIDE the try below on purpose: a disabled ML-DSA-65 is an
+  // Resolved OUTSIDE the try below on purpose: a disabled parameter set is an
   // OPERATOR MISCONFIGURATION (SIGNING_ALGORITHM_MODE), not a bad token, and
   // must keep propagating as itself. Normalising it into a verification error
   // would tell an operator their tokens are invalid when their allowlist is
   // wrong — and would silently defeat the F7/F11 refusal test.
-  const backend = getSignatureBackend('ML-DSA-65', options.enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(signedPqcAlg, options.enabledSignatureAlgorithms);
 
   const signingInput = extractJwsSigningInput(hybrid.token);
   const signatureBytes = new Uint8Array(Buffer.from(hybrid.pqcSignature, 'base64url'));
@@ -329,7 +360,7 @@ export async function verifyHybrid(
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     throw new CryptoVerificationError('invalid', {
-      detail: 'ML-DSA-65 signature verification failed',
+      detail: `${signedPqcAlg} signature verification failed`,
       cause,
     });
   }

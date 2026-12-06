@@ -8,7 +8,7 @@ import {
   getSignatureBackend,
   JOSE_P256_CURVE,
   type JwsAlgorithm,
-  PQC_ALG_ML_DSA_65,
+  type MlDsaAlgorithm,
   type SignatureAlgorithm,
   type SigningKey,
 } from '@qauth-labs/core-crypto';
@@ -20,13 +20,14 @@ import type { KeyAlgorithm } from './key-purposes';
 /**
  * Key generation per algorithm (ADR-019 Decision 9, issue #463), with the
  * crypto libraries the token layer already uses: `@qauth-labs/core-crypto`
- * for the signing keys and the ML-DSA-65 backend, and `jose` for the ECDH-ES
+ * for the signing keys and the ML-DSA backends, and `jose` for the ECDH-ES
  * pair and the RFC 7638 thumbprint.
  *
  * The private material comes back as bytes for the envelope to seal:
  *
  * - `EdDSA`, `RS256`, `ES256`, `ECDH-ES` — the private key as PKCS#8 DER;
- * - `ML-DSA-65` — the 32-byte FIPS 204 seed, the canonical private form;
+ * - `ML-DSA-65`, `ML-DSA-87` — the 32-byte FIPS 204 seed, the canonical
+ *   private form;
  * - `HS256`, `A256GCM` — 32 random bytes.
  *
  * The `kid` of an asymmetric key is its RFC 7638 thumbprint (SHA-256), so the
@@ -70,12 +71,12 @@ export interface GenerateKeyMaterialOptions {
 
 /**
  * The algorithms `SIGNING_ALGORITHM_MODE` names: `ed25519` enables `EdDSA`,
- * and `ed25519+ml-dsa-65` adds `ML-DSA-65`. The mode does not name `RS256`,
+ * and `ed25519+ml-dsa-65` adds `ML-DSA-65` and `ML-DSA-87` (#1198). The mode does not name `RS256`,
  * `ES256`, `ECDH-ES` or the symmetric algorithms (see `JwsAlgorithm` in
  * `@qauth-labs/core-crypto`), so it neither allows nor refuses them; the
  * purpose's own list does.
  */
-const MODE_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
+const MODE_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
 
 /**
  * Whether the deployment's `SIGNING_ALGORITHM_MODE` allows a key of
@@ -127,7 +128,8 @@ export async function generateKeyMaterial(
     case 'ES256':
       return generateSigningKey(algorithm);
     case 'ML-DSA-65':
-      return generateMlDsaKey(options.enabledSignatureAlgorithms);
+    case 'ML-DSA-87':
+      return generateMlDsaKey(algorithm, options.enabledSignatureAlgorithms);
     case 'ECDH-ES':
       return generateEcdhEsKey();
     case 'HS256':
@@ -160,10 +162,11 @@ async function generateEcdhEsKey(): Promise<GeneratedKeyMaterial> {
 }
 
 function generateMlDsaKey(
+  algorithm: MlDsaAlgorithm,
   enabledSignatureAlgorithms: readonly SignatureAlgorithm[]
 ): Promise<GeneratedKeyMaterial> {
   // The registry gates the backend on SIGNING_ALGORITHM_MODE as well.
-  const backend = getSignatureBackend('ML-DSA-65', enabledSignatureAlgorithms);
+  const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
   const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
   try {
     // `exportKey` of a private key is its 32-byte seed, as base64url.
@@ -174,9 +177,9 @@ function generateMlDsaKey(
       kty: 'AKP',
       pub: backend.exportKey(publicKey),
       use: 'sig',
-      alg: PQC_ALG_ML_DSA_65,
+      alg: algorithm,
     };
-    return withThumbprintKid('ML-DSA-65', material, publicJwk);
+    return withThumbprintKid(algorithm, material, publicJwk);
   } finally {
     privateKey.destroy();
   }

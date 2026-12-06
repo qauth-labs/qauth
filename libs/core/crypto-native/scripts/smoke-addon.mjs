@@ -8,10 +8,10 @@
  *
  * 1. the binding must match its `.sha256` sidecar, as the loader requires;
  * 2. it must load into this Node.js (its C library, its architecture);
- * 3. the public key it derives from a fixed seed must equal the one OpenSSL
- *    derives from the same seed (Node.js 26 links OpenSSL 3.5, which has
- *    ML-DSA-65), and OpenSSL must accept its signature while the binding
- *    refuses a tampered message.
+ * 3. for each parameter set, ML-DSA-65 and ML-DSA-87 (#1198), the public key
+ *    it derives from a fixed seed must equal the one OpenSSL derives from the
+ *    same seed (Node.js 26 links OpenSSL 3.5, which has both), and OpenSSL
+ *    must accept its signature while the binding refuses a tampered message.
  *
  * Usage: node scripts/smoke-addon.mjs <path of the .node file>
  */
@@ -21,11 +21,32 @@ import { createRequire } from 'node:module';
 import { basename, resolve } from 'node:path';
 
 const PREFIX = '[crypto-native]';
-const PUBLIC_KEY_BYTES = 1952;
-const SIGNATURE_BYTES = 3309;
-// PKCS#8 for an ML-DSA-65 private key given as its 32-byte seed alone
-// (draft-ietf-lamps-dilithium-certificates, the `seed` CHOICE).
-const SEED_PKCS8_PREFIX = Buffer.from('3034020100300b060960864801650304031204228020', 'hex');
+
+/**
+ * The parameter sets the binding signs, with their FIPS 204 sizes and the
+ * PKCS#8 prefix of a private key given as its 32-byte seed alone (RFC 9881,
+ * the `seed` CHOICE), under the set's OID 2.16.840.1.101.3.4.3.18 or .19.
+ */
+const PARAMETER_SETS = [
+  {
+    name: 'ML-DSA-65',
+    publicKeyFromSeed: 'mldsa65PublicKeyFromSeed',
+    sign: 'mldsa65Sign',
+    verify: 'mldsa65Verify',
+    publicKeyBytes: 1952,
+    signatureBytes: 3309,
+    seedPkcs8Prefix: Buffer.from('3034020100300b060960864801650304031204228020', 'hex'),
+  },
+  {
+    name: 'ML-DSA-87',
+    publicKeyFromSeed: 'mldsa87PublicKeyFromSeed',
+    sign: 'mldsa87Sign',
+    verify: 'mldsa87Verify',
+    publicKeyBytes: 2592,
+    signatureBytes: 4627,
+    seedPkcs8Prefix: Buffer.from('3034020100300b060960864801650304031304228020', 'hex'),
+  },
+];
 
 function fail(message) {
   console.error(`${PREFIX} ${message}`);
@@ -49,39 +70,44 @@ const addon = createRequire(import.meta.url)(file);
 const seed = new Uint8Array(32).fill(0x51);
 const message = Buffer.from('qauth crypto-native smoke test');
 
-const publicKey = Buffer.from(addon.mldsa65PublicKeyFromSeed(seed));
-if (publicKey.length !== PUBLIC_KEY_BYTES) {
-  fail(`public key is ${publicKey.length} bytes, not ${PUBLIC_KEY_BYTES}`);
-}
-const signature = Buffer.from(addon.mldsa65Sign(seed, message));
-if (signature.length !== SIGNATURE_BYTES) {
-  fail(`signature is ${signature.length} bytes, not ${SIGNATURE_BYTES}`);
-}
-if (addon.mldsa65Verify(publicKey, message, signature) !== true) {
-  fail('the binding refuses its own signature');
-}
-if (addon.mldsa65Verify(publicKey, Buffer.from('tampered'), signature) !== false) {
-  fail('the binding accepts a signature over another message');
-}
+for (const set of PARAMETER_SETS) {
+  for (const fn of [set.publicKeyFromSeed, set.sign, set.verify]) {
+    if (typeof addon[fn] !== 'function') fail(`the binding has no ${fn} (${set.name})`);
+  }
+  const publicKey = Buffer.from(addon[set.publicKeyFromSeed](seed));
+  if (publicKey.length !== set.publicKeyBytes) {
+    fail(`${set.name} public key is ${publicKey.length} bytes, not ${set.publicKeyBytes}`);
+  }
+  const signature = Buffer.from(addon[set.sign](seed, message));
+  if (signature.length !== set.signatureBytes) {
+    fail(`${set.name} signature is ${signature.length} bytes, not ${set.signatureBytes}`);
+  }
+  if (addon[set.verify](publicKey, message, signature) !== true) {
+    fail(`the binding refuses its own ${set.name} signature`);
+  }
+  if (addon[set.verify](publicKey, Buffer.from('tampered'), signature) !== false) {
+    fail(`the binding accepts an ${set.name} signature over another message`);
+  }
 
-const opensslPrivate = createPrivateKey({
-  key: Buffer.concat([SEED_PKCS8_PREFIX, seed]),
-  format: 'der',
-  type: 'pkcs8',
-});
-const opensslPublic = createPublicKey(opensslPrivate);
-// The raw key is the SubjectPublicKeyInfo's last bytes, after its fixed header.
-const opensslRaw = opensslPublic
-  .export({ format: 'der', type: 'spki' })
-  .subarray(-PUBLIC_KEY_BYTES);
-if (!opensslRaw.equals(publicKey)) {
-  fail('the binding and OpenSSL derive different public keys from the same seed');
-}
-if (!verify(null, message, opensslPublic, signature)) {
-  fail("OpenSSL refuses the binding's signature");
+  const opensslPrivate = createPrivateKey({
+    key: Buffer.concat([set.seedPkcs8Prefix, seed]),
+    format: 'der',
+    type: 'pkcs8',
+  });
+  const opensslPublic = createPublicKey(opensslPrivate);
+  // The raw key is the SubjectPublicKeyInfo's last bytes, after its fixed header.
+  const opensslRaw = opensslPublic
+    .export({ format: 'der', type: 'spki' })
+    .subarray(-set.publicKeyBytes);
+  if (!opensslRaw.equals(publicKey)) {
+    fail(`the binding and OpenSSL derive different ${set.name} public keys from the same seed`);
+  }
+  if (!verify(null, message, opensslPublic, signature)) {
+    fail(`OpenSSL refuses the binding's ${set.name} signature`);
+  }
 }
 
 console.log(
   `${PREFIX} ${basename(file)} (sha256 ${digest}) loads on ${process.platform}-${process.arch}, ` +
-    'derives the public key OpenSSL derives, and signs what OpenSSL verifies'
+    'derives the public keys OpenSSL derives, and signs what OpenSSL verifies (ML-DSA-65, ML-DSA-87)'
 );

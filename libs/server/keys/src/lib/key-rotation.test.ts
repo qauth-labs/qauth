@@ -27,8 +27,8 @@ import {
 import { DATA_AT_REST_CONSUMERS, dataAtRestLifetimeMs } from './data-at-rest-consumers';
 import { createInProcessSigner, signingKeyOf } from './in-process-signer';
 import { KeyChangeRefusedError } from './key-creation-errors';
-import { createKeyFactory } from './key-factory';
-import { KEY_PURPOSES, type KeyPurpose } from './key-purposes';
+import { createKeyFactory, type KeyFactory } from './key-factory';
+import { KEY_PURPOSES, type KeyAlgorithm, type KeyPurpose } from './key-purposes';
 import {
   createKeyRotation,
   type KeyRetirementRecord,
@@ -58,7 +58,7 @@ const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const OTHER_REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02';
 const ISSUER = 'https://a.example.test';
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
-const HYBRID: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
+const HYBRID: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
 const REFRESH_MS = 60_000;
 
 /** The default rule of the tests: a day for published purposes and cookies, kept for data at rest. */
@@ -69,6 +69,8 @@ function defaultLifetime(purpose: KeyPurpose): number | null {
 
 interface WorldOptions {
   readonly hybrid?: boolean;
+  /** The second key of the token pair the realm starts with, `ML-DSA-65` when absent (#1198). */
+  readonly companion?: KeyAlgorithm;
   readonly settings?: KeyRotationSettings;
   readonly lifetime?: (purpose: KeyPurpose) => number | null;
   readonly realms?: readonly string[];
@@ -76,6 +78,8 @@ interface WorldOptions {
 
 interface World {
   readonly keys: MemoryKeyStore;
+  /** The factory the realm's keys were made with, on the world's clock. */
+  readonly factory: KeyFactory<MemoryTx>;
   readonly store: MemorySignerStore;
   readonly rotation: KeyRotation<MemoryTx>;
   readonly steps: KeyRotationStep[];
@@ -99,7 +103,12 @@ async function world(options: WorldOptions = {}): Promise<World> {
     hybridSigning: hybrid,
     now: () => clock.now,
   });
-  for (const realmId of options.realms ?? [REALM]) await factory.provisionRealmKeys(realmId);
+  for (const realmId of options.realms ?? [REALM]) {
+    if (options.companion !== undefined) {
+      await factory.createKey({ realmId, purpose: 'token_signing', companion: options.companion });
+    }
+    await factory.provisionRealmKeys(realmId);
+  }
   const store = createMemorySignerStore(keys, { [REALM]: ISSUER, [OTHER_REALM]: ISSUER });
   const rotation = createKeyRotation({
     store: keys,
@@ -112,6 +121,7 @@ async function world(options: WorldOptions = {}): Promise<World> {
   const lifetime = options.lifetime ?? defaultLifetime;
   return {
     keys,
+    factory,
     store,
     rotation,
     steps,
@@ -335,6 +345,94 @@ describe('the scheduled rotation, over a fake clock', () => {
       step.retired.find((key) => key.algorithm === 'EdDSA')?.kid
     );
     expect(await kidOf(after.token)).toBe(step.activated[0].kid);
+  });
+
+  it('keeps a realm’s ML-DSA-87 partner through the scheduled rotation (#1198)', async () => {
+    const w = await world({ hybrid: true, companion: 'ML-DSA-87' });
+    const signer = w.signer();
+
+    w.clock.now = T0 + 83 * DAY;
+    const [created] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    expect(created.kind === 'next_created' && created.keys.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-87',
+    ]);
+
+    w.clock.now = T0 + 90 * DAY;
+    const step = rotatedStep((await w.run()).steps, 'token_signing');
+    expect(step.activated.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+    expect(step.retired.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-87']);
+
+    w.clock.now = step.switchAt;
+    const { realmId, typ, claims } = accessToken(w.clock.now);
+    const signed = await signer.signHybrid('local', { realmId, typ, claims });
+    expect(signed.pqcAlg).toBe('ML-DSA-87');
+    expect(decodeProtectedHeader(signed.token)).toMatchObject({
+      kid: step.activated[0].kid,
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: step.activated[1].kid,
+    });
+  });
+
+  it('switches a realm to ML-DSA-87 only through a new pair, and retires the ML-DSA-65 partner with its lead (#1198)', async () => {
+    const w = await world({ hybrid: true });
+    const signer = w.signer();
+    const request = () => {
+      const { realmId, typ, claims } = accessToken(w.clock.now);
+      return { realmId, typ, claims };
+    };
+    const oldPair = w.keys.rows
+      .map((row) => row.key)
+      .filter((key) => key.purpose === 'token_signing' && key.status === 'active');
+    expect(oldPair.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+
+    // The operator's new pair waits as `next`; the active pair keeps signing.
+    w.clock.now = T0 + 10 * DAY;
+    const created = await w.factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      companion: 'ML-DSA-87',
+      status: 'next',
+    });
+    expect(created.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+    expect((await signer.signHybrid('local', request())).pqcAlg).toBe('ML-DSA-65');
+
+    // The job finds the next pair waiting: it creates no ML-DSA-65 pair beside it.
+    w.clock.now = T0 + 83 * DAY;
+    expect(stepOf((await w.run()).steps, 'token_signing', 'next_created')).toEqual([]);
+
+    w.clock.now = T0 + 90 * DAY;
+    const step = rotatedStep((await w.run()).steps, 'token_signing');
+    expect(step.activated.map((key) => key.kid)).toEqual(created.map((key) => key.kid));
+    expect(step.retired.map((key) => key.kid).sort()).toEqual(oldPair.map((key) => key.kid).sort());
+    const active = w.keys.rows
+      .map((row) => row.key)
+      .filter((key) => key.purpose === 'token_signing' && key.status === 'active');
+    expect(active.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-87']);
+
+    // One pair signs before the switch, the other after: never a mix.
+    w.clock.now = step.switchAt - 1;
+    const before = await signer.signHybrid('local', request());
+    w.clock.now = step.switchAt;
+    const after = await signer.signHybrid('local', request());
+    expect(decodeProtectedHeader(before.token)).toMatchObject({
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: oldPair[1].kid,
+    });
+    expect(before.pqcAlg).toBe('ML-DSA-65');
+    expect(decodeProtectedHeader(after.token)).toMatchObject({
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: created[1].kid,
+    });
+    expect(after.pqcAlg).toBe('ML-DSA-87');
+
+    // The next scheduled pair keeps the new choice.
+    w.clock.now = step.switchAt + 83 * DAY;
+    const [next] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    expect(next.kind === 'next_created' && next.keys.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-87',
+    ]);
   });
 
   it('after 100 days down, creates the next key, waits the whole window, then switches', async () => {
@@ -989,6 +1087,15 @@ describe('rotateNow: a manual rotation under an approval (#544)', () => {
     expect(step.retired.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
   });
 
+  it('keeps the realm’s ML-DSA-87 partner in the pair it creates (#1198)', async () => {
+    const w = await world({ hybrid: true, companion: 'ML-DSA-87' });
+    w.clock.now = T0 + DAY;
+
+    const record = await rotateNow(w, 'token_signing');
+
+    expect(record.next[0].keys.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+  });
+
   it('calls the audit hook once per operation, with the actor and the approval id, in its transaction', async () => {
     const w = await world();
     w.clock.now = T0 + DAY;
@@ -1442,6 +1549,23 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     const signer = w.signer(0);
     expect(await jwksKids(signer)).not.toContain(lead);
     expect(await jwksKids(signer)).not.toContain(companion);
+  });
+
+  it('replaces an ML-DSA-87 pair with an ML-DSA-87 pair (#1198)', async () => {
+    const w = await world({ hybrid: true, companion: 'ML-DSA-87' });
+    w.clock.now = T0 + DAY;
+    const lead = activeKid(w, 'EdDSA');
+    const companion = activeKid(w, 'ML-DSA-87');
+
+    const record = await retireNow(w, lead);
+
+    expect(record.retired.map((key) => key.kid)).toEqual([lead, companion]);
+    expect(record.replacements.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-87']);
+    expect(
+      tokenKeys(w, 'active')
+        .map((key) => key.algorithm)
+        .sort()
+    ).toEqual(['EdDSA', 'ML-DSA-87']);
   });
 
   it('retires a next key with no replacement, and nothing to revoke', async () => {

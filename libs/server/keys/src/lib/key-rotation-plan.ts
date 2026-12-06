@@ -4,6 +4,8 @@ import {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
+  hybridCompanionsOf,
+  isHybridCompanion,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -337,9 +339,35 @@ function incomingKeys(
 }
 
 /**
+ * The algorithm of the second key of the realm's active hybrid pair, such as
+ * `ML-DSA-87` (#1198): the companion a new pair keeps, so that the realm's
+ * choice holds through every rotation, and changes only with a pair an
+ * operator creates with another. `undefined` when the active key of the
+ * purpose's default algorithm has no partner, or there is no one such key.
+ */
+export function pairCompanionOf(
+  definition: KeyPurposeDefinition,
+  keys: readonly StoredKeySummary[]
+): KeyAlgorithm | undefined {
+  const leads = keys.filter(
+    (key) => key.status === 'active' && key.algorithm === definition.defaultAlgorithm
+  );
+  if (leads.length !== 1 || leads[0].pairId === null) return undefined;
+  const [lead] = leads;
+  const partner = keys.find(
+    (key) =>
+      key.pairId === lead.pairId &&
+      key.kid !== lead.kid &&
+      isHybridCompanion(definition, key.algorithm)
+  );
+  return partner?.algorithm as KeyAlgorithm | undefined;
+}
+
+/**
  * The refusal of `incoming` when switching to it would split a hybrid pair:
  * hybrid signing is on, and the next key of the purpose's default algorithm
- * has no companion. `null` otherwise.
+ * has no companion, of any of the purpose's companion algorithms. `null`
+ * otherwise.
  */
 function splitPairRefusal(
   input: Pick<PlanKeyRotationInput, 'purpose' | 'algorithm' | 'hybridSigning'>,
@@ -351,19 +379,19 @@ function splitPairRefusal(
   readonly message: string;
 } | null {
   const { purpose, algorithm } = input;
-  const companion = definition.hybridCompanion;
+  const companions = hybridCompanionsOf(definition);
   if (
     input.hybridSigning === true &&
-    companion !== undefined &&
+    companions.length > 0 &&
     algorithm === definition.defaultAlgorithm &&
-    !incoming.some((key) => key.algorithm === companion)
+    !incoming.some((key) => isHybridCompanion(definition, key.algorithm))
   ) {
     return {
       action: 'refuse',
       reason: 'SPLIT_HYBRID_PAIR',
       message:
-        `The next '${algorithm}' key for purpose '${purpose}' has no '${companion}' partner, ` +
-        'and hybrid signing is on',
+        `The next '${algorithm}' key for purpose '${purpose}' has no ` +
+        `'${companions.join("' or '")}' partner, and hybrid signing is on`,
     };
   }
   return null;

@@ -19,6 +19,9 @@ const FAKE_ADDON: NativeMlDsaAddon = {
   mldsa65PublicKeyFromSeed: () => new Uint8Array(1952),
   mldsa65Sign: () => new Uint8Array(3309),
   mldsa65Verify: () => true,
+  mldsa87PublicKeyFromSeed: () => new Uint8Array(2592),
+  mldsa87Sign: () => new Uint8Array(4627),
+  mldsa87Verify: () => true,
 };
 
 describe('addonFileNames (#1196)', () => {

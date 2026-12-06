@@ -19,13 +19,14 @@ export {
 } from './pqc-signature-store';
 
 /**
- * Live hybrid (Ed25519 + ML-DSA-65) access-token issuance and PQC-material
+ * Live hybrid (Ed25519 + ML-DSA-65 or ML-DSA-87) access-token issuance and PQC-material
  * delivery (ADR-005, #275; ADR-022).
  *
  * ## Why the PQC signature is stored, not returned
  *
- * A hybrid token's detached ML-DSA-65 signature is a fixed ~4412 base64url
- * bytes — over a 4 KB cookie and a 2 KB URL budget on its own. So the bearer
+ * A hybrid token's detached ML-DSA signature is a fixed 4412 base64url
+ * bytes for ML-DSA-65, 6170 for ML-DSA-87 (#1198) — over a 4 KB cookie and a
+ * 2 KB URL budget on its own. So the bearer
  * token handed to a client stays the plain ~1 KB Ed25519 compact JWS
  * (`HybridSignedToken.token`), and the PQC component is kept server-side under
  * the digest of the token's JWS Signing Input (ADR-022 §2, #1232,
@@ -198,7 +199,7 @@ export async function getPqcSignature(
 }
 
 /**
- * The stored ML-DSA-65 signature of one of this server's hybrid tokens, by its
+ * The stored ML-DSA signature of one of this server's hybrid tokens, by its
  * digest (and, for a token issued before #1232, its `jti`), for the JWT
  * plugin's own-token check (`pqcSignatureLookup`, #1187).
  *

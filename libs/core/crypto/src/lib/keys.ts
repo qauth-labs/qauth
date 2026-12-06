@@ -1,5 +1,7 @@
 import type { CryptoKey, JWK } from 'jose';
 
+import type { MlDsaAlgorithm } from './algorithms';
+
 /**
  * JWK members that carry PRIVATE key material (RFC 7518 §6.2.2, §6.3.2, §6.4).
  *
@@ -44,6 +46,16 @@ export interface SigningKeyPair {
   publicKey: SigningKey;
 }
 
+/** The byte lengths of one ML-DSA parameter set (FIPS 204, Table 2). */
+export interface MlDsaLengths {
+  /** Seed (ξ) — the canonical private-key form; keys expand deterministically from it. */
+  readonly seed: number;
+  readonly publicKey: number;
+  /** Expanded secret key (derived from the seed; used for signing). */
+  readonly secretKey: number;
+  readonly signature: number;
+}
+
 /** FIPS 204 ML-DSA-65 byte lengths (from `@noble/post-quantum`). */
 export const ML_DSA_65_LENGTHS = {
   /** Seed (ξ) — the canonical private-key form; keys expand deterministically from it. */
@@ -52,42 +64,61 @@ export const ML_DSA_65_LENGTHS = {
   /** Expanded secret key (derived from the seed; used for signing). */
   secretKey: 4032,
   signature: 3309,
-} as const;
+} as const satisfies MlDsaLengths;
+
+/** FIPS 204 ML-DSA-87 byte lengths (from `@noble/post-quantum`; FIPS 204, Table 2). */
+export const ML_DSA_87_LENGTHS = {
+  /** Seed (ξ) — the canonical private-key form; keys expand deterministically from it. */
+  seed: 32,
+  publicKey: 2592,
+  /** Expanded secret key (derived from the seed; used for signing). */
+  secretKey: 4896,
+  signature: 4627,
+} as const satisfies MlDsaLengths;
+
+/** The byte lengths of each ML-DSA parameter set, by its JOSE name. */
+export const ML_DSA_LENGTHS: Readonly<Record<MlDsaAlgorithm, MlDsaLengths>> = Object.freeze({
+  'ML-DSA-65': ML_DSA_65_LENGTHS,
+  'ML-DSA-87': ML_DSA_87_LENGTHS,
+});
 
 /**
  * Which {@link import('./primitives').SignatureBackend} produced a private
  * {@link MlDsaKey} (#248 F2).
  *
- * The two shipped ML-DSA-65 backends store DIFFERENT bytes in
+ * The two shipped ML-DSA backends store DIFFERENT bytes in
  * {@link MlDsaKey.material}: the pure-TS `@noble/post-quantum` backend stores
- * the expanded 4032-byte secret key and signs from it, while the native
- * `aws-lc-rs` backend stores (and signs from) the 32-byte seed. The two are
+ * the expanded secret key (4032 bytes for ML-DSA-65, 4896 for ML-DSA-87) and
+ * signs from it, while the native backend stores (and signs from) the 32-byte
+ * seed. The two are
  * interoperable at the SEED/WIRE level, but a key OBJECT is not portable between
  * them — handing a native key to the noble `sign()` would feed a 32-byte seed
  * where a 4032-byte secret key is expected. This tag makes that mismatch a loud,
  * fail-closed error instead of undefined byte-level behaviour.
  *
- * Only PRIVATE keys carry a backend tag. Public keys hold the raw 1952-byte
- * FIPS 204 public key in both backends, so they are genuinely portable and are
+ * Only PRIVATE keys carry a backend tag. Public keys hold the raw FIPS 204
+ * public key in both backends, so they are genuinely portable and are
  * deliberately left untagged.
  */
 export type MlDsaBackendId = 'noble' | 'native';
 
 /**
- * A raw ML-DSA-65 key (FIPS 204). ML-DSA keys are opaque byte strings, not
- * WebCrypto {@link CryptoKey}s, so they get their own type rather than widening
+ * A raw ML-DSA key (FIPS 204), of one parameter set: ML-DSA-65 or, since
+ * #1198, ML-DSA-87. ML-DSA keys are opaque byte strings, not WebCrypto
+ * {@link CryptoKey}s, so they get their own type rather than widening
  * {@link SigningKey} (which would ripple into every jose call site).
  *
  * The class wraps the key material behind accessor methods and redacts it from
  * `JSON.stringify` / `util.inspect`, so a stray log line can never dump the
- * 32-byte seed or the 4032-byte secret key. The `alg` literal is the dispatch
+ * 32-byte seed or the expanded secret key. {@link alg} is the dispatch
  * discriminant (structural algorithm-confusion defence: a key can only be used
- * with its own algorithm), and {@link backend} is the same defence across the
- * noble/native backend seam (#248 F2).
+ * with its own parameter set, and a backend of another set refuses it), and
+ * {@link backend} is the same defence across the noble/native backend seam
+ * (#248 F2).
  */
 export class MlDsaKey {
-  /** Algorithm discriminant — always `'ML-DSA-65'`. */
-  readonly alg = 'ML-DSA-65' as const;
+  /** The parameter set the key is of — `'ML-DSA-65'` or `'ML-DSA-87'`. Set once, by its backend. */
+  readonly alg: MlDsaAlgorithm;
   readonly kind: 'public' | 'private';
   /** Whether the private key material may be exported (advisory — see docs). */
   readonly extractable: boolean;
@@ -106,8 +137,10 @@ export class MlDsaKey {
 
   /** @internal — construct via the backend's generate/import functions. */
   constructor(params: {
+    /** The parameter set. Required: a key's set is never guessed from its length. */
+    alg: MlDsaAlgorithm;
     kind: 'public' | 'private';
-    /** Public key bytes (public keys) or the expanded 4032-byte secret key (private keys). */
+    /** Public key bytes (public keys) or the expanded secret key (private keys). */
     material: Uint8Array;
     /** 32-byte seed — required for private keys, omitted for public keys. */
     seed?: Uint8Array;
@@ -115,6 +148,7 @@ export class MlDsaKey {
     /** Producing backend — REQUIRED for private keys (#248 F2), omit for public. */
     backend?: MlDsaBackendId;
   }) {
+    this.alg = params.alg;
     this.kind = params.kind;
     this.#material = params.material;
     this.#seed = params.seed;
@@ -176,27 +210,35 @@ export class MlDsaKey {
  *
  * Enforces three properties before ANY key bytes are read, so a mismatch can
  * never reach the underlying primitive:
- * 1. the algorithm discriminant is `ML-DSA-65`,
+ * 1. the key is of the calling backend's parameter set, `alg`,
  * 2. the key is a private key,
  * 3. the key was produced by THIS backend.
  *
- * Property 3 closes the backend-portability footgun: `material()` means the
- * expanded secret key under the noble backend and the seed under the native
- * one, so a cross-backend key object would otherwise be interpreted as the
- * wrong byte string. An UNTAGGED private key (constructed directly rather than
- * via a backend) is also refused — fail-closed beats guessing a provenance.
+ * Property 1 keeps an ML-DSA-65 key out of an ML-DSA-87 backend and the
+ * reverse (#1198): the seed is 32 bytes in both sets, so nothing else would
+ * tell them apart. Property 3 closes the backend-portability footgun:
+ * `material()` means the expanded secret key under the noble backend and the
+ * seed under the native one, so a cross-backend key object would otherwise be
+ * interpreted as the wrong byte string. An UNTAGGED private key (constructed
+ * directly rather than via a backend) is also refused — fail-closed beats
+ * guessing a provenance.
  *
  * @param privateKey - Key offered for signing.
  * @param backend - The calling backend's {@link MlDsaBackendId}.
- * @throws Error if the key is not a private ML-DSA-65 key from `backend`.
+ * @param alg - The calling backend's parameter set.
+ * @throws Error if the key is not a private `alg` key from `backend`.
  */
-export function assertMlDsaSigningKey(privateKey: MlDsaKey, backend: MlDsaBackendId): void {
-  if (privateKey.alg !== 'ML-DSA-65' || privateKey.kind !== 'private') {
-    throw new Error('ML-DSA-65 sign requires a private ML-DSA-65 key');
+export function assertMlDsaSigningKey(
+  privateKey: MlDsaKey,
+  backend: MlDsaBackendId,
+  alg: MlDsaAlgorithm
+): void {
+  if (privateKey.alg !== alg || privateKey.kind !== 'private') {
+    throw new Error(`${alg} sign requires a private ${alg} key`);
   }
   if (privateKey.backend !== backend) {
     throw new Error(
-      `ML-DSA-65 sign requires a key produced by the '${backend}' backend, got ` +
+      `${alg} sign requires a key produced by the '${backend}' backend, got ` +
         `'${privateKey.backend ?? 'untagged'}'. MlDsaKey objects are not portable across ` +
         `backends (material() is the expanded secret key under 'noble' and the seed under ` +
         `'native'); re-import the key via this backend's importKey() instead.`
@@ -209,7 +251,7 @@ export function isMlDsaKey(value: unknown): value is MlDsaKey {
   return value instanceof MlDsaKey;
 }
 
-/** A generated or imported raw ML-DSA-65 key pair. */
+/** A generated or imported raw ML-DSA key pair, both keys of one parameter set. */
 export interface RawSigningKeyPair {
   privateKey: MlDsaKey;
   publicKey: MlDsaKey;

@@ -156,7 +156,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA, RS256 and, with hybrid signing, ML-DSA-65), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
+          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },
@@ -173,7 +173,7 @@ export default async function (fastify: FastifyInstance) {
       // retention is the key store's to set (#492); this route serves what it
       // marks as published. They are its Ed25519 key (`kty: "OKP"`), its
       // RS256 key when it has one (#309) and, when hybrid signing is enabled,
-      // its ML-DSA-65 key as `kty: "AKP"` (with a base64url `pub` member,
+      // its ML-DSA-65 or ML-DSA-87 key (#1198) as `kty: "AKP"` (with a base64url `pub` member,
       // #246, ADR-005). A classical verifier that does not understand
       // `AKP` simply ignores that entry — mixed-key clients pick the key they
       // need by `kid` and `kty`.

@@ -26,7 +26,7 @@ test-vectors/
 | `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                          | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
 | `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                     | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
 | `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts  | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
-| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: an Ed25519 JWS with a detached ML-DSA-65 signature        | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
+| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 with a detached ML-DSA-65 or ML-DSA-87 signature  | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
 | `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
 | `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
 | `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
@@ -52,10 +52,13 @@ says how an SDK runs the vectors, in any language, and which families each runs.
 `pqc/parallel-hybrid-jws` is the test-vector appendix of the Internet-Draft
 `draft-ayan-jose-parallel-hybrid-jws-00`, and the set the post-quantum library of ADR-018 §7 runs
 too. `libs/server/jwt` runs it through `verifyHybrid`. `libs/shared/test-vectors` runs it through a
-reader written from the file's description with `node:crypto` alone, so OpenSSL's ML-DSA-65, not the
-`@noble/post-quantum` backend that signed the cases, checks every signature. `libs/core/crypto-native`
-checks the cases that rest on the ML-DSA-65 signature with the native backend, where that
-addon is built.
+reader written from the file's description with `node:crypto` alone, so OpenSSL's ML-DSA-65 and
+ML-DSA-87, not the `@noble/post-quantum` backends that signed the cases, check every signature.
+`libs/core/crypto-native` checks the cases that rest on the ML-DSA signature with the native backend
+of the set the signed `pqc_alg` names, where that addon is built. Since #1198 the file holds
+ML-DSA-87 cases beside the ML-DSA-65 ones, and a signed `pqc_alg` that contradicts its key's `alg` is
+refused at the key step. The case `unsupported-pqc-alg`, whose unknown set was ML-DSA-87, was
+removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it.
 
 ## The format
 
@@ -184,7 +187,7 @@ pnpm exec nx run server-step-grammar:vectors-export
 pnpm exec nx run core-crypto:vectors-export
 ```
 
-ML-DSA-65 signing is hedged, and each token's `iat` is the time it was signed, so no two runs write
+ML-DSA signing is hedged, and each token's `iat` is the time it was signed, so no two runs write
 the same bytes. The script keeps every case already in the file, by id, and adds only the cases the
 file lacks. Its keys come from fixed seeds, so the public keys stay the same.
 

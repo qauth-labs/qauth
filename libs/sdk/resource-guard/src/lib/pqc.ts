@@ -2,7 +2,7 @@
  * The post-quantum half of a hybrid token (#741, ADR-005).
  *
  * A hybrid token is an ordinary Ed25519 compact JWS whose signed protected
- * header carries `pqc_ver`, `pqc_alg` and `pqc_kid`. Its ML-DSA-65 signature
+ * header carries `pqc_ver`, `pqc_alg` and `pqc_kid`. Its ML-DSA signature
  * covers the same signing input but travels apart from the token: QAuth hands
  * it out over introspection, as `pqc_signature`. These are the rules of the
  * parallel hybrid carrier `urn:qauth:jws:parallel-hybrid:v1-rc.0`
@@ -15,12 +15,13 @@
  *    accepted on its Ed25519 signature otherwise. A detached signature that
  *    comes with it is ignored, since nothing the issuer signed vouches for it;
  * 3. `pqc_ver` is the carrier's identifier;
- * 4. `pqc_alg` is `ML-DSA-65`;
+ * 4. `pqc_alg` is `ML-DSA-65` or `ML-DSA-87` (#1198);
  * 5. the detached signature is there;
  * 6. the algorithm the transport reports with it, if any, is `pqc_alg`;
- * 7. exactly one ML-DSA key of the AS JWKS matches: by the signed `pqc_kid`,
- *    or the set's only one without it;
- * 8. the signature verifies over the token's signing input.
+ * 7. exactly one ML-DSA key of the AS JWKS matches: of the signed `pqc_alg`,
+ *    by the signed `pqc_kid`, or the set's only one of that `alg` without it;
+ * 8. the signature verifies over the token's signing input, under the
+ *    parameter set `pqc_alg` names.
  *
  * A header that asserts a post-quantum signature binds as a whole, whatever
  * the guard's mode: a token whose signature is missing or does not verify is
@@ -34,13 +35,15 @@ import type { PqcMode, ResourceGuardLogger } from '../types.js';
 import { InvalidTokenError, ResourceGuardConfigError } from './errors.js';
 import { DeniedKidError, type JwksCache } from './jwks-cache.js';
 import { isJwksUnavailable } from './jwt-validator.js';
-import { ML_DSA_65_PUBLIC_KEY_BYTES, ML_DSA_65_SIGNATURE_BYTES, verifyMlDsa65 } from './ml-dsa.js';
+import {
+  isMlDsaAlgorithm,
+  ML_DSA_PARAMETER_SETS,
+  type MlDsaAlgorithm,
+  verifyMlDsa,
+} from './ml-dsa.js';
 
 /** The versioned identifier of the parallel hybrid carrier, as a hybrid token's `pqc_ver` names it. */
 const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
-
-/** The `pqc_alg` this guard verifies (RFC 9964 spelling). */
-const PQC_ALG_ML_DSA_65 = 'ML-DSA-65';
 
 /** The protected-header members of the carrier; any one of them asserts a post-quantum signature. */
 const PQC_HEADER_MEMBERS = ['pqc_ver', 'pqc_alg', 'pqc_kid'] as const;
@@ -70,7 +73,8 @@ export const PQC_REFUSAL = {
 
 /** What a token's verified header asserts: the algorithm and the key its detached signature needs. */
 export interface PqcAssertion {
-  readonly alg: typeof PQC_ALG_ML_DSA_65;
+  /** The signed `pqc_alg`: the parameter set the detached signature is checked under. */
+  readonly alg: MlDsaAlgorithm;
   /** The signed `pqc_kid`, as the header carries it; checked at step 7. */
   readonly kid: unknown;
 }
@@ -173,10 +177,11 @@ export class PqcPolicy {
     if (protectedHeader['pqc_ver'] !== PQC_PARALLEL_HYBRID_ID) {
       throw new InvalidTokenError(PQC_REFUSAL.version);
     }
-    if (protectedHeader['pqc_alg'] !== PQC_ALG_ML_DSA_65) {
+    const alg = protectedHeader['pqc_alg'];
+    if (!isMlDsaAlgorithm(alg)) {
       throw new InvalidTokenError(PQC_REFUSAL.algorithm);
     }
-    return { alg: PQC_ALG_ML_DSA_65, kid: protectedHeader['pqc_kid'] };
+    return { alg, kid: protectedHeader['pqc_kid'] };
   }
 
   /**
@@ -208,11 +213,17 @@ export class PqcPolicy {
       throw new InvalidTokenError(PQC_REFUSAL.key);
     }
     const publicKey = await this.#publicKey(assertion.alg, assertion.kid);
-    const signatureBytes = decodeBase64Url(signature, ML_DSA_65_SIGNATURE_BYTES);
+    const signatureBytes = decodeBase64Url(
+      signature,
+      ML_DSA_PARAMETER_SETS[assertion.alg].signatureBytes
+    );
     // The JWS signing input (RFC 7515 §5.1): the token up to its last full
     // stop, as ASCII bytes, the same bytes its Ed25519 signature covers.
     const signingInput = new TextEncoder().encode(token.slice(0, token.lastIndexOf('.')));
-    if (signatureBytes === undefined || !verifyMlDsa65(publicKey, signingInput, signatureBytes)) {
+    if (
+      signatureBytes === undefined ||
+      !verifyMlDsa(assertion.alg, publicKey, signingInput, signatureBytes)
+    ) {
       throw new InvalidTokenError(PQC_REFUSAL.signature);
     }
   }
@@ -236,8 +247,8 @@ export class PqcPolicy {
     );
   }
 
-  /** Step 7: the raw ML-DSA public key, by the JWKS cache rule and the deny-list. */
-  async #publicKey(alg: string, kid: string | undefined): Promise<Uint8Array> {
+  /** Step 7: the raw ML-DSA public key of `alg`, by the JWKS cache rule and the deny-list. */
+  async #publicKey(alg: MlDsaAlgorithm, kid: string | undefined): Promise<Uint8Array> {
     let pub: unknown;
     try {
       ({ pub } = await this.#jwks.resolveAkpKey(alg, kid));
@@ -255,8 +266,9 @@ export class PqcPolicy {
         jwksUnavailable: isJwksUnavailable(error),
       });
     }
-    const publicKey = decodeBase64Url(pub, ML_DSA_65_PUBLIC_KEY_BYTES);
-    if (publicKey === undefined || publicKey.length !== ML_DSA_65_PUBLIC_KEY_BYTES) {
+    const { publicKeyBytes } = ML_DSA_PARAMETER_SETS[alg];
+    const publicKey = decodeBase64Url(pub, publicKeyBytes);
+    if (publicKey === undefined || publicKey.length !== publicKeyBytes) {
       throw new InvalidTokenError(PQC_REFUSAL.key);
     }
     return publicKey;

@@ -5,7 +5,7 @@ import {
   registerSignatureBackend,
   resetSignatureBackends,
 } from './backend-registry';
-import { mlDsa65Backend } from './backends/ml-dsa-65';
+import { mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
 import type { SignatureBackend } from './primitives';
 
 describe('getSignatureBackend (runtime algorithm gating)', () => {
@@ -13,6 +13,14 @@ describe('getSignatureBackend (runtime algorithm gating)', () => {
     const backend = getSignatureBackend('ML-DSA-65', ['EdDSA', 'ML-DSA-65']);
     expect(backend).toBe(mlDsa65Backend);
     expect(backend.algorithm).toBe('ML-DSA-65');
+  });
+
+  it('returns the ML-DSA-87 backend when it is enabled (#1198), gated on its own', () => {
+    expect(getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-87'])).toBe(mlDsa87Backend);
+    expect(getSignatureBackend('ML-DSA-87', ['ML-DSA-87']).algorithm).toBe('ML-DSA-87');
+    // Enabling one parameter set does not enable the other.
+    expect(() => getSignatureBackend('ML-DSA-87', ['EdDSA', 'ML-DSA-65'])).toThrow(/not enabled/);
+    expect(() => getSignatureBackend('ML-DSA-65', ['EdDSA', 'ML-DSA-87'])).toThrow(/not enabled/);
   });
 
   it('throws when ML-DSA-65 is requested but not enabled (fail-fast flag)', () => {

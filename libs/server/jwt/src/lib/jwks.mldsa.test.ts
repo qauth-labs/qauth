@@ -38,7 +38,20 @@ describe('exportMlDsaPublicJwk (#246 AKP JWK)', () => {
 
   it('rejects a private key or a non-ML-DSA key', () => {
     const { privateKey } = noble.generateKeyPair({ extractable: true });
-    expect(() => exportMlDsaPublicJwk(privateKey)).toThrow(/public ML-DSA-65/);
+    expect(() => exportMlDsaPublicJwk(privateKey)).toThrow(/public ML-DSA key/);
+  });
+
+  it('exports an ML-DSA-87 public key under its own alg, with its 2592-byte key (#1198)', () => {
+    const noble87 = getSignatureBackend('ML-DSA-87', ['ML-DSA-87']);
+    const { privateKey } = noble87.generateKeyPair({ extractable: true });
+    const publicKey = deriveMlDsaPublicKey(privateKey);
+    const jwk = exportMlDsaPublicJwk(publicKey, 'k1-mldsa87');
+
+    expect(jwk).toMatchObject({ kty: 'AKP', alg: 'ML-DSA-87', use: 'sig', kid: 'k1-mldsa87' });
+    expect(Buffer.from(jwk.pub, 'base64url')).toHaveLength(2592);
+    expect(jwk.pub).toHaveLength(3456);
+    expect(Object.keys(jwk).sort()).toEqual([...PQC_AKP_PUBLIC_JWK_MEMBERS].sort());
+    expect(() => exportMlDsaPublicJwk(privateKey)).toThrow(/public ML-DSA key/);
   });
 
   // #274: the emitted AKP JWK must match the RFC 9964 member set EXACTLY.

@@ -1,8 +1,12 @@
 # @qauth-labs/crypto-native
 
-Native ML-DSA-65 (FIPS 204) signing backend over [`aws-lc-rs`](https://crates.io/crates/aws-lc-rs),
+Native ML-DSA-65 and ML-DSA-87 (FIPS 204) signing backends over [`aws-lc-rs`](https://crates.io/crates/aws-lc-rs),
 implementing the same `SignatureBackend` interface as the pure-TS
-`@noble/post-quantum` backend in `@qauth-labs/core-crypto` (ADR-005, #244).
+`@noble/post-quantum` backends in `@qauth-labs/core-crypto` (ADR-005, #244;
+ML-DSA-87 since #1198). Both sets use one API of the crate:
+`PqdsaKeyPair::from_seed` with `ML_DSA_65_SIGNING` or `ML_DSA_87_SIGNING`,
+`PqdsaKeyPair::sign`, and `UnparsedPublicKey::new` with `ML_DSA_65` or
+`ML_DSA_87`. `NATIVE_ML_DSA_BACKENDS` holds one backend per set.
 
 Byte-for-byte interoperable with the noble backend: both key off the same
 32-byte seed, so keys, exports, and signatures cross-verify. Swapping backends

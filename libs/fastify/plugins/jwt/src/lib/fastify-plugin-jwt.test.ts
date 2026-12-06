@@ -1,6 +1,6 @@
 import { generateKeyPairSync, KeyObject } from 'node:crypto';
 
-import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
+import { jwsSigningInputDigest, type SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import {
   createTestSigner,
   type TestSigner,
@@ -33,7 +33,7 @@ import type {
 import { jwtPlugin } from './fastify-plugin-jwt';
 
 /** Operator-enabled algorithm set (SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65). */
-const PQC_ENABLED = ['EdDSA', 'ML-DSA-65'] as const;
+const PQC_ENABLED = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'] as const;
 
 const ISSUER_A = 'https://a.test.example.com';
 const ISSUER_B = 'https://b.test.example.com';
@@ -79,7 +79,13 @@ interface TestRealms {
 }
 
 async function createRealms(
-  options: { hybridSigning?: boolean; rs256?: boolean; refreshIntervalMs?: number } = {}
+  options: {
+    hybridSigning?: boolean;
+    rs256?: boolean;
+    refreshIntervalMs?: number;
+    /** The second key of realm A's token pair, with hybrid signing on (#1198). */
+    hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+  } = {}
 ): Promise<TestRealms> {
   const signer = createTestSigner({
     hybridSigning: options.hybridSigning === true,
@@ -95,6 +101,9 @@ async function createRealms(
       issuer: ISSUER_A,
       rs256: options.rs256 === true,
       ...(options.hybridSigning === true ? {} : { ed25519PrivateKey: realmAKey }),
+      ...(options.hybridCompanion === undefined
+        ? {}
+        : { hybridCompanion: options.hybridCompanion }),
     }),
     issuer: ISSUER_A,
   };
@@ -1214,7 +1223,7 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
 });
 
 /**
- * THE SERVER CHECKS THE ML-DSA-65 HALF OF ITS OWN TOKENS (ADR-005, #1187).
+ * THE SERVER CHECKS THE ML-DSA HALF OF ITS OWN TOKENS (ADR-005, #1187, #1198).
  * With hybrid signing on, `verifyOwnAccessToken`, `requireJwt` and
  * `verifyRequestAccessToken` read the signature stored under the digest of the
  * token's JWS Signing Input (ADR-022 §2, #1232), or under its `jti` for a token
@@ -1237,11 +1246,22 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     return { entries, legacy, lookup };
   }
 
-  async function hybridApp(store: ReturnType<typeof signatureStore>) {
-    const realms = await createRealms({ hybridSigning: true });
+  async function hybridApp(
+    store: ReturnType<typeof signatureStore>,
+    options: {
+      hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+      enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
+    } = {}
+  ) {
+    const realms = await createRealms({
+      hybridSigning: true,
+      ...(options.hybridCompanion === undefined
+        ? {}
+        : { hybridCompanion: options.hybridCompanion }),
+    });
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
-      enabledSignatureAlgorithms: PQC_ENABLED,
+      enabledSignatureAlgorithms: options.enabledSignatureAlgorithms ?? PQC_ENABLED,
       pqcSignatureLookup: store.lookup,
     });
     return { realms, app };
@@ -1382,7 +1402,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
       const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, token);
       await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
-      await expect(refused).rejects.toThrow('no ML-DSA-65 signature is stored');
+      await expect(refused).rejects.toThrow('no ML-DSA signature is stored');
       expect(store.lookup).toHaveBeenCalledWith({
         digest: jwsSigningInputDigest(token),
         jti: payload(token)['jti'],
@@ -1403,7 +1423,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
       const refused = app.jwtUtils.verifyOwnAccessToken(realms.a, forged);
       await expect(refused).rejects.toBeInstanceOf(JWTInvalidError);
-      await expect(refused).rejects.toThrow('ML-DSA-65 signature does not verify');
+      await expect(refused).rejects.toThrow('ML-DSA signature does not verify');
       expect((await callProtected(app, forged)).statusCode).toBe(401);
       // The real token still passes.
       expect((await callProtected(app, real.token)).statusCode).toBe(200);
@@ -1422,7 +1442,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       if (secondStored === undefined) throw new Error('nothing stored');
       store.entries.set(first.digest, secondStored);
       await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, first.token)).rejects.toThrow(
-        'ML-DSA-65 signature does not verify'
+        'ML-DSA signature does not verify'
       );
     } finally {
       await app.close();
@@ -1518,8 +1538,76 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
         clientId: 'client-1',
       });
       await expect(app.verifyRequestAccessToken(request(classical), policy)).rejects.toThrow(
-        'no ML-DSA-65 signature is stored'
+        'no ML-DSA signature is stored'
       );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('checks the ML-DSA-87 half of a realm whose pair has an ML-DSA-87 partner (#1198)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, { hybridCompanion: 'ML-DSA-87' });
+    try {
+      const { token, digest } = await issueHybrid(app, realms.a, store);
+      const pqcKid = header(token)['pqc_kid'];
+      expect(header(token)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
+      expect(store.entries.get(digest)?.pqcAlg).toBe('ML-DSA-87');
+      // FIPS 204: 4627 bytes, 6170 characters of base64url.
+      expect(store.entries.get(digest)?.pqcSignature).toHaveLength(6170);
+      const keys = await realms.signer.signer.getVerificationKeys(
+        'local',
+        realms.a.id,
+        'token_signing'
+      );
+      expect(keys.find((key) => key.kid === pqcKid)).toMatchObject({
+        algorithm: 'ML-DSA-87',
+        publicJwk: { kty: 'AKP', alg: 'ML-DSA-87' },
+      });
+
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      expect((await callProtected(app, token)).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a token whose stored signature names another parameter set than its signed pqc_alg (#1198)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, { hybridCompanion: 'ML-DSA-87' });
+    try {
+      const { token, digest } = await issueHybrid(app, realms.a, store);
+      const stored = store.entries.get(digest);
+      if (stored === undefined) throw new Error('nothing stored');
+
+      store.entries.set(digest, { ...stored, pqcAlg: 'ML-DSA-65' });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      store.entries.set(digest, { ...stored, pqcAlg: 'ML-DSA-44' });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
+        'of no ML-DSA parameter set this server verifies'
+      );
+      expect((await callProtected(app, token)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses, and never answers 500, an ML-DSA-87 half the operator did not enable (#1198)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, {
+      hybridCompanion: 'ML-DSA-87',
+      enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65'],
+    });
+    try {
+      const { token } = await issueHybrid(app, realms.a, store);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      expect((await callProtected(app, token)).statusCode).toBe(401);
     } finally {
       await app.close();
     }

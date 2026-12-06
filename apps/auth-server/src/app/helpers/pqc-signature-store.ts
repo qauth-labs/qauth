@@ -5,9 +5,10 @@ import type { FastifyInstance } from 'fastify';
 import { REDIS_KEYS } from '../constants/redis-keys';
 
 /**
- * THE STORE OF DETACHED ML-DSA-65 SIGNATURES (ADR-022 §2 and §5, #1232).
+ * THE STORE OF DETACHED ML-DSA SIGNATURES (ADR-022 §2 and §5, #1232), of
+ * either parameter set (ML-DSA-65 or ML-DSA-87, #1198): an entry names its own.
  *
- * A hybrid token's ML-DSA-65 signature travels apart from the token, so the
+ * A hybrid token's ML-DSA signature travels apart from the token, so the
  * server keeps it from signing until the token's `exp`, under the digest of
  * the token's JWS Signing Input (`pqc-signature:<digest>`). Three readers find
  * it there: the reference endpoint `GET /pqc/signature`, which has the digest
@@ -34,9 +35,9 @@ export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavai
 /** The path of the reference endpoint on a realm's issuer (ADR-022 §2). */
 export const PQC_SIGNATURE_ENDPOINT_PATH = '/pqc/signature';
 
-/** The detached ML-DSA-65 half of a hybrid token, as introspection hands it out. */
+/** The detached ML-DSA half of a hybrid token, as introspection hands it out. */
 export interface StoredPqcSignature {
-  /** base64url detached ML-DSA-65 signature over the token's JWS Signing Input. */
+  /** base64url detached ML-DSA signature over the token's JWS Signing Input. */
   pqcSignature: string;
   /** The parallel PQC algorithm. Authoritative copy is the signed `pqc_alg` header. */
   pqcAlg: string;

@@ -188,6 +188,19 @@ describe('the signer wire format (#497)', () => {
     expect(Object.isFrozen(jwks.keys[0])).toBe(true);
   });
 
+  it('passes on a hybrid answer of a parameter set this side knows, and refuses another (#1198)', () => {
+    for (const pqcAlg of ['ML-DSA-65', 'ML-DSA-87']) {
+      expect(
+        decodeSignerResult('signHybrid', { token: 'a.b.c', pqcSignature: 'sig', pqcAlg })
+      ).toEqual({ token: 'a.b.c', pqcSignature: 'sig', pqcAlg });
+    }
+    for (const pqcAlg of ['ML-DSA-44', 'ml-dsa-87', 'EdDSA', '', 87]) {
+      expect(() =>
+        decodeSignerResult('signHybrid', { token: 'a.b.c', pqcSignature: 'sig', pqcAlg })
+      ).toThrow(SignerWireFormatError);
+    }
+  });
+
   it("sends an error's public fields and never its message", () => {
     const denied = encodeSignerError(
       new SignerAccessDeniedError('web', 'signJws', 'token_signing')

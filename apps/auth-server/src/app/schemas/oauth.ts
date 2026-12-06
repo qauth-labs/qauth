@@ -709,9 +709,9 @@ export const introspectResponseSchema = z.object({
   /**
    * ADR-005 / #275 — reference delivery of the post-quantum component.
    *
-   * When the server issues hybrid (Ed25519 + ML-DSA-65) tokens, the bearer
-   * itself stays a small Ed25519 compact JWS and the ~4.4 KB detached ML-DSA-65
-   * signature is delivered HERE, in the introspection body (no header/cookie
+   * When the server issues hybrid (Ed25519 + ML-DSA-65 or ML-DSA-87) tokens,
+   * the bearer itself stays a small Ed25519 compact JWS and the detached ML-DSA
+   * signature (~4.4 KB for ML-DSA-65, ~6.2 KB for ML-DSA-87) is delivered HERE, in the introspection body (no header/cookie
    * ceiling). A PQC-capable resource server verifies it over the token's JWS
    * signing-input using the `AKP` key published in JWKS.
    *

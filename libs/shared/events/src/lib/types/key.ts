@@ -83,6 +83,7 @@ export const ROTATING_KEY_ALGORITHMS = [
   'EdDSA',
   'RS256',
   'ML-DSA-65',
+  'ML-DSA-87',
   'ECDH-ES',
   'A256GCM',
   'HS256',
@@ -95,7 +96,7 @@ const rotatedKeySchema = z
   .strictObject({
     keyId: z.string().min(1).max(255).describe('The `kid` of the key. Never the key itself.'),
     algorithm: extensibleEnum(ROTATING_KEY_ALGORITHMS).describe(
-      "The key's algorithm, such as `EdDSA`, or `ML-DSA-65` for the second key of a hybrid pair. The set may grow in a minor release."
+      "The key's algorithm, such as `EdDSA`, or `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid pair. The set may grow in a minor release."
     ),
   })
   .describe('One key of the step.');

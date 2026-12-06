@@ -85,6 +85,8 @@ export {
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
   getKeyPurpose,
+  hybridCompanionsOf,
+  isHybridCompanion,
   isKeyPurpose,
   KEY_ALGORITHM_KINDS,
   KEY_ALGORITHMS,

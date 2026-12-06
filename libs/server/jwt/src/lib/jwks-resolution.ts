@@ -1,3 +1,5 @@
+import { isMlDsaAlgorithm } from '@qauth-labs/core-crypto';
+
 import type { AkpJwk, PublicJwk, Rs256Jwk } from './jwks';
 
 /**
@@ -18,7 +20,7 @@ export type PublishedJwk = PublicJwk | Rs256Jwk | AkpJwk;
 export interface JwksKeySelector {
   /** `kid` from the token's protected header (`kid` for OKP, `pqc_kid` for AKP). */
   kid?: string;
-  /** Required algorithm — `'EdDSA'` or `'ML-DSA-65'`. Never inferred from `kid`. */
+  /** Required algorithm — `'EdDSA'`, `'ML-DSA-65'` or `'ML-DSA-87'`. Never inferred from `kid`. */
   alg: string;
 }
 
@@ -26,7 +28,7 @@ export interface JwksKeySelector {
 function expectedKty(alg: string): string | undefined {
   if (alg === 'EdDSA') return 'OKP';
   if (alg === 'RS256') return 'RSA';
-  if (alg === 'ML-DSA-65') return 'AKP';
+  if (isMlDsaAlgorithm(alg)) return 'AKP';
   return undefined;
 }
 

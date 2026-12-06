@@ -130,6 +130,13 @@ key of `token_signing` comes with its ML-DSA-65 partner:
 pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing
 ```
 
+For an ML-DSA-87 partner instead
+([#1198](https://github.com/qauth-labs/qauth/issues/1198)), add
+`--companion=ML-DSA-87`. A realm that has a pair changes its partner by a new
+one: create it with `--status=next` and the partner, and the scheduled
+rotation switches to the whole pair
+([An ML-DSA-87 partner](/operate/keys/#an-ml-dsa-87-partner)).
+
 ### Check it
 
 From outside, with `curl`, `jq` and Node.js, against the realm's issuer
@@ -144,7 +151,7 @@ input, through the shell's own `printf`, so other users of the host cannot
 read them in the process list.
 
 ```bash
-# The JWKS lists an AKP key with alg ML-DSA-65 beside the OKP key.
+# The JWKS lists an AKP key with alg ML-DSA-65 (or ML-DSA-87) beside the OKP key.
 curl -s https://auth.example.com/.well-known/jwks.json | jq '[.keys[] | {kty, alg, kid}]'
 
 # A token from a machine client of the realm (client_secret_basic here).
@@ -169,7 +176,8 @@ printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
 ```
 
 The introspection call prints `"active": true`, `"pqc_alg": "ML-DSA-65"` and a
-signature 4412 characters long. The resource server's client must be one the
+signature 4412 characters long, or `"pqc_alg": "ML-DSA-87"` and 6170
+characters for a realm whose pair has that partner. The resource server's client must be one the
 realm lets introspect the token, as for any introspection: its audience
 includes the token's. The last call prints `200`: the guard verified both
 signatures, and the route's handler sees `tokenClaims.pqcVerified` set to
@@ -320,30 +328,32 @@ relying party checks their Ed25519 or RS256 signature alone.
 Measured on 2026-12-05 by the size bench,
 `apps/auth-server/src/app/token-size.bench.test.ts`
 ([#1194](https://github.com/qauth-labs/qauth/issues/1194); ADR-005 has the
-table of 2026-12-04, taken before the store moved to the digest key), on a
-user token from the authorization code grant and an agent token with an `act`
-chain of depth 2:
+table of 2026-12-04, taken before the store moved to the digest key, and the
+ML-DSA-87 table of [#1198](https://github.com/qauth-labs/qauth/issues/1198)),
+on a user token from the authorization code grant and an agent token with an
+`act` chain of depth 2, for a realm whose pair has an ML-DSA-65 partner and
+for one whose pair has an ML-DSA-87 partner:
 
-| What                                                      | Bytes     |
-| --------------------------------------------------------- | --------- |
-| User access token (the bearer JWS)                        | 1007      |
-| Agent access token, `act` chain of depth 2                | 970       |
-| Detached ML-DSA-65 signature, raw                         | 3309      |
-| Detached ML-DSA-65 signature, base64url                   | 4412      |
-| Store entry per live access token (key 57, value 4518)    | 4575      |
-| Store entries for 10 000 live access tokens               | 43.6 MiB  |
-| Store entries for 100 000 live access tokens              | 436.3 MiB |
-| Introspection response, user token, with `pqc_signature`  | 4747      |
-| Introspection response, agent token, with `pqc_signature` | 4728      |
-| Reference endpoint answer (`GET /pqc/signature`)          | 4454      |
-| Realm JWKS, one active hybrid pair                        | 2876      |
-| Realm JWKS, one active and one retired hybrid pair        | 5742      |
+| What                                                      | ML-DSA-65 | ML-DSA-87 |
+| --------------------------------------------------------- | --------- | --------- |
+| User access token (the bearer JWS)                        | 1007      | 1007      |
+| Agent access token, `act` chain of depth 2                | 970       | 970       |
+| Detached signature, raw                                   | 3309      | 4627      |
+| Detached signature, base64url                             | 4412      | 6170      |
+| Store entry per live access token                         | 4575      | 6333      |
+| Store entries for 10 000 live access tokens               | 43.6 MiB  | 60.4 MiB  |
+| Store entries for 100 000 live access tokens              | 436.3 MiB | 604.0 MiB |
+| Introspection response, user token, with `pqc_signature`  | 4747      | 6505      |
+| Introspection response, agent token, with `pqc_signature` | 4728      | 6486      |
+| Reference endpoint answer (`GET /pqc/signature`)          | 4454      | 6212      |
+| Realm JWKS, one active hybrid pair                        | 2876      | 3729      |
+| Realm JWKS, one active and one retired hybrid pair        | 5742      | 7448      |
 
 **Redis.** Each live hybrid access token keeps one entry,
 `pqc-signature:<digest>`, until the token expires. The number of live tokens
 is the rate at which the server issues access tokens times their lifetime: 10
 tokens a second with the default 900 seconds is 9000 live tokens, about 39
-MiB. A `development` client's tokens live 28800 seconds by default, 32 times as
+MiB, or 54 MiB with an ML-DSA-87 partner. A `development` client's tokens live 28800 seconds by default, 32 times as
 long. The memory above is for the entries alone: Redis adds its own overhead
 per key and rounds each allocation up. Size Redis with `MEMORY USAGE` on a
 sample `pqc-signature:*` key of your own instance, and alert on its memory use.

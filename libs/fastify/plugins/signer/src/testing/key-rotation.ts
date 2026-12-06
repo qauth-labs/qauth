@@ -1,4 +1,8 @@
-import { DEFAULT_KEY_RETIRED_RETENTION_DAYS } from '@qauth-labs/server-keys';
+import {
+  DEFAULT_KEY_RETIRED_RETENTION_DAYS,
+  isHybridCompanion,
+  KEY_PURPOSES,
+} from '@qauth-labs/server-keys';
 import type { KeyFactory, RealmKeyBootStore } from '@qauth-labs/server-keys/custody';
 
 /**
@@ -13,7 +17,8 @@ import type { KeyFactory, RealmKeyBootStore } from '@qauth-labs/server-keys/cust
  * as `next` itself. The realm's active key of the algorithm moves from
  * `active` to `retired`, and the `next` key becomes `active`, in one
  * transaction under the realm's key lock. With hybrid signing on, an EdDSA
- * rotation brings a new ML-DSA-65 key with it, and both keys of the old pair
+ * rotation brings a new ML-DSA key with it, of the old pair's parameter set
+ * unless `companion` names the other (#1198), and both keys of the old pair
  * retire together (ADR-005). The retired keys stay published, and so in the
  * realm's verification set, until `unpublishAt`: their retention.
  *
@@ -27,10 +32,15 @@ const DAY_MS = 86_400_000;
 /** What to rotate, and how long the retired keys stay published. */
 export interface TokenKeyRotationOptions {
   /**
-   * The algorithm to rotate: `EdDSA` by default, with its ML-DSA-65 partner
+   * The algorithm to rotate: `EdDSA` by default, with its ML-DSA partner
    * when hybrid signing is on, or `RS256`.
    */
   readonly algorithm?: 'EdDSA' | 'RS256';
+  /**
+   * The new pair's ML-DSA partner, when the rotation creates it: the active
+   * pair's by default (ML-DSA-65 for a realm without one). #1198.
+   */
+  readonly companion?: 'ML-DSA-65' | 'ML-DSA-87';
   /**
    * How long a retired key stays published after the switch, in ms: 14 days
    * by default (`DEFAULT_KEY_RETIRED_RETENTION_DAYS`). `0` ends its retention
@@ -48,10 +58,47 @@ export interface RotatedTokenKey {
 /** What to pre-publish. */
 export interface TokenKeyPrepublicationOptions {
   /**
-   * The algorithm of the `next` key: `EdDSA` by default, with its ML-DSA-65
+   * The algorithm of the `next` key: `EdDSA` by default, with its ML-DSA
    * partner when hybrid signing is on, or `RS256`.
    */
   readonly algorithm?: 'EdDSA' | 'RS256';
+  /** The `next` pair's ML-DSA partner: the active pair's by default. #1198. */
+  readonly companion?: 'ML-DSA-65' | 'ML-DSA-87';
+}
+
+const TOKEN_SIGNING = KEY_PURPOSES.token_signing;
+
+/**
+ * The ML-DSA partner a new `algorithm` pair takes: `requested`, or else the
+ * one of the realm's active pair, as the rotation job keeps it (#1198).
+ * `undefined` for a key that has no partner, which the factory then decides.
+ */
+async function companionOf<Tx>(
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  algorithm: string,
+  requested: 'ML-DSA-65' | 'ML-DSA-87' | undefined,
+  tx: Tx
+): Promise<'ML-DSA-65' | 'ML-DSA-87' | undefined> {
+  if (requested !== undefined) return requested;
+  const active = await store.listByRealm(
+    realmId,
+    { purpose: 'token_signing', scopeId: null, status: 'active' },
+    tx
+  );
+  const pairs = new Set(
+    active
+      .filter((key) => key.algorithm === algorithm)
+      .map((key) => key.pairId)
+      .filter((pairId) => pairId !== null)
+  );
+  const partner = active.find(
+    (key) =>
+      key.pairId !== null &&
+      pairs.has(key.pairId) &&
+      isHybridCompanion(TOKEN_SIGNING, key.algorithm)
+  );
+  return partner?.algorithm as 'ML-DSA-65' | 'ML-DSA-87' | undefined;
 }
 
 /** What one pre-publication created. */
@@ -130,11 +177,13 @@ export async function prepublishTokenKeys<Tx>(
     if ((await nextTokenKeys(store, realmId, algorithm, tx)).length > 0) {
       throw new Error(`The realm already has a next ${algorithm} key`);
     }
+    const companion = await companionOf(store, realmId, algorithm, options.companion, tx);
     const created = await factory.createKey({
       realmId,
       purpose: 'token_signing',
       algorithm,
       status: 'next',
+      ...(companion === undefined ? {} : { companion }),
       tx,
     });
     return Object.freeze({
@@ -172,6 +221,10 @@ export async function rotateTokenKeys<Tx>(
   return store.transaction(async (tx) => {
     await store.lockRealm(realmId, tx);
     const prepublished = await nextTokenKeys(store, realmId, algorithm, tx);
+    const companion =
+      prepublished.length > 0
+        ? undefined
+        : await companionOf(store, realmId, algorithm, options.companion, tx);
     const created: readonly RotatedTokenKey[] =
       prepublished.length > 0
         ? prepublished
@@ -180,15 +233,23 @@ export async function rotateTokenKeys<Tx>(
             purpose: 'token_signing',
             algorithm,
             status: 'next',
+            ...(companion === undefined ? {} : { companion }),
             tx,
           });
     const algorithms = new Set<string>(created.map((key) => key.algorithm));
+    // A new pair replaces the old one whole, whichever ML-DSA set either has
+    // (#1198): with an ML-DSA partner in the new pair, every active partner retires.
+    const bringsPartner = created.some((key) => isHybridCompanion(TOKEN_SIGNING, key.algorithm));
     const allActive = await store.listByRealm(
       realmId,
       { purpose: 'token_signing', scopeId: null, status: 'active' },
       tx
     );
-    const active = allActive.filter((key) => algorithms.has(key.algorithm));
+    const active = allActive.filter(
+      (key) =>
+        algorithms.has(key.algorithm) ||
+        (bringsPartner && isHybridCompanion(TOKEN_SIGNING, key.algorithm))
+    );
     // A hybrid pair retires whole (ADR-005): a pre-published key without the
     // partner the old pair has would leave half of the old pair active.
     const retiringKids = new Set(active.map((key) => key.kid));
