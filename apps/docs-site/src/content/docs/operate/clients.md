@@ -48,6 +48,7 @@ the patch makes:
 | A change of                                                          | Needs                              |
 | -------------------------------------------------------------------- | ---------------------------------- |
 | the name, the description, `backchannelLogoutSessionRequired`        | `clients.write`                    |
+| `idTokenSignedResponseAlg`, the algorithm of the client's ID tokens  | `clients.write`                    |
 | a scope removed or added, a grant type or response type removed      | `clients.write`                    |
 | a stricter environment, PKCE or DPoP switched on, a shorter lifetime | `clients.write`                    |
 | the redirect URIs, the post-logout redirect URIs                     | `clients.security` and an approval |
