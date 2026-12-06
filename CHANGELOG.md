@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A host KEK rotation is announced as a critical security event**
+  ([#1137], ADR-019 Decision 7). Before `auth-server:keys:rewrap` moves any
+  key, in the transaction that uses its own approval up and writes its admin
+  audit rows, it now emits the new critical `key.kek_rotated` event
+  (`urn:qauth:event:key.kek_rotated:v1-rc.0`) once in every realm that holds
+  a stored key, naming the two KEK references (never a KEK), the
+  operating-system user and the approval id, which the realm's audit row
+  carries as its trace id. Every route that reads the event store sends it:
+  the event API, webhooks, and SSF streams as the QAuth-defined
+  `urn:qauth:secevent:kek-rotated:v1-rc.0` about the realm, which the
+  transmitter's `events_supported` now lists. A run whose event cannot be
+  written moves no key, writes no audit row and exits `1`. The emergency key
+  retirement and the KEK rotation record through one host path, which
+  refuses an announcement that is not a critical security event by the
+  host's operator. A rotation that an admin API route starts, once one
+  exists, will be recorded as that operation's admin event instead.
+  [Keys](https://docs.qauth.dev/operate/keys/#rotating-the-kek-auth-serverkeysrewrap)
+  describes it.
+
 - **A sandbox realm's configuration promotes to its live realm** ([#555],
   ADR-019 Decision 11, ADR-020 §4). The import routes of the admin API,
   `POST /admin/v1-rc.0/realms/{realmId}/imports` and `/imports/apply`, take
@@ -6040,6 +6059,7 @@ It adds migrations 0068 and 0069.
 [#1112]: https://github.com/qauth-labs/qauth/issues/1112
 [#1118]: https://github.com/qauth-labs/qauth/issues/1118
 [#1122]: https://github.com/qauth-labs/qauth/issues/1122
+[#1137]: https://github.com/qauth-labs/qauth/issues/1137
 [#1138]: https://github.com/qauth-labs/qauth/issues/1138
 [#1143]: https://github.com/qauth-labs/qauth/issues/1143
 [#1144]: https://github.com/qauth-labs/qauth/issues/1144
