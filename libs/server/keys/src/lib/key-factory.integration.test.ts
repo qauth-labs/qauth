@@ -75,11 +75,12 @@ const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'RS256', 'E
 /**
  * The start of every PKCS#8 private key this library writes (RFC 5208 §5):
  * version 0, then the algorithm identifier, as DER. Ed25519 (RFC 8410), EC on
- * P-256 (RFC 5480) and rsaEncryption (RFC 8017).
+ * P-256 and on P-384 (RFC 5480, #1245) and rsaEncryption (RFC 8017).
  */
 const PKCS8_HEADERS = [
   '020100300506032b6570',
   '020100301306072a8648ce3d020106082a8648ce3d030107',
+  '020100301006072a8648ce3d020106052b81040022',
   '020100300d06092a864886f70d0101010500',
 ].map((hex) => Buffer.from(hex, 'hex'));
 
