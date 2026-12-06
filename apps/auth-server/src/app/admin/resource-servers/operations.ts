@@ -1,7 +1,6 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
-
 import { PROTECTED_RESOURCE_ACCESS_TOKEN_ALGS } from '@qauth-labs/shared-validation';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { realmHoldsActiveTokenKey } from '../../helpers/access-token-algorithm';
 import type {

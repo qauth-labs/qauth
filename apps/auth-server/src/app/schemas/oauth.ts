@@ -1,5 +1,5 @@
-import { idTokenSignedResponseAlgSchema } from '@qauth-labs/shared-validation';
 import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
+import { idTokenSignedResponseAlgSchema } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import {

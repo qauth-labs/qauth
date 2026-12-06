@@ -2946,7 +2946,7 @@ describe('plain ML-DSA tokens (#1241)', () => {
     try {
       const token = await app.jwtUtils.signAccessToken(
         realms.a,
-        { sub: 'user-1', clientId: 'client-1', audience: 'https://rs.example' },
+        { sub: 'user-1', clientId: 'client-1', aud: 'https://rs.example' },
         { algorithm: 'ML-DSA-87' }
       );
       expect(header(token)).toEqual({

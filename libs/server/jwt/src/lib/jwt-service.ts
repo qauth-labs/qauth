@@ -4,8 +4,8 @@ import {
   CryptoVerificationError,
   type JwsAlgorithm,
   type MlDsaAlgorithm,
-  type SignatureAlgorithm,
   sign,
+  type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 

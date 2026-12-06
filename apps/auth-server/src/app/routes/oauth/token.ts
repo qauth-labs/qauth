@@ -65,7 +65,6 @@ import {
 } from '../../helpers/environment-policy';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
 import { issueAccessTokenWithSignature, tokenMembers } from '../../helpers/hybrid-token';
-import { idTokenSigningOf } from '../../helpers/id-token-algorithm';
 import {
   idJagCredentialProviderType,
   IdJagValidationError,
@@ -73,6 +72,7 @@ import {
   type ValidatedIdJag,
   validateIdJagAssertion,
 } from '../../helpers/id-jag';
+import { idTokenSigningOf } from '../../helpers/id-token-algorithm';
 import { resolveProfileClaimsForScopes } from '../../helpers/profile-claims';
 import {
   type RegisteredResources,

@@ -9,8 +9,8 @@ import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/bac
 import { assertDeveloperClientLimit } from '../../helpers/developer-client-limit';
 import {
   registrationSchemaError,
-  validateAndNormalize,
   rejectRegistration,
+  validateAndNormalize,
 } from '../../helpers/dynamic-client-registration';
 import { idTokenAlgorithmProblem } from '../../helpers/id-token-algorithm';
 import { dynamicRegistrationScopesOf } from '../../helpers/realm-policy-readers';
