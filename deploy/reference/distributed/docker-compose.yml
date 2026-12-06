@@ -9,6 +9,11 @@
 #   web-*, api-* ──mutual TLS──► signer   the KEK and every private key
 #   every role ──► postgres (one user per role), redis
 #
+# Two networks: qauth-edge holds the proxy, the ceremony app and the nodes the
+# proxy forwards to; qauth-internal holds the store, the signer and every QAuth
+# process. The proxy and the ceremony app cannot reach Postgres, Redis or the
+# signer.
+#
 # README.md says what it shows, what it leaves out and how to start it. In
 # short, from this directory:
 #
@@ -20,7 +25,7 @@
 # QAUTH_MIGRATION_RUNNER_IMAGE) and your mail relay (SMTP_*).
 #
 # apps/distributed-e2e runs this file, unchanged, with a test overlay, and
-# checks every claim above: pnpm nx run distributed-e2e:e2e.
+# checks every claim above: pnpm nx run distributed-e2e:test-integration.
 
 name: qauth-distributed
 
@@ -56,12 +61,13 @@ x-qauth-shared-environment: &qauth-shared-environment
   SIGNING_ALGORITHM_MODE: ${SIGNING_ALGORITHM_MODE:-ed25519}
   HYBRID_SIGNING_ENABLED: ${HYBRID_SIGNING_ENABLED:-false}
 
-# What every QAuth process has: the image, the network, the public port, and a
+# What every QAuth process has: the image, the networks, the public port, and a
 # readiness check that holds the next service back until this one is ready.
 x-qauth-node: &qauth-node
   image: ${QAUTH_AUTH_SERVER_IMAGE:?set QAUTH_AUTH_SERVER_IMAGE to the auth-server image, pinned by digest}
   restart: unless-stopped
   networks:
+    - qauth-edge
     - qauth-internal
   healthcheck:
     test:
@@ -180,6 +186,9 @@ services:
       INTERNAL_PEER_ROLES: '{"spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/web":"web","spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/api":"api","spiffe://${QAUTH_TRUST_DOMAIN:-qauth.internal}/scraper":"metrics"}'
     secrets:
       - qauth_kek
+    # Not on qauth-edge: nothing there calls the signer.
+    networks:
+      - qauth-internal
     volumes:
       - ${QAUTH_CERTS_DIR:-./certs}/internal-ca.crt:/run/qauth/tls/ca.crt:ro
       - ${QAUTH_CERTS_DIR:-./certs}/signer.crt:/run/qauth/tls/role.crt:ro
@@ -237,18 +246,21 @@ services:
 
   # The ceremony app's place under /ui/* (Decision 5). The reference app has
   # not shipped: this stub, shared with the proxy's own test, echoes what it
-  # receives. Until the app ships, browser sign-in is not served through the
-  # proxy (README.md).
+  # receives. It is a test server: until the app ships, browser sign-in is not
+  # served through the proxy (README.md). Like the app, it sits on qauth-edge
+  # only, unprivileged and read-only.
   ceremony-app:
     image: node:26-alpine
     command: ['node', '/stub/stub-upstream.mjs']
+    user: node
+    read_only: true
     environment:
       STUB_NAME: ceremony-app
       PORT: '3000'
     volumes:
       - ../proxy/test/stub-upstream.mjs:/stub/stub-upstream.mjs:ro
     networks:
-      - qauth-internal
+      - qauth-edge
 
   # The reference proxy (#482), its rules unchanged: nginx.conf and qauth/
   # come from deploy/reference/proxy. Only proxy/site/ is this deployment's:
@@ -264,7 +276,7 @@ services:
       - ${QAUTH_CERTS_DIR:-./certs}/realm.crt:/etc/nginx/certs/fullchain.pem:ro
       - ${QAUTH_CERTS_DIR:-./certs}/realm.key:/etc/nginx/certs/privkey.pem:ro
     networks:
-      qauth-internal:
+      qauth-edge:
         # The one address TRUST_PROXY names.
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.90}.20
     depends_on:
@@ -286,10 +298,15 @@ secrets:
     file: ${QAUTH_SECRETS_DIR:-./secrets}/kek
 
 networks:
-  qauth-internal:
+  # The proxy, the ceremony app, and the web and api nodes the proxy forwards
+  # to. Its fixed subnet gives the proxy the address TRUST_PROXY names.
+  qauth-edge:
     ipam:
       config:
         - subnet: ${QAUTH_NETWORK_PREFIX:-172.30.90}.0/24
+  # Postgres, Redis, the signer and every QAuth process; never the proxy or the
+  # ceremony app.
+  qauth-internal: {}
 
 volumes:
   postgres_data:
