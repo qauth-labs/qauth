@@ -294,7 +294,10 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * comes next.
      *
      * @throws JWTInvalidError when the token is malformed, is neither EdDSA
-     *   nor ES384, or names a key the realm does not list for verification
+     *   nor ES384, or names a key the realm does not list for verification.
+     *   An RS256 access token, which the server signs only for a registered
+     *   resource that asked for it (#1177), is refused here: it is for that
+     *   resource, never for the server's own APIs.
      */
     async function accessTokenKeys(
       realm: Pick<TokenRealm, 'id'>,
@@ -585,7 +588,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384'] as const;
 
     const jwtUtils: JwtUtils = {
-      async signAccessToken(realm, payload) {
+      async signAccessToken(realm, payload, signingOptions = {}) {
         // `expiresInOverride` replaces the configured lifespan, verbatim: the
         // token endpoint passes the lifetime of the token's realm (#527), or
         // a shorter one it computed (RFC 8693 token-exchange clamps to the
@@ -593,10 +596,18 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // fallback for a caller that passes none.
         const { expiresInOverride, expiresNotAfter, ...fields } = payload;
         const { claims, audience } = buildAccessTokenClaims(fields);
+        // #1177: a registered resource that asked for RS256 gets its token
+        // signed with the realm's RS256 key, the one that signs its ID
+        // tokens; `typ: at+jwt` tells the two apart. Named only then: with no
+        // algorithm the signer takes the realm's classical key (#1245). A
+        // realm with no active RS256 key is refused by the signer, never
+        // signed with another key.
+        const algorithm = signingOptions.algorithm === 'RS256' ? 'RS256' : undefined;
         return signer.signJws(SIGNER_CALLER, {
           realmId: realm.id,
           purpose: 'token_signing',
           typ: ACCESS_TOKEN_TYP,
+          ...(algorithm === undefined ? {} : { algorithm }),
           claims: withLifetime(
             claims,
             audience,
@@ -647,7 +658,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         // #309: a realm with an active RS256 key signs its ID tokens with
         // RS256 (what the OIDC Basic/Config certification suite, #286,
         // requires to verify); otherwise with its classical key, EdDSA or
-        // ES384 (#1245). Access tokens always take the classical key. Either
+        // ES384 (#1245). Access tokens take the classical key, unless a
+        // registered resource asked for RS256 (#1177). Either
         // way the signer stamps the key's `kid`, so the ID token resolves
         // unambiguously against the realm's JWKS.
         const { expiresInOverride, ...fields } = payload;
