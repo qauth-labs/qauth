@@ -48,4 +48,8 @@ runs on the first, the rotation suite on the second. The target runs alone on it
 (`parallelism: false`), so the other integration suites' containers do not compete with the
 deployment's ten.
 
+The `Distributed deployment (nightly)` workflow (`distributed-e2e-nightly.yml`) runs every suite
+on main each night at 02:41 UTC, and by hand. It catches a change the target's inputs leave out,
+such as a dependency update.
+
 The project's unit tests (`src/**/*.test.ts`, without Docker) run with the fast suite.
