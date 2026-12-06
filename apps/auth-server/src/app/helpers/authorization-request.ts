@@ -5,6 +5,15 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
 import type { AuthorizeQuery } from '../schemas/oauth';
+import {
+  accessTokenAlgorithmOf,
+  AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+  AUDIENCE_ALGORITHM_CONFLICT_REASON,
+  needsRegisteredResources,
+  RESOURCE_NOT_LISTED_DESCRIPTION,
+  RESOURCE_NOT_LISTED_REASON,
+  unlistedAlgorithmResources,
+} from './access-token-algorithm';
 import { mintAuthorizationCode } from './authorization-code';
 import type { AuthorizationErrorParams } from './authorization-error';
 import {
@@ -50,10 +59,11 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * interaction the endpoint started for it ends.
  *
  * 1. {@link checkAuthorizationRequest}: the client, its redirect URI, the
- *    environment policy, the grant and response type, then `dpop_jkt`. These
- *    need no user. A failure of the first four is a `400` that never
- *    redirects; a malformed `dpop_jkt` is an error for the client's
- *    `redirect_uri`.
+ *    environment policy, the grant and response type, then `dpop_jkt`, then
+ *    whether the `resource` values take one access-token algorithm (#1177).
+ *    These need no user. A failure of the first four is a `400` that never
+ *    redirects; a malformed `dpop_jkt` and resources that take different
+ *    algorithms are an error for the client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
  *    scope allowlist, the QAuth API audiences, the consent, the step-up gate,
@@ -258,6 +268,46 @@ export async function checkAuthorizationRequest(
         iss,
       },
     };
+  }
+
+  // #1177: a registered resource that asked for RS256 is issued a token only
+  // for a client whose `audience` lists it, and the token is one credential
+  // for every resource it names, signed with one algorithm, so resources that
+  // take different ones can share no token. Either request is refused here,
+  // before anyone signs in for a code the token endpoint would refuse. The
+  // token endpoint checks again, with the resources the token is issued for.
+  // QAuth's own audiences take the realm's own algorithm: the registrations
+  // are read only when they can decide.
+  const resources = query.resource ?? [];
+  if (resources.length > 0 && needsRegisteredResources(resources)) {
+    const registered = await registeredResourcesOf(fastify, realm.id);
+    const refusal =
+      unlistedAlgorithmResources(client.audience, resources, registered).length > 0
+        ? { reason: RESOURCE_NOT_LISTED_REASON, description: RESOURCE_NOT_LISTED_DESCRIPTION }
+        : accessTokenAlgorithmOf(resources, registered).kind === 'conflict'
+          ? {
+              reason: AUDIENCE_ALGORITHM_CONFLICT_REASON,
+              description: AUDIENCE_ALGORITHM_CONFLICT_DESCRIPTION,
+            }
+          : undefined;
+    if (refusal !== undefined) {
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:authorization.failed:v1-rc.0',
+        { error: 'invalid_target', reason: refusal.reason },
+        clientEvent
+      );
+      return {
+        kind: 'refused',
+        client,
+        params: {
+          error: 'invalid_target',
+          error_description: refusal.description,
+          state: query.state ?? undefined,
+          iss,
+        },
+      };
+    }
   }
 
   return {

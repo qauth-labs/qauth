@@ -1,4 +1,6 @@
 import { jwsSigningInputDigest } from '@qauth-labs/core-crypto';
+import { jwtPlugin } from '@qauth-labs/fastify-plugin-jwt';
+import { createTestSigner } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import {
   InvalidClientError,
   JWTExpiredError,
@@ -12,6 +14,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
+import { realmIssuer } from '../../helpers/realm-url';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { emitUserEvent } from '../../helpers/user-events';
 
@@ -1703,5 +1706,73 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
 
     expect(result['active']).toBe(true);
     expect(result).not.toHaveProperty('pqc_signature');
+  });
+});
+
+describe('POST /oauth/introspect — an RS256 access token (#1177)', () => {
+  /**
+   * The route's stub, with the real JWT plugin's own check over a realm that
+   * holds an EdDSA and an RS256 `token_signing` key, and a token signed with
+   * each.
+   */
+  async function introspectSigned() {
+    // The signer takes UUID realm ids only.
+    const realmRow = testRealm({ id: '0192b000-0000-7000-8000-000000001177' });
+    const issuer = realmIssuer(realmRow);
+    const signer = createTestSigner();
+    await signer.addRealm({ id: realmRow.id, issuer, rs256: true });
+    const plugin = Fastify({ logger: false });
+    await plugin.register(jwtPlugin, {
+      signer: signer.signer,
+      requestRealm: () => ({ id: realmRow.id, issuer }),
+      accessTokenLifespan: 900,
+      refreshTokenLifespan: 86400,
+    });
+    await plugin.ready();
+    const realm = { id: realmRow.id, issuer };
+    const payload = { sub: '019dbc24-7a2d-724d-bf26-1923f21f2234', clientId: 'client-123' };
+    const rsa = await plugin.jwtUtils.signAccessToken(
+      realm,
+      { ...payload, aud: 'https://legacy.example/api' },
+      { algorithm: 'RS256' }
+    );
+    const own = await plugin.jwtUtils.signAccessToken(realm, payload);
+
+    const { fastify, ctx } = createFastifyStub();
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockImplementation(
+      plugin.jwtUtils.verifyOwnAccessToken
+    );
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+      id: 'client-1',
+      clientId: 'client-123',
+      clientSecretHash: 'hashed-secret',
+      enabled: true,
+    });
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    await introspectRoute(fastify);
+    const introspect = async (token: string) => {
+      if (!ctx.handler) throw new Error('Introspect handler was not registered');
+      return (await ctx.handler(
+        {
+          realm: realmRow,
+          body: { token, client_id: 'client-123', client_secret: 'secret' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        { send: (body: unknown) => body }
+      )) as Record<string, unknown>;
+    };
+    return { rsa, own, introspect, close: () => plugin.close() };
+  }
+
+  it('answers active: false for it: the token is for the resource that asked for it, not for QAuth', async () => {
+    const { rsa, own, introspect, close } = await introspectSigned();
+    try {
+      expect(await introspect(rsa)).toEqual({ active: false });
+      // The same realm's token of its own algorithm is active: the check is real.
+      expect(await introspect(own)).toMatchObject({ active: true });
+    } finally {
+      await close();
+    }
   });
 });

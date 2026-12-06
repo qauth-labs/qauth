@@ -461,6 +461,74 @@ function signHybrid(fastify: FastifyInstance, token: string): string {
   return pqcSignature;
 }
 
+/** A resource the stub realm registers as asking for RS256 access tokens (#1177). */
+const RSA_RESOURCE = 'https://api.example.com/v1';
+
+/**
+ * Register `resource`, {@link RSA_RESOURCE} unless named, in the stub realm as a resource whose access
+ * tokens are signed with RS256 (#1177), and give the stub a signer whose
+ * realm holds an EdDSA key and, unless `keyHeld` is false, an active RS256
+ * `token_signing` key.
+ *
+ * @returns the signer's key-list mock
+ */
+function withRsaResource(
+  fastify: FastifyInstance,
+  keyHeld = true,
+  resource: string = RSA_RESOURCE
+): Mock {
+  Object.assign(fastify.repositories, {
+    protectedResources: {
+      listByRealm: async () => [
+        {
+          resource,
+          scopes: [],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: 'RS256',
+        },
+      ],
+    },
+  });
+  const getVerificationKeys = vi.fn(async () => [
+    { kid: 'ed-1', algorithm: 'EdDSA', status: 'active' },
+    ...(keyHeld ? [{ kid: 'rsa-1', algorithm: 'RS256', status: 'active' }] : []),
+  ]);
+  Object.assign(fastify, { signer: { getVerificationKeys } });
+  return getVerificationKeys;
+}
+
+/** The algorithm-conflict refusal's event data, for `grantType` (#1177). */
+function conflictEvent(grantType: string) {
+  return { grantType, error: 'invalid_target', reason: 'audience_algorithm_conflict' };
+}
+
+/**
+ * Have the stub's client list `resources` in its `audience`, beside what it
+ * lists already: a token for a resource that asks for RS256 is issued only
+ * to a client that lists it (#1177). Call it once the client is stubbed.
+ */
+function listingResources(fastify: FastifyInstance, resources: string[] = [RSA_RESOURCE]): void {
+  const find = fastify.repositories.oauthClients.findByClientId as unknown as Mock;
+  const found = find.getMockImplementation();
+  find.mockImplementation(async (...args: unknown[]) => {
+    const client = await found?.(...args);
+    return client === undefined || client === null
+      ? client
+      : { ...client, audience: [...(client.audience ?? []), ...resources] };
+  });
+}
+
+/** The refusal's event data for a resource the client does not list, for `grantType` (#1177). */
+function notListedEvent(grantType: string) {
+  return { grantType, error: 'invalid_target', reason: 'resource_outside_client_audience' };
+}
+
+/** The missing-key refusal's event data, for `grantType` (#1177). */
+function missingKeyEvent(grantType: string) {
+  return { grantType, error: 'server_error', reason: 'access_token_signing_key_missing' };
+}
+
 describe('POST /oauth/token route — client_credentials grant', () => {
   it("signs with the realm's access lifetime and answers it as expires_in, without a realm query (#527)", async () => {
     const { fastify, ctx } = createFastifyStub();
@@ -1788,6 +1856,110 @@ describe('POST /oauth/token route — client_credentials grant', () => {
         InvalidScopeError
       );
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+  describe('a registered resource that asks for RS256 (#1177)', () => {
+    function rsaClient(fastify: FastifyInstance) {
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
+        id: 'client-uuid-rsa',
+        clientId: 'machine-rsa',
+        clientSecretHash: 'hash',
+        enabled: true,
+        grantTypes: ['client_credentials'],
+        scopes: ['read:foo'],
+        audience: [RSA_RESOURCE, 'https://api2.example.com/v1'],
+      });
+      (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+      (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('cc.rsa.jwt');
+    }
+
+    function rsaRequest(resource: string[]) {
+      return {
+        body: {
+          grant_type: 'client_credentials',
+          client_id: 'machine-rsa',
+          client_secret: 'secret',
+          scope: 'read:foo',
+          resource,
+        },
+        ip: '127.0.0.1',
+        headers: { 'user-agent': 'vitest' },
+      };
+    }
+
+    it('signs the token for it with RS256, and one for another audience with the realm own', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      withRsaResource(fastify);
+      rsaClient(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await ctx.handler(rsaRequest([RSA_RESOURCE]), createReply());
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenLastCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE }),
+        { algorithm: 'RS256' }
+      );
+
+      await ctx.handler(rsaRequest(['https://api2.example.com/v1']), createReply());
+      const last = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls.at(-1);
+      expect(last).toEqual([
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: 'https://api2.example.com/v1' }),
+      ]);
+    });
+
+    it('signs it plain RS256 with hybrid signing on', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      withRsaResource(fastify);
+      rsaClient(fastify);
+      signHybrid(fastify, 'hybrid.jwt');
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = (await ctx.handler(rsaRequest([RSA_RESOURCE]), createReply())) as Record<
+        string,
+        unknown
+      >;
+      expect(result['access_token']).toBe('cc.rsa.jwt');
+      expect(result).not.toHaveProperty('access_token_pqc_signature');
+      expect(fastify.jwtUtils.signHybridAccessToken).not.toHaveBeenCalled();
+      expect(fastify.redis.setex).not.toHaveBeenCalled();
+    });
+
+    it('refuses audiences of different algorithms with invalid_target, signing nothing', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      withRsaResource(fastify);
+      rsaClient(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refusal = ctx.handler(
+        rsaRequest([RSA_RESOURCE, 'https://api2.example.com/v1']),
+        createReply()
+      );
+      await expect(refusal).rejects.toThrow(InvalidTargetError);
+      await expect(refusal).rejects.toMatchObject({
+        errorDescription: expect.stringContaining('different algorithms'),
+      });
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent('client_credentials')]);
+    });
+
+    it('refuses the token with server_error while the realm holds no active RS256 key', async () => {
+      const { fastify, ctx } = createFastifyStub();
+      withRsaResource(fastify, false);
+      rsaClient(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refusal = ctx.handler(rsaRequest([RSA_RESOURCE]), createReply());
+      await expect(refusal).rejects.toThrow(/no active RS256 token_signing key/);
+      await expect(refusal.catch((error: unknown) => wireAnswer(error))).resolves.not.toMatchObject(
+        { code: expect.any(String) }
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([missingKeyEvent('client_credentials')]);
     });
   });
 });
@@ -4327,6 +4499,85 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // Password hasher MUST NOT have been called — public client, no secret to verify.
     expect(fastify.passwordHasher.verifyPassword as unknown as Mock).not.toHaveBeenCalled();
   });
+  describe('a registered resource that asks for RS256 (#1177)', () => {
+    function rsaCodeStub(resource: string[], keyHeld = true, listed = true) {
+      const stub = setupAuthCodeStub();
+      withRsaResource(stub.fastify, keyHeld);
+      (
+        stub.fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({ ...stub.authCode, resource });
+      if (listed) listingResources(stub.fastify);
+      return stub;
+    }
+
+    it('signs the token for the resource the code binds with RS256', async () => {
+      const { fastify, ctx } = rsaCodeStub([RSA_RESOURCE]);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await ctx.handler(baseRequest(), createReply());
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE }),
+        { algorithm: 'RS256' }
+      );
+    });
+
+    it('refuses a code bound to audiences of different algorithms, and leaves it unspent', async () => {
+      const { fastify, ctx } = rsaCodeStub([RSA_RESOURCE, 'https://api2.example.com/v1']);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent('authorization_code')]);
+
+      // Redeemed for one of them, it is issued.
+      await ctx.handler(baseRequest({ resource: [RSA_RESOURCE] }), createReply());
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE }),
+        { algorithm: 'RS256' }
+      );
+    });
+
+    it('refuses a client whose audience does not list the resource, leaving the code unspent', async () => {
+      const { fastify, ctx } = rsaCodeStub([RSA_RESOURCE], true, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent('authorization_code')]);
+    });
+
+    it('refuses the token with server_error while the realm holds no active RS256 key, leaving the code unspent', async () => {
+      const { fastify, ctx } = rsaCodeStub([RSA_RESOURCE], false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(baseRequest(), createReply())).rejects.toThrow(
+        /no active RS256 token_signing key/
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([missingKeyEvent('authorization_code')]);
+    });
+
+    it("signs the token for the client's own audience with the realm's own, reading no key", async () => {
+      const { fastify, ctx } = setupAuthCodeStub();
+      const keys = withRsaResource(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await ctx.handler(baseRequest(), createReply());
+      const [call] = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls;
+      expect(call).toHaveLength(2);
+      expect(keys).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('POST /oauth/token route — refresh_token grant', () => {
@@ -6113,6 +6364,72 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked
     ).not.toHaveBeenCalled();
   });
+  describe('a registered resource that asks for RS256 (#1177)', () => {
+    function rsaRefreshStub(resource: string[], keyHeld = true, listed = true) {
+      const stub = setupRefreshStub();
+      withRsaResource(stub.fastify, keyHeld);
+      (stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        stub.confidentialClient
+      );
+      (
+        stub.fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({ ...stub.storedToken, resource });
+      if (listed) listingResources(stub.fastify);
+      return stub;
+    }
+
+    it('signs the refreshed token for the resource with RS256', async () => {
+      const { fastify, ctx } = rsaRefreshStub([RSA_RESOURCE]);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await ctx.handler(refreshRequest(), createReply());
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE }),
+        { algorithm: 'RS256' }
+      );
+    });
+
+    it('refuses a family bound to audiences of different algorithms before rotating', async () => {
+      const { fastify, ctx } = rsaRefreshStub([RSA_RESOURCE, 'https://api2.example.com/v1']);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(refreshRequest(), createReply())).rejects.toThrow(
+        InvalidTargetError
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent('refresh_token')]);
+    });
+
+    it('refuses a client whose audience no longer lists the resource, and keeps the refresh token live', async () => {
+      const { fastify, ctx } = rsaRefreshStub([RSA_RESOURCE], true, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(refreshRequest(), createReply())).rejects.toThrow(
+        InvalidTargetError
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent('refresh_token')]);
+    });
+
+    it('refuses the token with server_error once the RS256 key is gone, and keeps the refresh token live', async () => {
+      const { fastify, ctx } = rsaRefreshStub([RSA_RESOURCE], false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(refreshRequest(), createReply())).rejects.toThrow(
+        /no active RS256 token_signing key/
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([missingKeyEvent('refresh_token')]);
+    });
+  });
 });
 
 describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §2)', () => {
@@ -7092,6 +7409,48 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
         InvalidScopeError
       );
       expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    });
+  });
+  describe('a registered resource that asks for RS256 (#1177)', () => {
+    it('signs the delegated token for it with RS256 when the exchange narrows to it', async () => {
+      const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
+      withRsaResource(fastify);
+      listingResources(fastify);
+      await invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }));
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE, act: expect.anything() }),
+        { algorithm: 'RS256' }
+      );
+    });
+
+    it("refuses to keep the agent's own audience beside it: different algorithms", async () => {
+      const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
+      withRsaResource(fastify);
+      await expect(invoke(fastify, ctx, exchangeRequest())).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([conflictEvent(GRANT)]);
+    });
+
+    it('refuses an agent whose audience does not list the resource', async () => {
+      const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
+      withRsaResource(fastify);
+      await expect(
+        invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }))
+      ).rejects.toThrow(InvalidTargetError);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([notListedEvent(GRANT)]);
+    });
+
+    it('refuses the token with server_error while the realm holds no active RS256 key', async () => {
+      const { fastify, ctx } = setupExchangeStub({ subjectAud: [RSA_RESOURCE] });
+      withRsaResource(fastify, false);
+      listingResources(fastify);
+      await expect(
+        invoke(fastify, ctx, exchangeRequest({ resource: [RSA_RESOURCE] }))
+      ).rejects.toThrow(/no active RS256 token_signing key/);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([missingKeyEvent(GRANT)]);
     });
   });
 });
@@ -8170,6 +8529,34 @@ describe('POST /oauth/token — ID-JAG CONSUME (jwt-bearer grant, ADR-011)', () 
         IN_REQUEST_REALM,
         expect.objectContaining({ cnf: { jkt: PROOF_KEY } })
       );
+    });
+  });
+  describe('a registered resource that asks for RS256 (#1177)', () => {
+    it("signs the token for the assertion's resource with RS256", async () => {
+      enableIdJag();
+      const idpKey = await wireTrustedIdp();
+      const { fastify, ctx } = setupConsumeStub();
+      withRsaResource(fastify, true, MCP_SERVER);
+
+      await invoke(fastify, ctx, bearerRequest(await signIdJag(idpKey, { scope: 'chat.read' })));
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledExactlyOnceWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: MCP_SERVER }),
+        { algorithm: 'RS256' }
+      );
+    });
+
+    it('refuses the token with server_error while the realm holds no active RS256 key', async () => {
+      enableIdJag();
+      const idpKey = await wireTrustedIdp();
+      const { fastify, ctx } = setupConsumeStub();
+      withRsaResource(fastify, false, MCP_SERVER);
+
+      await expect(
+        invoke(fastify, ctx, bearerRequest(await signIdJag(idpKey, { scope: 'chat.read' })))
+      ).rejects.toThrow(/no active RS256 token_signing key/);
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([missingKeyEvent(JWT_BEARER_GRANT)]);
     });
   });
 });

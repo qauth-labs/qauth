@@ -60,7 +60,14 @@ beforeEach(async () => {
     const pem = generateKeyPairSync('ed25519')
       .privateKey.export({ type: 'pkcs8', format: 'pem' })
       .toString();
-    await signer.addRealm({ id: realm.id, issuer: realm.issuer, ed25519PrivateKey: pem });
+    // An RS256 key too, as a realm whose resources ask for RS256 holds one
+    // (#1177): the act-chain token stays on the realm's own algorithm.
+    await signer.addRealm({
+      id: realm.id,
+      issuer: realm.issuer,
+      ed25519PrivateKey: pem,
+      rs256: true,
+    });
   }
   app = Fastify({ logger: false });
   app.decorate('repositories', {
@@ -127,6 +134,8 @@ describe('mintActChainToken (#523)', () => {
 
     const claims = decodeJwt(minted.accessToken);
     expect(decodeProtectedHeader(minted.accessToken).typ).toBe('at+jwt');
+    // The realm's own algorithm, never RS256, though the realm holds an RS256 key (#1177).
+    expect(decodeProtectedHeader(minted.accessToken).alg).toBe('EdDSA');
     expect(claims).toMatchObject({
       iss: REALM.issuer,
       sub: USER_ID,

@@ -117,7 +117,8 @@ export const jwtEnvSchema = z
      * derived RSA public key is published in the JWKS — unblocking OIDC
      * Basic/Config OP certification (#286), which hard-fails an EdDSA-only OP.
      * Absent → EdDSA-only, exactly as before (backward compatible). Access
-     * tokens are unaffected (always EdDSA).
+     * tokens keep the realm's classical algorithm, except those for a
+     * registered resource that asks for RS256 (#1177).
      */
     JWT_RS256_PRIVATE_KEY: z.string().optional(),
 

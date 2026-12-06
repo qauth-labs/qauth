@@ -50,6 +50,12 @@ export interface ProtectedResourceScope {
  *   its URL), and every other client gets none of them. A listed client
  *   that does not exist matches nothing; one deleted and registered again
  *   under the same `client_id` matches again.
+ * - `access_token_signing_alg` (#1177): the algorithm the resource's access
+ *   tokens are signed with when it is not the realm's own. `RS256` signs them
+ *   with the realm's active RS256 `token_signing` key, the key of its ID
+ *   tokens, for a resource server that verifies RSA signatures only. NULL,
+ *   the default, signs them as every access token: with the realm's
+ *   classical key, EdDSA, or ES384 on a realm whose key is P-384 (#1245).
  * - `version` rises by one with every write: the admin API's entity tag.
  *
  * Written by the admin API (`resourceServers.*`, security operations) and
@@ -73,6 +79,11 @@ export const protectedResources = pgTable(
     anyClient: boolean('any_client').notNull().default(false),
     /** The `client_id`s that may, when {@link anyClient} is false. */
     clientIds: jsonb('client_ids').$type<string[]>().notNull().default(JSONB_EMPTY_ARRAY),
+    /**
+     * The algorithm the resource's access tokens are signed with (#1177):
+     * `RS256`, or NULL for the realm's own access-token algorithm.
+     */
+    accessTokenSigningAlg: varchar('access_token_signing_alg', { length: 16 }).$type<'RS256'>(),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -93,5 +104,10 @@ export const protectedResources = pgTable(
       sql`NOT ${t.anyClient} OR ${t.clientIds} = '[]'::jsonb`
     ),
     check('protected_resources_version_positive', sql`${t.version} > 0`),
+    // The realm's own algorithm (NULL), or one the realm also signs with.
+    check(
+      'protected_resources_access_token_signing_alg',
+      sql`${t.accessTokenSigningAlg} IS NULL OR ${t.accessTokenSigningAlg} IN ('RS256')`
+    ),
   ]
 );

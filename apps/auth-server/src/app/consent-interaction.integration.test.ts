@@ -1459,6 +1459,7 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
         ],
         anyClient: true,
         clientIds: [],
+        accessTokenSigningAlg: null,
       });
       if (row === undefined) throw new Error('resource not registered');
     }

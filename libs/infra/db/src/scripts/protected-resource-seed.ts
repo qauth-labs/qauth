@@ -57,6 +57,9 @@ export function settingsOf(spec: ResourceSpec): ProtectedResourceSettings {
     })),
     anyClient: spec.clients === 'any_client',
     clientIds: spec.clients === 'any_client' ? [] : [...spec.clients],
+    // Left out, the realm's own algorithm (#1177): a run with an entry
+    // that no longer names it returns the resource to it.
+    accessTokenSigningAlg: spec.access_token_signing_alg ?? null,
   };
 }
 
@@ -70,8 +73,9 @@ function scopeKey(entry: ProtectedResourceSettings['scopes'][number]): string {
 
 /**
  * The changes from `before` to `after`, one line each, in the operator's
- * terms: a scope added, removed or changed, and who may ask widened or
- * narrowed. Empty when they are the same.
+ * terms: a scope added, removed or changed, who may ask widened or
+ * narrowed, and the algorithm of its access tokens (#1177). Empty when they
+ * are the same.
  */
 export function resourceChanges(
   before: ProtectedResourceSettings | undefined,
@@ -95,7 +99,18 @@ export function resourceChanges(
   } else if (!sameAccess(before, after)) {
     lines.push(`open to: ${who(before)} -> ${who(after)}`);
   }
+  const algorithm = accessTokenAlgorithmOf(after);
+  if (before === undefined) {
+    if (after.accessTokenSigningAlg !== null) lines.push(`access tokens: ${algorithm}`);
+  } else if (before.accessTokenSigningAlg !== after.accessTokenSigningAlg) {
+    lines.push(`access tokens: ${accessTokenAlgorithmOf(before)} -> ${algorithm}`);
+  }
   return lines;
+}
+
+/** The algorithm of the resource's access tokens, as the report names it (#1177). */
+function accessTokenAlgorithmOf(settings: ProtectedResourceSettings): string {
+  return settings.accessTokenSigningAlg ?? "the realm's own algorithm";
 }
 
 /** Whether two registrations are open to the same clients, whatever the order of the list. */
@@ -112,7 +127,12 @@ function who(settings: ProtectedResourceSettings): string {
 }
 
 function settingsOfRow(row: ProtectedResource): ProtectedResourceSettings {
-  return { scopes: row.scopes, anyClient: row.anyClient, clientIds: row.clientIds };
+  return {
+    scopes: row.scopes,
+    anyClient: row.anyClient,
+    clientIds: row.clientIds,
+    accessTokenSigningAlg: row.accessTokenSigningAlg,
+  };
 }
 
 /**

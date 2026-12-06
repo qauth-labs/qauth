@@ -101,6 +101,7 @@ describe('applyResourceEntry (real Postgres)', () => {
       scopes: [{ scope: 'x', text: { en: 'X' }, sensitive: false }],
       anyClient: true,
       clientIds: [],
+      accessTokenSigningAlg: null,
     });
     await applyResourceEntry(db(), alpha.id, ENTRY);
     expect(await repo.findById(alpha.id, other?.id ?? '')).toMatchObject({ version: 1 });

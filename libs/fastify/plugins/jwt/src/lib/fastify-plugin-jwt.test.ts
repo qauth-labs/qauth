@@ -553,6 +553,81 @@ describe('signing through the signer (#491)', () => {
     }
   });
 
+  it("signs an access token with the realm's RS256 key when asked, which the realm JWKS verifies and its own verifiers refuse (#1177)", async () => {
+    const realms = await createRealms({ rs256: true });
+    const app = await buildTestApp(realms);
+    try {
+      const token = await app.jwtUtils.signAccessToken(
+        realms.a,
+        { sub: 'user-1', clientId: 'client-1', aud: 'https://legacy.example/api' },
+        { algorithm: 'RS256' }
+      );
+      expect(header(token)).toEqual({
+        alg: 'RS256',
+        kid: await activeKid(realms, realms.a, 'RS256'),
+        typ: 'at+jwt',
+      });
+      expect(payload(token)).toMatchObject({
+        iss: ISSUER_A,
+        aud: 'https://legacy.example/api',
+        token_use: 'access',
+      });
+      // The resource that asked for it verifies it at the realm JWKS, as an
+      // RFC 9068 access token, though the set holds the EdDSA key too.
+      const jwks = (await app.jwtUtils.getJwks(realms.a)) as JSONWebKeySet;
+      expect(jwks.keys.map((key) => key.kty).sort()).toEqual(['OKP', 'RSA']);
+      await expect(
+        jwtVerify(token, createLocalJWKSet(jwks), {
+          issuer: ISSUER_A,
+          audience: 'https://legacy.example/api',
+          typ: 'at+jwt',
+          algorithms: ['RS256'],
+        })
+      ).resolves.toBeDefined();
+
+      // QAuth's own verifiers take no RS256 access token: not as a bearer,
+      // not in introspection's check.
+      await expect(app.jwtUtils.verifyAccessToken(realms.a, token)).rejects.toThrow(
+        JWTInvalidError
+      );
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
+        JWTInvalidError
+      );
+      const response = await app.inject({
+        method: 'GET',
+        url: '/protected',
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(response.statusCode).toBe(401);
+      expect(response.json()).toMatchObject({ code: 'INVALID_ACCESS_TOKEN' });
+
+      // Without the option, the realm's own algorithm, as before.
+      const own = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      expect(header(own)['alg']).toBe('EdDSA');
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('signs no RS256 access token for a realm without an active RS256 key, nor falls back (#1177)', async () => {
+    const realms = await createRealms();
+    const app = await buildTestApp(realms);
+    try {
+      await expect(
+        app.jwtUtils.signAccessToken(
+          realms.a,
+          { sub: 'user-1', clientId: 'client-1' },
+          { algorithm: 'RS256' }
+        )
+      ).rejects.toMatchObject({ name: 'SignerKeyNotFoundError' });
+    } finally {
+      await app.close();
+    }
+  });
+
   it('signs with no store read once the signer has the keys', async () => {
     const realms = await createRealms({ rs256: true });
     const app = await buildTestApp(realms);

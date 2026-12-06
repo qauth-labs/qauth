@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import type { FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -8,12 +8,14 @@ import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import type { AdminRateLimitCheck } from '../pipeline';
 import {
   ANY_CLIENT_LINE,
+  REALM_ALGORITHM_LINE,
   resourceServerChangeLines,
   resourceServerCreateLines,
   UPDATE_HEADER_LINES,
 } from './approval-lines';
 import {
   applyResourceServerPatch,
+  assertAccessTokenKeyHeld,
   assertResourceServerUpdate,
   RESOURCE_SERVER_OPERATION_IDS,
   resourceServerPatchProblems,
@@ -62,6 +64,7 @@ function row(overrides: Partial<ProtectedResourceRecord> = {}): ProtectedResourc
     scopes: [NOTES_READ, NOTES_DELETE],
     anyClient: false,
     clientIds: ['notes-app', 'https://agent.example.com/client.json'],
+    accessTokenSigningAlg: null,
     version: 3,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
@@ -85,14 +88,38 @@ const operation = (id: string) => {
   return found;
 };
 
-/** A request behind the pipeline whose repository answers `found`. */
-function pipelineRequest(found: ProtectedResourceRecord | undefined) {
+/**
+ * The signer of a realm whose active `token_signing` keys are of
+ * `algorithms` (#1177).
+ */
+function signerHolding(...algorithms: string[]) {
+  const getVerificationKeys = vi.fn(async () =>
+    algorithms.map((algorithm, index) => ({ kid: `key-${index}`, algorithm, status: 'active' }))
+  );
+  return { getVerificationKeys };
+}
+
+/** A server whose realm holds active `token_signing` keys of `algorithms`. */
+function serverHolding(...algorithms: string[]) {
+  const signer = signerHolding(...algorithms);
+  return { signer, server: { signer } as unknown as Pick<FastifyInstance, 'signer'> };
+}
+
+/**
+ * A request behind the pipeline whose repository answers `found`, and whose
+ * realm holds active `token_signing` keys of `algorithms`.
+ */
+function pipelineRequest(
+  found: ProtectedResourceRecord | undefined,
+  algorithms: readonly string[] = ['EdDSA']
+) {
   const findById = vi.fn(async () => found);
+  const signer = signerHolding(...algorithms);
   const request = {
     adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: 'tx' },
-    server: { repositories: { protectedResources: { findById } } },
+    server: { repositories: { protectedResources: { findById } }, signer },
   } as unknown as FastifyRequest;
-  return { request, findById };
+  return { request, findById, signer };
 }
 
 describe('the resource server operations in the registry (#1087)', () => {
@@ -167,12 +194,22 @@ describe('the resource server representation (#1087)', () => {
       resource: RESOURCE,
       scopes: [NOTES_READ, NOTES_DELETE],
       clients: ['notes-app', 'https://agent.example.com/client.json'],
+      accessTokenSigningAlg: null,
       version: 3,
       createdAt: '2026-11-01T00:00:00.000Z',
       updatedAt: '2026-11-02T00:00:00.000Z',
     });
     expect(adminResourceServerSchema.parse(shown)).toEqual(shown);
     expect(server({ anyClient: true, clientIds: [] }).clients).toBe('any_client');
+  });
+
+  it("shows the algorithm of its access tokens, null for the realm's own (#1177)", () => {
+    const rsa = server({ accessTokenSigningAlg: 'RS256' });
+    expect(rsa.accessTokenSigningAlg).toBe('RS256');
+    expect(adminResourceServerSchema.parse(rsa)).toEqual(rsa);
+    expect(
+      adminResourceServerSchema.safeParse({ ...rsa, accessTokenSigningAlg: 'EdDSA' }).success
+    ).toBe(false);
   });
 
   it('copies the row, so a change of the representation never reaches it', () => {
@@ -198,15 +235,45 @@ describe('a merge patch of a resource server (#1087)', () => {
     ).toEqual({
       scopes: [{ ...NOTES_READ, sensitive: false }],
       clients: state.clients,
+      accessTokenSigningAlg: null,
     });
     expect(applyResourceServerPatch(state, { clients: 'any_client' })).toEqual({
       scopes: state.scopes,
       clients: 'any_client',
+      accessTokenSigningAlg: null,
     });
     expect(applyResourceServerPatch(state, {})).toEqual({
       scopes: state.scopes,
       clients: state.clients,
+      accessTokenSigningAlg: null,
     });
+  });
+
+  it("sets the algorithm of its access tokens, keeps it when left out, and null gives back the realm's own (#1177)", () => {
+    const own = server();
+    const rsa = server({ accessTokenSigningAlg: 'RS256' });
+    expect(applyResourceServerPatch(own, { accessTokenSigningAlg: 'RS256' })).toMatchObject({
+      accessTokenSigningAlg: 'RS256',
+    });
+    expect(applyResourceServerPatch(rsa, { clients: 'any_client' })).toMatchObject({
+      accessTokenSigningAlg: 'RS256',
+    });
+    expect(applyResourceServerPatch(rsa, { accessTokenSigningAlg: null })).toMatchObject({
+      accessTokenSigningAlg: null,
+    });
+    // null is no refusal here, as it is for scopes and clients.
+    expect(resourceServerPatchProblems(rsa, { accessTokenSigningAlg: null })).toEqual([]);
+    for (const body of [{ accessTokenSigningAlg: 'RS256' }, { accessTokenSigningAlg: null }]) {
+      expect(resourceServerPatchBodySchema.safeParse(body).success, JSON.stringify(body)).toBe(
+        true
+      );
+    }
+    for (const accessTokenSigningAlg of ['EdDSA', 'ES384', 'rs256', 'PS256', '']) {
+      expect(
+        resourceServerPatchBodySchema.safeParse({ accessTokenSigningAlg }).success,
+        accessTokenSigningAlg
+      ).toBe(false);
+    }
   });
 
   it('refuses a change of the indicator and a null scopes or clients, with 422', () => {
@@ -288,6 +355,62 @@ describe('the state of a resource server operation (#1087)', () => {
       operation(RESOURCE_SERVER_OPERATION_IDS.delete).stateVersion?.(server({ version: 7 }))
     ).toBe('7');
   });
+
+  it('refuses RS256 before it is filed while the realm holds no active RS256 key, naming the key (#1177)', async () => {
+    const update = operation(RESOURCE_SERVER_OPERATION_IDS.update);
+    const without = pipelineRequest(row(), ['EdDSA']);
+    const refusal = update.loadState?.(without.request, patch({ accessTokenSigningAlg: 'RS256' }));
+    await expect(refusal).rejects.toMatchObject({ statusCode: 422 });
+    const error = (await refusal?.catch((caught: unknown) => caught)) as {
+      fields?: readonly { pointer: string; message: string }[];
+    };
+    expect(error.fields).toEqual([
+      {
+        pointer: '/accessTokenSigningAlg',
+        message: expect.stringContaining('no active RS256 token_signing key'),
+      },
+    ]);
+    expect(without.signer.getVerificationKeys).toHaveBeenCalledWith(
+      'local',
+      REALM,
+      'token_signing'
+    );
+
+    const held = pipelineRequest(row(), ['EdDSA', 'RS256']);
+    await expect(
+      update.loadState?.(held.request, patch({ accessTokenSigningAlg: 'RS256' }))
+    ).resolves.toMatchObject({ resource: RESOURCE });
+
+    // Returning to the realm's own algorithm, or a change that leaves the
+    // algorithm alone, reads no key.
+    for (const body of [{ accessTokenSigningAlg: null }, { clients: ['notes-app'] }]) {
+      const keyless = pipelineRequest(row({ accessTokenSigningAlg: 'RS256' }), []);
+      await expect(update.loadState?.(keyless.request, patch(body))).resolves.toBeDefined();
+      expect(keyless.signer.getVerificationKeys).not.toHaveBeenCalled();
+    }
+  });
+
+  it('checks a registration that names RS256 the same way, and one that names none not at all (#1177)', async () => {
+    const without = serverHolding('EdDSA');
+    await expect(
+      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: 'RS256' }, true)
+    ).rejects.toMatchObject({ statusCode: 422 });
+    await expect(
+      assertAccessTokenKeyHeld(
+        serverHolding('EdDSA', 'RS256').server,
+        REALM,
+        { accessTokenSigningAlg: 'RS256' },
+        true
+      )
+    ).resolves.toBeUndefined();
+    await expect(
+      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: null }, true)
+    ).resolves.toBeUndefined();
+    await expect(
+      assertAccessTokenKeyHeld(without.server, REALM, { accessTokenSigningAlg: 'RS256' }, false)
+    ).resolves.toBeUndefined();
+    expect(without.signer.getVerificationKeys).toHaveBeenCalledOnce();
+  });
 });
 
 describe('what an approver is shown of a resource server operation (#1087)', () => {
@@ -327,6 +450,54 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
       clients: 'any_client',
     });
     expect(open.fields?.at(-1)).toEqual({ label: 'clients', value: ANY_CLIENT_LINE });
+  });
+
+  it('shows the algorithm a registration asks for, a change of it, and a deletion of a resource that had one (#1177)', () => {
+    const rsaLine = "RS256, with the realm's active RS256 token_signing key";
+    const created = render(RESOURCE_SERVER_OPERATION_IDS.create, {
+      resource: RESOURCE,
+      scopes: [NOTES_READ],
+      clients: 'any_client',
+      accessTokenSigningAlg: 'RS256',
+    });
+    expect(created.fields?.at(-1)).toEqual({ label: 'access tokens signed with', value: rsaLine });
+    // A registration that names none shows no line for it, nor null.
+    for (const accessTokenSigningAlg of [undefined, null]) {
+      const plain = render(RESOURCE_SERVER_OPERATION_IDS.create, {
+        resource: RESOURCE,
+        scopes: [NOTES_READ],
+        clients: 'any_client',
+        accessTokenSigningAlg,
+      });
+      expect(plain.fields?.map((field) => field.label)).not.toContain('access tokens signed with');
+    }
+
+    expect(
+      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: 'RS256' }, server())
+        .fields
+    ).toEqual([
+      { label: 'resource', value: RESOURCE },
+      { label: 'access tokens signed with', before: REALM_ALGORITHM_LINE, value: rsaLine },
+    ]);
+    const rsa = server({ accessTokenSigningAlg: 'RS256' });
+    expect(
+      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: null }, rsa).fields
+    ).toEqual([
+      { label: 'resource', value: RESOURCE },
+      { label: 'access tokens signed with', before: rsaLine, value: REALM_ALGORITHM_LINE },
+    ]);
+    // Named as it is stored, the algorithm is no change.
+    expect(
+      render(RESOURCE_SERVER_OPERATION_IDS.update, { accessTokenSigningAlg: 'RS256' }, rsa).fields
+    ).toEqual([{ label: 'resource', value: RESOURCE }]);
+
+    const deleted = render(RESOURCE_SERVER_OPERATION_IDS.delete, null, rsa);
+    expect(deleted.fields).toContainEqual({ label: 'access tokens signed with', value: rsaLine });
+    expect(
+      render(RESOURCE_SERVER_OPERATION_IDS.delete, null, server()).fields?.map(
+        (field) => field.label
+      )
+    ).not.toContain('access tokens signed with');
   });
 
   it('shows an update as each scope and client it removes and adds, and each text and flag beside the one it replaces', () => {
@@ -492,6 +663,24 @@ describe('the preview of a resource server update (#1087)', () => {
     ).toEqual([
       ['scopes', 'tightening', 'security'],
       ['clients', 'loosening', 'security'],
+    ]);
+    // The algorithm of its access tokens (#1177): a neutral change, which
+    // still needs approval.
+    const signed = previewResourceServerPatch(
+      OPERATION_REGISTRY,
+      { realmId: REALM, resourceServerId: SERVER },
+      { accessTokenSigningAlg: 'RS256' },
+      state
+    );
+    expect(signed.changes).toEqual([
+      expect.objectContaining({
+        path: 'accessTokenSigningAlg',
+        before: null,
+        after: 'RS256',
+        direction: 'neutral',
+        classification: expect.objectContaining({ class: 'security' }),
+        secret: false,
+      }),
     ]);
     expect(
       previewResourceServerPatch(

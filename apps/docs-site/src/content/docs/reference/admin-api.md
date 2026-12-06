@@ -97,6 +97,16 @@ The [API conventions](/reference/api-conventions/) say how an approval is filed,
 | `DELETE /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}`       | `resourceServers.delete`  | Delete a resource server.                              |
 | `POST /admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview` | `resourceServers.preview` | Preview a change of a resource server. Writes nothing. |
 
+A resource server's `accessTokenSigningAlg` is `RS256` when its access tokens
+are signed with the realm's RS256 key, for a resource server that verifies RSA
+signatures only, and `null` when they take the realm's own algorithm (#1177).
+`resourceServers.create` takes it, `resourceServers.update` sets it, or gives
+back the realm's own with `null`, and the preview and the approval show it.
+`RS256` is refused with 422, naming `accessTokenSigningAlg`, while the realm
+holds no active RS256 `token_signing` key. A token for such a resource is
+issued only to a client whose `audience` lists it. See
+[Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only).
+
 ## Webhook subscriptions
 
 | Operation                                                                      | `operationId`           | What it does                                                                                                      |

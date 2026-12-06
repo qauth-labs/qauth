@@ -1,6 +1,7 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { realmHoldsActiveTokenKey } from '../../helpers/access-token-algorithm';
 import type {
   AdminOperationDefinition,
   ClassifyInput,
@@ -46,8 +47,16 @@ import {
  *   preview answers what the patch `resourceServers.update` takes would
  *   change and need, and writes nothing.
  * - `resourceServers.update` takes a JSON Merge Patch: `scopes` and
- *   `clients` replace the stored value whole. The resource indicator never
- *   changes (422): another indicator is another resource server.
+ *   `clients` replace the stored value whole, and `accessTokenSigningAlg`
+ *   sets the algorithm of the resource's access tokens (#1177), `null` the
+ *   realm's own. The resource indicator never changes (422): another
+ *   indicator is another resource server.
+ * - A registration or a change that sets `RS256` is refused (422) while the
+ *   realm holds no active RS256 `token_signing` key
+ *   ({@link assertAccessTokenKeyHeld}): the token endpoint would refuse every
+ *   token for the resource. An update and its preview refuse it before it
+ *   is filed for an approval; a registration, which reads no state, when it
+ *   is applied. Each write checks again in its transaction.
  * - `resourceServers.update` and `resourceServers.delete` read the resource
  *   server (`loadState`): its row version is its `ETag`, which the request
  *   names in `If-Match`, and an approval approves the request against that
@@ -97,10 +106,14 @@ export async function readResourceServerState(
   return adminResourceServerOf(row);
 }
 
-/** What a resource server's write sets: its scopes and who may ask for them. */
+/**
+ * What a resource server's write sets: its scopes, who may ask for them, and
+ * the algorithm of its access tokens (#1177).
+ */
 export interface ResourceServerSettings {
   readonly scopes: AdminResourceServer['scopes'];
   readonly clients: AdminResourceServer['clients'];
+  readonly accessTokenSigningAlg: AdminResourceServer['accessTokenSigningAlg'];
 }
 
 /** A scope as a body takes it: `sensitive` may be left out, for `false`. */
@@ -126,9 +139,10 @@ const copiedClients = (clients: AdminResourceServer['clients']): AdminResourceSe
 /**
  * The settings `body`, a JSON Merge Patch (RFC 7396) of the resource server
  * `state`, gives it: `scopes` and `clients`, when the patch names them,
- * replace the stored value whole; a member it leaves out is kept. The body
- * is the one the route's schema parsed; {@link assertResourceServerPatch}
- * refuses what it cannot apply.
+ * replace the stored value whole; `accessTokenSigningAlg` sets the
+ * algorithm, and `null` removes it, for the realm's own; a member it leaves
+ * out is kept. The body is the one the route's schema parsed;
+ * {@link assertResourceServerPatch} refuses what it cannot apply.
  */
 export function applyResourceServerPatch(
   state: AdminResourceServer,
@@ -137,6 +151,7 @@ export function applyResourceServerPatch(
   const patch = (typeof body === 'object' && body !== null ? body : {}) as {
     scopes?: readonly ScopeInput[] | null;
     clients?: AdminResourceServer['clients'] | null;
+    accessTokenSigningAlg?: AdminResourceServer['accessTokenSigningAlg'];
   };
   return {
     scopes: normalisedScopes(
@@ -145,7 +160,60 @@ export function applyResourceServerPatch(
     clients: copiedClients(
       patch.clients === undefined || patch.clients === null ? state.clients : patch.clients
     ),
+    accessTokenSigningAlg:
+      patch.accessTokenSigningAlg === undefined
+        ? state.accessTokenSigningAlg
+        : signingAlgOf(patch.accessTokenSigningAlg),
   };
+}
+
+/** A body's algorithm: `RS256`, or `null` for the realm's own (#1177). */
+export function signingAlgOf(value: unknown): AdminResourceServer['accessTokenSigningAlg'] {
+  return value === 'RS256' ? 'RS256' : null;
+}
+
+/** The pointer and message of a write refused for want of its key (#1177). */
+export function missingAccessTokenKeyProblem(
+  algorithm: NonNullable<AdminResourceServer['accessTokenSigningAlg']>
+): ResourceServerLineProblem {
+  return {
+    pointer: '/accessTokenSigningAlg',
+    message: `the realm holds no active ${algorithm} token_signing key, which would sign this resource's access tokens: create one (keys:create --purpose=token_signing --algorithm=${algorithm}) before a resource server asks for ${algorithm}`,
+  };
+}
+
+/** The message of a write refused for want of the key its algorithm needs. */
+export const RESOURCE_SERVER_KEY_MISSING_MESSAGE =
+  'The realm holds no active key of the algorithm the resource server asks its access tokens be signed with.';
+
+/**
+ * Refuse a write that sets an algorithm (#1177) while the realm holds no
+ * active `token_signing` key of it: every token for the resource would be
+ * refused. Only a write that names the algorithm is checked: one that keeps
+ * an algorithm whose key went away since changes nothing the key decides.
+ *
+ * @param named - whether the body names `accessTokenSigningAlg`
+ * @throws UnprocessableContentError naming `/accessTokenSigningAlg` and the
+ *   missing key
+ */
+export async function assertAccessTokenKeyHeld(
+  server: Pick<FastifyInstance, 'signer'>,
+  realmId: string,
+  settings: Pick<ResourceServerSettings, 'accessTokenSigningAlg'>,
+  named: boolean
+): Promise<void> {
+  const algorithm = settings.accessTokenSigningAlg;
+  if (!named || algorithm === null) return;
+  if (await realmHoldsActiveTokenKey(server, realmId, algorithm)) return;
+  throw new UnprocessableContentError(
+    [missingAccessTokenKeyProblem(algorithm)],
+    RESOURCE_SERVER_KEY_MISSING_MESSAGE
+  );
+}
+
+/** Whether `body` names `accessTokenSigningAlg`. */
+export function namesAccessTokenSigningAlg(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && Object.hasOwn(body, 'accessTokenSigningAlg');
 }
 
 /**
@@ -263,15 +331,22 @@ async function resourceServerOfRequest(
 /**
  * `resourceServers.update`'s `loadState`: the resource server the path names,
  * once the patch is checked against it. A patch that changes the indicator,
- * removes a required member, or could not be shown an approver in full is
- * refused with 422 before it is filed for an approval.
+ * removes a required member, could not be shown an approver in full, or sets
+ * an algorithm the realm holds no active key of (#1177) is refused with 422
+ * before it is filed for an approval.
  */
 async function loadResourceServerUpdateState(
   request: FastifyRequest,
   input: ClassifyInput
 ): Promise<AdminResourceServer> {
   const state = await resourceServerOfRequest(request, input, RESOURCE_SERVER_OPERATION_IDS.update);
-  assertResourceServerUpdate(state, input.body);
+  const settings = assertResourceServerUpdate(state, input.body);
+  await assertAccessTokenKeyHeld(
+    request.server,
+    pipelineCaller(request, RESOURCE_SERVER_OPERATION_IDS.update).targetRealm.id,
+    settings,
+    namesAccessTokenSigningAlg(input.body)
+  );
   return state;
 }
 
@@ -331,7 +406,8 @@ function renderResourceServerUpdate(input: RenderInput): RenderedOperation {
   }
   const settings = applyResourceServerPatch(state, input.body);
   return {
-    title: 'Change the scopes of a resource server, or who may ask for them',
+    title:
+      'Change the scopes of a resource server, who may ask for them, or the algorithm of its access tokens',
     fields: shownLines(resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES)),
   };
 }
@@ -380,7 +456,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
-        "Register a resource server: its resource indicator (RFC 8707), the scopes it defines with their consent texts by locale and whether each is sensitive, and who may ask for them, any client of the realm or the listed client_ids; each scope is then granted only for that resource, whatever a client's own scopes list.",
+        "Register a resource server: its resource indicator (RFC 8707), the scopes it defines with their consent texts by locale and whether each is sensitive, who may ask for them, any client of the realm or the listed client_ids, and the algorithm of its access tokens when it is not the realm's own (RS256); each scope is then granted only for that resource, whatever a client's own scopes list.",
       render: renderResourceServerCreate,
     },
     {
@@ -389,7 +465,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
-        'Change the scopes of a resource server, their consent texts and sensitive flags, or who may ask for them, with a JSON Merge Patch against the version it names; each member it names replaces the stored one whole, and the resource indicator never changes.',
+        'Change the scopes of a resource server, their consent texts and sensitive flags, who may ask for them, or the algorithm of its access tokens, with a JSON Merge Patch against the version it names; each member it names replaces the stored one whole, and the resource indicator never changes.',
       loadState: loadResourceServerUpdateState,
       stateVersion: resourceServerStateVersion,
       render: renderResourceServerUpdate,
@@ -400,7 +476,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: [],
       permissions: ['resourceServers.read'],
       description:
-        'Preview a change of a resource server: what the patch resourceServers.update takes would change, its scopes and who may ask for them, each before and after with its direction, and what the save would need, its approval included; it writes nothing.',
+        'Preview a change of a resource server: what the patch resourceServers.update takes would change, its scopes, who may ask for them and the algorithm of its access tokens, each before and after with its direction, and what the save would need, its approval included; it writes nothing.',
     },
     {
       id: RESOURCE_SERVER_OPERATION_IDS.delete,

@@ -3139,6 +3139,108 @@ describeModes(
   }
 );
 
+describeModes(
+  'GET /oauth/authorize — resources that take different access-token algorithms (#1177)',
+  () => {
+    const RSA_RESOURCE = 'https://api.example.com/v1';
+    const OTHER_RESOURCE = 'https://api2.example.com/v1';
+
+    type Client = Omit<typeof CLIENT, 'audience'> & { audience: string[] | null };
+
+    /** A client that lists both resources in its `audience`, as the operator set it. */
+    const LISTING_CLIENT: Client = { ...CLIENT, audience: [RSA_RESOURCE, OTHER_RESOURCE] };
+
+    /**
+     * An unauthenticated request for `resource`, in a realm whose RSA_RESOURCE
+     * asks for RS256, from `client`, one that lists it unless named.
+     */
+    async function authorizeFor(resource: string[], client: Client = LISTING_CLIENT) {
+      const { fastify, ctx } = makeFastify();
+      const listByRealm = vi.fn(async () => [
+        {
+          resource: RSA_RESOURCE,
+          scopes: [],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: 'RS256',
+        },
+      ]);
+      Object.assign(fastify.repositories, { protectedResources: { listByRealm } });
+      await authorizeRoute(fastify);
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        client
+      );
+      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+      const { reply, state } = createReply();
+      await ctx.handler!(
+        {
+          query: { ...BASE_QUERY, resource },
+          url: '/oauth/authorize',
+          headers: {},
+          ip: '127.0.0.1',
+        },
+        reply
+      );
+      return { fastify, state, listByRealm };
+    }
+
+    it('refuses them with invalid_target at the redirect URI, before anyone signs in', async () => {
+      const { fastify, state } = await authorizeFor([RSA_RESOURCE, OTHER_RESOURCE]);
+      const refused = new URL(state.redirected as string);
+      expect(`${refused.origin}${refused.pathname}`).toBe(CLIENT.redirectUris[0]);
+      expect(refused.searchParams.get('error')).toBe('invalid_target');
+      expect(refused.searchParams.get('error_description')).toContain('different algorithms');
+      expect(refused.searchParams.get('state')).toBe('xyz');
+      expect(startInteraction).not.toHaveBeenCalled();
+      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorization.failed:v1-rc.0',
+        { error: 'invalid_target', reason: 'audience_algorithm_conflict' },
+        expect.objectContaining({ clientId: CLIENT.clientId })
+      );
+    });
+
+    it('lets the resource alone, or resources of one algorithm, go on to sign-in', async () => {
+      for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, 'https://api3.example.com/v1']]) {
+        const { state } = await authorizeFor(resource);
+        expectSignIn(state);
+      }
+    });
+
+    it('refuses the resource to a client whose audience does not list it, before anyone signs in', async () => {
+      for (const resource of [[RSA_RESOURCE], [OTHER_RESOURCE, RSA_RESOURCE]]) {
+        emitUserEventMock.mockClear();
+        const { fastify, state } = await authorizeFor(resource, CLIENT);
+        const refused = new URL(state.redirected as string);
+        expect(refused.searchParams.get('error')).toBe('invalid_target');
+        expect(refused.searchParams.get('error_description')).toBe(
+          'requested resource is outside the client audience allowlist'
+        );
+        expect(startInteraction).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorization.failed:v1-rc.0',
+          { error: 'invalid_target', reason: 'resource_outside_client_audience' },
+          expect.objectContaining({ clientId: CLIENT.clientId })
+        );
+      }
+      // A resource that asked for no algorithm of its own needs no listing.
+      expectSignIn((await authorizeFor([OTHER_RESOURCE], CLIENT)).state);
+    });
+
+    it('reads no registration for QAuth API audiences alone', async () => {
+      const { listByRealm } = await authorizeFor(['urn:qauth:aud:developer:v1-rc.0'], {
+        ...CLIENT,
+        audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      });
+      expect(listByRealm).not.toHaveBeenCalled();
+      startInteraction.mockClear();
+    });
+  }
+);
+
 describe('GET /oauth/authorize — the interactions it starts (#628)', () => {
   beforeEach(() => {
     mutableEnv.INTERACTION_UI_ENABLED = true;

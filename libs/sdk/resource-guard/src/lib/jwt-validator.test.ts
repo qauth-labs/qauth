@@ -442,3 +442,44 @@ describe('JwtValidator — ES384 tokens (#1245)', () => {
     ).rejects.toBeInstanceOf(InvalidTokenError);
   });
 });
+
+describe('JwtValidator — an RS256 access token (#1177)', () => {
+  /**
+   * A QAuth realm signs a registered resource's access tokens with its RS256
+   * key when the resource asks for it. The realm JWKS holds that key beside
+   * the Ed25519 one.
+   */
+  async function rsaToken() {
+    const rsa = await generateKeyPair('RS256', { extractable: true });
+    const rsaJwk = { ...(await exportJWK(rsa.publicKey)), alg: 'RS256', kid: 'rsa-1', use: 'sig' };
+    const token = await new SignJWT({ sub: 'user-1', client_id: 'client-1', scope: 'read' })
+      .setProtectedHeader({ alg: 'RS256', kid: 'rsa-1', typ: 'at+jwt' })
+      .setIssuedAt()
+      .setIssuer(ISSUER)
+      .setAudience(RESOURCE)
+      .setExpirationTime('300s')
+      .sign(rsa.privateKey);
+    return { token, fetch: jwksFetch({ keys: [publicJwk, rsaJwk] }) };
+  }
+
+  it('is refused by the default algorithms, which stay the realm classical ones', async () => {
+    const { token, fetch } = await rsaToken();
+    await expect(validator(fetch).validate(token)).rejects.toBeInstanceOf(InvalidTokenError);
+  });
+
+  it('is accepted by a resource server that allows RS256, at a JWKS that also holds OKP keys', async () => {
+    const { token, fetch } = await rsaToken();
+    const rsaValidator = new JwtValidator({
+      jwksUri: JWKS_URI,
+      issuer: ISSUER,
+      audience: RESOURCE,
+      allowedAlgorithms: ['RS256'],
+      requireAccessTokenTyp: true,
+      fetch: fetch as never,
+    });
+    await expect(rsaValidator.validate(token)).resolves.toMatchObject({
+      sub: 'user-1',
+      clientId: 'client-1',
+    });
+  });
+});

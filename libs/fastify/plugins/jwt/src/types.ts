@@ -255,6 +255,25 @@ export type { AccessTokenCredential, ActClaim, ConfirmationClaim, HybridSignedTo
 export type { IdTokenHint };
 
 /**
+ * The algorithm an access token is signed with in place of the realm's own
+ * (#1177): `RS256`, with the realm's active RS256 `token_signing` key, for a
+ * registered protected resource that asks for it. The realm's own algorithm,
+ * its classical key's (EdDSA or ES384), is the default and has no name here.
+ */
+export type AccessTokenSigningAlgorithm = 'RS256';
+
+/** How {@link JwtUtils.signAccessToken} signs a token, beside its claims. */
+export interface AccessTokenSigningOptions {
+  /**
+   * The algorithm to sign with in place of the realm's own: a token for a
+   * resource that registered it (#1177). The signer signs with the realm's
+   * active key of it, and refuses when the realm has none: the token is never
+   * signed with another key instead.
+   */
+  readonly algorithm?: AccessTokenSigningAlgorithm;
+}
+
+/**
  * JWT utilities interface
  * Provides JWT token generation and refresh token utilities
  */
@@ -274,8 +293,15 @@ export interface JwtUtils {
    * the delegated token's lifetime to the subject token's remaining lifetime.
    *
    * The signer signs it with the realm's active classical key, EdDSA or
-   * ES384 (#1245): `iss` is the realm's issuer and the protected header names
-   * the key's `kid`.
+   * ES384 (#1245), or with its active RS256 key when `options.algorithm`
+   * names RS256 (#1177): `iss` is the realm's issuer, and the protected header
+   * names the key's `kid` and `typ: at+jwt`, which tells an RS256 access
+   * token from an ID token of the same key (`typ: JWT`). The server's own
+   * verifiers accept no RS256 access token: it is for the resource that
+   * asked for it.
+   *
+   * @throws the signer's `SignerKeyNotFoundError` when the realm has no
+   *   active key of the algorithm
    */
   signAccessToken(
     realm: Pick<TokenRealm, 'id'>,
@@ -314,7 +340,8 @@ export interface JwtUtils {
        * read at signing cannot let the delegated token outlive it.
        */
       expiresNotAfter?: number;
-    }
+    },
+    options?: AccessTokenSigningOptions
   ): Promise<string>;
   /**
    * Whether LIVE hybrid issuance is enabled on this server (#275). Routes

@@ -90,9 +90,14 @@ function keepAsBeforeTheUpgrade(
 /**
  * A server whose one realm holds the keys of `opts`: a hybrid pair when
  * `hybrid`, EdDSA with an ML-DSA-65 partner unless `companion` names
- * ML-DSA-87 (#1198), otherwise an EdDSA key alone.
+ * ML-DSA-87 (#1198), otherwise an EdDSA key alone; and an RS256 key beside
+ * them when `rs256`.
  */
-async function buildApp(opts: { hybrid: boolean; companion?: 'ML-DSA-65' | 'ML-DSA-87' }): Promise<{
+async function buildApp(opts: {
+  hybrid: boolean;
+  companion?: 'ML-DSA-65' | 'ML-DSA-87';
+  rs256?: boolean;
+}): Promise<{
   app: FastifyInstance;
   redis: ReturnType<typeof createRedisDouble>;
   realm: TokenRealm;
@@ -102,6 +107,7 @@ async function buildApp(opts: { hybrid: boolean; companion?: 'ML-DSA-65' | 'ML-D
   const realm = {
     id: await signer.addRealm({
       issuer: ISSUER,
+      rs256: opts.rs256 === true,
       ...(opts.companion === undefined ? {} : { hybridCompanion: opts.companion }),
     }),
     issuer: ISSUER,
@@ -270,6 +276,34 @@ describe('#275 — live hybrid issuance', () => {
       realmId: realm.id,
       exp,
     });
+    await app.close();
+  });
+
+  it('a token for a resource that asked for RS256 is plain RS256 with hybrid signing on: nothing stored, no signature handed out (#1177)', async () => {
+    const { app, redis, realm, signer } = await buildApp({ hybrid: true, rs256: true });
+    const issued = await issueAccessTokenWithSignature(
+      app,
+      realm,
+      { ...PAYLOAD, aud: 'https://legacy.example/api' },
+      { algorithm: 'RS256' }
+    );
+
+    expect(issued).toEqual({ token: expect.any(String) });
+    expect(issued.pqcSignature).toBeUndefined();
+    const header = JSON.parse(
+      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
+    expect(header).toEqual({
+      alg: 'RS256',
+      kid: await activeKid(signer, realm, 'RS256'),
+      typ: 'at+jwt',
+    });
+    expect(redis.setex).not.toHaveBeenCalled();
+    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
+
+    // The same server's other tokens stay hybrid.
+    const hybrid = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
+    expect(hybrid.pqcSignature).toEqual(expect.any(String));
     await app.close();
   });
 

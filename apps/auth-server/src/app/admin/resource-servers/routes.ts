@@ -8,6 +8,7 @@ import {
 import {
   ANY_CLIENT,
   PROTECTED_RESOURCE_LIMITS,
+  protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
   protectedResourceIndicatorSchema,
   protectedResourceScopesSchema,
@@ -38,12 +39,15 @@ import {
 } from '../pipeline';
 import { CREATE_HEADER_LINES, resourceServerCreateLines } from './approval-lines';
 import {
+  assertAccessTokenKeyHeld,
   assertResourceServerUpdate,
+  namesAccessTokenSigningAlg,
   normalisedScopes,
   readResourceServerState,
   RESOURCE_SERVER_ENTITY,
   RESOURCE_SERVER_OPERATION_IDS,
   type ResourceServerSettings,
+  signingAlgOf,
 } from './operations';
 import { previewResourceServerPatch } from './preview';
 import {
@@ -101,18 +105,28 @@ const pathOf = (pointer: string): (string | number)[] =>
         .map((part) => (/^\d+$/.test(part) ? Number(part) : part));
 
 /**
- * The body of a registration: the resource indicator, the scopes it defines
- * and who may ask for them, by the rules the seed manifest keeps too
- * (`@qauth-labs/shared-validation`). A registration is a security operation:
- * its approver is shown every value whole (`./approval-lines.ts`), so one
- * that would not fit is refused here, before it is filed. One instance, so
- * the document holds it once.
+ * The algorithm of the resource's access tokens in a body (#1177): `RS256`,
+ * or `null` (or left out of a registration) for the realm's own.
+ */
+const accessTokenSigningAlgBodySchema = protectedResourceAccessTokenAlgSchema.nullable().meta({
+  description:
+    'RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; refused (422) while the realm holds none. null: the realm’s own algorithm.',
+});
+
+/**
+ * The body of a registration: the resource indicator, the scopes it defines,
+ * who may ask for them, and the algorithm of its access tokens (#1177), by
+ * the rules the seed manifest keeps too (`@qauth-labs/shared-validation`). A
+ * registration is a security operation: its approver is shown every value
+ * whole (`./approval-lines.ts`), so one that would not fit is refused here,
+ * before it is filed. One instance, so the document holds it once.
  */
 export const resourceServerCreateBodySchema = z
   .strictObject({
     resource: protectedResourceIndicatorSchema,
     scopes: protectedResourceScopesSchema,
     clients: protectedResourceClientsSchema,
+    accessTokenSigningAlg: accessTokenSigningAlgBodySchema.optional(),
   })
   .superRefine((body, context) => {
     for (const problem of resourceServerCreateLines(body, CREATE_HEADER_LINES).problems) {
@@ -124,15 +138,18 @@ export const resourceServerCreateBodySchema = z
 /**
  * The body of an update and of its preview: a JSON Merge Patch (RFC 7396).
  * `scopes` and `clients` replace the stored value whole, and have no default
- * to be removed to (`null`, 422). `resource` may be named only as it is
- * stored: the indicator never changes (422). No other member (400). One
- * instance for the patch and its preview: the document holds it once.
+ * to be removed to (`null`, 422). `accessTokenSigningAlg` sets the algorithm
+ * of the resource's access tokens, and `null` removes it, for the realm's own
+ * (#1177). `resource` may be named only as it is stored: the indicator never
+ * changes (422). No other member (400). One instance for the patch and its
+ * preview: the document holds it once.
  */
 export const resourceServerPatchBodySchema = z
   .strictObject({
     resource: z.string().max(PROTECTED_RESOURCE_LIMITS.resourceMaxLength).nullable().optional(),
     scopes: protectedResourceScopesSchema.nullable().optional(),
     clients: protectedResourceClientsSchema.nullable().optional(),
+    accessTokenSigningAlg: accessTokenSigningAlgBodySchema.optional(),
   })
   .meta({ id: 'AdminResourceServerPatch' });
 
@@ -159,6 +176,7 @@ function columnsOf(settings: ResourceServerSettings) {
     scopes: settings.scopes,
     anyClient: settings.clients === ANY_CLIENT,
     clientIds: settings.clients === ANY_CLIENT ? [] : settings.clients,
+    accessTokenSigningAlg: settings.accessTokenSigningAlg,
   };
 }
 
@@ -298,8 +316,8 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Register a resource server',
         description:
-          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, and who may ask for them, any_client or a list of client_ids. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409.',
-        'x-qauth-errors': [400, 401, 403, 404, 409],
+          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. RS256 while the realm holds no active RS256 token_signing key is refused (422) when the registration is applied.',
+        'x-qauth-errors': [400, 401, 403, 404, 409, 422],
         params: realmParams,
         body: resourceServerCreateBodySchema,
         response: { 201: adminResourceServerSchema },
@@ -308,10 +326,23 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
       const { resource, scopes, clients } = request.body;
+      const settings: ResourceServerSettings = {
+        scopes: normalisedScopes(scopes),
+        clients,
+        accessTokenSigningAlg: signingAlgOf(request.body.accessTokenSigningAlg),
+      };
+      // A registration reads no state before it is filed: the realm's key
+      // is checked as it is applied (#1177).
+      await assertAccessTokenKeyHeld(
+        request.server,
+        realm.id,
+        settings,
+        namesAccessTokenSigningAlg(request.body)
+      );
       const row = await request.server.repositories.protectedResources.create(
         realm.id,
         resource,
-        columnsOf({ scopes: normalisedScopes(scopes), clients }),
+        columnsOf(settings),
         adminTransaction(request)
       );
       if (row === undefined) throw new UniqueConstraintError(REALM_RESOURCE_CONSTRAINT);
@@ -341,7 +372,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a resource server',
         description:
-          'A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
+          'A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, and null returns them to the realm’s own algorithm; RS256 while the realm holds no active RS256 token_signing key is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
         'x-qauth-errors': [400, 401, 403, 404, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: resourceServerParams,
@@ -360,8 +391,25 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.resourceServerId
       );
       const settings = assertResourceServerUpdate(state, request.body);
+      // Checked again as it is applied: the key may have gone since the
+      // approval was filed (#1177).
+      await assertAccessTokenKeyHeld(
+        request.server,
+        realmId,
+        settings,
+        namesAccessTokenSigningAlg(request.body)
+      );
       let after = state;
-      if (!isDeepStrictEqual({ scopes: state.scopes, clients: state.clients }, settings)) {
+      if (
+        !isDeepStrictEqual(
+          {
+            scopes: state.scopes,
+            clients: state.clients,
+            accessTokenSigningAlg: state.accessTokenSigningAlg,
+          },
+          settings
+        )
+      ) {
         const updated = await request.server.repositories.protectedResources.update(
           realmId,
           row.id,
@@ -394,7 +442,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Preview a change of a resource server',
         description:
-          'Takes the JSON Merge Patch resourceServers.update takes and answers what it would change and need, without saving it: the scopes and who may ask for them, each before and after, tightening, loosening or neutral; for the whole patch, its class and scopes, that it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the resource server’s current ETag, which the save names in If-Match. It is refused as the save is (400, 415, 422). It writes nothing and needs only resourceServers.read.',
+          'Takes the JSON Merge Patch resourceServers.update takes and answers what it would change and need, without saving it: the scopes, who may ask for them and the algorithm of its access tokens, each before and after, tightening, loosening or neutral; for the whole patch, its class and scopes, that it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the resource server’s current ETag, which the save names in If-Match. It is refused as the save is (400, 415, 422). It writes nothing and needs only resourceServers.read.',
         'x-qauth-errors': [400, 401, 403, 404, 415, 422],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: resourceServerParams,
@@ -412,9 +460,16 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         request.params.resourceServerId,
         tx
       );
-      // Refused as the save is: the indicator, a required member, and a
-      // change an approver could not be shown whole.
-      assertResourceServerUpdate(state, request.body);
+      // Refused as the save is: the indicator, a required member, a change
+      // an approver could not be shown whole, and an algorithm the realm
+      // holds no active key of (#1177).
+      const settings = assertResourceServerUpdate(state, request.body);
+      await assertAccessTokenKeyHeld(
+        request.server,
+        realmId,
+        settings,
+        namesAccessTokenSigningAlg(request.body)
+      );
       const { registry } = request.server.adminApi;
       const preview = previewResourceServerPatch(
         registry,

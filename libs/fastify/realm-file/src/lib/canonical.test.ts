@@ -153,6 +153,48 @@ describe('canonicalRealmFile', () => {
     expect(Object.keys(write?.text ?? {})).toEqual(['en', 'tr']);
   });
 
+  it("keeps a resource's access-token algorithm through a round trip, and leaves it out where the file does (#1177)", () => {
+    const scopes = [{ scope: 'x:read', text: { en: 'Read' } }];
+    const input = parseRealmFile({
+      realm: 'master',
+      resources: [
+        {
+          resource: 'https://legacy.example.com/api',
+          scopes,
+          clients: 'any_client',
+          access_token_signing_alg: 'RS256',
+        },
+        { resource: 'https://a.example.com/mcp', scopes, clients: 'any_client' },
+      ],
+    });
+    const text = serializeRealmFile(canonicalRealmFile(input));
+    const back = parseRealmFile(JSON.parse(text));
+    expect(
+      back.resources?.map((entry) => [entry.resource, entry.access_token_signing_alg])
+    ).toEqual([
+      ['https://a.example.com/mcp', undefined],
+      ['https://legacy.example.com/api', 'RS256'],
+    ]);
+    expect(back).toEqual(canonicalRealmFile(input));
+    // Absent is the realm's own algorithm: nothing is written for it.
+    expect(text.match(/access_token_signing_alg/g)).toHaveLength(1);
+    for (const access_token_signing_alg of ['EdDSA', 'rs256', null]) {
+      expect(() =>
+        parseRealmFile({
+          realm: 'master',
+          resources: [
+            {
+              resource: 'https://legacy.example.com/api',
+              scopes,
+              clients: 'any_client',
+              access_token_signing_alg,
+            },
+          ],
+        })
+      ).toThrow();
+    }
+  });
+
   it('changes nothing a parse would read differently, and is stable', () => {
     const once = canonicalRealmFile(file());
     expect(canonicalRealmFile(once)).toEqual(once);

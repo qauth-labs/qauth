@@ -660,6 +660,99 @@ curl -s -X POST http://localhost:3000/oauth/token \
 
 ---
 
+## Access tokens for a resource server that verifies RSA only
+
+A resource server that verifies RSA signatures only cannot take the realm's
+access tokens, which are signed with its classical key, EdDSA or ES384. A
+common case is a third-party API a workload reaches through workload identity
+federation: the workload exchanges its QAuth access token for the third
+party's own token (an RFC 7523 or RFC 8693 exchange at the third party's token
+service), and that service checks the QAuth token against the realm's JWKS.
+QAuth signs the access tokens of such a resource with the realm's RS256 key
+when its registration asks for it (#1177).
+
+**1. Register the resource with RS256** (the operator). In the seed manifest's
+`resources` section, or with the admin API's `resourceServers.create`
+(`accessTokenSigningAlg: "RS256"`):
+
+```json
+{
+  "realm": "master",
+  "resources": [
+    {
+      "resource": "https://api.partner.example",
+      "scopes": [{ "scope": "partner:call", "text": { "en": "Call the partner API" } }],
+      "clients": ["reports-workload"],
+      "access_token_signing_alg": "RS256"
+    }
+  ]
+}
+```
+
+The realm signs with its active RS256 `token_signing` key, the one that signs
+its ID tokens; the admin API refuses `RS256` while the realm has none
+([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)).
+
+**2. List it in the client's `audience`** (the operator). A token for such a
+resource is issued only to a client whose `audience` lists it, on every
+grant; the JWT bearer grant reads the client's ID-JAG targets instead. Any
+other client is refused with `invalid_target`, at `/oauth/authorize` before
+the user signs in and at the token endpoint, since a third party that trusts
+a token by its issuer and audience alone would take one issued to any client.
+A dynamically registered client lists nothing, so it never gets one.
+
+**3. Ask for a token with `resource`:**
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/token \
+  -u "CLIENT_ID:CLIENT_SECRET" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d grant_type=client_credentials \
+  -d scope=partner:call \
+  -d resource=https://api.partner.example | jq -r .access_token
+```
+
+The token's protected header is `{"alg":"RS256","kid":"<the realm's RS256 key>","typ":"at+jwt"}`,
+and its `aud` is the resource. The `typ` tells it from an ID token, which the
+same key signs with `typ: JWT`.
+
+**4. Check the third party's side.** Point it at the realm's `jwks_uri`, and
+check that it accepts a key set that holds more than RSA keys: the realm's
+JWKS also lists its Ed25519 or P-384 key (`OKP`, `EC`) and, with hybrid
+signing on, its ML-DSA keys (`AKP`). A verifier that picks the key by `kid`
+takes the RSA one; one that refuses a set with a key type it does not know
+cannot use the realm's JWKS.
+
+**5. Keep the lifetime within the third party's limit.** Many token services
+refuse a token that lives longer than an hour. The realm's access-token
+lifetime is `tokens.accessTokenLifespanSeconds` (900 seconds by default), and
+`tokens.developmentAccessTokenLifespanSeconds` for a development client
+(28800 by default): keep the one your client gets at 3600 or under
+([Realm policies](/reference/realm-policies/)).
+
+- **Every grant signs it so**: the authorization code, the refresh token,
+  `client_credentials`, token exchange and the JWT bearer grant. A refresh
+  follows the registration as it stands then.
+- **One algorithm per token.** A request whose audiences take different
+  algorithms, this resource beside one of the realm's own, is refused with
+  `invalid_target`: at `/oauth/authorize` before the user signs in, and at the
+  token endpoint. Ask for a token per resource. A token exchange's subject
+  token names the agent, an audience of the realm's own algorithm, so it never
+  names such a resource beside it: an agent gets a token for the resource
+  through its own grant.
+- **No fallback.** While the realm holds no active RS256 key, a token for the
+  resource is refused with `server_error`, never signed with another key.
+- **Never hybrid.** With hybrid signing on, the token is plain RS256, with no
+  `access_token_pqc_signature`.
+- **Not for QAuth.** QAuth's own APIs accept no RS256 access token, and
+  introspection answers `active: false` for one: the resource server verifies
+  it against the JWKS itself. `/oauth/revoke` does not reach one either: it
+  answers `200`, and the token stays valid until it expires. `@qauth-labs/resource-guard` takes it with
+  `allowedAlgorithms: ['RS256']`; its default takes the classical algorithms
+  only.
+
+---
+
 ## Token Exchange — agent on-behalf-of delegation (RFC 8693)
 
 > ADR-007 §2 / agent-native authorization. On-behalf-of delegation is an MCP

@@ -297,6 +297,11 @@ describe('POST /auth/login', () => {
         expect.objectContaining({ id: 'realm-1' }),
         expect.objectContaining({ aud })
       );
+      // The login token is signed with the realm's own algorithm: no
+      // algorithm is named, whatever a registered resource asks for (#1177).
+      expect((fastify.jwtUtils.signAccessToken as unknown as Mock).mock.calls.at(-1)).toHaveLength(
+        2
+      );
     }
   });
 

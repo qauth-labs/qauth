@@ -1436,6 +1436,17 @@
                 }
               }
             ]
+          },
+          "access_token_signing_alg": {
+            "description": "The algorithm the resource's access tokens are signed with in place of the realm's own: RS256, with the realm's active RS256 token_signing key, for a resource server that verifies RSA signatures only. Left out, they are signed with the realm's classical key, EdDSA or ES384. A token is issued for one algorithm: a request that names this resource beside an audience of the other is refused (invalid_target).",
+            "type": "string",
+            "enum": [
+              "RS256"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
           }
         },
         "required": [
@@ -1445,7 +1456,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, and who may ask for them, matched by resource."
+      "description": "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource."
     },
     "system_client": {
       "type": "object",

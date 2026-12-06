@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -31,7 +32,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * writes; a registration, a change and a deletion run only once approved, each
  * against the version its If-Match names, and each recorded in the realm's
  * admin audit chain; a second registration of one indicator refused with 409;
- * a change of the indicator refused with 422, as its preview is.
+ * a change of the indicator refused with 422, as its preview is; and a
+ * resource server that asks for RS256 access tokens gets them, signed with
+ * the realm's RS256 key, until a change gives it back the realm's own (#1177).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -61,6 +64,7 @@ interface ResourceServerBody {
   resource: string;
   scopes: { scope: string; text: Record<string, string>; sensitive: boolean }[];
   clients: 'any_client' | string[];
+  accessTokenSigningAlg: 'RS256' | null;
   version: number;
 }
 
@@ -72,6 +76,16 @@ interface AuditRow {
 }
 
 const NOTES_READ = { scope: 'notes:read', text: { en: 'Read your notes', de: 'Notizen lesen' } };
+
+/**
+ * The default realm's RS256 key, as `JWT_RS256_PRIVATE_KEY` gives it (#1177):
+ * a realm whose token key comes from `JWT_PRIVATE_KEY` gets no RS256 key
+ * generated, and a resource server asks for RS256 only in a realm that holds
+ * one. The boot step imports it again after every reset.
+ */
+const RS256_PRIVATE_KEY = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  .privateKey.export({ type: 'pkcs8', format: 'pem' })
+  .toString();
 const NOTES_DELETE = { scope: 'notes:delete', text: { en: 'Delete your notes' }, sensitive: true };
 
 describe('the admin resource server operations (#1087, real containers)', () => {
@@ -81,7 +95,11 @@ describe('the admin resource server operations (#1087, real containers)', () => 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      {
+        ...baseEnvironment(infra, jwt),
+        ...ADMIN_LISTENER_ENVIRONMENT,
+        JWT_RS256_PRIVATE_KEY: RS256_PRIVATE_KEY,
+      },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -160,6 +178,7 @@ describe('the admin resource server operations (#1087, real containers)', () => 
       scopes: [{ ...NOTES_READ, sensitive: false }],
       anyClient: false,
       clientIds: ['notes-app'],
+      accessTokenSigningAlg: null,
     });
     if (row === undefined) throw new Error('the resource server was not stored');
     return row;
@@ -490,6 +509,143 @@ describe('the admin resource server operations (#1087, real containers)', () => 
     // The old version is gone: a save against it is 412.
     const stale = await patchServer(realm.id, stored.id, securityAdmin, { clients: ['a'] }, etag);
     expect(stale.statusCode).toBe(412);
+  });
+
+  it("registers a resource server that asks for RS256 once approved: its tokens are the realm's RS256, until a change gives it back the realm's own (#1177)", async () => {
+    const realm = await defaultRealm();
+    const securityAdmin = await adminWith('security-admin');
+    const body = {
+      resource: `https://${randomUUID()}.example.com/api`,
+      scopes: [NOTES_READ],
+      clients: 'any_client',
+      accessTokenSigningAlg: 'RS256',
+    };
+
+    // What the approver is shown: the algorithm and the key that signs with it.
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'resourceServers.create',
+      {},
+      body
+    );
+    const shown = await send(
+      'GET',
+      `/admin/v1-rc.0/realms/${realm.id}/approvals/${approvalId}`,
+      securityAdmin.token
+    );
+    expect(shown.statusCode, shown.body).toBe(200);
+    expect(shown.body).toContain('access tokens signed with');
+    expect(shown.body).toContain('RS256 token_signing key');
+
+    const created = await send('POST', serversPath(realm.id), securityAdmin.token, body, {
+      'qauth-approval': approvalId,
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const server = created.json<ResourceServerBody>();
+    expect(server.accessTokenSigningAlg).toBe('RS256');
+    expect(
+      (await send('GET', serverPath(realm.id, server.id), securityAdmin.token)).json()
+    ).toMatchObject({ accessTokenSigningAlg: 'RS256' });
+
+    // A machine client that lists the resource.
+    await app().repositories.oauthClients.create({
+      realmId: realm.id,
+      clientId: 'rsa-machine',
+      clientSecretHash: await app().passwordHasher.hashPassword('rsa-machine-secret'),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'RSA machine',
+      redirectUris: [],
+      // A machine token needs a scope (RFC 9700): one of its own.
+      scopes: ['reports:run'],
+      grantTypes: ['client_credentials'],
+      audience: [body.resource],
+      enabled: true,
+    });
+    const tokenFor = async () => {
+      const response = await app().inject({
+        method: 'POST',
+        url: '/oauth/token',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        payload: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: 'rsa-machine',
+          client_secret: 'rsa-machine-secret',
+          scope: 'reports:run',
+          resource: body.resource,
+        }).toString(),
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json<{ access_token: string }>().access_token;
+    };
+    const discovery = await app().inject({
+      method: 'GET',
+      url: '/.well-known/openid-configuration',
+    });
+    const { jwks_uri: jwksUri } = discovery.json<{ jwks_uri: string }>();
+    const jwks = (
+      await app().inject({ method: 'GET', url: new URL(jwksUri).pathname })
+    ).json<JSONWebKeySet>();
+    const rsaKey = jwks.keys.find((key) => key.kty === 'RSA');
+    expect(rsaKey).toBeDefined();
+
+    const rsaToken = await tokenFor();
+    expect(decodeProtectedHeader(rsaToken)).toMatchObject({
+      alg: 'RS256',
+      typ: 'at+jwt',
+      kid: rsaKey?.kid,
+    });
+    await expect(
+      jwtVerify(rsaToken, createLocalJWKSet(jwks), {
+        issuer: realm.issuer,
+        audience: body.resource,
+        typ: 'at+jwt',
+        algorithms: ['RS256'],
+      })
+    ).resolves.toBeDefined();
+    // QAuth's own introspection takes it for no token of its own.
+    const introspected = await app().inject({
+      method: 'POST',
+      url: '/oauth/introspect',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({
+        token: rsaToken,
+        client_id: 'rsa-machine',
+        client_secret: 'rsa-machine-secret',
+      }).toString(),
+    });
+    expect(introspected.statusCode, introspected.body).toBe(200);
+    expect(introspected.json()).toEqual({ active: false });
+
+    // Back to the realm's own algorithm, once approved.
+    const etag = await etagOf(realm.id, server.id, securityAdmin);
+    const change = { accessTokenSigningAlg: null };
+    const preview = await send(
+      'POST',
+      `${serverPath(realm.id, server.id)}/preview`,
+      securityAdmin.token,
+      JSON.stringify(change),
+      { 'content-type': MERGE_PATCH }
+    );
+    expect(preview.statusCode, preview.body).toBe(200);
+    expect(preview.json()).toMatchObject({
+      changes: [
+        { path: 'accessTokenSigningAlg', before: 'RS256', after: null, direction: 'neutral' },
+      ],
+    });
+    const changeApproval = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'resourceServers.update',
+      { resourceServerId: server.id },
+      change
+    );
+    const changed = await patchServer(realm.id, server.id, securityAdmin, change, etag, {
+      'qauth-approval': changeApproval,
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect(changed.json()).toMatchObject({ accessTokenSigningAlg: null, version: 2 });
+    expect(decodeProtectedHeader(await tokenFor()).alg).not.toBe('RS256');
   });
 
   it('deletes a resource server once approved, and only then', async () => {

@@ -1,4 +1,4 @@
-import { ANY_CLIENT } from '@qauth-labs/shared-validation';
+import { ANY_CLIENT, protectedResourceAccessTokenAlgSchema } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -13,7 +13,8 @@ import { rfc3339 } from '../../api-conventions/time';
  * It shows the resource indicator (RFC 8707), each scope the resource
  * defines with its consent text by locale and whether the realm flags it as
  * sensitive, who may ask for the scopes (`any_client` or the listed
- * `client_id`s), and the row's version, which is its `ETag`.
+ * `client_id`s), the algorithm its access tokens are signed with when it is
+ * not the realm's own (#1177), and the row's version, which is its `ETag`.
  *
  * Kept apart from the definitions (`./operations.ts`), which the operation
  * registry imports, and from the routes: it imports no environment.
@@ -51,6 +52,10 @@ export const adminResourceServerSchema = z
       description:
         'Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed.',
     }),
+    accessTokenSigningAlg: protectedResourceAccessTokenAlgSchema.nullable().meta({
+      description:
+        'The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active RS256 key fails (server_error): no token of another algorithm is issued in its place.',
+    }),
     version: z.int().min(1).meta({
       description: 'Raised by one with every change: the resource server’s ETag.',
     }),
@@ -81,6 +86,7 @@ export function adminResourceServerOf(row: ProtectedResourceRecord): AdminResour
       sensitive: entry.sensitive === true,
     })),
     clients: row.anyClient ? ANY_CLIENT : [...row.clientIds],
+    accessTokenSigningAlg: row.accessTokenSigningAlg === 'RS256' ? 'RS256' : null,
     version: row.version,
     createdAt: rfc3339(row.createdAt),
     updatedAt: rfc3339(row.updatedAt),

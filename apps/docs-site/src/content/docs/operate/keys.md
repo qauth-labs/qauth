@@ -17,12 +17,12 @@ published keys. What QAuth imports is verified against
 
 QAuth signs tokens with these key types:
 
-| Key             | Variable needed?                                                                         | Signs                                                                 |
-| --------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| EdDSA (Ed25519) | No — generated for a fresh realm                                                         | Access tokens always; ID tokens when the realm has no RS256 key       |
-| ES384 (P-384)   | No — generated for a fresh realm in place of the Ed25519 key, under an `ecdsa-p384` mode | What the Ed25519 key signs, for a realm that signs with P-384 (#1245) |
-| RS256           | No — generated for a fresh realm; import one to keep yours                               | ID tokens, when the realm has one (access tokens stay classical)      |
-| ML-DSA-65 seed  | No — generated with the classical key when hybrid signing is on                          | The post-quantum half of a hybrid access token                        |
+| Key             | Variable needed?                                                                         | Signs                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| EdDSA (Ed25519) | No — generated for a fresh realm                                                         | Access tokens; ID tokens when the realm has no RS256 key                                               |
+| ES384 (P-384)   | No — generated for a fresh realm in place of the Ed25519 key, under an `ecdsa-p384` mode | What the Ed25519 key signs, for a realm that signs with P-384 (#1245)                                  |
+| RS256           | No — generated for a fresh realm; import one to keep yours                               | ID tokens, when the realm has one; access tokens for a registered resource that asks for RS256 (#1177) |
+| ML-DSA-65 seed  | No — generated with the classical key when hybrid signing is on                          | The post-quantum half of a hybrid access token                                                         |
 
 A realm signs with one classical algorithm, EdDSA or ES384, which
 `SIGNING_ALGORITHM_MODE` names for its first keys. Every mode lets the server
@@ -917,8 +917,9 @@ writes this format.
 
 ### EdDSA (Ed25519)
 
-Signs access tokens unconditionally, and ID tokens whenever the realm has no
-RS256 key. A fresh realm gets one generated; set a variable only to bring the
+Signs access tokens, except those for a registered resource that asks for
+RS256 ([below](#access-tokens-for-a-resource-that-verifies-rsa-only)), and ID
+tokens whenever the realm has no RS256 key. A fresh realm gets one generated; set a variable only to bring the
 key a deployment already signs with, or to replace the stored key.
 
 ```bash
@@ -975,8 +976,10 @@ running `@qauth-labs/resource-guard` with its own `allowedAlgorithms` must add
 
 OpenID Foundation Basic/Config OP certification hard-fails an EdDSA-only OP on
 its `id_token` signature test, so a realm with an RS256 key signs its ID tokens
-with RS256; access tokens are unaffected (always EdDSA). A fresh realm gets one
-generated. A deployment that upgraded without `JWT_RS256_PRIVATE_KEY` has none
+with RS256. Access tokens keep the realm's classical algorithm, EdDSA or
+ES384, except those for a registered resource that asks for RS256
+([below](#access-tokens-for-a-resource-that-verifies-rsa-only)). A fresh realm
+gets one generated. A deployment that upgraded without `JWT_RS256_PRIVATE_KEY` has none
 and keeps signing ID tokens with EdDSA, until you import one with the variable
 or [create one](#adding-a-key-auth-serverkeyscreate).
 
@@ -1009,6 +1012,44 @@ it the key's `kid` is its RFC 7638 thumbprint.
 For the full certification flow — deploying, driving the conformance suite,
 and the residual-uncertainty checklist — see the
 [OIDF OP Certification Runbook](https://github.com/qauth-labs/qauth/blob/main/docs/oidf-op-certification-runbook.md).
+
+#### Access tokens for a resource that verifies RSA only
+
+A resource server that verifies RSA signatures only, such as a third-party API
+a workload reaches by exchanging a QAuth token for its own (RFC 7523), cannot
+take the realm's EdDSA or ES384 access tokens. Register it as a protected
+resource that asks for RS256 (#1177): `access_token_signing_alg: "RS256"` in
+the seed manifest's `resources` entry, or `accessTokenSigningAlg` in the admin
+API's `resourceServers.*` operations.
+Every access token whose audience is that resource is then signed with the
+realm's active RS256 `token_signing` key, the key of its ID tokens, with
+`typ: at+jwt`; the [integration guide](/integrate/oauth-flow/#access-tokens-for-a-resource-server-that-verifies-rsa-only)
+shows the client's side.
+
+- The token is signed with the RS256 key the realm already has: no other key
+  is made for it. The admin API refuses RS256 while the realm holds no active
+  RS256 key (422, naming the key); create one first with
+  `pnpm nx run auth-server:keys:create --purpose=token_signing --algorithm=RS256`.
+  The seed (`db:seed-oauth-clients`) does not check the key. The admin API's
+  realm-file import does not take the `resources` section yet.
+- Retire the realm's RS256 key, or let it go, and the token endpoint refuses
+  every token for the resource with `server_error` (the event reason
+  `access_token_signing_key_missing`): it never signs one with another key,
+  which the resource would refuse. Rotate the RS256 key like any other: the
+  next key is published before it signs.
+- An RS256 access token is never hybrid, with hybrid signing on too: it has no
+  ML-DSA-65 signature, and none is stored.
+- A token for the resource is issued only to a client whose `audience` lists
+  it (for the JWT bearer grant, its ID-JAG targets), on every grant: any
+  other client is refused with `invalid_target`, at `/oauth/authorize` before
+  sign-in and at the token endpoint. A third party that trusts a token by its
+  issuer and audience alone would otherwise take one issued to any client of
+  the realm. A dynamically registered client lists nothing.
+- QAuth's own APIs accept no RS256 access token, and introspection answers
+  `active: false` for one: the token is for the resource that asked for it.
+  Revocation does not reach one either: `/oauth/revoke` answers `200` and the
+  token stays valid at the resource until it expires, so its lifetime is the
+  only bound on a leaked one.
 
 ### ML-DSA-65 seed — only with hybrid signing
 

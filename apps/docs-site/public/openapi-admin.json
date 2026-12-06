@@ -5388,7 +5388,7 @@
       "post": {
         "operationId": "resourceServers.create",
         "summary": "Register a resource server",
-        "description": "Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, and who may ask for them, any_client or a list of client_ids. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409.",
+        "description": "Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. RS256 while the realm holds no active RS256 token_signing key is refused (422) when the registration is applied.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5486,6 +5486,16 @@
           },
           "421": {
             "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5638,7 +5648,7 @@
       "patch": {
         "operationId": "resourceServers.update",
         "summary": "Change a resource server",
-        "description": "A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).",
+        "description": "A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, and null returns them to the realm’s own algorithm; RS256 while the realm holds no active RS256 token_signing key is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).",
         "requestBody": {
           "required": true,
           "content": {
@@ -5993,7 +6003,7 @@
       "post": {
         "operationId": "resourceServers.preview",
         "summary": "Preview a change of a resource server",
-        "description": "Takes the JSON Merge Patch resourceServers.update takes and answers what it would change and need, without saving it: the scopes and who may ask for them, each before and after, tightening, loosening or neutral; for the whole patch, its class and scopes, that it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the resource server’s current ETag, which the save names in If-Match. It is refused as the save is (400, 415, 422). It writes nothing and needs only resourceServers.read.",
+        "description": "Takes the JSON Merge Patch resourceServers.update takes and answers what it would change and need, without saving it: the scopes, who may ask for them and the algorithm of its access tokens, each before and after, tightening, loosening or neutral; for the whole patch, its class and scopes, that it needs an approval, whether a second admin is recommended or mandatory, how many other admins could approve it, and the resource server’s current ETag, which the save names in If-Match. It is refused as the save is (400, 415, 422). It writes nothing and needs only resourceServers.read.",
         "requestBody": {
           "required": true,
           "content": {
@@ -8103,6 +8113,20 @@
                 }
               }
             ]
+          },
+          "accessTokenSigningAlg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; refused (422) while the realm holds none. null: the realm’s own algorithm."
           }
         },
         "required": [
@@ -8195,6 +8219,20 @@
                 "type": "null"
               }
             ]
+          },
+          "accessTokenSigningAlg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; refused (422) while the realm holds none. null: the realm’s own algorithm."
           }
         },
         "additionalProperties": false
@@ -10361,6 +10399,20 @@
             ],
             "description": "Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed."
           },
+          "accessTokenSigningAlg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active RS256 key fails (server_error): no token of another algorithm is issued in its place."
+          },
           "version": {
             "type": "integer",
             "minimum": 1,
@@ -10383,6 +10435,7 @@
           "resource",
           "scopes",
           "clients",
+          "accessTokenSigningAlg",
           "version",
           "createdAt",
           "updatedAt"

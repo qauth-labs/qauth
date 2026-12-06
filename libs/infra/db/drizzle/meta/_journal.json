@@ -603,6 +603,13 @@
       "when": 1796446708150,
       "tag": "0085_oauth_clients_not_valid_before",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796543652052,
+      "tag": "0086_protected_resources_access_token_signing_alg",
+      "breakpoints": true
     }
   ]
 }

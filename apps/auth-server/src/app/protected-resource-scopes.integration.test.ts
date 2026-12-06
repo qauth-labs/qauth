@@ -194,6 +194,7 @@ describe('the scopes of a registered protected resource (#1087, real containers)
       ],
       anyClient: clients === 'any_client',
       clientIds: clients === 'any_client' ? [] : clients,
+      accessTokenSigningAlg: null,
     });
     if (row === undefined) throw new Error('resource not registered');
     return row.id;
@@ -484,6 +485,7 @@ describe('the scopes of a registered protected resource (#1087, real containers)
         scopes: [{ scope: 'files:read', text: READ_TEXT, sensitive: false }],
         anyClient: false,
         clientIds: ['someone-else'],
+        accessTokenSigningAlg: null,
       },
       1
     );

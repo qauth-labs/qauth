@@ -24,7 +24,8 @@ import type { AdminResourceServer } from './representation';
  * (`AdminChangePreview`, #589).
  *
  * - The changes are the members the patched settings
- *   (`applyResourceServerPatch`) hold differently: `scopes`, then `clients`.
+ *   (`applyResourceServerPatch`) hold differently: `scopes`, `clients`, then
+ *   `accessTokenSigningAlg` (#1177).
  * - Every change is a security change with the effect `token-content`: the
  *   update declares it on every request, a narrowing too, so each change
  *   needs what the update needs, and the patch as a whole what the pipeline
@@ -34,7 +35,9 @@ import type { AdminResourceServer } from './representation';
  *   flag or changes a consent text, whose meaning a user consents to; it
  *   tightens when it only removes scopes or flags them sensitive. A change of
  *   who may ask loosens when it opens the resource to any client or lists a
- *   client more, and tightens when it only takes clients away.
+ *   client more, and tightens when it only takes clients away. A change of
+ *   the algorithm of its access tokens is neutral: it changes how the
+ *   resource's tokens are signed, not who gets one or what it grants.
  *
  * Kept apart from `./operations.ts`, which the registry imports: this module
  * reads the registry.
@@ -74,7 +77,7 @@ export function clientsDirection(
 export interface ResourceServerPatchPreview {
   /** The patch, as `resourceServers.update` classifies it against `state`. */
   readonly classification: OperationClassification;
-  /** Each member it changes: `scopes`, then `clients`. */
+  /** Each member it changes: `scopes`, `clients`, then `accessTokenSigningAlg`. */
   readonly changes: readonly PreviewedChange[];
 }
 
@@ -127,6 +130,17 @@ export function previewResourceServerPatch(
       before: state.clients,
       after: settings.clients,
       direction: clientsDirection(state.clients, settings.clients),
+      classification: declared,
+      secret: false,
+      environmentBound: false,
+    });
+  }
+  if (state.accessTokenSigningAlg !== settings.accessTokenSigningAlg) {
+    changes.push({
+      path: 'accessTokenSigningAlg',
+      before: state.accessTokenSigningAlg,
+      after: settings.accessTokenSigningAlg,
+      direction: 'neutral',
       classification: declared,
       secret: false,
       environmentBound: false,
