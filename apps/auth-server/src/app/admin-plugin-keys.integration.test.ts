@@ -442,6 +442,33 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     expect(seen).not.toContain('PRIVATE KEY');
   });
 
+  // #1122, acceptance criterion: an exchange that fails for want of a key,
+  // then an import, then an exchange within the same minute signs with the
+  // imported key. The first exchange left the signer an empty key list, which
+  // it would trust for its refresh interval, a minute, but for the import.
+  it('signs with a key imported right after an exchange found none, within the minute', async () => {
+    const realm = await ownRealm('keys-first');
+    const requester = await adminOf(realm.id);
+    await configured(realm.id, requester);
+
+    // The signer's refresh interval runs from this read, which finds no key.
+    const started = Date.now();
+    await expect(signAssertion(realm.id)).rejects.toMatchObject({
+      code: 'SIGNER_KEY_NOT_FOUND',
+    });
+
+    const key = ecKey();
+    const imported = await importKey(realm.id, requester, 'APPLEKEY01', key.pem);
+    expect(imported.response.statusCode, imported.response.body).toBe(200);
+    expect(imported.response.json()).toMatchObject({ status: 'active' });
+
+    const assertion = readAssertion(await signAssertion(realm.id), key.publicKey);
+    expect(assertion.verified).toBe(true);
+    expect(assertion.header).toMatchObject({ alg: 'ES256', kid: 'APPLEKEY01' });
+    // Inside the signer's refresh interval: the import, not a refresh, made it sign.
+    expect(Date.now() - started).toBeLessThan(60_000);
+  });
+
   // Acceptance criterion: the import is refused without step-up, for
   // qauth:admin:write, and for a key of the wrong algorithm.
   it('refuses the import without an approval, for the write scope and for a key of another algorithm', async () => {
@@ -486,8 +513,10 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     }
   });
 
-  // Acceptance criterion: after a second import and a switch, the new key
-  // signs and the old one does not.
+  // Acceptance criteria: after a second import and a switch, the new key
+  // signs and the old one does not (#1073); and the next exchange after the
+  // switch signs with the new key, though one signed with the old key just
+  // before it (#1122).
   it('keeps the first key signing while the second waits, and signs with the second after the switch', async () => {
     const realm = await ownRealm('keys-rotation');
     const requester = await adminOf(realm.id);
@@ -509,9 +538,13 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     ]);
 
     // Until the switch, the first key is the active one, the one the signer
-    // signs with. The suite signs only after the switch: the signer keeps a
-    // realm's key list for a minute, so a signature here would leave it
-    // signing with the list from before the switch.
+    // signs with. This signature leaves the signer the list from before the
+    // switch, which it would trust for a minute but for the switch: the
+    // refresh interval runs from this read.
+    const started = Date.now();
+    const before = readAssertion(await signAssertion(realm.id), first.publicKey);
+    expect(before.verified).toBe(true);
+    expect(before.header).toMatchObject({ kid: 'APPLEKEY01' });
 
     // A switch to a kid that is not the next key changes nothing.
     const wrongKid = await sendApproved(
@@ -546,5 +579,7 @@ describe("a provider plugin's client-assertion key through the admin API (#1073,
     expect(assertion.verified).toBe(true);
     expect(assertion.header).toMatchObject({ kid: 'APPLEKEY02' });
     expect(assertion.verifiedBy(first.publicKey)).toBe(false);
+    // Inside the signer's refresh interval: the switch, not a refresh, made it sign.
+    expect(Date.now() - started).toBeLessThan(60_000);
   });
 });

@@ -1,6 +1,9 @@
 import { createRealmPublicKeysRepository } from '@qauth-labs/infra-db';
 import type { Signer } from '@qauth-labs/server-keys';
-import { createInProcessSigner, loadKekProvider } from '@qauth-labs/server-keys/custody';
+import {
+  createInProcessSignerWithKeyLists,
+  loadKekProvider,
+} from '@qauth-labs/server-keys/custody';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 
@@ -129,6 +132,18 @@ export const signerPlugin = fp<SignerPluginOptions>(
     const canaries = createRepositoryKekCanaryStore(options.db);
     fastify.decorate('checkKeyCustody', () => checkKeyCustody(kekProvider, canaries));
 
+    const { signer, keyLists } = createInProcessSignerWithKeyLists({
+      store: createRepositorySignerKeyStore(options.db),
+      kekProvider,
+      enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
+      hybridSigning: options.hybridSigning,
+      ...(options.keyCacheSize !== undefined ? { keyCacheSize: options.keyCacheSize } : {}),
+      ...(options.refreshIntervalMs !== undefined
+        ? { refreshIntervalMs: options.refreshIntervalMs }
+        : {}),
+      ...(options.keyDenylist !== undefined ? { keyDenylist: options.keyDenylist } : {}),
+    });
+
     fastify.decorate<UpstreamClientKeys | null>(
       'upstreamClientKeys',
       createUpstreamClientKeys({
@@ -136,6 +151,9 @@ export const signerPlugin = fp<SignerPluginOptions>(
         kekProvider,
         enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
         hybridSigning: options.hybridSigning,
+        // A committed import or switch reaches this process's signer at once
+        // (#1122); the key lists stay here, off the decorated signer.
+        signerKeyLists: keyLists,
       })
     );
 
@@ -163,20 +181,7 @@ export const signerPlugin = fp<SignerPluginOptions>(
       })
     );
 
-    fastify.decorate(
-      'signer',
-      createInProcessSigner({
-        store: createRepositorySignerKeyStore(options.db),
-        kekProvider,
-        enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
-        hybridSigning: options.hybridSigning,
-        ...(options.keyCacheSize !== undefined ? { keyCacheSize: options.keyCacheSize } : {}),
-        ...(options.refreshIntervalMs !== undefined
-          ? { refreshIntervalMs: options.refreshIntervalMs }
-          : {}),
-        ...(options.keyDenylist !== undefined ? { keyDenylist: options.keyDenylist } : {}),
-      })
-    );
+    fastify.decorate('signer', signer);
   },
   { name: packageJson.name }
 );

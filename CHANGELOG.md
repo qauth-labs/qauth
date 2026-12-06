@@ -291,6 +291,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   included, it stops the boot with a message that names introspection and
   `GET /pqc/signature`. Unset it; `docker-compose.yml` forwards it blank.
 
+### Fixed
+
+- **A provider plugin's imported or switched-to client-assertion key signs
+  at once** ([#1122], ADR-019 Decision 9). The signer reads a realm's key
+  list at most once a minute, and kept an empty one as well, so after
+  `plugins.keys.import` a sign-in through the plugin could fail with
+  `method_fault` ("no active key") for up to a minute: an exchange just
+  before the import had left the signer no key. After
+  `plugins.keys.activate`, the old key went on signing for that minute.
+  Once either has committed, and before it answers, the signer of the
+  process that ran it now reads the plugin's keys again, so its next client
+  assertion uses the new key. A signer on any other process still reads them
+  within a minute; [Keys](https://docs.qauth.dev/operate/keys/#a-provider-issued-client-assertion-key)
+  says so. Nothing was weakened: an exchange without a key signed nothing.
+
 ### Security
 
 - **A private key read from a key variable or imported is zeroed where it
@@ -6024,6 +6039,7 @@ It adds migrations 0068 and 0069.
 [#1111]: https://github.com/qauth-labs/qauth/issues/1111
 [#1112]: https://github.com/qauth-labs/qauth/issues/1112
 [#1118]: https://github.com/qauth-labs/qauth/issues/1118
+[#1122]: https://github.com/qauth-labs/qauth/issues/1122
 [#1138]: https://github.com/qauth-labs/qauth/issues/1138
 [#1143]: https://github.com/qauth-labs/qauth/issues/1143
 [#1144]: https://github.com/qauth-labs/qauth/issues/1144

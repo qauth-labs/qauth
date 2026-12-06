@@ -196,6 +196,11 @@ export interface AdminPipelineState {
   /** Whether the handler's transaction, and with it the `succeeded` row, committed. */
   committed: boolean;
   /**
+   * What the handler asked to run once its transaction commits
+   * ({@link afterAdminCommit}); dropped when it rolls back.
+   */
+  afterCommit?: (() => void)[];
+  /**
    * Set once the call owes an audit row: tells {@link AdminCallsInFlight}
    * that it owes none any more, its row written or past writing.
    */
@@ -396,6 +401,41 @@ export function adminTransaction(request: FastifyRequest): AdminTransaction {
     throw new Error('There is no admin transaction outside the handler of an admin route');
   }
   return transaction;
+}
+
+/**
+ * Run `effect` once the handler's transaction has committed, before the
+ * call's answer is sent (#1122): an effect on this process that must follow
+ * the change and never precede it, such as dropping what a cache read before
+ * the change. It never runs when the transaction rolls back. Effects run in
+ * the order they were asked for; one that throws is logged, and the call,
+ * whose change has committed, still succeeds.
+ *
+ * Nothing that leaves the process belongs here: an effect outside the
+ * database that another party sees goes through a record the transaction
+ * writes (an outbox).
+ *
+ * @throws {Error} outside the handler of an admin route
+ */
+export function afterAdminCommit(request: FastifyRequest, effect: () => void): void {
+  const state = request.adminPipeline;
+  if (state === null || state === undefined || state.transaction === undefined) {
+    throw new Error('There is no admin transaction outside the handler of an admin route');
+  }
+  (state.afterCommit ??= []).push(effect);
+}
+
+/** Run what the handler asked for once its transaction committed ({@link afterAdminCommit}). */
+function runAfterCommit(request: FastifyRequest, state: AdminPipelineState): void {
+  const effects = state.afterCommit ?? [];
+  state.afterCommit = undefined;
+  for (const effect of effects) {
+    try {
+      effect();
+    } catch (error) {
+      request.log.error({ err: error }, 'An effect after an admin call committed failed');
+    }
+  }
 }
 
 /**
@@ -1103,7 +1143,8 @@ function prepareAnswer(
  * `reply.hijack()` throw ({@link refuseAnswering}). A body its response
  * schema refuses fails the call before the commit, so the change rolls back
  * and the call is `failed`: the answer and the row always agree. The answer
- * is sent after the commit. The handler runs in the scope of its
+ * is sent after the commit, and after what the handler asked to run once it
+ * committed ({@link afterAdminCommit}). The handler runs in the scope of its
  * transaction, where the admin listener's repositories refuse a call that
  * does not pass it ({@link runInAdminHandler}).
  */
@@ -1172,6 +1213,8 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
         return prepared;
       });
     } catch (error) {
+      // Rolled back: nothing the handler asked to run after a commit runs.
+      state.afterCommit = undefined;
       // A reply already out runs no `onError` hook: its row is written here.
       // One whose head alone went out still runs it, and is written there.
       if (reply.sent) await auditRefusal(request, registry, true);
@@ -1179,6 +1222,7 @@ function inTransaction(handler: RouteHandlerMethod, registry: OperationRegistry)
     }
     state.committed = true;
     state.rowSettled?.();
+    runAfterCommit(request, state);
     if ('serialized' in answer) {
       if (!reply.hasHeader('content-type')) reply.type('application/json; charset=utf-8');
       return reply.send(answer.serialized);

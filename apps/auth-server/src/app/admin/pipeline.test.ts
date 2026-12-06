@@ -24,6 +24,7 @@ import {
   adminPipeline,
   type AdminRateLimitCheck,
   adminTransaction,
+  afterAdminCommit,
   recordAdminChange,
   requestAdminCaller,
 } from './pipeline';
@@ -1050,6 +1051,62 @@ describe('a call the pipeline admits', () => {
     });
     expect(response.statusCode).toBe(500);
     expect(rows.map((row) => row.outcome)).toEqual(['failed']);
+  });
+
+  // #1122: a cache a committed change made stale is dropped before the
+  // caller hears of the change, and never for a change that rolled back.
+  it('runs what the handler asked for after the commit, in order, and still answers when one throws', async () => {
+    const ran: { effect: string; rows: string[] }[] = [];
+    const response = await admit((scope) => {
+      scope.get('/admin/v1-rc.0/realms/:realmId', options, async (request) => {
+        afterAdminCommit(request, () => {
+          ran.push({ effect: 'first', rows: rows.map((row) => row.outcome) });
+        });
+        afterAdminCommit(request, () => {
+          throw new Error('an effect that fails');
+        });
+        afterAdminCommit(request, () => {
+          ran.push({ effect: 'third', rows: rows.map((row) => row.outcome) });
+        });
+        expect(ran).toEqual([]);
+        return { ok: true };
+      });
+    });
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({ ok: true });
+    // Each ran once the transaction had written the succeeded row.
+    expect(ran).toEqual([
+      { effect: 'first', rows: ['succeeded'] },
+      { effect: 'third', rows: ['succeeded'] },
+    ]);
+  });
+
+  it('runs nothing the handler asked for when its transaction rolls back', async () => {
+    let ran = 0;
+    const response = await admit((scope) => {
+      scope.get(
+        '/admin/v1-rc.0/realms/:realmId',
+        {
+          ...options,
+          schema: { ...options.schema, response: { 200: z.object({ id: z.uuid() }) } },
+        },
+        async (request) => {
+          afterAdminCommit(request, () => {
+            ran += 1;
+          });
+          return { id: 'not-a-uuid' };
+        }
+      );
+    });
+    expect(response.statusCode).toBe(500);
+    expect(rows.map((row) => row.outcome)).toEqual(['failed']);
+    expect(ran).toBe(0);
+  });
+
+  it('refuses an effect asked for outside the handler of an admin route', () => {
+    expect(() => afterAdminCommit({} as FastifyRequest, () => undefined)).toThrow(
+      'There is no admin transaction outside the handler of an admin route'
+    );
   });
 });
 

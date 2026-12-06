@@ -26,7 +26,12 @@ import { testCertificateFor } from '../testing/test-certificate';
 import { COOKIE_DERIVED_KEY_LABELS, cookieMacInput, deriveCookieKey } from './cookie-derivation';
 import { openKeyMaterial, sealKeyMaterial } from './envelope';
 import { isKeyCustodyError } from './errors';
-import { createInProcessSigner, type InProcessSignerOptions } from './in-process-signer';
+import {
+  createInProcessSigner,
+  createInProcessSignerWithKeyLists,
+  type InProcessSignerOptions,
+  type SignerKeyLists,
+} from './in-process-signer';
 import type { KekProvider } from './kek-provider';
 import { createKeyFactory, type KeyFactory } from './key-factory';
 import {
@@ -80,6 +85,8 @@ const CLAIMS = Object.freeze({
 
 interface Setup {
   readonly signer: Signer;
+  /** The hold on the signer's key lists, which only its wiring gets (#1122). */
+  readonly keyLists: SignerKeyLists;
   readonly store: MemorySignerStore;
   readonly keys: MemoryKeyStore;
   readonly factory: KeyFactory<unknown>;
@@ -168,7 +175,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
   const unwrap = vi.fn(inner.unwrap);
   const kekProvider: KekProvider = { ...inner, unwrap };
   let clock = NOW;
-  const signer = createInProcessSigner({
+  const { signer, keyLists } = createInProcessSignerWithKeyLists({
     store,
     kekProvider,
     enabledSignatureAlgorithms: enabled,
@@ -180,6 +187,7 @@ async function setup(options: SetupOptions = {}): Promise<Setup> {
   VERIFIER_CHAINS.set(signer, verifierChains);
   return {
     signer,
+    keyLists,
     store,
     keys,
     factory: factory as KeyFactory<unknown>,
@@ -1040,6 +1048,172 @@ describe('the key cache', () => {
     await signer.signJws('local', accessToken());
 
     expect(unwrap).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a key list dropped once a change committed (#1122)', () => {
+  /** A provider with a configuration and no key yet, as before a first import. */
+  const NEW_PROVIDER = 'provider-new';
+  const NEW_CLIENT = 'qauth-new';
+
+  async function withNewProvider(): Promise<Setup> {
+    const context = await setup({ scoped: true });
+    context.store.upstreamClients.set(`${REALM_A}/${NEW_PROVIDER}`, { clientId: NEW_CLIENT });
+    return context;
+  }
+
+  const newAssertion = () => assertion({ providerId: NEW_PROVIDER });
+
+  function newKey(factory: KeyFactory<unknown>) {
+    return factory.createKey({
+      realmId: REALM_A,
+      purpose: 'upstream_client_assertion',
+      scopeId: NEW_PROVIDER,
+    });
+  }
+
+  it('signs with a key that came after a read found none, without waiting for the interval', async () => {
+    const { signer, keyLists, factory } = await withNewProvider();
+    await expect(signer.signClientAssertion('api', newAssertion())).rejects.toBeInstanceOf(
+      SignerKeyNotFoundError
+    );
+
+    const [created] = await newKey(factory);
+    // The empty list stays trusted until the interval ends…
+    await expect(signer.signClientAssertion('api', newAssertion())).rejects.toBeInstanceOf(
+      SignerKeyNotFoundError
+    );
+    // …unless the change's wiring drops it once the change has committed.
+    keyLists.drop(REALM_A, 'upstream_client_assertion', NEW_PROVIDER);
+    const token = await signer.signClientAssertion('api', newAssertion());
+
+    expect(decodeProtectedHeader(token).kid).toBe(created.kid);
+    await verifyWithJwks(
+      token,
+      await signer.getUpstreamJwks('api', REALM_A, NEW_PROVIDER),
+      NEW_CLIENT
+    );
+  });
+
+  it('signs with the switched-to key from the next assertion', async () => {
+    const { signer, keyLists, factory, keys, store } = await setup({ scoped: true });
+    const oldKid = activeKid(keys, REALM_A, 'upstream_client_assertion', 'RS256');
+    const [next] = await factory.createKey({
+      realmId: REALM_A,
+      purpose: 'upstream_client_assertion',
+      scopeId: PROVIDER,
+      status: 'next',
+    });
+    const kidOf = async () =>
+      decodeProtectedHeader(await signer.signClientAssertion('api', assertion())).kid;
+    expect(await kidOf()).toBe(oldKid);
+
+    store.update(REALM_A, oldKid, { status: 'retired', retireAt: NOW });
+    store.update(REALM_A, next.kid, { status: 'active' });
+    expect(await kidOf()).toBe(oldKid);
+    keyLists.drop(REALM_A, 'upstream_client_assertion', PROVIDER);
+
+    expect(await kidOf()).toBe(next.kid);
+  });
+
+  it('neither shares nor keeps a read that started before the drop', async () => {
+    const { signer, keyLists, factory, store } = await withNewProvider();
+    // The list as an exchange reads it while the import has not committed.
+    const stale = await store.listKeys(REALM_A, {
+      purpose: 'upstream_client_assertion',
+      scopeId: NEW_PROVIDER,
+    });
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(store, 'listKeys').mockImplementationOnce(async () => {
+      started();
+      await held;
+      return stale;
+    });
+    const before = signer.signClientAssertion('api', newAssertion());
+    await running;
+
+    const [created] = await newKey(factory);
+    keyLists.drop(REALM_A, 'upstream_client_assertion', NEW_PROVIDER);
+    // Answered while the earlier read is still held: it joined none.
+    const after = await signer.signClientAssertion('api', newAssertion());
+    release();
+
+    await expect(before).rejects.toBeInstanceOf(SignerKeyNotFoundError);
+    expect(decodeProtectedHeader(after).kid).toBe(created.kid);
+    // The earlier read's empty list was not kept.
+    const again = await signer.signClientAssertion('api', newAssertion());
+    expect(decodeProtectedHeader(again).kid).toBe(created.kid);
+  });
+
+  it('reads the published keys again after a read the drop overtook, whose answer its caller uses', async () => {
+    const { signer, keyLists, store, factory } = await setup({ scoped: true });
+    // This node's published keys, read before the provider's second key.
+    await signer.getJwks('local', REALM_A);
+    const [second] = await factory.createKey({
+      realmId: REALM_A,
+      purpose: 'upstream_client_assertion',
+      scopeId: PROVIDER,
+      status: 'next',
+    });
+    // The provider's key-list read sees the second key, but ends after a drop.
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = store.listKeys.bind(store);
+    vi.spyOn(store, 'listKeys').mockImplementationOnce(async (...args) => {
+      started();
+      await held;
+      return read(...args);
+    });
+    const jwks = signer.getUpstreamJwks('local', REALM_A, PROVIDER);
+    await running;
+    keyLists.drop(REALM_A, 'upstream_client_assertion', PROVIDER);
+    release();
+
+    expect((await jwks).keys.map((key) => key.kid)).toContain(second.kid);
+  });
+
+  it('drops only the list it names, for a realm id in any case', async () => {
+    const { signer, keyLists, store } = await setup({ scoped: true });
+    await signer.signJws('local', accessToken());
+    await signer.signClientAssertion('api', assertion());
+    await signer.signClientAssertion('api', assertion({ realmId: REALM_B }));
+    store.calls.length = 0;
+
+    keyLists.drop(REALM_A.toUpperCase(), 'upstream_client_assertion', PROVIDER);
+    await signer.signJws('local', accessToken());
+    await signer.signClientAssertion('api', assertion({ realmId: REALM_B }));
+    expect(store.calls).toEqual([]);
+
+    await signer.signClientAssertion('api', assertion());
+    expect(store.calls).toEqual(['listKeys']);
+  });
+
+  it('refuses a realm id that is not a UUID and an empty scope id', async () => {
+    const { keyLists } = await setup();
+    expect(() => keyLists.drop('realm-a', 'upstream_client_assertion', PROVIDER)).toThrow(
+      SignerRequestRefusedError
+    );
+    expect(() => keyLists.drop(REALM_A, 'upstream_client_assertion', '')).toThrow(
+      SignerRequestRefusedError
+    );
+  });
+
+  it('keeps the hold off the signer: the signer carries its operations alone', async () => {
+    const { signer } = await setup();
+    expect(Object.keys(signer).sort()).toEqual([...SIGNER_OPERATIONS].sort());
   });
 });
 

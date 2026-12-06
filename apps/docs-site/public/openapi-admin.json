@@ -3370,7 +3370,7 @@
       "post": {
         "operationId": "plugins.keys.import",
         "summary": "Import a provider-issued private key as an AuthMethod plugin's client-assertion key",
-        "description": "Imports a private key the provider issued, such as Sign in with Apple's .p8 key, with the provider's key id as its kid, as the key the signer signs the plugin's client assertions with in the realm. The key is sent sealed under privateKey, with a value secrets.seal sealed for plugins.keys.import, the member /privateKey and the params { plugin }; it is stored sealed under the KEK and never returned. Its algorithm must be the one the realm's configuration of the plugin asks for, so the plugin is configured first: 409 when its configuration names no client assertion. The plugin's first key of the algorithm signs at once; a second waits as next until plugins.keys.activate, and 409 while one is already waiting or the kid is taken. 400 for a key that is not an unencrypted private key of the algorithm.",
+        "description": "Imports a private key the provider issued, such as Sign in with Apple's .p8 key, with the provider's key id as its kid, as the key the signer signs the plugin's client assertions with in the realm. The key is sent sealed under privateKey, with a value secrets.seal sealed for plugins.keys.import, the member /privateKey and the params { plugin }; it is stored sealed under the KEK and never returned. Its algorithm must be the one the realm's configuration of the plugin asks for, so the plugin is configured first: 409 when its configuration names no client assertion. The plugin's first key of the algorithm signs at once: the signer of the process that ran the import signs with it from its next client assertion, and the signer of any other process within a minute. A second waits as next until plugins.keys.activate, and 409 while one is already waiting or the kid is taken. 400 for a key that is not an unencrypted private key of the algorithm.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3514,7 +3514,7 @@
       "post": {
         "operationId": "plugins.keys.activate",
         "summary": "Switch an AuthMethod plugin's client assertions to its next key",
-        "description": "Makes the plugin's next key the one the signer signs its client assertions with in the realm, and retires the key that signed until then. The switch runs once approved, with no pre-publication window, since the provider already holds the key's public half. Refused with 409 when the kid names no next key of the plugin.",
+        "description": "Makes the plugin's next key the one the signer signs its client assertions with in the realm, and retires the key that signed until then. The switch runs once approved, with no pre-publication window, since the provider already holds the key's public half: the signer of the process that ran it signs with the new key from its next client assertion, and the signer of any other process within a minute. Refused with 409 when the kid names no next key of the plugin.",
         "requestBody": {
           "required": true,
           "content": {
