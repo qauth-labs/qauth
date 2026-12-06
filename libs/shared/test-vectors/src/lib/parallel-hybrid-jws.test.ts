@@ -108,6 +108,12 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     expect(read(input)).toEqual(expected);
   });
 
+  it('is recorded in the file as a cross-check of every case (#1200)', () => {
+    expect(vectors.source).toContain(
+      'Cross-checked, every case: with node:crypto over OpenSSL 3.5 (libs/shared/test-vectors)'
+    );
+  });
+
   it('marks every key as a throwaway test key, and holds no private member', () => {
     const keys = vectors.cases.flatMap(({ input }) => input.jwks.keys);
     expect(keys.length).toBeGreaterThan(0);
