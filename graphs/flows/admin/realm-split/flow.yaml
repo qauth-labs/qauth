@@ -277,7 +277,7 @@ states:
       clears the flag through its own UPDATE grant, a trigger sees to that. From then on the new realm's admins
       administer every realm, and the former operator realm is a realm like any other: it keeps its host, its
       issuer, its accounts, clients, keys and tokens.
-    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:124
+    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:134
     always:
       - target: revokingGrants
         effect: [moveOperator]
@@ -289,7 +289,7 @@ states:
       An account of a realm that is not the operator realm administers its own realm alone: its grants on every realm,
       or on another realm, grant nothing. The same function revokes them, at the times a revocation sets; the grants
       on the realm itself stay.
-    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:127
+    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:137
     always:
       - target: enrollingAdmin
         effect: [revokeGrants]
@@ -301,7 +301,7 @@ states:
       The same function creates an account with no credential in the new operator realm, its enrolment, a hash of a
       fresh one-time token, and its grant of security-admin on every realm, created by the caller. The admin approves
       requests seven days after it registers its passkey, under the two-admin rule.
-    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:138
+    source: libs/infra/db/drizzle/0088_realm_lifecycle_functions.sql:148
     always:
       - target: recording
         effect: [enrolAdmin]

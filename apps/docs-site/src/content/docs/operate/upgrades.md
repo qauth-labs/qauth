@@ -1963,7 +1963,9 @@ the operator realm's deletion or that of the only realm beside it, an issuer
 host's removal, and a split anywhere but from the deployment's only realm onto
 a new realm that holds no account. The trigger keeps every role but the one
 that owns the tables from clearing the operator flag through its own `UPDATE`
-grant: the flag leaves the operator realm only through the split.
+grant: the flag leaves the operator realm only through the split. It also
+pins the search path of `realm_hosts_primary_permanent`, migration 0025's
+trigger function, which a realm's deletion runs.
 
 `EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
 migration runner grants the roles' database users

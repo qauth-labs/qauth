@@ -182,7 +182,7 @@ states:
       - guard: isLastBesideOperator
         target: conflict.last_realm_beside_operator
         say: 'the only realm beside the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:133
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
@@ -224,7 +224,7 @@ states:
       - guard: lastUnderLock
         target: conflict.last_realm_beside_operator
         say: 'the other realms beside the operator realm went since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:133
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies, whether it is enabled, or its hosts changed since the approval was filed'
@@ -321,7 +321,7 @@ states:
     description: >-
       Once the operator realm is split, the deployment keeps a realm beside it, so the split is never undone and
       never runs again; the database's deletion function refuses it too.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:133
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
     response:
       status: 409
       body:
@@ -386,7 +386,7 @@ assertions:
   - id: the-split-is-never-undone
     never: 'deleted and (isLastBesideOperator or lastUnderLock)'
     say: 'The only realm beside the operator realm is never deleted, so the operator realm is never left alone again'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:133
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:137
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
