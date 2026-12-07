@@ -236,7 +236,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'RP-initiated logout',
     state: 'shipped',
     summary:
-      'OpenID Connect RP-Initiated Logout 1.0 at `/oauth/end-session` (GET and POST), listed in discovery as `end_session_endpoint`. A valid `id_token_hint` for the signed-in account ends that browser session at once; any other signed-in browser confirms first. The browser goes back only to a `post_logout_redirect_uris` entry the client registered, matched exactly. There is no front-channel logout (ADR-018).',
+      "OpenID Connect RP-Initiated Logout 1.0 at `/oauth/end-session` (GET and POST), listed in discovery as `end_session_endpoint`. A valid `id_token_hint` whose `sid` is the session of an account signed in on the browser, from a client still in use, ends that account's session at once and keeps the browser's other accounts; any other signed-in browser confirms first, to sign out of one account or of all of them. The browser goes back only to a `post_logout_redirect_uris` entry the client registered, matched exactly. There is no front-channel logout (ADR-018).",
+  },
+  {
+    id: 'several-accounts-per-browser',
+    feature: 'Several accounts in one browser',
+    state: 'partial',
+    summary:
+      'One browser holds up to five accounts of a realm at once, each with its own session, `sid`, back-channel logout and sign-out, in the one session cookie (#548, ADR-019 Decision 3). A sign-in adds its account; the same account signed in again ends its older session, and a sixth ends the least recently used one. The authorization endpoint picks the account a request is for: `login_hint` (the identifier the account signed in with, or its `sub`) or a verified `id_token_hint` picks one among the browser\'s accounts, and one that names no signed-in account asks for a sign-in (`login_required` under `prompt=none`); without a hint, the account the browser acts as is used; `prompt=none` with several accounts and no hint is `account_selection_required`. Every sign-out ends only the accounts it names. Open: the account chooser `prompt=select_account` shows, which leads to the sign-in page until then, and its listing in discovery (#657, #658); the switch route that serves "Not you?" and "Use another account" (`add_account`) on the ceremony pages (#619).',
   },
   {
     id: 'back-channel-logout',

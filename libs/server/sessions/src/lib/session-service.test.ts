@@ -315,6 +315,21 @@ describe('get', () => {
     expect(cache.entry(REALM_A, sid)?.freshUntil).toBe(clock.now() + MINUTE);
   });
 
+  it('throws a failed Postgres read for a read that asks for it, and answers it absent otherwise (#548)', async () => {
+    const service = serviceWith();
+    const { sid } = await service.create(signIn());
+    cache.clear();
+    store.down = true;
+
+    expect(await service.get({ realmId: REALM_A, sid, touch: false })).toBeNull();
+    await expect(
+      service.get({ realmId: REALM_A, sid, touch: false, throwOnStoreError: true })
+    ).rejects.toThrow('store down');
+    await expect(service.get({ realmId: REALM_A, sid, throwOnStoreError: true })).rejects.toThrow(
+      'store down'
+    );
+  });
+
   it('answers absent for a revoked session', async () => {
     const service = serviceWith();
     const { sid } = await service.create(signIn());
@@ -564,6 +579,57 @@ describe('the last-seen write throttle', () => {
       clock.advance(25 * SECOND);
       expect(await service.get({ realmId: REALM_A, sid })).not.toBeNull();
     }
+  });
+
+  it('writes nothing for a read that is no use of the session (#548)', async () => {
+    const service = serviceWith();
+    const { sid } = await service.create(signIn());
+    clock.advance(MINUTE);
+
+    const peeked = await service.get({ realmId: REALM_A, sid, touch: false });
+
+    expect(peeked?.sid).toBe(sid);
+    expect(store.calls.touchAttempts).toBe(0);
+    // A use afterwards still writes it.
+    await service.get({ realmId: REALM_A, sid });
+    expect(store.calls.touchWrites).toBe(1);
+  });
+
+  it('writes nothing for a read that is no use, with the cache down', async () => {
+    cache.down = true;
+    const service = serviceWith();
+    const { sid } = await service.create(signIn());
+    clock.advance(MINUTE);
+
+    expect(await service.get({ realmId: REALM_A, sid, touch: false })).not.toBeNull();
+    expect(store.calls.touchAttempts).toBe(0);
+  });
+
+  it('lets a session no one uses reach the idle limit, however often it is read without use', async () => {
+    store.putRealm(REALM_A, { idleTimeoutSeconds: 600 });
+    const service = serviceWith();
+    const { sid } = await service.create(signIn());
+
+    clock.advance(600 * SECOND - 1);
+    expect(await service.get({ realmId: REALM_A, sid, touch: false })).not.toBeNull();
+    clock.advance(2);
+    expect(await service.get({ realmId: REALM_A, sid, touch: false })).toBeNull();
+  });
+
+  it('asks Postgres, without writing, when a read that is no use finds the entry idle', async () => {
+    store.putRealm(REALM_A, { idleTimeoutSeconds: 600 });
+    const service = serviceWith({ cacheTtlSeconds: 3600 });
+    const { sid } = await service.create(signIn());
+    // Another node used the session; this node's entry still shows creation.
+    clock.advance(590 * SECOND);
+    store.update(sid, { lastSeenAt: clock.now() });
+    clock.advance(20 * SECOND);
+
+    const peeked = await service.get({ realmId: REALM_A, sid, touch: false });
+
+    expect(peeked?.lastSeenAt).toBe(clock.now() - 20 * SECOND);
+    expect(store.calls.reads).toBe(1);
+    expect(store.calls.touchAttempts).toBe(0);
   });
 
   it('reads Postgres when another node wrote first, and does not write', async () => {

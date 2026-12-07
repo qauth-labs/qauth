@@ -72,10 +72,14 @@ vi.mock('../../helpers/background-tasks', async (importOriginal) => {
 import { ceremonyPagePath, stepUrn } from '@qauth-labs/shared-interaction-contract';
 
 import { env } from '../../../config/env';
-import { createBrowserSessionFixture } from '../../../testing/browser-sessions';
+import {
+  browserSessionsCookie,
+  createBrowserSessionFixture,
+} from '../../../testing/browser-sessions';
 import { OAUTH_OPAQUE_PARAM_MAX_LENGTH, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../../constants';
 import { buildAuthorizationServerMetadata } from '../../helpers/discovery';
 import type { StartInteractionInput } from '../../helpers/interaction';
+import { readSessionCookie } from '../../helpers/session-cookie';
 import { authorizeQuerySchema } from '../../schemas/oauth';
 import authorizeRoute from './authorize';
 
@@ -1622,6 +1626,332 @@ describeModes('GET /oauth/authorize — plain-http redirect gate', () => {
         expect.objectContaining({ clientId: CLIENT.clientId, actor: 'client' })
       );
     }
+  });
+});
+
+describeModes('GET /oauth/authorize — several accounts on one browser (#548)', () => {
+  const ALICE = { sid: 'sid-alice', userId: 'user-alice', identifier: 'alice@example.com' };
+  const BOB = { sid: 'sid-bob', userId: 'user-bob', identifier: 'bob@example.com' };
+
+  /**
+   * A browser signed in to `accounts` of the realm, the first active, each
+   * with a consent covering `email`; `call` authorizes `email` with `query`.
+   */
+  async function authorizeWithAccounts(
+    accounts: readonly (typeof ALICE)[],
+    query: Record<string, unknown> = {}
+  ) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await authorizeRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(CLIENT);
+    (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      scopes: ['email'],
+      revokedAt: null,
+    });
+    for (const account of accounts) {
+      await sessions.signIn({
+        sid: account.sid,
+        realmId: REALM.id,
+        userId: account.userId,
+        // Ten minutes ago: past the freshness window, within the session's hour.
+        authTime: Date.now() - 600_000,
+        side: { identifier: account.identifier },
+      });
+    }
+    const cookie =
+      accounts.length === 0
+        ? undefined
+        : await browserSessionsCookie(
+            fastify,
+            REALM.id,
+            accounts.map((account) => account.sid)
+          );
+    const { reply, state } = createReply();
+    const call = () =>
+      ctx.handler!(
+        {
+          query: { ...BASE_QUERY, ...query },
+          url: '/oauth/authorize?response_type=code&client_id=app-123&scope=email',
+          headers: cookie === undefined ? {} : { cookie },
+          ip: '127.0.0.1',
+          log: { info: vi.fn(), warn: vi.fn() },
+        },
+        reply
+      );
+    return { fastify, state, call };
+  }
+
+  /** The user and session the one code the request issued is for. */
+  function codeFor(fastify: FastifyInstance) {
+    const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
+    expect(create).toHaveBeenCalledOnce();
+    const [code] = create.mock.calls[0];
+    return { userId: code.userId, sessionId: code.sessionId };
+  }
+
+  /** The error the request was answered with on the client's redirect URI. */
+  function redirectedError(state: { readonly redirected?: string }) {
+    const location = new URL(state.redirected as string);
+    expect(location.origin + location.pathname).toBe('https://example.com/cb');
+    expect(location.searchParams.get('code')).toBeNull();
+    return {
+      error: location.searchParams.get('error'),
+      state: location.searchParams.get('state'),
+      iss: location.searchParams.get('iss'),
+    };
+  }
+
+  it('answers account_selection_required to prompt=none with two accounts and no hint, with iss and state', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], { prompt: 'none' });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    const answered = redirectedError(state);
+    expect(answered).toMatchObject({ error: 'account_selection_required', state: 'xyz' });
+    expect(answered.iss).toBeTruthy();
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      {
+        reason: 'prompt_none_account_selection_required',
+        error: 'account_selection_required',
+      },
+      expect.objectContaining({ clientId: CLIENT.clientId })
+    );
+  });
+
+  it('issues prompt=none a code for the second account its login_hint names', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'Bob@Example.com',
+    });
+
+    await call();
+
+    expect(state.redirected).toContain('code=');
+    expect(codeFor(fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+  });
+
+  it('answers login_required to prompt=none when the login_hint names no signed-in account', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'carol@example.com',
+    });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(state).error).toBe('login_required');
+  });
+
+  it('picks the account a verified id_token_hint issued to the client names, and uses no account for one issued to another client', async () => {
+    const picked = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      id_token_hint: 'hint.for.bob',
+    });
+    const verify = vi.fn().mockResolvedValue({
+      sub: BOB.userId,
+      aud: [CLIENT.clientId],
+      expired: true,
+    });
+    (picked.fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = verify;
+
+    await picked.call();
+
+    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ id: REALM.id }), 'hint.for.bob');
+    expect(codeFor(picked.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+
+    const ignored = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      id_token_hint: 'hint.for.another.client',
+    });
+    (ignored.fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
+      .fn()
+      .mockResolvedValue({ sub: BOB.userId, aud: ['another-client'], expired: false });
+
+    await ignored.call();
+
+    // It names no signed-in account: not answered for another one (OIDC Core §3.1.2.1).
+    expect(ignored.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(ignored.state).error).toBe('login_required');
+  });
+
+  it('uses no account for an id_token_hint that does not verify, not even the only one', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
+      prompt: 'none',
+      id_token_hint: 'not.a.token',
+    });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
+      .fn()
+      .mockRejectedValue(new JWTInvalidError('bad signature'));
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(state).error).toBe('login_required');
+  });
+
+  it('answers prompt=none for a hinted account that needs a consent as for one the browser does not hold, and switches no account', async () => {
+    const needsConsent = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: BOB.identifier,
+    });
+    (
+      needsConsent.fastify.repositories.oauthConsents.findActive as unknown as Mock
+    ).mockResolvedValue(null);
+    const notHeld = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'carol@example.com',
+    });
+
+    await needsConsent.call();
+    await notHeld.call();
+
+    expect(needsConsent.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(needsConsent.state).error).toBe('login_required');
+    // The same answer, word for word: a guess tells the client nothing.
+    expect(needsConsent.state.redirected).toBe(notHeld.state.redirected);
+    // The browser still acts as Alice.
+    expect(needsConsent.state.headers['Set-Cookie']).toBeUndefined();
+  });
+
+  it('answers prompt=none for a hinted account whose request is refused a scope as for one the browser does not hold', async () => {
+    // agent:exec is refused for a client that is not an agent once there is an account to act for.
+    const refused = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: BOB.identifier,
+      scope: 'email agent:exec',
+    });
+    // Consented: the scope's refusal is the only one in play.
+    (refused.fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      scopes: ['email', 'agent:exec'],
+      revokedAt: null,
+    });
+    const notHeld = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'none',
+      login_hint: 'carol@example.com',
+      scope: 'email agent:exec',
+    });
+
+    await refused.call();
+    await notHeld.call();
+
+    expect(refused.fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expect(redirectedError(refused.state).error).toBe('login_required');
+    expect(refused.state.redirected).toBe(notHeld.state.redirected);
+  });
+
+  it('takes the hints out of the consent page and makes the account a hint names the one the browser acts as only there', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      login_hint: BOB.identifier,
+      id_token_hint: 'hint.for.bob',
+    });
+    (fastify.jwtUtils as unknown as Record<string, unknown>)['verifyIdTokenHint'] = vi
+      .fn()
+      .mockResolvedValue({ sub: BOB.userId, aud: [CLIENT.clientId], expired: false });
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(null);
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectConsent(state);
+    if (env.INTERACTION_UI_ENABLED) {
+      // The interaction carries Bob's session; the browser still acts as Alice.
+      expect(startedInteraction().transaction).toMatchObject({ userId: BOB.userId, sid: BOB.sid });
+      expect(startedInteraction().request).not.toHaveProperty('id_token_hint');
+      expect(state.headers['Set-Cookie']).toBeUndefined();
+      return;
+    }
+    expect(state.redirected).not.toContain('hint');
+    expect(state.redirected).toContain('state=xyz');
+    const cookie = state.headers['Set-Cookie'];
+    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
+    await expect(readSessionCookie(fastify, REALM.id, value)).resolves.toEqual({
+      sessionIds: [BOB.sid, ALICE.sid],
+      activeSessionId: BOB.sid,
+    });
+  });
+
+  it('sends prompt=select_account to sign in, with one account, and issues no silent code', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
+      prompt: 'select_account',
+      login_hint: ALICE.identifier,
+    });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectSignIn(state);
+    if (env.INTERACTION_UI_ENABLED) {
+      // The chooser carries no session in: "Not you?" there ends none.
+      expect(startedInteraction()).not.toHaveProperty('carriedSession');
+      expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
+      return;
+    }
+    // The return trip replays the request without the prompt, or the sign-in
+    // would be asked for again; the intent stays with it.
+    const [, pending] = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
+    expect(pending).toMatchObject({ intent: 'select_account' });
+    expect(pending.authorizeUrl).not.toContain('prompt=');
+    expect(pending.authorizeUrl).not.toContain('login_hint=');
+    expect(pending.authorizeUrl).toContain('state=xyz');
+  });
+
+  it('goes on with the active account without a prompt, and with the one a hint names, which becomes active', async () => {
+    const active = await authorizeWithAccounts([ALICE, BOB]);
+
+    await active.call();
+
+    expect(codeFor(active.fastify)).toEqual({ userId: ALICE.userId, sessionId: ALICE.sid });
+    expect(active.state.headers['Set-Cookie']).toBeUndefined();
+
+    const hinted = await authorizeWithAccounts([ALICE, BOB], { login_hint: BOB.userId });
+
+    await hinted.call();
+
+    expect(codeFor(hinted.fastify)).toEqual({ userId: BOB.userId, sessionId: BOB.sid });
+    const cookie = hinted.state.headers['Set-Cookie'];
+    expect(cookie).toMatch(/^__Host-qauth_session=/);
+    const value = cookie.split(';')[0].slice('__Host-qauth_session='.length);
+    await expect(readSessionCookie(hinted.fastify, REALM.id, value)).resolves.toEqual({
+      sessionIds: [BOB.sid, ALICE.sid],
+      activeSessionId: BOB.sid,
+    });
+  });
+
+  it('asks for a sign-in when a hint names an account the browser does not hold, its return trip without the hint', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
+      login_hint: 'carol@example.com',
+    });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectSignIn(state);
+    if (env.INTERACTION_UI_ENABLED) {
+      // Pre-filled with the hint; the session in the browser is not shown.
+      expect(startedInteraction()).not.toHaveProperty('carriedSession');
+      return;
+    }
+    const [, pending] = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
+    expect(pending.authorizeUrl).not.toContain('login_hint=');
+    expect(pending).not.toHaveProperty('intent');
+  });
+
+  it('asks the account a hint names to sign in again for prompt=login, and keeps the other', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'login',
+      login_hint: BOB.identifier,
+    });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectSignIn(state);
+    // Neither session ended.
+    expect(fastify.sessionService.revoke).not.toHaveBeenCalled();
   });
 });
 
@@ -3716,6 +4046,27 @@ describe('authorizeQuerySchema — login_hint (#628)', () => {
     // 255 characters, or 128 characters that are 256 bytes.
     for (const hint of ['a'.repeat(255), 'é'.repeat(128)]) {
       expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, login_hint: hint }).success).toBe(
+        false
+      );
+    }
+  });
+});
+
+describe('authorizeQuerySchema — the account parameters (#548)', () => {
+  it('takes prompt=select_account', () => {
+    expect(
+      authorizeQuerySchema.safeParse({ ...BASE_QUERY, prompt: 'select_account' }).success
+    ).toBe(true);
+  });
+
+  it('takes an id_token_hint of up to 8192 characters, and refuses an empty or longer one', () => {
+    for (const hint of ['a.b.c', 'a'.repeat(8192)]) {
+      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint }).success).toBe(
+        true
+      );
+    }
+    for (const hint of ['', 'a'.repeat(8193)]) {
+      expect(authorizeQuerySchema.safeParse({ ...BASE_QUERY, id_token_hint: hint }).success).toBe(
         false
       );
     }

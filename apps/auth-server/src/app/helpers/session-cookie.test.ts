@@ -23,6 +23,7 @@ vi.mock('../../config/env', () => ({
 import { createFakeCookieSigner, type FakeCookieSigner } from '../../testing/cookie-keys';
 import type { CookieSecretSource } from './cookie-keys';
 import {
+  browserSessionsCookieHeader,
   clearLoginCsrfCookie,
   clearSessionCookie,
   clearWalletFlowCookie,
@@ -33,6 +34,7 @@ import {
   LOGIN_CSRF_COOKIE_NAME,
   readCookie,
   readSessionCookie,
+  readSessionCookieAtSigner,
   readWalletFlowBindings,
   SESSION_COOKIE_MAX_SESSIONS,
   SESSION_COOKIE_NAME,
@@ -41,6 +43,7 @@ import {
   setSessionCookie,
   setWalletFlowCookie,
   signSessionCookie,
+  signSessionCookieContents,
   verifyLoginCsrfCookie,
   verifySessionCookie,
   verifySessionCookieAtSigner,
@@ -397,6 +400,89 @@ describe('session cookie: several sessions on one browser (SES-05)', () => {
     const value = signByHand(key, SESSION_COOKIE_NAME, REALM_A, 'bm90LWpzb24');
 
     expect(await readSessionCookie(fastify, REALM_A, value)).toBeNull();
+  });
+});
+
+describe('session cookie: several accounts on one browser (#548)', () => {
+  /** Five session ids as the session service makes them: UUIDv7. */
+  const SIDS = Array.from(
+    { length: SESSION_COOKIE_MAX_SESSIONS },
+    (_, i) => `0190d7a2-0000-7000-8000-${String(i + 1).padStart(12, '0')}`
+  );
+
+  it('holds at most five sessions', () => {
+    expect(SESSION_COOKIE_MAX_SESSIONS).toBe(5);
+  });
+
+  it('lists every session, the active one among them, and reads them back in order', async () => {
+    const header = await browserSessionsCookieHeader(fastify, {
+      realmId: REALM_A,
+      sessions: SIDS.map((sid) => ({ sid, expiresAt: Date.now() + HOUR_MS })),
+      activeSessionId: SIDS[2],
+    });
+
+    expect(await readSessionCookie(fastify, REALM_A, valueOf(header))).toEqual({
+      sessionIds: SIDS,
+      activeSessionId: SIDS[2],
+    });
+    expect(await verifySessionCookie(fastify, REALM_A, valueOf(header))).toBe(SIDS[2]);
+  });
+
+  it('lasts until the latest absolute end of the sessions it lists', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const now = Date.UTC(2026, 11, 6, 12, 0, 0);
+    vi.setSystemTime(now);
+
+    const header = await browserSessionsCookieHeader(fastify, {
+      realmId: REALM_A,
+      sessions: [
+        { sid: SIDS[0], expiresAt: now + HOUR_MS },
+        { sid: SIDS[1], expiresAt: now + 3 * HOUR_MS },
+        { sid: SIDS[2], expiresAt: now + 2 * HOUR_MS },
+      ],
+      activeSessionId: SIDS[0],
+    });
+
+    expect(header).toContain(`Max-Age=${(3 * HOUR_MS) / 1000}`);
+  });
+
+  it('stays under one kilobyte with five sessions, whatever key id the format allows', async () => {
+    const header = await browserSessionsCookieHeader(fastify, {
+      realmId: REALM_A,
+      sessions: SIDS.map((sid) => ({ sid, expiresAt: Date.now() + 30 * 24 * HOUR_MS })),
+      activeSessionId: SIDS[4],
+    });
+    const kid = valueOf(header).split('.')[0];
+    // The longest kid the format carries is 255 characters, and production
+    // sets `Secure`, which this test's environment leaves off.
+    const worst = Buffer.byteLength(header) + (255 - kid.length) + '; Secure'.length;
+
+    expect(worst).toBeLessThan(1024);
+  });
+
+  it.each([
+    ['no session', { sessionIds: [], activeSessionId: SID }],
+    ['more sessions than a cookie holds', { sessionIds: [...SIDS, SID], activeSessionId: SID }],
+    ['a session twice', { sessionIds: [SID, SID], activeSessionId: SID }],
+    ['an active session it does not list', { sessionIds: [SIDS[0]], activeSessionId: SID }],
+  ])('refuses to write a cookie with %s', async (_label, contents) => {
+    await expect(signSessionCookieContents(fastify, REALM_A, contents)).rejects.toBeInstanceOf(
+      RangeError
+    );
+  });
+
+  it('returns every session when the signer checks the MAC', async () => {
+    const value = await signSessionCookieContents(fastify, REALM_A, {
+      sessionIds: [SIDS[0], SIDS[1]],
+      activeSessionId: SIDS[1],
+    });
+    const checker = { signer: { verifyCookieMac: signer.verifyCookieMac } };
+
+    expect(await readSessionCookieAtSigner(checker, REALM_A, value)).toEqual({
+      sessionIds: [SIDS[0], SIDS[1]],
+      activeSessionId: SIDS[1],
+    });
+    expect(await verifySessionCookieAtSigner(checker, REALM_A, value)).toBe(SIDS[1]);
   });
 });
 

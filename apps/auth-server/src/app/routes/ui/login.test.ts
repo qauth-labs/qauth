@@ -157,6 +157,7 @@ function makeFastify() {
       register: vi.fn(),
     },
     sessionService: sessions.service,
+    sessionEpochs: sessions.epochs,
     signer: sessions.signer,
     redis: sessions.redis,
     // The realm's account policies (#528), read from the request's realm

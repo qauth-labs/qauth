@@ -192,18 +192,25 @@ async function verifyCookieValue(
 export const SESSION_COOKIE_NAME = '__Host-qauth_session';
 
 /**
- * The most sessions one session cookie may list. ADR-019 Decision 3 lets one
- * browser hold sessions of several accounts of a realm; the cookie lists them,
- * and this bounds what a value can hold.
+ * The most sessions one session cookie may list (#548). ADR-019 Decision 3
+ * lets one browser hold sessions of several accounts of a realm; the cookie
+ * lists them, one session per account, and a sign-in that would list more
+ * ends the least recently used one (`browser_limit`). Five ids keep the
+ * cookie well under one kilobyte, and the one cookie keeps a browser's
+ * per-host cookie count from growing with the accounts it holds, as the
+ * wallet-flow cookie does.
  */
-export const SESSION_COOKIE_MAX_SESSIONS = 8;
+export const SESSION_COOKIE_MAX_SESSIONS = 5;
 
 /** The longest session id a session cookie carries. */
 const MAX_SESSION_ID_LENGTH = 128;
 
 /** What a session cookie says: the sessions this browser holds in the realm, and the active one. */
 export interface SessionCookieContents {
-  /** Every session id the cookie lists, the active one among them. */
+  /**
+   * Every session id the cookie lists, the active one among them: the most
+   * recently signed in or chosen first (#548).
+   */
   readonly sessionIds: readonly string[];
   /** The session the browser acts as. */
   readonly activeSessionId: string;
@@ -297,6 +304,8 @@ export async function readSessionCookie(
 /**
  * Verify a session cookie value for the realm and return the active session
  * id, or `null`. Never `null` for a signer it cannot reach: that throws.
+ * The cookie may list other sessions too (#548): {@link readSessionCookie}
+ * returns them all.
  */
 export async function verifySessionCookie(
   fastify: CookieKeyHolder,
@@ -330,6 +339,20 @@ export async function verifySessionCookieAtSigner(
   realmId: string,
   cookieValue: string | undefined | null
 ): Promise<string | null> {
+  return (await readSessionCookieAtSigner(fastify, realmId, cookieValue))?.activeSessionId ?? null;
+}
+
+/**
+ * {@link verifySessionCookieAtSigner}, returning every session the cookie
+ * lists (#548) rather than the active one alone.
+ *
+ * @throws the signer's error when the signer cannot be reached
+ */
+export async function readSessionCookieAtSigner(
+  fastify: CookieMacChecker,
+  realmId: string,
+  cookieValue: string | undefined | null
+): Promise<SessionCookieContents | null> {
   const parts = splitCookieValue(cookieValue);
   if (parts === null) return null;
   const valid = await fastify.signer.verifyCookieMac('local', {
@@ -337,7 +360,7 @@ export async function verifySessionCookieAtSigner(
     cookieName: SESSION_COOKIE_NAME,
     ...parts,
   });
-  return valid ? (decodeSessionPayload(parts.payload)?.activeSessionId ?? null) : null;
+  return valid ? decodeSessionPayload(parts.payload) : null;
 }
 
 /**
@@ -348,12 +371,40 @@ export function signSessionCookie(
   fastify: CookieKeyHolder,
   session: Pick<SessionCookieSession, 'sid' | 'realmId'>
 ): Promise<string> {
-  return signCookieValue(
-    fastify,
-    SESSION_COOKIE_NAME,
-    session.realmId,
-    encodeSessionPayload({ sessionIds: [session.sid], activeSessionId: session.sid })
-  );
+  return signSessionCookieContents(fastify, session.realmId, {
+    sessionIds: [session.sid],
+    activeSessionId: session.sid,
+  });
+}
+
+/**
+ * The signed value of a session cookie that lists `contents` (#548), signed
+ * with the realm's current cookie key.
+ *
+ * @throws RangeError for a list a cookie cannot hold: empty, longer than
+ *   {@link SESSION_COOKIE_MAX_SESSIONS}, with an id twice or an id that is
+ *   not one, or an active session it does not list. A value this module
+ *   would refuse to read back is never written.
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function signSessionCookieContents(
+  fastify: CookieKeyHolder,
+  realmId: string,
+  contents: SessionCookieContents
+): Promise<string> {
+  const { sessionIds, activeSessionId } = contents;
+  if (
+    sessionIds.length === 0 ||
+    sessionIds.length > SESSION_COOKIE_MAX_SESSIONS ||
+    !sessionIds.every(isSessionId) ||
+    new Set(sessionIds).size !== sessionIds.length ||
+    !sessionIds.includes(activeSessionId)
+  ) {
+    throw new RangeError(
+      'A session cookie lists one to five distinct sessions, the active among them'
+    );
+  }
+  return signCookieValue(fastify, SESSION_COOKIE_NAME, realmId, encodeSessionPayload(contents));
 }
 
 /**
@@ -460,10 +511,54 @@ export async function sessionCookieHeader(
   session: SessionCookieSession,
   secureOverride?: boolean
 ): Promise<string> {
+  return browserSessionsCookieHeader(
+    fastify,
+    {
+      realmId: session.realmId,
+      sessions: [{ sid: session.sid, expiresAt: session.expiresAt }],
+      activeSessionId: session.sid,
+    },
+    secureOverride
+  );
+}
+
+/** The sessions a session cookie lists (#548): those of one realm, and the active one. */
+export interface BrowserSessionsCookie {
+  /** The realm the sessions belong to, which the cookie's MAC is bound to. */
+  readonly realmId: string;
+  /**
+   * The sessions, each with its absolute end, the most recently signed in or
+   * chosen first: at most {@link SESSION_COOKIE_MAX_SESSIONS}.
+   */
+  readonly sessions: readonly Pick<SessionCookieSession, 'sid' | 'expiresAt'>[];
+  /** The session the browser acts as: one of {@link sessions}. */
+  readonly activeSessionId: string;
+}
+
+/**
+ * The `Set-Cookie` header for a session cookie that lists several sessions
+ * (#548), with the attributes of {@link sessionCookieHeader} and a `Max-Age`
+ * of the time left until the latest absolute end among them: the cookie lasts
+ * as long as a session it lists, and a session that ends before it is
+ * dropped from the list when the cookie is next read.
+ *
+ * @throws RangeError for a list a cookie cannot hold ({@link signSessionCookieContents})
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function browserSessionsCookieHeader(
+  fastify: CookieKeyHolder,
+  cookie: BrowserSessionsCookie,
+  secureOverride?: boolean
+): Promise<string> {
+  const value = await signSessionCookieContents(fastify, cookie.realmId, {
+    sessionIds: cookie.sessions.map((session) => session.sid),
+    activeSessionId: cookie.activeSessionId,
+  });
+  const latestEnd = Math.max(...cookie.sessions.map((session) => session.expiresAt));
   return cookieHeader(
     SESSION_COOKIE_NAME,
-    await signSessionCookie(fastify, session),
-    secondsUntil(session.expiresAt),
+    value,
+    secondsUntil(latestEnd),
     resolveCookieSecure(secureOverride)
   );
 }

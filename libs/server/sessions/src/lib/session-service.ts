@@ -27,6 +27,7 @@ import {
   type CachedSessionRecord,
   type CreateSessionInput,
   type EndedSession,
+  type GetSessionInput,
   type ListedSession,
   type RealmSessionLifetimes,
   type RevokeSessionInput,
@@ -36,7 +37,6 @@ import {
   type SessionActor,
   type SessionPage,
   type SessionPageRequest,
-  type SessionQuery,
   type SessionRecord,
   type SessionRevokedReason,
   type SessionsEndedListener,
@@ -399,13 +399,17 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   }
 
   /**
-   * Read the session from Postgres, touch it when due, and fill the cache,
-   * unless `fill` is off because the cache did not answer the read before.
+   * Read the session from Postgres, touch it when due (unless `use` is off:
+   * a read that is no use of the session), and fill the cache, unless `fill`
+   * is off because the cache did not answer the read before. A failed read
+   * answers `null`, or throws when `strict` is on ({@link GetSessionInput}).
    */
   async function readThrough(
     realmId: string,
     sid: string,
-    fill: boolean
+    fill: boolean,
+    use = true,
+    strict = false
   ): Promise<LiveSession | null> {
     // The entry's freshness counts from before the read, so it lapses before
     // the tombstone of a revocation that came after the read.
@@ -416,6 +420,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       metrics.storeReads.inc({ result: 'ok' });
     } catch (error) {
       metrics.storeReads.inc({ result: 'error' });
+      if (strict) throw error;
       logger.warn({ err: error, realmId }, 'Session read failed; the session is treated as absent');
       return null;
     }
@@ -432,7 +437,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     // Judged when the answer is in, not when the read began.
     const judgedAt = now();
     if (verdictOf(live, judgedAt) !== 'live') return null;
-    if (touchIsDue(live, judgedAt)) {
+    if (use && touchIsDue(live, judgedAt)) {
       const touched = await touch(live);
       if (touched === 'error') return null;
       if (touched === 'written') {
@@ -479,7 +484,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
    * within the cache time.
    */
   async function tombstone(ended: readonly EndedSession[]): Promise<void> {
-    for (const { session } of ended) inFlight.delete(`${session.realmId}:${session.id}`);
+    for (const { session } of ended) {
+      inFlight.delete(`${session.realmId}:${session.id}`);
+      inFlight.delete(peekKey(`${session.realmId}:${session.id}`));
+    }
     const written = await Promise.all(
       ended.map(({ session }) =>
         bounded(cache.markRevoked(session.realmId, session.id, 2 * cacheTtlMs)).then(
@@ -640,6 +648,24 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     };
   }
 
+  /**
+   * The in-flight key of a read that is no use of the session: it never
+   * shares the work of one that touches it, which would answer it with a
+   * write it did not ask for, nor hands its own to one, which would leave
+   * that one's use unwritten.
+   */
+  function peekKey(key: string): string {
+    return `${key}:peek`;
+  }
+
+  /**
+   * The in-flight key of a read that throws on a store failure: it never
+   * shares the work of one that answers the failure as no session.
+   */
+  function strictKey(key: string): string {
+    return `${key}:strict`;
+  }
+
   function shared(key: string, work: () => Promise<LiveSession | null>) {
     const running = inFlight.get(key);
     if (running !== undefined) return running;
@@ -685,9 +711,12 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       return browserSessionOf(live);
     },
 
-    async get(query: SessionQuery): Promise<BrowserSession | null> {
+    async get(query: GetSessionInput): Promise<BrowserSession | null> {
       const realmId = query.realmId.toLowerCase();
       const sid = query.sid.toLowerCase();
+      // A read that is no use of the session writes no `last_seen_at` (#548).
+      const use = query.touch !== false;
+      const strict = query.throwOnStoreError === true;
       // A malformed id names no session, and must not reach Postgres as a
       // query error that would read as an outage.
       if (!UUID.test(realmId) || !UUID.test(sid)) return null;
@@ -723,7 +752,13 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
           const live: LiveSession = { record: entry.record, lifetimes: entry.lifetimes };
           const verdict = verdictOf(live, at);
           if (verdict === 'ended') return null;
-          if (verdict === 'live' && !touchIsDue(live, at)) return browserSessionOf(live);
+          if (verdict === 'live' && (!use || !touchIsDue(live, at))) return browserSessionOf(live);
+          if (!use) {
+            // Idle by the cached last-seen time: another node may have
+            // written a newer one. Postgres says, and nothing is written.
+            const read = await shared(peekKey(key), () => readThrough(realmId, sid, true, false));
+            return read === null ? null : browserSessionOf(read);
+          }
           const refreshed = await shared(key, () => refreshHit(entry, at));
           return refreshed === null ? null : browserSessionOf(refreshed);
         }
@@ -732,7 +767,10 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
       // A cache that did not answer the read is not asked to store the result.
       const cacheAnswered = lookup !== undefined;
-      const read = await shared(key, () => readThrough(realmId, sid, cacheAnswered));
+      const inFlightKey = strict ? strictKey(use ? key : peekKey(key)) : use ? key : peekKey(key);
+      const read = await shared(inFlightKey, () =>
+        readThrough(realmId, sid, cacheAnswered, use, strict)
+      );
       return read === null ? null : browserSessionOf(read);
     },
 

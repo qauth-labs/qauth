@@ -14,8 +14,8 @@ import { requestRealm } from '../../helpers/request-realm';
 import {
   clearSessionCookie,
   readCookie,
+  readSessionCookieAtSigner,
   SESSION_COOKIE_NAME,
-  verifySessionCookieAtSigner,
 } from '../../helpers/session-cookie';
 import { revokeJti } from '../../helpers/token-revocation';
 import { inactiveSubjectError } from '../../helpers/token-subject';
@@ -157,27 +157,33 @@ export default async function (fastify: FastifyInstance) {
         // obtain a new authorization code once the codes are invalidated
         // below. The portal calls this route from its server, so they are
         // found by the user in Postgres, never through a cookie or Redis
-        // (#912); the request's own cookie is cleared when it names one.
+        // (#912); the request's own cookie is cleared when every session it
+        // lists is one of them.
         const endedSessions = await endBrowserSessions(fastify, user.realmId, userId);
         // The signer checks the cookie's MAC (#497): this route is the `api`
-        // role's, which does not hold the realm's cookie keys. Best effort
-        // (#493): a signer outage must still end everything below. The cookie
-        // then names an ended session, and the next page that reads it clears
-        // it.
-        let requestSessionId: string | null = null;
+        // role's, which does not hold the realm's cookie keys, and so cannot
+        // write the cookie anew either. Best effort (#493): a signer outage
+        // must still end everything below. A cookie that also lists another
+        // account's session (#548) stays, as does one the signer could not
+        // check: it names ended sessions, and the next page that reads it
+        // drops them, keeping the other accounts.
+        let listed: readonly string[] = [];
         try {
-          requestSessionId = await verifySessionCookieAtSigner(
-            fastify,
-            user.realmId,
-            readCookie(request, SESSION_COOKIE_NAME)
-          );
+          listed =
+            (
+              await readSessionCookieAtSigner(
+                fastify,
+                user.realmId,
+                readCookie(request, SESSION_COOKIE_NAME)
+              )
+            )?.sessionIds ?? [];
         } catch (error) {
           request.log.warn(
             { reason: error instanceof Error ? error.name : 'unknown_error' },
             'the session cookie could not be checked at logout; the next page that reads it clears it'
           );
         }
-        if (requestSessionId && endedSessions.includes(requestSessionId)) {
+        if (listed.length > 0 && listed.every((sid) => endedSessions.includes(sid))) {
           clearSessionCookie(reply);
         }
 

@@ -130,6 +130,7 @@ import {
 
 import {
   type BrowserSessionFixture,
+  browserSessionsCookie,
   createBrowserSessionFixture,
 } from '../../testing/browser-sessions';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
@@ -146,7 +147,7 @@ import {
 import { interactionIdHash } from '../helpers/interaction-record';
 import { createPeerAddressList } from '../helpers/peer-address-list';
 import { answerRouteNotFound } from '../helpers/request-bounds';
-import { SESSION_COOKIE_NAME } from '../helpers/session-cookie';
+import { readSessionCookie, SESSION_COOKIE_NAME } from '../helpers/session-cookie';
 import { emitUserEvent } from '../helpers/user-events';
 import { corsPlugin } from '../plugins/cors';
 import errorHandler from '../plugins/error-handler';
@@ -1087,6 +1088,104 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       location: `${RETURN_URI}?state=${STATE}`,
     });
     expectEnded(browser);
+  });
+
+  describe('with several accounts on the browser (#548)', () => {
+    const OTHER_USER = '77777777-7777-4777-8777-777777777777';
+
+    /** {@link atConfirm} for a browser also signed in to another account, the logout's first. */
+    async function atConfirmWithAnother() {
+      const { session: other } = await sessions.signIn({ realmId: REALM.id, userId: OTHER_USER });
+      const browser = new Browser();
+      await sessions.signIn({ sid: LOGOUT_SID, realmId: REALM.id, userId: USER_ID });
+      const cookie = await browserSessionsCookie(app, REALM.id, [LOGOUT_SID, other.sid]);
+      const eq = cookie.indexOf('=');
+      browser.cookies.set(cookie.slice(0, eq), cookie.slice(eq + 1));
+      const id = await browser.start();
+      const { csrf } = await browser.read(id);
+      return { browser, id, csrf, other };
+    }
+
+    it('a confirmed logout ends only the session the step was for, and the cookie keeps the other account', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
+      expect(sessions.service.sessions.has(other.sid)).toBe(true);
+      await expect(
+        readSessionCookie(app, REALM.id, browser.cookies.get(SESSION_COOKIE_NAME))
+      ).resolves.toEqual({ sessionIds: [other.sid], activeSessionId: other.sid });
+      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
+    });
+
+    it('a confirmed logout_all ends every account on the browser, each its own sign-out, and clears the cookie', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
+      expect(sessions.service.sessions.has(other.sid)).toBe(false);
+      expect(sessions.service.revoke).toHaveBeenCalledWith(
+        expect.objectContaining({ sid: other.sid, actor: { type: 'user', id: OTHER_USER } })
+      );
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(false);
+      const signedOut = vi
+        .mocked(emitUserEvent)
+        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+        .map(([, , data, options]) => [data, (options as { userId: string }).userId]);
+      expect(signedOut).toEqual(
+        expect.arrayContaining([
+          [{ sid: LOGOUT_SID }, USER_ID],
+          [{ sid: other.sid }, OTHER_USER],
+        ])
+      );
+      expect(signedOut).toHaveLength(2);
+    });
+
+    it('a confirmed logout_all that cannot end an account fails, records the one it ended and keeps the cookie', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      sessions.service.revoke.mockImplementation(async (input) => {
+        if (input.sid === other.sid) throw new Error('database unavailable');
+        return revoke(input);
+      });
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      // Not a completed logout: the person is not told the browser is signed out.
+      expect(response.statusCode, response.body).toBe(500);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
+      expect(sessions.service.sessions.has(other.sid)).toBe(true);
+      // The cookie still lists the other account, so a new logout finds it.
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
+      expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.sign_out_failed:v1-rc.0');
+    });
+
+    it('a confirmed logout_all that cannot end its own session still records the other account it ended', async () => {
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+      const revoke = sessions.service.revoke.getMockImplementation()!;
+      // Fails in the loop over the cookie, and again when the logout's own session is retried.
+      sessions.service.revoke.mockImplementation(async (input) => {
+        if (input.sid === LOGOUT_SID) throw new Error('database unavailable');
+        return revoke(input);
+      });
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      expect(response.statusCode, response.body).toBe(500);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(true);
+      expect(sessions.service.sessions.has(other.sid)).toBe(false);
+      expect(browser.cookies.has(SESSION_COOKIE_NAME)).toBe(true);
+      const signedOut = vi
+        .mocked(emitUserEvent)
+        .mock.calls.filter(([, type]) => type === 'urn:qauth:event:user.signed_out:v1-rc.0')
+        .map(([, , data]) => data);
+      expect(signedOut).toEqual([{ sid: other.sid }]);
+    });
   });
 
   it('a confirmed logout without a return URI goes to the status page', async () => {

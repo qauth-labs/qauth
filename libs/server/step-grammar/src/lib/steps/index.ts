@@ -12,6 +12,7 @@ import {
 } from './account';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
 import {
+  addAccount,
   captcha,
   identifier,
   password,
@@ -51,6 +52,7 @@ export const STEP_LIST = Object.freeze([
   upstreamLink,
   register,
   signIn,
+  addAccount,
   deviceCode,
   deviceConfirm,
   logoutConfirm,

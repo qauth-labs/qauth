@@ -12,7 +12,11 @@ import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
 import { accountPoliciesOf } from '../../helpers/account-policies';
 import { hashEmail } from '../../helpers/auth-events';
-import { createBrowserSession } from '../../helpers/browser-session';
+import {
+  addBrowserAccount,
+  createBrowserSession,
+  endDisplacedSessions,
+} from '../../helpers/browser-session';
 import { clientAddressKey } from '../../helpers/client-address';
 import { verifyPasswordCredential } from '../../helpers/credential-auth';
 import { recordSuccessfulLogin, registerLoginAttempt } from '../../helpers/failed-login';
@@ -35,7 +39,6 @@ import {
   LOGIN_CSRF_COOKIE_NAME,
   readCookie,
   setLoginCsrfCookie,
-  setSessionCookie,
   verifyLoginCsrfCookie,
 } from '../../helpers/session-cookie';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
@@ -574,11 +577,15 @@ export default async function (fastify: FastifyInstance) {
         { realmId: realm.id, userId: user.id, actor: 'user' }
       );
 
-      await setSessionCookie(fastify, reply, session);
+      // The browser's other accounts stay signed in (#548): the cookie lists
+      // the new session first, active, and drops the account's earlier one.
+      const addition = await addBrowserAccount(fastify, request, session);
+      reply.header('Set-Cookie', addition.cookie);
       // Burn the login-CSRF cookie now that authentication succeeded. Fastify
       // accumulates multiple Set-Cookie headers into an array, so this does not
       // clobber the session cookie set just above.
       clearLoginCsrfCookie(reply);
+      await endDisplacedSessions(fastify, addition);
       reply.header('Cache-Control', 'no-store');
       return reply.redirect(returnTo, 302);
     }

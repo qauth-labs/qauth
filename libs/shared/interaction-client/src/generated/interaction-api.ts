@@ -67,6 +67,7 @@ export type StepName =
   | 'urn:qauth:ia:upstream_link:v1-rc.0'
   | 'urn:qauth:ia:register:v1-rc.0'
   | 'urn:qauth:ia:sign_in:v1-rc.0'
+  | 'urn:qauth:ia:add_account:v1-rc.0'
   | 'urn:qauth:ia:device_code:v1-rc.0'
   | 'urn:qauth:ia:device_confirm:v1-rc.0'
   | 'urn:qauth:ia:logout_confirm:v1-rc.0'
@@ -111,6 +112,7 @@ export interface StepParams {
   'urn:qauth:ia:upstream_link:v1-rc.0'?: UpstreamLinkParams;
   'urn:qauth:ia:register:v1-rc.0'?: RegisterParams;
   'urn:qauth:ia:sign_in:v1-rc.0'?: SignInParams;
+  'urn:qauth:ia:add_account:v1-rc.0'?: AddAccountParams;
   'urn:qauth:ia:device_code:v1-rc.0'?: DeviceCodeParams;
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmParams;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmParams;
@@ -137,6 +139,7 @@ export type AnswerRequest =
   | UpstreamLinkAnswer
   | RegisterAnswer
   | SignInAnswer
+  | AddAccountAnswer
   | DeviceCodeAnswer
   | DeviceConfirmAnswer
   | LogoutConfirmAnswer
@@ -192,6 +195,7 @@ export interface StepPersonalData {
   'urn:qauth:ia:upstream_link:v1-rc.0'?: UpstreamLinkPersonalData;
   'urn:qauth:ia:register:v1-rc.0'?: RegisterPersonalData;
   'urn:qauth:ia:sign_in:v1-rc.0'?: SignInPersonalData;
+  'urn:qauth:ia:add_account:v1-rc.0'?: AddAccountPersonalData;
   'urn:qauth:ia:device_code:v1-rc.0'?: DeviceCodePersonalData;
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmPersonalData;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmPersonalData;
@@ -777,6 +781,17 @@ export interface SignInAnswer {
 }
 
 export type SignInPersonalData = Record<string, never>;
+
+export type AddAccountParams = Record<string, never>;
+
+/** An answer to `urn:qauth:ia:add_account:v1-rc.0`. */
+export interface AddAccountAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:add_account:v1-rc.0';
+  csrf: Csrf;
+}
+
+export type AddAccountPersonalData = Record<string, never>;
 
 export interface DeviceCodeParams {
   /** How many characters the code has, without the dash. */

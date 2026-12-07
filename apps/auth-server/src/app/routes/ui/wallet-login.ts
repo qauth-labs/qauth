@@ -15,7 +15,12 @@ import {
   WALLET_LOGIN_STATUS_RATE_LIMIT,
   WALLET_LOGIN_STATUS_RATE_WINDOW_S,
 } from '../../constants';
-import { createBrowserSession, resolveBrowserSession } from '../../helpers/browser-session';
+import {
+  addBrowserAccount,
+  createBrowserSession,
+  endDisplacedSessions,
+  resolveBrowserSession,
+} from '../../helpers/browser-session';
 import { cookieKeyRing } from '../../helpers/cookie-keys';
 import { html, render, safe, safeCustomSchemeUrl } from '../../helpers/html';
 import { encodeQrCode, renderQrCodeSvg } from '../../helpers/qr-code';
@@ -32,7 +37,6 @@ import {
   readCookie,
   readWalletFlowBindings,
   setLoginCsrfCookie,
-  setSessionCookie,
   setWalletFlowCookie,
   verifyLoginCsrfCookie,
   WALLET_FLOW_COOKIE_NAME,
@@ -726,7 +730,10 @@ async function advanceWalletLoginFlow(
     { realmId: flow.realmId, userId: user.id, actor: 'user' }
   );
 
-  await setSessionCookie(fastify, reply, session);
+  // The browser's other accounts stay signed in (#548).
+  const addition = await addBrowserAccount(fastify, request, session);
+  reply.header('Set-Cookie', addition.cookie);
+  await endDisplacedSessions(fastify, addition);
 
   if (via === 'return') {
     // The wallet opened this leg in a NEW tab. The binding stays in the shared
@@ -808,7 +815,12 @@ async function resolveDoneMarker(
       realmId: requestRealm(request).id,
       sid: marker.sessionId,
     });
-    if (session !== null) await setSessionCookie(fastify, reply, session);
+    if (session !== null) {
+      // Listed with the browser's other accounts, active (#548).
+      const addition = await addBrowserAccount(fastify, request, session);
+      reply.header('Set-Cookie', addition.cookie);
+      await endDisplacedSessions(fastify, addition);
+    }
   }
   return { status: 'complete', redirectTo: marker.redirectTo ?? '/' };
 }

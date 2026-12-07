@@ -13,7 +13,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { env } from '../../config/env';
 import type { EndSessionParams, LogoutRequest } from '../schemas/end-session';
 import { isOperatorProvisionedClient } from './authorization-error';
-import { endBrowserSession, liveBrowserSession, resolveBrowserSession } from './browser-session';
+import {
+  BrowserSignOutIncompleteError,
+  endBrowserSession,
+  forgetBrowserSessions,
+  listBrowserAccounts,
+  liveBrowserSession,
+  resolveBrowserSession,
+  signOutAllBrowserAccounts,
+} from './browser-session';
 import { ceremonyErrorPageOf, sendToCeremonyErrorPage } from './ceremony-error-page';
 import { clientDisplay } from './client-display';
 import { resolveClient, type ResolvedClient } from './client-resolution';
@@ -32,12 +40,7 @@ import { eventClientIdOf } from './interaction-record';
 import { isRedirectUriAllowedForPolicy } from './oauth-redirect';
 import { buildRealmUrl, tokenRealm } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
-import {
-  clearSessionCookie,
-  readCookie,
-  readSessionCookie,
-  SESSION_COOKIE_NAME,
-} from './session-cookie';
+import { readCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { readSessionSideRecord } from './session-side-record';
 import { emitUserEvent } from './user-events';
 
@@ -58,9 +61,9 @@ import { emitUserEvent } from './user-events';
  *   policy, while the client may be used. Otherwise the request is refused: an
  *   information page, nothing ended, and never a redirect. A client that
  *   registered none never gets one.
- * - **The session.** Only when a valid hint names the account of the browser's
- *   session and, by its `sid`, that session, and the client it was issued to
- *   may still be used, does it end at once. A valid hint of a client that may
+ * - **The session.** Only when a valid hint names one of the browser's
+ *   accounts and, by its `sid`, that account's session in the browser, and
+ *   the client it was issued to may still be used, does it end at once. A valid hint of a client that may
  *   still be used whose `sid` names a logout-only session of its account
  *   (#1144: a registration's or a reset's, which no browser holds) ends that
  *   one at once too, whatever the browser holds: only the app holds the ID
@@ -73,14 +76,18 @@ import { emitUserEvent } from './user-events';
  *   clients it served, for back-channel logout (#624). No refresh token of
  *   a browser session is revoked: an app revokes its own at `/oauth/revoke`
  *   before it sends the browser here. A logout-only session (#1144) that the
- *   hint names takes its linked refresh families with it. The response
- *   clears the session cookie.
+ *   hint names takes its linked refresh families with it. The session
+ *   cookie drops the session it ended and keeps the browser's other
+ *   accounts; it is cleared when none is left.
  * - **Audit.** `user.signed_out` with the ended session's `sid`, or
  *   `user.sign_out_failed` with why nothing ended.
  *
- * Today a session cookie names one session, so `logout_all` ends the same
- * session as `logout`; once several accounts share a browser (#548), `logout`
- * ends only the account the request is for and `logout_all` every one.
+ * A browser may be signed in to several accounts of the realm (#548): the
+ * confirm step lists them, the account the request is for first (the one a
+ * valid hint names, else the browser's active one). `logout` ends only that
+ * account's session and `logout_all` every session the browser holds, each
+ * as its own account's sign-out; the accounts' sessions on other browsers
+ * stay.
  */
 
 /** The end-session endpoint, on the realm's issuer. */
@@ -419,27 +426,46 @@ async function recordSignedOut(
   );
 }
 
-/**
- * The account a confirm step shows: the identifier the session signed in
- * with (its side record, #230), else the user id, as the consent page shows
- * it after the side record was lost.
- */
-async function confirmPersonal(
+/** The account a confirm step shows for `session`: its sign-in identifier, else its user id. */
+async function shownAccount(
   fastify: FastifyInstance,
   step: InteractionStep,
-  session: BrowserSession
-): Promise<{ readonly personal: InteractionPersonalData; readonly identifier: string }> {
+  session: BrowserSession,
+  current: boolean
+): Promise<{ readonly identifier: string; readonly current: boolean }> {
   const { identifier } = await readSessionSideRecord(fastify, session);
   for (const shown of identifier === undefined ? [session.userId] : [identifier, session.userId]) {
-    const personal = { accounts: [{ identifier: shown, current: true }] };
     try {
-      interactionPersonalView(step, personal);
-      return { personal, identifier: shown };
+      interactionPersonalView(step, { accounts: [{ identifier: shown, current }] });
+      return { identifier: shown, current };
     } catch {
       // Not one the step's grammar can carry: the next one.
     }
   }
   throw new Error('the confirm step cannot show the account');
+}
+
+/**
+ * The accounts a confirm step shows (#548): every account the browser is
+ * signed in to, `current` (the one the request is for) first, each by the
+ * identifier its session signed in with (its side record, #230), else its
+ * user id, as the consent page shows it after the side record was lost.
+ */
+async function confirmPersonal(
+  fastify: FastifyInstance,
+  step: InteractionStep,
+  current: BrowserSession,
+  others: readonly BrowserSession[]
+): Promise<{ readonly personal: InteractionPersonalData; readonly identifier: string }> {
+  const accounts = await Promise.all([
+    shownAccount(fastify, step, current, true),
+    ...others
+      .filter((session) => session.sid !== current.sid)
+      .map((session) => shownAccount(fastify, step, session, false)),
+  ]);
+  const personal = { accounts };
+  interactionPersonalView(step, personal);
+  return { personal, identifier: accounts[0].identifier };
 }
 
 /**
@@ -487,8 +513,10 @@ export async function answerEndSession(
       : null;
   if (loggedOut !== null) await recordSignedOut(request, realm.id, loggedOut, clientId);
 
-  const session = await resolveBrowserSession(fastify, request, reply);
-  if (session === null) {
+  // The browser's accounts (#548): the sessions its cookie lists, the ended
+  // and foreign ones dropped from it.
+  const accounts = await listBrowserAccounts(fastify, request, reply);
+  if (accounts.active === null) {
     if (loggedOut === null) {
       await recordSignOutFailed(request, realm.id, 'no_session', clientId, null);
     }
@@ -497,26 +525,38 @@ export async function answerEndSession(
       : sendBackToApp(fastify, request, reply, client, back);
   }
 
-  const carried: CarriedSession = { userId: session.userId, sid: session.sid };
-  if (hint !== null && client !== null && hint.sub === session.userId && hint.sid === session.sid) {
-    // The app's own ID token names the account signed in here, and the app
-    // may still be used: no confirmation is asked. A hint of a client that
-    // was deleted, disabled or suspended since gets the confirm step, and so
-    // does a hint whose sid is not this session's: §2 holds such a request
-    // suspect. An ID token without sid (minted before migration 0042, or on
-    // the retired Bearer path) names no session, so it is asked too.
+  const named =
+    hint !== null && client !== null
+      ? accounts.sessions.find((session) => session.userId === hint.sub && session.sid === hint.sid)
+      : undefined;
+  if (named !== undefined) {
+    // The app's own ID token names one of the accounts signed in here, by
+    // its session here, and the app may still be used: no confirmation is
+    // asked. A hint of a client that was deleted, disabled or suspended since
+    // gets the confirm step, and so does a hint whose sid is not this
+    // browser's session of the account: §2 holds such a request suspect. An
+    // ID token without sid (minted before migration 0042, or on the retired
+    // Bearer path) names no session, so it is asked too. The browser's other
+    // accounts stay signed in (#548).
+    const carried: CarriedSession = { userId: named.userId, sid: named.sid };
     await endLogoutSession(fastify, realm.id, carried);
-    clearSessionCookie(reply);
+    await forgetBrowserSessions(fastify, request, reply, [carried.sid]);
     await recordSignedOut(request, realm.id, carried, clientId);
     return back === undefined
       ? sendSignedOut(fastify, request, reply)
       : sendBackToApp(fastify, request, reply, client, back);
   }
 
-  // No valid hint names this account: the person is asked, and nothing ends
-  // until they answer.
+  // No valid hint names a session here: the person is asked, and nothing
+  // ends until they answer. The request is for the account a valid hint
+  // names, when the browser holds it, else the browser's active one.
+  const session =
+    (hint === null
+      ? undefined
+      : accounts.sessions.find((candidate) => candidate.userId === hint.sub)) ?? accounts.active;
+  const carried: CarriedSession = { userId: session.userId, sid: session.sid };
   const step: InteractionStep = { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] };
-  const shown = await confirmPersonal(fastify, step, session);
+  const shown = await confirmPersonal(fastify, step, session, accounts.sessions);
   const display = client === null ? undefined : clientDisplay(client);
   const started = await startLogoutInteraction(request, reply, {
     request: logout,
@@ -544,29 +584,80 @@ export async function answerEndSession(
   );
 }
 
-/** The browser's session cookie names `sid` as its active session. */
-async function cookieNames(
+/**
+ * Drop `sids` from the browser's session cookie, keeping its other accounts
+ * (#548). Best effort (#493): when the realm's cookie keys cannot be read
+ * now, the cookie stays, and the next page that reads it drops the sessions,
+ * since they ended.
+ */
+async function forgetEnded(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  realmId: string,
-  sid: string
-): Promise<boolean> {
+  reply: FastifyReply,
+  sids: readonly string[]
+): Promise<void> {
   try {
-    const contents = await readSessionCookie(
-      fastify,
-      realmId,
-      readCookie(request, SESSION_COOKIE_NAME)
-    );
-    return contents?.activeSessionId === sid;
+    await forgetBrowserSessions(fastify, request, reply, sids);
   } catch (error) {
-    // The realm's cookie keys cannot be read now (#493): the cookie stays,
-    // and the next page that reads it clears it, since its session ended.
     request.log.warn(
       { reason: error instanceof Error ? error.name : 'unknown_error' },
       'the session cookie could not be checked after a logout; it stays'
     );
-    return false;
   }
+}
+
+/**
+ * `logout_all` (#548): end every session the browser's cookie lists, each as
+ * its own account's sign-out, and the session the step was started for when
+ * the cookie no longer lists it, and clear the cookie. When the realm's
+ * cookie keys cannot be read now, only the step's session ends, and the
+ * cookie stays (#493).
+ *
+ * @returns the sessions it ended
+ */
+async function endEveryAccount(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  realmId: string,
+  carried: CarriedSession | undefined
+): Promise<{ readonly ended: CarriedSession[]; readonly failure?: unknown }> {
+  let ended: CarriedSession[] = [];
+  let failure: unknown;
+  try {
+    ended = await signOutAllBrowserAccounts(fastify, request, reply);
+  } catch (error) {
+    // The cookie could not be read, or an account could not be signed out:
+    // the logout fails rather than tell the person the browser is signed out
+    // while an account may still be signed in, and can be tried again. What
+    // did end is recorded first.
+    failure = error;
+    if (isSignOutIncomplete(error)) ended = [...error.ended];
+    request.log.warn(
+      { reason: error instanceof Error ? error.name : 'unknown_error' },
+      'not every account of the browser could be signed out at a logout of every account; the logout fails'
+    );
+  }
+  if (carried !== undefined && !ended.some((session) => session.sid === carried.sid)) {
+    try {
+      if ((await liveBrowserSession(fastify, realmId, carried.sid, carried.userId)) !== null) {
+        await endLogoutSession(fastify, realmId, carried);
+        ended = [carried, ...ended];
+      }
+    } catch (error) {
+      // What did end is still recorded before the logout fails.
+      failure ??= error;
+    }
+  }
+  return { ended, ...(failure === undefined ? {} : { failure }) };
+}
+
+/** Whether `error` is a sign-out of every account that ended only some (by name too: a test's module registry can load a second copy). */
+function isSignOutIncomplete(error: unknown): error is BrowserSignOutIncompleteError {
+  return (
+    error instanceof BrowserSignOutIncompleteError ||
+    (error instanceof Error && error.name === 'BrowserSignOutIncompleteError' && 'ended' in error)
+  );
 }
 
 /** A finished logout interaction: what the Interaction API hands back. */
@@ -578,9 +669,10 @@ export interface FinishedLogout {
 /**
  * Decide a confirm step the person answered, once its interaction has ended
  * (#616): the return location is checked again first, then the decision is
- * read. `stay` ends nothing; `logout` and `logout_all` end the session the
- * step was started for, if it is still live, and clear the cookie when it
- * names that session.
+ * read. `stay` ends nothing; `logout` ends the session the step was started
+ * for, if it is still live, and drops it from the browser's cookie, which
+ * keeps the other accounts; `logout_all` ends every session the browser
+ * holds (#548).
  *
  * @returns where the browser goes: the app's registered URI with `state`, or
  *   the status page
@@ -600,7 +692,15 @@ export async function finishLogout(
     await recordSignOutFailed(request, realm.id, 'declined', clientId, carried?.userId ?? null);
     return location;
   }
-  // One session per cookie today: `logout_all` ends the same one (#548).
+  if (decision === 'logout_all') {
+    const { ended, failure } = await endEveryAccount(fastify, request, reply, realm.id, carried);
+    if (ended.length === 0 && failure === undefined) {
+      await recordSignOutFailed(request, realm.id, 'no_session', clientId, carried?.userId ?? null);
+    }
+    for (const session of ended) await recordSignedOut(request, realm.id, session, clientId);
+    if (failure !== undefined) throw failure;
+    return location;
+  }
   const live =
     carried === undefined
       ? null
@@ -610,7 +710,7 @@ export async function finishLogout(
     return location;
   }
   await endLogoutSession(fastify, realm.id, carried);
-  if (await cookieNames(fastify, request, realm.id, carried.sid)) clearSessionCookie(reply);
+  await forgetEnded(fastify, request, reply, [carried.sid]);
   await recordSignedOut(request, realm.id, carried, clientId);
   return location;
 }

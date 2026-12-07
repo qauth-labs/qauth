@@ -147,12 +147,58 @@ http://localhost:3000/oauth/authorize
 | `state`                 | recommended | Opaque CSRF value; echoed back verbatim.                                                                                           |
 | `nonce`                 | OIDC        | Bound into the ID token when issued.                                                                                               |
 | `resource`              | no          | RFC 8707 target(s); binds the token `aud`. Repeat for multiple, up to 10.                                                          |
-| `login_hint`            | no          | At most 254 bytes in UTF-8; pre-fills an interaction's sign-in.                                                                    |
+| `login_hint`            | no          | At most 254 bytes in UTF-8; picks one of the accounts signed in on the browser, or pre-fills an interaction's sign-in. See below.  |
+| `id_token_hint`         | no          | An ID token QAuth issued to your client; picks the account it names among those signed in on the browser. See below.               |
 | `ui_locales`            | no          | Space-separated BCP 47 tags, preferred first, at most 255 characters; picks the language of a registered resource's consent texts. |
-| `prompt`                | no          | `none`, `login`, `consent`, or `create` to register. See below.                                                                    |
+| `prompt`                | no          | `none`, `login`, `consent`, `select_account`, or `create` to register. See below.                                                  |
 | `qauth_upstream`        | no          | An upstream provider's type; starts the sign-in there. See below.                                                                  |
 | `qauth_link`            | no          | An upstream provider's type; links an account of it. See below.                                                                    |
 | `qauth_action`          | no          | `setup_passkey` asks the person to add a passkey. See below.                                                                       |
+
+#### Several accounts on one browser
+
+One browser may be signed in to up to five accounts of a realm at once
+(ADR-019 Decision 3, #548), each with its own session, `sid` and sign-out,
+all in the one session cookie. A sign-in adds its account and makes it the
+one the browser acts as; signing in again to an account the browser holds
+ends that account's older session, and a sixth account ends the least
+recently used session (`browser_limit`). Each ended session tells its apps by
+[back-channel logout](#back-channel-logout).
+
+The authorization endpoint first decides which account a request is for:
+
+| The request                                                      | With the browser's accounts                                             |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `prompt=select_account`                                          | the person chooses, or signs in to another account; never a silent code |
+| `prompt=none`, no account                                        | `login_required`                                                        |
+| `prompt=none`, one account, or a hint that names a signed-in one | that account                                                            |
+| `prompt=none`, several accounts and no hint                      | `account_selection_required`                                            |
+| `prompt=none`, a hint that names no signed-in account            | `login_required`                                                        |
+| `prompt=login`                                                   | a new sign-in to the account the request is for; the others stay        |
+| no `prompt`, several accounts                                    | the one a hint names, else the one the browser acts as                  |
+| no `prompt`, a hint that names no signed-in account              | a sign-in                                                               |
+
+`login_hint` names an account by the identifier it signed in with, such as
+its email address, or by its `sub`; `id_token_hint` is an ID token QAuth
+issued to your client, verified with the realm's keys and accepted expired,
+and names its `sub`. When both are sent, `id_token_hint` decides. A hint only
+picks among the accounts this browser is already signed in to: it never
+signs anyone in, and an `id_token_hint` that does not verify, or was issued
+to another client, names no signed-in account. `max_age` applies to the
+account chosen. The errors go to the `redirect_uri` with `state` and `iss`,
+as any authorization error does. Under `prompt=none`, a `login_hint` whose
+account needs a sign-in, a consent or another interaction, or for which the
+request is refused, gets the same `login_required` as one that names no
+signed-in account, so a guess tells a
+client nothing about the browser's accounts. The account a request goes on
+with becomes the one the browser acts as once a code is issued for it, or the
+consent page shows it: a request answered with an error leaves the browser
+as it was.
+
+Until the account chooser is served (#657, #658), `prompt=select_account`
+leads to the sign-in page: the account the person signs in to there is the
+one the request goes on with. Discovery's `prompt_values_supported` lists
+`select_account` once the chooser ships.
 
 #### Scopes of a registered resource
 
@@ -1111,10 +1157,12 @@ https://auth.example.com/oauth/end-session
 
 What happens:
 
-- **The hint names the signed-in account.** The browser's session ends at
-  once: QAuth revokes it, clears the session cookie and goes back to the
-  registered URI with `state`, or shows "You are signed out". The hint's
-  `sid` must be this session's: a hint from another session of the account,
+- **The hint names an account signed in on this browser.** That account's
+  session ends at once: QAuth revokes it, takes it out of the session cookie,
+  which keeps the browser's other accounts signed in (#548) and is cleared
+  when none is left, and goes back to the registered URI with `state`, or
+  shows "You are signed out". The hint's `sid` must be that session's: a
+  hint from another session of the account,
   or one without `sid` (an ID token minted before ID tokens carried it), is
   suspect (§2) and gets the confirmation step. So does a hint of an app that
   was deleted, disabled or suspended since.
@@ -1122,8 +1170,10 @@ What happens:
   logout-only session, which no browser holds. That session ends at once on
   the hint alone, and the browser goes back to the registered URI. A session
   the browser holds itself is then handled as above.
-- **Any other signed-in browser** gets a confirmation step: sign out, sign out
-  of all accounts, or stay signed in. Nothing ends until the person answers.
+- **Any other signed-in browser** gets a confirmation step, which lists the
+  browser's accounts: sign out (the account the hint names, else the one the
+  browser acts as; the others stay), sign out of all accounts (every account
+  on this browser), or stay signed in. Nothing ends until the person answers.
   So a request without a valid hint, such as a cross-site image tag, ends
   nothing. The browser then goes back to the registered URI with `state`,
   whatever the person chose, or to the sign-out status page

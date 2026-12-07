@@ -14,6 +14,7 @@ import {
   clientIdParamSchema,
   exactUrl,
 } from './common';
+import { ID_TOKEN_HINT_MAX_LENGTH } from './end-session';
 
 /**
  * RFC 8707 §2: `resource` is an absolute URI without fragment, identifying
@@ -106,7 +107,7 @@ export const loginHintParamSchema = z
   .optional()
   .meta({
     description:
-      'OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it.',
+      'OpenID Connect Core 1.0 §3.1.2.1: a hint at the identifier the person signs in with, at most 254 bytes in UTF-8. When the browser is signed in to several accounts of the realm, it picks the one whose sign-in identifier or `sub` it names; one that names none of them asks for a sign-in, or, with `prompt=none`, is answered `login_required`. Where the sign-in runs as an interaction (INTERACTION_UI_ENABLED), it pre-fills the identifier step; the person may answer it with another identifier. The sign-in page ignores it.',
   });
 
 /**
@@ -121,9 +122,12 @@ export const loginHintParamSchema = z
  * The `prompt` values `/oauth/authorize` accepts (OpenID Connect Core 1.0
  * §3.1.2.1; `create` from Initiating User Registration via OpenID Connect
  * 1.0, #640). Discovery's `prompt_values_supported` lists them, `create` only
- * while the realm allows sign-up.
+ * while the realm allows sign-up, and `select_account` once the account
+ * chooser ships (#657): until then a request with it signs in, at the
+ * identifier step or the sign-in page, whatever accounts the browser holds
+ * (#548).
  */
-export const PROMPT_VALUES = ['none', 'login', 'consent', 'create'] as const;
+export const PROMPT_VALUES = ['none', 'login', 'consent', 'create', 'select_account'] as const;
 
 export const upstreamRouteParamSchema = z.string().max(64).optional().meta({
   description:
@@ -299,6 +303,22 @@ const clientAuthenticationFields = {
   client_assertion: z.string().min(1).max(ASSERTION_MAX_LENGTH).optional(),
 } as const;
 
+/**
+ * OpenID Connect Core 1.0 §3.1.2.1 `id_token_hint` (#548): an ID token this
+ * realm issued to the client, expired or not, naming the account the request
+ * is for among those the browser is signed in to. One that does not verify,
+ * or was issued to another client, is ignored.
+ */
+export const idTokenHintParamSchema = z
+  .string()
+  .min(1)
+  .max(ID_TOKEN_HINT_MAX_LENGTH)
+  .optional()
+  .meta({
+    description:
+      'OpenID Connect Core 1.0 §3.1.2.1: an ID token this realm issued to the client, expired or not. When the browser is signed in to several accounts of the realm, it picks the account it was issued for (its `sub`); when the browser holds no session of that account, the person signs in, or, with `prompt=none`, the request is answered `login_required`. One that does not verify, or names another client in its `aud`, names no signed-in account: the person signs in, or, with `prompt=none`, the request is answered `login_required`.',
+  });
+
 /** How many times `dpop_jkt` may repeat in one request; every repeat is refused while DPoP is on. */
 const DPOP_JKT_PARAM_MAX_REPEATS = 10;
 
@@ -377,6 +397,8 @@ export const authorizeQuerySchema = z.object({
   // (Initiating User Registration via OpenID Connect 1.0, #640) starts a
   // registration, where the realm and the client allow it. Only the values
   // QAuth acts on are accepted; anything else is rejected at the edge.
+  // `select_account` (#548): the person chooses which of the browser's
+  // accounts the request is for, or signs in to another.
   prompt: z.enum(PROMPT_VALUES).optional(),
   max_age: maxAgeParamSchema,
   resource: resourceParamSchema,
@@ -384,6 +406,8 @@ export const authorizeQuerySchema = z.object({
   dpop_jkt: dpopJktParamSchema,
   // OIDC Core §3.1.2.1 (#628): pre-fills the identifier step of an interaction.
   login_hint: loginHintParamSchema,
+  // OIDC Core §3.1.2.1 (#548): picks among the browser's signed-in accounts.
+  id_token_hint: idTokenHintParamSchema,
   // OIDC Core §3.1.2.1 (#1087): the language of a protected resource's consent text.
   ui_locales: uiLocalesParamSchema,
   // QAuth's direct-routing parameter (#639): start the realm's upstream

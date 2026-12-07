@@ -32,13 +32,12 @@ import {
 } from '../../helpers/account-pages';
 import { changePassword } from '../../helpers/account-password-change';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
-import { resolveBrowserSession } from '../../helpers/browser-session';
+import { forgetBrowserSessions, resolveBrowserSession } from '../../helpers/browser-session';
 import { ACCOUNT_RETURN_PATHS, type AccountReturnPath } from '../../helpers/interaction-record';
 import { ladderEndUserIp } from '../../helpers/password-attempts';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
 import { buildRealmUrl, realmIssuer, realmIssuerHost } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
-import { clearSessionCookie } from '../../helpers/session-cookie';
 import { unlinkUpstreamIdentity } from '../../helpers/upstream-links';
 import { emitUserEvent } from '../../helpers/user-events';
 
@@ -674,11 +673,15 @@ export default async function (fastify: FastifyInstance) {
       const result = await endAccountSession(fastify, request, session, sid);
       if (result.kind === 'not_found') return notFound(reply);
       if (sid === session.sid) {
-        clearSessionCookie(reply);
-        return message(reply, 200, 'You’re signed out', 'This browser is signed out.', {
-          href: ACCOUNT_PAGE_PATH,
-          label: 'Sign in again',
-        });
+        // The browser's other accounts stay signed in (#548).
+        await forgetBrowserSessions(fastify, request, reply, [sid]);
+        return message(
+          reply,
+          200,
+          'You’re signed out',
+          'This browser is signed out of this account.',
+          { href: ACCOUNT_PAGE_PATH, label: 'Sign in again' }
+        );
       }
       return reply.redirect(overviewUrl(request, 'session_ended'), 303);
     }
@@ -705,8 +708,9 @@ export default async function (fastify: FastifyInstance) {
         ACCOUNT_PAGE_CHANGES.sessionsEndAll
       );
       if (session === null) return reply;
-      await endAllAccountSessions(fastify, request, session);
-      clearSessionCookie(reply);
+      const ended = await endAllAccountSessions(fastify, request, session);
+      // The browser's sessions of other accounts stay signed in (#548).
+      await forgetBrowserSessions(fastify, request, reply, [...ended, session.sid]);
       return message(
         reply,
         200,

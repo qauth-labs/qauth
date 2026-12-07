@@ -86,6 +86,7 @@ export const FIPA_STEP_MAPPERS: FipaMapperTable = Object.freeze({
   upstream_link: INTERACTION_ONLY,
   register: INTERACTION_ONLY,
   sign_in: INTERACTION_ONLY,
+  add_account: INTERACTION_ONLY,
   device_code: INTERACTION_ONLY,
   device_confirm: INTERACTION_ONLY,
   logout_confirm: INTERACTION_ONLY,

@@ -14,7 +14,13 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
-import { createBrowserSession, endBrowserSession } from './browser-session';
+import {
+  addBrowserAccount,
+  createBrowserSession,
+  endBrowserSession,
+  endDisplacedSessions,
+  forgetBrowserSessions,
+} from './browser-session';
 import {
   flowBindingOf,
   matchFlowSecret,
@@ -63,13 +69,7 @@ import {
 } from './interaction-record';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
-import {
-  clearSessionCookie,
-  readCookie,
-  SESSION_COOKIE_NAME,
-  sessionCookieHeader,
-  verifySessionCookie,
-} from './session-cookie';
+import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
 import { totpSetupDisplay } from './totp-sign-in';
 import { emitUserEvent } from './user-events';
 
@@ -426,6 +426,14 @@ export type InteractionCancelResult =
       readonly purpose: 'admin_enrolment';
       readonly request: AdminEnrolmentRequest;
     };
+
+/**
+ * The alternative a user switch was asked for with (#548): `identifier` is
+ * "Not you?" (beside the account chooser, "Use another account"), and
+ * `add_account` is "Use another account" beside a consent or a sign-in asked
+ * for again, which ends no session.
+ */
+export type InteractionSwitchSignal = 'identifier' | 'add_account';
 
 /** What {@link switchInteractionUser} did. */
 export type InteractionSwitchResult =
@@ -1454,7 +1462,10 @@ async function settleAnswer(
   // Signed now, with the realm's cookie key from the signer (#493): a signer
   // that cannot answer fails the answer here, before the record is bound to a
   // new secret, and the session just created ends with the turn given back.
-  const sessionCookie = await sessionCookieHeader(request.server, session);
+  // The cookie lists the browser's other accounts too (#548); what the
+  // sign-in displaces from it ends once the answer is settled.
+  const addition = await addBrowserAccount(request.server, request, session);
+  const sessionCookie = addition.cookie;
   const proved: InteractionTransaction = {
     userId: signIn.userId,
     sid: session.sid,
@@ -1475,6 +1486,7 @@ async function settleAnswer(
     setFlowCookie(reply, secrets, env.INTERACTION_TTL);
     await answered('finished', { ...taken, transaction: proved });
     await endReplacedSession(request, taken, session.sid);
+    await endDisplacedSessions(request.server, addition);
     return finishedOf(
       taken,
       proved,
@@ -1508,6 +1520,7 @@ async function settleAnswer(
   );
   await answered('authenticated', next);
   await endReplacedSession(request, taken, session.sid);
+  await endDisplacedSessions(request.server, addition);
   return { kind: 'step', view: viewOf(next) };
 }
 
@@ -1727,13 +1740,11 @@ async function signInUserOf(
  * person did not say they are not that account. The ceremony app's label says
  * that the switch signs out.
  *
- * The account chooser's "Use another account" (a switch at the
- * `select_account` step, #658) ends nothing: it adds an account, and the
- * accounts it lists stay signed in (ADR-019 Decision 3, #548). Today the
- * cookie names one session and is cleared whole; #548, which brings several
- * accounts to one cookie, must make "Not you?" a sign-out of the account it
- * leaves alone (`signOutAccount`): its sessions the cookie lists, not only the
- * active one, and the cookie keeping the others.
+ * "Use another account" (a switch at the `select_account` step, #658, or
+ * with the `add_account` signal) ends nothing: it adds an account, and the
+ * browser's accounts stay signed in (ADR-019 Decision 3, #548). "Not you?" is
+ * a sign-out of the account it leaves alone: its sessions the cookie lists,
+ * not only the active one, end, and the cookie keeps the other accounts.
  *
  * The person ends them as that account, as a sign-out does: the switch is
  * made by the browser that holds the flow cookie of the interaction, which
@@ -1746,27 +1757,36 @@ async function signInUserOf(
  *
  * @returns `undefined` when the switch ends nothing ("Use another account",
  *   or no session of the account shown); otherwise the account it left and
- *   whether the browser's cookie names a session this ended, and is to be
- *   cleared
+ *   the sessions it ended that the browser's cookie lists, which leave it
  */
 async function endSwitchedSessions(
   request: FastifyRequest,
   taken: InteractionRecord,
-  idHash: string
-): Promise<{ readonly userId: string; readonly clearCookie: boolean } | undefined> {
-  if (taken.step.name === SELECT_ACCOUNT_STEP) return undefined;
+  idHash: string,
+  via: InteractionSwitchSignal
+): Promise<{ readonly userId: string; readonly forget: readonly string[] } | undefined> {
+  if (via === 'add_account' || taken.step.name === SELECT_ACCOUNT_STEP) return undefined;
   const { realmId } = taken;
   try {
     const switched = await switchedUserOf(request, taken);
     if (switched === undefined) return undefined;
     const { userId, sids } = switched;
     for (const sid of sids) await endFirstUserSession(request, realmId, sid, userId);
-    const named = await switchCookieSessionId(request, realmId);
-    if (named === null || sids.includes(named)) return { userId, clearCookie: named !== null };
-    const later = await request.server.sessionService.get({ realmId, sid: named });
-    if (later === null || later.userId !== userId) return { userId, clearCookie: false };
-    await endFirstUserSession(request, realmId, named, userId);
-    return { userId, clearCookie: true };
+    // The sessions of that account the browser's cookie lists, a later one
+    // too (a sign-in again in another tab): they end, and leave the cookie,
+    // which keeps the other accounts (#548).
+    const forget: string[] = [];
+    for (const sid of await switchCookieSessionIds(request, realmId)) {
+      if (sids.includes(sid)) {
+        forget.push(sid);
+        continue;
+      }
+      const later = await request.server.sessionService.get({ realmId, sid, touch: false });
+      if (later === null || later.userId !== userId) continue;
+      await endFirstUserSession(request, realmId, sid, userId);
+      forget.push(sid);
+    }
+    return { userId, forget };
   } catch (error) {
     await giveTurnBack(request, taken, idHash);
     throw error;
@@ -1791,29 +1811,51 @@ async function endFirstUserSession(
 }
 
 /**
- * The session the browser's session cookie names at a user switch, read as
- * `/auth/logout` reads it, or `null` when it names none that verifies. Best
- * effort (#493): the cookie verifies only with the realm's cookie keys, and a
- * signer this process cannot reach must not fail a switch. Then this is
- * `null`, logged: the sessions the interaction holds still end, the cookie
- * stays, and the next page that reads it clears it if its session has ended.
+ * The sessions the browser's session cookie lists at a user switch (#548),
+ * or none when it lists none that verifies. Best effort (#493): the cookie
+ * verifies only with the realm's cookie keys, and a signer this process
+ * cannot reach must not fail a switch. Then this is empty, logged: the
+ * sessions the interaction holds still end, the cookie stays, and the next
+ * page that reads it drops the sessions that have ended.
  */
-async function switchCookieSessionId(
+async function switchCookieSessionIds(
   request: FastifyRequest,
   realmId: string
-): Promise<string | null> {
+): Promise<readonly string[]> {
   try {
-    return await verifySessionCookie(
+    const contents = await readSessionCookie(
       request.server,
       realmId,
       readCookie(request, SESSION_COOKIE_NAME)
     );
+    return contents?.sessionIds ?? [];
   } catch (error) {
     request.log.warn(
       { reason: error instanceof Error ? error.name : 'unknown_error' },
       'the session cookie could not be checked at a user switch; it stays, and only the sessions the interaction held were ended'
     );
-    return null;
+    return [];
+  }
+}
+
+/**
+ * Drop the sessions a user switch ended from the browser's session cookie,
+ * keeping its other accounts (#548); a cookie left with none is cleared.
+ * Best effort (#493), as {@link switchCookieSessionIds}: the sessions have
+ * ended, and the next page that reads the cookie drops them.
+ */
+async function forgetSwitchedSessions(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  sids: readonly string[]
+): Promise<void> {
+  try {
+    await forgetBrowserSessions(request.server, request, reply, sids);
+  } catch (error) {
+    request.log.warn(
+      { reason: error instanceof Error ? error.name : 'unknown_error' },
+      'the session cookie could not be written at a user switch; it stays'
+    );
   }
 }
 
@@ -1834,10 +1876,13 @@ async function switchCookieSessionId(
  *   browser), when the screen shows its account: the consent's user, or,
  *   while nobody has signed in during it, the account the sign-in's first
  *   factor proved or its identifier names; and the session the browser's
- *   cookie names when it is a later one of that account. The cookie is
- *   cleared when it names one of them, and `interaction.cancelled` records
- *   it (`sessionEnded`), about that account.
- * - "Use another account", at the `select_account` step: no session ends.
+ *   cookie lists when it is a later one of that account. They leave the
+ *   cookie, which keeps the browser's other accounts and is cleared only
+ *   when none is left (#548), and `interaction.cancelled` records it
+ *   (`sessionEnded`), about that account.
+ * - "Use another account" (#548), at the `select_account` step, or with the
+ *   `add_account` signal beside a consent or a sign-in asked for again: no
+ *   session ends, and the browser's accounts stay signed in.
  *
  * A switch while the screen shows no account with a session the interaction
  * holds (a browser that was not signed in, before anyone signed in; or
@@ -1854,13 +1899,16 @@ async function switchCookieSessionId(
  *
  * @param identifierStep - the identifier step as the engine offers it (its
  *   alternatives); the plain identifier step when absent
+ * @param via - the alternative the person chose (#548): `identifier`, the
+ *   default, or `add_account`, "Use another account", which ends no session
  * @throws {InteractionExpiredError} as {@link answerInteraction}
  */
 export async function switchInteractionUser(
   request: FastifyRequest,
   reply: FastifyReply,
   id: unknown,
-  identifierStep: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: [] }
+  identifierStep: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
+  via: InteractionSwitchSignal = 'identifier'
 ): Promise<InteractionSwitchResult> {
   if (interactionStepSchema.parse(identifierStep).name !== IDENTIFIER_STEP) {
     throw new Error('a user switch starts at the identifier step');
@@ -1875,9 +1923,11 @@ export async function switchInteractionUser(
   // The left user's sessions end first. When the sweep claimed the
   // interaction meanwhile, they stay ended: the person asked to leave them,
   // and the cookie that names one is cleared on its next read.
-  const ended = await endSwitchedSessions(request, taken, bound.idHash);
+  const ended = await endSwitchedSessions(request, taken, bound.idHash, via);
   if (!(await deleteTaken(request, taken, bound.idHash))) refuse(request, 'expired');
-  if (ended?.clearCookie === true) clearSessionCookie(reply);
+  if (ended !== undefined && ended.forget.length > 0) {
+    await forgetSwitchedSessions(request, reply, ended.forget);
+  }
   await emitInteractionEvent(
     request,
     taken,

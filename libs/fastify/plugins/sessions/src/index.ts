@@ -6,6 +6,7 @@ export {
   DEFAULT_SESSION_PAGE_LIMIT,
   type EndedSession,
   type EndLapsedSessionsInput,
+  type GetSessionInput,
   InvalidSessionCursorError,
   type ListClientSessionsInput,
   type ListedSession,

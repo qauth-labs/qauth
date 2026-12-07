@@ -22,8 +22,10 @@ import { AGENT_MODE_SCOPES } from './scope-modes';
  */
 
 /**
- * OIDC `prompt` values we honour (OIDC Core §3.1.2.1). `select_account` is not
- * meaningful for QAuth (single account per session) and is treated as absent.
+ * OIDC `prompt` values the step-up gate reads (OIDC Core §3.1.2.1).
+ * `select_account` decides which of the browser's accounts the request is for
+ * (#548, `decideAccount` in `account-decision.ts`), before this gate runs for
+ * that account, and is absent here; so is `create`, a registration.
  *   - `login`   — force a fresh end-user authentication.
  *   - `consent` — force the consent screen even if a prior grant would cover
  *     the request (used to re-affirm an elevation).
@@ -63,6 +65,34 @@ const DANGEROUS_EXACT_SCOPES: ReadonlySet<string> = new Set<string>([
   AGENT_MODE_SCOPES.admin,
   AGENT_MODE_SCOPES.exec,
 ]);
+
+/**
+ * Whether an authentication at `authTimeMs` counts as fresh at `nowMs` for
+ * `prompt=login` and the dangerous-scope step-up: no older than the freshness
+ * window. The one rule both this gate and the account decision (#548) apply.
+ */
+export function isFreshAuthentication(
+  authTimeMs: number,
+  nowMs: number,
+  freshAuthWindowMs: number
+): boolean {
+  return nowMs - authTimeMs <= freshAuthWindowMs;
+}
+
+/**
+ * Whether an authentication at `authTimeMs` is older than `max_age` at
+ * `nowMs`: its age floored to whole seconds, as OIDC's `auth_time` counts
+ * (OIDC Core §2), exceeds it. `null` (no `max_age`) is never exceeded. The one
+ * rule both this gate and the account decision (#548) apply.
+ */
+export function exceedsMaxAge(
+  authTimeMs: number,
+  nowMs: number,
+  maxAgeSeconds: number | null
+): boolean {
+  if (maxAgeSeconds === null) return false;
+  return Math.floor((nowMs - authTimeMs) / 1000) > maxAgeSeconds;
+}
 
 /** True iff `scope` is classified dangerous (see {@link DANGEROUS_SCOPE_PREFIXES}). */
 export function isDangerousScope(scope: string): boolean {
@@ -211,8 +241,6 @@ export function evaluateStepUp(input: StepUpInput): StepUpDecision {
 
   const requiresConsent = elevated.length > 0 || input.prompt === 'consent';
 
-  const authAgeMs = input.nowMs - input.authTimeMs;
-
   // ADR-008 §5 (#197): the AUTOMATIC dangerous-scope step-up is gated by the
   // environment profile (`agentStepUpEnforced`). It is enforced for staging /
   // production and when the flag is omitted (strict default); a `development`
@@ -224,7 +252,7 @@ export function evaluateStepUp(input: StepUpInput): StepUpDecision {
   // `prompt=login` and dangerous scopes demand a *fresh* authentication, but
   // one performed within the freshness window counts — otherwise the post-login
   // return trip would re-trigger the same requirement and loop.
-  const authIsFresh = authAgeMs <= input.freshAuthWindowMs;
+  const authIsFresh = isFreshAuthentication(input.authTimeMs, input.nowMs, input.freshAuthWindowMs);
   const loginRequirement =
     (dangerousForcesLogin || input.prompt === 'login' || input.forceFreshLogin === true) &&
     !authIsFresh;
@@ -233,8 +261,7 @@ export function evaluateStepUp(input: StepUpInput): StepUpDecision {
   // freshness window) BUT at OIDC second-granularity: floor the age to whole
   // seconds so a just-completed login satisfies `max_age=0` (`0 > 0` is false)
   // and the re-auth round-trip terminates instead of looping forever.
-  const authAgeSeconds = Math.floor(authAgeMs / 1000);
-  const maxAgeExceeded = input.maxAgeSeconds !== null && authAgeSeconds > input.maxAgeSeconds;
+  const maxAgeExceeded = exceedsMaxAge(input.authTimeMs, input.nowMs, input.maxAgeSeconds);
 
   const requiresFreshLogin = loginRequirement || maxAgeExceeded;
 

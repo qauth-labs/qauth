@@ -26,12 +26,14 @@ import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
  *   Decision 3).
  * - `admin` — an admin ended it.
  * - `reset` — a password or credential reset ended the sessions created before
- *   it.
+ *   it, or the account signed in again on a browser that held a session of it,
+ *   which ends the older one (#548).
  * - `key_retired` — a key it rested on was retired: the cookie key that signed
  *   it, or a token-signing key retired in an emergency while the session was in
  *   use (#551).
- * - `browser_limit` — the browser held more account sessions than allowed, and
- *   this one was the oldest.
+ * - `browser_limit` — a sign-in would have left the browser with more account
+ *   sessions than its cookie lists (five, #548), and this one was the least
+ *   recently used.
  * - `idle` — the realm's idle limit (`sso_idle_timeout`) passed.
  * - `expired` — the absolute end (`expires_at`) passed.
  */

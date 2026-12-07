@@ -427,13 +427,16 @@ describe('buildOpenIdConfiguration', () => {
     ).not.toHaveProperty('prompt_values_supported');
   });
 
-  it('lists every prompt value the authorization endpoint accepts, and no other', () => {
+  it('lists every prompt value the authorization endpoint accepts, and no other, but select_account until its chooser ships', () => {
+    // The endpoint accepts `select_account` (#548) and leads it to the
+    // sign-in until the account chooser is served; discovery lists it then
+    // (#657).
     const accepted = authorizeQuerySchema.shape.prompt.unwrap().options;
     expect(
       buildOpenIdConfiguration({ issuer: ISSUER, registrationOffered: true })[
         'prompt_values_supported'
       ]
-    ).toEqual([...accepted]);
+    ).toEqual(accepted.filter((value) => value !== 'select_account'));
   });
 
   it('lists backchannel_logout_supported and backchannel_logout_session_supported only once delivery is there (Back-Channel Logout 1.0 §2.1, #624)', () => {

@@ -84,7 +84,7 @@ export const identifier = defineStep({
   transports: ['interaction', 'fipa'],
   summary: 'Asks who is signing in.',
   description:
-    'Identifier-first sign-in (ADR-020 §3). Every identifier, known or unknown, gets the same next step, so the screen reveals nothing about which accounts exist (ADR-017 Decision 4). Offered as an alternative of a later step, it is the account switch: answering it ends the interaction and starts a new one for the same authorization request, and the result is a redirect to the ceremony app’s page of the new interaction. Nothing proved for the first account carries over (#592). Beside `select_account` it is "Use another account", which ends no session: it adds an account, and the accounts the chooser lists stay signed in (ADR-019 Decision 3). Beside any other step it is "Not you?", which also signs the browser out of the account the screen shows, and of no other account, so that the next person or the next app on a shared device does not continue as that account; its label says that it signs out (#964). The account shown is the one a sign-in during the interaction proved, the signed-in user a consent is for or, while nobody has signed in during the interaction, the account the identifier the person gave names. Its sessions that end: the one a sign-in during the interaction started (#896); the session the browser was already signed in with when the interaction started, such as for a consent or a sign-in the app asked for again, when it is that account’s (#964); and, when the server can check the browser’s session cookie, the session it names if that belongs to the same account (a sign-in again in another tab). The cookie is cleared when it names one of them. A session of another account stays.',
+    'Identifier-first sign-in (ADR-020 §3). Every identifier, known or unknown, gets the same next step, so the screen reveals nothing about which accounts exist (ADR-017 Decision 4). Offered as an alternative of a later step, it is the account switch: answering it ends the interaction and starts a new one for the same authorization request, and the result is a redirect to the ceremony app’s page of the new interaction. Nothing proved for the first account carries over (#592). Beside `select_account` it is "Use another account", which ends no session: it adds an account, and the accounts the chooser lists stay signed in (ADR-019 Decision 3). Beside any other step it is "Not you?", which also signs the browser out of the account the screen shows, and of no other account, so that the next person or the next app on a shared device does not continue as that account; its label says that it signs out (#964). The account shown is the one a sign-in during the interaction proved, the signed-in user a consent is for or, while nobody has signed in during the interaction, the account the identifier the person gave names. Its sessions that end: the one a sign-in during the interaction started (#896); the session the browser was already signed in with when the interaction started, such as for a consent or a sign-in the app asked for again, when it is that account’s (#964); and, when the server can check the browser’s session cookie, the session it names if that belongs to the same account (a sign-in again in another tab). They leave the browser’s session cookie, which keeps the other accounts the browser is signed in to (#548), and is cleared only when none is left. A session of another account stays. "Use another account" beside the same step, which ends no session, is the `add_account` path marker (#548).',
   params: EMPTY_OBJECT,
   personal: identifierPrefill,
   answer: closedObject({ login_hint: loginHint }, ['login_hint']),
@@ -525,6 +525,24 @@ export const signIn = defineStep({
   summary: 'Turns a registration back into a sign-in.',
   description:
     'A path marker (#1079), the way back from `register`: answering it turns the registration into a sign-in in the same interaction, for the same authorization request, at the sign-in’s first round: the `identifier` step, with a passkey before it while passkey sign-in is on and the realm’s upstream providers beside it. Offered as an alternative of a registration’s address step, before anyone is named and before any mailbox is proved, whether the registration began with `prompt=create` or with `register`. Nothing the registration kept carries over: the sign-in starts empty. After the mailbox is proved, an address an account holds goes on to that account’s sign-in by itself, as before. The page shows it as “I have an account”. Works without JavaScript.',
+  params: EMPTY_OBJECT,
+  personal: EMPTY_OBJECT,
+  answer: EMPTY_CLOSED_OBJECT,
+  errors: [],
+  amr: [],
+  example: {
+    params: {},
+    answer: {},
+    next: { step: 'identifier' },
+  },
+});
+
+export const addAccount = defineStep({
+  name: 'add_account',
+  transports: ['interaction'],
+  summary: 'Signs in to another account, keeping the ones signed in.',
+  description:
+    'A path marker (#548): “Use another account” beside a consent, or beside a sign-in the app asked for again (`max_age`, `prompt=login`, a dangerous scope), next to “Not you?”, which is the `identifier` step offered beside the same step. Answering it ends the interaction and starts a new one for the same authorization request at the `identifier` step, and the result is a redirect to the ceremony app’s page of the new interaction, as “Not you?” does; unlike “Not you?”, it ends no session: the account the screen shows and every other account the browser is signed in to stay signed in (ADR-019 Decision 3), and the account the person signs in to next joins them, up to five on one browser. Nothing proved for the first account carries over (#592). The page shows it as “Use another account”. Works without JavaScript.',
   params: EMPTY_OBJECT,
   personal: EMPTY_OBJECT,
   answer: EMPTY_CLOSED_OBJECT,

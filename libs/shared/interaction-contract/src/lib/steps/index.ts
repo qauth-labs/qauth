@@ -10,6 +10,7 @@ import {
 } from './account';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
 import {
+  addAccount,
   captcha,
   identifier,
   password,
@@ -48,6 +49,7 @@ export const STEPS: readonly StepDefinition[] = [
   upstreamLink,
   register,
   signIn,
+  addAccount,
   deviceCode,
   deviceConfirm,
   logoutConfirm,

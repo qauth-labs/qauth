@@ -61,6 +61,7 @@ export {
   type CreateSessionInput,
   type EndedSession,
   type EndLapsedSessionsInput,
+  type GetSessionInput,
   type ListClientSessionsInput,
   type ListedSession,
   type ListUserSessionsInput,

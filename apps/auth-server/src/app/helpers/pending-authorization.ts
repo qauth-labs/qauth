@@ -115,12 +115,23 @@ const AUTHORIZE_PATH = '/oauth/authorize';
  */
 const AUTHORIZE_PATH_PATTERN = /^\/oauth\/authorize\/*$/;
 
+/**
+ * What the sign-in a pending authorization waits on is for, beyond signing
+ * in: `select_account` (#548), the request asked the person to choose an
+ * account (`prompt=select_account`). The authorize URL no longer carries the
+ * prompt, or the sign-in's return trip would ask again; the intent stays
+ * with the request for the account chooser (#657).
+ */
+export type PendingAuthorizationIntent = 'select_account';
+
 /** Shape stored in Redis. Kept minimal — this is auth-flow state, not user state. */
 interface PendingAuthorization {
   /** Server-minted authorize URL: path + query, relative to this origin. */
   authorizeUrl: string;
   /** Mint time (epoch ms), for diagnostics; expiry is enforced by the Redis TTL. */
   createdAt: number;
+  /** What the sign-in is for, beyond signing in (#548); absent for a plain sign-in. */
+  intent?: PendingAuthorizationIntent;
   [key: string]: unknown;
 }
 
@@ -219,7 +230,8 @@ export function normalizeInternalAuthorizeUrl(value: unknown): string | null {
  */
 export async function stashPendingAuthorization(
   fastify: FastifyInstance,
-  authorizeUrl: string
+  authorizeUrl: string,
+  intent?: PendingAuthorizationIntent
 ): Promise<string> {
   const normalized = normalizeInternalAuthorizeUrl(authorizeUrl);
   if (normalized === null) {
@@ -229,7 +241,11 @@ export async function stashPendingAuthorization(
   const handle = randomBytes(HANDLE_BYTES).toString('base64url');
   await fastify.sessionUtils.setSession<PendingAuthorization>(
     `${PENDING_AUTHORIZATION_KEY_PREFIX}${handle}`,
-    { authorizeUrl: normalized, createdAt: Date.now() },
+    {
+      authorizeUrl: normalized,
+      createdAt: Date.now(),
+      ...(intent === undefined ? {} : { intent }),
+    },
     Math.floor(PENDING_AUTHORIZATION_TTL_MS / 1000)
   );
   return handle;
@@ -350,7 +366,8 @@ export async function peekPendingAuthorization(
 export async function redirectToLoginWithPendingAuthorization(
   fastify: FastifyInstance,
   reply: FastifyReply,
-  authorizeUrl: string
+  authorizeUrl: string,
+  options: { readonly intent?: PendingAuthorizationIntent } = {}
 ): Promise<FastifyReply> {
   const normalized = normalizeInternalAuthorizeUrl(authorizeUrl);
   if (normalized === null) {
@@ -362,7 +379,11 @@ export async function redirectToLoginWithPendingAuthorization(
 
   let returnTo = normalized;
   try {
-    returnTo = `${RESUME_PATH_PREFIX}${await stashPendingAuthorization(fastify, normalized)}`;
+    returnTo = `${RESUME_PATH_PREFIX}${await stashPendingAuthorization(
+      fastify,
+      normalized,
+      options.intent
+    )}`;
   } catch (error) {
     fastify.log.warn(
       { err: error },

@@ -444,7 +444,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     roles: ['web'],
     // The passkey-first start (#651) runs the sign-in engine's first round,
     // so the module needs what the engines read, as the Interaction API does.
-    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
+    // `jwt` verifies an `id_token_hint` (#548).
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'jwt', 'password', 'sessions'],
     repositories: [
       'adminGrants',
       'authorizationCodes',
