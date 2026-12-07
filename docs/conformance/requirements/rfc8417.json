@@ -32,7 +32,7 @@
     {
       "id": "rfc8417-2_2-events-one-logical-event",
       "section": "2.2",
-      "level": "MUST",
+      "level": "MUST NOT",
       "quote": "Multiple event identifiers with the same value MUST NOT be used. The \"events\" claim MUST NOT be used to express multiple independent logical events.",
       "applies": "libs/server/ssf/src/lib/delivery-route.ts — each SET carries one event, keyed by the SSF event the type's mapping names.",
       "status": "covered",

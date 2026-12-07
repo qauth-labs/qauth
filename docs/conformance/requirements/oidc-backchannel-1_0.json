@@ -150,7 +150,7 @@
       "id": "backchannel-2_4-same-keys-as-id-tokens",
       "section": "2.4",
       "level": "MUST",
-      "quote": "The same keys are used to sign and encrypt Logout Tokens as are used for ID Tokens.",
+      "quote": "A Logout Token MUST be signed and MAY also be encrypted. The same keys are used to sign and encrypt Logout Tokens as are used for ID Tokens.",
       "applies": "libs/server/keys/src/lib/signer-typ.ts (JWS_TYP_BY_PURPOSE, idTokenAlgorithm) — logout+jwt is a token_signing type, signed with the key and in the algorithm of the realm's ID tokens (ADR-019 Decision 9, amended 2026-11-04)",
       "status": "covered",
       "evidenceMatch": "signs a logout token with the key and algorithm of the realm's ID tokens"
@@ -163,15 +163,6 @@
       "applies": "libs/server/keys/src/lib/signer-typ.ts — the signer signs logout+jwt only for the token_signing purpose, and the route always asks for it.",
       "status": "covered",
       "evidenceMatch": "explicitly typed logout\\+jwt"
-    },
-    {
-      "id": "backchannel-2_5-post-form",
-      "section": "2.5",
-      "level": "MUST",
-      "quote": "The OP uses an HTTP POST to the registered back-channel logout URI to trigger the logout actions by the RP. The POST body uses the application/x-www-form-urlencoded encoding and must include a logout_token parameter containing a Logout Token from the OP for the RP identifying the End-User to be logged out.",
-      "applies": "libs/server/backchannel-logout/src/lib/delivery-route.ts — a POST through the SSRF-safe egress client, which checks the URI's addresses again at every attempt, with logout_token as the form body.",
-      "status": "covered",
-      "evidenceMatch": "logout_token form parameter|form-encoded logout_token"
     },
     {
       "id": "backchannel-2_5-delay-retransmission",
@@ -215,15 +206,6 @@
       "quote": "Refresh tokens issued without the offline_access property to a session being logged out SHOULD be revoked.",
       "status": "n/a",
       "reason": "The relying party's logout actions on receiving a logout token. QAuth acts as an OP here, not as an RP of another OP."
-    },
-    {
-      "id": "backchannel-2_8-accept-204",
-      "section": "2.8",
-      "level": "SHOULD",
-      "quote": "Therefore, OPs should be prepared to also process an HTTP 204 No Content response as a successful response.",
-      "applies": "libs/server/backchannel-logout/src/lib/delivery-route.ts — every 2xx answer delivers.",
-      "status": "covered",
-      "evidenceMatch": "a 204 delivers"
     },
     {
       "id": "backchannel-2_8-rp-response",
