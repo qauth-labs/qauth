@@ -30,8 +30,9 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
   next JWKS fetch, or at once when QAuth's key-retirement security event
   reaches the guard (see [The JWKS cache rule](#the-jwks-cache-rule))
 - **Hybrid post-quantum verification**: the ML-DSA-65 or ML-DSA-87 half of a hybrid token
-  is checked whenever the issuer publishes an ML-DSA key, with no introspection
-  credentials needed (see [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
+  is checked whenever the issuer publishes an ML-DSA key, and its hash-based
+  SLH-DSA-SHA2-128f signature whenever it publishes an SLH-DSA key, with no
+  introspection credentials needed (see [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens))
 
 It ships both a **Fastify 5 plugin** and a **framework-agnostic core**
 (`ResourceGuard`) for non-Fastify hosts.
@@ -363,11 +364,12 @@ retries. An event the guard does not act on is accepted and ignored.
 
 Once the transmitter's JWKS publishes an ML-DSA key, a SET must also carry a
 post-quantum signature that verifies, by the rules of a
-[hybrid token](#hybrid-post-quantum-tokens). A push carries the SET alone, so
-the guard fetches the signature from the issuer's reference endpoint, by the
+[hybrid token](#hybrid-post-quantum-tokens), and once it publishes an SLH-DSA
+key, a hash-based signature too (#1249). A push carries the SET alone, so
+the guard fetches the signatures from the issuer's reference endpoint, by the
 digest of the SET's signing input. This follows the transmitter's JWKS,
-whatever `pqc` says of tokens. A SET whose post-quantum signature is missing or
-does not verify is refused (`400`, `invalid_key`) and changes nothing; an
+whatever `pqc` says of tokens. A SET whose post-quantum signatures are missing
+or do not verify is refused (`400`, `invalid_key`) and changes nothing; an
 endpoint that cannot be reached answers `503`, so QAuth retries.
 
 The deny-list lives in memory, in one guard of one process. A resource server
@@ -396,17 +398,31 @@ endpoint, `GET /pqc/signature?digest=<d>`, which needs no credentials. It also
 gives it to the client beside the token, as `access_token_pqc_signature`, and
 the client may pass it on in a `PQC-Signature` request header (ADR-022).
 
+A realm whose key set also has an SLH-DSA-SHA2-128f key (FIPS 205) signs each
+token a third time, with that hash-based key (ADR-022, the 2026-12-05
+amendment). Its signed header then names the carrier's
+`urn:qauth:jws:parallel-hybrid:v1-rc.1` and carries `pqc_hbs_alg` and
+`pqc_hbs_kid` too, and the JWKS publishes the SLH-DSA public key as another
+`AKP` entry. The signature is 17,088 bytes, about 22.8 KB in base64url. QAuth
+hands it out as `pqc_hbs_signature` beside the ML-DSA one, over introspection
+and from the reference endpoint, both in one answer of about 29 KB. It is not
+given to the client beside the token and travels in no request header: a
+field that long is over the header limits of nginx, Apache and Node.js.
+
 A guard that checks only the classical signature gains nothing from this:
 whoever can forge it sends a token without the `pqc_*` members, and it is
 accepted. The `pqc` option decides what the guard requires. Left unset, it is
 `'required'` while the AS JWKS publishes an `AKP` key, and `'off'` only while
-it publishes none.
+it publishes none. Unset or `'required'`, the guard also requires the
+hash-based signature while the JWKS publishes an SLH-DSA key (#1249), so a
+token whose header names none is refused: otherwise whoever could forge the
+classical and the ML-DSA signatures would leave the hash-based members out.
 
-| `pqc`        | A token that asserts a post-quantum signature   | A token with a classical signature alone |
-| ------------ | ----------------------------------------------- | ---------------------------------------- |
-| `'required'` | verified; refused unless its signature is valid | refused                                  |
-| `'accept'`   | verified; refused unless its signature is valid | accepted: a downgrade                    |
-| `'off'`      | accepted on its classical signature, as before  | accepted                                 |
+| `pqc`        | A token that asserts a post-quantum signature     | A token with a classical signature alone | A token without the hash-based signature, while the JWKS publishes an SLH-DSA key |
+| ------------ | ------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
+| `'required'` | verified; refused unless its signatures are valid | refused                                  | refused                                                                           |
+| `'accept'`   | verified; refused unless its signatures are valid | accepted: a downgrade                    | accepted on its other two signatures: a downgrade                                 |
+| `'off'`      | accepted on its classical signature, as before    | accepted                                 | accepted on its classical signature                                               |
 
 The default follows the issuer, not this package's version: a guard pointed at
 an issuer that signs hybrid refuses a token with a classical signature alone, and a
@@ -422,34 +438,57 @@ does not verify, is reported by its source under another algorithm, or when
 no single ML-DSA key of the JWKS matches its `pqc_kid`, or the key it names is
 of another parameter set than the signed `pqc_alg`. A version or algorithm the
 guard does not know is refused, not read as classical: it knows `ML-DSA-65`
-and `ML-DSA-87`. `claims.pqcVerified` is `true` exactly when the guard verified
-the ML-DSA signature.
+and `ML-DSA-87`, and the carrier's `v1-rc.0` and `v1-rc.1`.
+
+A header that names a hash-based signature, by `pqc_hbs_alg` or
+`pqc_hbs_kid`, binds the same way, in every mode but `'off'`: the token is
+refused when its header lacks either member or names an algorithm other than
+`SLH-DSA-SHA2-128f`, when the signature is missing, is not 17,088 bytes of
+unpadded base64url, is reported under another algorithm or does not verify,
+or when not exactly one SLH-DSA key of the JWKS has its `pqc_hbs_kid` and
+`alg`. A `v1-rc.0` header that names one is refused: that version has no
+hash-based signature. The guard checks the ML-DSA signature first, in the
+order of the shared vectors. `claims.pqcVerified` is `true` exactly when the
+guard verified every post-quantum signature the header asserts.
 
 **The check needs no credentials.** In `jwt` mode, for a token that asserts a
-post-quantum signature, the guard takes the signature from the first of these
-that has it (ADR-022 §4):
+post-quantum signature, the guard takes each signature from the first of these
+that has it (ADR-022 §4 and its 2026-12-05 amendment):
 
 1. **The request's `PQC-Signature` header**, a Structured Field Byte Sequence
-   (RFC 9651) that signs the access token in `Authorization`. The Fastify
+   (RFC 9651) that signs the access token in `Authorization`: the ML-DSA
+   signature only. The Fastify
    plugin reads it; on another framework, pass it as
    `guard.authenticate(authorization, scopes, { pqcSignature: req.headers['pqc-signature'] })`.
    A header that does not parse or does not verify refuses the request
    (`401 invalid_token`), with no fallback to another source: a client that
    sends a wrong signature has made an error, and a fallback would hide it.
-2. **The signature the guard keeps** for the token, under the SHA-256 digest of
+2. **The outcome the guard keeps** for the token, under the SHA-256 digest of
    its JWS Signing Input, until the token expires (up to 1,000 tokens).
-3. **Introspection**, when `introspectionClient` is set. A token the
+3. **Introspection**, when `introspectionClient` is set, if its answer
+   carries every signature the token's header asserts. A token the
    introspection reports inactive is refused there.
 4. **The issuer's reference endpoint**: `pqc_signature_endpoint` from its
    RFC 8414 metadata (`${authorizationServer}/.well-known/oauth-authorization-server`,
    whose `issuer` must be `authorizationServer`), else
-   `${authorizationServer}/pqc/signature`.
+   `${authorizationServer}/pqc/signature`. It answers both signatures, about
+   29 KB for a token with a hash-based one.
 
-Each source is asked once per token. What it answers is kept until the token
-expires and verified again on every request, against the JWKS key of that
-moment: a token whose signature no source had, or whose signature does not
-verify, is refused until it expires without asking again, and a `PQC-Signature`
-header that verifies replaces what is kept. Concurrent requests with a new
+Each source is asked once per token, and each signature verified once. The
+guard keeps the outcome until the token expires, not the signatures, which
+would be about 29 KB a token: whether each signature verified, with the key
+it verified with (its `kid`, its `alg` and the SHA-256 digest of its `pub`),
+or why it was refused. Every request checks those keys again against the
+deny-list and the JWKS of that moment, by the cache rule, so a key the issuer
+retires or replaces refuses the token at once. A token whose signature no
+source had, or whose signature does not verify, is refused until it expires
+without asking again. A token refused because the JWKS had no key of its
+`pqc_kid` or `pqc_hbs_kid` looks the key up again on each request, refetching
+the JWKS for it at most once a minute, and the guard asks for its signatures
+again once the key is published. A `PQC-Signature` header that verifies
+replaces the kept ML-DSA outcome. A client that sends `PQC-Signature` saves
+nothing for a token with a hash-based signature: the guard still fetches that
+one, once per token. Concurrent requests with a new
 token share one call. That is one call per token the guard does not hold, not per request: per
 guard instance, and again for a token pushed out by 1,000 newer ones. With
 `introspectionClient`, size the AS's introspection rate limit
@@ -472,8 +511,10 @@ the authorization server, not the token's fault. The error carries
 introspection call that takes more than 5 seconds fails the same way, in
 either mode.
 
-In `introspection` mode the signature comes in the introspection answer the
-guard asks for on every request, and the `PQC-Signature` header is not read.
+In `introspection` mode the signatures come in the introspection answer the
+guard asks for on every request, about 29 KB with a hash-based one, and the
+`PQC-Signature` header is not read. The guard checks them once per token and
+keeps the outcome, as in `jwt` mode.
 
 ```ts
 await app.register(resourceGuardPlugin, {
@@ -504,6 +545,18 @@ await app.register(resourceGuardPlugin, {
   the library QAuth's server verifies it with, behind one module
   (`src/lib/ml-dsa.ts`); the verify half of QAuth's post-quantum library
   replaces it there when it ships.
+- The SLH-DSA signature is verified with `node:crypto` (OpenSSL) when the
+  runtime has SLH-DSA, as Node.js 26 does, and with `@noble/post-quantum`
+  otherwise, as on Node.js 22: about 3 ms against about 23 ms, once per
+  token. One module holds it (`src/lib/slh-dsa.ts`).
+- **Update the guard before the issuer's realms switch** to a key set with
+  an SLH-DSA key: the default from #1195, or an operator's
+  `SIGNING_ALGORITHM_MODE` ending in `+slh-dsa-sha2-128f` earlier. A guard
+  of an earlier release refuses every `v1-rc.1` token as an unsupported
+  carrier version. Once the JWKS publishes the SLH-DSA key, this release
+  refuses the realm's tokens that carry no hash-based signature, those of its
+  earlier key set included; #1195's upgrade note says how they keep being
+  accepted during the switch.
 - Get the JWKS and the introspection answer over a connection a quantum
   attacker cannot break, as the
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)
@@ -634,6 +687,8 @@ pnpm nx build resource-guard
 ```
 
 `nx test resource-guard` first runs the shared test vectors this package claims in
-`vectors/claims.json`: the RFC 9068 access token checks, Bearer challenges, RFC 9728 metadata and
-scope checks, through `vectors/adapter.ts`
+`vectors/claims.json`: the RFC 9068 access token checks, Bearer challenges, RFC 9728 metadata,
+scope checks and the parallel hybrid JWS, every case of both carrier versions, the hash-based
+signature verified with `node:crypto` and again with `@noble/post-quantum`, through
+`vectors/adapter.ts`
 ([test-vectors/SDKS.md](../../../test-vectors/SDKS.md)).

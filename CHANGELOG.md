@@ -477,6 +477,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refresh token usable and records no `token.issued`; a request that loses a
   concurrent redemption or rotation discards the token it signed. With no new
   setting, nothing else changes.
+- **`@qauth-labs/resource-guard` requires and verifies the hash-based
+  signature** ([#1249], ADR-022, the 2026-12-05 amendment). The guard accepts
+  the carrier's `v1-rc.1` beside `v1-rc.0`, refuses a `v1-rc.0` header with a
+  `pqc_hbs_*` member, and checks a header that names a hash-based signature
+  in the order of the shared vectors: both members, `pqc_hbs_alg`
+  `SLH-DSA-SHA2-128f`, a signature of 17,088 bytes, the algorithm a source
+  reports with it, exactly one `AKP` key with that `alg` for `pqc_hbs_kid`,
+  and the signature over the JWS Signing Input. With `pqc` unset or
+  `'required'`, it requires the hash-based signature once the issuer's JWKS
+  publishes an SLH-DSA key, and refuses a token whose header names none, a
+  `v1-rc.0` token included; `'accept'` does not require it. The SET receiver
+  follows the same rule with the transmitter's JWKS. The signature comes from
+  introspection when the guard has credentials and its answer carries it,
+  else from the reference endpoint, about 29 KB once per token;
+  `PQC-Signature` still carries the ML-DSA signature alone. It is verified
+  with `node:crypto` where the runtime has SLH-DSA, and with
+  `@noble/post-quantum` otherwise (Node.js 22). The guard now keeps the
+  outcome of checking a token's signatures until `exp`, with the `kid`,
+  `alg` and public-key digest each verified with, instead of the signatures,
+  and checks those keys against the deny-list and the JWKS on every request,
+  so a key retired or replaced refuses the token at once; a refusal for want
+  of a key asks again once the JWKS publishes it. `introspection` mode now
+  checks the signatures once per token too. `claims.pqcVerified` is `true`
+  when every post-quantum signature the header asserts verified. The guard
+  runs every case of the `pqc/parallel-hybrid-jws` vectors again, the
+  hash-based signature with both implementations. Update the guard before a
+  realm switches to a key set with an SLH-DSA key ([#1195]): an earlier
+  guard refuses every `v1-rc.1` token.
 
 ### Changed
 
@@ -515,9 +543,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hash-based signature; `PQC_PARALLEL_HYBRID_ID_V1_RC_0` is the earlier
   one, which the server keeps signing and listing in
   `pqc_ver_values_supported`, and `PQC_HEADER_MEMBERS` lists `pqc_hbs_alg`
-  and `pqc_hbs_kid` too. `@qauth-labs/resource-guard` no longer runs the
-  parallel hybrid vectors: it reads the carrier's `v1-rc.0` only, and runs
-  them again once it checks the hash-based signature (#1249).
+  and `pqc_hbs_kid` too.
 
 - **`@qauth-labs/resource-guard` accepts ES384 by default** ([#1245]). The
   default `allowedAlgorithms` is `['EdDSA', 'ES384']`, and for Security
@@ -6399,6 +6425,7 @@ It adds migrations 0068 and 0069.
 [#1245]: https://github.com/qauth-labs/qauth/issues/1245
 [#1247]: https://github.com/qauth-labs/qauth/issues/1247
 [#1248]: https://github.com/qauth-labs/qauth/issues/1248
+[#1249]: https://github.com/qauth-labs/qauth/issues/1249
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
 ### Deprecated
