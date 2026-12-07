@@ -85,7 +85,7 @@ states:
     title: The realm's hosts, before the call
     description: >-
       The realm has its issuer host, set when it was created, and any number of endpoint hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:667
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:788
     on:
       ADD:
         target: preauthorizingAddition
@@ -123,20 +123,20 @@ states:
       The host is stored in its normal form, lower case and without a port, as an endpoint host of the realm. The
       host is the key of the realm hosts, so a host any realm has, of either kind, is refused, and its normal form
       refuses a value that cannot be a host.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:689
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:810
     always:
       - guard: notAValidHost
         target: unprocessable_content.host
         say: 'the value cannot be a host'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:695
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:816
       - guard: hostTaken
         target: already_exists.host
         say: 'a realm has the host'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:689
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:810
       - target: hostAdded
         effect: [addHost]
         say: "the host is the realm's, recorded with the hosts before and after, and the transaction commits"
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:697
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:818
 
   preauthorizingRemoval:
     title: Check the permission of the removal
@@ -164,20 +164,20 @@ states:
       The host the path names is read in its normal form, so the issuer host in another spelling is the issuer host.
       The issuer host is permanent: it is refused before anything is written. Only an endpoint host of this realm is
       removed.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:732
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:853
     always:
       - guard: isIssuerHost
         target: conflict.issuer_host_permanent
         say: "the realm's issuer host"
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:733
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:854
       - guard: isEndpointHost
         target: hostRemoved
         effect: [removeHost]
         say: 'an endpoint host of the realm: it is deleted, recorded, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:736
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:857
       - target: not_found.host
         say: 'a host the realm does not have'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:742
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:863
 
   # The answers.
 
@@ -185,14 +185,14 @@ states:
     type: final
     title: Answer the added host
     description: '201 with the host, its kind `endpoint` and when it was added.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:706
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:827
     response:
       status: 201
 
   hostRemoved:
     type: final
     title: Answer the removal
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:754
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:875
     response:
       status: 204
 
@@ -222,7 +222,7 @@ states:
     type: final
     title: Refuse a value that cannot be a host
     description: 'The problem names the member `/host`, with a fixed message that repeats no part of the value.'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:695
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:816
     response:
       status: 422
       body:
@@ -233,7 +233,7 @@ states:
   already_exists.host:
     type: final
     title: Refuse a host a realm has
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:689
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:810
     response:
       status: 409
       body:
@@ -244,7 +244,7 @@ states:
   conflict.issuer_host_permanent:
     type: final
     title: Refuse to remove the issuer host
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:733
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:854
     response:
       status: 409
       body:
@@ -255,7 +255,7 @@ states:
   not_found.host:
     type: final
     title: Answer a host the realm does not have as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:742
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:863
     response:
       status: 404
       body:
@@ -267,11 +267,11 @@ assertions:
   - id: the-issuer-host-is-never-removed
     never: 'removed and isIssuerHost'
     say: "No call removes a realm's issuer host"
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:733
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:854
   - id: a-host-belongs-to-one-realm
     never: 'added and (hostTaken or notAValidHost)'
     say: 'A host is added only when no realm has it and it can be a host'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:689
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:810
   - id: realm-local-admins-change-no-host
     never: '(added or removed) and operatorOnlyWithheld'
     say: "A realm-local admin never changes a realm's hosts, its own included"

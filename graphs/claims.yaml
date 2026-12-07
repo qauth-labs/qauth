@@ -54,6 +54,7 @@ operations:
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }
   POST /admin/v1-rc.0/realms/{realmId}/realms: { flow: [realm-create] }
   POST /admin/v1-rc.0/realms/{realmId}/sandbox: { flow: [realm-create] }
+  POST /admin/v1-rc.0/realms/{realmId}/split: { flow: [realm-split] }
   DELETE /admin/v1-rc.0/realms/{realmId}: { flow: [realm-delete] }
   POST /admin/v1-rc.0/realms/{realmId}/hosts: { flow: [realm-hosts] }
   DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}: { flow: [realm-hosts] }

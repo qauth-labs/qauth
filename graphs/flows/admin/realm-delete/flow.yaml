@@ -113,7 +113,7 @@ states:
     description: >-
       The realm the path names: the call's answer follows from what the realm is when the call is classified, and
       again under the locks.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:614
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:735
     on:
       DELETE:
         target: checkingIfMatch
@@ -163,16 +163,16 @@ states:
       The realm is read with its issuer, its hosts, whether it is enabled and the live realm it is the sandbox of,
       versioned by its policies' counter, its ETag. The operator realm is never deleted, and a live realm whose
       sandbox exists keeps it: the sandbox goes first. Both are refused here, before an approval could be checked.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:98
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:111
     always:
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
       - guard: hasSandbox
         target: conflict.live_realm_has_sandbox
         say: 'a live realm whose sandbox exists'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
@@ -201,20 +201,20 @@ states:
       In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
       created for the realm meanwhile; then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is
       deleted only as it was classified and approved.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:637
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:758
     always:
       - guard: goneUnderLock
         target: not_found.realm_gone
         say: 'a concurrent deletion removed it'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:640
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:761
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:766
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -226,19 +226,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:647
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:768
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:653
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:774
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:662
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:783
     response:
       status: 204
 
@@ -281,7 +281,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to delete the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
     response:
       status: 409
       body:
@@ -293,7 +293,7 @@ states:
     type: final
     title: Refuse to delete a live realm whose sandbox exists
     description: 'The sandbox is deleted first; the database refuses the deletion too (ON DELETE RESTRICT).'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
     response:
       status: 409
       body:
@@ -326,7 +326,7 @@ states:
   not_found.realm_gone:
     type: final
     title: Answer a realm a concurrent deletion removed as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:641
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:762
     response:
       status: 404
       body:
@@ -350,12 +350,12 @@ assertions:
   - id: the-operator-realm-stays
     never: 'deleted and isOperatorRealm'
     say: 'The operator realm is never deleted'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:105
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
   - id: a-sandbox-goes-first
     never: 'deleted and (hasSandbox or sandboxUnderLock)'
     say: 'A live realm is deleted only once its sandbox is gone'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:107
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:645
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:766
