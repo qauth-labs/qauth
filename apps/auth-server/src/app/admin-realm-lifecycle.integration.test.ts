@@ -937,6 +937,35 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     ]);
   });
 
+  it('keeps the only realm beside the operator realm, so the split is never undone', async () => {
+    await operatorRealm();
+    const securityAdmin = await operatorAdmin();
+    // After the split the former default realm is the only realm beside the
+    // operator realm: neither deleted nor filed for deletion.
+    const former = await defaultRealm();
+    const etag = await etagOf(former.id, securityAdmin);
+    const deletion = await send('DELETE', realmPath(former.id), securityAdmin.token, undefined, {
+      'if-match': etag,
+    });
+    expect(deletion.statusCode, deletion.body).toBe(409);
+    expect(deletion.json()).toMatchObject({ code: 'conflict' });
+    const filed = await send('POST', `${realmPath(former.id)}/approvals`, securityAdmin.token, {
+      operation: 'realms.delete',
+      params: {},
+      reason: 'Clean up.',
+    });
+    expect(filed.statusCode, filed.body).toBe(409);
+
+    // With another realm beside it, the former default realm goes, and the
+    // split still refuses to run again.
+    expect((await createRealm(securityAdmin)).statusCode).toBe(201);
+    const gone = await deleteRealm(former.id, securityAdmin);
+    expect(gone.statusCode, gone.body).toBe(204);
+    const again = await split((await operatorRealm()).id, securityAdmin);
+    expect(again.statusCode, again.body).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'conflict' });
+  });
+
   it('disables a realm, whose hosts then answer nothing, and enables it again', async () => {
     const securityAdmin = await operatorAdmin();
     const realm = await createdRealm(securityAdmin);
