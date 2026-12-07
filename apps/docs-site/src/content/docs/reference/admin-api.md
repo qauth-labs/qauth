@@ -92,8 +92,9 @@ every realm lists them all, and the list confirms no realm the caller could not 
   host, sandbox twins included, is refused with `409` (`already_exists`). A wildcard, or a value
   that is not a host, is refused with `422`, naming the member. A host is stored without its port:
   a port, when given, is dropped. An issuer host cannot be an IP address; an endpoint host can.
-- **The issuer host is permanent.** No operation takes an issuer for a realm that exists, and the
-  issuer host is never removed. The answer of `realms.create` and `realms.sandbox.create` carries
+- **The issuer host is permanent.** A new realm's issuer is an origin, with no path (`422`
+  otherwise). No operation takes an issuer for a realm that exists, and the issuer host is never
+  removed. The answer of `realms.create` and `realms.sandbox.create` carries
   `notices` saying so, and saying that the operator sets up the host's DNS name and TLS certificate;
   QAuth does neither ([Topology](/operate/topology/#dns-and-tls-per-realm)).
 - **Keys.** A new realm, and a new sandbox, get their own keys in the transaction that creates them.
@@ -104,7 +105,9 @@ every realm lists them all, and the list confirms no realm the caller could not 
   `admin.change_applied` event joins the operator realm's chain. A deletion of the operator realm,
   or of a live realm whose sandbox exists, is refused with `409` before an approval can be filed,
   and so is a deletion of the only realm beside the operator realm, which would undo the
-  operator-realm split.
+  operator-realm split. The approval binds the realm's `ETag`, its version, which moves with its
+  policies, when it is disabled or enabled, and when its hosts change: an approval filed before
+  such a change no longer runs (`412`).
 - **Other nodes.** The node that makes a change forgets its cached hosts at once. Another node
   answers a host as it was for up to 30 seconds.
 - **The operator-realm split comes first.** In simple mode the default realm is also the operator

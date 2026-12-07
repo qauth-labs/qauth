@@ -31,7 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on its own realm either. Where the operator realm makes a second admin
   mandatory for one of them, it is mandatory on every realm, whatever that
   realm's own set says. Each change writes an `admin.change_applied` event.
-  The realm representation now shows the realm's `issuer` and `hosts`.
+  The realm representation now shows the realm's `issuer` and `hosts`, and
+  its `ETag`, the realm's version, now moves when the realm is disabled or
+  enabled or its hosts change, as well as with its policies: an approval
+  filed against the realm before such a change, a deletion's included, no
+  longer runs. A new realm's issuer is an origin: one with a path is refused
+  with `422`.
 - **The operator-realm split** ([#694], ADR-019 Decision 1). In simple mode
   the default realm is also the operator realm, and adding a second realm
   splits the two: until the split, `realms.create` answers `409`. The
