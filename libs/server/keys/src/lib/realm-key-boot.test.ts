@@ -383,7 +383,11 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
 
   it('generates nothing on a later boot with the same variables', async () => {
     const store = createMemoryKeyStore();
-    const options = { enabledSignatureAlgorithms: SLH_65, hybridSigning: true, environmentKeys: PAIR };
+    const options = {
+      enabledSignatureAlgorithms: SLH_65,
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    };
     await boot(store, options);
 
     const again = await boot(store, { ...options, now: () => LATER });

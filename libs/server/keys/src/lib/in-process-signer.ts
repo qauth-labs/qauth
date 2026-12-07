@@ -1191,12 +1191,17 @@ export function createInProcessSignerWithKeyLists(
             !(signature instanceof Uint8Array) ||
             signature.length !== SLH_DSA_LENGTHS[pqcHbsAlg].signature
           ) {
-            throw new Error(`the ${pqcHbsAlg} signature is not ${SLH_DSA_LENGTHS[pqcHbsAlg].signature} bytes`);
+            throw new Error(
+              `the ${pqcHbsAlg} signature is not ${SLH_DSA_LENGTHS[pqcHbsAlg].signature} bytes`
+            );
           }
           pqcHbsSignature = Buffer.from(signature).toString('base64url');
         }
         // Any key may have been denied while the set loaded or signed (#551).
-        const signers = slhDsaRecord === undefined ? [edRecord, mlDsaRecord] : [edRecord, mlDsaRecord, slhDsaRecord];
+        const signers =
+          slhDsaRecord === undefined
+            ? [edRecord, mlDsaRecord]
+            : [edRecord, mlDsaRecord, slhDsaRecord];
         if (!deniedNow(realmId, signers)) {
           return Object.freeze(
             pqcHbsSignature === undefined || pqcHbsAlg === undefined

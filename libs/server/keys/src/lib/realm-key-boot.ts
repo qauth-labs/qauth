@@ -248,14 +248,7 @@ export async function bootRealmKeys<Tx>(
       const at = now();
       // Retire first: the one-active index allows no moment with two.
       const replaced = await retireReplacedKeys(store, realmId, pending, at, tx);
-      const { imported, pairId } = await importKeys(
-        store,
-        kekProvider,
-        realmId,
-        toImport,
-        at,
-        tx
-      );
+      const { imported, pairId } = await importKeys(store, kekProvider, realmId, toImport, at, tx);
       const generated: CreatedKey[] = [];
       if (
         pairId !== null &&

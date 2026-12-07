@@ -83,7 +83,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: { computed: 'the available parallelism minus one, at least 1' },
     since: '0.3.0',
-    docs: 'How many worker threads, 1 to 256, make the hash-based SLH-DSA-SHA2-128f signatures of hybrid tokens in a process that holds the `signer` role, each about 40 signatures a second, off the event loop and off libuv\'s thread pool; each realm queues at most 32 signatures per thread, and a request that needs a new token while its realm\'s queue is full is answered `503` with `Retry-After`, so a token is never issued without the hash-based signature its key set makes.',
+    docs: "How many worker threads, 1 to 256, make the hash-based SLH-DSA-SHA2-128f signatures of hybrid tokens in a process that holds the `signer` role, each about 40 signatures a second, off the event loop and off libuv's thread pool; each realm queues at most 32 signatures per thread, and a request that needs a new token while its realm's queue is full is answered `503` with `Retry-After`, so a token is never issued without the hash-based signature its key set makes.",
   },
   {
     name: 'JWT_PRIVATE_KEY',

@@ -792,9 +792,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           const pairs = hybridSigning && companions.length > 0;
           // A mode that names the hash-based set makes it part of a complete
           // set (#1248): a set without it is incomplete, never filled in.
-          const third = pairs && namesHashBasedSet(enabledSignatureAlgorithms)
-            ? definition.hashBasedCompanion
-            : undefined;
+          const third =
+            pairs && namesHashBasedSet(enabledSignatureAlgorithms)
+              ? definition.hashBasedCompanion
+              : undefined;
           const active = await store.listByRealm(
             realmId,
             { purpose, scopeId: null, status: 'active' },
@@ -824,9 +825,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
                 `(active: ${present.join(', ')}; a ${third === undefined ? 'pair' : 'set'} is ` +
                 `${leadAlgorithmsOf(definition).join(' or ')} and ` +
                 `one of ${companions.join(', ')}` +
-                (third === undefined
-                  ? ''
-                  : `, and ${third}, which SIGNING_ALGORITHM_MODE names`) +
+                (third === undefined ? '' : `, and ${third}, which SIGNING_ALGORITHM_MODE names`) +
                 `). Rotate them to a new ${third === undefined ? 'pair' : 'set'}.`
             );
           }

@@ -237,9 +237,9 @@ describe('the signer wire format (#497)', () => {
     ]);
     expect(decodeSignerResult('getVerificationKeys', [entry])).toEqual([entry]);
     for (const bad of ['pair', '', null, 7]) {
-      expect(() =>
-        decodeSignerResult('getVerificationKeys', [{ ...entry, pairId: bad }])
-      ).toThrow(SignerWireFormatError);
+      expect(() => decodeSignerResult('getVerificationKeys', [{ ...entry, pairId: bad }])).toThrow(
+        SignerWireFormatError
+      );
     }
   });
 

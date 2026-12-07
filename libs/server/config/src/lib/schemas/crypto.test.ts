@@ -135,16 +135,13 @@ describe('cryptoEnvSchema (HYBRID_SIGNING_ENABLED coupling — #245)', () => {
     'ecdsa-p384+ml-dsa-87',
     'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
     'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f',
-  ])(
-    'enables hybrid signing with %s',
-    (mode) => {
-      const parsed = cryptoEnvSchema.parse({
-        HYBRID_SIGNING_ENABLED: 'true',
-        SIGNING_ALGORITHM_MODE: mode,
-      });
-      expect(parsed.HYBRID_SIGNING_ENABLED).toBe(true);
-    }
-  );
+  ])('enables hybrid signing with %s', (mode) => {
+    const parsed = cryptoEnvSchema.parse({
+      HYBRID_SIGNING_ENABLED: 'true',
+      SIGNING_ALGORITHM_MODE: mode,
+    });
+    expect(parsed.HYBRID_SIGNING_ENABLED).toBe(true);
+  });
 
   it('enabling needs no ML-DSA key variable: the key store holds the pair (#491)', () => {
     const parsed = cryptoEnvSchema.parse({

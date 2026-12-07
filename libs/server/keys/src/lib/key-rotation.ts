@@ -730,9 +730,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       const replaced = [
         ...new Set(
           retiring
-            .filter(
-              (key) => key.status === 'active' && !isSetCompanion(definition, key.algorithm)
-            )
+            .filter((key) => key.status === 'active' && !isSetCompanion(definition, key.algorithm))
             .map((key) => key.algorithm as KeyAlgorithm)
         ),
       ].filter((algorithm) => isAllowedBySigningMode(algorithm, enabledSignatureAlgorithms));

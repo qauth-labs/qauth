@@ -463,9 +463,7 @@ export function namesHashBasedSet(enabledSignatureAlgorithms: readonly string[])
   const firstMlDsa = enabledSignatureAlgorithms.findIndex((algorithm) =>
     algorithm.startsWith('ML-DSA-')
   );
-  return (
-    firstMlDsa >= 0 && enabledSignatureAlgorithms[firstMlDsa + 1] === HASH_BASED_SET_ALGORITHM
-  );
+  return firstMlDsa >= 0 && enabledSignatureAlgorithms[firstMlDsa + 1] === HASH_BASED_SET_ALGORITHM;
 }
 
 /**

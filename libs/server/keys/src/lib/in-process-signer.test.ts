@@ -1479,7 +1479,8 @@ describe('signHybrid with a hash-based key (#1248)', () => {
     const verification = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
     const jwkOf = (algorithm: string) =>
       verification.find((key) => key.algorithm === algorithm)?.publicJwk as JWK;
-    const pub = (algorithm: string) => (jwkOf(algorithm) as Record<string, unknown>)['pub'] as string;
+    const pub = (algorithm: string) =>
+      (jwkOf(algorithm) as Record<string, unknown>)['pub'] as string;
     return verifyHybrid(
       hybrid,
       {
