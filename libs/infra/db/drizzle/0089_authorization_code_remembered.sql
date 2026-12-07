@@ -1,0 +1,16 @@
+-- #916: whether the approval behind an authorization code stands for later
+-- requests: "Remember this decision" ticked, the agent consent screen that
+-- said a stored consent already covers the request, or the consent skip of
+-- /oauth/authorize. /oauth/token reads it for an AI agent client only, which
+-- gets a refresh token only when it is true, and then only under a stored
+-- consent that covers the code, as every client does.
+--
+-- One column with a constant default, so PostgreSQL stores the default once
+-- and rewrites no row; ADD COLUMN holds ACCESS EXCLUSIVE on
+-- `authorization_codes` only while it updates the catalog. Every code already
+-- here, at most AUTHORIZATION_CODE_TTL_MS old, reads false, and so does every
+-- code the previous release writes during a rolling upgrade, since it names
+-- no such column: an agent's code from either gets no refresh token, and the
+-- agent comes back through /oauth/authorize when its access token expires.
+-- Every other client's code is redeemed as before.
+ALTER TABLE "authorization_codes" ADD COLUMN "remembered" boolean DEFAULT false NOT NULL;

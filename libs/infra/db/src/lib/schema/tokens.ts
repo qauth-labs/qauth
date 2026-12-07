@@ -178,6 +178,25 @@ export const authorizationCodes = pgTable(
      * bound to a key, which is every code minted while `DPOP_ENABLED` is off.
      */
     dpopJkt: varchar('dpop_jkt', { length: 43 }),
+    /**
+     * Whether the approval behind this code stands for later requests (issue
+     * #916): "Remember this decision" ticked on the consent screen or in its
+     * Interaction API step, the agent consent screen that said a stored
+     * consent already covers the request and showed no box, or the consent
+     * skip of `/oauth/authorize`, which rests on a stored consent or on the
+     * operator's administrative consent. False for an approval given for this
+     * code alone.
+     *
+     * `/oauth/token` reads it for an AI agent client only: an agent's code
+     * starts a refresh-token family only when it is true, and then only under
+     * a stored consent that covers it, as for every client. For any other
+     * client the stored consent alone decides.
+     *
+     * False on every row written before migration 0089, and on every row a
+     * release before it writes, since that release names no such column: an
+     * agent's code from either gets no refresh token.
+     */
+    remembered: boolean('remembered').notNull().default(false),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
