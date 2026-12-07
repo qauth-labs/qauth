@@ -2560,6 +2560,83 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     });
   });
 
+  // #916: an agent client sees the consent screen on every request (ADR-015
+  // Decision 11), so without the code's `remembered` a consent stored on an
+  // earlier visit would give it a refresh token for an approval given with
+  // "Remember this decision" unticked.
+  describe('a refresh token for an agent client only for a remembered code (#916)', () => {
+    /** The stub, its client an agent or not, its code remembered or not. */
+    function stubFor(isAgent: boolean, remembered: boolean) {
+      const stub = setupAuthCodeStub();
+      Object.assign(stub.client, { isAgent, maxAgentMode: isAgent ? 'readonly' : null });
+      (
+        stub.fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({ ...stub.authCode, remembered });
+      return stub;
+    }
+
+    it('issues the access token but NO refresh token for an agent code not remembered, under a covering consent', async () => {
+      const { fastify, ctx, authCode } = stubFor(true, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(result).toMatchObject({ access_token: 'signed.jwt.token', scope: 'read:foo' });
+      expect(result).not.toHaveProperty('refresh_token');
+      // The stored consent decides nothing for such a code, so it is not read.
+      expect(fastify.repositories.oauthConsents.findActive).not.toHaveBeenCalled();
+      expect(fastify.jwtUtils.generateRefreshToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+      // The code is spent all the same.
+      expect(fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalledWith(
+        authCode.id,
+        expect.anything()
+      );
+    });
+
+    it('issues a refresh token for an agent code remembered, under the same consent', async () => {
+      const { fastify, ctx, client, user } = stubFor(true, true);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(fastify.repositories.oauthConsents.findActive).toHaveBeenCalledWith(
+        REALM.id,
+        user.id,
+        client.id
+      );
+      expect(result).toMatchObject({ refresh_token: 'refresh-token-plain' });
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledOnce();
+    });
+
+    it('still asks a remembered agent code for a stored consent: none, no refresh token', async () => {
+      const { fastify, ctx } = stubFor(true, true);
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
+        undefined
+      );
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('leaves any other client to the stored consent, whatever the code says', async () => {
+      const { fastify, ctx } = stubFor(false, false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(result).toMatchObject({ refresh_token: 'refresh-token-plain' });
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledOnce();
+    });
+  });
+
   // #633: a consent stored for one resource server says nothing about
   // another (RFC 8707), so the refresh family a code starts is bound to
   // resources the stored consent covers, as the consent skip requires. A code

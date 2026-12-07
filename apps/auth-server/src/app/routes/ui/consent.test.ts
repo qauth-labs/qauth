@@ -807,6 +807,200 @@ describe('UI /ui/consent — the page an agent client was shown (ADR-014 §11, #
   });
 });
 
+describe('UI /ui/consent — an agent whose request a stored consent covers (#916)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const BOX = 'name="allow_forever"';
+  const AGENT = { ...CLIENT, isAgent: true };
+  /** An active stored consent of `scopes`, for `resources`. */
+  const stored = (scopes: string[], resourceScopes: Record<string, string[]> = {}) => ({
+    id: 'consent-1',
+    scopes,
+    resourceScopes,
+    revokedAt: null,
+  });
+
+  /** Render the page for `client` with `consent` stored; the page and the binding. */
+  async function render(
+    client: Record<string, unknown>,
+    consent: unknown,
+    query: Record<string, unknown> = BASE_QUERY
+  ) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await consentRoute(fastify);
+    const { session, cookie } = await signIn(sessions, { sid: 'sid-stored' });
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(consent);
+    const { reply, state } = createReply();
+    await ctx.get!({ query, url: '/ui/consent?...', headers: { cookie }, ip: '127.0.0.1' }, reply);
+    return {
+      html: state.body as string,
+      side: await sessions.sideRecord(session),
+      findActive: fastify.repositories.oauthConsents.findActive as unknown as Mock,
+    };
+  }
+
+  it('says the stored consent keeps working until revoked, in place of the box', async () => {
+    const { html, side, findActive } = await render(AGENT, stored(['email', 'read:foo']));
+
+    expect(html).toContain(
+      '<p class="remembered">Your earlier consent already covers this access. ' +
+        'It keeps working until you revoke it.</p>'
+    );
+    expect(html).not.toContain(BOX);
+    expect(html).not.toContain('Remember this decision');
+    // The agent lines stay as they are.
+    expect(html).toContain('<p>This app is an AI agent.</p>');
+    expect(findActive).toHaveBeenCalledWith(REALM.id, 'user-1', AGENT.id);
+    expect(side.consentStored).toEqual({ 'app-123': true });
+  });
+
+  it.each([
+    { why: 'no consent is stored', consent: undefined, query: BASE_QUERY },
+    { why: 'the stored consent lacks a scope', consent: stored(['read:foo']), query: BASE_QUERY },
+    {
+      why: 'the stored consent was not given for the resource named',
+      consent: stored(['email'], { 'https://other.example.com': ['email'] }),
+      query: { ...BASE_QUERY, resource: ['https://api.example.com'] },
+    },
+  ])('shows the box, ticked, when $why', async ({ consent, query }) => {
+    const { html, side } = await render(AGENT, consent, query);
+
+    expect(html).toContain('<input type="checkbox" name="allow_forever" value="1" checked />');
+    expect(html).toContain('Remember this decision');
+    expect(html).not.toContain('class="remembered"');
+    expect(side.consentStored).toEqual({ 'app-123': false });
+  });
+
+  it('keeps the box for a client that is not an agent, and reads no stored consent', async () => {
+    // prompt=consent shows the page to a client whose stored consent covers it.
+    const { html, side, findActive } = await render(CLIENT, stored(['email']), {
+      ...BASE_QUERY,
+      prompt: 'consent',
+    });
+
+    expect(html).toContain(BOX);
+    expect(html).not.toContain('class="remembered"');
+    expect(findActive).not.toHaveBeenCalled();
+    expect(side.consentStored).toEqual({ 'app-123': false });
+  });
+
+  const POST_BODY = {
+    decision: 'allow',
+    client_id: 'app-123',
+    redirect_uri: 'https://example.com/cb',
+    state: 'xyz',
+    scope: 'email',
+    code_challenge: 'A'.repeat(43),
+    code_challenge_method: 'S256',
+    response_type: 'code',
+  };
+
+  /** Post `body` as the answer to a page bound with `side`; the code row and the grant. */
+  async function decide(
+    client: Record<string, unknown>,
+    side: { consentAgent: Record<string, boolean>; consentStored?: Record<string, boolean> },
+    body: Record<string, unknown>
+  ) {
+    const { fastify, ctx, sessions } = makeFastify();
+    await consentRoute(fastify);
+    const csrf = 'csrf-stored';
+    const { cookie } = await signIn(sessions, {
+      sid: 'sid-decide',
+      side: { csrfToken: csrf, consentScopes: { 'app-123': ['email'] }, ...side },
+    });
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    const { reply, state } = createReply();
+    await ctx.post!(
+      { body: { ...body, csrf_token: csrf }, headers: { cookie }, ip: '127.0.0.1' },
+      reply
+    );
+    const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
+    return {
+      redirected: state.redirected,
+      row: create.mock.calls[0]?.[0],
+      upsertGrant: fastify.repositories.oauthConsents.upsertGrant as unknown as Mock,
+    };
+  }
+
+  it('records the code of the page without the box as remembered, and stores no consent of its own', async () => {
+    // A hand-made allow_forever changes nothing: the page had no box.
+    for (const body of [POST_BODY, { ...POST_BODY, allow_forever: '1' }]) {
+      emitUserEventMock.mockClear();
+      const { redirected, row, upsertGrant } = await decide(
+        AGENT,
+        { consentAgent: { 'app-123': true }, consentStored: { 'app-123': true } },
+        body
+      );
+
+      expect(new URL(redirected ?? '').searchParams.get('code')).toBeTruthy();
+      expect(row).toMatchObject({ remembered: true, scopes: ['email'] });
+      expect(upsertGrant).not.toHaveBeenCalled();
+      expect(emitted('urn:qauth:event:consent.granted:v1-rc.0')?.data).toEqual({
+        scopes: ['email'],
+        remembered: true,
+      });
+    }
+  });
+
+  it.each([
+    { box: 'unticked', body: POST_BODY, remembered: false },
+    { box: 'ticked', body: { ...POST_BODY, allow_forever: '1' }, remembered: true },
+  ])(
+    'records an agent code from the page with the box $box as remembered=$remembered',
+    async ({ body, remembered }) => {
+      const { row, upsertGrant } = await decide(
+        AGENT,
+        { consentAgent: { 'app-123': true }, consentStored: { 'app-123': false } },
+        body
+      );
+
+      expect(row).toMatchObject({ remembered });
+      expect(upsertGrant).toHaveBeenCalledTimes(remembered ? 1 : 0);
+    }
+  );
+
+  it('reads a binding without the flag, or one on a page that named no agent, as the box', async () => {
+    // A node of the previous release binds no flag; the box's answer decides.
+    const { fastify, ctx, sessions } = makeFastify();
+    await consentRoute(fastify);
+    const { cookie } = await signIn(sessions, {
+      sid: 'sid-unflagged',
+      side: {
+        csrfToken: 'csrf-unflagged',
+        consentScopes: { 'app-123': ['email'] },
+        consentAgent: { 'app-123': true },
+      },
+    });
+    await sessions.redis.hdel(
+      `browser-session-side:${REALM.id}:sid-unflagged`,
+      'consentStored:app-123'
+    );
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(AGENT);
+    const { reply } = createReply();
+    await ctx.post!(
+      {
+        body: { ...POST_BODY, csrf_token: 'csrf-unflagged' },
+        headers: { cookie },
+        ip: '127.0.0.1',
+      },
+      reply
+    );
+    const create = fastify.repositories.authorizationCodes.create as unknown as Mock;
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ remembered: false });
+
+    // A flag beside a page that named no agent counts for nothing.
+    const { row } = await decide(
+      CLIENT,
+      { consentAgent: { 'app-123': false }, consentStored: { 'app-123': true } },
+      POST_BODY
+    );
+    expect(row).toMatchObject({ remembered: false });
+  });
+});
+
 describe('UI /ui/consent GET — who the client is (ADR-019 Decision 6, #593)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
