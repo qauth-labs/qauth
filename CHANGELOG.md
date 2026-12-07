@@ -31,9 +31,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on its own realm either. Where the operator realm makes a second admin
   mandatory for one of them, it is mandatory on every realm, whatever that
   realm's own set says. Each change writes an `admin.change_applied` event.
-  The realm representation now shows the realm's `issuer` and `hosts`. The
-  operator-realm split is not part of this: a realm added now sits next to the
-  operator realm, which in simple mode is still the default realm.
+  The realm representation now shows the realm's `issuer` and `hosts`.
+- **The operator-realm split** ([#694], ADR-019 Decision 1). In simple mode
+  the default realm is also the operator realm, and adding a second realm
+  splits the two: until the split, `realms.create` answers `409`. The
+  security operation `realms.operator.split`, which `qauth realm split` runs,
+  creates the operator realm on a permanent host of its own, with its own
+  keys and the two-admin set of the realm it splits from, and moves the
+  operator flag to it in one transaction. The default realm keeps its host,
+  issuer, users, clients, keys and tokens. The grants on every realm its
+  admins held are revoked, since they no longer grant anything, and its
+  service accounts are refused from then on, until they are created again in
+  the operator realm. The new operator realm's first admin, a
+  `security-admin` on every realm, is enrolled by a one-time URL the answer
+  carries once. The break-glass CLI's `enrol-admin` takes `--every-realm` to
+  enrol more operator-realm admins. The admin role deletes a realm and makes
+  these changes through definer functions (migration 0088): its database user
+  still deletes no realm and writes no account or admin grant through a table
+  grant. The upgrade guide gives the steps.
 - **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
   session cookie lists up to five sessions of the realm, one per account,
   the account the browser acts as first. A sign-in adds its account and keeps

@@ -336,13 +336,15 @@ default realm keeps its host and its issuer, which are permanent. The operator
 realm becomes a realm of its own, on a host of its own, and the operator's
 admins sign in there, as the admin console will.
 
-An operator-realm admin adds realms through the admin API (`realms.create`,
-[Admin API](/reference/admin-api/#realms)), but the split itself is not built
-yet: a realm added now is a realm next to the operator realm, and in simple
-mode the default realm stays the operator realm and administers it. Keep a
-host free for the operator realm, so that it can get its DNS name and
-certificate when the split comes
-([upgrade guide](/operate/upgrades/#the-operator-realm)).
+The split is one security operation of the admin API,
+`realms.operator.split`, which the operator CLI runs as `qauth realm split`.
+It creates the operator realm on its own permanent host, with its own keys,
+moves the operator flag to it, revokes the grants on every realm the default
+realm's admins held and enrols the operator realm's first admin. It comes
+before any other realm: until it has run, `realms.create` answers `409`. After
+it, an operator-realm admin adds realms through the admin API
+(`realms.create`, [Admin API](/reference/admin-api/#realms)). The
+[upgrade guide](/operate/upgrades/#the-operator-realm) gives the steps.
 
 ## See also
 

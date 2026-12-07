@@ -526,13 +526,69 @@ split:
   own DNS name and certificate. Operator admins and service accounts sign in
   there, and the admin console moves to that host.
 
-The realm lifecycle operations of the admin API
-([#694](https://github.com/qauth-labs/qauth/issues/694)) add realms, but not
-the split: a realm added with `realms.create` is a realm next to the operator
-realm, and in simple mode the default realm stays the operator realm and
-administers it. This guide gives the split's commands once it is built.
-Meanwhile, choose the operator realm's host and keep it free, so that it can
-get its DNS name and certificate when the split comes.
+The split comes before any other realm: while the operator realm is the
+deployment's only realm, the admin API refuses `realms.create` with `409`.
+It is one security operation of the admin API, `realms.operator.split`
+([Admin API](/reference/admin-api/#the-realm-lifecycle)), which the operator
+CLI runs as `qauth realm split`. To split:
+
+1. **Choose the operator realm's host and issuer**, such as
+   `https://admin.example.com`, on a host no realm has. Point its DNS name at
+   the deployment and serve TLS for it at the reverse proxy
+   ([Topology](/operate/topology/#dns-and-tls-per-realm)). The host is
+   permanent once the split has run.
+2. **Run the split** with a service account of the operator realm that holds
+   `security-admin` on every realm, against a process that holds the `admin`
+   and `signer` roles, since the new realm gets its keys from the signer
+   ([Service roles](/operate/service-roles/)):
+
+   ```console
+   pnpm nx run auth-server:service-accounts -- create \
+     --name split --client-id split \
+     --jwks /etc/qauth/split.jwks.json --grant security-admin@*
+   qauth realm split --realm <the default realm's id> --name operator \
+     --new-issuer https://admin.example.com --wait \
+     --reason "Split the operator realm, ticket OPS-123"
+   ```
+
+   It is a security operation: a human admin approves it on the page the CLI
+   prints. Run it from a terminal, which shows the enrolment URL once
+   ([Realm files](/operate/realm-file/#split-the-operator-realm)).
+
+3. **Enrol the operator realm's first admin.** The split's answer carries a
+   one-time enrolment URL, on the new host, for an account with the
+   `security-admin` role on every realm. Open it in that admin's browser
+   before it expires, 60 minutes by default (`--expires-in`), to register
+   the account's passkey. The account approves requests seven days after its
+   grant, under the two-admin rule. Enrol a second admin, and any later one,
+   with the break-glass CLI on the host:
+
+   ```console
+   pnpm exec tsx src/break-glass.ts enrol-admin --realm operator \
+     --role security-admin --every-realm
+   ```
+
+   A URL that was lost or expired is replaced the same way
+   ([Break-glass](/operate/break-glass/)).
+
+4. **Create the service accounts again.** A service account lives in the
+   operator realm, so those of the default realm, the one that ran the split
+   among them, are refused from the split on; the split lists them. Create
+   each again in the new operator realm with
+   [`service-accounts create`](/operate/service-accounts/), which follows the
+   operator flag, with a key of its own, and point its CI's `QAUTH_ISSUER` at
+   the new issuer. A CI job that exchanges a workload token needs the
+   operator realm's `admin.workloadIssuers` policy set again on the new realm
+   ([CI token exchange](/operate/ci-token-exchange/)): the split takes the
+   two-admin set with it, and no other policy.
+5. **Add realms.** `realms.create` works from then on.
+
+What the split changes for the default realm: its host, issuer, users,
+clients, keys, tokens and passkeys stay as they are, and its sign-in pages
+answer as before. Its admins keep their grants on the default realm itself
+and administer it alone; their grants on every realm are revoked, since they
+no longer grant anything. The split runs once: with a realm next to the
+operator realm, it answers `409`.
 
 ### Users sign in once more after the upgrade to v0.2
 
