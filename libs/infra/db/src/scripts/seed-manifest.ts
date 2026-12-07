@@ -368,21 +368,24 @@ const URI_CHARACTERS = /^[\x21-\x7E]*$/;
 /**
  * Whether `value` has the shape the auth server's `isCimdClientId`
  * (`apps/auth-server/src/app/helpers/cimd.ts`) resolves as a CIMD `client_id`:
- * an ASCII `https` URL with a path beyond `/` and no fragment. A `client_id`
- * of any other shape would never be resolved from a document, so the seed
- * refuses it rather than write a row the auth server cannot use.
+ * an ASCII `https` URL with a path beyond `/`, no userinfo and no fragment,
+ * already in the form the auth server fetches, which it never normalises
+ * (CIMD -03 §3, #1178): no upper-case scheme or host, no default port, no dot
+ * segment. A `client_id` of any other shape would never be resolved from a
+ * document, so the seed refuses it rather than write a row the auth server
+ * cannot use.
  */
 export function isCimdClientIdShape(value: string): boolean {
-  if (!URI_CHARACTERS.test(value)) return false;
+  if (!URI_CHARACTERS.test(value) || value.includes('#')) return false;
   let parsed: URL;
   try {
     parsed = new URL(value);
   } catch {
     return false;
   }
-  if (parsed.protocol !== 'https:') return false;
-  if (parsed.pathname === '' || parsed.pathname === '/') return false;
-  return !parsed.hash;
+  if (parsed.protocol !== 'https:' || parsed.href !== value) return false;
+  if (parsed.username !== '' || parsed.password !== '') return false;
+  return parsed.pathname !== '' && parsed.pathname !== '/';
 }
 
 /**
@@ -395,7 +398,8 @@ export function isCimdClientIdShape(value: string): boolean {
 export const cimdClientSpecSchema = z
   .object({
     client_id: z.string().min(1).max(255).refine(isCimdClientIdShape, {
-      message: 'client_id must be a CIMD client_id: an https URL with a path and no fragment',
+      message:
+        'client_id must be a CIMD client_id: an https URL with a path, no userinfo and no fragment, written as fetched (lower-case host, no default port, no dot segments)',
     }),
     // Required, so an entry always states the grant. An empty list grants
     // nothing, which is how an operator withdraws one. No scope in QAuth's own
