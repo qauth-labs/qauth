@@ -340,7 +340,7 @@ signs none yet.
   `v1-rc.1` token before then, and none by default before #1195.
 
 **The AKP key members are stable**: RFC 9964 is a published Standards Track
-RFC, so `kty`/`alg`/`pub` will not change under you. The three header members
+RFC, so `kty`/`alg`/`pub` will not change under you. The `pqc_*` header members
 are unregistered, but their names and the identifier are fixed by the draft: a
 change to the rules they stand for gets a new `pqc_ver` value, so a verifier
 sees it rather than misreads it. Hybrid tokens signed before #740 carry
@@ -389,7 +389,7 @@ is a checklist for building it yourself:
       nor `ML-DSA-87`, or names one your library does not verify: an unknown
       version or algorithm is not a classical token.
 - [ ] Ignore a detached signature you receive for a token whose signed header
-      carries none of the three: nothing the issuer signed vouches for it, so
+      carries none of the five: nothing the issuer signed vouches for it, so
       it never satisfies a policy that requires a PQC signature.
 - [ ] Read the `AKP` public key whose `alg` is the signed `pqc_alg` from
       JWKS, selecting it by the token's signed `pqc_kid` header (not any
@@ -416,7 +416,7 @@ is a checklist for building it yourself:
 - [ ] When the signed header carries `pqc_hbs_alg` or `pqc_hbs_kid`, check the
       hash-based signature after the ML-DSA one, in this order: both members
       are present and `pqc_hbs_alg` is `SLH-DSA-SHA2-128f`; the signature is
-      present and 17088 bytes long; an algorithm the transport reports with it
+      present, unpadded base64url and 17088 bytes long; an algorithm the transport reports with it
       equals the signed `pqc_hbs_alg`; exactly one `AKP` key of that `alg` has
       the signed `pqc_hbs_kid`; and the signature verifies with it, pure
       SLH-DSA with the empty context (`slh_verify`), over the same signing
@@ -427,10 +427,11 @@ is a checklist for building it yourself:
       Verifying the Ed25519 signature is the classical floor; require the PQC
       component wherever you expect post-quantum assurance. Never infer that
       requirement from the tokens you receive: an attacker who can forge
-      Ed25519 sends a token whose header carries none of the three members, and
+      Ed25519 sends a token whose header carries none of the five members, and
       only a configured requirement rejects it. Treat a missing signature as a
       rejection rather than a silent downgrade — a token whose signed header
-      carries any of `pqc_ver`, `pqc_alg` and `pqc_kid` but whose detached
+      carries any of `pqc_ver`, `pqc_alg`, `pqc_kid`, `pqc_hbs_alg` and
+      `pqc_hbs_kid` but whose detached
       signature you cannot retrieve is unverifiable, not a degraded-but-valid
       token, whatever your policy.
 - [ ] Once the issuer's JWKS publishes an SLH-DSA key, **require the
@@ -443,7 +444,7 @@ is a checklist for building it yourself:
       `requirePqc`.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
-      69 cases, each with the outcome the rules above give, 27 of them on the
+      70 cases, each with the outcome the rules above give, 28 of them on the
       hash-based signature of `v1-rc.1` (#1247), whose new input members make
       the file name the format `qauth-vectors/1-rc.1`. The file's
       `description` states the rules step by step. Its neighbour

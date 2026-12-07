@@ -433,9 +433,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `v1-rc.0`. `verifyHybrid` accepts both versions, refuses a `v1-rc.0`
   header with a hash-based member, checks the hash-based signature after the
   ML-DSA one, and with its new `requirePqcHbs` option refuses a token whose
-  header carries no `pqc_hbs_alg`. No `SIGNING_ALGORITHM_MODE` enables
-  SLH-DSA, so the server signs, publishes and accepts nothing new; #1248
-  gives its key sets an SLH-DSA key. The parallel hybrid vectors gain 27
+  header carries no `pqc_hbs_alg`; its new `pqcVersions` option names the
+  versions a verifier accepts. No `SIGNING_ALGORITHM_MODE` enables SLH-DSA,
+  so the server signs and publishes nothing new, and its own check, which
+  passes `pqcVersions`, still accepts `v1-rc.0` alone; #1248 gives its key
+  sets an SLH-DSA key. The parallel hybrid vectors gain 28
   `v1-rc.1` cases and name the format `qauth-vectors/1-rc.1`, which has the
   members of `1-rc.0` and its own JSON Schema; OpenSSL through `node:crypto`,
   `verifyHybrid` with `@noble/post-quantum`, and the Go verifier with
