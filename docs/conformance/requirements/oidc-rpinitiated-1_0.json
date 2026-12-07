@@ -160,8 +160,8 @@
     {
       "id": "rpinitiated-4-no-redirect-on-error",
       "section": "4",
-      "level": "MUST NOT",
-      "quote": "As described in Section 3, when the OP detects errors in the RP-Initiated Logout request, the OP MUST not perform post-logout redirection to an RP.",
+      "level": "MUST",
+      "quote": "As described in Section 3 (Redirection to RP After Logout), when the OP detects errors in the RP-Initiated Logout request, the OP MUST not perform post-logout redirection to an RP.",
       "applies": "apps/auth-server/src/app/helpers/end-session-pages.ts — a refused request gets a 400 information page and no Location; a malformed one a 400 problem document.",
       "status": "covered",
       "evidenceMatch": "with no Location"
