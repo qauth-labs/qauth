@@ -1,4 +1,4 @@
-import { createHash, sign as nodeSign, type JsonWebKeyInput, createPrivateKey } from 'node:crypto';
+import { createHash, createPrivateKey, type JsonWebKeyInput, sign as nodeSign } from 'node:crypto';
 import { inspect } from 'node:util';
 
 import { slh_dsa_sha2_128f } from '@noble/post-quantum/slh-dsa.js';

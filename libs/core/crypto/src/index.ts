@@ -3,6 +3,7 @@ export {
   type HybridClassicalAlgorithm,
   isHybridClassicalAlgorithm,
   isMlDsaAlgorithm,
+  isSlhDsaAlgorithm,
   JOSE_P256_CURVE,
   JOSE_P384_CURVE,
   JWE_CONTENT_ENCRYPTION_ALGORITHMS,
@@ -11,7 +12,6 @@ export {
   type JweKeyAgreementAlgorithm,
   type JwsAlgorithm,
   ML_DSA_ALGORITHMS,
-  isSlhDsaAlgorithm,
   type MlDsaAlgorithm,
   type SignatureAlgorithm,
   SLH_DSA_ALGORITHMS,
@@ -113,8 +113,10 @@ export {
 } from './lib/key-management';
 export {
   assertMlDsaSigningKey,
+  assertSlhDsaSigningKey,
   findPrivateJwkMember,
   isMlDsaKey,
+  isSlhDsaKey,
   ML_DSA_44_LENGTHS,
   ML_DSA_65_LENGTHS,
   ML_DSA_87_LENGTHS,
@@ -126,8 +128,6 @@ export {
   type RawSigningKeyPair,
   type SigningKey,
   type SigningKeyPair,
-  assertSlhDsaSigningKey,
-  isSlhDsaKey,
   SLH_DSA_LENGTHS,
   SLH_DSA_SHA2_128F_LENGTHS,
   SlhDsaKey,
@@ -148,11 +148,6 @@ export type {
   SlhDsaSignatureBackend,
 } from './lib/primitives';
 export {
-  exportPublicSlhDsaJwk,
-  importPublicSlhDsaJwk,
-  type SlhDsaPublicJwk,
-} from './lib/slh-dsa-jwk';
-export {
   RESERVED_PROTECTED_HEADER_MEMBERS,
   sign,
   type SignOptions,
@@ -161,6 +156,11 @@ export {
   type VerifyOptions,
   verifyWithHeader,
 } from './lib/signing';
+export {
+  exportPublicSlhDsaJwk,
+  importPublicSlhDsaJwk,
+  type SlhDsaPublicJwk,
+} from './lib/slh-dsa-jwk';
 export {
   createTlsKeyExchangeRecorder,
   describeTlsKeyExchange,
