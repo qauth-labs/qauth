@@ -9,10 +9,11 @@
 --
 -- realms_delete: delete a realm and, through the schema's cascades,
 -- everything in it. Its own guard, whoever calls it: never the operator realm,
--- and never the only realm beside it, so the operator-realm split is never
--- undone and realms_split_operator never runs twice; it deletes nothing then. A live realm whose sandbox exists is refused by the
--- sandbox's ON DELETE RESTRICT foreign key, as a table delete is. It returns
--- the deleted id, or no row.
+-- and, while an operator realm exists, never the only realm beside it, so the
+-- operator-realm split is never undone and realms_split_operator never runs
+-- twice; it deletes nothing then. A live realm whose sandbox exists is refused
+-- by the sandbox's ON DELETE RESTRICT foreign key, as a table delete is. It
+-- returns the deleted id, or no row.
 --
 -- realm_hosts_remove_endpoint: remove one endpoint host of a realm. Its own
 -- guard: only a row of kind endpoint, of that realm; a primary host goes only
@@ -43,6 +44,12 @@
 -- tables' owner, which realms_split_operator runs as, clears it. Setting the
 -- flag on a realm stays open, as the default realm's boot step does when no
 -- realm has it; the unique index idx_realms_one_operator keeps it on one realm.
+--
+-- realm_hosts_primary_permanent (migration 0025), the trigger function that
+-- lets a primary host go only with its realm, names "realms" without its
+-- schema and pinned no search_path. Run by realms_delete's cascade, under the
+-- definer's pinned path, it found no such table and failed the deletion; its
+-- path is pinned here, with public after pg_catalog.
 CREATE FUNCTION "realms_delete"(p_realm_id uuid)
 RETURNS TABLE ("id" uuid)
 LANGUAGE sql
@@ -53,8 +60,11 @@ AS $$
   DELETE FROM public."realms" r
    WHERE r."id" = p_realm_id
      AND NOT r."is_operator"
-     AND EXISTS (
-       SELECT 1 FROM public."realms" o WHERE o."id" <> p_realm_id AND NOT o."is_operator"
+     AND (
+       NOT EXISTS (SELECT 1 FROM public."realms" o WHERE o."is_operator")
+       OR EXISTS (
+         SELECT 1 FROM public."realms" o WHERE o."id" <> p_realm_id AND NOT o."is_operator"
+       )
      )
   RETURNING r."id"
 $$;--> statement-breakpoint
@@ -167,4 +177,5 @@ $$;--> statement-breakpoint
 CREATE TRIGGER "realms_operator_flag_kept"
   BEFORE UPDATE OF "is_operator" ON "realms"
   FOR EACH ROW
-  EXECUTE FUNCTION "realms_operator_flag_kept"();
+  EXECUTE FUNCTION "realms_operator_flag_kept"();--> statement-breakpoint
+ALTER FUNCTION "realm_hosts_primary_permanent"() SET search_path = pg_catalog, public, pg_temp;

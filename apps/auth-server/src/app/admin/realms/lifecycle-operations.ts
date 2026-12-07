@@ -127,9 +127,13 @@ export async function readDeletionState(
     throw new SandboxPairingError('live_realm_has_sandbox');
   }
   // Any three realms hold one beside the operator realm and this one; with
-  // fewer, the deployment would be left with the operator realm alone.
+  // fewer, all are read, and with an operator realm among them and no other
+  // realm, the deployment would be left with the operator realm alone.
   const others = await realms.pageAll({ limit: 3 }, {}, tx);
-  if (!others.some((other) => !other.isOperator && other.id !== realm.id)) {
+  if (
+    others.some((other) => other.isOperator) &&
+    !others.some((other) => !other.isOperator && other.id !== realm.id)
+  ) {
     throw new RealmLifecycleConflictError('last_realm_beside_operator');
   }
   const hosts = await realms.listHosts(realm.id, tx);

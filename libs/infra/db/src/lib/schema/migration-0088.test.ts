@@ -81,8 +81,8 @@ describe('migration 0088 (the realm lifecycle functions)', () => {
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
-  it('only creates three functions and a trigger, and takes EXECUTE on the functions from PUBLIC', () => {
-    expect(statements).toHaveLength(8);
+  it('only creates three functions and a trigger, takes EXECUTE on the functions from PUBLIC, and pins one search path', () => {
+    expect(statements).toHaveLength(9);
     const revokes = statements.filter((statement) => statement.startsWith('REVOKE'));
     expect(revokes).toEqual(
       Object.values(SIGNATURES).map(
@@ -94,9 +94,16 @@ describe('migration 0088 (the realm lifecycle functions)', () => {
         (statement) =>
           !statement.startsWith('REVOKE') &&
           !statement.startsWith('CREATE FUNCTION') &&
-          !statement.startsWith('CREATE TRIGGER')
+          !statement.startsWith('CREATE TRIGGER') &&
+          !statement.startsWith('ALTER FUNCTION')
       )
     ).toEqual([]);
+    // The one ALTER sets the path of 0025's realm_hosts_primary_permanent,
+    // which names "realms" unqualified: run by realms_delete's cascade, under
+    // the definer's pinned path, it found no such table.
+    expect(statements.filter((statement) => statement.startsWith('ALTER'))).toEqual([
+      'ALTER FUNCTION "realm_hosts_primary_permanent"() SET search_path = pg_catalog, public, pg_temp;',
+    ]);
     // Nothing runs now that rewrites or removes a row: every DELETE, UPDATE
     // and INSERT is the body of a function a caller runs later.
     expect(revokes.join('\n')).not.toMatch(
@@ -128,7 +135,7 @@ describe('migration 0088 (the realm lifecycle functions)', () => {
     expect(remove).toContain('r."id" = p_realm_id');
     expect(remove).toContain('NOT r."is_operator"');
     expect(remove).toMatch(
-      /AND EXISTS \(\s*SELECT 1 FROM public\."realms" o WHERE o\."id" <> p_realm_id AND NOT o\."is_operator"\s*\)/
+      /AND \(\s*NOT EXISTS \(SELECT 1 FROM public\."realms" o WHERE o\."is_operator"\)\s*OR EXISTS \(\s*SELECT 1 FROM public\."realms" o WHERE o\."id" <> p_realm_id AND NOT o\."is_operator"\s*\)\s*\)/
     );
     expect(remove).toContain('RETURNING r."id"');
   });

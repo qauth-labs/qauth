@@ -126,6 +126,12 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     const kept = await realm('default-delete');
     const tenant = await realm('tenant-delete');
     const user = await account(tenant);
+    // Its primary host goes with it: the cascade runs 0025's trigger on it
+    // under the definer's pinned search path.
+    await pool().query(
+      `INSERT INTO realm_hosts (host, realm_id, kind) VALUES ('tenant-delete.example.com', $1, 'primary')`,
+      [tenant]
+    );
     const repository = createRealmsRepository(db());
 
     await expect(repository.delete(operator)).resolves.toBe(false);
@@ -135,6 +141,10 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     await expect(repository.findById(tenant)).resolves.toBeUndefined();
     const { rows } = await pool().query('SELECT 1 FROM users WHERE id = $1', [user]);
     expect(rows).toEqual([]);
+    const { rows: hosts } = await pool().query('SELECT 1 FROM realm_hosts WHERE realm_id = $1', [
+      tenant,
+    ]);
+    expect(hosts).toEqual([]);
 
     // The only realm beside the operator realm stays: the split is never undone.
     await expect(repository.delete(kept)).resolves.toBe(false);

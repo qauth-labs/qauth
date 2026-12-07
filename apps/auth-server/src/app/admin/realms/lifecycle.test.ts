@@ -148,10 +148,14 @@ describe('the state a realm deletion is judged against (#694)', () => {
     );
     expect(alone).toBeInstanceOf(RealmLifecycleConflictError);
     expect((alone as Error).message).toMatch(/only realm beside the operator realm/);
-    // With another realm beside the operator realm, it goes.
+    // With another realm beside the operator realm, it goes; and with no
+    // operator realm, there is nothing to keep it for.
     await expect(
       readDeletionState(realms(ROW, undefined, [ROW, OTHER_ROW, OPERATOR_ROW]), REALM)
     ).resolves.toMatchObject({ id: REALM });
+    await expect(readDeletionState(realms(ROW, undefined, [ROW]), REALM)).resolves.toMatchObject({
+      id: REALM,
+    });
   });
 
   it('refuses the operator realm, and a live realm whose sandbox exists', async () => {
