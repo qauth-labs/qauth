@@ -20,6 +20,7 @@ import {
   MisdirectedRequestError,
   MissingAccessTokenError,
   NotFoundError,
+  PqcHbsSigningBusyError,
   PqcSignatureUnavailableError,
   PreconditionFailedError,
   PreconditionRequiredError,
@@ -131,6 +132,13 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
     oauthError: 'invalid_request',
   },
   { errorClass: NotFoundError, code: 'not_found', oauthError: 'invalid_request' },
+  // The pool that makes the hash-based signatures cannot take one more
+  // (#1248): a 503 with Retry-After, and no token.
+  {
+    errorClass: PqcHbsSigningBusyError,
+    code: 'service_unavailable',
+    oauthError: 'temporarily_unavailable',
+  },
   // The ML-DSA-65 signature store cannot be read (#1187): a 503, as any
   // check the server could not make.
   {

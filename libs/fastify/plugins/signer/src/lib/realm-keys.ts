@@ -173,6 +173,14 @@ export async function bootRealmKeysByName(
     // the boot is refused (#491). Say what the operator can do today, before
     // rotation through the store ships (#542).
     if (error instanceof KeyCreationRefusedError && error.reason === 'HYBRID_PAIR_INCOMPLETE') {
+      // A set without the SLH-DSA key a mode names (#1248): no key joins a
+      // set that exists, so the realm moves to a new set.
+      if (/SLH-DSA/.test(error.message)) {
+        throw new KeyCreationRefusedError(
+          'HYBRID_PAIR_INCOMPLETE',
+          `SIGNING_ALGORITHM_MODE=${modeNameOf(deps.enabledSignatureAlgorithms)} needs the realm's token keys as a hybrid set with an SLH-DSA-SHA2-128f key, but the realm "${realm.name}" holds an active set without one, and a key never joins a set that exists. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored set at boot and gets a new SLH-DSA key with it; or, while the server runs on its previous mode, create the next set with \`keys:create --purpose=token_signing --status=next\` under this mode and let the rotation switch to it; or choose a mode without +slh-dsa-sha2-128f.`
+        );
+      }
       throw new KeyCreationRefusedError(
         'HYBRID_PAIR_INCOMPLETE',
         `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid pair, but the realm "${realm.name}" holds an active classical (EdDSA or ES384) key without its ML-DSA key. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored key at boot, or turn hybrid signing off.`
@@ -436,4 +444,13 @@ function resolveAlgorithm(algorithm: string | undefined): KeyAlgorithm | undefin
     );
   }
   return algorithm as KeyAlgorithm;
+}
+
+/**
+ * The mode a `SIGNING_ALGORITHM_MODE` list names, as its value spells the
+ * hash-based part: `<classical>+<ml-dsa>+slh-dsa-sha2-128f` (#1248).
+ */
+function modeNameOf(enabledSignatureAlgorithms: readonly SignatureAlgorithm[]): string {
+  const [classical, mlDsa] = enabledSignatureAlgorithms;
+  return `${classical === 'ES384' ? 'ecdsa-p384' : 'ed25519'}+${String(mlDsa).toLowerCase()}+slh-dsa-sha2-128f`;
 }

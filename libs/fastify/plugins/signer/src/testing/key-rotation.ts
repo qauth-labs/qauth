@@ -1,6 +1,8 @@
 import {
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
+  isHashBasedCompanion,
   isHybridCompanion,
+  isSetCompanion,
   KEY_PURPOSES,
 } from '@qauth-labs/server-keys';
 import type { KeyFactory, RealmKeyBootStore } from '@qauth-labs/server-keys/custody';
@@ -103,6 +105,37 @@ async function companionOf<Tx>(
   return partner?.algorithm as 'ML-DSA-65' | 'ML-DSA-87' | undefined;
 }
 
+/**
+ * `true` when the realm's active set of `algorithm` has a hash-based key
+ * (#1248), so the new set gets one too, as the scheduled rotation keeps it.
+ */
+async function hashBasedOf<Tx>(
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  algorithm: string,
+  tx: Tx
+): Promise<true | undefined> {
+  const active = await store.listByRealm(
+    realmId,
+    { purpose: 'token_signing', scopeId: null, status: 'active' },
+    tx
+  );
+  const pairs = new Set(
+    active
+      .filter((key) => key.algorithm === algorithm)
+      .map((key) => key.pairId)
+      .filter((pairId) => pairId !== null)
+  );
+  return active.some(
+    (key) =>
+      key.pairId !== null &&
+      pairs.has(key.pairId) &&
+      isHashBasedCompanion(TOKEN_SIGNING, key.algorithm)
+  )
+    ? true
+    : undefined;
+}
+
 /** What one pre-publication created. */
 export interface TokenKeyPrepublication {
   /**
@@ -180,12 +213,14 @@ export async function prepublishTokenKeys<Tx>(
       throw new Error(`The realm already has a next ${algorithm} key`);
     }
     const companion = await companionOf(store, realmId, algorithm, options.companion, tx);
+    const hashBased = await hashBasedOf(store, realmId, algorithm, tx);
     const created = await factory.createKey({
       realmId,
       purpose: 'token_signing',
       algorithm,
       status: 'next',
       ...(companion === undefined ? {} : { companion }),
+      ...(hashBased === undefined ? {} : { hashBased }),
       tx,
     });
     return Object.freeze({
@@ -227,6 +262,8 @@ export async function rotateTokenKeys<Tx>(
       prepublished.length > 0
         ? undefined
         : await companionOf(store, realmId, algorithm, options.companion, tx);
+    const hashBased =
+      prepublished.length > 0 ? undefined : await hashBasedOf(store, realmId, algorithm, tx);
     const created: readonly RotatedTokenKey[] =
       prepublished.length > 0
         ? prepublished
@@ -236,12 +273,15 @@ export async function rotateTokenKeys<Tx>(
             algorithm,
             status: 'next',
             ...(companion === undefined ? {} : { companion }),
+            ...(hashBased === undefined ? {} : { hashBased }),
             tx,
           });
     const algorithms = new Set<string>(created.map((key) => key.algorithm));
     // A new pair replaces the old one whole, whichever ML-DSA set either has
     // (#1198): with an ML-DSA partner in the new pair, every active partner retires.
     const bringsPartner = created.some((key) => isHybridCompanion(TOKEN_SIGNING, key.algorithm));
+    // So does a hash-based key (#1248): a new set without one replaces the
+    // old set's as well.
     const allActive = await store.listByRealm(
       realmId,
       { purpose: 'token_signing', scopeId: null, status: 'active' },
@@ -250,7 +290,7 @@ export async function rotateTokenKeys<Tx>(
     const active = allActive.filter(
       (key) =>
         algorithms.has(key.algorithm) ||
-        (bringsPartner && isHybridCompanion(TOKEN_SIGNING, key.algorithm))
+        (bringsPartner && isSetCompanion(TOKEN_SIGNING, key.algorithm))
     );
     // A hybrid pair retires whole (ADR-005): a pre-published key without the
     // partner the old pair has would leave half of the old pair active.

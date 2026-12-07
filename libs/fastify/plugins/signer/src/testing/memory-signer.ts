@@ -7,6 +7,7 @@ import {
   createInProcessSigner,
   createKeyFactory,
   createLocalKekProvider,
+  type HashBasedSigner,
   type NewStoredKeyRow,
   type PublicKeyRecord,
   type RealmKeyBootStore,
@@ -62,6 +63,12 @@ export interface TestSignerOptions {
    * go unread. The records `addUpstreamClient` keeps in memory when absent.
    */
   readonly upstreamClients?: Pick<SignerKeyStore, 'findUpstreamClient'>;
+  /**
+   * What makes the hash-based signatures of a set with an SLH-DSA key
+   * (#1248), such as a signing pool or a stand-in that refuses. The crypto
+   * library's SLH-DSA backend when absent.
+   */
+  readonly hashBasedSigner?: HashBasedSigner;
 }
 
 /** A realm to add to a {@link TestSigner}. */
@@ -83,6 +90,13 @@ export interface TestRealmKeys {
    * `ML-DSA-87` for a realm that chose it (#1198). ML-DSA-65 when absent.
    */
   readonly hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+  /**
+   * The realm's token set has a hash-based third key, SLH-DSA-SHA2-128f
+   * (#1248), as under a `SIGNING_ALGORITHM_MODE` that names one: its hybrid
+   * tokens are then `v1-rc.1` tokens with three signatures. Needs
+   * `hybridSigning`.
+   */
+  readonly hashBased?: boolean;
   /**
    * The `ml_dsa_token_signing` keys the realm holds, one active key per
    * parameter set (#1241): what signs a plain ML-DSA token for a client or a
@@ -173,7 +187,7 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   // With ML-DSA on, every set, as `ed25519+ml-dsa-65` enables them (#1241).
   const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
     hybridSigning || options.mlDsa === true
-      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384']
+      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384', 'SLH-DSA-SHA2-128f']
       : ['EdDSA', 'ES384'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
@@ -314,6 +328,8 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
                 publicJwk,
                 publishAt: key.publishAt,
                 unpublishAt,
+                // As `realm_public_keys` copies it (#1248).
+                pairId: key.pairId,
               },
             ]
           : []
@@ -344,13 +360,20 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       ...(options.refreshIntervalMs === undefined
         ? {}
         : { refreshIntervalMs: options.refreshIntervalMs }),
+      ...(options.hashBasedSigner === undefined
+        ? {}
+        : { hashBasedSigner: options.hashBasedSigner }),
     }),
     async addRealm(realm) {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
       if (realm.ed25519PrivateKey === undefined) {
         const classical = realm.es384 === true ? { algorithm: 'ES384' as const } : {};
-        if (realm.hybridCompanion !== undefined || realm.es384 === true) {
+        if (
+          realm.hybridCompanion !== undefined ||
+          realm.es384 === true ||
+          realm.hashBased === true
+        ) {
           await factory.createKey({
             realmId: id,
             purpose: 'token_signing',
@@ -358,6 +381,7 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
             ...(hybridSigning && realm.hybridCompanion !== undefined
               ? { companion: realm.hybridCompanion }
               : {}),
+            ...(realm.hashBased === true ? { hashBased: true } : {}),
           });
         }
         if (realm.es384 === true) {

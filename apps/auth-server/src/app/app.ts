@@ -1036,6 +1036,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
       kekEnv: process.env,
       enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
       hybridSigning: env.HYBRID_SIGNING_ENABLED,
+      // The hash-based signatures' pool (#1248).
+      hashBasedSigningThreads: env.PQC_HBS_SIGNING_THREADS,
       ...(keyDenylist === null ? {} : { keyDenylist }),
       // The scheduled key rotation's windows (#542), which the key rotation
       // job on this role runs with.

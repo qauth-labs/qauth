@@ -11,7 +11,7 @@ import {
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
 import { internalListenerEnvSchema } from '@qauth-labs/server-config';
-import { TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import { PqcHbsSigningBusyError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { createLocalJWKSet, decodeProtectedHeader, type JSONWebKeySet, jwtVerify } from 'jose';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -145,6 +145,8 @@ const webhookCallers: string[] = [];
 let listener: FastifyInstance;
 /** While set, each decrypt waits for it before it runs, counted in {@link heldDecrypts}. */
 let decryptGate: Promise<void> | undefined;
+/** While true, each signHybrid finds the signing pool full (#1248). */
+let hybridBusy = false;
 let heldDecrypts = 0;
 
 /** Start the signer's internal listener, on `port` once it has one. */
@@ -277,6 +279,10 @@ beforeAll(async () => {
       if (caller !== 'delivery') throw new Error(`signWebhook called as ${caller}`);
       return 'v1,c2lnbmF0dXJl';
     },
+    signHybrid: async (...args: Parameters<FastifyInstance['signer']['signHybrid']>) => {
+      if (hybridBusy) throw new PqcHbsSigningBusyError();
+      return test.signer.signHybrid(...args);
+    },
     decrypt: async (...args: Parameters<FastifyInstance['signer']['decrypt']>) => {
       if (decryptGate !== undefined) {
         heldDecrypts += 1;
@@ -368,6 +374,29 @@ describe('the signer service over mutual TLS (#497)', () => {
       statusCode: 503,
       details: { reason: 'signer_unreachable' },
     });
+  });
+
+  it('passes a full signing pool on as a 503 with Retry-After, which the remote signer reads back (#1248)', async () => {
+    hybridBusy = true;
+    try {
+      const { realmId: id, typ, claims } = accessToken();
+      const response = await post(
+        rawClient('api'),
+        'signHybrid',
+        JSON.stringify({ realmId: id, typ, claims })
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers['retry-after']).toBe('1');
+      expect(JSON.parse(response.body.toString('utf8'))).toEqual({
+        error: { code: 'SIGNER_BUSY' },
+      });
+
+      const refused = await caught(remoteOf('api').signHybrid('api', { realmId: id, typ, claims }));
+      expect(refused).toBeInstanceOf(PqcHbsSigningBusyError);
+      expect(refused).toMatchObject({ statusCode: 503, retryAfterSeconds: 1 });
+    } finally {
+      hybridBusy = false;
+    }
   });
 
   it('refuses a peer whose role the module does not admit, before the service reads its call', async () => {

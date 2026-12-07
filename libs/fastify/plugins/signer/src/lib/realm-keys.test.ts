@@ -29,6 +29,7 @@ function row(
     publicJwk: { ...publicJwk, kid, alg: 'RS256', use: 'sig' },
     publishAt: 0,
     unpublishAt: null,
+    pairId: null,
   };
 }
 
