@@ -77,8 +77,9 @@ check that refuses the hash-based signature. The library's `node:crypto` backend
 OpenSSL is not the independent check of their SLH-DSA signatures: `libs/core/crypto` runs every case
 through `verifyHybrid` a second time with that signature checked by `@noble/post-quantum`, and the
 Go verifier checks it with CIRCL. Their input members are new, so the file names the format
-`qauth-vectors/1-rc.1`. `@qauth-labs/resource-guard` stopped running the file, which it reads by
-the `v1-rc.0` rules; it runs it again once it checks the hash-based signature (#1249).
+`qauth-vectors/1-rc.1`. `@qauth-labs/resource-guard` runs every case since it checks the
+hash-based signature (#1249), by reference once more with `@noble/post-quantum` verifying it, as on
+a runtime whose `node:crypto` has no SLH-DSA.
 
 `pqc/akp-jwk` (#1200) holds ML-DSA public keys as RFC 9964 `AKP` JWKs: a valid key of each parameter
 set with its thumbprint, the three example keys of RFC 9964 Appendix A, and keys refused at each
