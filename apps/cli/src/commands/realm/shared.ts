@@ -35,6 +35,13 @@ export const IMPORT_SCOPE = [ADMIN_SCOPES.read, ADMIN_SCOPES.write, ADMIN_SCOPES
   ' '
 );
 
+/**
+ * What `split` asks for: the split is a security operation, and its approval
+ * is filed and read in the same run. Asked for as the import's scopes are;
+ * the server still authorizes the split.
+ */
+export const SPLIT_SCOPE = IMPORT_SCOPE;
+
 /** The flags every realm command takes. */
 export const REALM_FLAGS = Object.freeze({
   realm: { type: 'string' },

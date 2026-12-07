@@ -4,6 +4,7 @@ import { cliUsage, runCli } from './cli';
 import { diffCommand } from './commands/realm/diff';
 import { exportCommand } from './commands/realm/export';
 import { importCommand } from './commands/realm/import';
+import { splitCommand } from './commands/realm/split';
 import { EXIT } from './exit-codes';
 import {
   ADMIN_URL,
@@ -44,9 +45,9 @@ describe('qauth usage', () => {
     const group = await run(['realm', '--help']);
     expect(group.code).toBe(EXIT.ok);
     expect(group.stdout()).toContain('Usage: qauth realm <command> [flags]');
-    expect(group.stdout()).toMatch(/export .*\n.*diff .*\n.*import /);
+    expect(group.stdout()).toMatch(/export .*\n.*diff .*\n.*import .*\n.*split /);
 
-    for (const command of [exportCommand, diffCommand, importCommand]) {
+    for (const command of [exportCommand, diffCommand, importCommand, splitCommand]) {
       const help = await run(['realm', command.name, '-h']);
       expect(help.code).toBe(EXIT.ok);
       expect(help.stdout()).toBe(`${command.usage}\n`);

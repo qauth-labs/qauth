@@ -203,14 +203,68 @@ what the job prints: create clients that authenticate with a secret from a
 laptop, or give the clients a CI job creates `private_key_jwt`, which needs
 no secret.
 
+## Split the operator realm
+
+In simple mode the deployment's one realm, the default realm, is also the
+operator realm, whose admins administer every realm. `qauth realm split`
+creates the operator realm as a realm of its own, on a host of its own, and
+moves the operator flag to it, in one transaction of the admin API
+(`realms.operator.split`). The former operator realm keeps its host and
+issuer; its clients and users do not notice.
+
+```console
+qauth realm split --realm $REALM --name operator \
+  --new-issuer https://ops.example.com --wait \
+  --reason "Give the operator realm a host of its own, ticket OPS-694"
+```
+
+- `--realm <id>` names the operator realm as it stands.
+- `--name <name>` and `--new-issuer <url>` name the new operator realm and
+  its issuer, on a host no realm serves yet. The flag is `--new-issuer`
+  because `--issuer` names the issuer the CLI gets its admin token from.
+- `--expires-in <minutes>` is how long the enrolment URL works, 1 to 1440;
+  the server's default is 60.
+- `--wait`, `--approval <id>` and `--reason <text>` work as they do for an
+  import ([When the import needs an approval](#when-the-import-needs-an-approval)):
+  the split is a security operation, so a human admin approves it, and the
+  CLI exits 3 until one has.
+
+The split enrols the new operator realm's first admin, a `security-admin`,
+and answers a one-time enrolment URL once. The CLI prints it once, to
+standard output, in a labeled block, with the account, the grant, when the
+URL expires and from when the admin may approve:
+
+```text
+----- BEGIN QAUTH ADMIN ENROLMENT -----
+account_id: 0190f1d3-…
+grant_id: 0190f1d3-…
+role: security-admin
+expires_at: 2026-12-07T11:00:00Z
+approves_from: 2026-12-07T10:00:00Z
+url: https://ops.example.com/…
+----- END QAUTH ADMIN ENROLMENT -----
+```
+
+Open the URL in the browser of the admin it enrols. As with client secrets,
+the CLI prints it only to a terminal: when standard output is not one, the
+split sends nothing and exits 1, unless `--print-secrets` says the output
+may hold a secret.
+
+The CLI also prints the admin grants the split revoked and the service
+accounts of the former operator realm it stopped, the one that ran the
+command among them. They are refused from then on: create them again in the
+new operator realm with the host's
+[`service-accounts create`](/operate/service-accounts/) command, and point
+`--issuer` (`QAUTH_ISSUER`) at the new operator realm's issuer.
+
 ## Exit codes
 
 | Code | Meaning                                                                     |
 | ---- | --------------------------------------------------------------------------- |
-| 0    | Done: the export written, the plan shown, or the import applied.            |
+| 0    | Done: the export written, the plan shown, the import or the split applied.  |
 | 1    | An error: refused by the server, unreachable, declined or expired approval. |
 | 2    | A usage error: a missing or malformed flag. The command's usage follows.    |
-| 3    | The import needs an approval: its URL is printed, and nothing was applied.  |
+| 3    | An approval is needed: its URL is printed, and nothing was applied.         |
 | 4    | `diff --exit-code` found changes: the realm differs from the file.          |
 
 ## In a CI job
