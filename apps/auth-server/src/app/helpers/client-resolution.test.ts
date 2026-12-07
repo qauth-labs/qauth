@@ -66,6 +66,7 @@ function fastifyStub() {
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       repositories: {
         refreshTokens: { revokeAllForClient: vi.fn(async () => 2) },
+        protectedResources: { listByRealm: vi.fn(async () => [] as { resource: string }[]) },
         oauthClients: {
           findByClientId: vi.fn(),
           upsertCimdClient: vi.fn(async (row: any) => {
@@ -482,6 +483,27 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
       reason: 'cimd_client_id_confusable',
       failure: 'refused',
     });
+    expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses the identifier of a protected resource registered in the realm, before any fetch (-03 §10.1)', async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    fastify.repositories.protectedResources.listByRealm.mockResolvedValue([
+      { resource: 'https://mcp.example.com/mcp' },
+    ]);
+
+    const resolution = await resolveClient(fastify, REALM, 'https://mcp.example.com/mcp');
+
+    expect(resolution).toEqual({
+      client: null,
+      reason: 'cimd_client_id_confusable',
+      failure: 'refused',
+    });
+    expect(fastify.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(
+      REALM.id,
+      undefined
+    );
     expect(egressGet).not.toHaveBeenCalled();
   });
 

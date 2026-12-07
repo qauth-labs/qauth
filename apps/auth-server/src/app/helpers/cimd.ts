@@ -516,7 +516,8 @@ export function cimdTokenEndpointAuthMethod(
  * on, an issuer the deployment trusts for ID-JAG assertions. Such a
  * `client_id` would make the `aud` of the client's ID tokens, or the `iss` of
  * its assertions, name that party, so it is refused before any fetch. Simple
- * string comparison (RFC 3986 §6.2.1), as -03 asks.
+ * string comparison (RFC 3986 §6.2.1), as -03 asks. `resolveClient` also
+ * refuses the identifier of a protected resource registered in the realm.
  */
 export function isConfusableCimdClientId(clientId: string, realmIssuer: string | null): boolean {
   if (clientId === realmIssuer) return true;

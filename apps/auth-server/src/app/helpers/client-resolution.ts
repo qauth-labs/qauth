@@ -18,6 +18,7 @@ import {
 } from './cimd';
 import { CimdClientRefusedError } from './cimd-errors';
 import { cimdPolicyOf } from './cimd-policy';
+import { registeredResourcesOf } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 
@@ -333,8 +334,9 @@ export const CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON = 'cimd_client_id_mismatch';
  * a URL `client_id` as it does any unknown one.
  *
  * CIMD -03 (#1178): `failure` says why no client resolved. A `client_id`
- * equal to the realm's issuer, or to an ID-JAG issuer the deployment trusts,
- * is refused before any fetch (-03 §10.1). A document whose own `client_id`
+ * equal to the realm's issuer, to an ID-JAG issuer the deployment trusts, or
+ * to a protected resource registered in the realm, is refused before any
+ * fetch (-03 §10.1). A document whose own `client_id`
  * is not its URL revokes the outstanding refresh tokens of the client
  * materialised under that `client_id` (-03 §6.1). A transient failure keeps
  * them, and the row.
@@ -373,7 +375,10 @@ export async function resolveClient(
     if (!policy.enabled) {
       return { client: null, reason: 'invalid_client', failure: 'unknown' };
     }
-    if (isConfusableCimdClientId(clientId, realm.issuer)) {
+    if (
+      isConfusableCimdClientId(clientId, realm.issuer) ||
+      (await namesRegisteredResource(fastify, realm, clientId))
+    ) {
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
     try {
@@ -425,6 +430,21 @@ export async function resolveClient(
 
   // 3. Unknown.
   return { client: null, reason: 'invalid_client', failure: 'unknown' };
+}
+
+/**
+ * Whether a CIMD `client_id` is the identifier of a protected resource
+ * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
+ * trusts. Tokens issued to the client would name it in `aud`, and a resource
+ * that took them as its own would be confused. Simple string comparison.
+ */
+async function namesRegisteredResource(
+  fastify: FastifyInstance,
+  realm: RealmRow,
+  clientId: string
+): Promise<boolean> {
+  const resources = await registeredResourcesOf(fastify, realm.id);
+  return resources.some((registered) => registered.resource === clientId);
 }
 
 /**

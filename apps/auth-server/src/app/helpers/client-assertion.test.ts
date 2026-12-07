@@ -105,6 +105,7 @@ function fastifyStub(client: ClientRow | null) {
         upsertCimdClient: vi.fn(),
       },
       refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
+      protectedResources: { listByRealm: vi.fn(async () => []) },
     },
     passwordHasher: { verifyPassword: vi.fn(async () => true) },
     policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
