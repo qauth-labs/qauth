@@ -190,6 +190,7 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
           ed: ec.privateKey,
           classicalAlg: 'ES384',
           mlDsa: ml.privateKey,
+          mlDsaKid: ML_KID,
           slhDsa: { key: slh.privateKey, kid: SLH_KID },
         },
         { ...signOpts, enabledSignatureAlgorithms: ['ES384', 'ML-DSA-87'] }
@@ -212,6 +213,22 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
     ).rejects.toThrow(/not a hash-based algorithm/);
   });
 
+  it('refuses a hash-based key without the ML-DSA key id, which ADR-022 makes always present', async () => {
+    await expect(
+      signHybrid(
+        { sub: 'u' },
+        {
+          ed: ec.privateKey,
+          classicalAlg: 'ES384',
+          edKid: EC_KID,
+          mlDsa: ml.privateKey,
+          slhDsa: { key: slh.privateKey, kid: SLH_KID },
+        },
+        { ...signOpts, enabledSignatureAlgorithms: ENABLED }
+      )
+    ).rejects.toThrow(/needs the ML-DSA key id/);
+  });
+
   it('signs through a registered SLH-DSA backend, the seam of the server signing pool (#1248)', async () => {
     const calls: number[] = [];
     registerSignatureBackend({
@@ -227,6 +244,34 @@ describe('signHybrid with an SLH-DSA key (#1247)', () => {
 });
 
 describe('verifyHybrid: the hash-based signature (#1247)', () => {
+  it('refuses through a registered backend whose verify rejects rather than throws', async () => {
+    const hybrid = await signThree();
+    registerSignatureBackend({
+      ...slhDsa,
+      async verify() {
+        throw new Error('the pool refused the signature');
+      },
+    });
+    await expect(verifyHybrid(hybrid, verifyKeys(), policy)).rejects.toEqual(
+      refusal(/SLH-DSA-SHA2-128f signature verification failed/)
+    );
+  });
+
+  it('refuses a hash-based signature that is not unpadded canonical base64url', async () => {
+    const hybrid = await signThree();
+    const signature = hybrid.pqcHbsSignature ?? '';
+    for (const respelled of [
+      signature.replaceAll('-', '+').replaceAll('_', '/'),
+      `${signature}=`,
+      `${signature.slice(0, 100)} ${signature.slice(100)}`,
+    ]) {
+      expect(Buffer.from(respelled, 'base64url').toString('base64url')).toBe(signature);
+      await expect(
+        verifyHybrid({ ...hybrid, pqcHbsSignature: respelled }, verifyKeys(), policy)
+      ).rejects.toEqual(refusal(/not canonical base64url/));
+    }
+  });
+
   it('refuses a stripped hash-based signature even where the policy does not require one', async () => {
     const { pqcHbsSignature: _, ...stripped } = await signThree();
     await expect(verifyHybrid(stripped, verifyKeys(), policy)).rejects.toEqual(
@@ -354,6 +399,19 @@ describe('verifyHybrid: the hash-based signature (#1247)', () => {
 });
 
 describe('verifyHybrid: the header rules of v1-rc.1 (#1247)', () => {
+  it('refuses a version outside pqcVersions, as the server does with v1-rc.1 before #1248', async () => {
+    const hybrid = await signThree();
+    await expect(
+      verifyHybrid(hybrid, verifyKeys(), {
+        ...policy,
+        pqcVersions: [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
+      })
+    ).rejects.toEqual(refusal(/unsupported signed pqc_ver/));
+    await expect(
+      verifyHybrid(hybrid, verifyKeys(), { ...policy, pqcVersions: [PQC_PARALLEL_HYBRID_ID] })
+    ).resolves.toMatchObject({ sub: 'user-1' });
+  });
+
   it('accepts the header signHybrid writes, built by hand', async () => {
     await expect(
       verifyHybrid(await tokenWithHeader(fullHeader), verifyKeys(), policy)

@@ -94,13 +94,15 @@ export interface SlhDsaSignatureBackend {
   sign(privateKey: SlhDsaKey, message: Uint8Array): Promise<Uint8Array>;
 
   /**
-   * Verify a detached signature: about 1.5 ms, so synchronous. Returns
-   * normally on success and throws
+   * Verify a detached signature: about 1.5 ms, so synchronous in the
+   * `node:crypto` backend; a registered one (#1248's pool) may return a
+   * promise, which every caller awaits. Returns normally (or resolves) on
+   * success and throws (or rejects with)
    * {@link import('./errors').CryptoVerificationError} (`reason: 'invalid'`)
    * on any failure, a signature of the wrong length included, with one
    * failure vocabulary.
    */
-  verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void;
+  verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void | Promise<void>;
 
   /**
    * Serialize a key to `base64url`: the FIPS 205 private key (64 bytes for

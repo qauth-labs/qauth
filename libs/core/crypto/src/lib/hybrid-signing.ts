@@ -7,6 +7,7 @@ import {
   type SignatureAlgorithm,
 } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
+import { decodeCanonicalBase64url } from './base64url';
 import { CryptoVerificationError } from './errors';
 import {
   assertsPqc,
@@ -23,6 +24,7 @@ import {
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcAlgorithm,
   type PqcHbsAlgorithm,
+  type PqcParallelHybridId,
 } from './hybrid-constants';
 import { type MlDsaKey, type SigningKey, SLH_DSA_LENGTHS, SlhDsaKey } from './keys';
 import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './signing';
@@ -305,6 +307,13 @@ export async function signHybrid(
     if (typeof hbs.kid !== 'string' || hbs.kid.length === 0) {
       throw new Error('signHybrid: the SLH-DSA key needs its key id, stamped as pqc_hbs_kid');
     }
+    // ADR-022: a header with the hash-based members carries the ML-DSA ones
+    // too, and its key ids are always present (§5).
+    if (typeof keys.mlDsaKid !== 'string' || keys.mlDsaKid.length === 0) {
+      throw new Error(
+        'signHybrid: a token with the hash-based signature needs the ML-DSA key id, stamped as pqc_kid'
+      );
+    }
   }
   // Resolve BEFORE signing: a disabled parameter set must abort the whole
   // operation, never leave a classical-only token behind as a silent downgrade.
@@ -441,7 +450,10 @@ export async function verifyHybrid(
 
   // From here the issuer SIGNED a PQC assertion: it is binding as a whole.
   const signedVersion = protectedHeader[PQC_HEADER_VERSION_MEMBER];
-  if (!isPqcParallelHybridId(signedVersion)) {
+  if (
+    !isPqcParallelHybridId(signedVersion) ||
+    (options.pqcVersions !== undefined && !options.pqcVersions.includes(signedVersion))
+  ) {
     throw new CryptoVerificationError('invalid', {
       detail:
         signedVersion === undefined
@@ -527,8 +539,10 @@ export async function verifyHybrid(
   // The noble backend throws CryptoVerificationError already, but a REGISTERED
   // backend (the native #244 addon, or any third-party one) is outside our
   // control, so normalise anything else it throws.
+  // Awaited, so a registered backend whose verify rejects instead of
+  // throwing refuses the token too.
   try {
-    backend.verify(mlDsaKey, signingInput, signatureBytes);
+    await backend.verify(mlDsaKey, signingInput, signatureBytes);
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     throw new CryptoVerificationError('invalid', {
@@ -564,6 +578,13 @@ export interface HybridVerifyPolicy {
    * {@link requirePqc}. Default `false`.
    */
   requirePqcHbs?: boolean;
+  /**
+   * The carrier versions this verifier accepts, a subset of
+   * `PQC_PARALLEL_HYBRID_IDS` (the default). A signed `pqc_ver` outside
+   * it is refused as an unsupported version. The server passes the versions
+   * it signs, so its own check accepts no `v1-rc.1` token before #1248.
+   */
+  pqcVersions?: readonly PqcParallelHybridId[];
 }
 
 /**
@@ -606,7 +627,16 @@ async function verifyHbsSignature(
       'signed pqc_hbs_alg present but the hash-based signature absent (downgrade attempt)'
     );
   }
-  const signatureBytes = new Uint8Array(Buffer.from(hybrid.pqcHbsSignature, 'base64url'));
+  // Unpadded canonical base64url only, so one signature has one spelling
+  // and every verifier reads the same bytes.
+  let signatureBytes: Uint8Array;
+  try {
+    signatureBytes = new Uint8Array(
+      decodeCanonicalBase64url(hybrid.pqcHbsSignature, `the ${signedHbsAlg} signature`)
+    );
+  } catch (cause) {
+    return refuse(`${signedHbsAlg} signature verification failed: not canonical base64url`, cause);
+  }
   const length = SLH_DSA_LENGTHS[signedHbsAlg].signature;
   if (signatureBytes.length !== length) {
     return refuse(
@@ -641,8 +671,10 @@ async function verifyHbsSignature(
   // Outside the try below, as for ML-DSA: a disabled parameter set is an
   // operator's misconfiguration, not a bad token, and propagates as itself.
   const backend = getSignatureBackend(signedHbsAlg, options.enabledSignatureAlgorithms);
+  // Awaited: #1248's signing pool may verify off the thread, and a rejection
+  // must refuse the token, never pass it.
   try {
-    backend.verify(slhDsaKey, signingInput, signatureBytes);
+    await backend.verify(slhDsaKey, signingInput, signatureBytes);
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     return refuse(`${signedHbsAlg} signature verification failed`, cause);
