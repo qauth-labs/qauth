@@ -2235,7 +2235,7 @@
       "post": {
         "operationId": "realms.create",
         "summary": "Create a realm",
-        "description": "Creates a realm with its name and its issuer, under the operator realm's path (404 under another's). The issuer's host becomes the realm's issuer host: permanent, never an IP literal or a wildcard (422), and unique across every realm and every host of either kind (409, as a name or an issuer already taken is). The realm is enabled, gets its own keys and the deployment's policy seeds, and has no account, client or admin yet. The answer's notices say that the issuer host is permanent and that the operator points its DNS at this deployment and serves TLS for it. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        "description": "Creates a realm with its name and its issuer, under the operator realm's path (404 under another's). The issuer's host becomes the realm's issuer host: permanent, never an IP literal or a wildcard (422), and unique across every realm and every host of either kind (409, as a name or an issuer already taken is). The realm is enabled, gets its own keys and the deployment's policy seeds, and has no account, client or admin yet. The answer's notices say that the issuer host is permanent and that the operator points its DNS at this deployment and serves TLS for it. In simple mode, while the operator realm is the deployment's only realm, it is 409: the operator-realm split (realms.operator.split) comes first. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3153,6 +3153,160 @@
           },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/split": {
+      "post": {
+        "operationId": "realms.operator.split",
+        "summary": "Split the operator realm from the default realm",
+        "description": "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOperatorRealmSplitRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "realms.security",
+        "x-qauth-effects": [
+          "realm-lifecycle",
+          "administration"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOperatorRealmSplit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9314,6 +9468,34 @@
         ],
         "additionalProperties": false
       },
+      "AdminOperatorRealmSplitRequestInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "The realm's name, unique across the deployment's realms."
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The realm’s issuer: an https URL (plain http on localhost only) with no user name, password, trailing slash, query or fragment. Its host becomes the realm’s issuer host, which is permanent and unique across every realm, never an IP literal or a wildcard."
+          },
+          "enrolmentExpiresInMinutes": {
+            "description": "Minutes until the first admin's enrolment URL expires, 1 to 1440. Default: 60.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "name",
+          "issuer"
+        ],
+        "additionalProperties": false
+      },
       "AdminRealmHostAddRequestInput": {
         "type": "object",
         "properties": {
@@ -13999,6 +14181,629 @@
           "sandbox",
           "policySchemaVersion",
           "policies",
+          "notices"
+        ],
+        "additionalProperties": false
+      },
+      "AdminOperatorRealmSplit": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "operator": {
+            "type": "boolean",
+            "description": "Whether this is the operator realm, whose admins may hold grants on other realms."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "issuer": {
+            "description": "The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmHost"
+            },
+            "description": "The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm."
+          },
+          "sandboxOf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live realm this realm is the sandbox of (ADR-019 Decision 11), or null. Read-only."
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This realm's sandbox, or null. Read-only."
+          },
+          "policySchemaVersion": {
+            "type": "string",
+            "description": "The version of the realm policy schema `policies` follows (ADR-018 §5)."
+          },
+          "policies": {
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "type": "object",
+                "properties": {
+                  "accessTokenLifespanSeconds": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                  },
+                  "developmentAccessTokenLifespanSeconds": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                  },
+                  "refreshTokenLifespanSeconds": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 7776000
+                  },
+                  "adminAccessTokenLifespanSeconds": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 900
+                  }
+                },
+                "required": [
+                  "accessTokenLifespanSeconds",
+                  "developmentAccessTokenLifespanSeconds",
+                  "refreshTokenLifespanSeconds",
+                  "adminAccessTokenLifespanSeconds"
+                ],
+                "additionalProperties": false
+              },
+              "accounts": {
+                "type": "object",
+                "properties": {
+                  "requireVerifiedAccount": {
+                    "type": "boolean"
+                  },
+                  "allowSignUp": {
+                    "type": "boolean"
+                  },
+                  "newFactorWindowDays": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 30
+                  }
+                },
+                "required": [
+                  "requireVerifiedAccount",
+                  "allowSignUp",
+                  "newFactorWindowDays"
+                ],
+                "additionalProperties": false
+              },
+              "password": {
+                "type": "object",
+                "properties": {
+                  "minLength": {
+                    "type": "integer",
+                    "minimum": 8,
+                    "maximum": 64
+                  },
+                  "minScore": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4
+                  },
+                  "breachListSource": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "local",
+                      "k_anonymity"
+                    ]
+                  }
+                },
+                "required": [
+                  "minLength",
+                  "minScore",
+                  "breachListSource"
+                ],
+                "additionalProperties": false
+              },
+              "bruteForce": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxAttempts": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "windowSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400
+                  },
+                  "lockoutSeconds": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 86400
+                  }
+                },
+                "required": [
+                  "enabled",
+                  "maxAttempts",
+                  "windowSeconds",
+                  "lockoutSeconds"
+                ],
+                "additionalProperties": false
+              },
+              "botChallenge": {
+                "type": "object",
+                "properties": {
+                  "requiredAtSignUp": {
+                    "type": "boolean"
+                  },
+                  "difficulty": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 32
+                  }
+                },
+                "required": [
+                  "requiredAtSignUp",
+                  "difficulty"
+                ],
+                "additionalProperties": false
+              },
+              "passkeys": {
+                "type": "object",
+                "properties": {
+                  "offerAfterSignIn": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "offerAfterSignIn"
+                ],
+                "additionalProperties": false
+              },
+              "ceremonyApp": {
+                "type": "object",
+                "properties": {
+                  "errorPage": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 256,
+                        "pattern": "^\\/ui(?:\\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}){1,8}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "errorPage"
+                ],
+                "additionalProperties": false
+              },
+              "registration": {
+                "type": "object",
+                "properties": {
+                  "dynamicRegistrationAllowedScopes": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 255,
+                      "pattern": "^(?![qQ][aA][uU][tT][hH]:)[\\x21\\x23-\\x5B\\x5D-\\x7E]+$"
+                    }
+                  },
+                  "cimd": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "trustPolicy": {
+                        "type": "string",
+                        "enum": [
+                          "accept-any-https",
+                          "allowlist"
+                        ]
+                      },
+                      "trustedDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 253,
+                          "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "enabled",
+                      "trustPolicy",
+                      "trustedDomains"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "dynamicRegistrationAllowedScopes",
+                  "cimd"
+                ],
+                "additionalProperties": false
+              },
+              "mail": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "mock",
+                      "resend",
+                      "smtp"
+                    ]
+                  },
+                  "fromAddress": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 254,
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "fromName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n]*$"
+                  },
+                  "smtp": {
+                    "type": "object",
+                    "properties": {
+                      "host": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 253,
+                            "pattern": "^[^\\s/@]+$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "port": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 65535
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "secure": {
+                        "type": "boolean"
+                      },
+                      "user": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255,
+                            "pattern": "^[^\\r\\n]*$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "passwordSet": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "host",
+                      "port",
+                      "secure",
+                      "user",
+                      "passwordSet"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "resend": {
+                    "type": "object",
+                    "properties": {
+                      "apiKeySet": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "apiKeySet"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "verificationTokenExpirySeconds": {
+                    "type": "integer",
+                    "minimum": 3600,
+                    "maximum": 9007199254740991
+                  },
+                  "invalidateExistingTokensOnResend": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "fromAddress",
+                  "fromName",
+                  "smtp",
+                  "resend",
+                  "verificationTokenExpirySeconds",
+                  "invalidateExistingTokensOnResend"
+                ],
+                "additionalProperties": false
+              },
+              "posture": {
+                "type": "object",
+                "properties": {
+                  "maxEnvironmentLaxity": {
+                    "type": "string",
+                    "enum": [
+                      "development",
+                      "staging",
+                      "production"
+                    ]
+                  }
+                },
+                "required": [
+                  "maxEnvironmentLaxity"
+                ],
+                "additionalProperties": false
+              },
+              "admin": {
+                "type": "object",
+                "properties": {
+                  "twoAdminMandatoryOperations": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 128,
+                      "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$"
+                    }
+                  },
+                  "workloadIssuers": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "issuer": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "format": "uri",
+                          "pattern": "^https://[^\\s?#@]+$"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048,
+                          "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]+$"
+                        },
+                        "subject": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 255,
+                          "pattern": "^(?:[^*:/\\u0000-\\u001f\\u007f-\\u009f]+[:/][^*\\u0000-\\u001f\\u007f-\\u009f]*[^*:/\\u0000-\\u001f\\u007f-\\u009f][:/]\\*|[^*\\u0000-\\u001f\\u007f-\\u009f]+)$"
+                        },
+                        "serviceAccount": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64,
+                          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                        }
+                      },
+                      "required": [
+                        "issuer",
+                        "audience",
+                        "subject",
+                        "serviceAccount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "twoAdminMandatoryOperations",
+                  "workloadIssuers"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "tokens",
+              "accounts",
+              "password",
+              "bruteForce",
+              "botChallenge",
+              "passkeys",
+              "ceremonyApp",
+              "registration",
+              "mail",
+              "posture",
+              "admin"
+            ],
+            "additionalProperties": false,
+            "description": "The realm policies, every field set; a secret field shows only whether it is set, as <name>Set."
+          },
+          "formerOperatorRealm": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "description": "The realm split from: no longer the operator realm, it keeps its host, issuer, accounts, clients and keys, and its admins administer it alone."
+          },
+          "enrolment": {
+            "type": "object",
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "grantId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "role": {
+                "type": "string",
+                "const": "security-admin"
+              },
+              "url": {
+                "type": "string",
+                "description": "The one-time enrolment URL, on the new operator realm’s issuer, whose fragment holds the enrolment token: shown this once, and never stored. Opening it registers the account’s first passkey."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              "approvesFrom": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "description": "From when the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7)."
+              }
+            },
+            "required": [
+              "accountId",
+              "grantId",
+              "role",
+              "url",
+              "expiresAt",
+              "approvesFrom"
+            ],
+            "additionalProperties": false,
+            "description": "The new operator realm's first admin: an account with no credential yet, with the security-admin role on every realm."
+          },
+          "revokedGrants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "The grants on every realm the former operator realm's accounts held, revoked by the split: they no longer grant anything."
+          },
+          "stoppedServiceAccounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The former operator realm's enabled service accounts, left as they are: a service account lives in the operator realm, so each is refused from now on until it is created again in the new operator realm."
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the operator does next, in English: the issuer host is permanent and needs DNS and TLS, the enrolment URL is shown once, and the service accounts are created again."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "operator",
+          "createdAt",
+          "updatedAt",
+          "issuer",
+          "hosts",
+          "sandboxOf",
+          "sandbox",
+          "policySchemaVersion",
+          "policies",
+          "formerOperatorRealm",
+          "enrolment",
+          "revokedGrants",
+          "stoppedServiceAccounts",
           "notices"
         ],
         "additionalProperties": false

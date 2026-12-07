@@ -49,7 +49,20 @@ export const REALM_LIFECYCLE_OPERATION_IDS = Object.freeze({
   removeHost: 'realms.hosts.remove',
   createSandbox: 'realms.sandbox.create',
   getSandbox: 'realms.sandbox.get',
+  splitOperator: 'realms.operator.split',
 } as const);
+
+/** The longest an operator-realm split's enrolment URL may be valid, in minutes: a day. */
+export const MAX_SPLIT_ENROLMENT_MINUTES = 24 * 60;
+
+/** How long an operator-realm split's enrolment URL is valid by default, in minutes. */
+export const DEFAULT_SPLIT_ENROLMENT_MINUTES = 60;
+
+/**
+ * The built-in role of the first admin an operator-realm split enrols, on
+ * every realm: the role that holds every permission of the admin API.
+ */
+export const SPLIT_ENROLMENT_ROLE = 'security-admin' as const;
 
 /** A host of a realm, as the admin API shows it. */
 export interface RealmHostView {
@@ -224,6 +237,40 @@ function renderSandboxCreate(input: RenderInput): RenderedOperation {
   };
 }
 
+/** The enrolment URL's lifetime an operator-realm split asks for, in minutes. */
+function splitEnrolmentMinutes(body: unknown): number {
+  const minutes =
+    typeof body === 'object' && body !== null
+      ? (body as { enrolmentExpiresInMinutes?: unknown }).enrolmentExpiresInMinutes
+      : undefined;
+  return typeof minutes === 'number' ? minutes : DEFAULT_SPLIT_ENROLMENT_MINUTES;
+}
+
+/**
+ * What an approver is shown of an operator-realm split (ADR-019 Decision
+ * 1): the new operator realm's identity, and what moves with the split.
+ */
+function renderOperatorSplit(input: RenderInput): RenderedOperation {
+  const { realmId } = (input.params ?? {}) as { realmId?: unknown };
+  return {
+    title: 'Split the operator realm from the default realm',
+    fields: [
+      { label: 'operator realm now', value: String(realmId) },
+      ...identityLines(input.body),
+      {
+        label: 'effect',
+        value:
+          'A new realm becomes the operator realm, on its own permanent issuer host, with its own keys, the policies the deployment seeds and the two-admin set of the realm it splits from. The realm split from stops being the operator realm and keeps its host, issuer, accounts, clients, keys and tokens. Its admins then administer it alone: their grants on every realm are revoked, and its service accounts are refused until they are created again in the new operator realm. Realms can be added after the split.',
+      },
+      {
+        label: 'first admin',
+        value: `An account of the new operator realm with the ${SPLIT_ENROLMENT_ROLE} role on every realm, and a one-time enrolment URL valid for ${splitEnrolmentMinutes(input.body)} minutes, shown once to the requester.`,
+      },
+      PERMANENT_HOST_LINE,
+    ],
+  };
+}
+
 /** What an approver is shown of a deletion: the realm, as it stood when it was filed. */
 function renderRealmDelete(input: RenderInput): RenderedOperation {
   const state = input.state as RealmDeletionState | undefined;
@@ -334,5 +381,16 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       permissions: ['realms.read'],
       description:
         "Read a realm's sandbox pairing: the live realm and its sandbox realm, each by id, name, issuer and whether it is enabled, or no sandbox.",
+    },
+    {
+      id: REALM_LIFECYCLE_OPERATION_IDS.splitOperator,
+      class: 'security',
+      effects: ['realm-lifecycle', 'administration'],
+      permissions: ['realms.security'],
+      description:
+        "Split the operator realm from the default realm (ADR-019 Decision 1), once, under the operator realm's path while it is the deployment's only realm: a new realm with its own name, issuer, permanent issuer host and keys becomes the operator realm, takes the two-admin set with it and gets its first admin, on every realm, by a one-time enrolment URL answered once; the realm split from keeps its host and issuer, and its admins' grants on every realm are revoked.",
+      render: renderOperatorSplit,
+      // It creates an admin and changes who administers (ADR-019 Decision 7).
+      selfProtecting: true,
     },
   ]);

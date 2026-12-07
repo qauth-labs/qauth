@@ -48,7 +48,21 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
       ['realms.hosts.remove', 'write', [], ['realms.write']],
       ['realms.sandbox.create', 'security', ['realm-lifecycle'], ['realms.security']],
       ['realms.sandbox.get', 'read', [], ['realms.read']],
+      [
+        'realms.operator.split',
+        'security',
+        ['realm-lifecycle', 'administration'],
+        ['realms.security'],
+      ],
     ]);
+  });
+
+  it('marks the operator-realm split self-protecting: it creates an admin', () => {
+    expect(operation(REALM_LIFECYCLE_OPERATION_IDS.splitOperator).selfProtecting).toBe(true);
+    for (const id of Object.values(REALM_LIFECYCLE_OPERATION_IDS)) {
+      if (id === REALM_LIFECYCLE_OPERATION_IDS.splitOperator) continue;
+      expect(operation(id).selfProtecting, id).toBeUndefined();
+    }
   });
 
   it('registers realms.delete as the reserved id requires, bound to the realm it reads', () => {
@@ -60,6 +74,7 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
     for (const id of [
       REALM_LIFECYCLE_OPERATION_IDS.create,
       REALM_LIFECYCLE_OPERATION_IDS.createSandbox,
+      REALM_LIFECYCLE_OPERATION_IDS.splitOperator,
     ]) {
       expect(operation(id).render, id).toBeTypeOf('function');
       expect(operation(id).classify, id).toBeUndefined();
@@ -140,6 +155,16 @@ describe('the state a realm deletion is judged against (#694)', () => {
 
   it('answers a realm that is gone with 404', async () => {
     await expect(readDeletionState(realms(undefined), REALM)).rejects.toThrow(NotFoundError);
+  });
+
+  it('answers a realm added before the split, and a second split, with 409 and fixed reasons', () => {
+    const notSplit = new RealmLifecycleConflictError('operator_realm_not_split');
+    expect(notSplit.statusCode).toBe(409);
+    expect(notSplit.message).toMatch(/split the operator realm from it first/);
+    expect(notSplit.message).toMatch(/realms\.operator\.split/);
+    const split = new RealmLifecycleConflictError('operator_realm_split');
+    expect(split.statusCode).toBe(409);
+    expect(split.message).toMatch(/already a realm of its own/);
   });
 
   it('answers the operator realm with 409 and a fixed reason', () => {
@@ -224,6 +249,40 @@ describe('what an approver is shown (#694)', () => {
     expect(shown['effect']).toMatch(/cannot be undone/);
     expect(() => render(REALM_LIFECYCLE_OPERATION_IDS.delete, { method: 'DELETE' })).toThrow();
     expect(operation(REALM_LIFECYCLE_OPERATION_IDS.delete).stateVersion?.(state)).toBe('3');
+  });
+
+  it('shows the operator-realm split: the new operator realm, what moves, and its first admin', () => {
+    const shown = fields(
+      render(REALM_LIFECYCLE_OPERATION_IDS.splitOperator, {
+        params: { realmId: REALM },
+        body: {
+          name: 'operator',
+          issuer: 'https://admin.example.com',
+          enrolmentExpiresInMinutes: 30,
+        },
+      })
+    );
+    expect(shown).toMatchObject({
+      'operator realm now': REALM,
+      name: 'operator',
+      issuer: 'https://admin.example.com',
+      'issuer host': 'admin.example.com',
+    });
+    expect(shown['effect']).toMatch(/becomes the operator realm/);
+    expect(shown['effect']).toMatch(/keeps its host, issuer/);
+    expect(shown['effect']).toMatch(/grants on every realm are revoked/);
+    expect(shown['effect']).toMatch(/service accounts are refused/);
+    expect(shown['first admin']).toMatch(/security-admin role on every realm/);
+    expect(shown['first admin']).toMatch(/valid for 30 minutes/);
+    expect(shown['permanent']).toMatch(/DNS/);
+    // Without a lifetime the URL's default is shown.
+    expect(
+      fields(
+        render(REALM_LIFECYCLE_OPERATION_IDS.splitOperator, {
+          body: { name: 'operator', issuer: 'https://admin.example.com' },
+        })
+      )['first admin']
+    ).toMatch(/valid for 60 minutes/);
   });
 
   it("reads an issuer's host, or none", () => {

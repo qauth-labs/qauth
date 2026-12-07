@@ -16,10 +16,13 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { ADMIN_ENROLMENT_PAGE_PATH } from '../../helpers/break-glass';
 import { RealmLifecycleConflictError } from '../../helpers/realm-lifecycle-errors';
+import { buildRealmUrl } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { createSandboxRealm, type SandboxRealmTransaction } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
+import { TWO_ADMIN_WINDOW_MS } from '../approvals/two-admin';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminCaller,
@@ -31,10 +34,13 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import {
+  DEFAULT_SPLIT_ENROLMENT_MINUTES,
   issuerHostOf,
+  MAX_SPLIT_ENROLMENT_MINUTES,
   readDeletionState,
   REALM_LIFECYCLE_OPERATION_IDS,
   type RealmDeletionState,
+  SPLIT_ENROLMENT_ROLE,
 } from './lifecycle-operations';
 import { readableRealms } from './readable-realms';
 import { realmIdentity, realmResource, realmSchema } from './routes';
@@ -52,11 +58,23 @@ import { realmIdentity, realmResource, realmSchema } from './routes';
  *   DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}    — realms.hosts.remove
  *   POST   /admin/v1-rc.0/realms/{realmId}/sandbox         — realms.sandbox.create
  *   GET    /admin/v1-rc.0/realms/{realmId}/sandbox         — realms.sandbox.get
+ *   POST   /admin/v1-rc.0/realms/{operatorRealmId}/split   — realms.operator.split
  *
  * Every admin route acts on the realm its path names (`../route-placement.ts`).
- * The list and a new realm act on the deployment, so they sit under the
- * operator realm's path, and their audit rows join its chain; under any
- * other realm's path they are 404. Each other route acts on the realm it
+ * The list, a new realm and the operator-realm split act on the deployment,
+ * so they sit under the operator realm's path, and their audit rows join its
+ * chain; under any other realm's path they are 404.
+ *
+ * In simple mode the default realm is the operator realm (ADR-019 Decision
+ * 1), and adding a second realm splits the two: while the operator realm is
+ * the deployment's only realm, `realms.create` is refused (409) and the
+ * operator-realm split comes first. The split creates the operator realm as
+ * a realm of its own, on its own permanent issuer host, moves the operator
+ * flag to it in the same transaction, revokes the grants on every realm the
+ * old operator realm's accounts held, which no longer grant anything, and
+ * enrols the new operator realm's first admin, whose one-time enrolment URL
+ * the answer carries once. It runs once: with a realm next to the operator
+ * realm it is refused (409). Each other route acts on the realm it
  * names, and its audit row joins that realm's chain, a deletion's included:
  * the audit log keeps a deleted realm's rows.
  *
@@ -85,6 +103,7 @@ const REALM_PATH = '/admin/v1-rc.0/realms/:realmId';
 const HOSTS_PATH = `${REALM_PATH}/hosts`;
 const HOST_PATH = `${HOSTS_PATH}/:host`;
 const SANDBOX_PATH = `${REALM_PATH}/sandbox`;
+const OPERATOR_SPLIT_PATH = `${REALM_PATH}/split`;
 
 /** The cursors of the realm list carry this name. */
 const REALM_LIST = 'admin.realms';
@@ -144,6 +163,21 @@ const sandboxCreateBodySchema = z
   .strictObject(creationBodyFields)
   .meta({ id: 'AdminSandboxRealmCreateRequest' });
 
+const operatorSplitBodySchema = z
+  .strictObject({
+    ...creationBodyFields,
+    enrolmentExpiresInMinutes: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_SPLIT_ENROLMENT_MINUTES)
+      .optional()
+      .meta({
+        description: `Minutes until the first admin's enrolment URL expires, 1 to ${MAX_SPLIT_ENROLMENT_MINUTES}. Default: ${DEFAULT_SPLIT_ENROLMENT_MINUTES}.`,
+      }),
+  })
+  .meta({ id: 'AdminOperatorRealmSplitRequest' });
+
 /** What a new realm's answer adds to the representation: what the operator does next. */
 const realmCreatedSchema = realmSchema
   .extend({
@@ -153,6 +187,47 @@ const realmCreatedSchema = realmSchema
     }),
   })
   .meta({ id: 'AdminRealmCreated' });
+
+/** What the operator-realm split answers: the new operator realm, and what moved. */
+const operatorSplitSchema = realmSchema
+  .extend({
+    formerOperatorRealm: z.object({ id: z.uuid(), name: z.string() }).meta({
+      description:
+        'The realm split from: no longer the operator realm, it keeps its host, issuer, accounts, clients and keys, and its admins administer it alone.',
+    }),
+    enrolment: z
+      .object({
+        accountId: z.uuid(),
+        grantId: z.uuid(),
+        role: z.literal(SPLIT_ENROLMENT_ROLE),
+        url: z.string().meta({
+          description:
+            'The one-time enrolment URL, on the new operator realm’s issuer, whose fragment holds the enrolment token: shown this once, and never stored. Opening it registers the account’s first passkey.',
+        }),
+        expiresAt: isoTime,
+        approvesFrom: isoTime.meta({
+          description:
+            'From when the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7).',
+        }),
+      })
+      .meta({
+        description:
+          "The new operator realm's first admin: an account with no credential yet, with the security-admin role on every realm.",
+      }),
+    revokedGrants: z.array(z.uuid()).meta({
+      description:
+        "The grants on every realm the former operator realm's accounts held, revoked by the split: they no longer grant anything.",
+    }),
+    stoppedServiceAccounts: z.array(z.object({ id: z.uuid(), name: z.string() })).meta({
+      description:
+        "The former operator realm's enabled service accounts, left as they are: a service account lives in the operator realm, so each is refused from now on until it is created again in the new operator realm.",
+    }),
+    notices: z.array(z.string()).meta({
+      description:
+        'What the operator does next, in English: the issuer host is permanent and needs DNS and TLS, the enrolment URL is shown once, and the service accounts are created again.',
+    }),
+  })
+  .meta({ id: 'AdminOperatorRealmSplit' });
 
 const hostBodySchema = z
   .strictObject({
@@ -208,6 +283,32 @@ function creationNotices(host: string): string[] {
   return [
     `The issuer host ${host} is permanent: the realm's issuer and its host never change, and no other realm can have the host while this realm exists.`,
     `Point the DNS of ${host} at this deployment and serve TLS for it: QAuth sets up neither. Until both are in place, the realm answers nothing a browser or a client can reach.`,
+  ];
+}
+
+/**
+ * What the answer to an operator-realm split tells the operator: the new
+ * operator realm's host, as a new realm's, then the enrolment URL and the
+ * service accounts.
+ */
+function splitNotices(input: {
+  readonly host: string;
+  readonly realmName: string;
+  readonly formerName: string;
+  readonly revokedGrants: number;
+  readonly expiresAt: string;
+  readonly approvesFrom: string;
+  readonly stoppedServiceAccounts: number;
+}): string[] {
+  return [
+    ...creationNotices(input.host),
+    `The realm ${input.realmName} is now the operator realm. The realm ${input.formerName} keeps its host, its issuer, its accounts, clients, keys and tokens; its admins administer it alone from now on, and the ${input.revokedGrants} grant(s) on every realm its accounts held were revoked.`,
+    `The enrolment URL is shown this once and works until ${input.expiresAt}: open it on ${input.host} to register the first admin's passkey. That admin approves requests from ${input.approvesFrom}. Enrol more operator-realm admins with the break-glass CLI's enrol-admin --every-realm.`,
+    ...(input.stoppedServiceAccounts === 0
+      ? []
+      : [
+          `${input.stoppedServiceAccounts} service account(s) of ${input.formerName} are refused from now on: a service account lives in the operator realm. Create each again in ${input.realmName} with the host's service-accounts create command, and point its CI at the new operator realm's issuer.`,
+        ]),
   ];
 }
 
@@ -279,6 +380,19 @@ async function recordRealmChange(
   before: RecordedRealm | Record<string, unknown> | null,
   after: RecordedRealm | Record<string, unknown> | null
 ): Promise<void> {
+  await emitRealmChangeEvent(request, operationId, chainRealmId, targetRealmId, before, after);
+  recordAdminChange(request, { change: { before, after }, annotations: {} } as AdminChange);
+}
+
+/** The `admin.change_applied` event of a lifecycle change alone, in the call's transaction. */
+async function emitRealmChangeEvent(
+  request: FastifyRequest,
+  operationId: string,
+  chainRealmId: string,
+  targetRealmId: string,
+  before: RecordedRealm | Record<string, unknown> | null,
+  after: RecordedRealm | Record<string, unknown> | null
+): Promise<void> {
   const caller = requestAdminCaller(request);
   const userAgent = request.headers['user-agent'];
   const requestMember = eventRequest({
@@ -296,7 +410,6 @@ async function recordRealmChange(
     approvals: eventApprovals(request),
     ...(requestMember === undefined ? {} : { request: requestMember }),
   });
-  recordAdminChange(request, { change: { before, after }, annotations: {} } as AdminChange);
 }
 
 /**
@@ -490,7 +603,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Create a realm',
         description:
-          "Creates a realm with its name and its issuer, under the operator realm's path (404 under another's). The issuer's host becomes the realm's issuer host: permanent, never an IP literal or a wildcard (422), and unique across every realm and every host of either kind (409, as a name or an issuer already taken is). The realm is enabled, gets its own keys and the deployment's policy seeds, and has no account, client or admin yet. The answer's notices say that the issuer host is permanent and that the operator points its DNS at this deployment and serves TLS for it. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+          "Creates a realm with its name and its issuer, under the operator realm's path (404 under another's). The issuer's host becomes the realm's issuer host: permanent, never an IP literal or a wildcard (422), and unique across every realm and every host of either kind (409, as a name or an issuer already taken is). The realm is enabled, gets its own keys and the deployment's policy seeds, and has no account, client or admin yet. The answer's notices say that the issuer host is permanent and that the operator points its DNS at this deployment and serves TLS for it. In simple mode, while the operator realm is the deployment's only realm, it is 409: the operator-realm split (realms.operator.split) comes first. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
         params: realmParams,
         body: realmCreateBodySchema,
@@ -507,6 +620,14 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       // As the default realm's boot step and a sandbox's creation do: one
       // realm is created at a time.
       await request.server.repositories.realms.lockProvisioning(tx as SandboxRealmTransaction);
+      // Simple mode, where the default realm is the operator realm, takes no
+      // second realm: the operator-realm split comes first (ADR-019
+      // Decision 1). Newest first, two rows hold a realm that is not the
+      // operator realm whenever one exists, since only one realm is.
+      const realms = await request.server.repositories.realms.pageAll({ limit: 2 }, {}, tx);
+      if (!realms.some((realm) => !realm.isOperator)) {
+        throw new RealmLifecycleConflictError('operator_realm_not_split');
+      }
       let created;
       try {
         created = await request.server.repositories.realms.createWithPrimaryHost(
@@ -855,6 +976,170 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       }
       reply.header('cache-control', 'no-store');
       return { live: paired(live), sandbox: sandbox === undefined ? null : paired(sandbox) };
+    }
+  );
+
+  typed.post(
+    OPERATOR_SPLIT_PATH,
+    {
+      config: { operation: operations.splitOperator.id },
+      schema: {
+        ...operationSchemaExtensions(operations.splitOperator),
+        ...common,
+        summary: 'Split the operator realm from the default realm',
+        description:
+          "The operator-realm split (ADR-019 Decision 1), under the operator realm's path (404 under another's), once: while the operator realm is the deployment's only realm, as it is in simple mode, where it is also the default realm. A new realm with this name and issuer becomes the operator realm, in one transaction: its issuer host is permanent and unique across every realm (409 when taken, 422 for a wildcard or a value that is no host), it gets its own keys, the deployment's policy seeds and the two-admin set of the realm it splits from, and the operator flag moves to it. The realm split from keeps its host, issuer, accounts, clients, keys and tokens; the grants on every realm its accounts held, which no longer grant anything, are revoked, and its admins administer it alone. Its service accounts are left as they are and are refused from then on, since a service account lives in the operator realm: the answer lists them. The new operator realm's first admin is enrolled, with the security-admin role on every realm: the answer carries its one-time enrolment URL, shown once and never stored. With a realm next to the operator realm it is 409. A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed with approvals.create for this body. 503 when this process holds no signer.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 422, 503],
+        params: realmParams,
+        body: operatorSplitBodySchema,
+        response: { 201: operatorSplitSchema },
+      },
+    },
+    async (request, reply) => {
+      const caller = requestAdminCaller(request);
+      requireOperatorRealmPath(caller);
+      const provisioning = keyCustody(request, operations.splitOperator.id);
+      const { name, issuer, enrolmentExpiresInMinutes } = request.body;
+      const host = requireIssuerHost(issuer);
+      const tx = adminTransaction(request);
+      await request.server.repositories.realms.lockProvisioning(tx as SandboxRealmTransaction);
+
+      // Under the lock: the realm the path names is still the operator realm,
+      // and the deployment's only realm.
+      const former = await request.server.repositories.realms.findById(caller.targetRealm.id, tx);
+      if (former === undefined) throw new NotFoundError('Realm', caller.targetRealm.id);
+      const realms = await request.server.repositories.realms.pageAll({ limit: 2 }, {}, tx);
+      if (!former.isOperator || realms.some((realm) => realm.id !== former.id)) {
+        throw new RealmLifecycleConflictError('operator_realm_split');
+      }
+      const formerBefore = recordedOf(await summaryOf(request, former, tx));
+
+      let created;
+      try {
+        created = await request.server.repositories.realms.createWithPrimaryHost(
+          { name, issuer, enabled: true },
+          host,
+          tx
+        );
+      } catch (error) {
+        throw hostRefusal(error, '/issuer');
+      }
+      await provisioning.provision(created.realm.name, tx);
+
+      // The two-admin set goes with the operator realm, which reads it for
+      // every operation only an operator-realm admin requests: the split
+      // loosens nothing.
+      const formerPolicies = await request.server.policyStore.get(former.id, tx);
+      const createdPolicies = await request.server.policyStore.get(created.realm.id, tx);
+      if (formerPolicies === undefined || createdPolicies === undefined) {
+        throw new Error('The operator-realm split reads the policies of both realms');
+      }
+      await request.server.policyStore.update(
+        created.realm.id,
+        {
+          admin: {
+            twoAdminMandatoryOperations: formerPolicies.policies.admin.twoAdminMandatoryOperations,
+          },
+        },
+        { expectedVersion: createdPolicies.version, tx }
+      );
+
+      // Cleared first: one realm is the operator realm (idx_realms_one_operator).
+      await request.server.repositories.realms.setOperator(former.id, false, tx);
+      const operator = await request.server.repositories.realms.setOperator(
+        created.realm.id,
+        true,
+        tx
+      );
+
+      // The grants on every realm the former operator realm's accounts hold
+      // grant nothing now (helpers/admin-grant-rules.ts): revoked, so no
+      // record shows them live. A grant on the realm itself stays.
+      const revokedGrants = await request.server.repositories.adminGrants.revokeVoid(former.id, tx);
+
+      // The new operator realm's first admin, as the break-glass CLI enrols
+      // one, with the security-admin role on every realm.
+      const createdAt = Date.now();
+      const expiresAt =
+        createdAt + (enrolmentExpiresInMinutes ?? DEFAULT_SPLIT_ENROLMENT_MINUTES) * 60_000;
+      const issued = await request.server.repositories.adminEnrolments.issueFirstOperatorAdmin(
+        { realmId: operator.id, createdAt, expiresAt, createdBy: caller.userId },
+        tx
+      );
+      const approvesFrom = Math.max(createdAt, issued.grantCreatedAt) + TWO_ADMIN_WINDOW_MS;
+
+      // Left as they are (ADR-019 Decision 7): each is refused from now on.
+      const stoppedServiceAccounts = (
+        await request.server.repositories.serviceAccounts.list(former.id, tx)
+      )
+        .filter((account) => account.enabled)
+        .map(({ id, name: accountName }) => ({ id, name: accountName }));
+
+      const { etag, body } = await realmResource(request, operator.id);
+      const formerNow = await request.server.repositories.realms.findById(former.id, tx);
+      if (formerNow === undefined) throw new NotFoundError('Realm', former.id);
+      const formerAfter = recordedOf(await summaryOf(request, formerNow, tx));
+      const enrolment = {
+        accountId: issued.accountId,
+        grantId: issued.grantId,
+        role: SPLIT_ENROLMENT_ROLE,
+        expiresAt: rfc3339(expiresAt),
+        approvesFrom: rfc3339(approvesFrom),
+      };
+      await emitRealmChangeEvent(
+        request,
+        operations.splitOperator.id,
+        former.id,
+        former.id,
+        formerBefore,
+        { ...formerAfter, revokedGrants }
+      );
+      await emitRealmChangeEvent(
+        request,
+        operations.splitOperator.id,
+        former.id,
+        operator.id,
+        null,
+        { ...recordedOf(body), enrolment }
+      );
+      recordAdminChange(request, {
+        change: {
+          before: { operatorRealm: formerBefore, realm: null },
+          after: {
+            operatorRealm: recordedOf(body),
+            formerOperatorRealm: formerAfter,
+            revokedGrants,
+            enrolment,
+            stoppedServiceAccounts,
+          },
+        },
+        annotations: {},
+      } as AdminChange);
+      clearHostCacheAfterCommit(request);
+      reply
+        .code(201)
+        .header('etag', etag)
+        .header('location', `/admin/v1-rc.0/realms/${body.id}`)
+        .header('cache-control', 'no-store');
+      return {
+        ...body,
+        formerOperatorRealm: { id: former.id, name: former.name },
+        enrolment: {
+          ...enrolment,
+          url: buildRealmUrl(operator, `${ADMIN_ENROLMENT_PAGE_PATH}#token=${issued.token}`),
+        },
+        revokedGrants,
+        stoppedServiceAccounts,
+        notices: splitNotices({
+          host: created.host.host,
+          realmName: operator.name,
+          formerName: former.name,
+          revokedGrants: revokedGrants.length,
+          expiresAt: enrolment.expiresAt,
+          approvesFrom: enrolment.approvesFrom,
+          stoppedServiceAccounts: stoppedServiceAccounts.length,
+        }),
+      };
     }
   );
 };

@@ -15,14 +15,28 @@
  * - `issuer_host_permanent`: the host is the realm's issuer host. It is
  *   permanent (ADR-019 Decision 1), so no operation removes or changes it;
  *   it goes only with the realm.
+ * - `operator_realm_not_split`: the deployment is in simple mode, where the
+ *   default realm is the operator realm. Adding a second realm splits the
+ *   two (ADR-019 Decision 1): the operator-realm split
+ *   (`realms.operator.split`) comes first.
+ * - `operator_realm_split`: the operator realm is already a realm of its
+ *   own, next to another realm, so there is nothing to split.
  */
-export type RealmLifecycleRefusal = 'operator_realm' | 'issuer_host_permanent';
+export type RealmLifecycleRefusal =
+  | 'operator_realm'
+  | 'issuer_host_permanent'
+  | 'operator_realm_not_split'
+  | 'operator_realm_split';
 
 const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze({
   operator_realm:
     'The realm is the operator realm, whose admins administer every realm: it is never disabled or deleted.',
   issuer_host_permanent:
     "The host is the realm's issuer host, which is permanent: no operation removes or changes it, and it goes only with the realm.",
+  operator_realm_not_split:
+    'The default realm is still the operator realm: split the operator realm from it first (realms.operator.split), which gives the operator realm a host of its own; realms are added after that.',
+  operator_realm_split:
+    'The operator realm is already a realm of its own, next to the deployment’s other realms: there is nothing to split.',
 });
 
 /**
