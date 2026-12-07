@@ -285,9 +285,13 @@ function consentPage(opts: {
   // #916: for an agent, unticking the box would not stop a stored consent
   // that already covers the request, so the page offers no box there: it
   // says the consent keeps working until revoked, and the code is recorded
-  // as remembered. Every other page offers the box, ticked by default.
+  // as remembered. That page alone posts `stored_consent=1`, which the POST
+  // requires beside the session's binding, so a page with the box submitted
+  // after another tab rebound the client never reads as one without it.
+  // Every other page offers the box, ticked by default.
   const remember = opts.agent?.storedConsent
-    ? html`<p class="remembered">${STORED_CONSENT_LINE}</p>`
+    ? html`<p class="remembered">${STORED_CONSENT_LINE}</p>
+        <input type="hidden" name="stored_consent" value="1" />`
     : html`<label class="forever">
         <input type="checkbox" name="allow_forever" value="1" checked />
         Remember this decision
@@ -1023,7 +1027,17 @@ export default async function (fastify: FastifyInstance) {
       // one revoked since the page gives no refresh token at /oauth/token.
       // A binding without the flag (a record written by a node of the
       // previous release) reads as a page with the box.
-      const storedShown = shownAsAgent && side.consentStored[client.clientId] === true;
+      //
+      // The form must say so too: only that page posts `stored_consent=1`.
+      // The binding is per client and every GET rewrites it, so a page with
+      // the box, opened before a covering consent was stored and submitted
+      // after a second tab rebound the client, would otherwise read as the
+      // page without it, and an unticked box as remembered. The marker
+      // posted against a binding without the flag reads as the box as well.
+      // A forged marker buys no more than ticking the box: /oauth/token still
+      // needs a covering stored consent, and nothing is stored here.
+      const storedShown =
+        shownAsAgent && side.consentStored[client.clientId] === true && body.stored_consent === '1';
       const remembered = storedShown || body.allow_forever === '1';
       //
       // #549: the code, the record of the client this session served

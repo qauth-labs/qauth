@@ -11442,6 +11442,9 @@
                   "allow_forever": {
                     "type": "string"
                   },
+                  "stored_consent": {
+                    "type": "string"
+                  },
                   "csrf_token": {
                     "type": "string",
                     "minLength": 1

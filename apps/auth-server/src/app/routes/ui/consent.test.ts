@@ -851,6 +851,8 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
     );
     expect(html).not.toContain(BOX);
     expect(html).not.toContain('Remember this decision');
+    // The form says it was this page, which the POST requires beside the binding.
+    expect(html).toContain('<input type="hidden" name="stored_consent" value="1" />');
     // The agent lines stay as they are.
     expect(html).toContain('<p>This app is an AI agent.</p>');
     expect(findActive).toHaveBeenCalledWith(REALM.id, 'user-1', AGENT.id);
@@ -871,6 +873,7 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
     expect(html).toContain('<input type="checkbox" name="allow_forever" value="1" checked />');
     expect(html).toContain('Remember this decision');
     expect(html).not.toContain('class="remembered"');
+    expect(html).not.toContain('name="stored_consent"');
     expect(side.consentStored).toEqual({ 'app-123': false });
   });
 
@@ -883,6 +886,7 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
 
     expect(html).toContain(BOX);
     expect(html).not.toContain('class="remembered"');
+    expect(html).not.toContain('name="stored_consent"');
     expect(findActive).not.toHaveBeenCalled();
     expect(side.consentStored).toEqual({ 'app-123': false });
   });
@@ -927,7 +931,8 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
 
   it('records the code of the page without the box as remembered, and stores no consent of its own', async () => {
     // A hand-made allow_forever changes nothing: the page had no box.
-    for (const body of [POST_BODY, { ...POST_BODY, allow_forever: '1' }]) {
+    const page = { ...POST_BODY, stored_consent: '1' };
+    for (const body of [page, { ...page, allow_forever: '1' }]) {
       emitUserEventMock.mockClear();
       const { redirected, row, upsertGrant } = await decide(
         AGENT,
@@ -936,7 +941,7 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
       );
 
       expect(new URL(redirected ?? '').searchParams.get('code')).toBeTruthy();
-      expect(row).toMatchObject({ remembered: true, scopes: ['email'] });
+      expect(row).toMatchObject({ remembered: true, agentClient: true, scopes: ['email'] });
       expect(upsertGrant).not.toHaveBeenCalled();
       expect(emitted('urn:qauth:event:consent.granted:v1-rc.0')?.data).toEqual({
         scopes: ['email'],
@@ -957,10 +962,41 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
         body
       );
 
-      expect(row).toMatchObject({ remembered });
+      expect(row).toMatchObject({ remembered, agentClient: true });
       expect(upsertGrant).toHaveBeenCalledTimes(remembered ? 1 : 0);
     }
   );
+
+  it.each([
+    { box: 'unticked', body: POST_BODY, remembered: false },
+    { box: 'ticked', body: { ...POST_BODY, allow_forever: '1' }, remembered: true },
+  ])(
+    'reads a page with the box $box, posted after another tab bound the stored consent, as the box',
+    async ({ body, remembered }) => {
+      // The page was rendered before a covering consent was stored; a second
+      // tab's GET since then rebound the client as the page without the box.
+      // The form carries no stored_consent, so its own box decides.
+      const { row, upsertGrant } = await decide(
+        AGENT,
+        { consentAgent: { 'app-123': true }, consentStored: { 'app-123': true } },
+        body
+      );
+
+      expect(row).toMatchObject({ remembered, agentClient: true });
+      expect(upsertGrant).toHaveBeenCalledTimes(remembered ? 1 : 0);
+    }
+  );
+
+  it('reads stored_consent posted against a binding that showed the box as the box', async () => {
+    const { row, upsertGrant } = await decide(
+      AGENT,
+      { consentAgent: { 'app-123': true }, consentStored: { 'app-123': false } },
+      { ...POST_BODY, stored_consent: '1' }
+    );
+
+    expect(row).toMatchObject({ remembered: false, agentClient: true });
+    expect(upsertGrant).not.toHaveBeenCalled();
+  });
 
   it('reads a binding without the flag, or one on a page that named no agent, as the box', async () => {
     // A node of the previous release binds no flag; the box's answer decides.
@@ -982,7 +1018,7 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
     const { reply } = createReply();
     await ctx.post!(
       {
-        body: { ...POST_BODY, csrf_token: 'csrf-unflagged' },
+        body: { ...POST_BODY, stored_consent: '1', csrf_token: 'csrf-unflagged' },
         headers: { cookie },
         ip: '127.0.0.1',
       },
@@ -995,9 +1031,9 @@ describe('UI /ui/consent — an agent whose request a stored consent covers (#91
     const { row } = await decide(
       CLIENT,
       { consentAgent: { 'app-123': false }, consentStored: { 'app-123': true } },
-      POST_BODY
+      { ...POST_BODY, stored_consent: '1' }
     );
-    expect(row).toMatchObject({ remembered: false });
+    expect(row).toMatchObject({ remembered: false, agentClient: false });
   });
 });
 

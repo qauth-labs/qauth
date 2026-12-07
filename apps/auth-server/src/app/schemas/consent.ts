@@ -20,6 +20,10 @@ import {
 export const consentFormSchema = z.object({
   decision: z.enum(['allow', 'deny']),
   allow_forever: z.string().optional(),
+  // #916: `1` from the agent page that shows a covering stored consent in
+  // place of the "Remember this decision" box; read with the session's
+  // binding, never alone.
+  stored_consent: z.string().optional(),
   csrf_token: z.string().min(1),
   // Mirror of the original authorize params so we don't need to stash them
   // in the session (keeps the session payload small + stateless enough).
