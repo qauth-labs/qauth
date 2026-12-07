@@ -2,8 +2,10 @@ import {
   generateSigningKeyPair,
   getSignatureBackend,
   type HybridVerifyKey,
+  PQC_PARALLEL_HYBRID_ID,
+  signHybrid,
 } from '@qauth-labs/core-crypto';
-import { jwtVerify } from 'jose';
+import { decodeProtectedHeader, jwtVerify } from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -82,6 +84,31 @@ describe('hybrid jwt-service (#245)', () => {
       ...PQC_BACKEND,
     });
     expect(claims['sub']).toBe('user-1');
+  });
+
+  it('verifyHybridAccessToken refuses v1-rc.1, which the server does not sign before #1248', async () => {
+    const enabled = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
+    const { signing, verify } = await hybridKeys();
+    const slh = getSignatureBackend('SLH-DSA-SHA2-128f', enabled).generateKeyPair();
+    const hybrid = await signHybrid(
+      { sub: 'user-1' },
+      { ...signing, slhDsa: { key: slh.privateKey, kid: 'k1-slh' } },
+      {
+        issuer: ISSUER,
+        audience: 'client-1',
+        expiresIn: 900,
+        typ: 'at+jwt',
+        enabledSignatureAlgorithms: enabled,
+      }
+    );
+    expect(decodeProtectedHeader(hybrid.token)['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID);
+    await expect(
+      verifyHybridAccessToken(
+        hybrid,
+        { ...verify, slhDsa: slh.publicKey },
+        { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: enabled }
+      )
+    ).rejects.toMatchObject({ detail: expect.stringMatching(/unsupported signed pqc_ver/) });
   });
 
   it('verifyHybridAccessToken refuses a hybrid ID token signed by the same pair (RFC 9068 typ)', async () => {

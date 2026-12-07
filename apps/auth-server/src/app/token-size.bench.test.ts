@@ -2,7 +2,7 @@ import {
   jwsSigningInputDigest,
   PQC_ALG_ML_DSA_65,
   PQC_ALG_ML_DSA_87,
-  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
 import {
@@ -383,7 +383,7 @@ describe('token sizes on the per-realm signer path (ADR-005, #247, #1194, #1198)
           alg: 'EdDSA',
           kid: expect.any(String),
           typ: 'at+jwt',
-          pqc_ver: PQC_PARALLEL_HYBRID_ID,
+          pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
           pqc_alg: companion,
           pqc_kid: expect.any(String),
         });
@@ -567,7 +567,7 @@ describe('token sizes of a realm that signs with ES384 (ADR-005, #1245)', () => 
           alg: 'ES384',
           kid: expect.any(String),
           typ: 'at+jwt',
-          pqc_ver: PQC_PARALLEL_HYBRID_ID,
+          pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
           pqc_alg: companion,
           pqc_kid: expect.any(String),
         });

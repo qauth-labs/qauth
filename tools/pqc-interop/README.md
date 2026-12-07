@@ -14,13 +14,19 @@ checklist of the post-quantum security review
 
 ## Why Go's standard library
 
-The verifier is written in Go on its standard library alone: `crypto/mldsa`
+The verifier is written in Go on its standard library: `crypto/mldsa`
 (FIPS 204, in the standard library since Go 1.27) for the ML-DSA-65 half and
 `crypto/ed25519` for the classical half. It decodes the JWKS, the keys, the
 token and the signatures itself. It shares no code with either QAuth backend:
 it is another language, another implementation of FIPS 204 (the Go
-cryptography team's), and it pulls in no third-party module, so `go.mod` lists
-no dependency and there is no `go.sum`.
+cryptography team's).
+
+The standard library has no SLH-DSA (FIPS 205). The hash-based signature of
+the shared vectors' `v1-rc.1` cases (#1247) is checked with the CIRCL module's
+`sign/slhdsa` (v1.6.5), which shares no code with OpenSSL, which
+signs it, or with `@noble/post-quantum`. It is the module's one dependency;
+`go.sum` pins it and the two `golang.org/x` modules it needs. The live check
+reads no SLH-DSA yet: the server signs none before #1248.
 
 ## What it checks
 
@@ -79,7 +85,8 @@ each case through a reader written from the file's `description`, in
 `vectors.go`:
 
 - `parallel-hybrid-jws.json`: the parallel hybrid JWS, Ed25519 (`crypto/ed25519`)
-  or ECDSA P-384 (`crypto/ecdsa`) beside ML-DSA-65 or ML-DSA-87;
+  or ECDSA P-384 (`crypto/ecdsa`) beside ML-DSA-65 or ML-DSA-87 and, in its
+  `v1-rc.1` cases (#1247), SLH-DSA-SHA2-128f (CIRCL's `sign/slhdsa`);
 - `akp-jwk.json`: ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs,
   and the thumbprint of each valid one;
 - `composite-jws.json`: the experimental composite JWS of

@@ -4,9 +4,13 @@ package main
 // written from each file's description alone, on Go's standard library: the
 // cross-check by an implementation that shares no code with either QAuth
 // backend. Each reader returns what the file's expected member holds, so a
-// test compares the two member for member.
+// test compares the two member for member. The standard library has no
+// SLH-DSA: the hash-based signature of the parallel hybrid JWS (#1247) is
+// checked with the CIRCL module's sign/slhdsa, which shares no code with
+// OpenSSL or @noble/post-quantum either.
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -17,12 +21,18 @@ import (
 	"errors"
 	"math/big"
 	"strings"
+
+	"github.com/cloudflare/circl/sign/slhdsa"
 )
 
-// vectorFormat is the only vector format these readers know.
-const vectorFormat = "qauth-vectors/1-rc.0"
+// vectorFormats are the vector formats these readers know: qauth-vectors/1-rc.1
+// (#1247) has the members of 1-rc.0.
+var vectorFormats = map[string]bool{
+	"qauth-vectors/1-rc.0": true,
+	"qauth-vectors/1-rc.1": true,
+}
 
-// vectorFile is a qauth-vectors/1-rc.0 file.
+// vectorFile is a qauth-vectors/1-rc.0 or 1-rc.1 file.
 type vectorFile struct {
 	Schema      string       `json:"schema"`
 	ID          string       `json:"id"`
@@ -54,7 +64,7 @@ func parseVectorFile(raw []byte) (*vectorFile, error) {
 	if err := decodeStrictJSON(raw, &file); err != nil {
 		return nil, err
 	}
-	if file.Schema != vectorFormat {
+	if !vectorFormats[file.Schema] {
 		return nil, errors.New("unsupported vector format " + file.Schema)
 	}
 	return &file, nil
@@ -70,10 +80,11 @@ var mlDSAParameters = map[string]mldsa.Parameters{
 // jsonObject is a JSON object whose members are decoded on demand.
 type jsonObject map[string]json.RawMessage
 
-// str is the member's string value, and whether it is a string at all.
+// str is the member's string value, and whether it is a string at all. A
+// JSON null is no string: Go would decode it into "".
 func (o jsonObject) str(member string) (string, bool) {
 	raw, present := o[member]
-	if !present {
+	if !present || string(bytes.TrimSpace(raw)) == "null" {
 		return "", false
 	}
 	var value string
@@ -172,9 +183,20 @@ func readAKPJWK(input json.RawMessage) (vectorOutcome, error) {
 	return vectorOutcome{Valid: true, Thumbprint: akpThumbprint(alg, pub)}, nil
 }
 
-// parallelHybridVersion is the only carrier version pqc/parallel-hybrid-jws
-// accepts.
-const parallelHybridVersion = parallelHybridID
+// The carrier versions pqc/parallel-hybrid-jws accepts: v1-rc.0, which the
+// live check of hybrid.go reads too, and v1-rc.1, with the hash-based
+// signature (#1247).
+const (
+	parallelHybridVersionRC0 = parallelHybridID
+	parallelHybridVersionRC1 = "urn:qauth:jws:parallel-hybrid:v1-rc.1"
+)
+
+// The hash-based algorithm of the carrier, and its signature's length (FIPS
+// 205, Table 2).
+const (
+	algSLHDSASHA2128f            = "SLH-DSA-SHA2-128f"
+	slhDSASHA2128fSignatureBytes = 17088
+)
 
 // readParallelHybrid is the reader pqc/parallel-hybrid-jws describes.
 func readParallelHybrid(input json.RawMessage) (vectorOutcome, error) {
@@ -182,11 +204,15 @@ func readParallelHybrid(input json.RawMessage) (vectorOutcome, error) {
 		Token        string  `json:"token"`
 		PqcSignature *string `json:"pqc_signature"`
 		PqcAlg       *string `json:"pqc_alg"`
-		JWKS         struct {
+		// The hash-based signature and its transport algorithm (#1247).
+		PqcHbsSignature *string `json:"pqc_hbs_signature"`
+		PqcHbsAlg       *string `json:"pqc_hbs_alg"`
+		JWKS            struct {
 			Keys []jsonObject `json:"keys"`
 		} `json:"jwks"`
-		Now        json.Number `json:"now"`
-		RequirePqc bool        `json:"require_pqc"`
+		Now           json.Number `json:"now"`
+		RequirePqc    bool        `json:"require_pqc"`
+		RequirePqcHbs bool        `json:"require_pqc_hbs"`
 	}
 	if err := decodeStrictJSON(input, &in); err != nil {
 		return vectorOutcome{}, err
@@ -209,14 +235,19 @@ func readParallelHybrid(input json.RawMessage) (vectorOutcome, error) {
 		return refused("classical"), nil
 	}
 	// (2) No PQC assertion.
-	if !token.header.has("pqc_ver") && !token.header.has("pqc_alg") && !token.header.has("pqc_kid") {
-		if in.RequirePqc {
+	assertsHbs := token.header.has("pqc_hbs_alg") || token.header.has("pqc_hbs_kid")
+	if !token.header.has("pqc_ver") && !token.header.has("pqc_alg") && !token.header.has("pqc_kid") && !assertsHbs {
+		if in.RequirePqc || in.RequirePqcHbs {
 			return refused("pqc-required"), nil
 		}
 		return vectorOutcome{Valid: true}, nil
 	}
-	// (3) to (6).
-	if version, _ := token.header.str("pqc_ver"); version != parallelHybridVersion {
+	// (3) to (6). A v1-rc.0 header asserts no hash-based signature.
+	version, _ := token.header.str("pqc_ver")
+	if version != parallelHybridVersionRC0 && version != parallelHybridVersionRC1 {
+		return refused("version"), nil
+	}
+	if version == parallelHybridVersionRC0 && assertsHbs {
 		return refused("version"), nil
 	}
 	pqcAlg, _ := token.header.str("pqc_alg")
@@ -261,7 +292,66 @@ func readParallelHybrid(input json.RawMessage) (vectorOutcome, error) {
 	if err != nil || mldsa.Verify(key, token.signingInput, signature, nil) != nil {
 		return refused("pqc-signature"), nil
 	}
-	return vectorOutcome{Valid: true}, nil
+
+	// (9) No hash-based assertion.
+	if !assertsHbs {
+		if in.RequirePqcHbs {
+			return refused("hbs-required"), nil
+		}
+		return vectorOutcome{Valid: true}, nil
+	}
+	return readHashBased(token, in.JWKS.Keys, in.PqcHbsSignature, in.PqcHbsAlg), nil
+}
+
+// readHashBased is checks (10) to (15) of pqc/parallel-hybrid-jws (#1247): the
+// SLH-DSA signature of a header that asserts one, with CIRCL.
+func readHashBased(token *compactJWS, keys []jsonObject, encoded, transportAlg *string) vectorOutcome {
+	// (10) Both members, and the one algorithm the carrier names.
+	hbsAlg, algIsString := token.header.str("pqc_hbs_alg")
+	hbsKid, kidIsString := token.header.str("pqc_hbs_kid")
+	if !algIsString || hbsAlg != algSLHDSASHA2128f || !kidIsString {
+		return refused("hbs-algorithm")
+	}
+	// (11) and (12) Present, and the set's length.
+	if encoded == nil || *encoded == "" {
+		return refused("hbs-signature-missing")
+	}
+	signature, err := decodeBase64URL(*encoded)
+	if err != nil || len(signature) != slhDSASHA2128fSignatureBytes {
+		return refused("hbs-signature")
+	}
+	// (13) The transport's algorithm, when it reports one.
+	if transportAlg != nil && *transportAlg != hbsAlg {
+		return refused("hbs-transport-alg")
+	}
+	// (14) Exactly one key, whose pub is a public key of the set.
+	var candidates []jsonObject
+	for _, key := range keys {
+		kty, _ := key.str("kty")
+		alg, _ := key.str("alg")
+		kid, isString := key.str("kid")
+		if kty == "AKP" && alg == hbsAlg && isString && kid == hbsKid {
+			candidates = append(candidates, key)
+		}
+	}
+	if len(candidates) != 1 {
+		return refused("hbs-key")
+	}
+	pub, _ := candidates[0].str("pub")
+	rawKey, err := decodeBase64URL(pub)
+	if err != nil {
+		return refused("hbs-key")
+	}
+	key := slhdsa.PublicKey{ID: slhdsa.SHA2_128f}
+	if key.UnmarshalBinary(rawKey) != nil {
+		return refused("hbs-key")
+	}
+	// (15) Pure SLH-DSA (slh_verify, FIPS 205 Algorithm 24), the empty context,
+	// over the same signing input.
+	if !slhdsa.Verify(&key, slhdsa.NewMessage(token.signingInput), signature, nil) {
+		return refused("hbs-signature")
+	}
+	return vectorOutcome{Valid: true}
 }
 
 // classicalVerifies checks the JWS signature with the key of the set the

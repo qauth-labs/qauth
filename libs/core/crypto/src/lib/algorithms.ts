@@ -5,7 +5,9 @@
  * and #1245 the classical `ES384`;
  * `ML-DSA-65` (FIPS 204, NIST category 3) is added by #243 as a byte-level
  * signing backend (see the `SignatureBackend` seam), and `ML-DSA-87` (FIPS 204,
- * category 5) by #1198. This is deliberately a named union rather than a bare
+ * category 5) by #1198, and `SLH-DSA-SHA2-128f` (FIPS 205) by #1247, the
+ * hash-based second signature of a hybrid token (ADR-022, the 2026-12-05
+ * amendment). This is deliberately a named union rather than a bare
  * `string`: it is the extension point where future backends are added, and
  * backend dispatch in the `backend-registry` switches EXHAUSTIVELY over it — a
  * newly added algorithm must be handled there before the code compiles.
@@ -13,7 +15,7 @@
  *
  * @see docs/adr/005-pqc-hybrid-signing.md
  */
-export type SignatureAlgorithm = HybridClassicalAlgorithm | MlDsaAlgorithm;
+export type SignatureAlgorithm = HybridClassicalAlgorithm | MlDsaAlgorithm | SlhDsaAlgorithm;
 
 /**
  * The classical algorithms QAuth signs its own tokens with, the first half of
@@ -64,6 +66,28 @@ export type MlDsaAlgorithm = (typeof ML_DSA_ALGORITHMS)[number];
 /** Whether `value` names an ML-DSA parameter set of {@link ML_DSA_ALGORITHMS}. */
 export function isMlDsaAlgorithm(value: unknown): value is MlDsaAlgorithm {
   return typeof value === 'string' && (ML_DSA_ALGORITHMS as readonly string[]).includes(value);
+}
+
+/**
+ * The SLH-DSA parameter sets (FIPS 205) the byte-level backends implement
+ * (#1247): `SLH-DSA-SHA2-128f`, the hash-based second signature of a hybrid
+ * token (ADR-022, the 2026-12-05 amendment). A 32-byte public key, a 64-byte
+ * private key and a 17088-byte signature (FIPS 205, Table 2).
+ *
+ * The name is FIPS 205's set in the spelling of draft-ietf-cose-sphincs-plus,
+ * which registers only the `s` sets for JOSE; this one stays unregistered
+ * (`PQC_JOSE_SLHDSA_SPEC`). Only pure SLH-DSA (`slh_sign` and `slh_verify`,
+ * FIPS 205 §10.2.1 and §10.3) with the empty context string is used, never
+ * HashSLH-DSA.
+ */
+export const SLH_DSA_ALGORITHMS = ['SLH-DSA-SHA2-128f'] as const;
+
+/** An SLH-DSA parameter set. See {@link SLH_DSA_ALGORITHMS}. */
+export type SlhDsaAlgorithm = (typeof SLH_DSA_ALGORITHMS)[number];
+
+/** Whether `value` names an SLH-DSA parameter set of {@link SLH_DSA_ALGORITHMS}. */
+export function isSlhDsaAlgorithm(value: unknown): value is SlhDsaAlgorithm {
+  return typeof value === 'string' && (SLH_DSA_ALGORITHMS as readonly string[]).includes(value);
 }
 
 /**

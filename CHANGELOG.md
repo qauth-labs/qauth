@@ -418,6 +418,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   job when what it covers changes. For that test, `KEY_ROTATION_TEST_DAY_SECONDS`
   shortens the day of the three rotation windows to seconds; it is refused
   unless `NODE_ENV` is `test`.
+- **A hash-based second signature in the hybrid JWS, `v1-rc.1`, in
+  `@qauth-labs/core-crypto`** ([#1247], ADR-022, the 2026-12-05 amendment).
+  The library signs and verifies SLH-DSA-SHA2-128f (FIPS 205) over
+  `node:crypto`: pure SLH-DSA with the empty context, never HashSLH-DSA,
+  resolved through the `getSignatureBackend` allowlist. `@noble/post-quantum`
+  only verifies it, in tests, and the native backend stays ML-DSA only. A
+  public key is an `AKP` JWK with `alg: "SLH-DSA-SHA2-128f"` and a 32-byte
+  `pub` (`exportPublicSlhDsaJwk`, `importPublicSlhDsaJwk`). `signHybrid`
+  takes an optional SLH-DSA key and its key id, signs with it
+  asynchronously, and returns `pqcHbsSignature` and `pqcHbsAlg`; such a
+  token carries the signed `pqc_hbs_alg` and `pqc_hbs_kid` and `pqc_ver`
+  `urn:qauth:jws:parallel-hybrid:v1-rc.1`, and every other token keeps
+  `v1-rc.0`. `verifyHybrid` accepts both versions, refuses a `v1-rc.0`
+  header with a hash-based member, checks the hash-based signature after the
+  ML-DSA one, and with its new `requirePqcHbs` option refuses a token whose
+  header carries no `pqc_hbs_alg`; its new `pqcVersions` option names the
+  versions a verifier accepts. No `SIGNING_ALGORITHM_MODE` enables SLH-DSA,
+  so the server signs and publishes nothing new, and its own check, which
+  passes `pqcVersions`, still accepts `v1-rc.0` alone; #1248 gives its key
+  sets an SLH-DSA key. The parallel hybrid vectors gain 30
+  `v1-rc.1` cases and name the format `qauth-vectors/1-rc.1`, which has the
+  members of `1-rc.0` and its own JSON Schema; OpenSSL through `node:crypto`,
+  `verifyHybrid` with `@noble/post-quantum`, and the Go verifier with
+  CIRCL's `sign/slhdsa` v1.6.5 check every case.
 
 ### Changed
 
@@ -433,6 +457,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account the browser holds, for a `prompt=login`, a `max_age` or a
   dangerous scope, ends its older session as `reset`, which sends a
   back-channel logout to each app that session signed in to.
+
+- **`PQC_PARALLEL_HYBRID_ID` names `v1-rc.1`** ([#1247]). In
+  `@qauth-labs/core-crypto` the constant is now the carrier with the
+  hash-based signature; `PQC_PARALLEL_HYBRID_ID_V1_RC_0` is the earlier
+  one, which the server keeps signing and listing in
+  `pqc_ver_values_supported`, and `PQC_HEADER_MEMBERS` lists `pqc_hbs_alg`
+  and `pqc_hbs_kid` too. `@qauth-labs/resource-guard` no longer runs the
+  parallel hybrid vectors: it reads the carrier's `v1-rc.0` only, and runs
+  them again once it checks the hash-based signature (#1249).
 
 - **`@qauth-labs/resource-guard` accepts ES384 by default** ([#1245]). The
   default `allowedAlgorithms` is `['EdDSA', 'ES384']`, and for Security

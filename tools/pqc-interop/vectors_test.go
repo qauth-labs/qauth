@@ -125,6 +125,16 @@ func TestVectorReadersVerifySignatures(t *testing.T) {
 		t.Fatalf("parallel hybrid, ML-DSA-87 bit flipped: %+v", got)
 	}
 
+	// The hash-based signature of a v1-rc.1 token (#1247), with CIRCL.
+	hbs := caseInput(t, "pqc/parallel-hybrid-jws", "hbs-es384-ml-dsa-87")
+	if got, _ := readParallelHybrid(reencode(t, hbs)); got != (vectorOutcome{Valid: true}) {
+		t.Fatalf("parallel hybrid with SLH-DSA: %+v", got)
+	}
+	hbs["pqc_hbs_signature"] = flipFirstBit(t, hbs["pqc_hbs_signature"].(string))
+	if got, _ := readParallelHybrid(reencode(t, hbs)); got != refused("hbs-signature") {
+		t.Fatalf("parallel hybrid, SLH-DSA bit flipped: %+v", got)
+	}
+
 	for _, id := range []string{"draft-07-example-ml-dsa-44-ed25519", "draft-07-example-ml-dsa-65-es384"} {
 		composite := caseInput(t, "pqc/composite-jws", id)
 		parts := strings.Split(composite["jws"].(string), ".")

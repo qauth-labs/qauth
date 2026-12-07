@@ -2,6 +2,7 @@ import { UnsecuredJWT } from 'jose';
 
 import { isMlDsaAlgorithm, type MlDsaAlgorithm } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
+import { decodeCanonicalBase64url } from './base64url';
 import { CryptoVerificationError } from './errors';
 import type { PqcBackendSelection } from './hybrid-signing';
 import { ML_DSA_LENGTHS, type MlDsaKey } from './keys';
@@ -27,7 +28,15 @@ import { toCryptoVerificationError, type VerifiedToken, type VerifyOptions } fro
  */
 
 /** Members a plain ML-DSA JWS header never carries: it is no hybrid carrier, and nothing is critical. */
-const REFUSED_HEADER_MEMBERS = ['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid'] as const;
+const REFUSED_HEADER_MEMBERS = [
+  'crit',
+  'b64',
+  'pqc_ver',
+  'pqc_alg',
+  'pqc_kid',
+  'pqc_hbs_alg',
+  'pqc_hbs_kid',
+] as const;
 
 /** The members {@link signMlDsaJws} writes in the protected header besides `alg`. */
 export interface MlDsaJwsHeader {
@@ -39,18 +48,6 @@ export interface MlDsaJwsHeader {
 
 function encodeJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
-}
-
-/** Base64url without padding whose decoding encodes back to the same text: one form per value. */
-function decodeCanonicalBase64url(encoded: string, what: string): Buffer {
-  if (!/^[A-Za-z0-9_-]*$/.test(encoded)) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not base64url` });
-  }
-  const bytes = Buffer.from(encoded, 'base64url');
-  if (bytes.toString('base64url') !== encoded) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not canonical base64url` });
-  }
-  return bytes;
 }
 
 /**

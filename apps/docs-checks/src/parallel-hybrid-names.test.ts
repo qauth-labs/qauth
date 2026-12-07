@@ -9,22 +9,26 @@ import { REPO_ROOT } from './workspace';
  * The parallel hybrid carrier's names, the same in the code and in the records
  * that define them (#1199, ADR-018 §3 and §5, ADR-005).
  *
- * The carrier puts private names on the wire: three protected-header members,
- * the members that deliver the detached signature (introspection's, and a
- * body's beside its token, #1233) and the discovery members.
+ * The carrier puts private names on the wire: five protected-header members
+ * (`pqc_hbs_alg` and `pqc_hbs_kid` since #1247), the members that deliver the
+ * detached signature (introspection's, and a body's beside its token, #1233)
+ * and the discovery members.
  * They become part of the 1.0 promise, and an Internet-Draft fixes them. The
- * code holds them in `hybrid-constants.ts`; ADR-005 and the verifier guide
- * tell implementers what they are. This check fails when:
+ * code holds them in `hybrid-constants.ts`; ADR-005 defines the carrier up to
+ * `v1-rc.0`, ADR-022 its hash-based signature and `v1-rc.1`, and the verifier
+ * guide tells implementers all of it. This check fails when:
  *
- * - ADR-005 or the verifier guide misses one of the code's names, or the
- *   code's versioned identifier;
+ * - ADR-005 misses one of the code's `v1-rc.0` names or that identifier, or
+ *   the verifier guide misses one of the code's names or identifiers;
  * - either names a carrier identifier (`urn:qauth:jws:parallel-hybrid:…`)
- *   that is not the code's;
+ *   other than the ones it must;
+ * - ADR-022 does not name `v1-rc.1` and the hash-based members;
  * - either names, in inline code, a `pqc` member the code does not define,
  *   unless it is listed below as decided but not built, or as an operational
  *   name with the file that defines it;
- * - a token of the shared vectors that the rules accept carries another
- *   version than the code's.
+ * - a token of the shared vectors that the rules accept carries a version the
+ *   code does not define, or a hash-based member under another version than
+ *   `v1-rc.1`.
  *
  * The Internet-Draft's source lives outside this repository. Its test-vector
  * appendix is made from the vector file read here; its prose and its IANA
@@ -38,9 +42,10 @@ import { REPO_ROOT } from './workspace';
 const CONSTANTS_PATH = 'libs/core/crypto/src/lib/hybrid-constants.ts';
 const ADR_005_PATH = 'docs/adr/005-pqc-hybrid-signing.md';
 const GUIDE_PATH = 'apps/docs-site/src/content/docs/operate/pqc-verifier-guide.md';
+const ADR_022_PATH = 'docs/adr/022-pqc-signature-delivery.md';
 const VECTORS_PATH = 'test-vectors/pqc/parallel-hybrid-jws.json';
 
-/** The constants of `hybrid-constants.ts` that name the carrier on the wire. */
+/** The constants of `hybrid-constants.ts` that name the carrier of `v1-rc.0` on the wire. */
 const WIRE_NAME_CONSTANTS = [
   'PQC_HEADER_VERSION_MEMBER',
   'PQC_HEADER_ALG_MEMBER',
@@ -49,6 +54,9 @@ const WIRE_NAME_CONSTANTS = [
   'PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER',
   'PQC_VERSIONS_METADATA_MEMBER',
 ] as const;
+
+/** The constants of the header members of the hash-based signature, `v1-rc.1` (#1247, ADR-022). */
+const HBS_WIRE_NAME_CONSTANTS = ['PQC_HBS_HEADER_ALG_MEMBER', 'PQC_HBS_HEADER_KID_MEMBER'] as const;
 
 /**
  * The token members whose detached signature a body carries beside them
@@ -91,14 +99,24 @@ function constantValue(source: string, name: string): string {
 }
 
 const constants = read(CONSTANTS_PATH);
+const IDENTIFIER_RC_0 = constantValue(constants, 'PQC_PARALLEL_HYBRID_ID_V1_RC_0');
 const IDENTIFIER = constantValue(constants, 'PQC_PARALLEL_HYBRID_ID');
+const IDENTIFIERS = [IDENTIFIER_RC_0, IDENTIFIER];
 const SIGNATURE_MEMBER_SUFFIX = constantValue(constants, 'PQC_SIGNATURE_MEMBER_SUFFIX');
-const WIRE_NAMES = [
+const RC_0_WIRE_NAMES = [
   ...WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name)),
   ...BODY_TOKEN_MEMBERS.map((member) => `${member}${SIGNATURE_MEMBER_SUFFIX}`),
 ];
+const HBS_WIRE_NAMES = HBS_WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name));
+const WIRE_NAMES = [...RC_0_WIRE_NAMES, ...HBS_WIRE_NAMES];
+/** The protected-header members, whose presence makes a token hybrid. */
+const HEADER_MEMBERS = [...RC_0_WIRE_NAMES.slice(0, 3), ...HBS_WIRE_NAMES];
 
-const DOCUMENTS = [ADR_005_PATH, GUIDE_PATH] as const;
+/** Each record, with the identifiers and the names it must give. */
+const DOCUMENTS = [
+  { path: ADR_005_PATH, identifiers: [IDENTIFIER_RC_0], names: RC_0_WIRE_NAMES },
+  { path: GUIDE_PATH, identifiers: IDENTIFIERS, names: WIRE_NAMES },
+] as const;
 
 /** Every name in inline code that contains `pqc_`, lower-case snake_case. */
 function inlinePqcNames(text: string): Set<string> {
@@ -111,8 +129,14 @@ function carrierIdentifiers(text: string): Set<string> {
 }
 
 describe('the parallel hybrid carrier names (#1199)', () => {
-  it('reads the identifier and the wire names from the code', () => {
-    expect(IDENTIFIER).toMatch(/^urn:qauth:jws:parallel-hybrid:v1-rc\.\d+$/);
+  it('reads the identifiers and the wire names from the code', () => {
+    for (const identifier of IDENTIFIERS) {
+      expect(identifier).toMatch(/^urn:qauth:jws:parallel-hybrid:v1-rc\.\d+$/);
+    }
+    expect(IDENTIFIERS).toEqual([
+      'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+      'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+    ]);
     expect(WIRE_NAMES).toEqual([
       'pqc_ver',
       'pqc_alg',
@@ -121,17 +145,25 @@ describe('the parallel hybrid carrier names (#1199)', () => {
       'pqc_signature_endpoint',
       'pqc_ver_values_supported',
       'access_token_pqc_signature',
+      'pqc_hbs_alg',
+      'pqc_hbs_kid',
     ]);
   });
 
-  describe.each(DOCUMENTS)('%s', (path) => {
+  it('finds v1-rc.1 and the hash-based members in ADR-022, which decides them (#1247)', () => {
+    const text = read(ADR_022_PATH);
+    expect(carrierIdentifiers(text).has(IDENTIFIER)).toBe(true);
+    for (const name of HBS_WIRE_NAMES) expect(inlinePqcNames(text).has(name)).toBe(true);
+  });
+
+  describe.each(DOCUMENTS)('$path', ({ path, identifiers, names }) => {
     const text = read(path);
 
-    it("names the code's identifier, and no other carrier identifier", () => {
-      expect([...carrierIdentifiers(text)]).toEqual([IDENTIFIER]);
+    it("names the code's identifiers it must, and no other carrier identifier", () => {
+      expect([...carrierIdentifiers(text)].sort()).toEqual([...identifiers].sort());
     });
 
-    it.each(WIRE_NAMES)('names `%s` in inline code', (name) => {
+    it.each(names)('names `%s` in inline code', (name) => {
       expect(inlinePqcNames(text).has(name), `${path} does not name \`${name}\``).toBe(true);
     });
 
@@ -154,20 +186,33 @@ describe('the parallel hybrid carrier names (#1199)', () => {
     expect(read(file)).toContain(name);
   });
 
-  it("gives every vector token the rules accept the code's identifier, or no PQC member", () => {
+  it("gives every vector token the rules accept one of the code's identifiers, or no PQC member", () => {
     const vectors = JSON.parse(read(VECTORS_PATH)) as {
       description: string;
       cases: { id: string; input: { token: string }; expected: { valid: boolean } }[];
     };
-    expect(vectors.description).toContain(IDENTIFIER);
+    for (const identifier of IDENTIFIERS) expect(vectors.description).toContain(identifier);
     const accepted = vectors.cases.filter((c) => c.expected.valid);
     expect(accepted.length).toBeGreaterThan(0);
     for (const { id, input } of accepted) {
       const header = JSON.parse(
         Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
       ) as Record<string, unknown>;
-      const hybrid = WIRE_NAMES.slice(0, 3).some((member) => header[member] !== undefined);
-      if (hybrid) expect(header['pqc_ver'], id).toBe(IDENTIFIER);
+      const hybrid = HEADER_MEMBERS.some((member) => header[member] !== undefined);
+      if (hybrid) expect(IDENTIFIERS, id).toContain(header['pqc_ver']);
+      // The hash-based members only under v1-rc.1 (ADR-022).
+      if (HBS_WIRE_NAMES.some((member) => header[member] !== undefined)) {
+        expect(header['pqc_ver'], id).toBe(IDENTIFIER);
+      }
     }
+    expect(
+      accepted.some(
+        ({ input }) =>
+          input.token.split('.')[0] !== undefined &&
+          /pqc_hbs_alg/.test(
+            Buffer.from(input.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+          )
+      )
+    ).toBe(true);
   });
 });

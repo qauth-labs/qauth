@@ -81,7 +81,8 @@ the adapter. For each SDK:
 2. Load the adapter. Compare its function names with `families`. **Fail when a claimed family has no
    function**, and when a function's family is not claimed.
 3. For each claimed family, read `test-vectors/<family>.json`. Fail when there is no such file.
-   Refuse the file unless its `schema` is `"qauth-vectors/1-rc.0"`.
+   Refuse the file unless its `schema` is `"qauth-vectors/1-rc.0"` or `"qauth-vectors/1-rc.1"`
+   (#1247), which has the same members.
 4. For each case, in file order and one at a time: call the family's function with a fresh copy of
    `input`. Compare what it returns with `expected` as JSON values: objects member by member, in any
    member order; arrays element by element, in order; strings, numbers, booleans and `null` by
@@ -127,7 +128,7 @@ def differences(expected, actual, path=""):
 def run_family(family, function, root):
     with open(f"{root}/test-vectors/{family}.json", encoding="utf-8") as f:
         vectors = json.load(f)
-    if vectors["schema"] != "qauth-vectors/1-rc.0":
+    if vectors["schema"] not in ("qauth-vectors/1-rc.0", "qauth-vectors/1-rc.1"):
         raise ValueError(f"unsupported vector format {vectors['schema']!r}")
     failures = []
     for case in vectors["cases"]:
@@ -207,23 +208,23 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 
 ## Who runs what
 
-| Family                          | Run by                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------- |
-| `jwt/access-token`              | `resource-guard`; the server (`libs/server/jwt`)                                             |
-| `resource/bearer-challenge`     | `resource-guard`                                                                             |
-| `resource/metadata`             | `resource-guard`                                                                             |
-| `resource/scope-check`          | `resource-guard`                                                                             |
-| `resource/jwks-cache`           | `resource-guard`                                                                             |
-| `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                 |
-| `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                 |
-| `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                 |
-| `pkce/s256`                     | the server (`libs/server/pkce`); the Node SDK, with redirect login (#598)                    |
-| `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)            |
-| `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667) |
-| `pqc/parallel-hybrid-jws`       | the server (`libs/server/jwt`), a reference reader and `resource-guard`                      |
-| `interaction/steps`             | the server (`libs/server/step-grammar`)                                                      |
-| `interaction/proof-of-work`     | the server (`libs/server/sign-in-engine`) and `libs/shared/interaction-client`               |
-| `webhooks/signature`            | a reference reader                                                                           |
+| Family                          | Run by                                                                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `jwt/access-token`              | `resource-guard`; the server (`libs/server/jwt`)                                                                         |
+| `resource/bearer-challenge`     | `resource-guard`                                                                                                         |
+| `resource/metadata`             | `resource-guard`                                                                                                         |
+| `resource/scope-check`          | `resource-guard`                                                                                                         |
+| `resource/jwks-cache`           | `resource-guard`                                                                                                         |
+| `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                                             |
+| `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                                             |
+| `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                                             |
+| `pkce/s256`                     | the server (`libs/server/pkce`); the Node SDK, with redirect login (#598)                                                |
+| `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)                                        |
+| `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667)                             |
+| `pqc/parallel-hybrid-jws`       | the server (`libs/server/jwt`) and a reference reader; `resource-guard`, once it checks the hash-based signature (#1249) |
+| `interaction/steps`             | the server (`libs/server/step-grammar`)                                                                                  |
+| `interaction/proof-of-work`     | the server (`libs/server/sign-in-engine`) and `libs/shared/interaction-client`                                           |
+| `webhooks/signature`            | a reference reader                                                                                                       |
 
 A reference reader is a test in `libs/shared/test-vectors` written from the file's description with
 `node:crypto` alone, which shows the file can be implemented as written until an SDK runs it. An

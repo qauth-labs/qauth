@@ -17,7 +17,7 @@ import {
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_VERSION_MEMBER,
-  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcAlgorithm,
   type SignatureAlgorithm,
   signMlDsaJwsWith,
@@ -1088,12 +1088,14 @@ export function createInProcessSignerWithKeyLists(
         }
 
         // The signed pqc_alg names the parameter set of the key that signs
-        // the second half; a verifier refuses any other (#1198).
+        // the second half; a verifier refuses any other (#1198). No key set
+        // has an SLH-DSA key yet, so the token is a v1-rc.0 one: v1-rc.1 is
+        // only for a token with the hash-based signature (ADR-022, #1248).
         const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, edKey, {
           alg: classical,
           kid: edRecord.kid,
           typ,
-          [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
+          [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
           [PQC_HEADER_ALG_MEMBER]: pqcAlg,
           [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
         });

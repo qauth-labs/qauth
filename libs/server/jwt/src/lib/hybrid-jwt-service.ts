@@ -2,6 +2,7 @@ import {
   type HybridSignedToken,
   type HybridSigningKey,
   type HybridVerifyKey,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcBackendSelection,
   signHybrid,
   verifyHybrid,
@@ -100,6 +101,10 @@ export async function verifyHybridAccessToken(
     // The realm's classical key is Ed25519 or P-384 (#1245); the key decides.
     algorithms: [...ACCESS_TOKEN_ALGORITHMS],
     requirePqc: options.requirePqc,
+    // The version the server signs (the in-process signer) and lists in
+    // `pqc_ver_values_supported`: its own check accepts no `v1-rc.1` token
+    // before #1248 gives a key set an SLH-DSA key.
+    pqcVersions: [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
     enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
     ...(options.audience !== undefined ? { audience: options.audience } : {}),

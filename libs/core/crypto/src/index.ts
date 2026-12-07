@@ -3,6 +3,7 @@ export {
   type HybridClassicalAlgorithm,
   isHybridClassicalAlgorithm,
   isMlDsaAlgorithm,
+  isSlhDsaAlgorithm,
   JOSE_P256_CURVE,
   JOSE_P384_CURVE,
   JWE_CONTENT_ENCRYPTION_ALGORITHMS,
@@ -13,6 +14,8 @@ export {
   ML_DSA_ALGORITHMS,
   type MlDsaAlgorithm,
   type SignatureAlgorithm,
+  SLH_DSA_ALGORITHMS,
+  type SlhDsaAlgorithm,
 } from './lib/algorithms';
 export {
   getSignatureBackend,
@@ -20,6 +23,7 @@ export {
   resetSignatureBackends,
 } from './lib/backend-registry';
 export { deriveMlDsaPublicKey, deriveMlDsaPublicKeyAndZeroize } from './lib/backends/ml-dsa';
+export { deriveSlhDsaPublicKey } from './lib/backends/slh-dsa';
 export {
   type EncryptionKey,
   EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS,
@@ -40,37 +44,53 @@ export {
 } from './lib/errors';
 export {
   assertsPqc,
+  assertsPqcHbs,
   isPqcAlgorithm,
+  isPqcHbsAlgorithm,
+  isPqcParallelHybridId,
   PQC_AKP_PUBLIC_JWK_MEMBERS,
   PQC_ALG_ML_DSA_65,
   PQC_ALG_ML_DSA_87,
   PQC_ALGORITHMS,
+  PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+  PQC_HBS_ALGORITHMS,
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_HEADER_KID_MEMBER,
+  PQC_HBS_HEADER_MEMBERS,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_MEMBERS,
   PQC_HEADER_VERSION_MEMBER,
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
+  PQC_JOSE_SLHDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+  PQC_PARALLEL_HYBRID_IDS,
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_SIGNATURE_MEMBER,
   PQC_SIGNATURE_MEMBER_SUFFIX,
   PQC_VERSIONS_METADATA_MEMBER,
   type PqcAlgorithm,
+  type PqcHbsAlgorithm,
+  type PqcParallelHybridId,
   type PqcSignatureMemberOf,
   pqcSignatureMemberOf,
 } from './lib/hybrid-constants';
 export {
   extractJwsSigningInput,
+  type HybridHbsSigningKey,
   type HybridSignedToken,
   type HybridSigningKey,
   type HybridVerifyKey,
+  type HybridVerifyPolicy,
   isJwsSigningInputDigest,
   JWS_SIGNING_INPUT_DIGEST_PATTERN,
   jwsSigningInputDigest,
   type MlDsaKeyResolver,
   type PqcBackendSelection,
   signHybrid,
+  type SlhDsaKeyResolver,
   verifyHybrid,
 } from './lib/hybrid-signing';
 export {
@@ -93,8 +113,10 @@ export {
 } from './lib/key-management';
 export {
   assertMlDsaSigningKey,
+  assertSlhDsaSigningKey,
   findPrivateJwkMember,
   isMlDsaKey,
+  isSlhDsaKey,
   ML_DSA_44_LENGTHS,
   ML_DSA_65_LENGTHS,
   ML_DSA_87_LENGTHS,
@@ -106,6 +128,11 @@ export {
   type RawSigningKeyPair,
   type SigningKey,
   type SigningKeyPair,
+  SLH_DSA_LENGTHS,
+  SLH_DSA_SHA2_128F_LENGTHS,
+  SlhDsaKey,
+  type SlhDsaKeyPair,
+  type SlhDsaLengths,
 } from './lib/keys';
 export {
   importPublicMlDsaJwk,
@@ -118,6 +145,7 @@ export type {
   GenerateRawKeyPairOptions,
   ImportRawKeyOptions,
   SignatureBackend,
+  SlhDsaSignatureBackend,
 } from './lib/primitives';
 export {
   RESERVED_PROTECTED_HEADER_MEMBERS,
@@ -128,6 +156,11 @@ export {
   type VerifyOptions,
   verifyWithHeader,
 } from './lib/signing';
+export {
+  exportPublicSlhDsaJwk,
+  importPublicSlhDsaJwk,
+  type SlhDsaPublicJwk,
+} from './lib/slh-dsa-jwk';
 export {
   createTlsKeyExchangeRecorder,
   describeTlsKeyExchange,

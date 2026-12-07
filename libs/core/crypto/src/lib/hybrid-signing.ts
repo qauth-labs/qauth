@@ -7,17 +7,26 @@ import {
   type SignatureAlgorithm,
 } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
+import { decodeCanonicalBase64url } from './base64url';
 import { CryptoVerificationError } from './errors';
 import {
   assertsPqc,
+  assertsPqcHbs,
   isPqcAlgorithm,
+  isPqcHbsAlgorithm,
+  isPqcParallelHybridId,
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_HEADER_KID_MEMBER,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_VERSION_MEMBER,
   PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcAlgorithm,
+  type PqcHbsAlgorithm,
+  type PqcParallelHybridId,
 } from './hybrid-constants';
-import type { MlDsaKey, SigningKey } from './keys';
+import { type MlDsaKey, type SigningKey, SLH_DSA_LENGTHS, SlhDsaKey } from './keys';
 import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './signing';
 
 /**
@@ -29,6 +38,14 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  * key's algorithm, which the JWS `alg` names. The carrier's members mean the
  * same under both (ADR-022 §5). Where this text says Ed25519, read either.
  *
+ * Since #1247 a token may carry a THIRD signature, a hash-based one:
+ * SLH-DSA-SHA2-128f (FIPS 205), detached like the ML-DSA one and over the same
+ * JWS Signing Input, named by the signed `pqc_hbs_alg` and `pqc_hbs_kid`
+ * members (ADR-022, the 2026-12-05 amendment). Such a token carries the
+ * carrier version `urn:qauth:jws:parallel-hybrid:v1-rc.1`; one without it
+ * keeps `v1-rc.0`. The hash-based signature is added to the ML-DSA one,
+ * never in place of it.
+ *
  * ## Wire shape (the compatibility guarantee)
  *
  * A hybrid token IS an ordinary Ed25519 compact JWS produced by the existing
@@ -36,7 +53,8 @@ import { sign, type SignOptions, type VerifyOptions, verifyWithHeader } from './
  * ignores the extra NON-critical `pqc_ver`/`pqc_alg`/`pqc_kid` protected-header
  * members (#245 AC#2: classical-only verifiers keep working with zero changes).
  * `pqc_ver` names the carrier's versioned identifier,
- * `urn:qauth:jws:parallel-hybrid:v1-rc.0` (#740, ADR-018 §5). The
+ * `urn:qauth:jws:parallel-hybrid:v1-rc.0`, or `v1-rc.1` with the hash-based
+ * signature (#740, #1247, ADR-018 §5). The
  * ML-DSA signature covers the IDENTICAL JWS signing-input and is carried
  * ALONGSIDE in {@link HybridSignedToken.pqcSignature}, NEVER inside the compact
  * string. A PQC-capable verifier checks both components.
@@ -77,6 +95,23 @@ export interface HybridSigningKey {
   edKid?: string;
   /** Optional ML-DSA key id, stamped as `pqc_kid` for JWKS resolution (#246). */
   mlDsaKid?: string;
+  /**
+   * The hash-based second signature's private key and its key id (#1247,
+   * ADR-022, the 2026-12-05 amendment). When given, the token carries
+   * `pqc_ver` `v1-rc.1`, `pqc_hbs_alg` (the key's parameter set) and
+   * `pqc_hbs_kid`, and {@link HybridSignedToken.pqcHbsSignature}. Omitted,
+   * the token is a `v1-rc.0` token as before. The key id is required:
+   * every verifier refuses a hash-based signature it cannot find the key of.
+   */
+  slhDsa?: HybridHbsSigningKey;
+}
+
+/** The SLH-DSA half of a {@link HybridSigningKey} (#1247). */
+export interface HybridHbsSigningKey {
+  /** A private SLH-DSA key of a `pqc_hbs_alg` the carrier takes. */
+  key: SlhDsaKey;
+  /** Its key id in the JWKS, stamped as `pqc_hbs_kid`. */
+  kid: string;
 }
 
 /**
@@ -100,6 +135,22 @@ export type MlDsaKeyResolver = (
   signedPqcAlg: PqcAlgorithm
 ) => MlDsaKey | undefined | Promise<MlDsaKey | undefined>;
 
+/**
+ * Resolves the SLH-DSA public key of a token's hash-based signature from the
+ * key id and the parameter set the ISSUER SIGNED into `pqc_hbs_kid` and
+ * `pqc_hbs_alg` (#1247), as {@link MlDsaKeyResolver} does for ML-DSA. Return
+ * the one key of the set with that kid and that `alg`, or `undefined`;
+ * {@link verifyHybrid} then fails closed.
+ *
+ * @param signedHbsKid - Verified `pqc_hbs_kid`: always present, since a
+ *   header that asserts the hash-based signature without one is refused.
+ * @param signedHbsAlg - Verified `pqc_hbs_alg`: the parameter set the key must be of.
+ */
+export type SlhDsaKeyResolver = (
+  signedHbsKid: string,
+  signedHbsAlg: PqcHbsAlgorithm
+) => SlhDsaKey | undefined | Promise<SlhDsaKey | undefined>;
+
 export interface HybridVerifyKey {
   /**
    * Classical public key: Ed25519 or, since #1245, P-384. The token's `alg`
@@ -115,6 +166,13 @@ export interface HybridVerifyKey {
    * single-active-key case, and it must be of the signed `pqc_alg`.
    */
   mlDsa: MlDsaKey | MlDsaKeyResolver;
+  /**
+   * SLH-DSA public key, or a {@link SlhDsaKeyResolver} invoked with the SIGNED
+   * `pqc_hbs_kid` and `pqc_hbs_alg` (#1247). Without it, a token whose header
+   * asserts the hash-based signature is refused: the assertion binds, and a
+   * verifier that cannot check the signature does not accept the token.
+   */
+  slhDsa?: SlhDsaKey | SlhDsaKeyResolver;
 }
 
 /**
@@ -149,13 +207,27 @@ export interface HybridSignedToken {
    * unsigned copy would only invite misuse.
    */
   pqcAlg: PqcAlgorithm;
+  /**
+   * base64url detached SLH-DSA signature over the same JWS signing-input
+   * (#1247): 17088 bytes for SLH-DSA-SHA2-128f. Present when the token was
+   * signed with an SLH-DSA key, which its signed `pqc_hbs_alg` says.
+   */
+  pqcHbsSignature?: string;
+  /**
+   * The hash-based algorithm, an UNAUTHENTICATED transport hint like
+   * {@link pqcAlg}: {@link verifyHybrid} refuses the token when it is present
+   * and differs from the signed `pqc_hbs_alg`. Absent, the signed value
+   * alone decides. There is no transport key id either, for the reason
+   * {@link pqcAlg} gives.
+   */
+  pqcHbsAlg?: PqcHbsAlgorithm;
 }
 
 /**
  * The JWS signing-input of a compact JWS: the `base64url(header).base64url(payload)`
  * prefix (RFC 7515 §5.1) as UTF-8 bytes — the EXACT preimage the JWS signature
- * covers. Both the Ed25519 and ML-DSA signatures sign this, so any header/payload
- * mutation breaks both and neither can be swapped.
+ * covers. The Ed25519, the ML-DSA and (#1247) the SLH-DSA signatures all sign
+ * this, so any header/payload mutation breaks every one and none can be swapped.
  */
 export function extractJwsSigningInput(compactJws: string): Uint8Array {
   const lastDot = compactJws.lastIndexOf('.');
@@ -198,6 +270,14 @@ export function isJwsSigningInputDigest(value: string): boolean {
  * `pqc_alg`/`pqc_kid` in its (signed) protected header, plus a detached ML-DSA
  * signature over the same signing-input, under the parameter set of
  * `keys.mlDsa`, which `pqc_alg` names.
+ *
+ * With `keys.slhDsa` (#1247) the header also carries `pqc_hbs_alg` and
+ * `pqc_hbs_kid`, `pqc_ver` is `v1-rc.1`, and a detached SLH-DSA signature over
+ * the same signing-input comes back as `pqcHbsSignature`. It is signed
+ * asynchronously, through the SLH-DSA backend the registry resolves, so the
+ * server can run it on its own pool (#1248). Without `keys.slhDsa`, `pqc_ver`
+ * stays `v1-rc.0` (ADR-022, the 2026-12-05 amendment): a verifier of
+ * `v1-rc.0` keeps accepting every token that has no hash-based signature.
  */
 export async function signHybrid(
   claims: Record<string, unknown>,
@@ -217,24 +297,63 @@ export async function signHybrid(
         `(${HYBRID_CLASSICAL_ALGORITHMS.join(', ')})`
     );
   }
+  const hbs = keys.slhDsa;
+  if (hbs !== undefined) {
+    if (!(hbs.key instanceof SlhDsaKey) || !isPqcHbsAlgorithm(hbs.key.alg)) {
+      throw new Error(
+        `signHybrid: '${String((hbs.key as { alg?: unknown } | undefined)?.alg)}' is not a hash-based algorithm of the carrier`
+      );
+    }
+    if (typeof hbs.kid !== 'string' || hbs.kid.length === 0) {
+      throw new Error('signHybrid: the SLH-DSA key needs its key id, stamped as pqc_hbs_kid');
+    }
+    // ADR-022: a header with the hash-based members carries the ML-DSA ones
+    // too, and its key ids are always present (§5).
+    if (typeof keys.mlDsaKid !== 'string' || keys.mlDsaKid.length === 0) {
+      throw new Error(
+        'signHybrid: a token with the hash-based signature needs the ML-DSA key id, stamped as pqc_kid'
+      );
+    }
+  }
   // Resolve BEFORE signing: a disabled parameter set must abort the whole
   // operation, never leave a classical-only token behind as a silent downgrade.
+  // The same holds for the hash-based one: a token never goes out without a
+  // signature its keys name.
   const backend = getSignatureBackend(pqcAlg, options.enabledSignatureAlgorithms);
+  const hbsSigner =
+    hbs === undefined
+      ? undefined
+      : {
+          ...hbs,
+          alg: hbs.key.alg,
+          backend: getSignatureBackend(hbs.key.alg, options.enabledSignatureAlgorithms),
+        };
   const header: Record<string, unknown> = {
-    [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID,
+    // v1-rc.1 only on a token that carries the hash-based signature (ADR-022).
+    [PQC_HEADER_VERSION_MEMBER]:
+      hbsSigner === undefined ? PQC_PARALLEL_HYBRID_ID_V1_RC_0 : PQC_PARALLEL_HYBRID_ID,
     [PQC_HEADER_ALG_MEMBER]: pqcAlg,
   };
   if (keys.edKid !== undefined) header['kid'] = keys.edKid;
   if (keys.mlDsaKid !== undefined) header[PQC_HEADER_KID_MEMBER] = keys.mlDsaKid;
+  if (hbsSigner !== undefined) {
+    header[PQC_HBS_HEADER_ALG_MEMBER] = hbsSigner.alg;
+    header[PQC_HBS_HEADER_KID_MEMBER] = hbsSigner.kid;
+  }
 
   const token = await sign(claims, keys.ed, classicalAlg, { ...options, header });
   const signingInput = extractJwsSigningInput(token);
   const pqcSignature = Buffer.from(backend.sign(keys.mlDsa, signingInput)).toString('base64url');
 
-  // The key id is deliberately NOT echoed as an unsigned transport field: the
-  // authoritative copy is the `pqc_kid` member inside the Ed25519-signed
-  // protected header, which is what verifyHybrid resolves keys from (#248 F5).
-  return { token, pqcSignature, pqcAlg };
+  // The key ids are deliberately NOT echoed as unsigned transport fields: the
+  // authoritative copies are `pqc_kid` and `pqc_hbs_kid` inside the
+  // Ed25519-signed protected header, which is what verifyHybrid resolves keys
+  // from (#248 F5).
+  if (hbsSigner === undefined) return { token, pqcSignature, pqcAlg };
+  const pqcHbsSignature = Buffer.from(
+    await hbsSigner.backend.sign(hbsSigner.key, signingInput)
+  ).toString('base64url');
+  return { token, pqcSignature, pqcAlg, pqcHbsSignature, pqcHbsAlg: hbsSigner.alg };
 }
 
 /**
@@ -246,9 +365,12 @@ export async function signHybrid(
  * Every PQC decision is driven by the Ed25519-AUTHENTICATED protected header,
  * never by the unsigned transport fields of {@link HybridSignedToken}:
  *
- * - **Any signed `pqc_ver`, `pqc_alg` or `pqc_kid` present** → BINDING,
- *   irrespective of `requirePqc` (#740 widened it from `pqc_alg` alone). The
- *   signed `pqc_ver` MUST be {@link PQC_PARALLEL_HYBRID_ID} and the signed
+ * - **Any signed `pqc_ver`, `pqc_alg`, `pqc_kid`, `pqc_hbs_alg` or
+ *   `pqc_hbs_kid` present** → BINDING, irrespective of `requirePqc` (#740
+ *   widened it from `pqc_alg` alone, #1247 added the hash-based members). The
+ *   signed `pqc_ver` MUST be `v1-rc.0` or `v1-rc.1`
+ *   ({@link PQC_PARALLEL_HYBRID_ID_V1_RC_0}, {@link PQC_PARALLEL_HYBRID_ID}),
+ *   a `v1-rc.0` header MUST carry no `pqc_hbs_*` member, and the
  *   `pqc_alg` one of `PQC_ALGORITHMS` (`ML-DSA-65`, `ML-DSA-87`); the
  *   detached signature MUST be present and valid under that parameter set,
  *   the ML-DSA key MUST be of it too (#1198), and `hybrid.pqcAlg` must match
@@ -267,16 +389,40 @@ export async function signHybrid(
  * parameter set than the signed `pqc_alg` is refused (#1198), so a token that
  * names `ML-DSA-65` never verifies under an `ML-DSA-87` key, nor the reverse.
  *
+ * ## The hash-based signature (#1247, ADR-022, the 2026-12-05 amendment)
+ *
+ * Checked after the ML-DSA one, which it never replaces:
+ *
+ * - **The header carries `pqc_hbs_alg` or `pqc_hbs_kid`** → it asserts the
+ *   hash-based signature, and the assertion binds like the ML-DSA one: both
+ *   members MUST be present, `pqc_hbs_alg` one of `PQC_HBS_ALGORITHMS`
+ *   (`SLH-DSA-SHA2-128f`); `pqcHbsSignature` MUST be present and of the
+ *   set's length (17088 bytes); `pqcHbsAlg`, when the transport reports it,
+ *   MUST equal the signed `pqc_hbs_alg`; exactly one key of that set MUST
+ *   resolve for the signed `pqc_hbs_kid`; and the signature MUST verify over
+ *   the same JWS Signing Input, pure SLH-DSA with the empty context.
+ * - **It carries neither** → the token verifies on its ML-DSA signature,
+ *   unless `requirePqcHbs` is set. A verifier that knows the issuer signs
+ *   with an SLH-DSA key sets it; otherwise an attacker who forged the
+ *   classical and the ML-DSA signatures would simply leave the members out.
+ *   `requirePqcHbs` implies `requirePqc`.
+ *
+ * The version never decides whether the hash-based signature is required:
+ * a `v1-rc.1` header without the members is accepted where the policy
+ * allows it. The policy decides.
+ *
  * @throws CryptoVerificationError if the classical component fails, if a signed
  * PQC assertion is unsatisfied (unknown version, unsupported algorithm,
  * absent/mismatched/invalid signature), if no ML-DSA key of the signed
- * `pqc_alg` resolves for the signed `pqc_kid`, or if `requirePqc` is set on a
- * token carrying no signed PQC assertion.
+ * `pqc_alg` resolves for the signed `pqc_kid`, or no SLH-DSA key of the signed
+ * `pqc_hbs_alg` for the signed `pqc_hbs_kid`, if `requirePqc` or
+ * `requirePqcHbs` is set on a token carrying no signed PQC assertion, or if
+ * `requirePqcHbs` is set on a token whose header carries no `pqc_hbs_alg`.
  */
 export async function verifyHybrid(
   hybrid: HybridSignedToken,
   keys: HybridVerifyKey,
-  options: VerifyOptions & PqcBackendSelection & { requirePqc: boolean }
+  options: VerifyOptions & PqcBackendSelection & HybridVerifyPolicy
 ): Promise<Record<string, unknown>> {
   // 1. Classical (Ed25519 or P-384) — covers the header (incl.
   //    pqc_ver/pqc_alg/pqc_kid) and the payload.
@@ -294,7 +440,7 @@ export async function verifyHybrid(
   if (!assertsPqc(protectedHeader)) {
     // No issuer-signed PQC assertion. An attached signature is unvouched-for,
     // so it can neither be trusted nor satisfy a `requirePqc` policy.
-    if (options.requirePqc) {
+    if (options.requirePqc || options.requirePqcHbs === true) {
       throw new CryptoVerificationError('invalid', {
         detail: 'PQC signature required but the signed header asserts none (no pqc_ver/pqc_alg)',
       });
@@ -304,12 +450,23 @@ export async function verifyHybrid(
 
   // From here the issuer SIGNED a PQC assertion: it is binding as a whole.
   const signedVersion = protectedHeader[PQC_HEADER_VERSION_MEMBER];
-  if (signedVersion !== PQC_PARALLEL_HYBRID_ID) {
+  if (
+    !isPqcParallelHybridId(signedVersion) ||
+    (options.pqcVersions !== undefined && !options.pqcVersions.includes(signedVersion))
+  ) {
     throw new CryptoVerificationError('invalid', {
       detail:
         signedVersion === undefined
           ? 'signed PQC header carries no pqc_ver'
           : `unsupported signed pqc_ver: ${String(signedVersion)}`,
+    });
+  }
+  // v1-rc.0 has no hash-based signature: a verifier of v1-rc.0 would ignore
+  // the members, so a header that pairs them is refused (ADR-022).
+  const assertsHbs = assertsPqcHbs(protectedHeader);
+  if (signedVersion === PQC_PARALLEL_HYBRID_ID_V1_RC_0 && assertsHbs) {
+    throw new CryptoVerificationError('invalid', {
+      detail: `signed pqc_ver ${PQC_PARALLEL_HYBRID_ID_V1_RC_0} carries a hash-based signature member`,
     });
   }
   const signedPqcAlg = protectedHeader[PQC_HEADER_ALG_MEMBER];
@@ -382,8 +539,10 @@ export async function verifyHybrid(
   // The noble backend throws CryptoVerificationError already, but a REGISTERED
   // backend (the native #244 addon, or any third-party one) is outside our
   // control, so normalise anything else it throws.
+  // Awaited, so a registered backend whose verify rejects instead of
+  // throwing refuses the token too.
   try {
-    backend.verify(mlDsaKey, signingInput, signatureBytes);
+    await backend.verify(mlDsaKey, signingInput, signatureBytes);
   } catch (cause) {
     if (cause instanceof CryptoVerificationError) throw cause;
     throw new CryptoVerificationError('invalid', {
@@ -392,5 +551,132 @@ export async function verifyHybrid(
     });
   }
 
+  // 4. The hash-based signature (#1247), after the ML-DSA one.
+  if (!assertsHbs) {
+    if (options.requirePqcHbs === true) {
+      throw new CryptoVerificationError('invalid', {
+        detail: 'the hash-based signature is required but the signed header carries no pqc_hbs_alg',
+      });
+    }
+    return claims;
+  }
+  await verifyHbsSignature(hybrid, keys, options, protectedHeader, signingInput);
   return claims;
+}
+
+/** The verifier's policy beside the verify options (#1247). */
+export interface HybridVerifyPolicy {
+  /**
+   * Refuse a token whose signed header asserts no post-quantum signature.
+   * Since #740 a header that asserts one binds whatever this says.
+   */
+  requirePqc: boolean;
+  /**
+   * Refuse a token whose signed header carries no `pqc_hbs_alg` (#1247,
+   * ADR-022, the 2026-12-05 amendment): set it once the issuer signs with an
+   * SLH-DSA key, which a verifier learns from its JWKS. It implies
+   * {@link requirePqc}. Default `false`.
+   */
+  requirePqcHbs?: boolean;
+  /**
+   * The carrier versions this verifier accepts, a subset of
+   * `PQC_PARALLEL_HYBRID_IDS` (the default). A signed `pqc_ver` outside
+   * it is refused as an unsupported version. The server passes the versions
+   * it signs, so its own check accepts no `v1-rc.1` token before #1248.
+   */
+  pqcVersions?: readonly PqcParallelHybridId[];
+}
+
+/**
+ * Check the hash-based signature of a token whose signed header asserts one,
+ * in the order of the ADR-022 amendment: both members, the algorithm, the
+ * signature's presence and length, the transport's algorithm, the key, then
+ * the signature itself.
+ */
+async function verifyHbsSignature(
+  hybrid: HybridSignedToken,
+  keys: HybridVerifyKey,
+  options: PqcBackendSelection,
+  protectedHeader: Readonly<Record<string, unknown>>,
+  signingInput: Uint8Array
+): Promise<void> {
+  const refuse = (detail: string, cause?: unknown): never => {
+    throw new CryptoVerificationError('invalid', {
+      detail,
+      ...(cause === undefined ? {} : { cause }),
+    });
+  };
+  const signedHbsAlg = protectedHeader[PQC_HBS_HEADER_ALG_MEMBER];
+  if (!isPqcHbsAlgorithm(signedHbsAlg)) {
+    return refuse(
+      signedHbsAlg === undefined
+        ? 'signed header asserts the hash-based signature but carries no pqc_hbs_alg'
+        : `unsupported signed pqc_hbs_alg: ${String(signedHbsAlg)}`
+    );
+  }
+  const signedHbsKid = protectedHeader[PQC_HBS_HEADER_KID_MEMBER];
+  if (typeof signedHbsKid !== 'string') {
+    return refuse(
+      signedHbsKid === undefined
+        ? 'signed header asserts the hash-based signature but carries no pqc_hbs_kid'
+        : 'signed pqc_hbs_kid is not a string'
+    );
+  }
+  if (typeof hybrid.pqcHbsSignature !== 'string' || hybrid.pqcHbsSignature.length === 0) {
+    return refuse(
+      'signed pqc_hbs_alg present but the hash-based signature absent (downgrade attempt)'
+    );
+  }
+  // Unpadded canonical base64url only, so one signature has one spelling
+  // and every verifier reads the same bytes.
+  let signatureBytes: Uint8Array;
+  try {
+    signatureBytes = new Uint8Array(
+      decodeCanonicalBase64url(hybrid.pqcHbsSignature, `the ${signedHbsAlg} signature`)
+    );
+  } catch (cause) {
+    return refuse(`${signedHbsAlg} signature verification failed: not canonical base64url`, cause);
+  }
+  const length = SLH_DSA_LENGTHS[signedHbsAlg].signature;
+  if (signatureBytes.length !== length) {
+    return refuse(
+      `${signedHbsAlg} signature verification failed: ${signatureBytes.length} bytes, not ${length}`
+    );
+  }
+  // The unsigned transport hint must agree with the signed truth when present.
+  if (hybrid.pqcHbsAlg !== undefined && hybrid.pqcHbsAlg !== signedHbsAlg) {
+    return refuse('pqcHbsAlg does not match the signed pqc_hbs_alg header');
+  }
+
+  // The key comes from the SIGNED pqc_hbs_kid and pqc_hbs_alg only. A resolver
+  // may reject with anything: normalise it to a verification failure.
+  let slhDsaKey: SlhDsaKey | undefined;
+  try {
+    slhDsaKey =
+      typeof keys.slhDsa === 'function'
+        ? await keys.slhDsa(signedHbsKid, signedHbsAlg)
+        : keys.slhDsa;
+  } catch (cause) {
+    return refuse(`failed to resolve an ${signedHbsAlg} key for the signed pqc_hbs_kid`, cause);
+  }
+  if (slhDsaKey === undefined) {
+    return refuse(`no ${signedHbsAlg} key resolved for the signed pqc_hbs_kid`);
+  }
+  if (!(slhDsaKey instanceof SlhDsaKey) || slhDsaKey.alg !== signedHbsAlg) {
+    return refuse(
+      `the signed pqc_hbs_alg is ${signedHbsAlg}, but the key for its pqc_hbs_kid is ${String((slhDsaKey as { alg?: unknown }).alg)}`
+    );
+  }
+
+  // Outside the try below, as for ML-DSA: a disabled parameter set is an
+  // operator's misconfiguration, not a bad token, and propagates as itself.
+  const backend = getSignatureBackend(signedHbsAlg, options.enabledSignatureAlgorithms);
+  // Awaited: #1248's signing pool may verify off the thread, and a rejection
+  // must refuse the token, never pass it.
+  try {
+    await backend.verify(slhDsaKey, signingInput, signatureBytes);
+  } catch (cause) {
+    if (cause instanceof CryptoVerificationError) throw cause;
+    return refuse(`${signedHbsAlg} signature verification failed`, cause);
+  }
 }
