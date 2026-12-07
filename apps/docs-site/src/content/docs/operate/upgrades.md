@@ -1995,9 +1995,11 @@ box), and `agent_client`, whether the client was an agent when it was
 approved. `/oauth/token` issues a code approved for an agent, or whose client
 is an agent now, a refresh token only when the code is remembered. Both
 columns are `NOT NULL` with the constant default `false`, so the migration
-rewrites no row and holds its lock only while it changes the catalog, and the
-previous release, which names neither column, keeps inserting codes during a
-rolling upgrade.
+rewrites no row: it changes the catalog only. Its lock on
+`authorization_codes` is held until the migration run commits, since the
+runner applies every pending migration in one transaction, so no code is
+minted or redeemed until the whole run is done. The previous release, which
+names neither column, keeps inserting codes during a rolling upgrade.
 
 Every code those inserts write, and every code already stored when the
 migration runs, reads `false`. An agent that redeems such a code on the new
