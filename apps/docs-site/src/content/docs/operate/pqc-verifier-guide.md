@@ -75,7 +75,9 @@ response that hands it out. Three non-critical protected-header members
 advertise the PQC signature to verifiers that care: `pqc_ver`, the version of
 the construction (`urn:qauth:jws:parallel-hybrid:v1-rc.0`), `pqc_alg` and
 `pqc_kid`. A classical verifier ignores them. This is why existing verifiers
-need no changes.
+need no changes. The carrier's next version, `urn:qauth:jws:parallel-hybrid:v1-rc.1`,
+adds a hash-based second post-quantum signature beside the ML-DSA one
+([below](#v1-rc1-the-hash-based-second-signature)); the server signs none yet.
 
 The construction is written up as an individual JOSE Internet-Draft,
 `draft-ayan-jose-parallel-hybrid-jws-00` (#740), with the verification rules
@@ -306,6 +308,37 @@ a draft revision cannot silently change the wire shape:
 > for alg-identifier policy. See the
 > [security review](/reference/records/security/005-pqc-hybrid-signing-review/).
 
+### `v1-rc.1`: the hash-based second signature
+
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (the 2026-12-05
+amendment) gives every hybrid token a second detached post-quantum signature,
+SLH-DSA-SHA2-128f (FIPS 205), over the same JWS signing-input. SLH-DSA rests on
+its hash function alone, so a token holds while either post-quantum signature
+holds. `@qauth-labs/core-crypto` signs and verifies it since #1247; the server
+signs none yet.
+
+- **The header.** Two more non-critical protected-header members name it:
+  `pqc_hbs_alg`, the hash-based algorithm (`SLH-DSA-SHA2-128f`, the only one
+  the carrier takes), and `pqc_hbs_kid`, the key id of the SLH-DSA key in the
+  JWKS. A header that carries either also carries the ML-DSA members: the
+  hash-based signature is added to the ML-DSA one, never in place of it.
+- **The version.** A token with the hash-based signature carries `pqc_ver`
+  `urn:qauth:jws:parallel-hybrid:v1-rc.1`; one without it keeps
+  `urn:qauth:jws:parallel-hybrid:v1-rc.0`. A verifier of `v1-rc.0` alone would
+  ignore the new members, so it refuses a `v1-rc.1` token as an unknown version,
+  and never reads it as classical.
+- **The signature.** Pure SLH-DSA (`slh_sign`, FIPS 205 §10.2.1) with the empty
+  context string, never HashSLH-DSA: 17088 raw bytes, 22784 base64url
+  characters. Signing is randomized.
+- **The key.** An RFC 9964 `AKP` JWK with `alg` `SLH-DSA-SHA2-128f` and `pub`
+  the 32-byte public key (`PK.seed` followed by `PK.root`), 43 characters, with
+  the same members as an ML-DSA key. The algorithm name is FIPS 205's set in the
+  spelling of `draft-ietf-cose-sphincs-plus-11`, which registers only the small
+  sets; it stays unregistered until IANA registers it.
+- **Delivery.** The ways that hand a verifier the hash-based signature, and the
+  server's key sets that make it, come with #1248. No QAuth server issues a
+  `v1-rc.1` token before then, and none by default before #1195.
+
 **The AKP key members are stable**: RFC 9964 is a published Standards Track
 RFC, so `kty`/`alg`/`pub` will not change under you. The three header members
 are unregistered, but their names and the identifier are fixed by the draft: a
@@ -348,11 +381,13 @@ is a checklist for building it yourself:
       them would refuse every hybrid token. Never set your downgrade policy
       from the member: it is the issuer's description, not your requirement.
 - [ ] Treat a token whose signed header carries **any** of `pqc_ver`,
-      `pqc_alg` and `pqc_kid` as asserting a PQC signature, and check all of
-      the rest. Reject it when `pqc_ver` is not
-      `urn:qauth:jws:parallel-hybrid:v1-rc.0` or `pqc_alg` is neither
-      `ML-DSA-65` nor `ML-DSA-87`, or names one your library does not verify:
-      an unknown version or algorithm is not a classical token.
+      `pqc_alg`, `pqc_kid`, `pqc_hbs_alg` and `pqc_hbs_kid` as asserting a PQC
+      signature, and check all of the rest. Reject it when `pqc_ver` is neither
+      `urn:qauth:jws:parallel-hybrid:v1-rc.0` nor
+      `urn:qauth:jws:parallel-hybrid:v1-rc.1`, when a `v1-rc.0` header carries
+      `pqc_hbs_alg` or `pqc_hbs_kid`, or when `pqc_alg` is neither `ML-DSA-65`
+      nor `ML-DSA-87`, or names one your library does not verify: an unknown
+      version or algorithm is not a classical token.
 - [ ] Ignore a detached signature you receive for a token whose signed header
       carries none of the three: nothing the issuer signed vouches for it, so
       it never satisfies a policy that requires a PQC signature.
@@ -378,6 +413,16 @@ is a checklist for building it yourself:
       set the signed `pqc_alg` names, over those exact bytes with the `AKP`
       public key. (This is the same preimage the Ed25519
       signature covers, so tampering breaks both.)
+- [ ] When the signed header carries `pqc_hbs_alg` or `pqc_hbs_kid`, check the
+      hash-based signature after the ML-DSA one, in this order: both members
+      are present and `pqc_hbs_alg` is `SLH-DSA-SHA2-128f`; the signature is
+      present and 17088 bytes long; an algorithm the transport reports with it
+      equals the signed `pqc_hbs_alg`; exactly one `AKP` key of that `alg` has
+      the signed `pqc_hbs_kid`; and the signature verifies with it, pure
+      SLH-DSA with the empty context (`slh_verify`), over the same signing
+      input. Any failure refuses the token, whatever your policy. A
+      hash-based signature beside a header without these members is ignored,
+      like an unvouched ML-DSA one.
 - [ ] Decide your **downgrade policy**, per issuer, in your configuration.
       Verifying the Ed25519 signature is the classical floor; require the PQC
       component wherever you expect post-quantum assurance. Never infer that
@@ -388,9 +433,19 @@ is a checklist for building it yourself:
       carries any of `pqc_ver`, `pqc_alg` and `pqc_kid` but whose detached
       signature you cannot retrieve is unverifiable, not a degraded-but-valid
       token, whatever your policy.
+- [ ] Once the issuer's JWKS publishes an SLH-DSA key, **require the
+      hash-based signature** too: refuse a token whose signed header carries no
+      `pqc_hbs_alg`. Otherwise an attacker who can forge the classical and the
+      ML-DSA signatures simply leaves the hash-based members out. The version
+      does not decide this: a `v1-rc.1` header without the members passes
+      where your policy allows it. In `@qauth-labs/core-crypto`, `verifyHybrid`
+      takes this policy as its `requirePqcHbs` option, which implies
+      `requirePqc`.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
-      42 cases, each with the outcome the rules above give. The file's
+      69 cases, each with the outcome the rules above give, 27 of them on the
+      hash-based signature of `v1-rc.1` (#1247), whose new input members make
+      the file name the format `qauth-vectors/1-rc.1`. The file's
       `description` states the rules step by step. Its neighbour
       [`akp-jwk.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/akp-jwk.json)
       checks how you read the `AKP` key itself.
@@ -471,9 +526,11 @@ The guard takes the ML-DSA key from the JWKS by the token's signed `pqc_kid`,
 under the same cache rule and deny-list as the Ed25519 key: at most 5 minutes
 old, fetched again for an unknown `pqc_kid` at most once a minute. A validated
 token's `pqcVerified` is `true` exactly when the guard verified the ML-DSA-65
-signature. The guard passes the shared vectors,
-`test-vectors/pqc/parallel-hybrid-jws.json`, in both validation modes and, with
-no credentials, by reference.
+signature. The guard reads the carrier's `v1-rc.0` only: it refuses a `v1-rc.1`
+token as an unknown version, and checks no hash-based signature yet (#1249).
+It passed the shared vectors, `test-vectors/pqc/parallel-hybrid-jws.json`, in
+both validation modes and, with no credentials, by reference, until the file
+gained its `v1-rc.1` cases (#1247); it runs the file again with #1249.
 
 ## References
 

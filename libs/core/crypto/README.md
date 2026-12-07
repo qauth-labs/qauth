@@ -29,6 +29,38 @@ The native binding in
 [`@qauth-labs/crypto-native`](../crypto-native/README.md) implements the same
 backend. The auth server does not register it.
 
+### SLH-DSA, the hash-based second signature (#1247)
+
+ADR-022's 2026-12-05 amendment adds a second post-quantum signature to the
+hybrid token, SLH-DSA-SHA2-128f (FIPS 205), which rests on its hash function
+alone. Its backend signs and verifies over `node:crypto` (OpenSSL): pure
+SLH-DSA with the empty context, never HashSLH-DSA, a 17088-byte signature.
+`sign` returns a promise and runs on libuv's pool; the server's signing pool
+(#1248) registers its own backend in its place with `registerSignatureBackend`.
+`getSignatureBackend('SLH-DSA-SHA2-128f', enabled)` gates it on the operator
+allowlist like ML-DSA, and no `SIGNING_ALGORITHM_MODE` names it yet.
+`@noble/post-quantum` verifies it only in tests, and the native binding has no
+SLH-DSA.
+
+- `SlhDsaKey` holds the FIPS 205 bytes: a 64-byte private key
+  (`SK.seed‖SK.prf‖PK.seed‖PK.root`) or the 32-byte public key, redacted from
+  logs. `deriveSlhDsaPublicKey` takes the public key off a private one.
+- `exportPublicSlhDsaJwk` / `importPublicSlhDsaJwk` read and write the `AKP`
+  JWK: `alg: "SLH-DSA-SHA2-128f"`, `pub` of 43 characters, the members of
+  `PQC_AKP_PUBLIC_JWK_MEMBERS`. Import refuses a private member, a `pub` that is
+  not canonical base64url and a key of the wrong length.
+- `signHybrid(claims, { …, slhDsa: { key, kid } }, options)` adds the signed
+  `pqc_hbs_alg` and `pqc_hbs_kid`, stamps `pqc_ver`
+  `urn:qauth:jws:parallel-hybrid:v1-rc.1` (`PQC_PARALLEL_HYBRID_ID`), and
+  returns the detached signature as `pqcHbsSignature`. Without `slhDsa` the
+  token keeps `v1-rc.0` (`PQC_PARALLEL_HYBRID_ID_V1_RC_0`), as every token the
+  server signs does until #1248.
+- `verifyHybrid` accepts both versions, refuses a `v1-rc.0` header with a
+  hash-based member, and checks the hash-based signature after the ML-DSA one,
+  with the key `keys.slhDsa` gives or resolves from the signed `pqc_hbs_kid`.
+  `requirePqcHbs: true` refuses a token whose header carries no
+  `pqc_hbs_alg`: set it once the issuer's JWKS publishes an SLH-DSA key.
+
 ## API
 
 ```typescript
