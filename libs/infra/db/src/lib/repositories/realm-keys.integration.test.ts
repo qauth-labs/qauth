@@ -331,6 +331,9 @@ describe('realm_keys integration (real Postgres)', () => {
           public_jwk: PUBLIC_JWK,
           publish_at: String(PUBLISH_AT),
           unpublish_at: String(PUBLISH_AT + 10),
+          // Copied from the key row by migration 0090's trigger (#1248): a
+          // key of no hybrid set has none.
+          pair_id: null,
         },
       ]);
     });
