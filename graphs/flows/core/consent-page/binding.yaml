@@ -72,7 +72,7 @@ states:
         css: 'form[action="/ui/consent"] input[name="csrf_token"]'
         attribute: value
   renderedForAgentRemembered:
-    # the same form, without the box, on an agent's page under a covering stored consent (#916)
+    # the same form, without the box and with stored_consent=1, on an agent's page under a covering stored consent (#916)
     save:
       csrfToken:
         from: body
