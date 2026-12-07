@@ -275,7 +275,7 @@ describe('buildAuthorizationServerMetadata', () => {
     expect(meta['client_id_metadata_document_supported']).toBe(true);
   });
 
-  it('advertises authorization_response_iss_parameter_supported (RFC 9207 §3, #282)', () => {
+  it('advertises authorization_response_iss_parameter_supported (RFC 9207 §2.3, #282)', () => {
     const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
     // Unconditional: /oauth/authorize emits `iss` on every authorization
@@ -384,8 +384,8 @@ describe('buildOpenIdConfiguration', () => {
     ]);
   });
 
-  it('carries authorization_response_iss_parameter_supported into the OIDC config (RFC 9207 §3, #282)', () => {
-    // RFC 9207 §3 requires the flag wherever the AS publishes metadata; an MCP
+  it('carries authorization_response_iss_parameter_supported into the OIDC config (RFC 9207 §2.3, #282)', () => {
+    // RFC 9207 §2.3 requires the flag wherever the AS publishes metadata; an MCP
     // client that only reads /.well-known/openid-configuration must still learn
     // that `iss` is emitted and therefore worth validating.
     const oidc = buildOpenIdConfiguration({ issuer: ISSUER });

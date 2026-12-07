@@ -122,7 +122,7 @@ describe('GET /.well-known/oauth-authorization-server', () => {
       );
       expect(body['code_challenge_methods_supported']).toEqual(['S256']);
       expect(body['id_token_signing_alg_values_supported']).toEqual(['EdDSA']);
-      // RFC 9207 §3 (#282): /oauth/authorize emits `iss` on every
+      // RFC 9207 §2.3 (#282): /oauth/authorize emits `iss` on every
       // authorization response, so the AS MUST advertise that it does.
       expect(body['authorization_response_iss_parameter_supported']).toBe(true);
       // #384: private_key_jwt is unflagged and always advertised, together with

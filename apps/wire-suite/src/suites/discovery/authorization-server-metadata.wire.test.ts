@@ -79,8 +79,8 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — the met
   });
 });
 
-describe('[GET /.well-known/oauth-authorization-server] RFC 9207 §3 — the issuer identification metadata parameter', () => {
-  it('advertises authorization_response_iss_parameter_supported as true (§3, §2.3)', async () => {
+describe('[GET /.well-known/oauth-authorization-server] RFC 9207 §2.3 — the issuer identification metadata parameter', () => {
+  it('advertises authorization_response_iss_parameter_supported as true (§2.3)', async () => {
     const { body } = await getJsonObject(documentUrl);
 
     expect(body['authorization_response_iss_parameter_supported']).toBe(true);
