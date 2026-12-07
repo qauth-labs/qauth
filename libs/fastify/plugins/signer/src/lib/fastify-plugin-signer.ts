@@ -2,7 +2,9 @@ import { createRealmPublicKeysRepository } from '@qauth-labs/infra-db';
 import type { Signer } from '@qauth-labs/server-keys';
 import {
   createInProcessSignerWithKeyLists,
+  createSlhDsaSigningPool,
   loadKekProvider,
+  type SlhDsaQueueFull,
 } from '@qauth-labs/server-keys/custody';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
@@ -140,11 +142,31 @@ export const signerPlugin = fp<SignerPluginOptions>(
     const canaries = createRepositoryKekCanaryStore(options.db);
     fastify.decorate('checkKeyCustody', () => checkKeyCustody(kekProvider, canaries));
 
+    // The pool of the hash-based signatures (#1248): with hybrid signing on,
+    // a key set with an SLH-DSA key signs its third signature there, off the
+    // event loop. Its threads start at its first signature.
+    const hashBasedSigner =
+      options.hybridSigning === true &&
+      options.enabledSignatureAlgorithms.includes('SLH-DSA-SHA2-128f')
+        ? createSlhDsaSigningPool({
+            threads: options.hashBasedSigningThreads ?? 1,
+            onQueueFull: queueFullLog(fastify),
+          })
+        : undefined;
+    if (hashBasedSigner !== undefined) {
+      // Shutdown drains it: refuses new signatures, finishes the queued
+      // ones, then ends its threads.
+      fastify.addHook('onClose', async () => {
+        await hashBasedSigner.close();
+      });
+    }
+
     const { signer, keyLists } = createInProcessSignerWithKeyLists({
       store: createRepositorySignerKeyStore(options.db),
       kekProvider,
       enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
       hybridSigning: options.hybridSigning,
+      ...(hashBasedSigner === undefined ? {} : { hashBasedSigner }),
       ...(options.keyCacheSize !== undefined ? { keyCacheSize: options.keyCacheSize } : {}),
       ...(options.refreshIntervalMs !== undefined
         ? { refreshIntervalMs: options.refreshIntervalMs }
@@ -203,3 +225,45 @@ export const signerPlugin = fp<SignerPluginOptions>(
   },
   { name: packageJson.name }
 );
+
+/** How long one realm's full queue is logged once, in ms. */
+const QUEUE_FULL_LOG_INTERVAL_MS = 10_000;
+
+/**
+ * The log line of a full signing-pool queue (#1248): an `error`, with the
+ * event name `pqc_hbs_signing_queue_full` for an operator's alert, at most
+ * once per realm every {@link QUEUE_FULL_LOG_INTERVAL_MS}, with the count of
+ * the refusals since the last line.
+ */
+function queueFullLog(fastify: FastifyInstance): (event: SlhDsaQueueFull) => void {
+  const realms = new Map<string, { readonly at: number; suppressed: number }>();
+  return (event) => {
+    const at = Date.now();
+    const last = realms.get(event.realmId);
+    if (last !== undefined && at - last.at < QUEUE_FULL_LOG_INTERVAL_MS) {
+      last.suppressed += 1;
+      return;
+    }
+    // Lines older than the interval no longer hold anything back.
+    for (const [realmId, line] of realms) {
+      if (at - line.at >= QUEUE_FULL_LOG_INTERVAL_MS) realms.delete(realmId);
+    }
+    realms.set(event.realmId, { at, suppressed: 0 });
+    fastify.log.error(
+      {
+        event: 'pqc_hbs_signing_queue_full',
+        realmId: event.realmId,
+        queued: event.queued,
+        capacity: event.capacity,
+        closing: event.closing,
+        expired: event.expired,
+        suppressed: last?.suppressed ?? 0,
+      },
+      event.closing && !event.expired
+        ? 'Refused a hybrid token: the SLH-DSA signing pool is closing for shutdown'
+        : event.expired
+          ? 'Refused a hybrid token: it waited too long for an SLH-DSA signing thread (raise PQC_HBS_SIGNING_THREADS or add signer nodes)'
+          : "Refused a hybrid token: the realm's SLH-DSA signing queue is full (raise PQC_HBS_SIGNING_THREADS or add signer nodes)"
+    );
+  };
+}

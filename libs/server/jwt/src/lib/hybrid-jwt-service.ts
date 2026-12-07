@@ -2,6 +2,7 @@ import {
   type HybridSignedToken,
   type HybridSigningKey,
   type HybridVerifyKey,
+  PQC_PARALLEL_HYBRID_ID,
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcBackendSelection,
   signHybrid,
@@ -93,6 +94,11 @@ export async function verifyHybridAccessToken(
     audience?: string | string[];
     issuer?: string;
     requirePqc: boolean;
+    /**
+     * Refuse a token without a hash-based (SLH-DSA) signature too (#1248):
+     * for a token whose key set has an SLH-DSA key. Implies `requirePqc`.
+     */
+    requirePqcHbs?: boolean;
     /** Refuse a token with no `typ` too (#283); a wrong `typ` is always refused. */
     requireTyp?: boolean;
   }
@@ -101,10 +107,10 @@ export async function verifyHybridAccessToken(
     // The realm's classical key is Ed25519 or P-384 (#1245); the key decides.
     algorithms: [...ACCESS_TOKEN_ALGORITHMS],
     requirePqc: options.requirePqc,
-    // The version the server signs (the in-process signer) and lists in
-    // `pqc_ver_values_supported`: its own check accepts no `v1-rc.1` token
-    // before #1248 gives a key set an SLH-DSA key.
-    pqcVersions: [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
+    ...(options.requirePqcHbs === true ? { requirePqcHbs: true } : {}),
+    // The versions the server signs (the in-process signer, #1248): `v1-rc.1`
+    // for a key set with an SLH-DSA key, `v1-rc.0` for one without.
+    pqcVersions: [PQC_PARALLEL_HYBRID_ID_V1_RC_0, PQC_PARALLEL_HYBRID_ID],
     enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
     ...(options.issuer !== undefined ? { issuer: options.issuer } : {}),
     ...(options.audience !== undefined ? { audience: options.audience } : {}),

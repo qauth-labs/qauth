@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 
 import type { SignatureAlgorithm } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
@@ -91,13 +92,60 @@ function describeInvalidMlDsaSeed(seed: string): string | null {
  *
  * The `ecdsa-p384` values are ADR-005's 2026-12-05 amendment (#1245). No
  * default changes here: `ed25519` stays the default until #1195.
+ *
+ * Every mode that names an ML-DSA set also enables `SLH-DSA-SHA2-128f`, the
+ * hash-based signature of ADR-022's 2026-12-05 amendment (#1248), for the
+ * same reason: a realm whose hybrid set has an SLH-DSA key keeps signing with
+ * it, and every verifier keeps checking its signatures, whichever mode the
+ * deployment moves to. Only the two `+slh-dsa-sha2-128f` modes NAME it, so
+ * that a realm's new hybrid set gets an SLH-DSA key: they list it right after
+ * the ML-DSA set they name, and every other mode lists it last
+ * (`namesHashBasedSet` in `@qauth-labs/server-keys` reads it so). No mode
+ * names it without an ML-DSA set, or with Ed25519 (ADR-022).
  */
 export const SIGNING_ALGORITHM_MODES = {
   ed25519: ['EdDSA', 'ES384'],
-  'ed25519+ml-dsa-65': ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384'],
+  'ed25519+ml-dsa-65': [
+    'EdDSA',
+    'ML-DSA-65',
+    'ML-DSA-87',
+    'ML-DSA-44',
+    'ES384',
+    'SLH-DSA-SHA2-128f',
+  ],
   'ecdsa-p384': ['ES384', 'EdDSA'],
-  'ecdsa-p384+ml-dsa-65': ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'EdDSA'],
-  'ecdsa-p384+ml-dsa-87': ['ES384', 'ML-DSA-87', 'ML-DSA-65', 'ML-DSA-44', 'EdDSA'],
+  'ecdsa-p384+ml-dsa-65': [
+    'ES384',
+    'ML-DSA-65',
+    'ML-DSA-87',
+    'ML-DSA-44',
+    'EdDSA',
+    'SLH-DSA-SHA2-128f',
+  ],
+  'ecdsa-p384+ml-dsa-87': [
+    'ES384',
+    'ML-DSA-87',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+    'SLH-DSA-SHA2-128f',
+  ],
+  'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f': [
+    'ES384',
+    'ML-DSA-87',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+  ],
+  'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f': [
+    'ES384',
+    'ML-DSA-65',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-87',
+    'ML-DSA-44',
+    'EdDSA',
+  ],
 } as const satisfies Record<string, readonly SignatureAlgorithm[]>;
 
 /** A value of `SIGNING_ALGORITHM_MODE`. See {@link SIGNING_ALGORITHM_MODES}. */
@@ -108,7 +156,30 @@ export const HYBRID_SIGNING_ALGORITHM_MODES = [
   'ed25519+ml-dsa-65',
   'ecdsa-p384+ml-dsa-65',
   'ecdsa-p384+ml-dsa-87',
+  'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
+  'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f',
 ] as const satisfies readonly SigningAlgorithmMode[];
+
+/**
+ * The modes that name the hash-based set, SLH-DSA-SHA2-128f (ADR-022, the
+ * 2026-12-05 amendment; #1248): a realm's new hybrid set gets an SLH-DSA key
+ * beside its ML-DSA key.
+ */
+export const HASH_BASED_SIGNING_ALGORITHM_MODES = [
+  'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
+  'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f',
+] as const satisfies readonly SigningAlgorithmMode[];
+
+/** The most threads `PQC_HBS_SIGNING_THREADS` takes. */
+export const MAX_PQC_HBS_SIGNING_THREADS = 256;
+
+/**
+ * The default of `PQC_HBS_SIGNING_THREADS` (#1248): the host's available
+ * parallelism minus one, for the event loop, and at least one.
+ */
+export function defaultPqcHbsSigningThreads(parallelism: number = availableParallelism()): number {
+  return Math.min(MAX_PQC_HBS_SIGNING_THREADS, Math.max(1, Math.floor(parallelism) - 1));
+}
 
 const SIGNING_ALGORITHM_MODE_NAMES = Object.keys(SIGNING_ALGORITHM_MODES) as [
   SigningAlgorithmMode,
@@ -138,6 +209,18 @@ export const cryptoEnvSchema = z
      * The native binding signs wherever it loads, whichever value is set.
      */
     ML_DSA_BACKEND: z.enum(['native', 'typescript']).default('native'),
+    /**
+     * How many worker threads sign the hash-based SLH-DSA signatures of
+     * hybrid tokens (#1248, ADR-022): about 40 signatures a second each.
+     * Default {@link defaultPqcHbsSigningThreads}. Read only where the
+     * process signs.
+     */
+    PQC_HBS_SIGNING_THREADS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PQC_HBS_SIGNING_THREADS)
+      .optional(),
   })
   .superRefine((data, ctx) => {
     // #248 F8: a CONFIGURED seed must be well-formed whether or not hybrid is
@@ -195,6 +278,7 @@ export const cryptoEnvSchema = z
       ),
       JWT_MLDSA_KID: data.JWT_MLDSA_KID,
       ML_DSA_BACKEND: data.ML_DSA_BACKEND,
+      PQC_HBS_SIGNING_THREADS: data.PQC_HBS_SIGNING_THREADS ?? defaultPqcHbsSigningThreads(),
       enabledSignatureAlgorithms,
     };
   });

@@ -1,4 +1,9 @@
-import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
+import {
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_SIGNATURE_MEMBER,
+  PQC_HEADER_ALG_MEMBER,
+  PQC_SIGNATURE_MEMBER,
+} from '@qauth-labs/core-crypto';
 import { idTokenSignedResponseAlgSchema } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
@@ -765,6 +770,15 @@ export const introspectResponseSchema = z.object({
    */
   [PQC_SIGNATURE_MEMBER]: z.string().optional(),
   [PQC_HEADER_ALG_MEMBER]: z.string().optional(),
+  /**
+   * The hash-based (SLH-DSA-SHA2-128f) signature of a hybrid token whose key
+   * set has an SLH-DSA key, and its algorithm (ADR-022, the 2026-12-05
+   * amendment; #1248): about 22.8 KB more. As informational as `pqc_alg`:
+   * the authoritative copies are the token's signed `pqc_hbs_alg` and
+   * `pqc_hbs_kid`.
+   */
+  [PQC_HBS_SIGNATURE_MEMBER]: z.string().optional(),
+  [PQC_HBS_HEADER_ALG_MEMBER]: z.string().optional(),
 });
 
 export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;

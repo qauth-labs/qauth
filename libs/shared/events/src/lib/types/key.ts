@@ -147,19 +147,23 @@ export const ROTATING_KEY_ALGORITHMS = [
   'ML-DSA-44',
   'ML-DSA-65',
   'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
   'ECDH-ES',
   'A256GCM',
   'HS256',
 ] as const;
 
-/** The most keys one rotation step names: a hybrid pair and the keys beside it. */
+/**
+ * The most keys one rotation step names: a hybrid set, of two keys or of
+ * three with its hash-based key (#1248), and a key beside it.
+ */
 const ROTATION_KEYS_MAX = 4;
 
 const rotatedKeySchema = z
   .strictObject({
     keyId: z.string().min(1).max(255).describe('The `kid` of the key. Never the key itself.'),
     algorithm: extensibleEnum(ROTATING_KEY_ALGORITHMS).describe(
-      "The key's algorithm, such as `EdDSA` or `ES384`, `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid pair, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` for a key of plain ML-DSA tokens. The set may grow in a minor release."
+      "The key's algorithm, such as `EdDSA` or `ES384`, `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid set, `SLH-DSA-SHA2-128f` for its hash-based third key, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` for a key of plain ML-DSA tokens. The set may grow in a minor release."
     ),
   })
   .describe('One key of the step.');
@@ -183,7 +187,7 @@ export const keyNextCreated = defineEventType({
       .array(rotatedKeySchema)
       .min(1)
       .max(ROTATION_KEYS_MAX)
-      .describe('The new keys: one key, or both keys of a hybrid pair.'),
+      .describe('The new keys: one key, or every key of a hybrid set.'),
     activatesAt: z.iso
       .datetime()
       .describe(
@@ -207,7 +211,7 @@ export const keyRotated = defineEventType({
       .array(rotatedKeySchema)
       .min(1)
       .max(ROTATION_KEYS_MAX)
-      .describe('The keys that sign from `activatesAt`: one key, or both keys of a hybrid pair.'),
+      .describe('The keys that sign from `activatesAt`: one key, or every key of a hybrid set.'),
     retired: z
       .array(rotatedKeySchema)
       .min(1)

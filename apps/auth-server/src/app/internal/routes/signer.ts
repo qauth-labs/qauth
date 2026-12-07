@@ -7,6 +7,7 @@ import {
 } from '@qauth-labs/fastify-plugin-signer';
 import {
   BadRequestError,
+  PQC_HBS_SIGNING_RETRY_SECONDS,
   TemporarilyUnavailableError,
   TooManyRequestsError,
 } from '@qauth-labs/shared-errors';
@@ -248,6 +249,10 @@ export default async function signerServiceRoutes(fastify: FastifyInstance) {
               ? 'The signer cannot reach its keys: the call answers 503'
               : 'The signer failed a call'
           );
+        }
+        // A full signing pool (#1248): the caller may ask again in a moment.
+        if ('error' in answer.body && answer.body.error.code === 'SIGNER_BUSY') {
+          reply.header('Retry-After', String(PQC_HBS_SIGNING_RETRY_SECONDS));
         }
         return reply.code(answer.status).send(answer.body);
       }

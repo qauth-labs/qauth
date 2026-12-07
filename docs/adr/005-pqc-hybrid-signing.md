@@ -270,6 +270,35 @@
 > - **The unknown-version vectors.** `unassigned-pqc-ver-pqc-required` is new: an unknown version at a verifier whose policy requires the post-quantum signature, refused with reason `version`. Both it and `unassigned-pqc-ver` carry a `pqc_ver` whose last part is `unassigned`, a version that is never assigned. `unassigned-pqc-ver` replaces `unknown-pqc-ver` (#740), whose `v1-rc.1` the 2026-12-05 amendment of ADR-022 assigns to the carrier with the hash-based signature (#1247): that case would have become wrong. The vector file has 30 cases.
 
 > **Amendment (2026-12-06, #1241): a client or a resource may choose a plain ML-DSA token.** Phase 3 below, pure post-quantum signing, stays outside the plan as a default. A client may now register an ML-DSA algorithm for its ID tokens, and a registered resource for its access tokens: those tokens are signed by an ML-DSA key alone, of their own purpose, and every other token is signed as before. [ADR-022](./022-pqc-signature-delivery.md), the 2026-12-06 amendment, records the decision and its trade-off. Nothing else in this record changes.
+>
+> **Amendment (2026-12-07, #1248): the sizes of a set of three keys, and the signing pool.** The ADR-022 amendment of 2026-12-05 gives every hybrid token an SLH-DSA-SHA2-128f signature beside its ML-DSA one. #1248 builds it: a realm's hybrid set gets a third key, the SLH-DSA key, and its signatures are made on a pool of worker threads (`PQC_HBS_SIGNING_THREADS`), not on the event loop. The bench (`apps/auth-server/src/app/token-size.bench.test.ts`) measures a P-384 set with each ML-DSA partner, as #1195 moves each realm to the ML-DSA-87 one.
+>
+> Measured 2026-12-07, hybrid signing on, a P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f set (bytes):
+>
+> | Artifact                                           | Bytes      | Budget | 4 KB cookie | 2 KB URL | 8 KB header |
+> | -------------------------------------------------- | ---------- | ------ | ----------- | -------- | ----------- |
+> | User access token (bearer JWS)                     | **1175**   | 1280   | ✅          | ✅       | ✅          |
+> | Agent access token, `act` chain of depth 2         | **1138**   | 1280   | ✅          | ✅       | ✅          |
+> | Detached SLH-DSA-SHA2-128f signature               | **22784**  | fixed  | ❌ over     | ❌ over  | ❌ over     |
+> | Introspection response, user token                 | **29346**  | 29952  | —           | —        | —           |
+> | Introspection response, agent token                | **29327**  | 29952  | —           | —        | —           |
+> | Reference endpoint answer                          | **29053**  | 29952  | —           | —        | —           |
+> | Realm JWKS, one active set                         | **3974**   | 4608   | —           | —        | —           |
+> | Realm JWKS, one active and one retired set         | **7938**   | 9216   | —           | —        | —           |
+> | Store entry per live access token                  | **29170**  | 29952  | —           | —        | —           |
+> | The same entry, its SLH-DSA signature as raw bytes | 23474      | —      | —           | —        | —           |
+> | Store entries for 10 000 live access tokens        | 278.2 MiB  | —      | —           | —        | —           |
+> | Store entries for 100 000 live access tokens       | 2781.9 MiB | —      | —           | —        | —           |
+>
+> With an ML-DSA-65 partner every number that carries the ML-DSA signature or key is smaller by the 1758 characters of the signature (introspection 27588, reference answer 27295, store entry 27412) or by the public key (JWKS 3121 and 6232); the bearer tokens are the same.
+>
+> - **The bearer token** grows by about 80 bytes over a pair's: its header names `pqc_hbs_alg` and `pqc_hbs_kid`, and its version is `v1-rc.1`. It keeps the pair's budget and every ceiling.
+> - **The hash-based signature travels only in response bodies**: the reference endpoint and introspection (ADR-022). At 22784 characters it is over every header ceiling, so no request header carries it, and the access-token body member does not either.
+> - **The store keeps base64url**, in one JSON entry with the ML-DSA signature. Raw bytes would save about 5.7 KB an entry (a fifth of the entry, a quarter of the signature), but each read would encode the signature again for its answer, and entries written before #1248 would need a second reader. Redis sizing follows the store rows: about 29 KB per live hybrid access token, plus Redis's own overhead.
+> - **The JWKS** grows by the SLH-DSA public key, 32 bytes: the pair's budgets hold a set.
+> - **The pool.** Two threads made 41 to 53 signatures a second (21 to 27 a thread) on a shared host under load 10 on 12 cores; a free core makes about 40 (25 ms a signature). Issuing access tokens at once through the pool, with their ML-DSA and P-384 signatures and the store write, gave 21 to 25 tokens a second on the same host. The bench fails under 2 signatures a second, a floor that catches a stalled pool, not a slow one: run beside every other suite under load 36, the same two threads made 9. With the per-realm queue full (threads × 32 signatures), the signer refuses at once, and a signature that waits more than 1 s for a thread is refused too, under a split `api` node's 2 s signer call timeout: the token endpoint answers `503` with `Retry-After`, and no token is issued without the signature its set makes.
+> - **The budgets.** The new rows' budgets are a pair's plus the SLH-DSA signature and 256 bytes; the bench fails when one passes.
+> - The default does not change here. Hybrid signing stays as the release sets it, and a set without an SLH-DSA key signs as before.
 
 ## Context
 

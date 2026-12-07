@@ -192,10 +192,17 @@ export interface PqcSignatureLookupKeys {
  * the server stored it at issuance (ADR-005, #275; ADR-022 §2).
  */
 export interface StoredPqcSignature {
-  /** The base64url ML-DSA-65 signature over the token's JWS signing input. */
+  /** The base64url ML-DSA signature over the token's JWS signing input. */
   readonly pqcSignature: string;
-  /** Its algorithm. The token's Ed25519-signed `pqc_alg` header is the authoritative copy. */
+  /** Its algorithm. The token's classically signed `pqc_alg` header is the authoritative copy. */
   readonly pqcAlg: string;
+  /**
+   * The base64url SLH-DSA signature over the same input (#1248), for a token
+   * whose key set has an SLH-DSA key: the own check requires it then.
+   */
+  readonly pqcHbsSignature?: string;
+  /** Its algorithm. The token's signed `pqc_hbs_alg` header is the authoritative copy. */
+  readonly pqcHbsAlg?: string;
 }
 
 /** What the JWT plugin reads of the `kid` denylist (`createKidDenylist` of the signer's wiring). */

@@ -25,6 +25,13 @@ export interface SignerPluginOptions extends FastifyPluginOptions {
   enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
   /** `HYBRID_SIGNING_ENABLED`. */
   hybridSigning: boolean;
+  /**
+   * `PQC_HBS_SIGNING_THREADS` (#1248): the threads of the pool that makes the
+   * hash-based (SLH-DSA-SHA2-128f) signatures of hybrid tokens. The pool runs
+   * with hybrid signing on alone, and starts its threads at its first
+   * signature. Defaults to 1.
+   */
+  hashBasedSigningThreads?: number;
   /** The most unwrapped keys the signer holds at once. */
   keyCacheSize?: number;
   /** How long the signer trusts a key lookup before it reads the store again, in ms. */

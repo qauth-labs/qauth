@@ -1628,6 +1628,53 @@ describe('POST /oauth/introspect — PQC reference delivery (ADR-005 / #275)', (
     );
   });
 
+  it('returns the hash-based signature beside it for a token whose set has an SLH-DSA key (#1248)', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    (fastify.redis.get as unknown as Mock).mockResolvedValue(
+      JSON.stringify({
+        pqcSignature: 'BASE64URL_ML_DSA_SIG',
+        pqcAlg: 'ML-DSA-65',
+        pqcHbsSignature: 'BASE64URL_SLH_DSA_SIG',
+        pqcHbsAlg: 'SLH-DSA-SHA2-128f',
+      })
+    );
+    await introspectRoute(fastify);
+
+    const token = tokenWithHeader({
+      alg: 'EdDSA',
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: 'mldsa-1',
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      pqc_hbs_kid: 'slh-1',
+    });
+    const result = await introspectValidToken(fastify, ctx, token);
+
+    expect(result).toMatchObject({
+      active: true,
+      pqc_signature: 'BASE64URL_ML_DSA_SIG',
+      pqc_alg: 'ML-DSA-65',
+      pqc_hbs_signature: 'BASE64URL_SLH_DSA_SIG',
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+    });
+  });
+
+  it('answers no hash-based members for an entry written before #1248, which has none', async () => {
+    const { fastify, ctx } = createFastifyStub();
+    (fastify as any).jwtUtils.isHybridSigningEnabled = () => true;
+    (fastify.redis.get as unknown as Mock).mockResolvedValue(
+      JSON.stringify({ pqcSignature: 'BASE64URL_ML_DSA_SIG', pqcAlg: 'ML-DSA-65' })
+    );
+    await introspectRoute(fastify);
+
+    const result = await introspectValidToken(fastify, ctx, HYBRID_TOKEN);
+
+    expect(result['pqc_signature']).toBe('BASE64URL_ML_DSA_SIG');
+    expect(result).not.toHaveProperty('pqc_hbs_signature');
+    expect(result).not.toHaveProperty('pqc_hbs_alg');
+  });
+
   it('omits the PQC fields entirely on a classical deployment', async () => {
     const { fastify, ctx } = createFastifyStub();
     (fastify.redis.get as unknown as Mock).mockResolvedValue(null);

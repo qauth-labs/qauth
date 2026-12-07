@@ -53,7 +53,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'ed25519',
     since: '0.1.0',
-    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ed25519`, `ed25519+ml-dsa-65`, `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`; every value enables both classical algorithms, Ed25519 (`EdDSA`) and ECDSA P-384 (`ES384`, since 0.3.0), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid pair may have, ML-DSA-65 and ML-DSA-87, so a realm keeps signing with the keys it has; the classical algorithm and the ML-DSA set the value names are the ones a realm's first token and event keys and its first hybrid pair get, and an existing realm's keys do not change.",
+    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ed25519`, `ed25519+ml-dsa-65`, `ecdsa-p384`, `ecdsa-p384+ml-dsa-65`, `ecdsa-p384+ml-dsa-87`, or, since 0.3.0, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` or `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`; every value enables both classical algorithms, Ed25519 (`EdDSA`) and ECDSA P-384 (`ES384`, since 0.3.0), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid pair may have, ML-DSA-65 and ML-DSA-87, and the hash-based SLH-DSA-SHA2-128f, so a realm keeps signing with the keys it has; the classical algorithm and the ML-DSA set the value names are the ones a realm's first token and event keys and its first hybrid set get, a value ending in `+slh-dsa-sha2-128f` gives every new hybrid set an SLH-DSA-SHA2-128f key as its third key, so the realm's hybrid tokens carry a hash-based signature too (and the default realm refuses to start while its active set lacks one), and an existing realm's keys do not change.",
   },
   {
     name: 'HYBRID_SIGNING_ENABLED',
@@ -63,7 +63,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'false',
     since: '0.1.0',
-    docs: "Turn on hybrid signing, a classical signature (Ed25519 or P-384) with an ML-DSA one, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`); the realm's key store holds the pair, whose second key is ML-DSA-65 or ML-DSA-87, as the mode or the realm chose, and a realm whose active classical token key has no ML-DSA half refuses to start.",
+    docs: "Turn on hybrid signing, a classical signature (Ed25519 or P-384) with an ML-DSA one, and since 0.3.0 with a hash-based SLH-DSA-SHA2-128f one where the realm's set has that key, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65`, `ecdsa-p384+ml-dsa-87` or one of the two `+slh-dsa-sha2-128f` values); the realm's key store holds the set, whose second key is ML-DSA-65 or ML-DSA-87, as the mode or the realm chose, and a realm whose active classical token key has no ML-DSA half, or no SLH-DSA key under a mode that names one, refuses to start.",
   },
   {
     name: 'ML_DSA_BACKEND',
@@ -74,6 +74,16 @@ export const TOKEN_KEYS = defineKeys([
     default: 'native',
     since: '0.3.0',
     docs: 'Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set.',
+  },
+  {
+    name: 'PQC_HBS_SIGNING_THREADS',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'signing',
+    default: { computed: 'the available parallelism minus one, at least 1' },
+    since: '0.3.0',
+    docs: "How many worker threads, 1 to 256, make the hash-based SLH-DSA-SHA2-128f signatures of hybrid tokens in a process that holds the `signer` role, each about 40 signatures a second, off the event loop and off libuv's thread pool; each realm queues at most 32 signatures per thread, and a request that needs a new token while its realm's queue is full is answered `503` with `Retry-After`, so a token is never issued without the hash-based signature its key set makes.",
   },
   {
     name: 'JWT_PRIVATE_KEY',

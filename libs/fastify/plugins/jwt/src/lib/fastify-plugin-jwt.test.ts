@@ -11,6 +11,7 @@ import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
+import type { Signer, VerificationKey } from '@qauth-labs/server-keys';
 import {
   JWTExpiredError,
   JWTInvalidError,
@@ -93,6 +94,8 @@ async function createRealms(
     hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
     /** Realm A's keys of plain ML-DSA tokens (#1241); the mode then enables ML-DSA. */
     mlDsaTokenKeys?: readonly ('ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87')[];
+    /** An SLH-DSA-SHA2-128f key in realm A's token set, with hybrid signing on (#1248). */
+    hashBased?: boolean;
   } = {}
 ): Promise<TestRealms> {
   const signer = createTestSigner({
@@ -114,6 +117,7 @@ async function createRealms(
         ? {}
         : { hybridCompanion: options.hybridCompanion }),
       ...(options.mlDsaTokenKeys === undefined ? {} : { mlDsaTokenKeys: options.mlDsaTokenKeys }),
+      ...(options.hashBased === true ? { hashBased: true } : {}),
     }),
     issuer: ISSUER_A,
   };
@@ -1336,6 +1340,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     options: {
       hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
       enabledSignatureAlgorithms?: readonly SignatureAlgorithm[];
+      hashBased?: boolean;
     } = {}
   ) {
     const realms = await createRealms({
@@ -1343,6 +1348,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       ...(options.hybridCompanion === undefined
         ? {}
         : { hybridCompanion: options.hybridCompanion }),
+      ...(options.hashBased === true ? { hashBased: true } : {}),
     });
     const app = await buildTestApp(realms, {
       hybridSigningEnabled: true,
@@ -1369,7 +1375,13 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     });
     const jti = String(payload(hybrid.token)['jti']);
     const digest = jwsSigningInputDigest(hybrid.token);
-    const stored = { pqcSignature: hybrid.pqcSignature, pqcAlg: hybrid.pqcAlg };
+    const stored = {
+      pqcSignature: hybrid.pqcSignature,
+      pqcAlg: hybrid.pqcAlg,
+      ...(hybrid.pqcHbsSignature === undefined || hybrid.pqcHbsAlg === undefined
+        ? {}
+        : { pqcHbsSignature: hybrid.pqcHbsSignature, pqcHbsAlg: hybrid.pqcHbsAlg }),
+    };
     if (options.legacy === true) store.legacy.set(jti, stored);
     else store.entries.set(digest, stored);
     return { token: hybrid.token, jti, digest, pqcSignature: hybrid.pqcSignature };
@@ -1693,6 +1705,146 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
         JWTInvalidError
       );
       expect((await callProtected(app, token)).statusCode).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  /** The algorithms of a mode that names the hash-based set (#1248). */
+  const HASH_BASED_ENABLED = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
+
+  it('accepts a token of a three-key set with both stored signatures, which carries v1-rc.1 (#1248)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, {
+      hashBased: true,
+      enabledSignatureAlgorithms: HASH_BASED_ENABLED,
+    });
+    try {
+      const { token, digest } = await issueHybrid(app, realms.a, store);
+      expect(header(token)).toMatchObject({
+        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+        pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      });
+      // FIPS 205: 17088 bytes, 22784 characters of base64url.
+      expect(store.entries.get(digest)?.pqcHbsSignature).toHaveLength(22784);
+      expect(store.entries.get(digest)?.pqcHbsAlg).toBe('SLH-DSA-SHA2-128f');
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      expect((await callProtected(app, token)).statusCode).toBe(200);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('refuses a token of a three-key set whose hash-based signature is missing, bad or of another algorithm (#1248)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, {
+      hashBased: true,
+      enabledSignatureAlgorithms: HASH_BASED_ENABLED,
+    });
+    try {
+      const { token, digest } = await issueHybrid(app, realms.a, store);
+      const other = await issueHybrid(app, realms.a, store);
+      const stored = store.entries.get(digest);
+      const otherStored = store.entries.get(other.digest);
+      if (stored === undefined || otherStored === undefined) throw new Error('nothing stored');
+      const { pqcHbsSignature: _signature, pqcHbsAlg: _alg, ...withoutHbs } = stored;
+
+      // Missing: the ML-DSA signature alone is not enough.
+      store.entries.set(digest, withoutHbs);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      expect((await callProtected(app, token)).statusCode).toBe(401);
+      // Bad: another token's hash-based signature.
+      store.entries.set(digest, { ...stored, pqcHbsSignature: otherStored.pqcHbsSignature });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      // Of an algorithm this server does not verify.
+      store.entries.set(digest, { ...stored, pqcHbsAlg: 'SLH-DSA-SHAKE-128f' });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
+        'of no SLH-DSA parameter set this server verifies'
+      );
+      // The entry restored, the token verifies again.
+      store.entries.set(digest, stored);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('fails closed, as unavailable, when the store of a three-key set cannot be read (#1248)', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store, {
+      hashBased: true,
+      enabledSignatureAlgorithms: HASH_BASED_ENABLED,
+    });
+    try {
+      const { token } = await issueHybrid(app, realms.a, store);
+      store.lookup.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        PqcSignatureUnavailableError
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("finds the key set from the token's kid: a set with an SLH-DSA key requires its signature, whatever the header names (#1248)", async () => {
+    const store = signatureStore();
+    const realms = await createRealms({ hybridSigning: true });
+    // The realm's keys as the signer lists them, plus `extra`: an SLH-DSA
+    // key the test puts in a set.
+    const signer = realms.signer.signer;
+    let extra: VerificationKey[] = [];
+    const listing: Signer = {
+      ...signer,
+      getVerificationKeys: async (...args) => [
+        ...(await signer.getVerificationKeys(...args)),
+        ...extra,
+      ],
+    };
+    const app = await buildTestApp(realms, {
+      signer: listing,
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: HASH_BASED_ENABLED,
+      pqcSignatureLookup: store.lookup,
+    });
+    try {
+      // A v1-rc.0 token of a set of two keys: its header names no hash-based
+      // signature.
+      const { token } = await issueHybrid(app, realms.a, store);
+      expect(header(token)).not.toHaveProperty('pqc_hbs_alg');
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+
+      const keys = await signer.getVerificationKeys('local', realms.a.id, 'token_signing');
+      const pairId = keys.find((key) => key.kid === header(token)['kid'])?.pairId;
+      if (pairId === undefined) throw new Error('the token key has no set');
+      const slhKey = (set: string): VerificationKey => ({
+        kid: 'slh-of-the-set',
+        algorithm: 'SLH-DSA-SHA2-128f',
+        status: 'active',
+        publicJwk: { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'slh-of-the-set', pub: 'AA' },
+        pairId: set,
+      });
+
+      // The realm's keys now list an SLH-DSA key in the set of the token's
+      // `kid`: the token lacks a signature its set makes, and is refused.
+      extra = [slhKey(pairId)];
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toBeInstanceOf(
+        JWTInvalidError
+      );
+      // An SLH-DSA key of another set does not bind it.
+      extra = [slhKey('0193a3c0-0000-7000-8000-000000000000')];
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
     } finally {
       await app.close();
     }

@@ -203,6 +203,17 @@ export function assertsPqcHbs(protectedHeader: Readonly<Record<string, unknown>>
 export const PQC_SIGNATURE_MEMBER = 'pqc_signature' as const;
 
 /**
+ * The member that carries a hybrid token's hash-based (SLH-DSA) signature,
+ * base64url, in an introspection response and in the reference endpoint's
+ * answer (ADR-022, the 2026-12-05 amendment; #1248), beside
+ * {@link PQC_HBS_HEADER_ALG_MEMBER}, the token's `pqc_hbs_alg`. Present only
+ * for a token whose header names one. No access-token body member and no
+ * request header carries it: at 22784 characters it is over the header
+ * limits of common servers.
+ */
+export const PQC_HBS_SIGNATURE_MEMBER = 'pqc_hbs_signature' as const;
+
+/**
  * The suffix of the member that carries a hybrid token's detached signature
  * in the body that hands the token out, beside the token's own member
  * (ADR-022 §3, #1233). Name such a member with {@link pqcSignatureMemberOf},

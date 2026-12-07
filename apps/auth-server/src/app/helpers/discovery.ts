@@ -9,6 +9,7 @@
  */
 
 import {
+  PQC_PARALLEL_HYBRID_ID,
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_VERSIONS_METADATA_MEMBER,
@@ -117,6 +118,14 @@ export interface DiscoveryMetadataInput {
    * make, and no version of a carrier it does not sign.
    */
   hybridSigningEnabled?: boolean;
+  /**
+   * Whether the realm publishes a hash-based (SLH-DSA) token key (#1248):
+   * with hybrid signing on, `pqc_ver_values_supported` then names
+   * `v1-rc.1`, the carrier of the tokens such a key set signs, beside
+   * `v1-rc.0`, which every other set signs and older tokens carry. Defaults
+   * to false.
+   */
+  hashBasedKeyPublished?: boolean;
   /**
    * The experimental items this deployment turns on (ADR-018 §5), as
    * `listEnabledExperimental()` (`config/experimental-features.ts`) lists
@@ -352,14 +361,17 @@ export function buildAuthorizationServerMetadata(
     //   signed before the switch went off keeps its signature.
     // - ADR-018 §3 (#1199): the versioned identifier of the carrier, the
     //   `pqc_ver` every hybrid token carries, so a verifier learns from
-    //   discovery which version of the carrier the issuer speaks. The value
-    //   the server's signer writes: v1-rc.0, since no key set has an SLH-DSA
-    //   key yet (#1247). v1-rc.1 joins the list with the key sets that sign
-    //   the hash-based signature (#1248).
+    //   discovery which version of the carrier the issuer speaks. The values
+    //   the server's signer writes: v1-rc.0 for a key set without an SLH-DSA
+    //   key, and v1-rc.1 too while the realm publishes one, for the tokens
+    //   its set signs with the hash-based signature (#1248).
     ...(input.hybridSigningEnabled === true
       ? {
           [PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER]: `${base}${PQC_SIGNATURE_ENDPOINT_PATH}`,
-          [PQC_VERSIONS_METADATA_MEMBER]: [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
+          [PQC_VERSIONS_METADATA_MEMBER]:
+            input.hashBasedKeyPublished === true
+              ? [PQC_PARALLEL_HYBRID_ID_V1_RC_0, PQC_PARALLEL_HYBRID_ID]
+              : [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
         }
       : {}),
     // ADR-018 §5 (#477): an experimental item adds its members only while its

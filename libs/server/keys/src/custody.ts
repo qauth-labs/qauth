@@ -39,6 +39,7 @@ export {
   createInProcessSignerWithKeyLists,
   DEFAULT_SIGNER_KEY_CACHE_SIZE,
   DEFAULT_SIGNER_REFRESH_INTERVAL_MS,
+  type HashBasedSigner,
   type InProcessSignerOptions,
   type InProcessSignerWithKeyLists,
   type SignerKeyLists,
@@ -148,3 +149,12 @@ export type {
   UpstreamClientRecord,
   WrappedSignerKey,
 } from './lib/signer-key-store';
+export {
+  createSlhDsaSigningPool,
+  DEFAULT_SLH_DSA_MAX_WAIT_MS,
+  DEFAULT_SLH_DSA_QUEUE_PER_THREAD,
+  type SlhDsaQueueFull,
+  type SlhDsaSigningPool,
+  type SlhDsaSigningPoolOptions,
+  type SlhDsaSigningPoolStats,
+} from './lib/slh-dsa-signing-pool';

@@ -29,7 +29,9 @@ export type KeyKind = 'signing' | 'encryption' | 'symmetric';
  * `ML-DSA-87` are the FIPS 204 parameter sets, NIST categories 2, 3 and 5
  * (#1198; ML-DSA-44 since #1241, for plain ML-DSA tokens only).
  * `ES384` (#1245) is ECDSA on P-384, the classical half of QAuth's tokens
- * from ADR-005's 2026-12-05 amendment on.
+ * from ADR-005's 2026-12-05 amendment on. `SLH-DSA-SHA2-128f` (FIPS 205,
+ * #1248) is the hash-based third key of a hybrid set (ADR-022, the
+ * 2026-12-05 amendment).
  */
 export const KEY_ALGORITHMS = [
   'EdDSA',
@@ -39,6 +41,7 @@ export const KEY_ALGORITHMS = [
   'ML-DSA-44',
   'ML-DSA-65',
   'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
   'ECDH-ES',
   'HS256',
   'A256GCM',
@@ -56,6 +59,7 @@ export const KEY_ALGORITHM_KINDS: Readonly<Record<KeyAlgorithm, KeyKind>> = Obje
   'ML-DSA-44': 'signing',
   'ML-DSA-65': 'signing',
   'ML-DSA-87': 'signing',
+  'SLH-DSA-SHA2-128f': 'signing',
   'ECDH-ES': 'encryption',
   HS256: 'symmetric',
   A256GCM: 'symmetric',
@@ -154,6 +158,17 @@ export interface KeyPurposeDefinition {
    */
   readonly hybridCompanions?: readonly KeyAlgorithm[];
   /**
+   * The algorithm of a hybrid set's hash-based key (ADR-022, the 2026-12-05
+   * amendment; #1248): `SLH-DSA-SHA2-128f`, a third key under the set's
+   * `pair_id`, beside the {@link hybridCompanion} it never replaces. A new set
+   * gets one when `SIGNING_ALGORITHM_MODE` names it ({@link namesHashBasedSet})
+   * or, through a rotation, when the set it replaces has one; it is created,
+   * published, activated, rotated and retired with the set's other keys, never
+   * on its own and never added to a set that exists. It takes its own place:
+   * a realm holds one active and one next key of it.
+   */
+  readonly hashBasedCompanion?: KeyAlgorithm;
+  /**
    * Whether only a federation-operator deployment may create the purpose's
    * keys. Every other deployment refuses them (ADR-019 Decision 9).
    */
@@ -228,7 +243,7 @@ export const KEY_PURPOSES = freezeRegistry({
   token_signing: {
     description: 'Signs access tokens, ID tokens and logout tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87'],
+    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
     // ES384 becomes the default with #1195 (ADR-005, the 2026-12-05
     // amendment); until then a realm's new keys are ES384 where
     // SIGNING_ALGORITHM_MODE names it (#1245).
@@ -241,6 +256,9 @@ export const KEY_PURPOSES = freezeRegistry({
     // amendment); until then a realm takes it by creating a new pair with it.
     hybridCompanion: 'ML-DSA-65',
     hybridCompanions: ['ML-DSA-65', 'ML-DSA-87'],
+    // The hash-based third key of a hybrid set (ADR-022, #1248), where the
+    // mode names it; on by default with #1195.
+    hashBasedCompanion: 'SLH-DSA-SHA2-128f',
   },
   ml_dsa_token_signing: {
     description:
@@ -409,6 +427,43 @@ export function hybridCompanionsOf(definition: KeyPurposeDefinition): readonly K
  */
 export function isHybridCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
   return (hybridCompanionsOf(definition) as readonly string[]).includes(algorithm);
+}
+
+/**
+ * Whether `algorithm` is the hash-based key of one of `definition`'s hybrid
+ * sets ({@link KeyPurposeDefinition.hashBasedCompanion}, #1248): created only
+ * with a key of a lead algorithm and its ML-DSA key, never on its own.
+ */
+export function isHashBasedCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
+  return definition.hashBasedCompanion !== undefined && definition.hashBasedCompanion === algorithm;
+}
+
+/**
+ * Whether `algorithm` is one of the keys a hybrid set of `definition` has
+ * beside its lead key: its ML-DSA key ({@link isHybridCompanion}) or its
+ * hash-based key ({@link isHashBasedCompanion}). Such a key is never created,
+ * rotated or retired on its own.
+ */
+export function isSetCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
+  return isHybridCompanion(definition, algorithm) || isHashBasedCompanion(definition, algorithm);
+}
+
+/** The one hash-based parameter set a hybrid set takes (ADR-022). */
+const HASH_BASED_SET_ALGORITHM: KeyAlgorithm = 'SLH-DSA-SHA2-128f';
+
+/**
+ * Whether `SIGNING_ALGORITHM_MODE` names the hash-based set (#1248), read from
+ * the ordered list it enables (`SIGNING_ALGORITHM_MODES` in
+ * `@qauth-labs/server-config`): a mode that names it lists
+ * `SLH-DSA-SHA2-128f` right after the ML-DSA set it names; every other mode
+ * with an ML-DSA set lists it last, so that a realm keeps signing and
+ * verifying the sets it has. Then a realm's new hybrid sets get an SLH-DSA key.
+ */
+export function namesHashBasedSet(enabledSignatureAlgorithms: readonly string[]): boolean {
+  const firstMlDsa = enabledSignatureAlgorithms.findIndex((algorithm) =>
+    algorithm.startsWith('ML-DSA-')
+  );
+  return firstMlDsa >= 0 && enabledSignatureAlgorithms[firstMlDsa + 1] === HASH_BASED_SET_ALGORITHM;
 }
 
 /**

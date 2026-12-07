@@ -19,7 +19,9 @@ release on, new pairs are an ECDSA P-384 key with an ML-DSA-87 key, as the
 hybrid token also carries a hash-based SLH-DSA signature, as the amendment of
 the same day to [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
 decides. This page describes the Ed25519 and ML-DSA-65 pair this release signs
-with.
+with by default; [A set with an SLH-DSA key](#a-set-with-an-slh-dsa-key) covers
+the modes that add the hash-based signature, which this release builds and
+leaves off.
 
 ## What hybrid signing changes
 
@@ -379,6 +381,83 @@ bytes more. Check that every verifier's JWKS client takes a set of that size.
 4.7 KB, almost all of it the signature. It travels in a response body, which
 no header or cookie ceiling limits. The bearer token stays about 1 KB in every
 header, cookie and URL.
+
+## A set with an SLH-DSA key
+
+Two modes add the hash-based signature
+([#1248](https://github.com/qauth-labs/qauth/issues/1248)):
+`ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and
+`ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. Neither is a default. With hybrid
+signing on and one of them in `SIGNING_ALGORITHM_MODE`, every new hybrid key
+set has three keys under one `pair_id`: the P-384 key, the ML-DSA key and an
+SLH-DSA-SHA2-128f key
+([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)). The three are
+published, activated, rotated and retired together, and an SLH-DSA key is never
+added to a set that exists. A realm whose active set has no SLH-DSA key while
+the mode names one stops the boot with `HYBRID_PAIR_INCOMPLETE`, as a set
+without its ML-DSA key does. A fresh deployment, and a realm created under such
+a mode, gets a set of three at once. An existing realm moves at a rotation:
+while the server still runs on its previous mode, create the next set with
+`keys:create --purpose=token_signing --status=next` run under the new mode, let
+the rotation activate it, then switch the server to the new mode. Moving every
+realm this way is planned, in
+[#1195](https://github.com/qauth-labs/qauth/issues/1195).
+
+What changes for such a realm:
+
+- **Its tokens carry `pqc_ver` `urn:qauth:jws:parallel-hybrid:v1-rc.1`** and
+  name the SLH-DSA key in `pqc_hbs_alg` and `pqc_hbs_kid`. The bearer token
+  grows by about 80 bytes.
+- **The JWKS publishes the SLH-DSA key** as an `AKP` entry with `alg`
+  `SLH-DSA-SHA2-128f`. Discovery's `pqc_ver_values_supported` lists
+  `v1-rc.1` beside `v1-rc.0`.
+- **Introspection and the reference endpoint answer `pqc_hbs_signature` and
+  `pqc_hbs_alg`** beside `pqc_signature` and `pqc_alg`: about 29 KB an answer
+  with an ML-DSA-87 partner. No request header and no token response member
+  carries the hash-based signature: at 22784 characters it is over the header
+  limits of nginx, Apache and Node.js.
+- **The server's own check requires it.** It finds the token's key set from
+  the token's `kid`, and refuses a token of a set with an SLH-DSA key whose
+  stored hash-based signature is missing or does not verify.
+
+A set keeps signing with its SLH-DSA key until a rotation replaces it, even
+after the mode drops the suffix: a rollback does not strip the signature from
+the tokens of a realm that has one.
+
+**The signing pool.** An SLH-DSA-SHA2-128f signature takes about 25 ms of one
+core, so the `signer` role makes them on a pool of worker threads, off the
+event loop and off libuv's thread pool. `PQC_HBS_SIGNING_THREADS` sets its
+size: by default the available parallelism minus one, at least 1. Each thread
+makes about 40 signatures a second on a free core; the size bench measured 21
+to 27 a thread on a loaded shared host
+([ADR-005](/reference/records/adr/005-pqc-hybrid-signing/), the #1248
+amendment). One hybrid access token is one SLH-DSA signature, so a `signer`
+node that issues 50 tokens a second at its peak needs 2 threads, with room. The
+ML-DSA and classical signatures of each token are still made on the event
+loop: through the pool, the bench issued about half as many tokens a second as
+the pool made signatures.
+
+Each realm queues at most 32 signatures per thread, and the realms' queues are
+served in turn, so one busy realm does not starve another. With a realm's
+queue full, the token request is refused at once: `503` with `Retry-After: 1`
+and `temporarily_unavailable`, and no token is issued without the signature its
+set makes. A signature that waits more than 1 second for a thread, as it may
+when many realms are busy at once, is refused the same way, so a split `api`
+node gets the `503` back before its 2-second signer call timeout counts the call
+as an outage. The `signer` node logs an `error` with the event
+`pqc_hbs_signing_queue_full`, at most once a realm every 10 seconds, with the
+realm, the queue, whether the wait ran out (`expired`) and the refusals since
+the last line: alert on it, and raise
+`PQC_HBS_SIGNING_THREADS` or add `signer` nodes. A split `api` node passes the
+same `503` on. At shutdown the pool refuses new signatures and finishes the
+queued ones before the process exits.
+
+**Redis.** An entry of such a token keeps both signatures, base64url, in one
+JSON value under its digest: about 29 KB with an ML-DSA-87 partner, 27 KB with
+an ML-DSA-65 one, against 6.3 KB and 4.5 KB without the hash-based signature.
+The 9000 live tokens of the example above take about 250 MiB. Size Redis as
+[Sizing](#sizing) says, with `MEMORY USAGE` on a sample key of a realm that
+signs with three keys.
 
 ## Introspection load
 

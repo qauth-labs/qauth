@@ -2291,6 +2291,40 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     expect(fastify.jwtUtils.getRefreshTokenLifespan).not.toHaveBeenCalled();
   });
 
+  it('signs the ID token while the access token is still signing, and opens the redemption only once both are (#1248)', async () => {
+    const { fastify, ctx, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'read:foo'] });
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      id: 'consent-uuid-1',
+      scopes: ['openid', 'read:foo'],
+      revokedAt: null,
+    });
+    // The access token waits, as one of a set with an SLH-DSA key waits on
+    // the signing pool.
+    let finishAccessToken: (token: string) => void = () => undefined;
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockReturnValue(
+      new Promise<string>((resolve) => {
+        finishAccessToken = resolve;
+      })
+    );
+    await tokenRoute(fastify);
+    if (!ctx.handler) throw new Error('Handler missing');
+
+    const answer = ctx.handler(baseRequest(), createReply());
+    await vi.waitFor(() => expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledTimes(1));
+    // No connection is taken while a token waits on the pool.
+    expect(fastify.db.transaction).not.toHaveBeenCalled();
+    finishAccessToken('signed.jwt.token');
+
+    await expect(answer).resolves.toMatchObject({
+      access_token: 'signed.jwt.token',
+      id_token: 'signed.id.token',
+    });
+    expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledTimes(1);
+  });
+
   it('issues access + refresh tokens on a valid authorization_code exchange', async () => {
     const { fastify, ctx, client, user } = setupAuthCodeStub();
     await tokenRoute(fastify);
@@ -3816,7 +3850,10 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       const refused = await handler(baseRequest(), createReply()).catch((error: unknown) => error);
       expect(refused).toBeInstanceOf(InvalidGrantError);
       expect(refused).toMatchObject({ errorDescription: 'Invalid or expired authorization code' });
-      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      // Signed before the transaction (#1248), the lost race's token is
+      // discarded: never recorded, never answered.
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledTimes(1);
+      expect(recordGrantAccessTokenMock).not.toHaveBeenCalled();
       expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
       expect(
         fastify.repositories.refreshTokens.revokeFamilyByAuthorizationCode
@@ -3953,7 +3990,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     // The route MUST consume the code via markUsed (the atomic CAS that makes a
     // replay of the same code fail on the second exchange — see the repository
     // integration test for the race). Assert the consume happens AND precedes
-    // token signing on a successful exchange.
+    // the record of the token on a successful exchange: the tokens are signed
+    // before the transaction (#1248), and none is recorded or answered unless
+    // the code was spent.
     const { fastify, ctx, authCode } = setupAuthCodeStub();
     await tokenRoute(fastify);
     const handler = ctx.handler;
@@ -3968,9 +4007,8 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
     const markUsedOrder = (fastify.repositories.authorizationCodes.markUsed as unknown as Mock).mock
       .invocationCallOrder[0];
-    const signOrder = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
-      .invocationCallOrder[0];
-    expect(markUsedOrder).toBeLessThan(signOrder);
+    const recordOrder = recordGrantAccessTokenMock.mock.invocationCallOrder[0];
+    expect(markUsedOrder).toBeLessThan(recordOrder);
   });
 
   it('spends the code and stores the refresh token in one transaction', async () => {
@@ -4014,10 +4052,11 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     );
   });
 
-  it('signs inside the redemption transaction, before token.issued, so a signing failure records none', async () => {
-    // token.issued records tokens that exist. Signed after the compare-and-set
-    // and before the event, a token that cannot be signed rolls the redemption
-    // back: the code stays unspent, and no token.issued commits.
+  it('signs before the redemption transaction opens, so a signing failure spends nothing and records none (#1248)', async () => {
+    // token.issued records tokens that exist. Signed before the transaction,
+    // so a hybrid token waiting on the signing pool holds no database
+    // connection, a token that cannot be signed leaves the code unspent and
+    // commits no token.issued.
     const { fastify, ctx } = setupAuthCodeStub();
     let open = false;
     (fastify.db.transaction as unknown as Mock).mockImplementation(
@@ -4040,7 +4079,9 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     if (!handler) throw new Error('Handler missing');
 
     await expect(handler(baseRequest(), createReply())).rejects.toThrow();
-    expect(signedInTransaction).toEqual([true]);
+    expect(signedInTransaction).toEqual([false]);
+    expect(fastify.db.transaction).not.toHaveBeenCalled();
+    expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
     expect(emittedData(TOKEN_ISSUED)).toEqual([]);
   });
 
@@ -5027,9 +5068,9 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     expect(recordedInTransaction).toEqual([true]);
   });
 
-  it('signs inside the rotation transaction, before token.issued, so a signing failure records none', async () => {
-    // As for a code: a token that cannot be signed rolls the rotation back,
-    // so the presented refresh token stays live and no token.issued commits.
+  it('signs before the rotation transaction opens, so a signing failure rotates nothing and records none (#1248)', async () => {
+    // As for a code: a token that cannot be signed rotates nothing, so the
+    // presented refresh token stays live and no token.issued commits.
     const { fastify, ctx, confidentialClient, storedToken } = setupRefreshStub();
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
       confidentialClient
@@ -5058,7 +5099,8 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     if (!handler) throw new Error('Handler missing');
 
     await expect(handler(refreshRequest(), createReply())).rejects.toThrow();
-    expect(signedInTransaction).toEqual([true]);
+    expect(signedInTransaction).toEqual([false]);
+    expect(fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
     expect(emittedData(TOKEN_ISSUED)).toEqual([]);
   });
 
@@ -5345,7 +5387,10 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       expect.anything()
     );
     expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
-    expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+    // Signed before the transaction (#1248), the lost race's token is
+    // discarded: never recorded against the family, never answered.
+    expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledTimes(1);
+    expect(recordGrantAccessTokenMock).not.toHaveBeenCalled();
     expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
       storedToken.familyId,
       'replay_detected',

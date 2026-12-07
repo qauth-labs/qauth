@@ -174,7 +174,7 @@
               },
               "algorithm": {
                 "type": "string",
-                "description": "The key's algorithm, such as `EdDSA` or `ES384`, `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid pair, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` for a key of plain ML-DSA tokens. The set may grow in a minor release.",
+                "description": "The key's algorithm, such as `EdDSA` or `ES384`, `ML-DSA-65` or `ML-DSA-87` for the second key of a hybrid set, `SLH-DSA-SHA2-128f` for its hash-based third key, or `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` for a key of plain ML-DSA tokens. The set may grow in a minor release.",
                 "x-extensible-enum": [
                   "EdDSA",
                   "ES384",
@@ -182,6 +182,7 @@
                   "ML-DSA-44",
                   "ML-DSA-65",
                   "ML-DSA-87",
+                  "SLH-DSA-SHA2-128f",
                   "ECDH-ES",
                   "A256GCM",
                   "HS256"
@@ -194,7 +195,7 @@
             ],
             "description": "One key of the step."
           },
-          "description": "The new keys: one key, or both keys of a hybrid pair."
+          "description": "The new keys: one key, or every key of a hybrid set."
         },
         "activatesAt": {
           "type": "string",

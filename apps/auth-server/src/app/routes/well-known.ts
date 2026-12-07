@@ -1,3 +1,4 @@
+import { isSlhDsaAlgorithm } from '@qauth-labs/core-crypto';
 import { buildTransmitterMetadata } from '@qauth-labs/fastify-plugin-ssf';
 import type { FastifyInstance } from 'fastify';
 
@@ -101,6 +102,17 @@ export default async function (fastify: FastifyInstance) {
     // ADR-022 §2 (#1232): `pqc_signature_endpoint`, while the deployment signs
     // hybrid tokens. A deployment switch, as the JWT plugin reads it.
     hybridSigningEnabled: env.HYBRID_SIGNING_ENABLED,
+    // #1248: `v1-rc.1` joins `pqc_ver_values_supported` while the realm's
+    // JWKS publishes an SLH-DSA key: from the day a set of three is published
+    // ahead of its activation, so a verifier that read discovery then knows
+    // the version before the first token carries it.
+    ...(env.HYBRID_SIGNING_ENABLED
+      ? {
+          hashBasedKeyPublished: (await fastify.jwtUtils.getJwks(realm)).keys.some(
+            (key) => typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
+          ),
+        }
+      : {}),
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): `create` is listed only
     // while the realm offers sign-up (its `accounts.allowSignUp`), read off the
     // resolver's row as the CIMD policy is.
@@ -157,7 +169,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
+          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.',
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },

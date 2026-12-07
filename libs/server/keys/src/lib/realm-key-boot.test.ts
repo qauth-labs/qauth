@@ -332,6 +332,91 @@ describe('bootRealmKeys — a P-384 JWT_PRIVATE_KEY (#1245)', () => {
   });
 });
 
+describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () => {
+  const P384_PEM = generateKeyPairSync('ec', { namedCurve: 'P-384' })
+    .privateKey.export({ type: 'pkcs8', format: 'pem' })
+    .toString();
+  // `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`, as SIGNING_ALGORITHM_MODES lists it.
+  const SLH_65: readonly SignatureAlgorithm[] = [
+    'ES384',
+    'ML-DSA-65',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-87',
+    'ML-DSA-44',
+    'EdDSA',
+  ];
+  const PAIR: EnvironmentKeySettings = {
+    ed25519: { privateKey: source(P384_PEM, 'JWT_PRIVATE_KEY') },
+    mlDsa: { seed: source(SEED, 'JWT_MLDSA_PRIVATE_KEY') },
+  };
+
+  it('gives an imported pair a new SLH-DSA key under its pair_id, in the same set', async () => {
+    const store = createMemoryKeyStore();
+
+    const { imported, generated } = await boot(store, {
+      enabledSignatureAlgorithms: SLH_65,
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    });
+
+    const pairId = storedKey(store, imported[0].kid).pairId;
+    expect(pairId).toEqual(expect.any(String));
+    const slh = generated.find((key) => key.algorithm === 'SLH-DSA-SHA2-128f');
+    expect(slh).toMatchObject({
+      purpose: 'token_signing',
+      status: 'active',
+      pairId,
+      publishAt: NOW,
+      activateAt: NOW,
+    });
+    expect(slh?.publicJwk).toMatchObject({ kty: 'AKP', alg: 'SLH-DSA-SHA2-128f' });
+    expect(
+      store.rows
+        .filter(({ key }) => key.pairId === pairId)
+        .map(({ key }) => key.algorithm)
+        .sort()
+    ).toEqual(['ES384', 'ML-DSA-65', 'SLH-DSA-SHA2-128f']);
+    expect(await open(store, slh?.kid as string, localProvider({ KEK: KEK_A }))).toHaveLength(64);
+    // No other token key is generated beside the set.
+    expect(generated.filter((key) => key.purpose === 'token_signing')).toEqual([slh]);
+  });
+
+  it('generates nothing on a later boot with the same variables', async () => {
+    const store = createMemoryKeyStore();
+    const options = {
+      enabledSignatureAlgorithms: SLH_65,
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    };
+    await boot(store, options);
+
+    const again = await boot(store, { ...options, now: () => LATER });
+
+    expect(again.imported).toEqual([]);
+    expect(again.generated).toEqual([]);
+    expect(store.rows.filter(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toHaveLength(1);
+  });
+
+  it('refuses a stored pair without an SLH-DSA key: no key joins a set that exists', async () => {
+    const store = createMemoryKeyStore();
+    await boot(store, {
+      enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    });
+
+    await expect(
+      boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: SLH_65,
+        hybridSigning: true,
+        environmentKeys: PAIR,
+      })
+    ).rejects.toMatchObject({ reason: 'HYBRID_PAIR_INCOMPLETE' });
+    expect(store.rows.some(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toBe(false);
+  });
+});
+
 describe('bootRealmKeys — later boots', () => {
   it('imports nothing when the variables are still set, and reports them as stored', async () => {
     const store = createMemoryKeyStore();

@@ -118,7 +118,7 @@
 > | Signature member of a back-channel logout request      | about 6.2 KB    | about 29 KB            |
 > | JWKS, per key set                                      | —               | about 150 B more       |
 >
-> - **The store.** Each entry keeps both signatures, under the digest, for the token's life, as §5 says. Storing the raw bytes instead of base64url would save a quarter; #1248 decides and the bench measures.
+> - **The store.** Each entry keeps both signatures, under the digest, for the token's life, as §5 says. Storing the raw bytes instead of base64url would save a quarter; #1248 decides and the bench measures. **[Decided on 2026-12-07 (#1248): base64url, in the same JSON entry as the ML-DSA signature. Raw bytes would make an entry about 5.7 KB smaller (about 23 KB rather than 29 KB, the bench measures both), but every read would encode the 17088 bytes again for its answer, and entries written before #1248 would need a second reader. [ADR-005](./005-pqc-hybrid-signing.md), the #1248 amendment, has the sizes.]**
 > - **A compound token** (§6) would now be over 28 KB.
 >
 > **Not changed.** The carrier's other rules, the reference endpoint's digest, and the refusals of §6. Long-lived trust anchors keep their own decision (#1204), and TLS and key exchange are outside this record.

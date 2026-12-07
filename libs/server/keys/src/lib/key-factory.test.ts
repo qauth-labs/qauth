@@ -1577,7 +1577,113 @@ describe('ES384 token and event keys (#1245)', () => {
     expect(() =>
       setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'], hybridSigning: true })
     ).toThrow(
-      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65' or 'ecdsa-p384+ml-dsa-87'."
+      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' or 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'."
     );
+  });
+});
+
+describe('hash-based keys of a hybrid set (#1248)', () => {
+  // The enabled lists of `SIGNING_ALGORITHM_MODES` in @qauth-labs/server-config.
+  const SLH_87 = [
+    'ES384',
+    'ML-DSA-87',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+  ] as const satisfies readonly SignatureAlgorithm[];
+  const ML_DSA_87 = [
+    'ES384',
+    'ML-DSA-87',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+    'SLH-DSA-SHA2-128f',
+  ] as const satisfies readonly SignatureAlgorithm[];
+
+  it('creates a set of three keys under one pair_id where the mode names the hash-based set', async () => {
+    const { factory, store } = setup({ enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
+
+    const created = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+
+    expect(created.map((key) => key.algorithm)).toEqual([
+      'ES384',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ]);
+    const [pairId] = created.map((key) => key.pairId);
+    expect(pairId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(created.every((key) => key.pairId === pairId && key.status === 'active')).toBe(true);
+    const slh = created[2];
+    expect(slh?.publicJwk).toEqual({
+      kty: 'AKP',
+      alg: 'SLH-DSA-SHA2-128f',
+      pub: expect.any(String),
+      use: 'sig',
+      kid: slh?.kid,
+    });
+    expect(Buffer.from(String(slh?.publicJwk?.['pub']), 'base64url')).toHaveLength(32);
+    // Sealed under the KEK like the ML-DSA key: its 64 FIPS 205 bytes.
+    const row = store.rows.find(({ key }) => key.kid === slh?.kid);
+    const material = await openKeyMaterial(localProvider({ KEK: KEK_A }), row?.key as never, {
+      realmId: REALM,
+      purpose: 'token_signing',
+      scopeId: null,
+      kid: slh?.kid as string,
+      algorithm: 'SLH-DSA-SHA2-128f',
+    });
+    expect(material).toHaveLength(64);
+    expect(material.subarray(32).toString('base64url')).toBe(slh?.publicJwk?.['pub']);
+  });
+
+  it('creates a pair of two where the mode names no hash-based set, unless asked', async () => {
+    const { factory } = setup({ enabledSignatureAlgorithms: ML_DSA_87, hybridSigning: true });
+
+    const pair = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
+    expect(pair.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-87']);
+
+    // The rotation of a set that has one keeps it.
+    const next = await factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
+      status: 'next',
+      hashBased: true,
+    });
+    expect(next.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f']);
+  });
+
+  it('never creates an SLH-DSA key alone, nor without hybrid signing', async () => {
+    const { factory } = setup({ enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
+    await expect(
+      factory.createKey({
+        realmId: REALM,
+        purpose: 'token_signing',
+        algorithm: 'SLH-DSA-SHA2-128f',
+      })
+    ).rejects.toMatchObject({ reason: 'HYBRID_COMPANION_ONLY' });
+
+    const classical = setup({ enabledSignatureAlgorithms: SLH_87, hybridSigning: false });
+    await expect(
+      classical.factory.createKey({ realmId: REALM, purpose: 'token_signing', hashBased: true })
+    ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
+  });
+
+  it('provisions the three keys for a new realm, and refuses a set without its SLH-DSA key', async () => {
+    const store = createMemoryKeyStore();
+    const before = setup({ store, enabledSignatureAlgorithms: ML_DSA_87, hybridSigning: true });
+    await before.factory.provisionRealmKeys(REALM);
+    const after = setup({ store, enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
+
+    // A key never joins a set that exists: the realm moves to a new set.
+    await expect(after.factory.provisionRealmKeys(REALM)).rejects.toMatchObject({
+      reason: 'HYBRID_PAIR_INCOMPLETE',
+    });
+    await expect(after.factory.provisionRealmKeys(REALM)).rejects.toThrow('SLH-DSA');
+
+    const fresh = setup({ enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
+    const created = await fresh.factory.provisionRealmKeys(REALM);
+    expect(
+      created.filter((key) => key.purpose === 'token_signing').map((key) => key.algorithm)
+    ).toEqual(['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f']);
   });
 });

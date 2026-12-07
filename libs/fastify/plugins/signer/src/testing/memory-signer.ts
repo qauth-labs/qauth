@@ -7,11 +7,14 @@ import {
   createInProcessSigner,
   createKeyFactory,
   createLocalKekProvider,
+  createSlhDsaSigningPool,
+  type HashBasedSigner,
   type NewStoredKeyRow,
   type PublicKeyRecord,
   type RealmKeyBootStore,
   type SignerKeyRecord,
   type SignerKeyStore,
+  type SlhDsaSigningPool,
   type StoredKeyStatus,
   type WrappedSignerKey,
 } from '@qauth-labs/server-keys/custody';
@@ -62,6 +65,25 @@ export interface TestSignerOptions {
    * go unread. The records `addUpstreamClient` keeps in memory when absent.
    */
   readonly upstreamClients?: Pick<SignerKeyStore, 'findUpstreamClient'>;
+  /**
+   * What makes the hash-based signatures of a set with an SLH-DSA key
+   * (#1248), such as a signing pool or a stand-in that refuses. The crypto
+   * library's SLH-DSA backend when absent.
+   */
+  readonly hashBasedSigner?: HashBasedSigner;
+  /**
+   * Make the hash-based signatures on a signing pool of this many worker
+   * threads (#1248), as the signer plugin does with `PQC_HBS_SIGNING_THREADS`:
+   * for a test that measures the pool. {@link TestSigner.hashBasedPool} is
+   * the pool, which the test closes. Not with {@link hashBasedSigner}.
+   */
+  readonly hashBasedSigningThreads?: number;
+  /**
+   * How long a signature may wait for a thread of that pool, in ms: the
+   * pool's own default (1 s) when absent. A throughput measurement that
+   * queues many signatures at once on a loaded host raises it.
+   */
+  readonly hashBasedSigningMaxWaitMs?: number;
 }
 
 /** A realm to add to a {@link TestSigner}. */
@@ -83,6 +105,13 @@ export interface TestRealmKeys {
    * `ML-DSA-87` for a realm that chose it (#1198). ML-DSA-65 when absent.
    */
   readonly hybridCompanion?: 'ML-DSA-65' | 'ML-DSA-87';
+  /**
+   * The realm's token set has a hash-based third key, SLH-DSA-SHA2-128f
+   * (#1248), as under a `SIGNING_ALGORITHM_MODE` that names one: its hybrid
+   * tokens are then `v1-rc.1` tokens with three signatures. Needs
+   * `hybridSigning`.
+   */
+  readonly hashBased?: boolean;
   /**
    * The `ml_dsa_token_signing` keys the realm holds, one active key per
    * parameter set (#1241): what signs a plain ML-DSA token for a client or a
@@ -141,6 +170,8 @@ export interface TestSigner {
   addUpstreamClient(realmId: string, providerId: string, client: TestUpstreamClient): Promise<void>;
   /** Every store read the signer made, by method name, in order. */
   readonly storeReads: string[];
+  /** The signing pool of {@link TestSignerOptions.hashBasedSigningThreads}, when one was asked for. */
+  readonly hashBasedPool?: Pick<SlhDsaSigningPool, 'sign' | 'threads' | 'stats' | 'close'>;
 }
 
 /** An upstream provider a {@link TestSigner} signs client assertions toward. */
@@ -173,7 +204,7 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   // With ML-DSA on, every set, as `ed25519+ml-dsa-65` enables them (#1241).
   const enabledSignatureAlgorithms: readonly SignatureAlgorithm[] =
     hybridSigning || options.mlDsa === true
-      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384']
+      ? ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384', 'SLH-DSA-SHA2-128f']
       : ['EdDSA', 'ES384'];
   const kekProvider = createLocalKekProvider({
     env: { KEK: TEST_KEK, NODE_ENV: 'test' },
@@ -314,6 +345,8 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
                 publicJwk,
                 publishAt: key.publishAt,
                 unpublishAt,
+                // As `realm_public_keys` copies it (#1248).
+                pairId: key.pairId,
               },
             ]
           : []
@@ -334,6 +367,21 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
     enabledSignatureAlgorithms,
     hybridSigning,
   });
+  if (options.hashBasedSigner !== undefined && options.hashBasedSigningThreads !== undefined) {
+    throw new Error(
+      'createTestSigner: hashBasedSigner and hashBasedSigningThreads exclude each other'
+    );
+  }
+  const hashBasedPool =
+    options.hashBasedSigningThreads === undefined
+      ? undefined
+      : createSlhDsaSigningPool({
+          threads: options.hashBasedSigningThreads,
+          ...(options.hashBasedSigningMaxWaitMs === undefined
+            ? {}
+            : { maxWaitMs: options.hashBasedSigningMaxWaitMs }),
+        });
+  const hashBasedSigner = options.hashBasedSigner ?? hashBasedPool;
 
   return {
     signer: createInProcessSigner({
@@ -344,13 +392,19 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       ...(options.refreshIntervalMs === undefined
         ? {}
         : { refreshIntervalMs: options.refreshIntervalMs }),
+      ...(hashBasedSigner === undefined ? {} : { hashBasedSigner }),
     }),
+    ...(hashBasedPool === undefined ? {} : { hashBasedPool }),
     async addRealm(realm) {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
       if (realm.ed25519PrivateKey === undefined) {
         const classical = realm.es384 === true ? { algorithm: 'ES384' as const } : {};
-        if (realm.hybridCompanion !== undefined || realm.es384 === true) {
+        if (
+          realm.hybridCompanion !== undefined ||
+          realm.es384 === true ||
+          realm.hashBased === true
+        ) {
           await factory.createKey({
             realmId: id,
             purpose: 'token_signing',
@@ -358,6 +412,7 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
             ...(hybridSigning && realm.hybridCompanion !== undefined
               ? { companion: realm.hybridCompanion }
               : {}),
+            ...(realm.hashBased === true ? { hashBased: true } : {}),
           });
         }
         if (realm.es384 === true) {

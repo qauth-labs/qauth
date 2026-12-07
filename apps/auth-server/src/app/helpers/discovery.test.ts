@@ -181,6 +181,23 @@ describe('buildAuthorizationServerMetadata', () => {
         ]);
       }
     });
+
+    it('lists v1-rc.1 too while the realm publishes an SLH-DSA token key (#1248)', () => {
+      const input = { issuer: ISSUER, hybridSigningEnabled: true, hashBasedKeyPublished: true };
+      for (const document of [
+        buildAuthorizationServerMetadata(input),
+        buildOpenIdConfiguration(input),
+      ]) {
+        expect(document['pqc_ver_values_supported']).toEqual([
+          'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+          'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+        ]);
+      }
+      // Never with hybrid signing off: the server signs no hybrid token then.
+      expect(
+        buildAuthorizationServerMetadata({ issuer: ISSUER, hashBasedKeyPublished: true })
+      ).not.toHaveProperty(PQC_VERSIONS_METADATA_MEMBER);
+    });
   });
 
   describe('DPoP (RFC 9449 §5.1, #480) — advertised only while DPOP_ENABLED is on', () => {

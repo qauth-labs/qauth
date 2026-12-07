@@ -1,3 +1,4 @@
+import { PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
 import { sealData } from './data-at-rest';
@@ -199,6 +200,58 @@ describe('the signer wire format (#497)', () => {
         decodeSignerResult('signHybrid', { token: 'a.b.c', pqcSignature: 'sig', pqcAlg })
       ).toThrow(SignerWireFormatError);
     }
+  });
+
+  it('passes on the hash-based signature of a set with an SLH-DSA key, both members or neither (#1248)', () => {
+    const answer = {
+      token: 'a.b.c',
+      pqcSignature: 'sig',
+      pqcAlg: 'ML-DSA-87',
+      pqcHbsSignature: 'hbs',
+      pqcHbsAlg: 'SLH-DSA-SHA2-128f',
+    };
+    expect(decodeSignerResult('signHybrid', answer)).toEqual(answer);
+    for (const broken of [
+      { pqcHbsSignature: 'hbs' },
+      { pqcHbsAlg: 'SLH-DSA-SHA2-128f' },
+      { pqcHbsSignature: '', pqcHbsAlg: 'SLH-DSA-SHA2-128f' },
+      { pqcHbsSignature: 'hbs', pqcHbsAlg: 'SLH-DSA-SHA2-128s' },
+      { pqcHbsSignature: 'hbs', pqcHbsAlg: 'ML-DSA-87' },
+    ]) {
+      expect(() =>
+        decodeSignerResult('signHybrid', {
+          token: 'a.b.c',
+          pqcSignature: 'sig',
+          pqcAlg: 'ML-DSA-87',
+          ...broken,
+        })
+      ).toThrow(SignerWireFormatError);
+    }
+  });
+
+  it("carries a verification key's set, a UUID, and refuses another value (#1248)", () => {
+    const pairId = '0190D7A2-6F4E-7C1A-9B3E-5A8D2C4F6E09';
+    const entry = { kid: 'k', algorithm: 'ES384', status: 'active', publicJwk: { kty: 'EC' } };
+    expect(decodeSignerResult('getVerificationKeys', [{ ...entry, pairId }])).toEqual([
+      { ...entry, pairId: pairId.toLowerCase() },
+    ]);
+    expect(decodeSignerResult('getVerificationKeys', [entry])).toEqual([entry]);
+    for (const bad of ['pair', '', null, 7]) {
+      expect(() => decodeSignerResult('getVerificationKeys', [{ ...entry, pairId: bad }])).toThrow(
+        SignerWireFormatError
+      );
+    }
+  });
+
+  it('answers a full signing pool as SIGNER_BUSY, 503, which the caller reads back (#1248)', () => {
+    const encoded = encodeSignerError(new PqcHbsSigningBusyError());
+    expect(encoded).toEqual({ status: 503, body: { error: { code: 'SIGNER_BUSY' } } });
+    const decoded = decodeSignerError(encoded.body.error, {
+      operation: 'signHybrid',
+      realmId: REALM,
+    });
+    expect(decoded).toBeInstanceOf(PqcHbsSigningBusyError);
+    expect(decoded).toMatchObject({ statusCode: 503, retryAfterSeconds: 1 });
   });
 
   it("sends an error's public fields and never its message", () => {

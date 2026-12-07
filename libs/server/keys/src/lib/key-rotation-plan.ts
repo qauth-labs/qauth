@@ -5,6 +5,7 @@ import {
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
   hybridCompanionsOf,
+  isHashBasedCompanion,
   isHybridCompanion,
   isLeadAlgorithm,
   KEY_PURPOSES,
@@ -373,6 +374,30 @@ export function pairCompanionOf(
       isHybridCompanion(definition, key.algorithm)
   );
   return partner?.algorithm as KeyAlgorithm | undefined;
+}
+
+/**
+ * Whether the realm's active hybrid set has the purpose's hash-based key, an
+ * SLH-DSA-SHA2-128f key (#1248): a new set that replaces it gets one too, so
+ * that a realm keeps it through every rotation, whichever mode the deployment
+ * moves to. `false` when the active key of the purpose's lead algorithms has
+ * no set, or there is no one such key.
+ */
+export function pairHasHashBasedKey(
+  definition: KeyPurposeDefinition,
+  keys: readonly StoredKeySummary[]
+): boolean {
+  const leads = keys.filter(
+    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
+  );
+  if (leads.length !== 1 || leads[0].pairId === null) return false;
+  const [lead] = leads;
+  return keys.some(
+    (key) =>
+      key.pairId === lead.pairId &&
+      key.kid !== lead.kid &&
+      isHashBasedCompanion(definition, key.algorithm)
+  );
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   MisdirectedRequestError,
   MissingAccessTokenError,
   NotFoundError,
+  PqcHbsSigningBusyError,
   TemporarilyUnavailableError,
   UnauthorizedClientError,
   UniqueConstraintError,
@@ -209,6 +210,9 @@ async function buildApp(): Promise<FastifyInstance> {
   });
   app.post('/oauth/shed', OAUTH, async () => {
     throw new TemporarilyUnavailableError(1, { reason: 'argon2_queue_full', queued: 32 });
+  });
+  app.post('/oauth/hbs-busy', OAUTH, async () => {
+    throw new PqcHbsSigningBusyError();
   });
   app.post('/oauth/fail', OAUTH, async () => {
     throw new Error('connection string postgres://secret@db');
@@ -831,6 +835,20 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       expect(response.statusCode).toBe(503);
       expect(response.headers['retry-after']).toBe('1');
       expect(response.json()).toEqual({ error: 'temporarily_unavailable' });
+
+      await app.close();
+    });
+
+    it('answers a full hash-based signing pool as a shed request: 503, Retry-After, no token (#1248)', async () => {
+      const app = await buildApp();
+
+      const response = await app.inject({ method: 'POST', url: '/oauth/hbs-busy' });
+
+      expect(response.statusCode).toBe(503);
+      expect(response.headers['retry-after']).toBe('1');
+      expect(response.json()).toEqual({ error: 'temporarily_unavailable' });
+      // The reason is the operator's, in the log line.
+      expect(response.body).not.toContain('pqc_hbs');
 
       await app.close();
     });

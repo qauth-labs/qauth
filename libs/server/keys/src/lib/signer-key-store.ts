@@ -73,6 +73,12 @@ export interface PublicKeyRecord {
    * A retired key with none is out at once (`isPublishedAt`).
    */
   readonly unpublishAt: number | null;
+  /**
+   * The hybrid set the key belongs to (#1248): the key row's `pair_id`,
+   * which `realm_public_keys` copies. `null` or absent for a key outside a
+   * set, and for a record of a store that does not read it.
+   */
+  readonly pairId?: string | null;
 }
 
 /** The storage the in-process signer reads. */

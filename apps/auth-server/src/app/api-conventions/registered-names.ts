@@ -142,6 +142,9 @@ const REGISTERED_NAME_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // the metadata member that names that endpoint (#1232). They stay QAuth's
   // until IANA registers them (ADR-022 §8).
   'ADR-022 §2': ['pqc_signature', 'pqc_alg', 'pqc_signature_endpoint'],
+  // ADR-022's 2026-12-05 amendment fixed the names of the hash-based
+  // signature beside them, in the same two answers (#1248).
+  'ADR-022, the 2026-12-05 amendment': ['pqc_hbs_signature', 'pqc_hbs_alg'],
   // ADR-022 §3 fixed the name of the member that carries an access token's
   // detached signature beside it in a token response (#1233):
   // `pqcSignatureMemberOf('access_token')`. The `id_token` and `logout_token`

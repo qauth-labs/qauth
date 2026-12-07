@@ -27,6 +27,7 @@ import { createPgKeyStore } from '../testing/pg-key-store';
 import { openKeyMaterial } from './envelope';
 import { createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import {
+  isHashBasedCompanion,
   isHybridCompanion,
   isLeadAlgorithm,
   KEY_PURPOSES,
@@ -213,7 +214,8 @@ describe('key creation integration (real Postgres)', () => {
 
   /**
    * Every purpose and algorithm pair one realm may hold at once: without the
-   * hybrid companions, which are never created alone, and without the lead
+   * hybrid companions and the hash-based key of a set of three (#1248), which
+   * are never created alone, and without the lead
    * algorithms other than the default (ES384), which a realm holds instead of
    * EdDSA, never beside it (#1245).
    */
@@ -222,6 +224,7 @@ describe('key creation integration (real Postgres)', () => {
       const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
       return definition.algorithms
         .filter((algorithm) => !isHybridCompanion(definition, algorithm))
+        .filter((algorithm) => !isHashBasedCompanion(definition, algorithm))
         .filter(
           (algorithm) =>
             !isLeadAlgorithm(definition, algorithm) || algorithm === definition.defaultAlgorithm
@@ -317,8 +320,28 @@ describe('key creation integration (real Postgres)', () => {
       for (const purpose of ['token_signing', 'event_signing'] as const) {
         await p384.createKey({ realmId: p384RealmId, purpose });
       }
+      // An SLH-DSA key comes only in a set of three, in a realm whose mode
+      // names it: here SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f
+      // (#1248).
+      const slhRealmId = await seedRealm();
+      const slh = factory({
+        enabledSignatureAlgorithms: [
+          'ES384',
+          'ML-DSA-87',
+          'SLH-DSA-SHA2-128f',
+          'ML-DSA-65',
+          'ML-DSA-44',
+          'EdDSA',
+        ],
+        hybridSigning: true,
+      });
+      await slh.createKey({ realmId: slhRealmId, purpose: 'token_signing' });
 
-      const rows = [...(await keyRows(realmId)), ...(await keyRows(p384RealmId))];
+      const rows = [
+        ...(await keyRows(realmId)),
+        ...(await keyRows(p384RealmId)),
+        ...(await keyRows(slhRealmId)),
+      ];
       expect(new Set(rows.map((row) => row.algorithm))).toEqual(
         new Set([
           'EdDSA',
@@ -328,6 +351,7 @@ describe('key creation integration (real Postgres)', () => {
           'ML-DSA-44',
           'ML-DSA-65',
           'ML-DSA-87',
+          'SLH-DSA-SHA2-128f',
           'ECDH-ES',
           'HS256',
           'A256GCM',
@@ -343,6 +367,7 @@ describe('key creation integration (real Postgres)', () => {
       for (const { public_jwk: jwk } of [
         ...(await publicRows(realmId)),
         ...(await publicRows(p384RealmId)),
+        ...(await publicRows(slhRealmId)),
       ]) {
         for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'priv']) {
           expect(jwk).not.toHaveProperty(member);

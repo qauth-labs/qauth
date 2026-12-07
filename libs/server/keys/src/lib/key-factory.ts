@@ -26,14 +26,17 @@ import {
   defaultAlgorithmOf,
   defaultCompanionOf,
   hybridCompanionsOf,
+  isHashBasedCompanion,
   isHybridCompanion,
   isKeyPurpose,
   isLeadAlgorithm,
+  isSetCompanion,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
   type KeyPurposeDefinition,
   leadAlgorithmsOf,
+  namesHashBasedSet,
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './key-purposes';
@@ -113,6 +116,15 @@ export interface CreateKeyInput<Tx> {
    * to; a stored key's algorithm never changes.
    */
   readonly companion?: KeyAlgorithm;
+  /**
+   * Whether the new hybrid set gets the purpose's hash-based key, an
+   * SLH-DSA-SHA2-128f key, as its third key (ADR-022, the 2026-12-05
+   * amendment; #1248). Defaults to whether `SIGNING_ALGORITHM_MODE` names it
+   * ({@link namesHashBasedSet}); a rotation passes `true` for a set that
+   * replaces one that has it, so a realm keeps it. Given only when the call
+   * creates a set, as {@link companion} is.
+   */
+  readonly hashBased?: boolean;
   /** Defaults to `active`. */
   readonly status?: NewKeyStatus;
   /** An outer transaction to create the key in, such as the one that creates the realm. */
@@ -267,7 +279,8 @@ export interface KeyFactory<Tx> {
   importKey(input: ImportKeyInput<Tx>): Promise<CreatedKey>;
   /**
    * Create the standard keys of a realm in one transaction: `token_signing`
-   * (with its ML-DSA-65 companion when hybrid signing is on),
+   * (with its ML-DSA companion when hybrid signing is on, and its SLH-DSA key
+   * when the mode names the hash-based set, #1248),
    * `event_signing`, `cookie_hmac` and `data_at_rest`, each with its
    * purpose's default algorithm.
    *
@@ -287,8 +300,10 @@ export interface KeyFactory<Tx> {
    *   not a UUID, before the store is read.
    * @throws KeyCreationRefusedError (`HYBRID_PAIR_INCOMPLETE`) when hybrid
    *   signing is on and the realm holds only one active key of the
-   *   `token_signing` pair. Creating the other half alone would leave two keys
-   *   that do not rotate together; a rotation to a new pair fixes it (#542).
+   *   `token_signing` pair, or, under a `SIGNING_ALGORITHM_MODE` that names
+   *   the hash-based set, a set without its SLH-DSA key (#1248). Creating the
+   *   missing key alone would leave keys that do not rotate together; a
+   *   rotation to a new set fixes it (#542).
    */
   provisionRealmKeys(
     realmId: string,
@@ -354,7 +369,7 @@ interface KeyRequest {
   readonly purpose: KeyPurpose;
   readonly definition: KeyPurposeDefinition;
   readonly scopeId: string | null;
-  /** The requested algorithm first, then the hybrid companion. */
+  /** The requested algorithm first, then the hybrid companion, then the hash-based key. */
   readonly algorithms: readonly KeyAlgorithm[];
   readonly status: NewKeyStatus;
 }
@@ -443,7 +458,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       );
     }
     assertAllowedBySigningMode(algorithm, enabledSignatureAlgorithms);
-    if (isHybridCompanion(definition, algorithm)) {
+    if (isSetCompanion(definition, algorithm)) {
       throw new KeyCreationRefusedError(
         'HYBRID_COMPANION_ONLY',
         `A '${algorithm}' key of purpose '${purpose}' is created only with its ` +
@@ -454,7 +469,18 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
     const algorithms: KeyAlgorithm[] = [algorithm];
     const companions = hybridCompanionsOf(definition);
     const pairs = hybridSigning && companions.length > 0 && isLeadAlgorithm(definition, algorithm);
-    const { companion } = input;
+    const { companion, hashBased } = input;
+    if (hashBased !== undefined && typeof hashBased !== 'boolean') {
+      throw new TypeError('hashBased is true or false');
+    }
+    if (hashBased === true && !pairs) {
+      throw new KeyCreationRefusedError(
+        'NO_HYBRID_PAIR',
+        `A '${algorithm}' key of purpose '${purpose}' is created alone, so it takes no ` +
+          'hash-based key' +
+          (hybridSigning ? '' : ' (hybrid signing is off)')
+      );
+    }
     if (companion !== undefined) {
       if (!pairs) {
         throw new KeyCreationRefusedError(
@@ -480,6 +506,13 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       }
       assertAllowedBySigningMode(second, enabledSignatureAlgorithms);
       algorithms.push(second);
+      // The hash-based third key (#1248): where the mode names it, unless the
+      // caller says otherwise; a set never gets it later.
+      const third = definition.hashBasedCompanion;
+      if (third !== undefined && (hashBased ?? namesHashBasedSet(enabledSignatureAlgorithms))) {
+        assertAllowedBySigningMode(third, enabledSignatureAlgorithms);
+        algorithms.push(third);
+      }
     }
 
     const status = input.status ?? 'active';
@@ -757,6 +790,12 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
           const companions = hybridCompanionsOf(definition);
           const pairs = hybridSigning && companions.length > 0;
+          // A mode that names the hash-based set makes it part of a complete
+          // set (#1248): a set without it is incomplete, never filled in.
+          const third =
+            pairs && namesHashBasedSet(enabledSignatureAlgorithms)
+              ? definition.hashBasedCompanion
+              : undefined;
           const active = await store.listByRealm(
             realmId,
             { purpose, scopeId: null, status: 'active' },
@@ -770,18 +809,24 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
             .filter(
               (algorithm) =>
                 isLeadAlgorithm(definition, algorithm) ||
-                (pairs && isHybridCompanion(definition, algorithm))
+                (pairs && isSetCompanion(definition, algorithm))
             );
           const lead = present.some((algorithm) => isLeadAlgorithm(definition, algorithm));
           const second = present.some((algorithm) => isHybridCompanion(definition, algorithm));
-          if (lead && (!pairs || second)) continue;
+          const hashBased =
+            third === undefined ||
+            present.some((algorithm) => isHashBasedCompanion(definition, algorithm));
+          if (lead && (!pairs || (second && hashBased))) continue;
           if (present.length > 0) {
             throw new KeyCreationRefusedError(
               'HYBRID_PAIR_INCOMPLETE',
-              `The realm's active '${purpose}' keys are not a complete hybrid pair ` +
-                `(active: ${present.join(', ')}; a pair is ` +
+              `The realm's active '${purpose}' keys are not a complete hybrid ` +
+                `${third === undefined ? 'pair' : 'set'} ` +
+                `(active: ${present.join(', ')}; a ${third === undefined ? 'pair' : 'set'} is ` +
                 `${leadAlgorithmsOf(definition).join(' or ')} and ` +
-                `one of ${companions.join(', ')}). Rotate them to a new pair.`
+                `one of ${companions.join(', ')}` +
+                (third === undefined ? '' : `, and ${third}, which SIGNING_ALGORITHM_MODE names`) +
+                `). Rotate them to a new ${third === undefined ? 'pair' : 'set'}.`
             );
           }
 

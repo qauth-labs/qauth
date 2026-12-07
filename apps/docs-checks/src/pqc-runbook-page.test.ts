@@ -44,6 +44,13 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   pqc_ver: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   pqc_alg: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   pqc_kid: 'libs/core/crypto/src/lib/hybrid-constants.ts',
+  pqc_hbs_alg: 'libs/core/crypto/src/lib/hybrid-constants.ts',
+  pqc_hbs_kid: 'libs/core/crypto/src/lib/hybrid-constants.ts',
+  // The answers' hash-based member (#1248).
+  pqc_hbs_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
+  // The signing pool's refusal: its log event and its error code (#1248).
+  pqc_hbs_signing_queue_full: 'libs/fastify/plugins/signer/src/lib/fastify-plugin-signer.ts',
+  temporarily_unavailable: 'libs/shared/errors/src/lib/common/temporarily-unavailable.error.ts',
   // Key purposes and the key store.
   token_signing: 'libs/server/keys/src/lib/key-purposes.ts',
   event_signing: 'libs/server/keys/src/lib/key-purposes.ts',
@@ -55,6 +62,8 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   // The reference endpoint's discovery member (ADR-022 §2).
   pqc_signature_endpoint: 'apps/auth-server/src/app/helpers/discovery.ts',
+  // The discovery member that lists the carrier's versions (#1199, #1248).
+  pqc_ver_values_supported: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   token_invalid: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
   // The signature store outage's log event.

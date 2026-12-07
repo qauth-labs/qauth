@@ -58,7 +58,13 @@ const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const OTHER_REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e02';
 const ISSUER = 'https://a.example.test';
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
-const HYBRID: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87'];
+const HYBRID: readonly SignatureAlgorithm[] = [
+  'EdDSA',
+  'ML-DSA-65',
+  'ML-DSA-87',
+  // Enabled, as every ML-DSA mode enables it, but not named (#1248).
+  'SLH-DSA-SHA2-128f',
+];
 const REFRESH_MS = 60_000;
 
 /** The default rule of the tests: a day for published purposes and cookies, kept for data at rest. */
@@ -71,6 +77,8 @@ interface WorldOptions {
   readonly hybrid?: boolean;
   /** The second key of the token pair the realm starts with, `ML-DSA-65` when absent (#1198). */
   readonly companion?: KeyAlgorithm;
+  /** The token set the realm starts with has an SLH-DSA key (#1248). */
+  readonly hashBased?: boolean;
   readonly settings?: KeyRotationSettings;
   readonly lifetime?: (purpose: KeyPurpose) => number | null;
   readonly realms?: readonly string[];
@@ -104,8 +112,13 @@ async function world(options: WorldOptions = {}): Promise<World> {
     now: () => clock.now,
   });
   for (const realmId of options.realms ?? [REALM]) {
-    if (options.companion !== undefined) {
-      await factory.createKey({ realmId, purpose: 'token_signing', companion: options.companion });
+    if (options.companion !== undefined || options.hashBased === true) {
+      await factory.createKey({
+        realmId,
+        purpose: 'token_signing',
+        ...(options.companion === undefined ? {} : { companion: options.companion }),
+        ...(options.hashBased === true ? { hashBased: true } : {}),
+      });
     }
     await factory.provisionRealmKeys(realmId);
   }
@@ -371,6 +384,41 @@ describe('the scheduled rotation, over a fake clock', () => {
       kid: step.activated[0].kid,
       pqc_alg: 'ML-DSA-87',
       pqc_kid: step.activated[1].kid,
+    });
+  });
+
+  it('rotates a set of three keys whole, its SLH-DSA key included (#1248)', async () => {
+    const w = await world({ hybrid: true, hashBased: true });
+    const signer = w.signer();
+
+    w.clock.now = T0 + 83 * DAY;
+    const [created] = stepOf((await w.run()).steps, 'token_signing', 'next_created');
+    expect(created.kind === 'next_created' && created.keys.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'SLH-DSA-SHA2-128f',
+    ]);
+
+    w.clock.now = T0 + 90 * DAY;
+    const step = rotatedStep((await w.run()).steps, 'token_signing');
+    expect(step.activated.map((key) => key.algorithm)).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'SLH-DSA-SHA2-128f',
+    ]);
+    expect(step.retired.map((key) => key.algorithm).sort()).toEqual([
+      'EdDSA',
+      'ML-DSA-65',
+      'SLH-DSA-SHA2-128f',
+    ]);
+
+    w.clock.now = step.switchAt;
+    const { realmId, typ, claims } = accessToken(w.clock.now);
+    const signed = await signer.signHybrid('local', { realmId, typ, claims });
+    expect(decodeProtectedHeader(signed.token)).toMatchObject({
+      kid: step.activated[0].kid,
+      pqc_kid: step.activated[1].kid,
+      pqc_hbs_kid: step.activated[2].kid,
     });
   });
 
