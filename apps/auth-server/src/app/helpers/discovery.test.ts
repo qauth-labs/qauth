@@ -1,4 +1,7 @@
-import { PQC_PARALLEL_HYBRID_ID, PQC_VERSIONS_METADATA_MEMBER } from '@qauth-labs/core-crypto';
+import {
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+  PQC_VERSIONS_METADATA_MEMBER,
+} from '@qauth-labs/core-crypto';
 import { type BuiltServerItemId, EXPERIMENTAL_ITEMS } from '@qauth-labs/shared-stability';
 import { describe, expect, it } from 'vitest';
 
@@ -172,7 +175,7 @@ describe('buildAuthorizationServerMetadata', () => {
         buildAuthorizationServerMetadata(input),
         buildOpenIdConfiguration(input),
       ]) {
-        expect(document[PQC_VERSIONS_METADATA_MEMBER]).toEqual([PQC_PARALLEL_HYBRID_ID]);
+        expect(document[PQC_VERSIONS_METADATA_MEMBER]).toEqual([PQC_PARALLEL_HYBRID_ID_V1_RC_0]);
         expect(document['pqc_ver_values_supported']).toEqual([
           'urn:qauth:jws:parallel-hybrid:v1-rc.0',
         ]);

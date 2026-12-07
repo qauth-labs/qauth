@@ -9,7 +9,7 @@
  */
 
 import {
-  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_VERSIONS_METADATA_MEMBER,
 } from '@qauth-labs/core-crypto';
@@ -353,11 +353,13 @@ export function buildAuthorizationServerMetadata(
     // - ADR-018 §3 (#1199): the versioned identifier of the carrier, the
     //   `pqc_ver` every hybrid token carries, so a verifier learns from
     //   discovery which version of the carrier the issuer speaks. The value
-    //   `signHybrid` writes; a carrier version added later joins the list.
+    //   the server's signer writes: v1-rc.0, since no key set has an SLH-DSA
+    //   key yet (#1247). v1-rc.1 joins the list with the key sets that sign
+    //   the hash-based signature (#1248).
     ...(input.hybridSigningEnabled === true
       ? {
           [PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER]: `${base}${PQC_SIGNATURE_ENDPOINT_PATH}`,
-          [PQC_VERSIONS_METADATA_MEMBER]: [PQC_PARALLEL_HYBRID_ID],
+          [PQC_VERSIONS_METADATA_MEMBER]: [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
         }
       : {}),
     // ADR-018 §5 (#477): an experimental item adds its members only while its

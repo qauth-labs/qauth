@@ -19,6 +19,8 @@ import {
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+  PQC_PARALLEL_HYBRID_IDS,
   PQC_SIGNATURE_ENDPOINT_METADATA_MEMBER,
   PQC_SIGNATURE_MEMBER,
   PQC_VERSIONS_METADATA_MEMBER,
@@ -323,9 +325,19 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
   }
 
   it('is a release-candidate URN in the ADR-018 §5 form', () => {
-    expect(PQC_PARALLEL_HYBRID_ID).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
-    expect(PQC_PARALLEL_HYBRID_ID).toMatch(/^urn:qauth:[a-z]+:[a-z-]+:v1-rc\.\d+$/);
-    expect(PQC_HEADER_MEMBERS).toEqual(['pqc_ver', 'pqc_alg', 'pqc_kid']);
+    expect(PQC_PARALLEL_HYBRID_ID_V1_RC_0).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.0');
+    // v1-rc.1 adds the hash-based signature (#1247, ADR-022).
+    expect(PQC_PARALLEL_HYBRID_ID).toBe('urn:qauth:jws:parallel-hybrid:v1-rc.1');
+    for (const id of PQC_PARALLEL_HYBRID_IDS) {
+      expect(id).toMatch(/^urn:qauth:[a-z]+:[a-z-]+:v1-rc\.\d+$/);
+    }
+    expect(PQC_HEADER_MEMBERS).toEqual([
+      'pqc_ver',
+      'pqc_alg',
+      'pqc_kid',
+      'pqc_hbs_alg',
+      'pqc_hbs_kid',
+    ]);
   });
 
   it('names the delivery and discovery members the server answers with (#1199)', () => {
@@ -336,7 +348,7 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
 
   it('accepts the header signHybrid writes, built by hand', async () => {
     const { hybrid, keys } = await signedWithHeader({
-      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: 'ML-DSA-65',
     });
     await expect(verifyHybrid(hybrid, keys, vopts)).resolves.toMatchObject({ sub: 'u' });
@@ -375,14 +387,17 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
     // The same header with the carrier's version, signed the same way with
     // keys of its own, verifies under the same policy: the refusal above is
     // the version's.
-    const known = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-65' });
+    const known = await signedWithHeader({
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+      pqc_alg: 'ML-DSA-65',
+    });
     await expect(
       verifyHybrid(known.hybrid, known.keys, { ...vopts, requirePqc: true })
     ).resolves.toMatchObject({ sub: 'u' });
   });
 
   it('refuses a pqc_ver with no pqc_alg: the assertion binds as a whole', async () => {
-    const { hybrid, keys } = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID });
+    const { hybrid, keys } = await signedWithHeader({ pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0 });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(
       /unsupported signed pqc_alg: undefined/
     );
@@ -397,7 +412,7 @@ describe('hybrid signing (#740) — the versioned carrier identifier', () => {
     // ML-DSA-44 is registered for JOSE (RFC 9964), but the carrier does not
     // take it; ML-DSA-87 is supported since #1198.
     const { hybrid, keys } = await signedWithHeader({
-      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: 'ML-DSA-44',
     });
     await expect(verifyHybrid(hybrid, keys, vopts)).rejects.toThrow(/unsupported signed pqc_alg/);
@@ -804,7 +819,7 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
     });
     expect(protectedHeader).toMatchObject({
       alg: 'EdDSA',
-      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: 'ML-DSA-87',
       pqc_kid: 'ml87',
     });
@@ -832,7 +847,7 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
     const { ed, mlDsa } = await makeKeys87();
     const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
       ...signOpts,
-      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-65', pqc_kid: 'ml87' },
+      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_alg: 'ML-DSA-65', pqc_kid: 'ml87' },
     });
     const pqcSignature = Buffer.from(
       noble87.sign(mlDsa.privateKey, extractJwsSigningInput(token))
@@ -851,7 +866,7 @@ describe('hybrid signing with an ML-DSA-87 partner (#1198)', () => {
     const { ed, mlDsa } = await makeKeys();
     const token = await sign({ sub: 'u' }, ed.privateKey, 'EdDSA', {
       ...signOpts,
-      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID, pqc_alg: 'ML-DSA-87' },
+      header: { pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0, pqc_alg: 'ML-DSA-87' },
     });
     const pqcSignature = Buffer.from(
       noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
@@ -941,7 +956,7 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
     expect(protectedHeader).toMatchObject({
       alg: 'ES384',
       kid: 'p384-1',
-      pqc_ver: PQC_PARALLEL_HYBRID_ID,
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
       pqc_alg: PQC_ALG_ML_DSA_65,
       pqc_kid: 'p384-1-mldsa',
     });

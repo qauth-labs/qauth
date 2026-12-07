@@ -1,4 +1,4 @@
-import type { MlDsaAlgorithm } from './algorithms';
+import type { MlDsaAlgorithm, SlhDsaAlgorithm } from './algorithms';
 
 /**
  * Standards firewall for hybrid PQC signing (ADR-005, #245; corrected in #274).
@@ -49,6 +49,19 @@ export const PQC_JOSE_MLDSA_SPEC = 'RFC 9964' as const;
 export const PQC_JOSE_ALG_POLICY_SPEC = 'RFC 9864' as const;
 
 /**
+ * The document whose spelling QAuth's SLH-DSA algorithm name follows:
+ * draft-ietf-cose-sphincs-plus `-11` (19 November 2026), "SLH-DSA for JOSE and
+ * COSE" (#1247, ADR-022, the 2026-12-05 amendment). It registers
+ * `SLH-DSA-SHA2-128s` and `SLH-DSA-SHAKE-128s` for RFC 9964's `AKP` keys, and
+ * no fast set. `SLH-DSA-SHA2-128f` is FIPS 205's set in that spelling, which
+ * Node.js 26 also writes in a JWK's `alg`. It is **not registered**: it stays
+ * a QAuth value until IANA registers it, like the carrier's header names.
+ *
+ * @see https://datatracker.ietf.org/doc/draft-ietf-cose-sphincs-plus/11/
+ */
+export const PQC_JOSE_SLHDSA_SPEC = 'draft-ietf-cose-sphincs-plus-11' as const;
+
+/**
  * The exact member set QAuth emits for a **public** ML-DSA AKP JWK.
  *
  * Per RFC 9964, `kty`, `alg` and `pub` are REQUIRED for AKP keys, and `priv`
@@ -64,16 +77,53 @@ export const PQC_AKP_PUBLIC_JWK_MEMBERS = ['kty', 'pub', 'use', 'alg', 'kid'] as
 /**
  * The versioned QAuth identifier of the detached-parallel hybrid carrier
  * (ADR-018 §3 and §5, #740): the rules a hybrid token follows, namely what the
- * detached signature covers, how it is encoded and the binding rule of
- * `verifyHybrid`. Every hybrid token carries it in the signed
+ * detached signatures cover, how they are encoded and the binding rule of
+ * `verifyHybrid`. Every hybrid token carries a version in the signed
  * {@link PQC_HEADER_VERSION_MEMBER}, so a verifier knows which rules apply.
+ *
+ * This is the current version, `v1-rc.1` (#1247, ADR-022, the 2026-12-05
+ * amendment): the rules of {@link PQC_PARALLEL_HYBRID_ID_V1_RC_0} plus the
+ * hash-based second signature, which {@link PQC_HBS_HEADER_ALG_MEMBER} and
+ * {@link PQC_HBS_HEADER_KID_MEMBER} assert. A verifier of `v1-rc.0` would
+ * ignore those members and accept a token whose hash-based signature it never
+ * checked, so the change is breaking and raised the `rc` number.
+ *
+ * `signHybrid` stamps it only on a token that carries the hash-based
+ * signature; a token without one keeps `v1-rc.0` (ADR-022), so no token
+ * carries `v1-rc.1` before a realm signs with an SLH-DSA key.
  *
  * It is a release candidate until QAuth 1.0.0 (ADR-018 §5): a breaking change
  * to the carrier before then raises the `rc` number, and the release that ships
  * 1.0.0 drops the suffix. A standard identifier, once the Internet-Draft that
  * defines the carrier advances, can then sit beside it.
  */
-export const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.0' as const;
+export const PQC_PARALLEL_HYBRID_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.1' as const;
+
+/**
+ * The carrier's first version, `v1-rc.0` (#740): one detached post-quantum
+ * signature, ML-DSA. A hybrid token without the hash-based signature carries
+ * it, and every verifier QAuth ships still accepts it (ADR-022, the 2026-12-05
+ * amendment), but refuses a `v1-rc.0` header that carries a
+ * {@link PQC_HBS_HEADER_MEMBERS} member. When they stop accepting it follows
+ * ADR-018's rules for removed behaviour.
+ */
+export const PQC_PARALLEL_HYBRID_ID_V1_RC_0 = 'urn:qauth:jws:parallel-hybrid:v1-rc.0' as const;
+
+/** Every carrier version `verifyHybrid` accepts, oldest first. */
+export const PQC_PARALLEL_HYBRID_IDS = [
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+  PQC_PARALLEL_HYBRID_ID,
+] as const;
+
+/** A carrier version of {@link PQC_PARALLEL_HYBRID_IDS}. */
+export type PqcParallelHybridId = (typeof PQC_PARALLEL_HYBRID_IDS)[number];
+
+/** Whether `value` is a carrier version of {@link PQC_PARALLEL_HYBRID_IDS}. */
+export function isPqcParallelHybridId(value: unknown): value is PqcParallelHybridId {
+  return (
+    typeof value === 'string' && (PQC_PARALLEL_HYBRID_IDS as readonly string[]).includes(value)
+  );
+}
 
 /**
  * Protected-header member naming the version of the parallel construction the
@@ -89,15 +139,42 @@ export const PQC_HEADER_ALG_MEMBER = 'pqc_alg' as const;
 export const PQC_HEADER_KID_MEMBER = 'pqc_kid' as const;
 
 /**
- * The protected-header members of the parallel carrier (#740). A token whose
- * signed header carries ANY of them makes a post-quantum assertion, and the
- * assertion is binding as a whole: a header with only some of them is refused
- * rather than read as classical.
+ * Protected-header member naming the algorithm of the hash-based second
+ * signature (#1247, ADR-022, the 2026-12-05 amendment): one of
+ * {@link PQC_HBS_ALGORITHMS}. "hbs" stands for hash-based signature. Only a
+ * stateless hash-based algorithm may appear here. Non-critical, like the
+ * other members: a classical verifier ignores it.
+ */
+export const PQC_HBS_HEADER_ALG_MEMBER = 'pqc_hbs_alg' as const;
+
+/**
+ * Protected-header member carrying the key id of the SLH-DSA key in the JWKS
+ * (#1247). The server always writes it, as it writes `pqc_kid`, and a
+ * verifier requires it whenever the header asserts the hash-based signature.
+ */
+export const PQC_HBS_HEADER_KID_MEMBER = 'pqc_hbs_kid' as const;
+
+/**
+ * The members that assert the hash-based second signature (#1247). A header
+ * that carries either carries both, and the ML-DSA members too: the hash-based
+ * signature is added to the lattice one, never in place of it.
+ */
+export const PQC_HBS_HEADER_MEMBERS = [
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_HEADER_KID_MEMBER,
+] as const;
+
+/**
+ * The protected-header members of the parallel carrier (#740, #1247). A token
+ * whose signed header carries ANY of them makes a post-quantum assertion, and
+ * the assertion is binding as a whole: a header with only some of them is
+ * refused rather than read as classical.
  */
 export const PQC_HEADER_MEMBERS = [
   PQC_HEADER_VERSION_MEMBER,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
+  ...PQC_HBS_HEADER_MEMBERS,
 ] as const;
 
 /**
@@ -107,6 +184,15 @@ export const PQC_HEADER_MEMBERS = [
  */
 export function assertsPqc(protectedHeader: Readonly<Record<string, unknown>>): boolean {
   return PQC_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined);
+}
+
+/**
+ * Whether a protected header asserts the hash-based second signature (#1247):
+ * whether it carries either of {@link PQC_HBS_HEADER_MEMBERS}. Read it only
+ * from a header a verified signature covers.
+ */
+export function assertsPqcHbs(protectedHeader: Readonly<Record<string, unknown>>): boolean {
+  return PQC_HBS_HEADER_MEMBERS.some((member) => protectedHeader[member] !== undefined);
 }
 
 /**
@@ -179,7 +265,7 @@ export const PQC_ALG_ML_DSA_65 = 'ML-DSA-65' as const;
 export const PQC_ALG_ML_DSA_87 = 'ML-DSA-87' as const;
 
 /**
- * Every `pqc_alg` value the parallel carrier `v1-rc.0` takes: the ML-DSA
+ * Every `pqc_alg` value the parallel carrier takes, in `v1-rc.0` and `v1-rc.1`: the ML-DSA
  * parameter set of the detached signature. The carrier's rules do not depend
  * on it (ADR-005, the 2026-12-05 amendment), so `ML-DSA-87` is another value,
  * not another version. A verifier that does not support the value a token
@@ -198,4 +284,28 @@ export type PqcAlgorithm = (typeof PQC_ALGORITHMS)[number];
 /** Whether `value` is a `pqc_alg` of {@link PQC_ALGORITHMS}. */
 export function isPqcAlgorithm(value: unknown): value is PqcAlgorithm {
   return typeof value === 'string' && (PQC_ALGORITHMS as readonly string[]).includes(value);
+}
+
+/**
+ * The `pqc_hbs_alg` value for SLH-DSA-SHA2-128f (FIPS 205; #1247), spelled as
+ * {@link PQC_JOSE_SLHDSA_SPEC} spells its sets. Unregistered (see there).
+ */
+export const PQC_HBS_ALG_SLH_DSA_SHA2_128F = 'SLH-DSA-SHA2-128f' as const;
+
+/**
+ * Every `pqc_hbs_alg` value the carrier `v1-rc.1` takes: the parameter set of
+ * the hash-based signature, which is also the `alg` of the AKP key it
+ * verifies under. A verifier that does not support the value a token names
+ * refuses the token, and never reads it as one without the signature.
+ */
+export const PQC_HBS_ALGORITHMS = [
+  PQC_HBS_ALG_SLH_DSA_SHA2_128F,
+] as const satisfies readonly SlhDsaAlgorithm[];
+
+/** A `pqc_hbs_alg` value of {@link PQC_HBS_ALGORITHMS}. */
+export type PqcHbsAlgorithm = (typeof PQC_HBS_ALGORITHMS)[number];
+
+/** Whether `value` is a `pqc_hbs_alg` of {@link PQC_HBS_ALGORITHMS}. */
+export function isPqcHbsAlgorithm(value: unknown): value is PqcHbsAlgorithm {
+  return typeof value === 'string' && (PQC_HBS_ALGORITHMS as readonly string[]).includes(value);
 }

@@ -6,7 +6,7 @@ import {
   jwsSigningInputDigest,
   PQC_ALG_ML_DSA_65,
   PQC_ALG_ML_DSA_87,
-  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   pqcSignatureMemberOf,
 } from '@qauth-labs/core-crypto';
 import { jwtPlugin, type TokenRealm } from '@qauth-labs/fastify-plugin-jwt';
@@ -218,8 +218,9 @@ describe('#275 — live hybrid issuance', () => {
     expect(header['alg']).toBe('EdDSA');
     // Both keys are the realm's own hybrid pair (#491).
     expect(header['kid']).toBe(await activeKid(signer, realm, 'EdDSA'));
-    // The carrier's versioned identifier (#740, ADR-018 §5).
-    expect(header['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID);
+    // The carrier's versioned identifier (#740, ADR-018 §5): v1-rc.0, as no
+    // key set signs the hash-based signature yet (#1247).
+    expect(header['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID_V1_RC_0);
     expect(header['pqc_alg']).toBe(PQC_ALG_ML_DSA_65);
     expect(header['pqc_kid']).toBe(await activeKid(signer, realm, 'ML-DSA-65'));
     // Non-critical, so stock verifiers keep working.
