@@ -94,6 +94,10 @@ site renders stay in `docs/adr/` and `docs/security/` in this repository.
   audiences, event types and format ids (`qauth-vectors/1-rc.0`). A bare `v1`
   is the 1.0 stability promise; a breaking change before 1.0 raises the rc
   number ([ADR-018 §5](./docs/adr/018-1-0-scope-and-stability.md)).
+- **Specifications**: never quote or cite a specification from memory. Fetch
+  the pinned text with `spec get --set qauth <key>[@rev] <section>` (search
+  with `spec grep --set qauth <regex>`) and cite it as `key@rev §section`,
+  e.g. `rfc9700@rfc9700 §2.1`. An automated checker keeps the pins current.
 
 ## Commits & Pull Requests
 
