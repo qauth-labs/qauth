@@ -15,9 +15,10 @@ import { REDIS_KEYS } from '../constants/redis-keys';
  * A JSON object whose signatures are base64url strings, as the reference
  * endpoint and introspection hand them out: `pqcSignature` and `pqcAlg`,
  * `pqcHbsSignature` and `pqcHbsAlg` when the token has a hash-based
- * signature, the realm and the token's `exp`. Raw bytes would make an entry
- * with both signatures about a quarter smaller (about 22 KB rather than 29
- * KB), but every read would then encode the 17088 bytes again for its answer,
+ * signature, the realm and the token's `exp`. Raw bytes would make the
+ * hash-based signature a quarter smaller and an entry with both signatures
+ * about a fifth smaller (about 23 KB rather than 29 KB with an ML-DSA-87
+ * partner), but every read would then encode the 17088 bytes again for its answer,
  * and an entry written before #1248 would need a second reader. Decided on
  * 2026-12-07 (#1248); ADR-022's sizes table and the bench
  * (`token-size.bench.test.ts`) give the entry's size.
