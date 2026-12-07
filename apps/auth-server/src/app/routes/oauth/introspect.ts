@@ -1,4 +1,9 @@
-import { PQC_HEADER_ALG_MEMBER, PQC_SIGNATURE_MEMBER } from '@qauth-labs/core-crypto';
+import {
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_SIGNATURE_MEMBER,
+  PQC_HEADER_ALG_MEMBER,
+  PQC_SIGNATURE_MEMBER,
+} from '@qauth-labs/core-crypto';
 import {
   InvalidClientError,
   JWTExpiredError,
@@ -376,6 +381,14 @@ export default async function (fastify: FastifyInstance) {
           active: true as const,
           ...(pqc
             ? { [PQC_SIGNATURE_MEMBER]: pqc.pqcSignature, [PQC_HEADER_ALG_MEMBER]: pqc.pqcAlg }
+            : {}),
+          // The hash-based signature of a token whose set has an SLH-DSA key
+          // (ADR-022, the 2026-12-05 amendment; #1248), under the same rule.
+          ...(pqc?.pqcHbsSignature !== undefined && pqc.pqcHbsAlg !== undefined
+            ? {
+                [PQC_HBS_SIGNATURE_MEMBER]: pqc.pqcHbsSignature,
+                [PQC_HBS_HEADER_ALG_MEMBER]: pqc.pqcHbsAlg,
+              }
             : {}),
           sub: payload.sub,
           client_id: payload.clientId,

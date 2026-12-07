@@ -1,5 +1,7 @@
 import {
   JWS_SIGNING_INPUT_DIGEST_PATTERN,
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_SIGNATURE_MEMBER,
   PQC_HEADER_ALG_MEMBER,
   PQC_SIGNATURE_MEMBER,
 } from '@qauth-labs/core-crypto';
@@ -25,8 +27,9 @@ const querySchema = z.object({
 });
 
 /**
- * The answer: the two members introspection hands out for a hybrid token,
- * under the carrier's names (`hybrid-constants.ts`, #1199).
+ * The answer: the members introspection hands out for a hybrid token, under
+ * the carrier's names (`hybrid-constants.ts`, #1199): the ML-DSA signature,
+ * and the hash-based one for a token whose set has an SLH-DSA key (#1248).
  */
 const signatureSchema = z.object({
   [PQC_SIGNATURE_MEMBER]: z
@@ -38,6 +41,18 @@ const signatureSchema = z.object({
     .string()
     .describe(
       "The signature's algorithm, the token's signed `pqc_alg`: `ML-DSA-65` or `ML-DSA-87`."
+    ),
+  [PQC_HBS_SIGNATURE_MEMBER]: z
+    .string()
+    .optional()
+    .describe(
+      "The token's hash-based (SLH-DSA) signature over the same JWS Signing Input, base64url without padding: present when the token's signed header names one."
+    ),
+  [PQC_HBS_HEADER_ALG_MEMBER]: z
+    .string()
+    .optional()
+    .describe(
+      "The hash-based signature's algorithm, the token's signed `pqc_hbs_alg`: `SLH-DSA-SHA2-128f`."
     ),
 });
 
@@ -54,7 +69,9 @@ const signatureSchema = z.object({
  * half without introspection credentials.
  *
  * - `200` with `pqc_signature` and `pqc_alg` while the realm keeps a
- *   signature for the digest: from signing until the token's `exp`.
+ *   signature for the digest: from signing until the token's `exp`; with
+ *   `pqc_hbs_signature` and `pqc_hbs_alg` too for a token whose set has an
+ *   SLH-DSA key (#1248), about 29 KB in all.
  *   `Cache-Control: public, max-age=<seconds until then>, immutable`: a
  *   signature never changes for its token.
  * - `404` when it keeps none: the token was not signed hybrid in this realm,
@@ -133,6 +150,12 @@ export default async function (fastify: FastifyInstance) {
       return {
         [PQC_SIGNATURE_MEMBER]: published.pqcSignature,
         [PQC_HEADER_ALG_MEMBER]: published.pqcAlg,
+        ...(published.pqcHbsSignature === undefined || published.pqcHbsAlg === undefined
+          ? {}
+          : {
+              [PQC_HBS_SIGNATURE_MEMBER]: published.pqcHbsSignature,
+              [PQC_HBS_HEADER_ALG_MEMBER]: published.pqcHbsAlg,
+            }),
       };
     }
   );

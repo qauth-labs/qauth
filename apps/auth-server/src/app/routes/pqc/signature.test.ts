@@ -72,9 +72,17 @@ afterEach(async () => {
  * the realm `served` (the first realm by default). Two realms hold hybrid
  * pairs, so a token of one can be asked for on the other's issuer.
  */
-async function buildApp(options: { served?: 'first' | 'second'; rateLimitMax?: number } = {}) {
+async function buildApp(
+  options: { served?: 'first' | 'second'; rateLimitMax?: number; hashBased?: boolean } = {}
+) {
   const signer = createTestSigner({ hybridSigning: true });
-  const realm: TokenRealm = { id: await signer.addRealm({ issuer: ISSUER }), issuer: ISSUER };
+  const realm: TokenRealm = {
+    id: await signer.addRealm({
+      issuer: ISSUER,
+      ...(options.hashBased === true ? { hashBased: true } : {}),
+    }),
+    issuer: ISSUER,
+  };
   const other: TokenRealm = {
     id: await signer.addRealm({ issuer: OTHER_ISSUER }),
     issuer: OTHER_ISSUER,
@@ -94,7 +102,7 @@ async function buildApp(options: { served?: 'first' | 'second'; rateLimitMax?: n
     accessTokenLifespan: 900,
     refreshTokenLifespan: 3600,
     hybridSigningEnabled: true,
-    enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65],
+    enabledSignatureAlgorithms: ['EdDSA', PQC_ALG_ML_DSA_65, 'SLH-DSA-SHA2-128f'],
     pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
   });
   // The error handler first, as the app registers it (#365).
@@ -144,6 +152,41 @@ describe('GET /pqc/signature (ADR-022 §2, #1232)', () => {
         publicKey,
         extractJwsSigningInput(token),
         new Uint8Array(Buffer.from(String(body['pqc_signature']), 'base64url'))
+      )
+    ).not.toThrow();
+  });
+
+  it('answers the hash-based signature beside it for a token of a three-key set, each verifying with the realm key (#1248)', async () => {
+    const { app, realm } = await buildApp({ hashBased: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+
+    const response = await fetchSignature(app, `?digest=${jwsSigningInputDigest(token)}`);
+    expect(response.statusCode, response.body).toBe(200);
+    const body = response.json<Record<string, unknown>>();
+    expect(Object.keys(body).sort()).toEqual([
+      'pqc_alg',
+      'pqc_hbs_alg',
+      'pqc_hbs_signature',
+      'pqc_signature',
+    ]);
+    expect(body['pqc_hbs_alg']).toBe('SLH-DSA-SHA2-128f');
+    // FIPS 205: 17088 bytes, 22784 characters of base64url.
+    expect(body['pqc_hbs_signature']).toHaveLength(22784);
+
+    // With the SLH-DSA key the realm's JWKS publishes under the token's
+    // signed `pqc_hbs_kid`.
+    const header = JSON.parse(
+      Buffer.from(token.split('.')[0] ?? '', 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    const jwks = await app.jwtUtils.getJwks(realm);
+    const key = jwks.keys.find((candidate) => candidate['kid'] === header['pqc_hbs_kid']);
+    expect(key).toMatchObject({ kty: 'AKP', alg: 'SLH-DSA-SHA2-128f' });
+    const slh = getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f']);
+    expect(() =>
+      slh.verify(
+        slh.importKey(String(key?.['pub']), 'public'),
+        extractJwsSigningInput(token),
+        new Uint8Array(Buffer.from(String(body['pqc_hbs_signature']), 'base64url'))
       )
     ).not.toThrow();
   });

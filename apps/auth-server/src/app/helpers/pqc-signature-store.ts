@@ -7,6 +7,20 @@ import { REDIS_KEYS } from '../constants/redis-keys';
 /**
  * THE STORE OF DETACHED ML-DSA SIGNATURES (ADR-022 §2 and §5, #1232), of
  * either parameter set (ML-DSA-65 or ML-DSA-87, #1198): an entry names its own.
+ * A token whose key set has an SLH-DSA key (#1248) keeps its hash-based
+ * signature in the same entry, beside the ML-DSA one.
+ *
+ * ## The entry's format
+ *
+ * A JSON object whose signatures are base64url strings, as the reference
+ * endpoint and introspection hand them out: `pqcSignature` and `pqcAlg`,
+ * `pqcHbsSignature` and `pqcHbsAlg` when the token has a hash-based
+ * signature, the realm and the token's `exp`. Raw bytes would make an entry
+ * with both signatures about a quarter smaller (about 22 KB rather than 29
+ * KB), but every read would then encode the 17088 bytes again for its answer,
+ * and an entry written before #1248 would need a second reader. Decided on
+ * 2026-12-07 (#1248); ADR-022's sizes table and the bench
+ * (`token-size.bench.test.ts`) give the entry's size.
  *
  * A hybrid token's ML-DSA signature travels apart from the token, so the
  * server keeps it from signing until the token's `exp`, under the digest of
@@ -35,12 +49,19 @@ export const PQC_SIGNATURE_STORE_UNAVAILABLE_EVENT = 'pqc_signature_store_unavai
 /** The path of the reference endpoint on a realm's issuer (ADR-022 §2). */
 export const PQC_SIGNATURE_ENDPOINT_PATH = '/pqc/signature';
 
-/** The detached ML-DSA half of a hybrid token, as introspection hands it out. */
+/** The detached post-quantum signatures of a hybrid token, as introspection hands them out. */
 export interface StoredPqcSignature {
   /** base64url detached ML-DSA signature over the token's JWS Signing Input. */
   pqcSignature: string;
   /** The parallel PQC algorithm. Authoritative copy is the signed `pqc_alg` header. */
   pqcAlg: string;
+  /**
+   * base64url hash-based (SLH-DSA) signature over the same input (#1248):
+   * present, with {@link pqcHbsAlg}, for a token whose set has an SLH-DSA key.
+   */
+  pqcHbsSignature?: string;
+  /** Its algorithm. Authoritative copy is the signed `pqc_hbs_alg` header. */
+  pqcHbsAlg?: string;
 }
 
 /**
@@ -85,6 +106,9 @@ export async function keepPqcSignature(
   const entry: PublishedPqcSignature = {
     pqcSignature: hybrid.pqcSignature,
     pqcAlg: hybrid.pqcAlg,
+    ...(hybrid.pqcHbsSignature === undefined || hybrid.pqcHbsAlg === undefined
+      ? {}
+      : { pqcHbsSignature: hybrid.pqcHbsSignature, pqcHbsAlg: hybrid.pqcHbsAlg }),
     realmId: realm.id,
     exp,
   };
@@ -138,7 +162,7 @@ export async function readPublishedPqcSignature(
   if (typeof entry.exp !== 'number' || !Number.isFinite(entry.exp) || entry.exp <= nowSeconds) {
     return undefined;
   }
-  return { pqcSignature: entry.pqcSignature, pqcAlg: entry.pqcAlg, realmId, exp: entry.exp };
+  return { ...signatureOf(entry), realmId, exp: entry.exp };
 }
 
 /** An entry as the store holds it: the signature, and since #1232 its realm and `exp`. */
@@ -149,7 +173,13 @@ interface StoreEntry extends StoredPqcSignature {
 
 /** The signature of an entry, without the members only the reference endpoint reads. */
 function signatureOf(entry: StoreEntry): StoredPqcSignature {
-  return { pqcSignature: entry.pqcSignature, pqcAlg: entry.pqcAlg };
+  return {
+    pqcSignature: entry.pqcSignature,
+    pqcAlg: entry.pqcAlg,
+    ...(entry.pqcHbsSignature === undefined || entry.pqcHbsAlg === undefined
+      ? {}
+      : { pqcHbsSignature: entry.pqcHbsSignature, pqcHbsAlg: entry.pqcHbsAlg }),
+  };
 }
 
 /** A stored entry, or `undefined` for none or one that does not parse. */
@@ -169,7 +199,13 @@ function parseEntry(raw: string | null): StoreEntry | undefined {
     'pqcAlg' in parsed &&
     typeof (parsed as StoredPqcSignature).pqcAlg === 'string'
   ) {
-    return parsed as StoreEntry;
+    // The hash-based signature (#1248): both members or neither. An entry
+    // with one of them, or one that is not a string, is none: the own check
+    // then refuses the token, and the other readers serve nothing.
+    const { pqcHbsSignature, pqcHbsAlg } = parsed as StoredPqcSignature;
+    const neither = pqcHbsSignature === undefined && pqcHbsAlg === undefined;
+    const both = typeof pqcHbsSignature === 'string' && typeof pqcHbsAlg === 'string';
+    return neither || both ? (parsed as StoreEntry) : undefined;
   }
   return undefined;
 }

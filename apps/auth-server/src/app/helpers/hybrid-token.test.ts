@@ -14,7 +14,11 @@ import {
   createTestSigner,
   type TestSigner,
 } from '@qauth-labs/fastify-plugin-signer/src/testing/memory-signer';
-import { JWTInvalidError, PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
+import {
+  JWTInvalidError,
+  PqcHbsSigningBusyError,
+  PqcSignatureUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import {
@@ -97,18 +101,26 @@ async function buildApp(opts: {
   hybrid: boolean;
   companion?: 'ML-DSA-65' | 'ML-DSA-87';
   rs256?: boolean;
+  /** An SLH-DSA-SHA2-128f key in the realm's set (#1248), which the mode then enables. */
+  hashBased?: boolean;
+  /** What makes the hash-based signatures, in place of the in-process default (#1248). */
+  hashBasedSigner?: HashBasedSigner;
 }): Promise<{
   app: FastifyInstance;
   redis: ReturnType<typeof createRedisDouble>;
   realm: TokenRealm;
   signer: TestSigner;
 }> {
-  const signer = createTestSigner({ hybridSigning: opts.hybrid });
+  const signer = createTestSigner({
+    hybridSigning: opts.hybrid,
+    ...(opts.hashBasedSigner === undefined ? {} : { hashBasedSigner: opts.hashBasedSigner }),
+  });
   const realm = {
     id: await signer.addRealm({
       issuer: ISSUER,
       rs256: opts.rs256 === true,
       ...(opts.companion === undefined ? {} : { hybridCompanion: opts.companion }),
+      ...(opts.hashBased === true ? { hashBased: true } : {}),
     }),
     issuer: ISSUER,
   };
@@ -125,7 +137,8 @@ async function buildApp(opts: {
     ...(opts.hybrid
       ? {
           hybridSigningEnabled: true,
-          enabledSignatureAlgorithms: PQC_ENABLED,
+          enabledSignatureAlgorithms:
+            opts.hashBased === true ? [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] : PQC_ENABLED,
           pqcSignatureLookup: (keys) => lookupPqcSignature(app, keys),
         }
       : {}),
@@ -149,6 +162,11 @@ async function activeKid(
 }
 
 const PAYLOAD = { sub: 'user-1', clientId: 'client-1', scope: 'read' };
+
+/** What makes a realm's hash-based signatures in the test signer (#1248). */
+type HashBasedSigner = NonNullable<
+  NonNullable<Parameters<typeof createTestSigner>[0]>['hashBasedSigner']
+>;
 
 describe('#275 — live hybrid issuance', () => {
   it('classical deployment: issues a plain token and stores no PQC material', async () => {
@@ -723,6 +741,105 @@ describe('#1232 — readPublishedPqcSignature', () => {
     await expect(
       readPublishedPqcSignature(app, realm.id, 'A'.repeat(43), Date.now() / 1000)
     ).rejects.toThrow('ECONNREFUSED');
+    await app.close();
+  });
+});
+
+describe('#1248 — a key set with an SLH-DSA key', () => {
+  it('issues a v1-rc.1 token, keeps both signatures under its digest, and the own check accepts it', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true, hashBased: true });
+    const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
+    const header = JSON.parse(
+      Buffer.from(issued.token.split('.')[0] ?? '', 'base64url').toString('utf8')
+    ) as Record<string, unknown>;
+    expect(header).toMatchObject({
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+    });
+
+    // One JSON entry, both signatures base64url (the format #1248 decided).
+    const entry = JSON.parse(redis.store.get(digestKey(issued.token)) ?? '{}') as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(entry).sort()).toEqual([
+      'exp',
+      'pqcAlg',
+      'pqcHbsAlg',
+      'pqcHbsSignature',
+      'pqcSignature',
+      'realmId',
+    ]);
+    expect(entry['pqcHbsAlg']).toBe('SLH-DSA-SHA2-128f');
+    expect(String(entry['pqcHbsSignature'])).toMatch(/^[A-Za-z0-9_-]{22784}$/);
+
+    const { jti } = app.jwtUtils.decodeTokenUnsafe(issued.token);
+    await expect(getPqcSignature(app, issued.token, jti)).resolves.toEqual({
+      pqcSignature: entry['pqcSignature'],
+      pqcAlg: entry['pqcAlg'],
+      pqcHbsSignature: entry['pqcHbsSignature'],
+      pqcHbsAlg: 'SLH-DSA-SHA2-128f',
+    });
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, issued.token)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
+    // No body member carries the hash-based signature of an access token
+    // (ADR-022, the 2026-12-05 amendment): only the ML-DSA one.
+    expect(Object.keys(tokenMembers('access_token', issued))).toEqual([
+      'access_token',
+      'access_token_pqc_signature',
+    ]);
+    await app.close();
+  });
+
+  it('issues no token, and keeps nothing, when the signing pool refuses the hash-based signature', async () => {
+    const refusing: HashBasedSigner = {
+      sign: vi.fn(async () => {
+        throw new PqcHbsSigningBusyError();
+      }),
+    };
+    const { app, redis, realm } = await buildApp({
+      hybrid: true,
+      hashBased: true,
+      hashBasedSigner: refusing,
+    });
+    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toBeInstanceOf(
+      PqcHbsSigningBusyError
+    );
+    expect(refusing.sign).toHaveBeenCalledTimes(1);
+    expect(redis.setex).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('reads an entry with one hash-based member as none, and the own check then refuses the token', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true, hashBased: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
+    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
+    const { pqcHbsAlg: _alg, ...halfEntry } = entry;
+    redis.store.set(digestKey(token), JSON.stringify(halfEntry));
+
+    await expect(getPqcSignature(app, token, jti)).resolves.toBeUndefined();
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).rejects.toBeInstanceOf(
+      JWTInvalidError
+    );
+    await app.close();
+  });
+
+  it('keeps reading an entry written before #1248, of a set without an SLH-DSA key', async () => {
+    const { app, redis, realm } = await buildApp({ hybrid: true });
+    const token = await issueAccessToken(app, realm, PAYLOAD);
+    const { jti } = app.jwtUtils.decodeTokenUnsafe(token);
+    const entry = JSON.parse(redis.store.get(digestKey(token)) ?? '{}') as Record<string, unknown>;
+    expect(entry).not.toHaveProperty('pqcHbsSignature');
+
+    await expect(getPqcSignature(app, token, jti)).resolves.toEqual({
+      pqcSignature: entry['pqcSignature'],
+      pqcAlg: PQC_ALG_ML_DSA_65,
+    });
+    await expect(app.jwtUtils.verifyOwnAccessToken(realm, token)).resolves.toMatchObject({
+      sub: 'user-1',
+    });
     await app.close();
   });
 });

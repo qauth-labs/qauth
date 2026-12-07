@@ -1,3 +1,4 @@
+import { isSlhDsaAlgorithm } from '@qauth-labs/core-crypto';
 import { buildTransmitterMetadata } from '@qauth-labs/fastify-plugin-ssf';
 import type { FastifyInstance } from 'fastify';
 
@@ -101,6 +102,16 @@ export default async function (fastify: FastifyInstance) {
     // ADR-022 §2 (#1232): `pqc_signature_endpoint`, while the deployment signs
     // hybrid tokens. A deployment switch, as the JWT plugin reads it.
     hybridSigningEnabled: env.HYBRID_SIGNING_ENABLED,
+    // #1248: `v1-rc.1` joins `pqc_ver_values_supported` while the realm
+    // publishes an SLH-DSA token key, read from its published keys as the
+    // ID-token algorithms are.
+    ...(env.HYBRID_SIGNING_ENABLED
+      ? {
+          hashBasedKeyPublished: (
+            await fastify.signer.getVerificationKeys('local', realm.id, 'token_signing')
+          ).some((key) => isSlhDsaAlgorithm(key.algorithm)),
+        }
+      : {}),
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): `create` is listed only
     // while the realm offers sign-up (its `accounts.allowSignUp`), read off the
     // resolver's row as the CIMD policy is.
