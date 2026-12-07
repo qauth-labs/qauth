@@ -446,7 +446,10 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // four external links (the OpenID Foundation's post, OpenID Connect
     // Dynamic Client Registration 1.0 §2, RFC 9964 and RFC 9864) and one →
     // ROUTE (ADR-005's pointer to the amendment).
-    expect(extractAllLinks()).toHaveLength(658);
+    //
+    // 658 → 659 with the store decision #1248 recorded in ADR-022: one →
+    // ROUTE (ADR-022 → ADR-005's #1248 amendment).
+    expect(extractAllLinks()).toHaveLength(659);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -621,7 +624,8 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // The hash-based amendment to ADR-022 (#1247): 255 → 258 route (ADR-022 →
     // ADR-005 and ADR-019; ADR-005 → ADR-022).
     // The plain ML-DSA amendment (#1241): 258 → 259 route (ADR-005 → ADR-022).
-    expect(rewrittenToRoute).toBe(259);
+    // The store decision of #1248: 259 → 260 route (ADR-022 → ADR-005).
+    expect(rewrittenToRoute).toBe(260);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.
