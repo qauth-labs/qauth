@@ -688,6 +688,16 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       code: 'unprocessable_content',
       errors: [expect.objectContaining({ pointer: '/issuer' })],
     });
+    // Nor is an issuer with a path: a realm's issuer is an origin.
+    const withPath = await createRealm(
+      securityAdmin,
+      `tenant-${randomUUID().slice(0, 8)}.example.com/auth`
+    );
+    expect(withPath.statusCode, withPath.body).toBe(422);
+    expect(withPath.json()).toMatchObject({
+      code: 'unprocessable_content',
+      errors: [expect.objectContaining({ pointer: '/issuer' })],
+    });
 
     // The same for an endpoint host.
     const endpoint = `api-${randomUUID().slice(0, 8)}.internal`;
@@ -964,6 +974,42 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     const again = await split((await operatorRealm()).id, securityAdmin);
     expect(again.statusCode, again.body).toBe(409);
     expect(again.json()).toMatchObject({ code: 'conflict' });
+  });
+
+  it('moves the realm ETag when it is disabled or its hosts change, so an earlier approval no longer runs', async () => {
+    const securityAdmin = await operatorAdmin();
+    const editor = await operatorAdmin('editor');
+    const realm = await createdRealm(securityAdmin);
+    const etag = await etagOf(realm.id, securityAdmin);
+    const approvalId = await fileAndApprove(realm.id, securityAdmin, 'realms.delete', {});
+
+    // Disabled after its deletion was approved: the approval showed it enabled.
+    const disabled = await send('POST', `${realmPath(realm.id)}/disable`, editor.token);
+    expect(disabled.statusCode, disabled.body).toBe(200);
+    expect(disabled.headers['etag']).not.toBe(etag);
+    for (const ifMatch of [etag, '*']) {
+      const refused = await send('DELETE', realmPath(realm.id), securityAdmin.token, undefined, {
+        'if-match': ifMatch,
+        'qauth-approval': approvalId,
+      });
+      expect([403, 412], `${ifMatch}: ${refused.body}`).toContain(refused.statusCode);
+    }
+    expect(await app().repositories.realms.findById(realm.id)).toBeDefined();
+
+    // An endpoint host moves it too, added and removed.
+    const before = await etagOf(realm.id, securityAdmin);
+    const endpoint = `api-${randomUUID().slice(0, 8)}.internal`;
+    const added = await send('POST', hostsPath(realm.id), editor.token, { host: endpoint });
+    expect(added.statusCode, added.body).toBe(201);
+    const withHost = await etagOf(realm.id, securityAdmin);
+    expect(withHost).not.toBe(before);
+    const removed = await send(
+      'DELETE',
+      `${hostsPath(realm.id)}/${encodeURIComponent(endpoint)}`,
+      editor.token
+    );
+    expect(removed.statusCode, removed.body).toBe(204);
+    expect(await etagOf(realm.id, securityAdmin)).not.toBe(withHost);
   });
 
   it('disables a realm, whose hosts then answer nothing, and enables it again', async () => {

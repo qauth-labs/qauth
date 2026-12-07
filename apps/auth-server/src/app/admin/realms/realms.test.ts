@@ -479,20 +479,26 @@ describe('the realm representation (#517)', () => {
       structuredClone(defaultsFromEnv({})) as unknown as Document,
       ['mail.smtp.password']
     ) as unknown as Record<string, Record<string, Record<string, unknown>>>;
-    const leaked = structuredClone(representation);
-    leaked['mail']['smtp']['password'] = SMTP_PASSWORD;
-    const parsed = realmSchema.safeParse({
+    const resource = (policies: unknown) => ({
       id: REALM,
       name: 'example',
       enabled: true,
       operator: false,
       createdAt: '2026-11-01T10:00:00.000Z',
       updatedAt: '2026-11-02T10:00:00.000Z',
+      issuer: 'https://example.com',
+      hosts: [{ host: 'example.com', kind: 'primary' }],
       sandboxOf: null,
       sandbox: null,
       policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
-      policies: leaked,
+      policies,
     });
+    // The representation without the value is valid, so what follows is
+    // judged on the secret alone.
+    expect(realmSchema.safeParse(resource(representation)).success).toBe(true);
+    const leaked = structuredClone(representation);
+    leaked['mail']['smtp']['password'] = SMTP_PASSWORD;
+    const parsed = realmSchema.safeParse(resource(leaked));
     // Stripped, or refused: either way the value is never sent.
     expect(parsed.success ? JSON.stringify(parsed.data) : '').not.toContain(SMTP_PASSWORD);
   });
