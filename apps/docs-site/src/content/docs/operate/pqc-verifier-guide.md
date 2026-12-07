@@ -418,7 +418,8 @@ is a checklist for building it yourself:
       are present and `pqc_hbs_alg` is `SLH-DSA-SHA2-128f`; the signature is
       present, unpadded base64url and 17088 bytes long; an algorithm the transport reports with it
       equals the signed `pqc_hbs_alg`; exactly one `AKP` key of that `alg` has
-      the signed `pqc_hbs_kid`; and the signature verifies with it, pure
+      the signed `pqc_hbs_kid`, and its `pub` is a 32-byte key; and the
+      signature verifies with it, pure
       SLH-DSA with the empty context (`slh_verify`), over the same signing
       input. Any failure refuses the token, whatever your policy. A
       hash-based signature beside a header without these members is ignored,
@@ -444,7 +445,7 @@ is a checklist for building it yourself:
       `requirePqc`.
 - [ ] Test your verifier against the shared vectors,
       [`test-vectors/pqc/parallel-hybrid-jws.json`](https://github.com/qauth-labs/qauth/blob/main/test-vectors/pqc/parallel-hybrid-jws.json):
-      70 cases, each with the outcome the rules above give, 28 of them on the
+      72 cases, each with the outcome the rules above give, 30 of them on the
       hash-based signature of `v1-rc.1` (#1247), whose new input members make
       the file name the format `qauth-vectors/1-rc.1`. The file's
       `description` states the rules step by step. Its neighbour

@@ -437,7 +437,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versions a verifier accepts. No `SIGNING_ALGORITHM_MODE` enables SLH-DSA,
   so the server signs and publishes nothing new, and its own check, which
   passes `pqcVersions`, still accepts `v1-rc.0` alone; #1248 gives its key
-  sets an SLH-DSA key. The parallel hybrid vectors gain 28
+  sets an SLH-DSA key. The parallel hybrid vectors gain 30
   `v1-rc.1` cases and name the format `qauth-vectors/1-rc.1`, which has the
   members of `1-rc.0` and its own JSON Schema; OpenSSL through `node:crypto`,
   `verifyHybrid` with `@noble/post-quantum`, and the Go verifier with
