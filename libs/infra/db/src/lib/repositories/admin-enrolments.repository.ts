@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-import { and, eq, gt, type InferSelectModel, isNull, lte } from 'drizzle-orm';
+import { and, eq, gt, type InferSelectModel, isNull, lte, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { uuidv7 } from '../events/uuidv7';
@@ -55,6 +55,28 @@ export interface NewAdminEnrolment {
   readonly expiresAt: number;
 }
 
+/** The operator realm's first admin, as the operator-realm split enrols it. */
+export interface NewFirstOperatorAdmin {
+  /** The operator realm, which holds no account yet. */
+  readonly realmId: string;
+  /** Epoch ms: when the token is made. */
+  readonly createdAt: number;
+  /** Epoch ms: from this moment the token is refused. After `createdAt`. */
+  readonly expiresAt: number;
+  /** The admin whose call enrols it, or `null`. */
+  readonly createdBy: string | null;
+}
+
+/** What {@link AdminEnrolmentsRepository.issueFirstOperatorAdmin} wrote, and the token. */
+export interface IssuedFirstOperatorAdmin {
+  readonly accountId: string;
+  readonly grantId: string;
+  /** Epoch ms: when the grant was created, by the database's clock. */
+  readonly grantCreatedAt: number;
+  /** The token, base64url: the only copy. Put it in the enrolment URL and keep it nowhere. */
+  readonly token: string;
+}
+
 /** What {@link AdminEnrolmentsRepository.issue} wrote, and the token it made. */
 export interface IssuedAdminEnrolment {
   /** The account: a user of the realm with no password and no credential. */
@@ -107,6 +129,25 @@ export interface AdminEnrolmentsRepository {
    * is written. Pass a transaction to write both with the account's grant.
    */
   issue(enrolment: NewAdminEnrolment, tx?: DbClient): Promise<IssuedAdminEnrolment>;
+
+  /**
+   * Enrol the operator realm's first admin, as the operator-realm split does
+   * (#694): the account, with no password and no credential, its enrolment,
+   * of whose token only the hash is written, and its `security-admin` grant
+   * on every realm, created by `createdBy`. Only in the operator realm, and
+   * only while it holds no account: right after the split creates it.
+   *
+   * It runs through `admin_enrolments_issue_first_operator_admin` (migration
+   * 0088), since no role inserts accounts, enrolments or grants through a
+   * table grant.
+   *
+   * @throws the database's `check_violation` when the realm is not the
+   *   operator realm or already holds an account; nothing is written
+   */
+  issueFirstOperatorAdmin(
+    enrolment: NewFirstOperatorAdmin,
+    tx?: DbClient
+  ): Promise<IssuedFirstOperatorAdmin>;
 
   /**
    * Redeem `token` for an account of the realm, once: one conditional update
@@ -208,6 +249,37 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         return { account, enrolment: row, token };
       };
       return tx === undefined ? defaultDb.transaction(write) : write(tx);
+    },
+
+    async issueFirstOperatorAdmin(enrolment, tx) {
+      if (!(enrolment.expiresAt > enrolment.createdAt)) {
+        throw new RangeError('An admin enrolment expires after it is made');
+      }
+      if (
+        !UUID.test(enrolment.realmId) ||
+        (enrolment.createdBy !== null && !UUID.test(enrolment.createdBy))
+      ) {
+        throw new RangeError('An admin enrolment names its realm and its creator by id');
+      }
+      const accountId = uuidv7(enrolment.createdAt);
+      const bytes = randomBytes(ADMIN_ENROLMENT_TOKEN_BYTES);
+      const token = bytes.toString('base64url');
+      const tokenHash = createHash('sha256').update(bytes).digest();
+      bytes.fill(0);
+      const { rows } = await (tx ?? defaultDb).execute<{
+        grant_id: string;
+        grant_created_at: number | string;
+      }>(
+        sql`select "grant_id", "grant_created_at" from "admin_enrolments_issue_first_operator_admin"(${enrolment.realmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint, ${enrolment.createdBy}::uuid)`
+      );
+      const [row] = rows;
+      if (row === undefined) throw new Error('The first operator-realm admin was not written');
+      return {
+        accountId,
+        grantId: row.grant_id,
+        grantCreatedAt: Number(row.grant_created_at),
+        token,
+      };
     },
 
     async redeem(realmId, token, now, tx) {

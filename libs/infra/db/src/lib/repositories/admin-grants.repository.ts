@@ -151,6 +151,21 @@ export interface AdminGrantsRepository {
   revoke(realmId: string, grantId: string, tx?: DbClient): Promise<AdminGrant | undefined>;
 
   /**
+   * Revoke the live grants the accounts of `realmId` hold on every realm or
+   * on another realm, once the realm is no longer the operator realm (the
+   * operator-realm split, #694): the realm rule lets them grant nothing. A
+   * grant on the realm itself stays, and nothing is revoked while the realm
+   * is the operator realm. Their `revoked_at` and `last_security_change_at`
+   * are set to now, never before the last change.
+   *
+   * It runs through `admin_grants_revoke_void` (migration 0088), since no
+   * role holds `UPDATE` on the table.
+   *
+   * @returns the revoked grants' ids
+   */
+  revokeVoid(realmId: string, tx?: DbClient): Promise<string[]>;
+
+  /**
    * Record that the account's credentials, identifier or contact address
    * changed (ADR-019 Decision 7, #521): `last_security_change_at` of each of
    * its live grants moves to now, by the database's clock, never back. The
@@ -401,6 +416,15 @@ export function createAdminGrantsRepository(
         )
         .returning();
       return row;
+    },
+
+    async revokeVoid(realmId, tx) {
+      if (!isAdminRecordId(realmId)) return [];
+      const db = tx ?? defaultDb;
+      const { rows } = await db.execute<{ id: string }>(
+        sql`select "id" from "admin_grants_revoke_void"(${realmId}::uuid)`
+      );
+      return rows.map((row) => row.id);
     },
 
     async recordSecurityChange(realmId, userId, tx) {

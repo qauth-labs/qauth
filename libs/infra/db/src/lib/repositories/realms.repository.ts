@@ -46,6 +46,9 @@ import {
 
 export type Realm = InferSelectModel<typeof realms>;
 
+/** A realm id's form: a call with any other id finds no realm. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The realm columns only the repository's policy seed and `writePolicies`
  * write (#516): the policy document, its schema version, its counter, and the
@@ -1228,19 +1231,24 @@ export function createRealmsRepository(
     },
 
     /**
-     * Delete a realm by ID
+     * Delete a realm by ID, with everything in it, through the function of
+     * migration 0088 (`realms_delete`, #694): the admin role's database user
+     * deletes no realm through a table grant. Never the operator realm.
      *
      * @param id - Realm ID
      * @param tx - Optional transaction client
-     * @returns True if deleted, false if not found
+     * @returns True if deleted, false if not found or the operator realm
      * @throws SandboxPairingError (`live_realm_has_sandbox`) if the realm is a
      *   live realm whose sandbox exists: delete the sandbox first
      */
     async delete(id: string, tx?: DbClient): Promise<boolean> {
+      if (!UUID_PATTERN.test(id)) return false;
       const invoker = tx ?? defaultDb;
       try {
-        const [realm] = await invoker.delete(realms).where(eq(realms.id, id)).returning();
-        return !!realm;
+        const { rows } = await invoker.execute<{ id: string }>(
+          sql`select "id" from "realms_delete"(${id}::uuid)`
+        );
+        return rows.length > 0;
       } catch (error) {
         // A live realm is not deleted while its sandbox exists (#554): the
         // sandbox's foreign key is `ON DELETE RESTRICT`, which PostgreSQL
