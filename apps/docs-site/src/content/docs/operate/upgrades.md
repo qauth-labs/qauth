@@ -1940,6 +1940,41 @@ logout delivery fails with `permission denied for table oauth_clients` and is
 retried until its attempts run out; the delivery role logs
 `a delivery route threw`.
 
+### The realm lifecycle runs through migration 0088's functions
+
+The admin API's realm lifecycle operations
+([#694](https://github.com/qauth-labs/qauth/issues/694),
+[Admin API](/reference/admin-api/#the-realm-lifecycle)) delete a realm, remove
+an endpoint host and split the operator realm. Migration 0088 only creates
+four functions, `realms_delete`, `realm_hosts_remove_endpoint`,
+`admin_grants_revoke_void` and `admin_enrolments_issue_first_operator_admin`:
+it rewrites no row and takes no lock a request waits for. No role deletes a
+realm or a realm host, or writes an account, an enrolment or an admin grant,
+through a table grant; `admin` does each of these through the functions alone,
+and each refuses what its operation never does: the operator realm's deletion,
+an issuer host's removal, a revocation while the realm is still the operator
+realm, and a first admin anywhere but in an operator realm that holds no
+account.
+
+`EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "realms_delete"(uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "realm_hosts_remove_endpoint"(uuid, text) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_grants_revoke_void"(uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_enrolments_issue_first_operator_admin"(uuid, uuid, bytea, bigint, bigint, uuid) TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them `realms.delete`,
+`realms.hosts.remove` and `realms.operator.split` fail with
+`permission denied` and change nothing; no other call needs them. During a
+rolling upgrade, an `admin` node of the previous release has none of the
+realm lifecycle operations.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

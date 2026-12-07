@@ -1121,18 +1121,15 @@ export function createRealmsRepository(
     async removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean> {
       const normalised = normaliseForMatch(host, 'endpoint');
       if (normalised === undefined) return false;
+      if (!UUID_PATTERN.test(realmId)) return false;
+      // Through migration 0088's function: the admin role deletes no realm
+      // host through a table grant, and the function removes an endpoint host
+      // alone.
       const invoker = tx ?? defaultDb;
-      const [removed] = await invoker
-        .delete(realmHosts)
-        .where(
-          and(
-            eq(realmHosts.host, normalised),
-            eq(realmHosts.realmId, realmId),
-            eq(realmHosts.kind, 'endpoint')
-          )
-        )
-        .returning({ host: realmHosts.host });
-      return !!removed;
+      const { rows } = await invoker.execute<{ host: string }>(
+        sql`select "host" from "realm_hosts_remove_endpoint"(${realmId}::uuid, ${normalised})`
+      );
+      return rows.length > 0;
     },
 
     async listHosts(realmId: string, tx?: DbClient): Promise<RealmHost[]> {

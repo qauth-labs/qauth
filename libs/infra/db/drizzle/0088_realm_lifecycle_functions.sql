@@ -1,8 +1,9 @@
 -- #694: the admin API's realm lifecycle operations run as the admin role's
 -- database user (ADR-019 Decision 7), which deletes no realm and writes no
--- account, enrolment or admin grant through a table grant (the grants map
--- holds that). Three functions give the deletion and the operator-realm split
--- what they need and no more. Nothing runs now: the migration only creates
+-- account, enrolment or admin grant, and deletes no realm host, through a
+-- table grant (the grants map holds that). Four functions give the deletion,
+-- the removal of an endpoint host and the operator-realm split what they need
+-- and no more. Nothing runs now: the migration only creates
 -- them, so it rewrites no row and a release before this one never names them.
 --
 -- realms_delete: delete a realm and, through the schema's cascades,
@@ -10,6 +11,10 @@
 -- it deletes nothing then. A live realm whose sandbox exists is refused by the
 -- sandbox's ON DELETE RESTRICT foreign key, as a table delete is. It returns
 -- the deleted id, or no row.
+--
+-- realm_hosts_remove_endpoint: remove one endpoint host of a realm. Its own
+-- guard: only a row of kind endpoint, of that realm; a primary host goes only
+-- with its realm. It returns the removed host, or no row.
 --
 -- admin_grants_revoke_void: once the operator flag has left a realm (the
 -- operator-realm split, ADR-019 Decision 1), revoke the live grants its
@@ -27,7 +32,7 @@
 -- which is so once, right after the split creates it; it raises otherwise
 -- and writes nothing.
 --
--- All three are SECURITY DEFINER: they read and write the tables as their
+-- All four are SECURITY DEFINER: they read and write the tables as their
 -- owner. Their search_path is pinned, every statement names its schema, and
 -- EXECUTE is revoked from PUBLIC; the per-role grants give them to the admin
 -- role alone.
@@ -44,6 +49,20 @@ AS $$
   RETURNING r."id"
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "realms_delete"(uuid) FROM PUBLIC;--> statement-breakpoint
+CREATE FUNCTION "realm_hosts_remove_endpoint"(p_realm_id uuid, p_host text)
+RETURNS TABLE ("host" text)
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  DELETE FROM public."realm_hosts" h
+   WHERE h."realm_id" = p_realm_id
+     AND h."host" = p_host
+     AND h."kind" = 'endpoint'
+  RETURNING h."host"::text
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "realm_hosts_remove_endpoint"(uuid, text) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "admin_grants_revoke_void"(p_realm_id uuid)
 RETURNS TABLE ("id" uuid)
 LANGUAGE sql

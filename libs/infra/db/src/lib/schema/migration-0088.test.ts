@@ -23,6 +23,7 @@ const MIGRATION_IDX = 88;
 
 const SIGNATURES = {
   realms_delete: '"realms_delete"(uuid)',
+  realm_hosts_remove_endpoint: '"realm_hosts_remove_endpoint"(uuid, text)',
   admin_grants_revoke_void: '"admin_grants_revoke_void"(uuid)',
   admin_enrolments_issue_first_operator_admin:
     '"admin_enrolments_issue_first_operator_admin"(uuid, uuid, bytea, bigint, bigint, uuid)',
@@ -79,8 +80,8 @@ describe('migration 0088 (the realm lifecycle functions)', () => {
     expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
-  it('only creates three functions and takes EXECUTE on them from PUBLIC', () => {
-    expect(statements).toHaveLength(6);
+  it('only creates four functions and takes EXECUTE on them from PUBLIC', () => {
+    expect(statements).toHaveLength(8);
     const revokes = statements.filter((statement) => !statement.startsWith('CREATE FUNCTION'));
     expect(revokes).toEqual(
       Object.values(SIGNATURES).map(
@@ -114,6 +115,15 @@ describe('migration 0088 (the realm lifecycle functions)', () => {
     expect(remove).toContain('r."id" = p_realm_id');
     expect(remove).toContain('NOT r."is_operator"');
     expect(remove).toContain('RETURNING r."id"');
+  });
+
+  it("removes only a realm's endpoint host, never its issuer host", () => {
+    const remove = functionNamed('realm_hosts_remove_endpoint');
+    expect(remove).toContain('DELETE FROM public."realm_hosts" h');
+    expect(remove).toContain('h."realm_id" = p_realm_id');
+    expect(remove).toContain('h."host" = p_host');
+    expect(remove).toContain(`h."kind" = 'endpoint'`);
+    expect(remove).toContain('RETURNING h."host"::text');
   });
 
   it('revokes only the grants on other realms of a realm that is not the operator realm', () => {

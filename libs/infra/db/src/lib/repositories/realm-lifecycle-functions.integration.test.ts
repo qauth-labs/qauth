@@ -131,6 +131,34 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     await expect(repository.delete('not-a-realm')).resolves.toBe(false);
   });
 
+  it("removes a realm's endpoint host, never its issuer host or another realm's", async () => {
+    const repository = createRealmsRepository(db());
+    const suffix = randomUUID().slice(0, 8);
+    const issuerHost = `hosts-${suffix}.example.com`;
+    const { realm: owner } = await repository.createWithPrimaryHost(
+      { name: `hosts-${suffix}`, issuer: `https://${issuerHost}`, enabled: true },
+      issuerHost
+    );
+    const other = await realm(`hosts-other-${suffix}`);
+    const endpoint = `api-${suffix}.internal`;
+    await repository.addEndpointHost(owner.id, endpoint);
+    const hostsOf = async (realmId: string) =>
+      (await repository.listHosts(realmId)).map(({ host }) => host);
+
+    // The issuer host stays, and another realm removes nothing of this one's.
+    await expect(repository.removeEndpointHost(owner.id, issuerHost)).resolves.toBe(false);
+    await expect(repository.removeEndpointHost(other, endpoint)).resolves.toBe(false);
+    await expect(repository.removeEndpointHost('not-a-realm', endpoint)).resolves.toBe(false);
+    expect(await hostsOf(owner.id)).toEqual([issuerHost, endpoint]);
+
+    // The endpoint host goes, once.
+    await expect(repository.removeEndpointHost(owner.id, endpoint.toUpperCase())).resolves.toBe(
+      true
+    );
+    await expect(repository.removeEndpointHost(owner.id, endpoint)).resolves.toBe(false);
+    expect(await hostsOf(owner.id)).toEqual([issuerHost]);
+  });
+
   it('revokes only the void grants, and nothing while the realm is the operator realm', async () => {
     const former = await realm('former-operator', true);
     const fresh = await realm('new-operator');
