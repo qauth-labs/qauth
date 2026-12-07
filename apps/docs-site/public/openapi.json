@@ -987,7 +987,7 @@
         "tags": [
           "Discovery"
         ],
-        "description": "JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.",
+        "description": "JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Used by clients and resource servers to verify JWT signatures.",
         "x-qauth-stability": "stable",
         "responses": {
           "200": {

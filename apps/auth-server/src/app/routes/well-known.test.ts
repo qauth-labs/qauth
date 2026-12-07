@@ -551,10 +551,12 @@ describe('experimental items in the served discovery documents', () => {
  */
 describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => {
   /** The discovery routes with the SSF transmitter on, for a realm that runs it. */
-  async function buildTransmitterApp() {
+  async function buildTransmitterApp(
+    jwks: { keys: Array<Record<string, unknown>> } = { keys: [] }
+  ) {
     const app = Fastify({ logger: false });
     app.decorate('jwtUtils', {
-      getJwks: async () => ({ keys: [] }),
+      getJwks: async () => jwks,
       getIdTokenSigningAlgValuesSupported: async () => ['EdDSA'],
     } as unknown as never);
     app.decorate('policyStore', testPolicyStore() as never);
@@ -624,6 +626,36 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
         expect(response.statusCode, response.body).toBe(200);
         expect(response.json()).toMatchObject({
           pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
+        });
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it.each(TOKEN_DOCUMENTS)(
+    '%s lists v1-rc.1 too once the JWKS publishes an SLH-DSA key, even one of a set published ahead (#1248)',
+    async (url) => {
+      mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+      // The JWKS publishes a `next` set beside the active one, so a verifier
+      // that reads discovery knows the version before a token carries it.
+      const app = await buildTransmitterApp({
+        keys: [
+          { kty: 'EC', crv: 'P-384', alg: 'ES384', kid: 'active-es384' },
+          { kty: 'AKP', alg: 'ML-DSA-87', kid: 'active-ml-dsa', pub: 'x' },
+          { kty: 'EC', crv: 'P-384', alg: 'ES384', kid: 'next-es384' },
+          { kty: 'AKP', alg: 'ML-DSA-87', kid: 'next-ml-dsa', pub: 'x' },
+          { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'next-slh-dsa', pub: 'x' },
+        ],
+      });
+      try {
+        const response = await app.inject({ method: 'GET', url });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toMatchObject({
+          pqc_ver_values_supported: [
+            'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+            'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+          ],
         });
       } finally {
         await app.close();
