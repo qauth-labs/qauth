@@ -208,6 +208,13 @@ function ask(
 
 const ALL_PERMISSIONS = new Set(BUILT_IN_ROLES['security-admin'].permissionIds);
 
+/** The permissions of a built-in role a realm-local admin's grant gives: none operator-only (#694). */
+function realmLocal(role: keyof typeof BUILT_IN_ROLES): Set<string> {
+  return new Set(
+    BUILT_IN_ROLES[role].permissionIds.filter((id) => !PERMISSION_REGISTRY.isOperatorRealmOnly(id))
+  );
+}
+
 /** A directory that knows every realm of the stub by its stored issuer. */
 const EVERY_ISSUER = {
   realmForIssuer: async (issuer: string) =>
@@ -505,8 +512,48 @@ describe('resolveAdminAuthority', () => {
         allowed: true,
         operator: false,
         targetRealm: { id: REALM_A },
-        permissions: new Set(BUILT_IN_ROLES.editor.permissionIds),
+        permissions: realmLocal('editor'),
       });
+    });
+
+    it('never holds an operator-realm permission on its own realm, whatever its role holds (#694)', async () => {
+      const fastify = server([grant(ADMIN_OF_A, REALM_A, 'security-admin')]);
+      const resolved = await resolveAdminAuthority(
+        fastify,
+        {
+          iss: issA,
+          sub: ADMIN_OF_A,
+          scopes: Object.values(ADMIN_SCOPES).join(' '),
+          targetRealmId: REALM_A,
+        },
+        { directory: EVERY_ISSUER }
+      );
+      if (!resolved.allowed) throw new Error('refused');
+      for (const id of ['realms.write', 'realms.security']) {
+        expect(BUILT_IN_ROLES['security-admin'].permissionIds).toContain(id);
+        expect(resolved.permissions.has(id)).toBe(false);
+        expect(resolved.rolePermissions.has(id)).toBe(false);
+      }
+      expect(resolved.permissions).toEqual(realmLocal('security-admin'));
+      // A custom role that lists one does not give it either.
+      const custom = server([
+        grant(ADMIN_OF_A, REALM_A, {
+          realmId: REALM_A,
+          permissionIds: ['realms.read', 'realms.security'],
+        }),
+      ]);
+      await expect(
+        resolveAdminAuthority(
+          custom,
+          {
+            iss: issA,
+            sub: ADMIN_OF_A,
+            scopes: Object.values(ADMIN_SCOPES).join(' '),
+            targetRealmId: REALM_A,
+          },
+          { directory: EVERY_ISSUER }
+        )
+      ).resolves.toMatchObject({ allowed: true, permissions: new Set(['realms.read']) });
     });
 
     it('never acts on another realm or on the operator realm, whatever its grants say', async () => {
@@ -542,7 +589,7 @@ describe('resolveAdminAuthority', () => {
         )
       ).resolves.toMatchObject({
         allowed: true,
-        permissions: new Set(BUILT_IN_ROLES.viewer.permissionIds),
+        permissions: realmLocal('viewer'),
       });
     });
 

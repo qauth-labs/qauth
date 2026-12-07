@@ -20,7 +20,7 @@ export const ADMIN_PERMISSIONS_PAGE_PATH =
   'apps/docs-site/src/content/docs/reference/admin-permissions.md';
 
 /** The date the page's hand-written prose was last checked; change it with the prose. */
-export const ADMIN_PERMISSIONS_PAGE_LAST_VERIFIED = '2026-10-26';
+export const ADMIN_PERMISSIONS_PAGE_LAST_VERIFIED = '2026-12-06';
 
 /** Where the registry lives, as the page names it. */
 const REGISTRY_PATH = 'apps/auth-server/src/app/helpers/admin-permissions.ts';
@@ -56,8 +56,15 @@ function scopeTable(): string {
   return lines.join('\n');
 }
 
+/** What the Description cell says: an operator-realm permission says so first. */
+function describedPermission(permission: AdminPermission): string {
+  return permission.operatorRealmOnly === true
+    ? `Operator-realm admins only. ${permission.description}`
+    : permission.description;
+}
+
 function permissionRow(permission: AdminPermission): string {
-  return `| ${code(permission.id)} | ${permission.class} | ${code(ADMIN_SCOPES[permission.class])} | ${code(permission.resource)} | ${tableCell(permission.description)} |`;
+  return `| ${code(permission.id)} | ${permission.class} | ${code(ADMIN_SCOPES[permission.class])} | ${code(permission.resource)} | ${tableCell(describedPermission(permission))} |`;
 }
 
 /** The Permissions table: one row per grantable permission, in catalog order. */
@@ -168,6 +175,11 @@ ${permissionTable(registry.active)}
 A permission has exactly one class. A permission that performs a security operation has an id of
 its own and the class \`security\`; it never shares an id with a write permission, so no custom
 role reaches a security operation through \`${ADMIN_SCOPES.write}\`.
+
+A permission marked "Operator-realm admins only" manages the deployment's realms themselves: their
+lifecycle and their hosts. Only an admin of the operator realm uses one. A realm-local admin's
+grant may list it, through a built-in role or a custom role, and gives nothing by it, so a realm's
+own admins never create, disable or delete a realm, nor change its hosts.
 
 ## Built-in roles
 

@@ -370,6 +370,18 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // DELETE on `users`.
   '"users_lock_for_deletion"(uuid, uuid)': ['admin'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
+  // The realm lifecycle operations of the admin API (migration 0088, #694):
+  // a realm's deletion, never the operator realm's; the removal of a realm's
+  // endpoint host, never its issuer host; and the operator-realm split, only
+  // from the deployment's only realm onto a new one that holds no account:
+  // the operator flag, which a trigger keeps every role from clearing through
+  // its UPDATE grant on realms, the revocation of the grants the former
+  // operator realm's accounts hold on other realms, which grant nothing, and
+  // the new operator realm's first admin. `admin` deletes no realm or realm
+  // host and writes no account, enrolment or grant through a table grant.
+  '"realms_delete"(uuid)': ['admin'],
+  '"realm_hosts_remove_endpoint"(uuid, text)': ['admin'],
+  '"realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid)': ['admin'],
   // The audit row of a call an admin makes with an act-chain token (migration
   // 0082, #523): the realm's chain head under its lock, and the row, whose
   // actor and act chain the token's admin_act_sessions row decides. The

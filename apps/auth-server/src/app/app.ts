@@ -1101,6 +1101,9 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     // Nor a webhook subscription's secret generated: the admin API's webhook
     // operations that need one answer 503 on this process (#537).
     fastify.decorate('webhookSecrets', null);
+    // Nor a realm's keys: the admin API's realm creation answers 503 on this
+    // process (#694).
+    fastify.decorate('realmKeyProvisioning', null);
   }
 
   // Request-id propagation (#128), ahead of the realm resolver below: both

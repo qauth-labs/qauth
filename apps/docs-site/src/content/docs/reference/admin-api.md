@@ -3,11 +3,12 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-03'
+lastVerified: '2026-12-06'
 ---
 
-The admin API manages a realm: its policies, its clients and resource servers, its accounts, its
-AuthMethod plugins, and the approvals of its security operations
+The admin API manages the deployment's realms and each realm: its hosts, its policies, its
+clients and resource servers, its accounts, its AuthMethod plugins, and the approvals of its
+security operations
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7). It
 is served on the admin listener only, never on the public one. Every operation needs a DPoP-bound
 admin access token, and a Bearer token is refused. The [API conventions](/reference/api-conventions/)
@@ -59,7 +60,81 @@ An admin operation carries the extensions of the
 | `GET /admin/v1-rc.0/realms/{realmId}/realm-file`        | `realms.export`           | Export the realm as a [realm file](/reference/realm-file/#the-export): its policies and operator clients, no secret.                                                   |
 
 `realms.get` and `realms.policies.update` are the reference operations. A new admin operation is
-built on them ([Adding an admin operation](/extend/adding-an-admin-operation/)).
+built on them ([Adding an admin operation](/extend/adding-an-admin-operation/)). A realm's
+representation shows its `issuer` and its `hosts`, the issuer host (`primary`) first.
+
+### The realm lifecycle
+
+Only operator-realm admins add, disable and delete realms and change their hosts
+([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 1,
+#694). These operations need `realms.write` or `realms.security`, which a realm-local admin never
+holds, whatever its role lists ([Admin permissions](/reference/admin-permissions/)). The realm list,
+a new realm and the operator-realm split act on the deployment, so they sit under the operator
+realm's path: their
+`{realmId}` is the operator realm's id, and under another realm's path they answer `404`. The list
+shows a realm only when one of the caller's grants covers it and gives `realms.read`: a grant on
+every realm lists them all, and the list confirms no realm the caller could not read.
+
+| Operation                                             | `operationId`           | What it does                                                                                                                                           |
+| ----------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/realms`          | `realms.list`           | List the realms the caller may read, newest first, a page at a time.                                                                                   |
+| `POST /admin/v1-rc.0/realms/{realmId}/realms`         | `realms.create`         | Create a realm with its name and issuer. The issuer's host becomes its permanent issuer host. A security operation.                                    |
+| `POST /admin/v1-rc.0/realms/{realmId}/disable`        | `realms.disable`        | Disable a realm: its hosts answer `421`, and its admins cannot sign in to the admin API. Never the operator realm.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/enable`         | `realms.enable`         | Enable a disabled realm again.                                                                                                                         |
+| `DELETE /admin/v1-rc.0/realms/{realmId}`              | `realms.delete`         | Delete a realm with everything in it, against its `ETag`. A security operation. Never the operator realm, and never a live realm whose sandbox exists. |
+| `POST /admin/v1-rc.0/realms/{realmId}/hosts`          | `realms.hosts.add`      | Add an endpoint host ([Topology](/operate/topology/#endpoint-hosts)).                                                                                  |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}` | `realms.hosts.remove`   | Remove an endpoint host. The issuer host is never removed (`409`).                                                                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/sandbox`        | `realms.sandbox.create` | Create the live realm's paired sandbox realm ([Sandbox realm](/operate/sandbox-realm/#creating-a-sandbox)). A security operation.                      |
+| `GET /admin/v1-rc.0/realms/{realmId}/sandbox`         | `realms.sandbox.get`    | Read the realm's pairing: the live realm and its sandbox, or none.                                                                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/split`          | `realms.operator.split` | Split the operator realm from the default realm, once, before any realm is added. A security operation.                                                |
+
+- **Hosts.** A host belongs to one realm: a host any realm has, as its issuer host or an endpoint
+  host, sandbox twins included, is refused with `409` (`already_exists`). A wildcard, or a value
+  that is not a host, is refused with `422`, naming the member. A host is stored without its port:
+  a port, when given, is dropped. An issuer host cannot be an IP address; an endpoint host can.
+- **The issuer host is permanent.** A new realm's issuer is an origin, with no path (`422`
+  otherwise). No operation takes an issuer for a realm that exists, and the issuer host is never
+  removed. The answer of `realms.create` and `realms.sandbox.create` carries
+  `notices` saying so, and saying that the operator sets up the host's DNS name and TLS certificate;
+  QAuth does neither ([Topology](/operate/topology/#dns-and-tls-per-realm)).
+- **Keys.** A new realm, and a new sandbox, get their own keys in the transaction that creates them.
+  The process that answers must hold the signer role ([Service roles](/operate/service-roles/));
+  any other answers `503` and creates nothing.
+- **Deletion.** `realms.delete` takes the realm's accounts, clients, keys, sessions, grants,
+  policies and secrets, and frees its hosts. Its audit log and events stay, and the deletion's
+  `admin.change_applied` event joins the operator realm's chain. A deletion of the operator realm,
+  or of a live realm whose sandbox exists, is refused with `409` before an approval can be filed,
+  and so is a deletion of the only realm beside the operator realm, which would undo the
+  operator-realm split. The approval binds the realm's `ETag`, its version, which moves with its
+  policies, when it is disabled or enabled, and when its hosts change: an approval filed before
+  such a change no longer runs (`412`).
+- **Other nodes.** The node that makes a change forgets its cached hosts at once. Another node
+  answers a host as it was for up to 30 seconds.
+- **The operator-realm split comes first.** In simple mode the default realm is also the operator
+  realm, and adding a second realm splits the two
+  ([The operator realm](/operate/topology/#the-operator-realm)). While the operator realm is the
+  deployment's only realm, `realms.create` answers `409`. `realms.operator.split`, under the
+  operator realm's path, takes the new operator realm's `name` and `issuer` and, optionally,
+  `enrolmentExpiresInMinutes` (1 to 1440, default 60). In one transaction:
+  - a realm with that name and issuer is created, on its permanent issuer host, with its own keys,
+    the deployment's policy seeds and the two-admin set of the realm it splits from;
+  - the operator flag moves to it, so its admins administer every realm from then on. The realm
+    split from keeps its host, issuer, accounts, clients, keys and tokens;
+  - the grants on every realm, or on another realm, that the former operator realm's accounts held
+    are revoked, since they no longer grant anything. Its admins administer it alone through their
+    grants on it;
+  - the new operator realm's first admin is enrolled: an account with no credential, with the
+    `security-admin` role on every realm. The answer's `enrolment.url` is its one-time enrolment URL,
+    shown this once and never stored. Whoever opens it registers the account's first passkey. The
+    account approves requests seven days after that registration, under the two-admin rule;
+    `enrolment.approvesFrom` is the earliest time it could.
+
+  The former operator realm's service accounts are left as they are, and are refused from then on,
+  because a service account lives in the operator realm. The answer lists them in
+  `stoppedServiceAccounts`, and its `notices` say what the operator does next. The split runs once:
+  with a realm next to the operator realm it answers `409`. `qauth realm split` runs it from the
+  operator CLI ([Realm files](/operate/realm-file/#split-the-operator-realm)), and the
+  [upgrade guide](/operate/upgrades/#the-operator-realm) gives the steps around it.
 
 ## Approvals
 

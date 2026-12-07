@@ -160,6 +160,8 @@ describe('what each role loads (the boot-time list)', () => {
       'sessions',
       'adminGrants',
       'adminAuditLog',
+      // The operator-realm split enrols the new operator realm's first admin (#694).
+      'adminEnrolments',
       'adminApprovals',
       'realmPublicKeys',
       'realmSecrets',

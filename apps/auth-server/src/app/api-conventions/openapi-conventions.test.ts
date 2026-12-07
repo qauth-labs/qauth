@@ -460,8 +460,9 @@ describe('the API conventions check — fixture document (#506)', () => {
 
     it("compares with the server's own registry by default, whose realm operations differ from the fixture's", () => {
       const { violations } = checkApiConventions(fixture);
+      // The server's realms.list (#694) is the fixture's; its realms.policies.update
+      // is not.
       expect(violations.map((violation) => [violation.operation, violation.rule])).toEqual([
-        ['GET /admin/v1-rc.0/realms', 'registry'],
         // Its effects, and its permissions: the server's also hold realms.read.
         ['PATCH /admin/v1-rc.0/realms/{realmId}/policies', 'registry'],
         ['PATCH /admin/v1-rc.0/realms/{realmId}/policies', 'registry'],

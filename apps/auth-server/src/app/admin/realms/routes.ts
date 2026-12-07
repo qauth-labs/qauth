@@ -103,6 +103,31 @@ const realmParams = z.object({ realmId: z.uuid() });
 
 const isoTime = z.iso.datetime();
 
+/** A host of a realm (ADR-019 Decision 1, #694). */
+export const realmHostSchema = z
+  .object({
+    host: z.string().meta({
+      description: 'The host, as stored: lower case, ASCII (an IDN in its A-label form), no port.',
+    }),
+    kind: z.enum(['primary', 'endpoint']).meta({
+      description:
+        "primary: the realm's issuer host, permanent from the realm's creation, and the default passkey RP ID. endpoint: a name a server-to-server caller addresses the realm by, which answers no browser route.",
+    }),
+  })
+  .meta({ id: 'AdminRealmHost' });
+
+/** What every realm representation says of the realm's identity and hosts (#694). */
+export const realmIdentity = {
+  issuer: z.string().nullable().meta({
+    description:
+      "The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one.",
+  }),
+  hosts: z.array(realmHostSchema).meta({
+    description:
+      'The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm.',
+  }),
+};
+
 /**
  * The realm representation (#517). `policies` is the `representation` view of
  * the policy registry: every group and field, each secret `<name>` only as
@@ -120,6 +145,7 @@ export const realmSchema = z
     }),
     createdAt: isoTime,
     updatedAt: isoTime,
+    ...realmIdentity,
     sandboxOf: z.uuid().nullable().meta({
       description:
         'The live realm this realm is the sandbox of (ADR-019 Decision 11), or null. Read-only.',
@@ -137,7 +163,7 @@ export const realmSchema = z
   })
   .meta({ id: 'AdminRealm' });
 
-type RealmResource = z.infer<typeof realmSchema>;
+export type RealmResource = z.infer<typeof realmSchema>;
 
 /** A tree of the registry's fields, by segment, for the patch body schema. */
 type FieldTree = Map<string, FieldTree | (typeof REALM_POLICY_FIELDS)[number]>;
@@ -208,6 +234,7 @@ export async function realmResource(
   if (row === undefined) throw new NotFoundError('Realm', realmId);
   const state = await readPolicyState(request, realmId, tx);
   const pairing = await sandboxPairingOf(request.server.repositories.realms, row, tx);
+  const hosts = await request.server.repositories.realms.listHosts(realmId, tx);
   return {
     etag: `"${state.version}"`,
     body: {
@@ -217,6 +244,8 @@ export async function realmResource(
       operator: row.isOperator,
       createdAt: rfc3339(row.createdAt),
       updatedAt: rfc3339(row.updatedAt),
+      issuer: row.issuer,
+      hosts: hosts.map(({ host, kind }) => ({ host, kind })),
       sandboxOf: pairing.sandboxOf,
       sandbox: pairing.sandbox,
       policySchemaVersion: state.schemaVersion,
@@ -403,7 +432,7 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Read a realm and its policies',
         description:
-          "The ETag is the version of the realm's policies: a policy patch names it in If-Match.",
+          "The ETag is the realm's version, which moves when its policies change, when it is disabled or enabled, and when its hosts change: a policy patch names it in If-Match.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         response: { 200: realmSchema },

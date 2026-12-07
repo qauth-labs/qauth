@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-06'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -526,12 +526,76 @@ split:
   own DNS name and certificate. Operator admins and service accounts sign in
   there, and the admin console moves to that host.
 
-0.2 has no way to add a second realm, so the split cannot happen yet: the realm
-lifecycle operations of the admin API
-([#694](https://github.com/qauth-labs/qauth/issues/694)) add realms, and this
-guide gives the split's commands with them. Meanwhile, choose the operator
-realm's host and keep it free, so that it can get its DNS name and certificate
-when the split comes.
+The split comes before any other realm: while the operator realm is the
+deployment's only realm, the admin API refuses `realms.create` with `409`.
+It is one security operation of the admin API, `realms.operator.split`
+([Admin API](/reference/admin-api/#the-realm-lifecycle)), which the operator
+CLI runs as `qauth realm split`. To split:
+
+1. **Choose the operator realm's host and issuer**, such as
+   `https://admin.example.com`, on a host no realm has. Point its DNS name at
+   the deployment and serve TLS for it at the reverse proxy
+   ([Topology](/operate/topology/#dns-and-tls-per-realm)). The host is
+   permanent once the split has run.
+2. **Run the split** with a service account of the operator realm that holds
+   `security-admin` on every realm, against a process that holds the `admin`
+   and `signer` roles, since the new realm gets its keys from the signer
+   ([Service roles](/operate/service-roles/)):
+
+   ```console
+   pnpm nx run auth-server:service-accounts -- create \
+     --name split --client-id split \
+     --jwks /etc/qauth/split.jwks.json --grant security-admin@*
+   qauth realm split --realm <the default realm's id> --name operator \
+     --new-issuer https://admin.example.com --wait \
+     --reason "Split the operator realm, ticket OPS-123"
+   ```
+
+   It is a security operation: a human admin approves it on the page the CLI
+   prints. Run it from a terminal, which shows the enrolment URL once
+   ([Realm files](/operate/realm-file/#split-the-operator-realm)).
+
+3. **Enrol the operator realm's first admin.** The split's answer carries a
+   one-time enrolment URL, on the new host, for an account with the
+   `security-admin` role on every realm. Open it in that admin's browser
+   before it expires, 60 minutes by default (`--expires-in`), to register
+   the account's passkey. The account approves requests seven days after it
+   registers the passkey, under the two-admin rule. Enrol a second admin, and
+   any later one, with the break-glass CLI on the host:
+
+   ```console
+   pnpm exec tsx src/break-glass.ts enrol-admin --realm operator \
+     --role security-admin --every-realm
+   ```
+
+   A URL that was lost or expired is replaced the same way
+   ([Break-glass](/operate/break-glass/)).
+
+4. **Create the service accounts again.** A service account lives in the
+   operator realm, so those of the default realm, the one that ran the split
+   among them, are refused from the split on; the split lists them. Create
+   each again in the new operator realm with
+   [`service-accounts create`](/operate/service-accounts/), which follows the
+   operator flag, with a key of its own, and point its CI's `QAUTH_ISSUER` at
+   the new issuer. A CI job that exchanges a workload token needs the
+   operator realm's `admin.workloadIssuers` policy set again on the new realm
+   ([CI token exchange](/operate/ci-token-exchange/)): the split takes the
+   two-admin set with it, and no other policy. Review the new operator
+   realm's other policies, such as its sign-in and session settings, which
+   start from the deployment's seeds.
+5. **Add realms.** `realms.create` works from then on.
+
+What the split changes for the default realm: its host, issuer, users,
+clients, keys, tokens and passkeys stay as they are, and its sign-in pages
+answer as before. Its admins keep their grants on the default realm itself
+and administer it alone; their grants on every realm are revoked, since they
+no longer grant anything. The split runs once: with a realm next to the
+operator realm, it answers `409`, and `realms.delete` keeps one realm beside
+the operator realm, so the split is never undone.
+
+If the enrolment URL is lost, or expires before the host answers, the
+operator realm has no admin that can sign in yet: enrol one with the
+break-glass CLI on the host, as in step 3.
 
 ### Users sign in once more after the upgrade to v0.2
 
@@ -1882,6 +1946,44 @@ Nothing checks the grants at boot. Without this one, every back-channel
 logout delivery fails with `permission denied for table oauth_clients` and is
 retried until its attempts run out; the delivery role logs
 `a delivery route threw`.
+
+### The realm lifecycle runs through migration 0088's functions
+
+The admin API's realm lifecycle operations
+([#694](https://github.com/qauth-labs/qauth/issues/694),
+[Admin API](/reference/admin-api/#the-realm-lifecycle)) delete a realm, remove
+an endpoint host and split the operator realm. Migration 0088 only creates
+three functions, `realms_delete`, `realm_hosts_remove_endpoint` and
+`realms_split_operator`, and one trigger on `realms`,
+`realms_operator_flag_kept`: it rewrites no row and takes no lock a request
+waits for. No role deletes a realm or a realm host, or writes an account, an
+enrolment or an admin grant, through a table grant; `admin` does each of these
+through the functions alone, and each refuses what its operation never does:
+the operator realm's deletion or that of the only realm beside it, an issuer
+host's removal, and a split anywhere but from the deployment's only realm onto
+a new realm that holds no account. The trigger keeps every role but the one
+that owns the tables from clearing the operator flag through its own `UPDATE`
+grant: the flag leaves the operator realm only through the split. It also
+pins the search path of `realm_hosts_primary_permanent`, migration 0025's
+trigger function, which a realm's deletion runs.
+
+`EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "realms_delete"(uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "realm_hosts_remove_endpoint"(uuid, text) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid) TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them `realms.delete`,
+`realms.hosts.remove` and `realms.operator.split` fail with
+`permission denied` and change nothing; no other call needs them. During a
+rolling upgrade, an `admin` node of the previous release has none of the
+realm lifecycle operations.
 
 ## Upgrading within 1.x
 

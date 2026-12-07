@@ -73,6 +73,7 @@ describe('built-in roles (#507)', () => {
     expect(BUILT_IN_ROLES.editor.classes).toEqual(['read', 'write']);
     expect(BUILT_IN_ROLES.editor.permissionIds).toEqual([
       'realms.read',
+      'realms.write',
       'realms.export',
       'realms.import.plan',
       'realms.policies.write',
@@ -258,6 +259,7 @@ describe('effectivePermissions (#507)', () => {
   it('qauth:admin:write does not satisfy a read permission', () => {
     expect(effectivePermissions(['realms.read'], 'qauth:admin:write').size).toBe(0);
     expect([...effectivePermissions(all, 'qauth:admin:write')]).toEqual([
+      'realms.write',
       'realms.policies.write',
       'secrets.seal',
       'clients.write',
@@ -269,6 +271,7 @@ describe('effectivePermissions (#507)', () => {
       effectivePermissions(['realms.read', 'realms.policies.write'], 'qauth:admin:security').size
     ).toBe(0);
     expect([...effectivePermissions(all, ['qauth:admin:security'])]).toEqual([
+      'realms.security',
       'realms.policies.security',
       'plugins.security',
       'users.security',

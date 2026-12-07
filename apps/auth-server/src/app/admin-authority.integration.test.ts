@@ -322,7 +322,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       expect(onOwn.json()).toEqual({
         realm: own,
         operator: false,
-        permissions: idsOfClasses('read', 'write'),
+        // An operator-realm permission is never a realm-local admin's (#694).
+        permissions: idsOfClasses('read', 'write').filter(
+          (id) => !PERMISSION_REGISTRY.isOperatorRealmOnly(id)
+        ),
       });
       for (const other of [b, ops]) {
         expect((await probe(other, token)).statusCode).toBe(404);

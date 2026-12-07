@@ -1,0 +1,283 @@
+# Adding and removing a realm's endpoint hosts through the admin API (#694, ADR-019 Decision 1): who may do it, what
+# each refusal answers, and why no call changes the realm's issuer host.
+#
+# - Written with the operations, so every state cites the code (`source:`): the admin pipeline's permission check
+#   (apps/auth-server/src/app/admin/pipeline.ts), the operator-realm permissions
+#   (apps/auth-server/src/app/helpers/admin-permissions.ts) and the routes
+#   (apps/auth-server/src/app/admin/realms/lifecycle-routes.ts).
+# - Both operations are writes: they need no approval.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-hosts
+status: captured
+title: Add and remove a realm's endpoint hosts
+summary: >-
+  An operator-realm admin adds an endpoint host to a realm, a name a server-to-server caller reaches the realm by,
+  or removes one. The pipeline checks the permission realms.write, which only operator-realm admins hold and only a
+  token with qauth:admin:write uses. A host any realm has, of either kind, is refused, and so is a value that cannot
+  be a host, a wildcard among them. The realm's issuer host is never removed, and no call takes an issuer, so the
+  issuer host stays as the realm was created.
+
+scope:
+  shows: one call adding or removing one host of one realm
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin
+      pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there"
+    - "the realm's issuer and issuer host at creation (flows/admin/realm-create): no operation of the admin API takes
+      an issuer for a realm that exists, and the database refuses to change either (realms_issuer_permanent,
+      realm_hosts_primary_permanent)"
+    - "other nodes' realm host caches, which answer a host as it was until their entry for it expires (30 seconds)"
+    - 'the default realm boot step, which adds the hosts of DEFAULT_REALM_ENDPOINT_HOSTS again at every boot'
+
+context:
+  caller:
+    values: [operatorEditor, readScopeOnly, noPermission, realmLocalAdmin]
+    initial: any
+    say:
+      operatorEditor: 'an operator-realm admin whose grant on the realm gives realms.write, with qauth:admin:write'
+      readScopeOnly: 'an operator-realm admin whose role holds realms.write, with a token of qauth:admin:read only'
+      noPermission: 'an operator-realm admin whose role holds no permission of the operation, such as a viewer'
+      realmLocalAdmin: >-
+        an admin of the realm itself, signed in with its token, whose role lists realms.write: an operator-realm
+        permission, which a realm-local admin never holds
+  newHost:
+    values: [free, taken, notAHost]
+    initial: any
+    say:
+      free: 'for an addition, a host no realm has'
+      taken: 'for an addition, a host a realm has, this one or another, as its issuer host or an endpoint host'
+      notAHost: 'for an addition, a value that cannot be a host: a wildcard, a scheme or a path'
+  namedHost:
+    values: [issuerHost, endpointHost, notHeld]
+    initial: any
+    say:
+      issuerHost: "for a removal, the realm's issuer host, in any spelling"
+      endpointHost: 'for a removal, an endpoint host of the realm'
+      notHeld: 'for a removal, a host the realm does not have'
+  added: { values: [false, true], initial: false }
+  removed: { values: [false, true], initial: false }
+
+guards:
+  roleLacksPermission: "caller == 'noPermission'"
+  operatorOnlyWithheld: "caller == 'realmLocalAdmin'"
+  scopeLacksWrite: "caller == 'readScopeOnly'"
+  hostTaken: "newHost == 'taken'"
+  notAValidHost: "newHost == 'notAHost'"
+  isIssuerHost: "namedHost == 'issuerHost'"
+  isEndpointHost: "namedHost == 'endpointHost'"
+
+effects:
+  addHost: { set: { added: true } }
+  removeHost: { set: { removed: true } }
+
+# The main story: an operator-realm editor adds a free endpoint host.
+main:
+  given:
+    caller: operatorEditor
+    newHost: free
+  events: [ADD]
+
+initial: realmHosts
+states:
+  realmHosts:
+    title: The realm's hosts, before the call
+    description: >-
+      The realm has its issuer host, set when it was created, and any number of endpoint hosts.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:813
+    on:
+      ADD:
+        target: preauthorizingAddition
+        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/hosts with a host'
+      REMOVE:
+        target: preauthorizingRemoval
+        say: 'an admin sends DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}'
+
+  preauthorizingAddition:
+    title: Check the permission of the addition
+    description: >-
+      realms.hosts.add is a write with the permission realms.write, which a token uses only with qauth:admin:write.
+      realms.write is an operator-realm permission: the authority stage drops it from a realm-local admin's
+      permissions, whatever its role lists.
+    source: apps/auth-server/src/app/admin/pipeline.ts:813
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - guard: operatorOnlyWithheld
+        target: forbidden.no_permission
+        say: 'a realm-local admin: the operator-realm permission is withheld from its role'
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+      - guard: scopeLacksWrite
+        target: insufficient_scope.no_write_scope
+        say: 'only the token withholds the permission: qauth:admin:read is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - target: addingHost
+        say: 'the caller holds the permission, and its token the scope'
+
+  addingHost:
+    title: Add the endpoint host
+    description: >-
+      Under the realm's row lock, so the host changes of one realm run one at a time, the host is stored in its
+      normal form, lower case and without a port, as an endpoint host of the realm, and the realm's version, its
+      ETag, moves. The host is the key of the realm hosts, so a host any realm has, of either kind, is refused, and
+      its normal form refuses a value that cannot be a host.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
+    always:
+      - guard: notAValidHost
+        target: unprocessable_content.host
+        say: 'the value cannot be a host'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:846
+      - guard: hostTaken
+        target: already_exists.host
+        say: 'a realm has the host'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
+      - target: hostAdded
+        effect: [addHost]
+        say: "the host is the realm's, recorded with the hosts before and after, and the transaction commits"
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:849
+
+  preauthorizingRemoval:
+    title: Check the permission of the removal
+    description: 'realms.hosts.remove takes the same permission and scope as an addition.'
+    source: apps/auth-server/src/app/admin/pipeline.ts:813
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - guard: operatorOnlyWithheld
+        target: forbidden.no_permission
+        say: 'a realm-local admin: the operator-realm permission is withheld from its role'
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+      - guard: scopeLacksWrite
+        target: insufficient_scope.no_write_scope
+        say: 'only the token withholds the permission: qauth:admin:read is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - target: removingHost
+        say: 'the caller holds the permission, and its token the scope'
+
+  removingHost:
+    title: Remove the endpoint host, never the issuer host
+    description: >-
+      Under the realm's row lock, the host the path names is read in its normal form, so the issuer host in another
+      spelling is the issuer host. The issuer host is permanent: it is refused before anything is written. Only an
+      endpoint host of this realm is removed, and the realm's version, its ETag, moves.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:887
+    always:
+      - guard: isIssuerHost
+        target: conflict.issuer_host_permanent
+        say: "the realm's issuer host"
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:888
+      - guard: isEndpointHost
+        target: hostRemoved
+        effect: [removeHost]
+        say: 'an endpoint host of the realm: it is deleted, recorded, and the transaction commits'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:891
+      - target: not_found.host
+        say: 'a host the realm does not have'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:897
+
+  # The answers.
+
+  hostAdded:
+    type: final
+    title: Answer the added host
+    description: '201 with the host, its kind `endpoint` and when it was added.'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:858
+    response:
+      status: 201
+
+  hostRemoved:
+    type: final
+    title: Answer the removal
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:910
+    response:
+      status: 204
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller that does not hold realms.write
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_write_scope:
+    type: final
+    title: Refuse a token without qauth:admin:write, naming the scope
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  unprocessable_content.host:
+    type: final
+    title: Refuse a value that cannot be a host
+    description: 'The problem names the member `/host`, with a fixed message that repeats no part of the value.'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:846
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  already_exists.host:
+    type: final
+    title: Refuse a host a realm has
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#already-exists
+        status: 409
+        code: already_exists
+
+  conflict.issuer_host_permanent:
+    type: final
+    title: Refuse to remove the issuer host
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:888
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  not_found.host:
+    type: final
+    title: Answer a host the realm does not have as missing
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:897
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+assertions:
+  - id: the-issuer-host-is-never-removed
+    never: 'removed and isIssuerHost'
+    say: "No call removes a realm's issuer host"
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:888
+  - id: a-host-belongs-to-one-realm
+    never: 'added and (hostTaken or notAValidHost)'
+    say: 'A host is added only when no realm has it and it can be a host'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:840
+  - id: realm-local-admins-change-no-host
+    never: '(added or removed) and operatorOnlyWithheld'
+    say: "A realm-local admin never changes a realm's hosts, its own included"
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+  - id: read-scope-changes-no-host
+    never: '(added or removed) and scopeLacksWrite'
+    say: 'A token that carries qauth:admin:read but not qauth:admin:write changes no host'
+    source: apps/auth-server/src/app/admin/pipeline.ts:797

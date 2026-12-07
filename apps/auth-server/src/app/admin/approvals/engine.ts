@@ -403,7 +403,9 @@ async function secondApprovalRefusal(
     fastify,
     { ...approver, kind },
     realm,
-    credential === null ? {} : { credential }
+    credential === null
+      ? { operationId: approval.operationId }
+      : { credential, operationId: approval.operationId }
   );
   if (loaded === undefined) return 'no-approval-right';
   return approverRefusal(loaded.record, requestRecordOf(approval), realm, now);
@@ -549,7 +551,9 @@ export async function completeApproval(
     fastify,
     { ...approver, kind },
     realm,
-    credential === null ? {} : { credential }
+    credential === null
+      ? { operationId: approval.operationId }
+      : { credential, operationId: approval.operationId }
   );
   const refusal = isRequester
     ? null

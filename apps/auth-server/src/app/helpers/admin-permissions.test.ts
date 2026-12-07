@@ -8,6 +8,7 @@ import {
   PERMISSION_ID_PATTERN,
   PERMISSION_REGISTRY,
   PermissionDefinitionError,
+  withinCallerRealm,
 } from './admin-permissions';
 
 const valid: AdminPermission = {
@@ -23,6 +24,8 @@ describe('the admin permission catalog (#507)', () => {
       ADMIN_PERMISSIONS.map(({ id, class: permissionClass }) => [id, permissionClass])
     ).toEqual([
       ['realms.read', 'read'],
+      ['realms.write', 'write'],
+      ['realms.security', 'security'],
       ['realms.export', 'read'],
       ['realms.import.plan', 'read'],
       ['realms.policies.write', 'write'],
@@ -50,6 +53,7 @@ describe('the admin permission catalog (#507)', () => {
     const security = PERMISSION_REGISTRY.ofClass('security').map((permission) => permission.id);
     const write = PERMISSION_REGISTRY.ofClass('write').map((permission) => permission.id);
     expect(security).toEqual([
+      'realms.security',
       'realms.policies.security',
       'plugins.security',
       'users.security',
@@ -224,5 +228,32 @@ describe('definePermission', () => {
   it('refuses a retiring release that is not a release tag', () => {
     expect(() => definePermission({ ...valid, retiredIn: '0.3.0' as never })).toThrow(/retiredIn/);
     expect(definePermission({ ...valid, retiredIn: 'v1.2.3' }).retiredIn).toBe('v1.2.3');
+  });
+
+  it('refuses an operatorRealmOnly mark that is not true or false', () => {
+    expect(() => definePermission({ ...valid, operatorRealmOnly: 'yes' as never })).toThrow(
+      /operatorRealmOnly/
+    );
+    expect(definePermission({ ...valid, operatorRealmOnly: true }).operatorRealmOnly).toBe(true);
+  });
+});
+
+describe('the operator-realm permissions (#694)', () => {
+  it('are the realm lifecycle permissions, and no other', () => {
+    expect(
+      PERMISSION_REGISTRY.active
+        .filter((permission) => PERMISSION_REGISTRY.isOperatorRealmOnly(permission.id))
+        .map((permission) => permission.id)
+    ).toEqual(['realms.write', 'realms.security']);
+    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.read')).toBe(false);
+    expect(PERMISSION_REGISTRY.isOperatorRealmOnly('no.such.permission')).toBe(false);
+  });
+
+  it("are dropped from a realm-local caller's set and kept for an operator-realm caller", () => {
+    const held = new Set(['realms.read', 'realms.write', 'realms.security', 'clients.write']);
+    expect(withinCallerRealm(held, true, PERMISSION_REGISTRY)).toBe(held);
+    expect(withinCallerRealm(held, false, PERMISSION_REGISTRY)).toEqual(
+      new Set(['realms.read', 'clients.write'])
+    );
   });
 });

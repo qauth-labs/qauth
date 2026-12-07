@@ -6,6 +6,8 @@
   "type": "object",
   "required": [
     "realms.read",
+    "realms.write",
+    "realms.security",
     "realms.export",
     "realms.import.plan",
     "realms.policies.write",
@@ -38,6 +40,34 @@
           "type": "string",
           "enum": [
             "read"
+          ]
+        }
+      }
+    },
+    "realms.write": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "write"
+          ]
+        }
+      }
+    },
+    "realms.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
           ]
         }
       }

@@ -28,6 +28,15 @@
  * security permission (`realms.policies.write`, `realms.policies.security`),
  * and a request that touches both needs both, and so both scopes.
  *
+ * OPERATOR-REALM PERMISSIONS. A permission marked `operatorRealmOnly`
+ * manages the deployment's realms themselves: creating, disabling and
+ * deleting one, and its hosts (ADR-019 Decision 1: only operator-realm admins
+ * assign a realm's host; issue #694). Only an admin of the operator realm
+ * uses one. A realm-local admin's grant may list it, through a built-in role
+ * defined by class or a custom role, and gives nothing by it
+ * ({@link withinCallerRealm}), so a realm's own admins never delete their
+ * realm or move its hosts.
+ *
  * A new permission is a new {@link definePermission} entry in
  * {@link ADMIN_PERMISSIONS}, added in the pull request of the operation that
  * needs it.
@@ -65,6 +74,12 @@ export interface AdminPermission {
    * it any more.
    */
   readonly retiredIn?: ReleaseTag;
+  /**
+   * `true` when only an admin of the operator realm may use the permission
+   * (#694): it manages the deployment's realms, not the realm a grant is on.
+   * A realm-local admin's grant that lists it gives nothing by it.
+   */
+  readonly operatorRealmOnly?: boolean;
 }
 
 /** A catalog entry refused by {@link definePermission} or {@link createPermissionRegistry}. */
@@ -117,6 +132,12 @@ function assertPermission(permission: AdminPermission): void {
       `${where}: retiredIn is the tag of the release that retired it, such as v0.3.0`
     );
   }
+  if (
+    permission.operatorRealmOnly !== undefined &&
+    typeof permission.operatorRealmOnly !== 'boolean'
+  ) {
+    throw new PermissionDefinitionError(`${where}: operatorRealmOnly is true or false`);
+  }
 }
 
 /**
@@ -142,6 +163,8 @@ export interface PermissionRegistry {
   isGrantable(id: string): boolean;
   /** The grantable permissions of one class, in definition order. */
   ofClass(permissionClass: PermissionClass): readonly AdminPermission[];
+  /** Whether `id` names a permission only an operator-realm admin uses (#694). */
+  isOperatorRealmOnly(id: string): boolean;
 }
 
 /**
@@ -188,7 +211,25 @@ export function createPermissionRegistry(
       return permission !== undefined && permission.retiredIn === undefined;
     },
     ofClass: (permissionClass: PermissionClass) => byClass.get(permissionClass) ?? [],
+    isOperatorRealmOnly: (id: string) => byId.get(id)?.operatorRealmOnly === true,
   });
+}
+
+/**
+ * The permissions a caller uses out of `permissions`, those its grants and
+ * scopes give: all of them for an admin of the operator realm, and for a
+ * realm-local admin every one but those only an operator-realm admin uses
+ * (#694). The authority stage applies it to every caller, so no grant of a
+ * realm-local admin reaches a realm's lifecycle or its hosts, whatever role
+ * it names.
+ */
+export function withinCallerRealm(
+  permissions: ReadonlySet<string>,
+  operator: boolean,
+  registry: Pick<PermissionRegistry, 'isOperatorRealmOnly'>
+): ReadonlySet<string> {
+  if (operator) return permissions;
+  return new Set([...permissions].filter((id) => !registry.isOperatorRealmOnly(id)));
 }
 
 /**
@@ -199,8 +240,9 @@ export function createPermissionRegistry(
  * secret for a security operation (#984), an operator's verification of
  * an account (#1052), the client operations (#632), an admin's deletion
  * of an account (#681), a permission of its own so that a role can grant it
- * alone, as a relying party's account closing needs (#1090), and the
- * resource server operations (#1087).
+ * alone, as a relying party's account closing needs (#1090), the
+ * resource server operations (#1087), and the realm lifecycle and hosts,
+ * for operator-realm admins only (#694).
  */
 export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
   definePermission({
@@ -208,6 +250,22 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'read',
     resource: 'realms',
     description: "Read a realm's representation, with its settings and policies.",
+  }),
+  definePermission({
+    id: 'realms.write',
+    class: 'write',
+    resource: 'realms',
+    description:
+      'Disable and enable a realm, and add and remove its endpoint hosts; never its issuer host, which is permanent (#694).',
+    operatorRealmOnly: true,
+  }),
+  definePermission({
+    id: 'realms.security',
+    class: 'security',
+    resource: 'realms',
+    description:
+      "Create a realm on its permanent issuer host, create a live realm's paired sandbox realm, and delete a realm with everything in it (#694).",
+    operatorRealmOnly: true,
   }),
   definePermission({
     id: 'realms.export',

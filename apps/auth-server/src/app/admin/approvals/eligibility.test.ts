@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
 import { eligibleApproverCount, eligibleApprovers } from './eligibility';
+import { loadApprover } from './two-admin';
 
 /**
  * Who may approve a request on a realm, counted (#589, #521), over fake
@@ -288,6 +289,54 @@ describe('eligibleApproverCount (#589)', () => {
       })
     ).toEqual({ visible: 2, total: 3 });
     expect(await count(fastify)).toBe(3);
+  });
+
+  // A realm-local admin never holds the permissions of a realm's lifecycle
+  // (#694), so it never approves one, on its own realm either.
+  it('counts only operator-realm admins for an operation only an operator-realm admin requests', async () => {
+    const { fastify } = serverWith(REALMS, [
+      { userId: 'local-admin', accountRealmId: TENANT, target: TENANT },
+      { userId: 'operator-on-tenant', accountRealmId: OPERATOR, target: TENANT },
+      { userId: 'global-admin', accountRealmId: OPERATOR, target: null },
+    ]);
+    const approversOf = (operationId: string) =>
+      eligibleApprovers(fastify, {
+        targetRealm: { id: TENANT, isOperator: false },
+        requester,
+        callerRealm: { isOperator: true },
+        operationId,
+        tx: TX as never,
+        now: NOW,
+      });
+    expect(await approversOf('realms.delete')).toEqual({ visible: 2, total: 2 });
+    expect(await approversOf('realms.sandbox.create')).toEqual({ visible: 2, total: 2 });
+    expect(await approversOf('users.delete')).toEqual({ visible: 3, total: 3 });
+  });
+
+  // The engine reads an approver the same way when it is given an approval.
+  it("gives a realm-local admin's grant no approval right for such an operation", async () => {
+    const local = liveGrant({ userId: 'local-admin', accountRealmId: TENANT, target: TENANT });
+    const fastify = {
+      repositories: {
+        realms: { findById: vi.fn(async (id: string) => REALMS.find((realm) => realm.id === id)) },
+        users: { findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })) },
+        adminGrants: {
+          listByUser: vi.fn(async () => [local.grant]),
+          listLive: vi.fn(async () => [local]),
+        },
+      },
+    } as unknown as FastifyInstance;
+    const approverOf = async (operationId: string) =>
+      (
+        await loadApprover(
+          fastify,
+          { realmId: TENANT, accountId: 'local-admin', kind: 'human' },
+          { id: TENANT, isOperator: false },
+          { operationId }
+        )
+      )?.record.grants.filter((grant) => grant.givesApprove).length;
+    expect(await approverOf('realms.delete')).toBe(0);
+    expect(await approverOf('users.delete')).toBe(1);
   });
 
   // The two-admin rule (#521): an admin created, granted a role or changed

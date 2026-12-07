@@ -1,0 +1,509 @@
+# Creating a realm, and a live realm's paired sandbox realm, through the admin API (#694, ADR-019 Decisions 1 and 11,
+# ADR-020 §4): who may do it, what each refusal answers, and what the call creates in its one transaction.
+#
+# - Written with the operations, so every state cites the code (`source:`): the admin pipeline's permission check and
+#   approval gate (apps/auth-server/src/app/admin/pipeline.ts), the operator-realm permissions
+#   (apps/auth-server/src/app/helpers/admin-permissions.ts), the routes
+#   (apps/auth-server/src/app/admin/realms/lifecycle-routes.ts), the sandbox's creation
+#   (apps/auth-server/src/app/helpers/sandbox-realm.ts) and the realm's keys
+#   (libs/fastify/plugins/signer/src/lib/realm-key-provisioning.ts).
+# - realms.create and realms.sandbox.create are drawn as one flow: they take the same checks, but realms.create runs
+#   under the operator realm's path only, and realms.sandbox.create on a live realm's path, which the pairing rules
+#   of migration 0056 judge.
+# - Filing and giving the approval (approvals.create, the approval page, the factor) are drawn as the precondition
+#   `approval`. What the approver is shown is in the description of `checkingApproval`.
+# - Exits are HTTP answers of the admin API, named `<error>.<cause>` (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-create
+status: captured
+title: Create a realm, or a live realm's sandbox realm
+summary: >-
+  An operator-realm admin asks the admin API to create a realm, under the operator realm's path, or the paired
+  sandbox realm of a live realm, on that realm's path, with a name and an issuer. The pipeline checks the permission
+  realms.security, which only operator-realm admins hold and only a token with qauth:admin:security uses, then the
+  approval the request names. The handler checks the path, that this process holds the signer, and that the issuer
+  is a URL; then, under the realm provisioning lock, it creates the realm and its issuer host, which is permanent,
+  and gives it its own keys, all in one transaction. A host, name or issuer another realm has is refused, and so is a
+  host that cannot be a realm's, a wildcard among them. In simple mode, where the operator realm is the deployment's
+  only realm, realms.create is refused until the operator-realm split has run. The answer says the host is permanent
+  and that the operator sets up its DNS and TLS.
+
+scope:
+  shows: one call creating one realm or one sandbox realm, from the permission check to the answer
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'filing and giving the approval (approvals.create, the approval page, the factor): approvals.create checks the
+      permission as this call does, so a caller this call refuses files no approval'
+    - "the token guard, the DPoP check, the request ceilings, the realm lookup and the authority stage of the admin
+      pipeline, which run before every state drawn here; a realm outside the caller's grants answers 404 there, and a
+      realm-local admin's token never targets the operator realm, so its call under the operator realm's path is 404"
+    - 'the body schema: a name or an issuer that is missing, empty or too long is 400 before the pipeline runs'
+    - "other nodes' realm host caches, which answer the new host only after their entry for it expires (30 seconds)"
+    - 'the operator-realm split itself (admin.realm-split), which comes before realms.create can add a realm'
+
+context:
+  kind:
+    values: [realm, sandbox]
+    initial: any
+    say:
+      realm: 'realms.create: POST /admin/v1-rc.0/realms/{realmId}/realms'
+      sandbox: 'realms.sandbox.create: POST /admin/v1-rc.0/realms/{realmId}/sandbox'
+  caller:
+    values: [operatorSecurityAdmin, writeScopeOnly, noPermission, realmLocalAdmin]
+    initial: any
+    say:
+      operatorSecurityAdmin: >-
+        an operator-realm admin whose grant on the path's realm gives realms.security, and whose token carries
+        qauth:admin:security
+      writeScopeOnly: 'an operator-realm admin whose role holds realms.security, with a token of qauth:admin:write only'
+      noPermission: 'an operator-realm admin whose role holds no permission of the operation, such as an editor'
+      realmLocalAdmin: >-
+        an admin of the realm the path names, signed in with that realm's token, whose role lists realms.security:
+        an operator-realm permission, which a realm-local admin never holds
+  path:
+    values: [operatorRealm, otherRealm]
+    initial: any
+    say:
+      operatorRealm: 'for realms.create, the path names the operator realm'
+      otherRealm: 'for realms.create, the path names another realm'
+  live:
+    values: [liveRealm, hasSandbox, isSandbox, isOperator]
+    initial: any
+    say:
+      liveRealm: "for realms.sandbox.create, the path's realm is a live realm with no sandbox"
+      hasSandbox: 'it already has a sandbox'
+      isSandbox: 'it is a sandbox realm itself'
+      isOperator: 'it is the operator realm, which has no sandbox'
+  approval:
+    values: [approved, missing]
+    initial: any
+    say:
+      approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
+      missing: 'the request names no approval, or one that does not approve exactly this request'
+  signer:
+    values: [held, absent]
+    initial: any
+    say:
+      held: 'this process holds the signer role, and with it the KEK that seals a new realm’s keys'
+      absent: 'it does not: an api or admin process of a split deployment'
+  issuer:
+    values: [url, notUrl, notARealmHost]
+    initial: any
+    say:
+      url: "the issuer is an https URL whose host can be a realm's primary host"
+      notUrl: 'the issuer is not a URL'
+      notARealmHost: 'its host cannot be a primary host: a wildcard, an IP address, or http off localhost'
+  pathUnderLock:
+    values: [stillOperator, splitMeanwhile]
+    initial: any
+    say:
+      stillOperator: "under the lock the path's realm is still the operator realm"
+      splitMeanwhile: 'an operator-realm split that committed while the call waited moved the flag away from it'
+  split:
+    values: [done, notYet]
+    initial: any
+    say:
+      done: 'the operator realm is a realm of its own: a realm other than it exists'
+      notYet: "simple mode: the operator realm is the deployment's only realm"
+  taken:
+    values: [nothing, host, nameOrIssuer]
+    initial: any
+    say:
+      nothing: 'no realm has the host, the name or the issuer'
+      host: 'a realm has the host, as its issuer host or an endpoint host, sandbox twins included'
+      nameOrIssuer: 'a realm has the name or the issuer'
+  realmCreated: { values: [false, true], initial: false }
+  keysCreated: { values: [false, true], initial: false }
+
+guards:
+  forSandbox: "kind == 'sandbox'"
+  roleLacksPermission: "caller == 'noPermission'"
+  operatorOnlyWithheld: "caller == 'realmLocalAdmin'"
+  scopeLacksSecurity: "caller == 'writeScopeOnly'"
+  noApproval: "approval == 'missing'"
+  notOperatorPath: "kind == 'realm' and path == 'otherRealm'"
+  noSigner: "signer == 'absent'"
+  issuerNotUrl: "issuer == 'notUrl'"
+  hostRefused: "issuer == 'notARealmHost'"
+  liveHasSandbox: "kind == 'sandbox' and live == 'hasSandbox'"
+  liveIsSandbox: "kind == 'sandbox' and live == 'isSandbox'"
+  liveIsOperator: "kind == 'sandbox' and live == 'isOperator'"
+  hostTaken: "taken == 'host'"
+  nameOrIssuerTaken: "taken == 'nameOrIssuer'"
+  notSplit: "kind == 'realm' and split == 'notYet'"
+  movedUnderLock: "kind == 'realm' and pathUnderLock == 'splitMeanwhile'"
+
+effects:
+  createRealm: { set: { realmCreated: true } }
+  createKeys: { set: { keysCreated: true } }
+
+# The main story: an operator-realm security admin creates a realm, approved, on a free host.
+main:
+  given:
+    kind: realm
+    caller: operatorSecurityAdmin
+    path: operatorRealm
+    approval: approved
+    signer: held
+    issuer: url
+    pathUnderLock: stillOperator
+    split: done
+    taken: nothing
+  events: [CREATE]
+
+initial: noRealm
+states:
+  noRealm:
+    title: The deployment, before the call
+    description: >-
+      No realm has the name, the issuer or the host the call asks for, unless `taken` says otherwise.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:607
+    on:
+      CREATE:
+        target: preauthorizing
+        say: 'an admin sends POST .../realms or POST .../sandbox with a name and an issuer'
+
+  preauthorizing:
+    title: Check the permission before anything is read
+    description: >-
+      Both operations are security operations with the effect realm-lifecycle and the permission realms.security,
+      which a token uses only with qauth:admin:security. realms.security is an operator-realm permission: the
+      authority stage drops it from a realm-local admin's permissions on its own realm, whatever its role lists.
+    source: apps/auth-server/src/app/admin/pipeline.ts:813
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no token would pass'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - guard: operatorOnlyWithheld
+        target: forbidden.no_permission
+        say: 'a realm-local admin: the operator-realm permission is withheld from its role'
+        source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+      - guard: scopeLacksSecurity
+        target: insufficient_scope.no_security_scope
+        say: 'only the token withholds the permission: qauth:admin:write is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:797
+      - target: checkingApproval
+        say: 'the caller holds the permission, and its token the scope'
+
+  checkingApproval:
+    title: Check the approval of the creation
+    description: >-
+      A security operation runs only with the approval its request names. The approver was shown the new realm's
+      name, its issuer and the issuer host it gives, what the realm gets (its own keys and the deployment's policy
+      seeds, or for a sandbox the staging ceiling and the test mail transport), the live realm a sandbox pairs with,
+      and that the host never changes and that the operator sets up its DNS and TLS.
+    source: apps/auth-server/src/app/admin/pipeline.ts:890
+    always:
+      - guard: noApproval
+        target: approval_required.no_approval
+        say: 'no approval for exactly this request: the operation never runs'
+        source: apps/auth-server/src/app/admin/pipeline.ts:936
+      - target: checkingPath
+        say: 'the approval holds, and the handler transaction consumes it'
+
+  checkingPath:
+    title: Check the realm the path names
+    description: >-
+      A new realm acts on the deployment, so realms.create runs under the operator realm's path, whose audit chain
+      records it; under another realm's path the collection does not exist. realms.sandbox.create runs on the live
+      realm's path, which the pairing rules judge below.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:509
+    always:
+      - guard: notOperatorPath
+        target: not_found.not_the_operator_realm
+        say: 'realms.create under a realm that is not the operator realm'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:511
+      - target: checkingKeyCustody
+        say: 'the path is the one the operation runs on'
+
+  checkingKeyCustody:
+    title: Check that this process can create the realm's keys
+    description: >-
+      The new realm's keys are created and sealed in the call's transaction, under the signer's KEK, which only a
+      process of the signer role holds; any other process creates nothing.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:432
+    always:
+      - guard: noSigner
+        target: service_unavailable.no_signer
+        say: 'this process holds no signer'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:435
+      - target: checkingIssuer
+        say: 'the signer is here'
+
+  checkingIssuer:
+    title: Read the issuer host from the issuer
+    description: >-
+      The new realm's issuer host is the issuer's host: the call names no host of its own, so the two cannot differ.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:475
+    always:
+      - guard: issuerNotUrl
+        target: unprocessable_content.issuer
+        say: 'the issuer is not a URL'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:478
+      - target: creatingRealm
+        say: 'the issuer has a host'
+
+  creatingRealm:
+    title: Create the realm and its issuer host
+    description: >-
+      Under the realm provisioning lock, which a node's boot and every other creation take too, the realm is
+      inserted with its issuer and its primary host. For a sandbox the row names its live realm, which the database
+      judges: a live realm has one sandbox, a sandbox has none, and the operator realm has none. A host is unique
+      across every realm and both kinds; the host's stored form refuses a wildcard, an IP address and http off
+      localhost. Under the same lock, realms.create first reads the path's realm again, which must still be the
+      operator realm, and checks that the operator-realm split has run: in simple mode the default realm is the
+      operator realm, and the split comes before a second realm. A refusal rolls the whole call back.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:632
+    always:
+      - guard: movedUnderLock
+        target: not_found.not_the_operator_realm
+        say: "the path's realm stopped being the operator realm while the call waited for the lock"
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:640
+      - guard: notSplit
+        target: conflict.operator_realm_not_split
+        say: "realms.create while the operator realm is the deployment's only realm"
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:648
+      - guard: liveHasSandbox
+        target: conflict.live_realm_has_one
+        say: 'the live realm already has its sandbox'
+        source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+      - guard: liveIsSandbox
+        target: conflict.sandbox_of_sandbox
+        say: 'the path names a sandbox realm'
+        source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+      - guard: liveIsOperator
+        target: conflict.operator_realm
+        say: 'the path names the operator realm'
+        source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+      - guard: hostRefused
+        target: unprocessable_content.issuer
+        say: "the issuer's host cannot be a realm's primary host"
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:658
+      - guard: hostTaken
+        target: already_exists.host
+        say: 'a realm has the host'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:652
+      - guard: nameOrIssuerTaken
+        target: already_exists.name_or_issuer
+        say: 'a realm has the name or the issuer'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:652
+      - target: creatingKeys
+        effect: [createRealm]
+        say: 'the realm and its permanent issuer host are inserted'
+
+  creatingKeys:
+    title: Create the realm's keys
+    description: >-
+      The key boot step for a realm with no key variables, run over the call's transaction: token signing keys, with
+      RS256, the session cookie key, the event signing key and the data-at-rest key, each generated and sealed under
+      the signer's KEK. None is imported from the environment, and none is copied from another realm.
+    source: libs/fastify/plugins/signer/src/lib/realm-key-provisioning.ts:42
+    always:
+      - target: recording
+        effect: [createKeys]
+        say: 'the keys are stored with the realm'
+
+  recording:
+    title: Record the change
+    description: >-
+      The audit row's diff and an admin.change_applied event, in the same transaction: in the operator realm's chain
+      for a realm, in the live realm's for a sandbox, naming the new realm and the approval. Once the call commits,
+      this process forgets its cached hosts.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:662
+    always:
+      - target: created
+        say: 'the transaction commits'
+
+  # The answers.
+
+  created:
+    type: final
+    title: Answer the new realm
+    description: >-
+      201 with the realm's representation, its ETag and its Location, and `notices` that say the issuer host is
+      permanent and that the operator points its DNS at the deployment and serves TLS for it.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:671
+    response:
+      status: 201
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse a caller that does not hold realms.security
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  insufficient_scope.no_security_scope:
+    type: final
+    title: Refuse a token without qauth:admin:security, naming the scope
+    description: >-
+      The challenge is in the DPoP scheme the admin token comes under, with error="insufficient_scope" and
+      scope="qauth:admin:security".
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+
+  approval_required.no_approval:
+    type: final
+    title: Refuse a security operation without its approval
+    source: apps/auth-server/src/app/admin/pipeline.ts:936
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#approval-required
+        status: 403
+        code: approval_required
+
+  not_found.not_the_operator_realm:
+    type: final
+    title: Answer a realm collection under another realm's path as missing
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:511
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  service_unavailable.no_signer:
+    type: final
+    title: Refuse to create a realm on a process that holds no signer
+    description: >-
+      The problem's `reason` is `signer_service_not_reachable`, with `Retry-After`; the call creates nothing. The
+      operator sends it to a process of the signer role.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:435
+    response:
+      status: 503
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#service-unavailable
+        status: 503
+        code: service_unavailable
+
+  unprocessable_content.issuer:
+    type: final
+    title: Refuse an issuer whose host cannot be a realm's
+    description: 'The problem names the member `/issuer`, with a fixed message that repeats no part of the value.'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:451
+    response:
+      status: 422
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unprocessable-content
+        status: 422
+        code: unprocessable_content
+
+  already_exists.host:
+    type: final
+    title: Refuse a host another realm has
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:652
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#already-exists
+        status: 409
+        code: already_exists
+
+  already_exists.name_or_issuer:
+    type: final
+    title: Refuse a name or an issuer another realm has
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:652
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#already-exists
+        status: 409
+        code: already_exists
+
+  conflict.operator_realm_not_split:
+    type: final
+    title: Refuse a realm before the operator-realm split
+    description: >-
+      A fixed message names realms.operator.split, which gives the operator realm a host of its own and moves the
+      operator flag to it; realms.create adds realms after it.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:648
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.live_realm_has_one:
+    type: final
+    title: Refuse a second sandbox for a live realm
+    source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.sandbox_of_sandbox:
+    type: final
+    title: Refuse a sandbox for a sandbox realm
+    source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.operator_realm:
+    type: final
+    title: Refuse a sandbox for the operator realm
+    source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+assertions:
+  - id: no-realm-without-approval
+    never: 'realmCreated and noApproval'
+    say: 'A realm, or a sandbox, is created only by a request an approval was given for'
+    source: apps/auth-server/src/app/admin/pipeline.ts:936
+  - id: realm-local-admins-create-nothing
+    never: 'realmCreated and operatorOnlyWithheld'
+    say: 'A realm-local admin never creates a realm or a sandbox, whatever its role lists'
+    source: apps/auth-server/src/app/helpers/admin-permissions.ts:226
+  - id: write-scope-never-creates
+    never: 'realmCreated and scopeLacksSecurity'
+    say: 'A token that carries qauth:admin:write but not qauth:admin:security never creates a realm'
+    source: apps/auth-server/src/app/admin/pipeline.ts:797
+  - id: a-host-belongs-to-one-realm
+    never: 'realmCreated and (hostTaken or nameOrIssuerTaken or hostRefused)'
+    say: "A realm is created only on a host no realm has and that can be a realm's, with a name and issuer of its own"
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:652
+  - id: one-sandbox-per-live-realm
+    never: 'realmCreated and (liveHasSandbox or liveIsSandbox or liveIsOperator)'
+    say: 'A sandbox is created only for a live realm that has none'
+    source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
+  - id: no-realm-for-a-former-operator-realm
+    never: 'realmCreated and movedUnderLock'
+    say: 'realms.create adds no realm under a realm the operator flag has left'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:640
+  - id: no-realm-before-the-split
+    never: 'realmCreated and notSplit'
+    say: "realms.create adds no realm while the operator realm is the deployment's only realm"
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:648
+  - id: realms-only-under-the-operator-realm
+    never: 'realmCreated and notOperatorPath'
+    say: "realms.create creates a realm only under the operator realm's path"
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:511
+  - id: no-realm-without-its-keys
+    never: "state == 'created' and not keysCreated"
+    say: 'A realm is answered as created only with its own keys, created in the same transaction'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:660

@@ -305,6 +305,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A realm's policies and the clients its operator manages as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once; the `qauth` command line exports, diffs and imports a realm file through the admin API, from a laptop with a service account's key or from CI with a workload token (#532); the `db:seed-oauth-clients` seed reads its manifest as a realm file and applies it through the same import on the host, recorded in the admin audit log, with `--sync` and `--dry-run` beside `--rotate` (#533); and a sandbox realm's configuration promotes to its live realm as an import whose source is the paired sandbox, each value that describes the sandbox's environment withheld unless selected, and no secret copied (#555).",
   },
   {
+    id: 'realm-lifecycle',
+    feature: 'Realms and the paired sandbox',
+    state: 'partial',
+    summary:
+      "Operator-realm admins add, list, disable, enable and delete realms through the admin API, add and remove a realm's endpoint hosts, and create and read a live realm's paired sandbox realm (#694, ADR-019 Decisions 1 and 11). A new realm's issuer host comes from its issuer and is permanent; hosts are unique across every realm, sandbox twins included, and a wildcard is refused. Creating a realm or a sandbox and deleting a realm are security operations that need `qauth:admin:security` and an approval; a realm-local admin does none of them, and the operator realm is never disabled or deleted. In simple mode the default realm is also the operator realm, and the operator-realm split comes before any other realm: one security operation (`qauth realm split`) gives the operator realm a permanent host of its own, moves the operator flag to it, revokes the default realm's admins' grants on every realm and enrols the operator realm's first admin by a one-time URL. Open: the admin console's screens for them (#677, #678).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
     id: 'admin-console',
     feature: 'Admin console',
     state: 'planned',

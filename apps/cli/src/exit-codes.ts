@@ -10,9 +10,9 @@ export const EXIT = Object.freeze({
   /** The arguments are wrong; nothing was sent. */
   usage: 2,
   /**
-   * An import needs an approval: it was filed, its page's URL printed, and
-   * nothing was applied. Approve it, then run the import again with
-   * `--approval <id>`, or run it with `--wait`.
+   * An import or a split needs an approval: it was filed, its page's URL
+   * printed, and nothing was applied. Approve it, then run the command again
+   * with `--approval <id>`, or run it with `--wait`.
    */
   approvalRequired: 3,
   /** `realm diff --exit-code`: the plan is not empty. */

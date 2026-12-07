@@ -6,6 +6,7 @@ import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
 import { effectivePermissions } from '../../helpers/admin-roles';
 import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import type { RealmRow } from '../../helpers/request-realm';
+import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../realms/lifecycle-operations';
 import { REALM_OPERATION_IDS } from '../realms/operations';
 import type { ApprovalAccount } from './standing';
 
@@ -126,6 +127,26 @@ export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
   return 1;
 }
 
+/**
+ * The operations only an operator-realm admin requests (#694): every
+ * permission each needs is one the authority stage withholds from a
+ * realm-local admin (`operatorRealmOnly`, `helpers/admin-permissions.ts`).
+ * They are the operator realm's to govern on whichever realm they act: its
+ * mandatory set binds them, and only its admins approve them.
+ */
+const OPERATOR_REALM_OPERATIONS: ReadonlySet<string> = new Set(
+  REALM_LIFECYCLE_OPERATION_DEFINITIONS.filter(
+    ({ permissions }) =>
+      permissions.length > 0 &&
+      permissions.every((id) => PERMISSION_REGISTRY.isOperatorRealmOnly(id))
+  ).map(({ id }) => id)
+);
+
+/** Whether only an operator-realm admin requests `operationId` ({@link OPERATOR_REALM_OPERATIONS}). */
+export function isOperatorRealmOperation(operationId: string): boolean {
+  return OPERATOR_REALM_OPERATIONS.has(operationId);
+}
+
 /** The requirement of `approvalsRequired` approvals. */
 export function approvalRequirementOf(approvalsRequired: 1 | 2): ApprovalRequirement {
   return { approvalsRequired, twoAdmin: approvalsRequired > 1 ? 'mandatory' : 'recommended' };
@@ -170,6 +191,11 @@ export function requestApprovalRequirement(
  * realm's set is not empty. A realm whose policies cannot be read counts as
  * one whose set is not empty.
  *
+ * An operation only an operator-realm admin requests (#694), such as deleting
+ * a realm, needs on another realm what its set asks or what the operator
+ * realm's asks, whichever is more: the realm's own admins cannot loosen a
+ * rule the operator realm sets for its admins.
+ *
  * Inside an admin handler, `tx` is the handler's transaction, which every
  * repository call there must name; the gate, which runs before it opens,
  * passes none.
@@ -184,11 +210,25 @@ export async function operationApprovalRequirement(
   tx?: Transaction
 ): Promise<ApprovalRequirement> {
   const own = requestApprovalRequirement(fastify, input);
-  if (
-    own.approvalsRequired > 1 ||
-    input.operation.selfProtecting !== true ||
-    !input.realm.isOperator
-  ) {
+  if (own.approvalsRequired > 1) return own;
+  if (isOperatorRealmOperation(input.operation.id) && !input.realm.isOperator) {
+    const operator = await fastify.repositories.realms.findOperator(tx);
+    // An operator-realm admin requests it, so the operator realm exists;
+    // without one, or with policies it cannot read, the rule fails closed.
+    if (operator === undefined) return approvalRequirementOf(2);
+    let mandatory: readonly string[];
+    try {
+      const snapshot = await fastify.policyStore.get(operator.id, tx);
+      if (snapshot === undefined) return approvalRequirementOf(2);
+      mandatory = snapshot.policies.admin.twoAdminMandatoryOperations;
+    } catch {
+      return approvalRequirementOf(2);
+    }
+    return approvalRequirementOf(
+      approvalsRequiredFor({ operation: input.operation, mandatory, body: input.body })
+    );
+  }
+  if (input.operation.selfProtecting !== true || !input.realm.isOperator) {
     return own;
   }
   for (const record of await fastify.repositories.realms.listPolicyRecords(tx)) {
@@ -351,14 +391,26 @@ export function isEligibleApprover(
   return approverRefusal(approver, request, realm, now) === null;
 }
 
-/** Whether one live grant of an account of `accountRealm` gives `approvals.approve` on `targetRealm`. */
+/**
+ * Whether one live grant of an account of `accountRealm` gives
+ * `approvals.approve` on `targetRealm`, for a request of `operationId` when
+ * it is known.
+ */
 export function grantGivesApprove(
   live: Parameters<typeof grantCoversRealm>[0],
   accountRealm: Pick<RealmRow, 'id' | 'isOperator'>,
-  targetRealm: Pick<RealmRow, 'id' | 'isOperator'>
+  targetRealm: Pick<RealmRow, 'id' | 'isOperator'>,
+  operationId?: string
 ): boolean {
-  // A realm-local admin never acts on the operator realm.
-  if (!accountRealm.isOperator && targetRealm.isOperator) return false;
+  // A realm-local admin never acts on the operator realm, and never approves
+  // what only an operator-realm admin requests, on its own realm either
+  // (#694): it never holds the permissions such a request needs.
+  if (
+    !accountRealm.isOperator &&
+    (targetRealm.isOperator || (operationId !== undefined && isOperatorRealmOperation(operationId)))
+  ) {
+    return false;
+  }
   return (
     grantCoversRealm(live, accountRealm, targetRealm.id) &&
     effectivePermissions(grantedPermissionIds(live), ADMIN_SCOPE_LIST, PERMISSION_REGISTRY).has(
@@ -421,7 +473,12 @@ export async function loadApprover(
   fastify: FastifyInstance,
   account: ApprovalAccount,
   targetRealm: Pick<RealmRow, 'id' | 'isOperator'>,
-  options: { readonly tx?: Transaction; readonly credential?: ApproverRecord['credential'] } = {}
+  options: {
+    readonly tx?: Transaction;
+    readonly credential?: ApproverRecord['credential'];
+    /** The operation of the request, which {@link grantGivesApprove} reads. */
+    readonly operationId?: string;
+  } = {}
 ): Promise<LoadedApprover | undefined> {
   const { tx } = options;
   const { repositories } = fastify;
@@ -430,7 +487,9 @@ export async function loadApprover(
   if (accountRealm === undefined || user === undefined) return undefined;
   const grants = await repositories.adminGrants.listByUser(account.realmId, account.accountId, tx);
   const live = await repositories.adminGrants.listLive(account.realmId, account.accountId, tx);
-  const approving = live.filter((grant) => grantGivesApprove(grant, accountRealm, targetRealm));
+  const approving = live.filter((grant) =>
+    grantGivesApprove(grant, accountRealm, targetRealm, options.operationId)
+  );
   const covering = live.filter((grant) => grantCoversRealm(grant, accountRealm, targetRealm.id));
   // `listLive` reads oldest first.
   const source = approving[0] ?? covering[0];

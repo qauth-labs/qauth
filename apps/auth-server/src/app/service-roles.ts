@@ -150,9 +150,12 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // The resource server operations (#1087) read and write
     // `protectedResources`, and the webhook operations (#537)
     // `webhookSubscriptions`. The event API (#539) reads `events` through
-    // the functions of migration 0084, not by SELECT on the table.
+    // the functions of migration 0084, not by SELECT on the table. The
+    // operator-realm split (#694) enrols the new operator realm's first
+    // admin through `adminEnrolments` (migration 0088's function).
     repositories: [
       'users',
+      'adminEnrolments',
       'oauthClients',
       'refreshTokens',
       'userCredentials',

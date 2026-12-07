@@ -44,6 +44,7 @@ import { adminOpenapiOptions } from './openapi-options';
 import { AdminCallsInFlight, adminDpopService, adminPipeline } from './pipeline';
 import { pluginKeyRoutes } from './plugins/key-routes';
 import { pluginRoutes } from './plugins/routes';
+import { realmLifecycleRoutes } from './realms/lifecycle-routes';
 import { realmRoutes } from './realms/routes';
 import { resourceServerRoutes } from './resource-servers/routes';
 import { secretRoutes } from './secrets/routes';
@@ -84,13 +85,14 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * client-assertion key routes (#1073), the account routes (#1052), the
  * client routes (#632), the resource server routes (#1087), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
- * subscription routes (#537) and the event read (#539), whose operations
- * `ADMIN_OPERATIONS` holds.
+ * subscription routes (#537), the event read (#539) and the realm lifecycle
+ * routes (#694), whose operations `ADMIN_OPERATIONS` holds.
  */
 export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze([
   approvalRoutes,
   secretRoutes,
   realmRoutes,
+  realmLifecycleRoutes,
   pluginRoutes,
   pluginKeyRoutes,
   userRoutes,
@@ -323,6 +325,10 @@ export async function installAdminApi(
   // generate, rotate and delete them through; and the egress client, which
   // checks a subscription's URL when an admin sets it.
   admin.decorate('webhookSecrets', source.webhookSecrets ?? null);
+  // The signer's provisioning of a new realm's keys (#694), `null` on a
+  // process that holds no KEK, which the realm creation and the sandbox
+  // creation give the new realm its keys through.
+  admin.decorate('realmKeyProvisioning', source.realmKeyProvisioning ?? null);
   admin.decorate('egress', source.egress);
   // The realm policy store and whether a realm secret is set (#516, #529),
   // which the realm operations read and write a realm's policies through
@@ -332,6 +338,13 @@ export async function installAdminApi(
   // The password hasher, which hashes the secret of a client an admin
   // registers (#632).
   admin.decorate('passwordHasher', source.passwordHasher);
+  // The realm resolver's host cache, which a realm lifecycle operation
+  // (#694) clears once its change commits, so this process answers a
+  // disabled, deleted or re-hosted realm's hosts at once. A process without
+  // the public routes has none.
+  if (source.hasDecorator('realmHostCache')) {
+    admin.decorate('realmHostCache', source.realmHostCache);
+  }
   // The realm of a request: the one its token's issuer names while the token
   // guard runs, then the one its path names. Never a host's.
   admin.decorateRequest('realm', null);

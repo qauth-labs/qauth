@@ -89,6 +89,7 @@ import { EXPORT_OPERATION_DEFINITIONS } from '../admin/exports/operations';
 import { IMPORT_OPERATION_DEFINITIONS } from '../admin/imports/operations';
 import { PLUGIN_KEY_OPERATION_DEFINITIONS } from '../admin/plugins/key-operations';
 import { PLUGIN_OPERATION_DEFINITIONS } from '../admin/plugins/operations';
+import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../admin/realms/lifecycle-operations';
 import { REALM_OPERATION_DEFINITIONS } from '../admin/realms/operations';
 import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
@@ -1125,12 +1126,14 @@ export function createAdminOperationRegistry(
  * and their client-assertion key operations (#1073), an operator's verification of an account (#1052), the client
  * operations (#632), the resource server operations (#1087), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
- * subscription operations (#537) and the event read (#539).
+ * subscription operations (#537), the event read (#539), and the realm
+ * lifecycle, its hosts and its sandbox pairing (#694).
  */
 export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
   [
     ...SECRET_OPERATION_DEFINITIONS,
     ...REALM_OPERATION_DEFINITIONS,
+    ...REALM_LIFECYCLE_OPERATION_DEFINITIONS,
     ...PLUGIN_OPERATION_DEFINITIONS,
     ...PLUGIN_KEY_OPERATION_DEFINITIONS,
     ...USER_OPERATION_DEFINITIONS,

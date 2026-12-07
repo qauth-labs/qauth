@@ -1,12 +1,17 @@
-import { isUuid, parseFlags, requiredFlag, stringFlag, switchFlag, uuidFlag } from '../../args';
+import { parseFlags, requiredFlag, stringFlag, switchFlag, uuidFlag } from '../../args';
 import { CliError, UsageError } from '../../errors';
 import { EXIT } from '../../exit-codes';
-import type { AdminClient } from '../../remote/admin-client';
 import { REMOTE_USAGE } from '../../remote/options';
 import { AdminApiError, problemOf } from '../../remote/problem';
 import type { Runtime } from '../../runtime';
 import { printable } from '../../text';
 import type { Command } from '../command';
+import {
+  type ApprovalContext,
+  type ApprovalWording,
+  MAX_REASON_LENGTH,
+  sendApproved,
+} from './approval';
 import { dryRun } from './diff';
 import { type ImportPlan, renderPlan } from './plan-text';
 import { adminClientOf, IMPORT_SCOPE, readRealmFile, REALM_FLAGS, realmPath } from './shared';
@@ -39,10 +44,7 @@ import { adminClientOf, IMPORT_SCOPE, readRealmFile, REALM_FLAGS, realmPath } fr
 const APPLY_OPERATION = 'realms.imports.apply';
 
 /** How often `--wait` reads the approval. */
-export const APPROVAL_POLL_INTERVAL_MS = 5_000;
-
-/** The longest reason an approval takes (approvals.create). */
-const MAX_REASON_LENGTH = 500;
+export { APPROVAL_POLL_INTERVAL_MS } from './approval';
 
 const FLAGS = Object.freeze({
   ...REALM_FLAGS,
@@ -53,15 +55,6 @@ const FLAGS = Object.freeze({
   reason: { type: 'string' },
   'print-secrets': { type: 'boolean' },
 } as const);
-
-/** An approval, as the admin API answers it. */
-interface Approval {
-  readonly id: string;
-  readonly status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
-  readonly approvalUrl: string;
-  readonly expiresAt: string;
-  readonly approvalsRequired: number;
-}
 
 /** A client secret the apply answered, once. */
 interface CreatedClientSecret {
@@ -78,112 +71,6 @@ interface ApplyResult extends ImportPlan {
 /** The body of the apply of the plan `digest` answered: the dry run's, with the digest. */
 function applyBody(file: Record<string, unknown>, prune: boolean, digest: string) {
   return { mode: 'apply' as const, prune, planDigest: digest, file };
-}
-
-/** What the import does once it knows the plan. */
-interface ImportContext {
-  readonly runtime: Runtime;
-  readonly client: AdminClient;
-  readonly realmId: string;
-  readonly body: ReturnType<typeof applyBody>;
-  readonly wait: boolean;
-  readonly reason?: string;
-}
-
-/** `value` as an approval, or a failure naming `what`. */
-function approvalOf(value: unknown, what: string): Approval {
-  const approval = value as Partial<Approval> | null;
-  if (
-    typeof approval?.id !== 'string' ||
-    !isUuid(approval.id) ||
-    typeof approval.status !== 'string' ||
-    typeof approval.approvalUrl !== 'string' ||
-    typeof approval.expiresAt !== 'string'
-  ) {
-    throw new CliError(`${what} answered no approval.`);
-  }
-  return approval as Approval;
-}
-
-/** File the approval of the apply `context.body`, for the request the server refused. */
-async function fileApproval(context: ImportContext): Promise<Approval> {
-  const filed = await context.client.json<unknown>(
-    {
-      method: 'POST',
-      path: `${realmPath(context.realmId)}/approvals`,
-      body: {
-        operation: APPLY_OPERATION,
-        body: context.body,
-        ...(context.reason === undefined ? {} : { reason: context.reason }),
-      },
-    },
-    'Filing the approval'
-  );
-  return approvalOf(filed, 'Filing the approval');
-}
-
-/** The approval `approvalId` as it stands. */
-async function readApproval(context: ImportContext, approvalId: string): Promise<Approval> {
-  const read = await context.client.json<unknown>(
-    { method: 'GET', path: `${realmPath(context.realmId)}/approvals/${approvalId}` },
-    `Reading the approval ${approvalId}`
-  );
-  return approvalOf(read, `Reading the approval ${approvalId}`);
-}
-
-/** Why an approval that is neither pending nor approved lets nothing apply. */
-function closedApproval(approval: Approval): CliError {
-  const reasons: Record<string, string> = {
-    denied: 'was declined',
-    cancelled: 'was withdrawn',
-    expired: 'expired before it was approved',
-    consumed: 'was used by an earlier request',
-  };
-  return new CliError(
-    printable(
-      `The approval ${approval.id} ${reasons[approval.status] ?? `is ${approval.status}`}: nothing was applied. Run the import again to file a new one.`
-    )
-  );
-}
-
-/** Print where the approval waits to be given. */
-function announce(runtime: Runtime, approval: Approval): void {
-  const who =
-    approval.approvalsRequired > 1
-      ? `${approval.approvalsRequired} approvals, each by a different human admin`
-      : "a human admin's approval";
-  runtime.stdout(
-    [
-      '',
-      'The plan holds a security change, so the import needs an approval.',
-      `Approval ${approval.id} is ${approval.status}; it needs ${who} and expires at ${approval.expiresAt}.`,
-      `Approve it at: ${approval.approvalUrl}`,
-      '',
-    ]
-      .map(printable)
-      .join('\n')
-  );
-}
-
-/**
- * Read the approval until it is approved; answer it then.
- *
- * @throws CliError when it is declined, withdrawn, used or expires first
- */
-async function waitForApproval(context: ImportContext, filed: Approval): Promise<Approval> {
-  const { runtime } = context;
-  const expiresAt = Date.parse(filed.expiresAt);
-  runtime.stderr(`Waiting for the approval ${filed.id}…\n`);
-  let approval = filed;
-  for (;;) {
-    if (approval.status === 'approved') return approval;
-    if (approval.status !== 'pending') throw closedApproval(approval);
-    if (!Number.isNaN(expiresAt) && runtime.now() > expiresAt) {
-      throw closedApproval({ ...approval, status: 'expired' });
-    }
-    await runtime.sleep(APPROVAL_POLL_INTERVAL_MS);
-    approval = await readApproval(context, approval.id);
-  }
 }
 
 /** The `client_id` of each client the plan creates that gets a secret. */
@@ -244,6 +131,17 @@ function reportApplied(runtime: Runtime, result: ApplyResult): void {
   runtime.stdout(lines.join('\n'));
 }
 
+/** What the import does once it knows the plan: apply this body. */
+type ImportContext = ApprovalContext & { readonly body: ReturnType<typeof applyBody> };
+
+/** How the import's approval messages name it. */
+const WORDING: ApprovalWording = Object.freeze({
+  noun: 'import',
+  why: 'The plan holds a security change, so the import needs an approval.',
+  misfiled:
+    'it was filed for another file, plan or caller. Run the import without --approval to file one for this plan.',
+});
+
 /** Send the apply, with the approval `approvalId` when there is one. */
 async function sendApply(context: ImportContext, approvalId: string | undefined) {
   return context.client.send({
@@ -265,54 +163,28 @@ async function applyPlan(
   context: ImportContext,
   given: string | undefined
 ): Promise<typeof EXIT.ok | typeof EXIT.approvalRequired> {
-  const { runtime } = context;
-  // The approval the last apply carried, if any.
-  let carried = given;
-  for (;;) {
-    const response = await sendApply(context, carried);
-    if (response.status === 200) {
-      let result: ApplyResult;
-      try {
-        result = JSON.parse(response.text) as ApplyResult;
-      } catch {
-        throw new CliError('The import was applied, but its answer is not JSON.');
-      }
-      reportApplied(runtime, result);
-      return EXIT.ok;
+  const response = await sendApproved(context, given, (approvalId) =>
+    sendApply(context, approvalId)
+  );
+  if (response === EXIT.approvalRequired) return response;
+  if (response.status === 200) {
+    let result: ApplyResult;
+    try {
+      result = JSON.parse(response.text) as ApplyResult;
+    } catch {
+      throw new CliError('The import was applied, but its answer is not JSON.');
     }
-    const problem = problemOf(response.status, response.text);
-    if (problem.status !== 403 || problem.code !== 'approval_required') {
-      const error = new AdminApiError(problem, 'The import');
-      if (problem.code === 'plan_changed') {
-        throw new CliError(
-          `${error.message}\nThe realm changed since the dry run, and nothing was applied: run the import again to plan against the realm as it stands.`
-        );
-      }
-      throw error;
-    }
-
-    let approval: Approval;
-    if (carried === undefined) {
-      approval = await fileApproval(context);
-    } else {
-      approval = await readApproval(context, carried);
-      if (approval.status === 'approved') {
-        // Approved, and refused all the same: it approves another request.
-        throw new CliError(
-          `The approval ${approval.id} is approved, but not for this import: it was filed for another file, plan or caller. Run the import without --approval to file one for this plan.`
-        );
-      }
-    }
-    if (approval.status !== 'pending') throw closedApproval(approval);
-    announce(runtime, approval);
-    if (!context.wait) {
-      runtime.stdout(
-        `Once it is approved, run the import again with --approval ${approval.id}; add --wait to wait for it there.\n`
-      );
-      return EXIT.approvalRequired;
-    }
-    carried = (await waitForApproval(context, approval)).id;
+    reportApplied(context.runtime, result);
+    return EXIT.ok;
   }
+  const problem = problemOf(response.status, response.text);
+  const error = new AdminApiError(problem, 'The import');
+  if (problem.code === 'plan_changed') {
+    throw new CliError(
+      `${error.message}\nThe realm changed since the dry run, and nothing was applied: run the import again to plan against the realm as it stands.`
+    );
+  }
+  throw error;
 }
 
 export const importCommand: Command = {
@@ -366,7 +238,9 @@ export const importCommand: Command = {
         runtime,
         client,
         realmId,
+        operation: APPLY_OPERATION,
         body: applyBody(file, prune, plan.digest),
+        wording: WORDING,
         wait: switchFlag(values, 'wait'),
         ...(reason === undefined ? {} : { reason }),
       },

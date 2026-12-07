@@ -9,6 +9,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Realms and the paired sandbox on the admin API** ([#694], ADR-019
+  Decisions 1 and 11). Operator-realm admins list, create, disable, enable and
+  delete realms, add and remove a realm's endpoint hosts, and create and read a
+  live realm's paired sandbox realm. The list and a new realm sit under the
+  operator realm's path (`/admin/v1-rc.0/realms/{operatorRealmId}/realms`).
+  A new realm's issuer host comes from its issuer and is permanent: no
+  operation changes it, and it is never removed. A host any realm has, sandbox
+  twins included, is refused with `409`, and a wildcard with `422`. The answer
+  of a creation carries `notices` that say the host is permanent and that the
+  operator sets up its DNS name and TLS certificate. A new realm and a new
+  sandbox get their own keys in the transaction that creates them, from the
+  signer; a process without the signer answers `503`. Creating a realm or a
+  sandbox and deleting a realm are security operations (`realm-lifecycle`)
+  that need `realms.security`, `qauth:admin:security` and an approval; a
+  deletion is refused for the operator realm and for a live realm whose
+  sandbox exists, before an approval can be filed. Disabling, enabling and the
+  endpoint hosts need `realms.write`. The two new permissions are
+  operator-realm permissions: a realm-local admin never holds them, whatever
+  its role lists, and never gives the second approval of such an operation,
+  on its own realm either. Where the operator realm makes a second admin
+  mandatory for one of them, it is mandatory on every realm, whatever that
+  realm's own set says. Each change writes an `admin.change_applied` event.
+  The realm representation now shows the realm's `issuer` and `hosts`, and
+  its `ETag`, the realm's version, now moves when the realm is disabled or
+  enabled or its hosts change, as well as with its policies: an approval
+  filed against the realm before such a change, a deletion's included, no
+  longer runs. A new realm's issuer is an origin: one with a path is refused
+  with `422`.
+- **The operator-realm split** ([#694], ADR-019 Decision 1). In simple mode
+  the default realm is also the operator realm, and adding a second realm
+  splits the two: until the split, `realms.create` answers `409`. The
+  security operation `realms.operator.split`, which `qauth realm split` runs,
+  creates the operator realm on a permanent host of its own, with its own
+  keys and the two-admin set of the realm it splits from, and moves the
+  operator flag to it in one transaction. The default realm keeps its host,
+  issuer, users, clients, keys and tokens. The grants on every realm its
+  admins held are revoked, since they no longer grant anything, and its
+  service accounts are refused from then on, until they are created again in
+  the operator realm. The new operator realm's first admin, a
+  `security-admin` on every realm, is enrolled by a one-time URL the answer
+  carries once. The break-glass CLI's `enrol-admin` takes `--every-realm` to
+  enrol more operator-realm admins. The split runs once: `realms.delete`
+  keeps a realm beside the operator realm from then on. The admin role
+  deletes a realm and makes these changes through definer functions
+  (migration 0088): its database user still deletes no realm and writes no
+  account or admin grant through a table grant, and a trigger keeps any role
+  but the tables' owner from clearing the operator flag. The upgrade guide
+  gives the steps.
 - **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
   session cookie lists up to five sessions of the realm, one per account,
   the account the browser acts as first. A sign-in adds its account and keeps
@@ -6169,6 +6217,7 @@ It adds migrations 0068 and 0069.
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
+[#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#709]: https://github.com/qauth-labs/qauth/issues/709

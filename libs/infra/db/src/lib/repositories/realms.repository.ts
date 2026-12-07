@@ -17,9 +17,22 @@ import {
   resolveRpId,
   rpIdCoversHost,
 } from '@qauth-labs/shared-validation';
-import { and, eq, inArray, InferInsertModel, InferSelectModel, isNull, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  InferInsertModel,
+  InferSelectModel,
+  isNull,
+  lt,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbTransaction } from '../../types';
+import type { KeysetPage } from '../../types/repository';
 import { DbClient } from '../db';
 import { realmHosts, realms } from '../schema/core';
 import { BaseRepository } from './base.repository';
@@ -32,6 +45,9 @@ import {
 } from './realm-policy-record';
 
 export type Realm = InferSelectModel<typeof realms>;
+
+/** A realm id's form: a call with any other id finds no realm. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The realm columns only the repository's policy seed and `writePolicies`
@@ -379,8 +395,10 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * Set or clear the realm's operator flag (ADR-019 Decision 7, #510): the
    * only writer of `is_operator` after a realm's creation, since the realm
    * rule of admin grants rests on it. The default realm's boot step marks the
-   * operator realm when there is none; moving the flag clears it on one realm
-   * and sets it on another, in one transaction.
+   * operator realm when there is none. Only the tables' owner clears it
+   * (migration 0088's `realms_operator_flag_kept`): the operator-realm split
+   * moves it through `realms_split_operator`, so a role's own call to clear it
+   * is refused.
    *
    * @throws NotFoundError if the realm does not exist
    * @throws UniqueConstraintError if another realm is the operator realm
@@ -463,6 +481,16 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
   lockPolicyRecord(realmId: string, tx: DbClient): Promise<RealmPolicyRecord | undefined>;
 
   /**
+   * Advance the realm's version, `policies_version`, for a change of the
+   * realm that is not one of its policies: whether it is enabled, and its
+   * hosts (#694). The version is the realm's ETag, and the state an approval
+   * filed against the realm binds, a deletion's included: one filed before
+   * the change no longer matches it. A realm whose policies are not seeded
+   * yet (version 0) keeps 0, which its seeding moves.
+   */
+  advanceVersion(realmId: string, tx: DbClient): Promise<void>;
+
+  /**
    * Add an endpoint host to a realm. An IP literal is allowed.
    *
    * @throws InvalidRealmHostError if the host cannot be a realm host
@@ -476,6 +504,25 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * @returns true if the realm had the host as an endpoint host
    */
   removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean>;
+
+  /**
+   * The hosts of a realm (#694): its primary host first, then its endpoint
+   * hosts in the order of their names. Empty for a realm with no host, such
+   * as one created before migration 0025 that has no issuer yet.
+   */
+  listHosts(realmId: string, tx?: DbClient): Promise<RealmHost[]>;
+
+  /**
+   * One page of every realm, newest first by creation time and then by id
+   * (#694): the admin API's realm list reads it, a page at a time from the
+   * last row of the previous page, never by an offset. With `only`, of the
+   * realms it names alone: none when it is empty.
+   */
+  pageAll(
+    page: KeysetPage,
+    filter?: { readonly only?: readonly string[] },
+    tx?: DbClient
+  ): Promise<Realm[]>;
 }
 
 /**
@@ -1069,6 +1116,13 @@ export function createRealmsRepository(
       return realm === undefined ? undefined : realmPolicyRecord(realm);
     },
 
+    async advanceVersion(realmId: string, tx: DbClient): Promise<void> {
+      await tx
+        .update(realms)
+        .set({ policiesVersion: sql`${realms.policiesVersion} + 1`, updatedAt: Date.now() })
+        .where(and(eq(realms.id, realmId), sql`${realms.policiesVersion} > 0`));
+    },
+
     async addEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<RealmHost> {
       const normalised = normaliseRealmHost(host, 'endpoint');
       const invoker = tx ?? defaultDb;
@@ -1086,18 +1140,54 @@ export function createRealmsRepository(
     async removeEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<boolean> {
       const normalised = normaliseForMatch(host, 'endpoint');
       if (normalised === undefined) return false;
+      if (!UUID_PATTERN.test(realmId)) return false;
+      // Through migration 0088's function: the admin role deletes no realm
+      // host through a table grant, and the function removes an endpoint host
+      // alone.
       const invoker = tx ?? defaultDb;
-      const [removed] = await invoker
-        .delete(realmHosts)
+      const { rows } = await invoker.execute<{ host: string }>(
+        sql`select "host" from "realm_hosts_remove_endpoint"(${realmId}::uuid, ${normalised})`
+      );
+      return rows.length > 0;
+    },
+
+    async listHosts(realmId: string, tx?: DbClient): Promise<RealmHost[]> {
+      const rows = await (tx ?? defaultDb)
+        .select()
+        .from(realmHosts)
+        .where(eq(realmHosts.realmId, realmId));
+      // The primary host first, then by name: the order does not depend on
+      // the enum's declaration or a collation.
+      const rank = (row: RealmHost) => (row.kind === 'primary' ? 0 : 1);
+      return rows.sort(
+        (a, b) => rank(a) - rank(b) || (a.host < b.host ? -1 : a.host > b.host ? 1 : 0)
+      );
+    },
+
+    async pageAll(
+      page: KeysetPage,
+      filter: { readonly only?: readonly string[] } = {},
+      tx?: DbClient
+    ): Promise<Realm[]> {
+      const { only } = filter;
+      if (only !== undefined && only.length === 0) return [];
+      const after = page.after;
+      return (tx ?? defaultDb)
+        .select()
+        .from(realms)
         .where(
           and(
-            eq(realmHosts.host, normalised),
-            eq(realmHosts.realmId, realmId),
-            eq(realmHosts.kind, 'endpoint')
+            only === undefined ? undefined : inArray(realms.id, [...only]),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(realms.createdAt, after.at),
+                  and(eq(realms.createdAt, after.at), lt(realms.id, after.id))
+                )
           )
         )
-        .returning({ host: realmHosts.host });
-      return !!removed;
+        .orderBy(desc(realms.createdAt), desc(realms.id))
+        .limit(page.limit);
     },
 
     /**
@@ -1157,19 +1247,24 @@ export function createRealmsRepository(
     },
 
     /**
-     * Delete a realm by ID
+     * Delete a realm by ID, with everything in it, through the function of
+     * migration 0088 (`realms_delete`, #694): the admin role's database user
+     * deletes no realm through a table grant. Never the operator realm.
      *
      * @param id - Realm ID
      * @param tx - Optional transaction client
-     * @returns True if deleted, false if not found
+     * @returns True if deleted, false if not found or the operator realm
      * @throws SandboxPairingError (`live_realm_has_sandbox`) if the realm is a
      *   live realm whose sandbox exists: delete the sandbox first
      */
     async delete(id: string, tx?: DbClient): Promise<boolean> {
+      if (!UUID_PATTERN.test(id)) return false;
       const invoker = tx ?? defaultDb;
       try {
-        const [realm] = await invoker.delete(realms).where(eq(realms.id, id)).returning();
-        return !!realm;
+        const { rows } = await invoker.execute<{ id: string }>(
+          sql`select "id" from "realms_delete"(${id}::uuid)`
+        );
+        return rows.length > 0;
       } catch (error) {
         // A live realm is not deleted while its sandbox exists (#554): the
         // sandbox's foreign key is `ON DELETE RESTRICT`, which PostgreSQL

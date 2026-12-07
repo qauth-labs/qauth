@@ -67,6 +67,7 @@ import {
 import { ContentTooLargeError, InvalidAnswerError } from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { PluginKeyConflictError } from '../helpers/plugin-key-errors';
+import { RealmLifecycleConflictError } from '../helpers/realm-lifecycle-errors';
 import { SignInRequiredError } from '../helpers/sign-in-required';
 import { SsfNotFoundError, SsfStreamExistsError } from '../helpers/ssf-errors';
 import { WebhookSubscriptionDisabledError } from '../helpers/webhook-errors';
@@ -288,6 +289,13 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // that holds an admin grant (#681).
   {
     errorClass: AccountDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A realm lifecycle operation on the operator realm, or a removal of a
+  // realm's issuer host, which is permanent (#694).
+  {
+    errorClass: RealmLifecycleConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

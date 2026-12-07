@@ -18,6 +18,7 @@ import {
   type ApproverRecord,
   approverRefusal,
   isEligibleApprover,
+  isOperatorRealmOperation,
   operationApprovalRequirement,
   sharedWithAnEarlierApprover,
   TWO_ADMIN_WINDOW_MS,
@@ -436,6 +437,111 @@ describe('a self-protecting operation on the operator realm (#521)', () => {
     );
     expect(server.repositories.realms.listPolicyRecords).toHaveBeenCalledWith(tx);
     expect(get).toHaveBeenCalledWith(TENANT.id, tx);
+  });
+});
+
+describe('an operation only an operator-realm admin requests (#694)', () => {
+  const OPERATOR = { id: '0199fa20-0000-7000-8000-00000000cccc', isOperator: true };
+  const TENANT = { id: REALM.id, isOperator: false };
+  const realmDelete = { id: 'realms.delete' };
+
+  it('is every realm lifecycle operation whose permissions only operator-realm admins hold', () => {
+    for (const id of [
+      'realms.create',
+      'realms.delete',
+      'realms.disable',
+      'realms.enable',
+      'realms.hosts.add',
+      'realms.hosts.remove',
+      'realms.sandbox.create',
+    ]) {
+      expect(isOperatorRealmOperation(id), id).toBe(true);
+    }
+    // Reading needs realms.read, which a realm-local admin holds too.
+    for (const id of ['realms.list', 'realms.sandbox.get', 'realms.get', 'users.delete']) {
+      expect(isOperatorRealmOperation(id), id).toBe(false);
+    }
+  });
+
+  /** A server whose operator realm is `operator`, with the sets `sets`; `'unreadable'` fails to parse. */
+  function serverOf(
+    sets: Record<string, readonly string[] | 'unreadable'>,
+    operator: { readonly id: string } | undefined = OPERATOR
+  ) {
+    const snapshot = (id: string) => {
+      const set = sets[id];
+      if (set === 'unreadable') throw new Error('PolicyValidationError');
+      return { policies: { admin: { twoAdminMandatoryOperations: set ?? [] } } };
+    };
+    return {
+      policyStore: {
+        ofRealm: (row: { id: string }) => snapshot(row.id),
+        get: vi.fn(async (id: string) => (id in sets ? snapshot(id) : undefined)),
+      },
+      repositories: {
+        realms: {
+          findOperator: vi.fn(async () => operator),
+          listPolicyRecords: vi.fn(async () => Object.keys(sets).map((realmId) => ({ realmId }))),
+        },
+      },
+    } as unknown as Parameters<typeof operationApprovalRequirement>[0];
+  }
+  const required = async (
+    server: Parameters<typeof operationApprovalRequirement>[0],
+    realm: { readonly id: string; readonly isOperator: boolean },
+    operation: { readonly id: string } = realmDelete
+  ) =>
+    (
+      await operationApprovalRequirement(server, {
+        operation,
+        realm: realm as unknown as Parameters<typeof operationApprovalRequirement>[1]['realm'],
+      })
+    ).approvalsRequired;
+
+  it("needs two admins on another realm when the operator realm's set makes it mandatory", async () => {
+    // The realm's own admins cannot loosen what the operator realm requires.
+    expect(
+      await required(serverOf({ [OPERATOR.id]: ['realms.delete'], [TENANT.id]: [] }), TENANT)
+    ).toBe(2);
+    // Nor does the operator realm's set loosen the realm's own.
+    expect(
+      await required(serverOf({ [OPERATOR.id]: [], [TENANT.id]: ['realms.delete'] }), TENANT)
+    ).toBe(2);
+    expect(await required(serverOf({ [OPERATOR.id]: [], [TENANT.id]: [] }), TENANT)).toBe(1);
+  });
+
+  it('fails closed where the operator realm or its set cannot be read', async () => {
+    expect(await required(serverOf({ [OPERATOR.id]: 'unreadable', [TENANT.id]: [] }), TENANT)).toBe(
+      2
+    );
+    expect(await required(serverOf({ [TENANT.id]: [] }, undefined), TENANT)).toBe(2);
+  });
+
+  it("reads only the target realm's set for any other operation, and on the operator realm", async () => {
+    const server = serverOf({ [OPERATOR.id]: ['users.delete'], [TENANT.id]: [] });
+    expect(await required(server, TENANT, { id: 'users.delete' })).toBe(1);
+    expect(server.repositories.realms.findOperator).not.toHaveBeenCalled();
+    expect(
+      await required(serverOf({ [OPERATOR.id]: ['realms.create'] }), OPERATOR, {
+        id: 'realms.create',
+      })
+    ).toBe(2);
+  });
+
+  // An admin handler's repository calls must name its transaction.
+  it("reads the operator realm's set in the handler's transaction when it is given one", async () => {
+    const server = serverOf({ [OPERATOR.id]: [], [TENANT.id]: [] });
+    const tx = { handler: 'tx' } as unknown as Parameters<typeof operationApprovalRequirement>[2];
+    await operationApprovalRequirement(
+      server,
+      {
+        operation: realmDelete,
+        realm: TENANT as unknown as Parameters<typeof operationApprovalRequirement>[1]['realm'],
+      },
+      tx
+    );
+    expect(server.repositories.realms.findOperator).toHaveBeenCalledWith(tx);
+    expect(server.policyStore.get).toHaveBeenCalledWith(OPERATOR.id, tx);
   });
 });
 
