@@ -20,9 +20,9 @@ import { KeyChangeRefusedError } from './key-creation-errors';
 import { createRotationKeyFactory, type KeyFactory, type RotationKeyFactory } from './key-factory';
 import { isAllowedBySigningMode } from './key-generation';
 import {
-  isHybridCompanion,
   isKeyPurpose,
   isLeadAlgorithm,
+  isSetCompanion,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
@@ -37,6 +37,7 @@ import {
   keySignedSince,
   type NextKeyCreatedStep,
   pairCompanionOf,
+  pairHasHashBasedKey,
   planKeyRotation,
   planKeyRotationNow,
   type ResolvedKeyRotationSettings,
@@ -381,6 +382,21 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     return pairCompanionOf(definition, keys);
   }
 
+  /**
+   * Whether a new set led by a key of `algorithm` gets the hash-based key
+   * (#1248): `true` when the realm's set among `keys` has one, so that the
+   * realm keeps it; `undefined`, the factory's default (whether the mode
+   * names it), otherwise.
+   */
+  function hashBasedFor(
+    definition: KeyPurposeDefinition,
+    algorithm: KeyAlgorithm,
+    keys: readonly StoredKeySummary[]
+  ): true | undefined {
+    if (!hybridSigning || !isLeadAlgorithm(definition, algorithm)) return undefined;
+    return pairHasHashBasedKey(definition, keys) ? true : undefined;
+  }
+
   async function rotatePurpose(
     realmId: string,
     purpose: KeyPurpose,
@@ -396,7 +412,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       );
     }
     const leads = definition.algorithms.filter(
-      (algorithm) => !isHybridCompanion(definition, algorithm)
+      (algorithm) => !isSetCompanion(definition, algorithm)
     );
 
     return store.transaction(async (tx) => {
@@ -422,8 +438,10 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             realmId,
             purpose,
             algorithm,
-            // The new pair keeps the realm's companion (#1198).
+            // The new pair keeps the realm's companion (#1198), and its
+            // hash-based key (#1248).
             companion: companionFor(definition, algorithm, keys),
+            ...withHashBased(hashBasedFor(definition, algorithm, keys)),
             status: 'next',
             tx,
           });
@@ -550,7 +568,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     const digest = operationDigest(operation);
     const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
     const leads = definition.algorithms.filter(
-      (algorithm) => !isHybridCompanion(definition, algorithm)
+      (algorithm) => !isSetCompanion(definition, algorithm)
     );
     const factory = factoryFor(now);
 
@@ -616,6 +634,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             purpose,
             algorithm,
             companion: companionFor(definition, algorithm, keys),
+            ...withHashBased(hashBasedFor(definition, algorithm, keys)),
             tx,
           },
           plan.activatesAt
@@ -712,7 +731,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         ...new Set(
           retiring
             .filter(
-              (key) => key.status === 'active' && !isHybridCompanion(definition, key.algorithm)
+              (key) => key.status === 'active' && !isSetCompanion(definition, key.algorithm)
             )
             .map((key) => key.algorithm as KeyAlgorithm)
         ),
@@ -747,8 +766,10 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           realmId,
           purpose,
           algorithm,
-          // The replacement pair keeps the retired pair's companion (#1198).
+          // The replacement pair keeps the retired pair's companion (#1198),
+          // and its hash-based key (#1248).
           companion: companionFor(definition, algorithm, retiring),
+          ...withHashBased(hashBasedFor(definition, algorithm, retiring)),
           status: 'active',
           tx,
         });
@@ -888,4 +909,9 @@ function retireNowTarget(input: Pick<RetireNowInput<unknown>, 'realmId' | 'kid'>
     throw new KeyChangeRefusedError('INVALID_KID', 'A kid is not well formed');
   }
   return { realmId: realmId.toLowerCase(), kid };
+}
+
+/** The `hashBased` member of a key request, when it is set. */
+function withHashBased(hashBased: true | undefined): { readonly hashBased?: true } {
+  return hashBased === undefined ? {} : { hashBased };
 }

@@ -17,11 +17,12 @@ import {
   KeyIdConflictError,
 } from './key-creation-errors';
 import { type CreatedKey, createKeyFactory, type KeyFactoryOptions } from './key-factory';
-import { jwkThumbprintKid } from './key-generation';
+import { generateKeyMaterial, jwkThumbprintKid } from './key-generation';
 import {
   isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyPurposeDefinition,
+  namesHashBasedSet,
   shareKeyPlace,
 } from './key-purposes';
 import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
@@ -54,10 +55,14 @@ import type { WrappedSignerKey } from './signer-key-store';
  *    cookie key until rotation through the store ships (manual rotation #544,
  *    emergency retirement #551). A replaced cookie key is the realm's previous
  *    cookie key: cookies it signed keep verifying until the next replacement.
- * 4. `provisionRealmKeys` creates the standard keys still missing:
+ * 4. Under a `SIGNING_ALGORITHM_MODE` that names the hash-based set (#1248),
+ *    an imported hybrid pair gets a new SLH-DSA-SHA2-128f key under its
+ *    `pair_id`, generated in the same transaction: no variable holds one, and
+ *    the three keys are one new set, so no key joins a set that existed.
+ * 5. `provisionRealmKeys` creates the standard keys still missing:
  *    `event_signing` and `data_at_rest`, and `token_signing` and `cookie_hmac`
  *    on a fresh deployment.
- * 5. A fresh realm, one that had no `token_signing` key and imported none,
+ * 6. A fresh realm, one that had no `token_signing` key and imported none,
  *    also gets an RS256 `token_signing` key: OpenID Connect requires an OP to
  *    sign ID tokens with RS256.
  *
@@ -243,8 +248,25 @@ export async function bootRealmKeys<Tx>(
       const at = now();
       // Retire first: the one-active index allows no moment with two.
       const replaced = await retireReplacedKeys(store, realmId, pending, at, tx);
-      const imported = await importKeys(store, kekProvider, realmId, toImport, at, tx);
-      const generated = [...(await factory.provisionRealmKeys(realmId, { tx }))];
+      const { imported, pairId } = await importKeys(
+        store,
+        kekProvider,
+        realmId,
+        toImport,
+        at,
+        tx
+      );
+      const generated: CreatedKey[] = [];
+      if (
+        pairId !== null &&
+        options.hybridSigning === true &&
+        namesHashBasedSet(options.enabledSignatureAlgorithms)
+      ) {
+        generated.push(
+          await completeImportedSet(store, kekProvider, realmId, pairId, options, at, tx)
+        );
+      }
+      generated.push(...(await factory.provisionRealmKeys(realmId, { tx })));
       const fresh =
         tokenKeysBefore.length === 0 && !toImport.some((key) => key.purpose === 'token_signing');
       if (fresh) {
@@ -568,7 +590,7 @@ async function importKeys<Tx>(
   keys: readonly EnvironmentKey[],
   at: number,
   tx: Tx
-): Promise<EnvironmentKeyOutcome[]> {
+): Promise<{ readonly imported: EnvironmentKeyOutcome[]; readonly pairId: string | null }> {
   // An ML-DSA-65 key to import comes with its classical key
   // (`checkHybridPair`), so the two are the realm's new pair.
   const pairId = keys.some((key) => key.algorithm === 'ML-DSA-65') ? randomUUID() : null;
@@ -614,7 +636,69 @@ async function importKeys<Tx>(
     }
     imported.push(outcome(key, key.kid));
   }
-  return imported;
+  return { imported, pairId };
+}
+
+/**
+ * Give a hybrid pair just imported from the key variables its hash-based key
+ * (#1248): a new SLH-DSA-SHA2-128f key, sealed under the KEK like the ML-DSA
+ * key, active and published at once with the pair, under its `pair_id`. The
+ * three keys are stored in one transaction, so they are one new set.
+ */
+async function completeImportedSet<Tx>(
+  store: RealmKeyBootStore<Tx>,
+  kekProvider: KekProvider,
+  realmId: string,
+  pairId: string,
+  options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms'>,
+  at: number,
+  tx: Tx
+): Promise<CreatedKey> {
+  const algorithm = KEY_PURPOSES.token_signing.hashBasedCompanion;
+  const generated = await generateKeyMaterial(algorithm, {
+    enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
+  });
+  try {
+    const { kid, publicJwk } = generated;
+    if (publicJwk === undefined) throw new Error(`An ${algorithm} key has no public JWK`);
+    if ((await store.findByKid(realmId, kid, tx)) !== undefined) throw new KeyIdConflictError(kid);
+    const sealed = await sealKeyMaterial(kekProvider, generated.material, {
+      realmId,
+      purpose: 'token_signing',
+      scopeId: null,
+      kid,
+      algorithm,
+    });
+    const base = {
+      realmId,
+      purpose: 'token_signing' as const,
+      scopeId: null,
+      algorithm,
+      kid,
+      status: 'active' as const,
+      pairId,
+      activateAt: at,
+      createdAt: at,
+    };
+    await store.create(
+      {
+        key: {
+          ...base,
+          ciphertext: sealed.ciphertext,
+          iv: sealed.iv,
+          wrappedDek: sealed.wrappedDek,
+          kekRef: sealed.kekRef,
+          aadVersion: sealed.aadVersion,
+          publishAt: at,
+        },
+        publicJwk: { ...publicJwk },
+      },
+      tx
+    );
+    return Object.freeze({ ...base, publishAt: at, publicJwk });
+  } finally {
+    generated.material.fill(0);
+  }
 }
 
 function outcome(key: EnvironmentKey, kid: string): EnvironmentKeyOutcome {

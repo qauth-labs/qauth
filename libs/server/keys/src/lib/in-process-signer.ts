@@ -12,15 +12,22 @@ import {
   type HybridSignedToken,
   isMlDsaAlgorithm,
   isPqcAlgorithm,
+  isPqcHbsAlgorithm,
   type MlDsaAlgorithm,
   type MlDsaKey,
+  PQC_HBS_HEADER_ALG_MEMBER,
+  PQC_HBS_HEADER_KID_MEMBER,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_VERSION_MEMBER,
+  PQC_PARALLEL_HYBRID_ID,
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   type PqcAlgorithm,
+  type PqcHbsAlgorithm,
   type SignatureAlgorithm,
   signMlDsaJwsWith,
+  SLH_DSA_LENGTHS,
+  type SlhDsaKey,
 } from '@qauth-labs/core-crypto';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
 import { type JWTPayload, SignJWT } from 'jose';
@@ -241,6 +248,30 @@ export interface InProcessSignerOptions {
   readonly keyDenylist?: KidDenylistView;
   /** The clock, in epoch ms. Defaults to `Date.now`. */
   readonly now?: () => number;
+  /**
+   * Makes the hash-based signature of a hybrid token whose key set has an
+   * SLH-DSA key (#1248): the deployment's signing pool, which signs off the
+   * event loop and refuses with a 503 when the realm's queue is full
+   * (`createSlhDsaSigningPool`). Without it, the SLH-DSA backend of the
+   * crypto library signs, on libuv's thread pool: for tests and tools only.
+   */
+  readonly hashBasedSigner?: HashBasedSigner;
+}
+
+/**
+ * What makes the SLH-DSA signature of a hybrid token (#1248, ADR-022): the
+ * signing pool, or a stand-in.
+ */
+export interface HashBasedSigner {
+  /**
+   * Sign `message` with `key` for `realmId`, whose queue the signature waits
+   * in.
+   *
+   * @returns the signature's bytes
+   * @throws whatever refuses the signature, such as a full queue; the token
+   *   is then not issued
+   */
+  sign(realmId: string, key: SlhDsaKey, message: Uint8Array): Promise<Uint8Array>;
 }
 
 /**
@@ -286,6 +317,7 @@ type LoadedKey =
       readonly publicIdentity?: Readonly<Record<string, string>>;
     }
   | { readonly kind: 'ml-dsa'; readonly key: MlDsaKey }
+  | { readonly kind: 'slh-dsa'; readonly key: SlhDsaKey }
   | { readonly kind: 'hmac'; readonly secret: Buffer }
   | { readonly kind: 'hmac-key'; readonly key: CryptoKey }
   | { readonly kind: 'aes'; readonly key: CryptoKey };
@@ -389,6 +421,11 @@ export function createInProcessSignerWithKeyLists(
   const now = options.now ?? Date.now;
   const refreshIntervalMs = options.refreshIntervalMs ?? DEFAULT_SIGNER_REFRESH_INTERVAL_MS;
   const keyCacheSize = options.keyCacheSize ?? DEFAULT_SIGNER_KEY_CACHE_SIZE;
+  // The crypto library's SLH-DSA backend when no pool is given (#1248).
+  const hashBasedSigner: HashBasedSigner = options.hashBasedSigner ?? {
+    sign: (_realmId, key, message) =>
+      getSignatureBackend(key.alg, enabledSignatureAlgorithms).sign(key, message),
+  };
 
   if (hybridSigning && !enabledSignatureAlgorithms.includes('ML-DSA-65')) {
     throw new InvalidConfigurationError(HYBRID_MODE_REQUIRED);
@@ -713,6 +750,14 @@ export function createInProcessSignerWithKeyLists(
           extractable: false,
         });
         return Object.freeze({ kind: 'ml-dsa', key });
+      }
+      case 'SLH-DSA-SHA2-128f': {
+        // The hash-based key of a hybrid set (#1248): its 64 FIPS 205 bytes.
+        const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
+        const key = backend.importKey(material.toString('base64url'), 'private', {
+          extractable: false,
+        });
+        return Object.freeze({ kind: 'slh-dsa', key });
       }
       case 'HS256': {
         // Only the cookie HMAC secret is handed out (ADR-019 Decision 9).
@@ -1055,13 +1100,15 @@ export function createInProcessSignerWithKeyLists(
 
       const issuer = await realmIssuer(realmId);
       for (let pick = 1; ; pick += 1) {
-        // Both halves of a pair switch at the same moment, so the keys that
-        // sign now are one pair, before and after a scheduled switch alike.
+        // Every key of a set switches at the same moment, so the keys that
+        // sign now are one set, before and after a scheduled switch alike.
         const records = await listKeys(realmId, 'token_signing', null);
         const at = now();
-        // The pair's first key is the realm's classical key, EdDSA or ES384
-        // (#1245), and its second the realm's choice, ML-DSA-65 or ML-DSA-87
-        // (#1198): found through the pair, never by its algorithm.
+        // The set's first key is the realm's classical key, EdDSA or ES384
+        // (#1245), its second the realm's choice, ML-DSA-65 or ML-DSA-87
+        // (#1198), and its third, where it has one, the hash-based key,
+        // SLH-DSA-SHA2-128f (#1248): found through the set, never by its
+        // algorithm.
         const classical = leadAlgorithmOf(
           records,
           KEY_PURPOSES.token_signing,
@@ -1069,42 +1116,93 @@ export function createInProcessSignerWithKeyLists(
           at
         );
         const edRecord = signingKeyOf(records, classical, at);
-        const mlDsaRecord = edRecord === undefined ? undefined : pairPartnerOf(records, edRecord);
-        if (edRecord === undefined || mlDsaRecord === undefined || !isJwsKeyAlgorithm(classical)) {
+        const set = edRecord === undefined ? undefined : hybridSetOf(records, edRecord);
+        if (edRecord === undefined || set === undefined || !isJwsKeyAlgorithm(classical)) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
             algorithm: `${classical}+ML-DSA`,
             detail: 'no complete hybrid pair',
           });
         }
+        const { mlDsa: mlDsaRecord, slhDsa: slhDsaRecord } = set;
         const pqcAlg = mlDsaRecord.algorithm;
+        const pqcHbsAlg = slhDsaRecord?.algorithm;
 
         // Resolved before anything is signed, so a disabled backend never
-        // leaves a classical-only token behind.
+        // leaves a classical-only token, or one without a signature its set
+        // makes, behind.
         const backend = getSignatureBackend(pqcAlg, enabledSignatureAlgorithms);
+        if (pqcHbsAlg !== undefined) getSignatureBackend(pqcHbsAlg, enabledSignatureAlgorithms);
         const edKey = await jwsKey(realmId, 'token_signing', edRecord);
         const mlDsa = await loadKey(identityOf(realmId, 'token_signing', mlDsaRecord));
         if (mlDsa.kind !== 'ml-dsa' || mlDsa.key.alg !== pqcAlg) {
           throw new KeyDecryptionError({ detail: `not an ${pqcAlg} key` });
         }
+        const slhDsa =
+          slhDsaRecord === undefined
+            ? undefined
+            : await loadKey(identityOf(realmId, 'token_signing', slhDsaRecord));
+        if (slhDsa !== undefined && (slhDsa.kind !== 'slh-dsa' || slhDsa.key.alg !== pqcHbsAlg)) {
+          throw new KeyDecryptionError({ detail: `not an ${String(pqcHbsAlg)} key` });
+        }
 
         // The signed pqc_alg names the parameter set of the key that signs
-        // the second half; a verifier refuses any other (#1198). No key set
-        // has an SLH-DSA key yet, so the token is a v1-rc.0 one: v1-rc.1 is
-        // only for a token with the hash-based signature (ADR-022, #1248).
+        // the second half; a verifier refuses any other (#1198). A set with
+        // a hash-based key signs a v1-rc.1 token that names it in
+        // pqc_hbs_alg and pqc_hbs_kid; every other token stays v1-rc.0
+        // (ADR-022, the 2026-12-05 amendment).
         const token = await signJwt({ iss: issuer, ...claims } as JWTPayload, edKey, {
           alg: classical,
           kid: edRecord.kid,
           typ,
-          [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+          [PQC_HEADER_VERSION_MEMBER]:
+            slhDsaRecord === undefined ? PQC_PARALLEL_HYBRID_ID_V1_RC_0 : PQC_PARALLEL_HYBRID_ID,
           [PQC_HEADER_ALG_MEMBER]: pqcAlg,
           [PQC_HEADER_KID_MEMBER]: mlDsaRecord.kid,
+          ...(slhDsaRecord === undefined
+            ? {}
+            : {
+                [PQC_HBS_HEADER_ALG_MEMBER]: slhDsaRecord.algorithm,
+                [PQC_HBS_HEADER_KID_MEMBER]: slhDsaRecord.kid,
+              }),
         });
-        const pqcSignature = Buffer.from(
-          backend.sign(mlDsa.key, extractJwsSigningInput(token))
-        ).toString('base64url');
-        // Either key may have been denied while the pair loaded or signed (#551).
-        if (!deniedNow(realmId, [edRecord, mlDsaRecord])) {
-          return Object.freeze({ token, pqcSignature, pqcAlg });
+        const signingInput = extractJwsSigningInput(token);
+        // The hash-based signature first, on the pool, while the ML-DSA one
+        // is made here (#1248).
+        const hbsSigning =
+          slhDsa === undefined || slhDsa.kind !== 'slh-dsa'
+            ? undefined
+            : hashBasedSigner.sign(realmId, slhDsa.key, signingInput);
+        // Awaited below on every path; this only keeps an early throw from
+        // leaving its rejection unhandled.
+        hbsSigning?.catch(() => undefined);
+        let pqcSignature: string;
+        try {
+          pqcSignature = Buffer.from(backend.sign(mlDsa.key, signingInput)).toString('base64url');
+        } catch (error) {
+          await hbsSigning?.catch(() => undefined);
+          throw error;
+        }
+        let pqcHbsSignature: string | undefined;
+        if (hbsSigning !== undefined && pqcHbsAlg !== undefined) {
+          const signature = await hbsSigning;
+          // A token is never issued with a signature of another length than
+          // its set's parameter set makes.
+          if (
+            !(signature instanceof Uint8Array) ||
+            signature.length !== SLH_DSA_LENGTHS[pqcHbsAlg].signature
+          ) {
+            throw new Error(`the ${pqcHbsAlg} signature is not ${SLH_DSA_LENGTHS[pqcHbsAlg].signature} bytes`);
+          }
+          pqcHbsSignature = Buffer.from(signature).toString('base64url');
+        }
+        // Any key may have been denied while the set loaded or signed (#551).
+        const signers = slhDsaRecord === undefined ? [edRecord, mlDsaRecord] : [edRecord, mlDsaRecord, slhDsaRecord];
+        if (!deniedNow(realmId, signers)) {
+          return Object.freeze(
+            pqcHbsSignature === undefined || pqcHbsAlg === undefined
+              ? { token, pqcSignature, pqcAlg }
+              : { token, pqcSignature, pqcAlg, pqcHbsSignature, pqcHbsAlg }
+          );
         }
         if (pick === SIGNING_KEY_PICKS) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
@@ -1715,27 +1813,39 @@ function leadAlgorithmOf(
 }
 
 /**
- * The ML-DSA key of `lead`'s hybrid pair (#1198): the one record that shares
- * its `pair_id`, has its status, and is of an ML-DSA parameter set a hybrid
- * token's `pqc_alg` may name. Both halves of a pair switch at the same moment,
- * so the partner of the classical key (EdDSA or ES384) that signs now signs
- * now as well, before and after a scheduled switch alike. `undefined` for a
- * key without a pair, or a pair that is not one classical and one ML-DSA key.
+ * The keys of `lead`'s hybrid set (#1198, #1248): the records that share its
+ * `pair_id` and have its status, which are one ML-DSA key of a parameter set
+ * a hybrid token's `pqc_alg` may name and, where the set has one, one SLH-DSA
+ * key of a set its `pqc_hbs_alg` may name. Every key of a set switches at the
+ * same moment, so the partners of the classical key (EdDSA or ES384) that
+ * signs now sign now as well, before and after a scheduled switch alike.
+ * `undefined` for a key without a set, or a set of other keys.
  */
-function pairPartnerOf(
+function hybridSetOf(
   records: readonly SignerKeyRecord[],
   lead: SignerKeyRecord
-): (SignerKeyRecord & { readonly algorithm: PqcAlgorithm }) | undefined {
+):
+  | {
+      readonly mlDsa: SignerKeyRecord & { readonly algorithm: PqcAlgorithm };
+      readonly slhDsa?: SignerKeyRecord & { readonly algorithm: PqcHbsAlgorithm };
+    }
+  | undefined {
   if (lead.pairId === null) return undefined;
   const partners = records.filter(
     (record) =>
       record.kid !== lead.kid && record.pairId === lead.pairId && record.status === lead.status
   );
-  if (partners.length !== 1) return undefined;
-  const [partner] = partners;
-  return isPqcAlgorithm(partner.algorithm)
-    ? (partner as SignerKeyRecord & { readonly algorithm: PqcAlgorithm })
-    : undefined;
+  const mlDsa = partners.filter((record) => isPqcAlgorithm(record.algorithm));
+  const slhDsa = partners.filter((record) => isPqcHbsAlgorithm(record.algorithm));
+  if (mlDsa.length !== 1 || slhDsa.length > 1 || mlDsa.length + slhDsa.length !== partners.length) {
+    return undefined;
+  }
+  return slhDsa.length === 0
+    ? { mlDsa: mlDsa[0] as SignerKeyRecord & { readonly algorithm: PqcAlgorithm } }
+    : {
+        mlDsa: mlDsa[0] as SignerKeyRecord & { readonly algorithm: PqcAlgorithm },
+        slhDsa: slhDsa[0] as SignerKeyRecord & { readonly algorithm: PqcHbsAlgorithm },
+      };
 }
 
 /**

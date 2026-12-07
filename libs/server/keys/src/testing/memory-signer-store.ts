@@ -134,6 +134,8 @@ export function createMemorySignerStore(
             publicJwk: row.publicJwk as Record<string, unknown>,
             publishAt: changes.publishAt ?? (row.key.publishAt as number),
             unpublishAt: changes.unpublishAt ?? row.key.unpublishAt ?? null,
+            // As `realm_public_keys` copies it (#1248).
+            pairId: row.key.pairId,
           };
         });
     },

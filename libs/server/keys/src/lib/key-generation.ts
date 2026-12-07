@@ -11,6 +11,7 @@ import {
   type MlDsaAlgorithm,
   type SignatureAlgorithm,
   type SigningKey,
+  type SlhDsaAlgorithm,
 } from '@qauth-labs/core-crypto';
 import { calculateJwkThumbprint, generateKeyPair, type JWK } from 'jose';
 
@@ -28,6 +29,9 @@ import type { KeyAlgorithm } from './key-purposes';
  * - `EdDSA`, `RS256`, `ES256`, `ES384`, `ECDH-ES` — the private key as PKCS#8 DER;
  * - `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` — the 32-byte FIPS 204 seed, the canonical
  *   private form;
+ * - `SLH-DSA-SHA2-128f` — the 64-byte FIPS 205 private key, `SK.seed || SK.prf
+ *   || PK.seed || PK.root` (#1248): FIPS 205 derives no key from a shorter
+ *   seed that every implementation reads;
  * - `HS256`, `A256GCM` — 32 random bytes.
  *
  * The `kid` of an asymmetric key is its RFC 7638 thumbprint (SHA-256), so the
@@ -72,7 +76,8 @@ export interface GenerateKeyMaterialOptions {
 /**
  * The algorithms `SIGNING_ALGORITHM_MODE` governs: the classical `EdDSA` and
  * `ES384` (#1245), which every mode enables, and `ML-DSA-65`, `ML-DSA-87`
- * (#1198) and `ML-DSA-44` (#1241), which every mode with `+ml-dsa-` enables. The mode does not name
+ * (#1198) and `ML-DSA-44` (#1241), which every mode with `+ml-dsa-` enables,
+ * and `SLH-DSA-SHA2-128f` (#1248), which those modes enable too. The mode does not name
  * `RS256`, `ES256`, `ECDH-ES` or the symmetric algorithms (see `JwsAlgorithm`
  * in `@qauth-labs/core-crypto`), so it neither allows nor refuses them; the
  * purpose's own list does.
@@ -83,6 +88,7 @@ const MODE_ALGORITHMS: readonly KeyAlgorithm[] = [
   'ML-DSA-44',
   'ML-DSA-65',
   'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
 ];
 
 /**
@@ -91,7 +97,8 @@ const MODE_ALGORITHMS: readonly KeyAlgorithm[] = [
  */
 export const HYBRID_MODE_REQUIRED =
   'HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: ' +
-  "'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65' or 'ecdsa-p384+ml-dsa-87'.";
+  "'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', " +
+  "'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' or 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'.";
 
 /**
  * Whether the deployment's `SIGNING_ALGORITHM_MODE` allows a key of
@@ -147,6 +154,8 @@ export async function generateKeyMaterial(
     case 'ML-DSA-65':
     case 'ML-DSA-87':
       return generateMlDsaKey(algorithm, options.enabledSignatureAlgorithms);
+    case 'SLH-DSA-SHA2-128f':
+      return generateSlhDsaKey(algorithm, options.enabledSignatureAlgorithms);
     case 'ECDH-ES':
       return generateEcdhEsKey();
     case 'HS256':
@@ -190,6 +199,30 @@ function generateMlDsaKey(
     const material = Buffer.from(backend.exportKey(privateKey), 'base64url');
     // RFC 9964's AKP public key, in the member order the JWKS uses
     // (`PQC_AKP_PUBLIC_JWK_MEMBERS`).
+    const publicJwk: JWK = {
+      kty: 'AKP',
+      pub: backend.exportKey(publicKey),
+      use: 'sig',
+      alg: algorithm,
+    };
+    return withThumbprintKid(algorithm, material, publicJwk);
+  } finally {
+    privateKey.destroy();
+  }
+}
+
+function generateSlhDsaKey(
+  algorithm: SlhDsaAlgorithm,
+  enabledSignatureAlgorithms: readonly SignatureAlgorithm[]
+): Promise<GeneratedKeyMaterial> {
+  // The registry gates the backend on SIGNING_ALGORITHM_MODE, as for ML-DSA.
+  const backend = getSignatureBackend(algorithm, enabledSignatureAlgorithms);
+  const { privateKey, publicKey } = backend.generateKeyPair({ extractable: true });
+  try {
+    // `exportKey` of a private key is its 64 FIPS 205 bytes, as base64url.
+    const material = Buffer.from(backend.exportKey(privateKey), 'base64url');
+    // The AKP public key (ADR-022: `pub` is the 32-byte `PK.seed || PK.root`),
+    // in the member order of the ML-DSA keys.
     const publicJwk: JWK = {
       kty: 'AKP',
       pub: backend.exportKey(publicKey),

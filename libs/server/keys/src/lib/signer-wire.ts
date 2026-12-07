@@ -1,4 +1,5 @@
-import { type HybridSignedToken, isPqcAlgorithm } from '@qauth-labs/core-crypto';
+import { type HybridSignedToken, isPqcAlgorithm, isPqcHbsAlgorithm } from '@qauth-labs/core-crypto';
+import { PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import type { JWK } from 'jose';
 
 import { isKeyCustodyError } from './errors';
@@ -135,6 +136,12 @@ export type SignerWireErrorCode =
   | SignerErrorCode
   /** The signer cannot do its work now, such as a KEK provider that does not answer. */
   | 'SIGNER_UNAVAILABLE'
+  /**
+   * The signing pool cannot take the hash-based signature a hybrid token
+   * needs now (#1248): the realm's queue is full. The caller answers `503`
+   * with `Retry-After`, as the signer role itself does.
+   */
+  | 'SIGNER_BUSY'
   /** Something failed inside the signer that it does not name. */
   | 'SIGNER_FAULT';
 
@@ -172,6 +179,7 @@ export const SIGNER_WIRE_ERROR_STATUS: Readonly<Record<SignerWireErrorCode, numb
     SIGNER_KEY_NOT_FOUND: 422,
     DATA_DECRYPTION_FAILED: 422,
     SIGNER_UNAVAILABLE: 503,
+    SIGNER_BUSY: 503,
     SIGNER_FAULT: 500,
   });
 
@@ -456,10 +464,25 @@ export function decodeSignerResult<O extends SignerOperation>(
       ) {
         return fail();
       }
+      // The hash-based signature of a set with an SLH-DSA key (#1248): both
+      // members, of a parameter set this side knows, or neither.
+      const hbsSignature = value['pqcHbsSignature'];
+      const hbsAlg = value['pqcHbsAlg'];
+      if (hbsSignature === undefined && hbsAlg === undefined) {
+        const signed: HybridSignedToken = {
+          token: value['token'],
+          pqcSignature: value['pqcSignature'],
+          pqcAlg: value['pqcAlg'],
+        };
+        return Object.freeze(signed) as SignerOperationResult<O>;
+      }
+      if (!isNonEmptyString(hbsSignature) || !isPqcHbsAlgorithm(hbsAlg)) return fail();
       const signed: HybridSignedToken = {
         token: value['token'],
         pqcSignature: value['pqcSignature'],
         pqcAlg: value['pqcAlg'],
+        pqcHbsSignature: hbsSignature,
+        pqcHbsAlg: hbsAlg,
       };
       return Object.freeze(signed) as SignerOperationResult<O>;
     }
@@ -495,11 +518,15 @@ export function decodeSignerResult<O extends SignerOperation>(
         }
         const jwk = publicJwk(entry['publicJwk']);
         if (jwk === undefined) return fail();
+        // The key's hybrid set (#1248), a UUID, when it is in one.
+        const pairId = entry['pairId'];
+        if (pairId !== undefined && !isRealmId(pairId)) return fail();
         return Object.freeze({
           kid: entry['kid'],
           algorithm: entry['algorithm'],
           status: entry['status'],
           publicJwk: jwk,
+          ...(pairId === undefined ? {} : { pairId: pairId.toLowerCase() }),
         });
       });
       return Object.freeze(keys) as SignerOperationResult<O>;
@@ -555,6 +582,7 @@ export interface EncodedSignerError {
  * key byte the request or the signer held reaches the caller.
  *
  * - a key-custody error (the KEK provider, an unwrap) is `SIGNER_UNAVAILABLE`, 503;
+ * - a full signing-pool queue (#1248) is `SIGNER_BUSY`, 503;
  * - any other error is `SIGNER_FAULT`, 500.
  */
 export function encodeSignerError(error: unknown): EncodedSignerError {
@@ -596,6 +624,7 @@ export function encodeSignerError(error: unknown): EncodedSignerError {
         return answer({ code: error.code });
     }
   }
+  if (error instanceof PqcHbsSigningBusyError) return answer({ code: 'SIGNER_BUSY' });
   const name = error instanceof Error ? error.name : typeof error;
   const code = error instanceof Error ? publicIdentifier(member(error, 'code')) : undefined;
   const fault = {
@@ -654,6 +683,10 @@ export function decodeSignerError(value: unknown, context: SignerErrorContext): 
     }
     case 'DATA_DECRYPTION_FAILED':
       return new DataDecryptionError('answered by the signer service');
+    case 'SIGNER_BUSY':
+      // The signer is up; its pool is full (#1248). Passed on as the same
+      // 503, so the request that needed the token answers it with Retry-After.
+      return new PqcHbsSigningBusyError();
     default:
       return undefined;
   }

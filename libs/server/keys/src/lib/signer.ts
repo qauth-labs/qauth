@@ -430,11 +430,20 @@ export interface DecryptRequest {
 /** A key that may verify, as {@link Signer.getVerificationKeys} returns it. */
 export interface VerificationKey {
   readonly kid: string;
-  /** `EdDSA`, `ES384`, `RS256`, `ES256`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`. */
+  /**
+   * `EdDSA`, `ES384`, `RS256`, `ES256`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`
+   * or `SLH-DSA-SHA2-128f`.
+   */
   readonly algorithm: string;
   readonly status: 'active' | 'retired';
   /** The public JWK with `kid`, `alg` and `use`. Never a private member. */
   readonly publicJwk: JWK;
+  /**
+   * The hybrid set the key belongs to (#1248): the same id on each key of a
+   * set, so a verifier finds the set of a token's `kid` and the signatures
+   * it makes. Absent for a key outside a set.
+   */
+  readonly pairId?: string;
 }
 
 /** A JWK Set (RFC 7517 §5). */

@@ -13,11 +13,12 @@ import {
   type JwsAlgorithm,
   MlDsaKey,
   type SignatureAlgorithm,
+  type SlhDsaKey,
   verifyHybrid,
   verifyMlDsaJwsWithHeader,
   verifyWithHeader,
 } from '@qauth-labs/core-crypto';
-import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
+import { InvalidConfigurationError, PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import { compactVerify, decodeJwt, decodeProtectedHeader, importJWK, type JWK } from 'jose';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -74,6 +75,24 @@ const NOW = 1_800_000_000_000;
 const REFRESH_MS = 60_000;
 const ED25519_ONLY: readonly SignatureAlgorithm[] = ['EdDSA'];
 const HYBRID: readonly SignatureAlgorithm[] = ['EdDSA', 'ML-DSA-65'];
+/** `SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` (#1248). */
+const HASH_BASED_MODE: readonly SignatureAlgorithm[] = [
+  'ES384',
+  'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
+  'ML-DSA-65',
+  'ML-DSA-44',
+  'EdDSA',
+];
+/** `ecdsa-p384+ml-dsa-87`: the hash-based key verifies and signs, but no new set gets one. */
+const ML_DSA_87_MODE: readonly SignatureAlgorithm[] = [
+  'ES384',
+  'ML-DSA-87',
+  'ML-DSA-65',
+  'ML-DSA-44',
+  'EdDSA',
+  'SLH-DSA-SHA2-128f',
+];
 /** The webhook subscription and the upstream provider that `scoped` setups create keys for. */
 const SUBSCRIPTION = 'subscription-1';
 const PROVIDER = 'provider-1';
@@ -1448,6 +1467,179 @@ describe('an ES384 realm (#1245)', () => {
     await expect(
       signer.signHybrid('local', { realmId: REALM_WITHOUT_KEYS, typ: 'at+jwt', claims: CLAIMS })
     ).rejects.toMatchObject({ name: 'SignerKeyNotFoundError' });
+  });
+});
+
+describe('signHybrid with a hash-based key (#1248)', () => {
+  async function verifyThree(
+    signer: Signer,
+    hybrid: Awaited<ReturnType<Signer['signHybrid']>>,
+    enabled: readonly SignatureAlgorithm[]
+  ) {
+    const verification = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
+    const jwkOf = (algorithm: string) =>
+      verification.find((key) => key.algorithm === algorithm)?.publicJwk as JWK;
+    const pub = (algorithm: string) => (jwkOf(algorithm) as Record<string, unknown>)['pub'] as string;
+    return verifyHybrid(
+      hybrid,
+      {
+        ed: await importPublicSigningJwk(jwkOf('ES384'), 'ES384'),
+        mlDsa: (kid) =>
+          kid === jwkOf('ML-DSA-87').kid
+            ? getSignatureBackend('ML-DSA-87', enabled).importKey(pub('ML-DSA-87'), 'public')
+            : undefined,
+        slhDsa: (kid) =>
+          kid === jwkOf('SLH-DSA-SHA2-128f').kid
+            ? getSignatureBackend('SLH-DSA-SHA2-128f', enabled).importKey(
+                pub('SLH-DSA-SHA2-128f'),
+                'public'
+              )
+            : undefined,
+      },
+      {
+        algorithms: ['ES384'],
+        issuer: ISSUER_A,
+        currentDate: new Date(NOW),
+        enabledSignatureAlgorithms: enabled,
+        requirePqc: true,
+        requirePqcHbs: true,
+      }
+    );
+  }
+
+  it('signs a v1-rc.1 token with three signatures, which verifyHybrid accepts', async () => {
+    const { signer, keys } = await setup({ hybrid: true, enabled: HASH_BASED_MODE });
+
+    const hybrid = await signer.signHybrid('local', {
+      realmId: REALM_A,
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(decodeProtectedHeader(hybrid.token)).toEqual({
+      alg: 'ES384',
+      kid: activeKid(keys, REALM_A, 'token_signing', 'ES384'),
+      typ: 'at+jwt',
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_alg: 'ML-DSA-87',
+      pqc_kid: activeKid(keys, REALM_A, 'token_signing', 'ML-DSA-87'),
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      pqc_hbs_kid: activeKid(keys, REALM_A, 'token_signing', 'SLH-DSA-SHA2-128f'),
+    });
+    expect(hybrid.pqcAlg).toBe('ML-DSA-87');
+    expect(hybrid.pqcHbsAlg).toBe('SLH-DSA-SHA2-128f');
+    expect(hybrid.pqcHbsSignature).toHaveLength(22784);
+    expect(await verifyThree(signer, hybrid, HASH_BASED_MODE)).toEqual({
+      iss: ISSUER_A,
+      ...CLAIMS,
+    });
+  });
+
+  it('publishes the set with one pairId on each key, the SLH-DSA key as an AKP key', async () => {
+    const { signer } = await setup({ hybrid: true, enabled: HASH_BASED_MODE });
+
+    const verification = await signer.getVerificationKeys('local', REALM_A, 'token_signing');
+    const set = verification.filter((key) =>
+      ['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'].includes(key.algorithm)
+    );
+    expect(set).toHaveLength(3);
+    expect(new Set(set.map((key) => key.pairId)).size).toBe(1);
+    expect(set[0]?.pairId).toMatch(/^[0-9a-f-]{36}$/);
+    const jwks = await signer.getJwks('local', REALM_A);
+    expect(jwks.keys.find((key) => key.alg === 'SLH-DSA-SHA2-128f')).toEqual({
+      kty: 'AKP',
+      alg: 'SLH-DSA-SHA2-128f',
+      pub: expect.any(String),
+      use: 'sig',
+      kid: expect.any(String),
+    });
+  });
+
+  it('makes the hash-based signature through the hashBasedSigner it is given', async () => {
+    const sign = vi.fn((_realmId: string, key: SlhDsaKey, message: Uint8Array) =>
+      getSignatureBackend('SLH-DSA-SHA2-128f', HASH_BASED_MODE).sign(key, message)
+    );
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: HASH_BASED_MODE,
+      signer: { hashBasedSigner: { sign } },
+    });
+
+    const hybrid = await signer.signHybrid('local', {
+      realmId: REALM_A,
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(sign.mock.calls[0]?.[0]).toBe(REALM_A);
+    await expect(verifyThree(signer, hybrid, HASH_BASED_MODE)).resolves.toMatchObject(CLAIMS);
+  });
+
+  it('issues no token when the hash-based signature is refused', async () => {
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: HASH_BASED_MODE,
+      signer: { hashBasedSigner: { sign: () => Promise.reject(new PqcHbsSigningBusyError()) } },
+    });
+
+    await expect(
+      signer.signHybrid('local', { realmId: REALM_A, typ: 'at+jwt', claims: CLAIMS })
+    ).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
+  });
+
+  it('issues no token with a hash-based signature of another length', async () => {
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: HASH_BASED_MODE,
+      signer: { hashBasedSigner: { sign: async () => new Uint8Array(17087) } },
+    });
+
+    await expect(
+      signer.signHybrid('local', { realmId: REALM_A, typ: 'at+jwt', claims: CLAIMS })
+    ).rejects.toThrow('is not 17088 bytes');
+  });
+
+  it('signs a v1-rc.0 token with a set of two keys, under a mode that names no SLH-DSA key', async () => {
+    const sign = vi.fn();
+    const { signer } = await setup({
+      hybrid: true,
+      enabled: ML_DSA_87_MODE,
+      signer: { hashBasedSigner: { sign } },
+    });
+
+    const hybrid = await signer.signHybrid('local', {
+      realmId: REALM_A,
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(decodeProtectedHeader(hybrid.token)['pqc_ver']).toBe(
+      'urn:qauth:jws:parallel-hybrid:v1-rc.0'
+    );
+    expect(hybrid).not.toHaveProperty('pqcHbsSignature');
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it('keeps signing with a set that has an SLH-DSA key after the mode drops the suffix', async () => {
+    const { keys } = await setup({ hybrid: true, enabled: HASH_BASED_MODE });
+    const store = createMemorySignerStore(keys, { [REALM_A]: ISSUER_A });
+    const signer = createInProcessSigner({
+      store,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      enabledSignatureAlgorithms: ML_DSA_87_MODE,
+      hybridSigning: true,
+      now: () => NOW,
+    });
+
+    const hybrid = await signer.signHybrid('local', {
+      realmId: REALM_A,
+      typ: 'at+jwt',
+      claims: CLAIMS,
+    });
+
+    expect(hybrid.pqcHbsAlg).toBe('SLH-DSA-SHA2-128f');
+    await expect(verifyThree(signer, hybrid, ML_DSA_87_MODE)).resolves.toMatchObject(CLAIMS);
   });
 });
 

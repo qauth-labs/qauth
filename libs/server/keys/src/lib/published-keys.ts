@@ -104,6 +104,7 @@ export function verificationKeysOf(
         algorithm: record.algorithm,
         status: record.status,
         publicJwk: publicJwkOf(record),
+        ...(typeof record.pairId === 'string' ? { pairId: record.pairId } : {}),
       })
     );
   }
