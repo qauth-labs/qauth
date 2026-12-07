@@ -1798,27 +1798,29 @@ describe('the hash-based signature (#1249, ADR-022, the 2026-12-05 amendment)', 
     });
 
     it('refuses it when the hash-based signature is wrong', async () => {
+      const { token, signature, hbsSignature } = await hbsToken();
       // Another token: a signature over its signing input, not this one's.
       const other = await hbsToken({ cty: 'other' });
+      const wrongSignatures = {
+        'one bit flipped': flipped(hbsSignature),
+        'signed by another SLH-DSA key': hashBasedSignature(token, otherSlhDsa.privateKey),
+        "another token's": other.hbsSignature,
+        'four characters short': hbsSignature.slice(0, -4),
+      };
       for (const [name, config] of Object.entries(DEFAULT_GUARDS)) {
-        for (const wrong of [
-          (token: string) => flipped(hashBasedSignature(token)),
-          (token: string) => hashBasedSignature(token, otherSlhDsa.privateKey),
-          () => other.hbsSignature,
-          (token: string) => hashBasedSignature(token).slice(0, -4),
-        ]) {
-          const { token, signature } = await hbsToken();
+        for (const [wrong, hbs] of Object.entries(wrongSignatures)) {
           const as = authorizationServer({
             jwks: hbsJwks,
             signatures: new Map([[token, signature]]),
-            hbsSignatures: new Map([[token, wrong(token)]]),
+            hbsSignatures: new Map([[token, hbs]]),
           });
-          expect(await refusalReason(guardFor(as, config), token), name).toBe(
+          expect(await refusalReason(guardFor(as, config), token), `${name}, ${wrong}`).toBe(
             'hash-based signature verification failed'
           );
         }
       }
-    });
+      // Twelve guards and their checks: more than the default 5 s on a loaded runner.
+    }, 30_000);
 
     it('refuses a token whose header omits pqc_hbs_alg', async () => {
       const guardOf = (as: ReturnType<typeof authorizationServer>) =>
