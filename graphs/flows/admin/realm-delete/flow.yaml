@@ -58,12 +58,13 @@ context:
       stale: 'If-Match names another ETag: the realm changed since the caller read it'
       missing: 'the request sends no If-Match'
   realm:
-    values: [deletable, operatorRealm, liveWithSandbox]
+    values: [deletable, operatorRealm, liveWithSandbox, lastBesideOperator]
     initial: any
     say:
       deletable: 'a realm that is not the operator realm: a sandbox, or a live realm without one'
       operatorRealm: 'the operator realm'
       liveWithSandbox: 'a live realm whose sandbox exists'
+      lastBesideOperator: 'the only realm beside the operator realm'
   approval:
     values: [approved, missing]
     initial: any
@@ -71,9 +72,10 @@ context:
       approved: 'QAuth-Approval names an approval filed for exactly this request by this caller, approved and unexpired'
       missing: 'the request names no approval, or one that does not approve exactly this request'
   underLock:
-    values: [same, gone, sandboxAdded, moved]
+    values: [same, gone, sandboxAdded, moved, othersDeleted]
     initial: any
     say:
+      othersDeleted: 'the other realms beside the operator realm were deleted after the classification'
       same: 'under the locks the realm is as it was classified and approved'
       gone: 'a concurrent deletion removed it after the classification'
       sandboxAdded: 'a sandbox was created for it after the classification'
@@ -87,6 +89,8 @@ guards:
   scopeLacksSecurity: "caller == 'writeScopeOnly'"
   isOperatorRealm: "realm == 'operatorRealm'"
   hasSandbox: "realm == 'liveWithSandbox'"
+  isLastBesideOperator: "realm == 'lastBesideOperator'"
+  lastUnderLock: "underLock == 'othersDeleted'"
   staleIfMatch: "ifMatch == 'stale'"
   noApproval: "approval == 'missing'"
   goneUnderLock: "underLock == 'gone'"
@@ -113,7 +117,7 @@ states:
     description: >-
       The realm the path names: the call's answer follows from what the realm is when the call is classified, and
       again under the locks.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:735
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:745
     on:
       DELETE:
         target: checkingIfMatch
@@ -162,17 +166,23 @@ states:
     description: >-
       The realm is read with its issuer, its hosts, whether it is enabled and the live realm it is the sandbox of,
       versioned by its policies' counter, its ETag. The operator realm is never deleted, and a live realm whose
-      sandbox exists keeps it: the sandbox goes first. Both are refused here, before an approval could be checked.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:111
+      sandbox exists keeps it: the sandbox goes first. Nor is the only realm beside the operator realm deleted, which
+      would leave the operator realm alone as if it had never been split. Each is refused here, before an approval
+      could be checked.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:114
     always:
       - guard: isOperatorRealm
         target: conflict.operator_realm
         say: 'the operator realm'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:121
       - guard: hasSandbox
         target: conflict.live_realm_has_sandbox
         say: 'a live realm whose sandbox exists'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:123
+      - guard: isLastBesideOperator
+        target: conflict.last_realm_beside_operator
+        say: 'the only realm beside the operator realm'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:129
       - guard: staleIfMatch
         target: precondition_failed.state_moved
         say: 'If-Match names another version than the realm as it stands'
@@ -201,20 +211,24 @@ states:
       In the handler's transaction: the realm provisioning lock, which a sandbox's creation takes too, so none is
       created for the realm meanwhile; then the realm's row, locked FOR NO KEY UPDATE; then the realm again, which is
       deleted only as it was classified and approved.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:758
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:768
     always:
       - guard: goneUnderLock
         target: not_found.realm_gone
         say: 'a concurrent deletion removed it'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:761
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:771
       - guard: sandboxUnderLock
         target: conflict.live_realm_has_sandbox
         say: 'a sandbox was created for it since the classification'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:123
+      - guard: lastUnderLock
+        target: conflict.last_realm_beside_operator
+        say: 'the other realms beside the operator realm went since the classification'
+        source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:129
       - guard: movedUnderLock
         target: precondition_failed.state_moved
         say: 'its policies changed since the approval was filed'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:766
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:776
       - target: deletingRealm
         say: 'the realm is as it was approved'
 
@@ -226,19 +240,19 @@ states:
       log and its events stay. The audit row's diff names the realm as it stood; the admin.change_applied event joins
       the operator realm's chain, which the admin API still reads. Once the call commits, this process forgets its
       cached hosts.
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:768
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:778
     always:
       - target: deleted
         effect: [removeRealm]
         say: 'the realm is gone, and the transaction commits'
-        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:774
+        source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:784
 
   # The answers.
 
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:783
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:793
     response:
       status: 204
 
@@ -281,7 +295,7 @@ states:
   conflict.operator_realm:
     type: final
     title: Refuse to delete the operator realm
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:121
     response:
       status: 409
       body:
@@ -293,7 +307,21 @@ states:
     type: final
     title: Refuse to delete a live realm whose sandbox exists
     description: 'The sandbox is deleted first; the database refuses the deletion too (ON DELETE RESTRICT).'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:123
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.last_realm_beside_operator:
+    type: final
+    title: Refuse to delete the only realm beside the operator realm
+    description: >-
+      Once the operator realm is split, the deployment keeps a realm beside it, so the split is never undone and
+      never runs again; the database's deletion function refuses it too.
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:129
     response:
       status: 409
       body:
@@ -326,7 +354,7 @@ states:
   not_found.realm_gone:
     type: final
     title: Answer a realm a concurrent deletion removed as missing
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:762
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:772
     response:
       status: 404
       body:
@@ -350,12 +378,16 @@ assertions:
   - id: the-operator-realm-stays
     never: 'deleted and isOperatorRealm'
     say: 'The operator realm is never deleted'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:118
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:121
   - id: a-sandbox-goes-first
     never: 'deleted and (hasSandbox or sandboxUnderLock)'
     say: 'A live realm is deleted only once its sandbox is gone'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:120
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:123
+  - id: the-split-is-never-undone
+    never: 'deleted and (isLastBesideOperator or lastUnderLock)'
+    say: 'The only realm beside the operator realm is never deleted, so the operator realm is never left alone again'
+    source: apps/auth-server/src/app/admin/realms/lifecycle-operations.ts:129
   - id: an-approval-binds-the-state-it-was-filed-against
     never: 'deleted and (staleIfMatch or movedUnderLock)'
     say: 'A realm is deleted only as it stood when its approval was filed'
-    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:766
+    source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:776
