@@ -1,11 +1,13 @@
 /**
- * The three functions the admin API's realm lifecycle operations run through
- * as the admin role (migration 0088, #694), against real Postgres, through
- * the repository methods that call them: a realm's deletion, never the
- * operator realm's; after the operator-realm split, the revocation of the
- * grants on other realms that the former operator realm's accounts hold; and
- * the new operator realm's first admin, only while that realm holds no
- * account.
+ * The functions the admin API's realm lifecycle operations run through as the
+ * admin role (migration 0088, #694), against real Postgres, through the
+ * repository methods that call them: a realm's deletion, never the operator
+ * realm's; an endpoint host's removal, never an issuer host's; and the
+ * operator-realm split, only from the deployment's only realm onto a new
+ * realm with no account, which moves the flag, revokes the grants on other
+ * realms that the former operator realm's accounts hold and enrols the new
+ * operator realm's first admin. And the trigger that keeps a role other than
+ * the tables' owner from clearing the operator flag.
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
  */
@@ -103,17 +105,25 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     return value === null ? null : Number(value);
   }
 
-  /** Move the operator flag from `from` to `to`, as the split does. */
-  async function moveOperator(from: string, to: string): Promise<void> {
-    const repository = createRealmsRepository(db());
-    await db().transaction(async (tx) => {
-      await repository.setOperator(from, false, tx);
-      await repository.setOperator(to, true, tx);
-    });
+  async function isOperator(realmId: string): Promise<boolean | undefined> {
+    const { rows } = await pool().query<{ is_operator: boolean }>(
+      'SELECT is_operator FROM realms WHERE id = $1',
+      [realmId]
+    );
+    return rows[0]?.is_operator;
   }
 
-  it('deletes a realm with what is in it, and never the operator realm', async () => {
+  async function accountsIn(realmId: string): Promise<string[]> {
+    const { rows } = await pool().query<{ id: string }>(
+      'SELECT id::text AS id FROM users WHERE realm_id = $1',
+      [realmId]
+    );
+    return rows.map((row) => row.id);
+  }
+
+  it('deletes a realm with what is in it, never the operator realm or the only realm beside it', async () => {
     const operator = await realm('ops-delete', true);
+    const kept = await realm('default-delete');
     const tenant = await realm('tenant-delete');
     const user = await account(tenant);
     const repository = createRealmsRepository(db());
@@ -125,6 +135,10 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     await expect(repository.findById(tenant)).resolves.toBeUndefined();
     const { rows } = await pool().query('SELECT 1 FROM users WHERE id = $1', [user]);
     expect(rows).toEqual([]);
+
+    // The only realm beside the operator realm stays: the split is never undone.
+    await expect(repository.delete(kept)).resolves.toBe(false);
+    await expect(repository.findById(kept)).resolves.toMatchObject({ id: kept });
 
     // An id of no realm, and a value that is no id, delete nothing.
     await expect(repository.delete(randomUUID())).resolves.toBe(false);
@@ -159,96 +173,169 @@ describe("the realm lifecycle's functions (real Postgres, #694)", () => {
     expect(await hostsOf(owner.id)).toEqual([issuerHost]);
   });
 
-  it('revokes only the void grants, and nothing while the realm is the operator realm', async () => {
+  it('splits the only realm onto a new one: the flag, the void grants and the first admin', async () => {
     const former = await realm('former-operator', true);
     const fresh = await realm('new-operator');
     const admin = await account(former);
     const everyRealm = await grant(admin, null);
     const own = await grant(admin, former);
     const onOther = await grant(admin, fresh);
-    const grants = createAdminGrantsRepository(db(), { catalog });
-
-    // Still the operator realm: every grant fits, and none is revoked.
-    await expect(grants.revokeVoid(former)).resolves.toEqual([]);
-    expect(await revokedAt(everyRealm)).toBeNull();
-
-    await moveOperator(former, fresh);
-    const revoked = await grants.revokeVoid(former);
-    expect([...revoked].sort()).toEqual([everyRealm, onOther].sort());
-    expect(await revokedAt(everyRealm)).toBeTypeOf('number');
-    expect(await revokedAt(onOther)).toBeTypeOf('number');
-    // A grant on the realm itself still grants: it stays.
-    expect(await revokedAt(own)).toBeNull();
-    // Run again, it finds nothing left to revoke.
-    await expect(grants.revokeVoid(former)).resolves.toEqual([]);
-  });
-
-  it("enrols the operator realm's first admin on every realm, once, and only there", async () => {
-    const former = await realm('former-enrol', true);
-    const fresh = await realm('fresh-enrol');
-    const creator = await account(former);
     const enrolments = createAdminEnrolmentsRepository(db());
     const createdAt = Date.now();
     const expiresAt = createdAt + 3_600_000;
 
-    // Not the operator realm yet: refused, and nothing is written.
-    await expect(
-      enrolments.issueFirstOperatorAdmin({
-        realmId: fresh,
-        createdAt,
-        expiresAt,
-        createdBy: creator,
-      })
-    ).rejects.toThrow();
-    const none = await pool().query('SELECT 1 FROM users WHERE realm_id = $1', [fresh]);
-    expect(none.rows).toEqual([]);
-
-    await moveOperator(former, fresh);
-    const issued = await enrolments.issueFirstOperatorAdmin({
-      realmId: fresh,
+    const split = await enrolments.splitOperatorRealm({
+      formerRealmId: former,
+      newRealmId: fresh,
       createdAt,
       expiresAt,
-      createdBy: creator,
+      createdBy: admin,
     });
 
-    const { rows: accounts } = await pool().query<{ id: string; realm_id: string }>(
-      'SELECT id::text AS id, realm_id::text AS realm_id FROM users WHERE realm_id = $1',
-      [fresh]
-    );
-    expect(accounts).toEqual([{ id: issued.accountId, realm_id: fresh }]);
+    // The flag moved.
+    expect(await isOperator(former)).toBe(false);
+    expect(await isOperator(fresh)).toBe(true);
+    // The grants on every realm and on another realm grant nothing now: revoked.
+    expect([...split.revokedGrants].sort()).toEqual([everyRealm, onOther].sort());
+    expect(await revokedAt(everyRealm)).toBeTypeOf('number');
+    expect(await revokedAt(onOther)).toBeTypeOf('number');
+    // A grant on the realm itself still grants: it stays.
+    expect(await revokedAt(own)).toBeNull();
+
+    // The first admin: an account of the new operator realm, its grant of
+    // security-admin on every realm, by the admin who split.
+    expect(await accountsIn(fresh)).toEqual([split.accountId]);
     const { rows: grants } = await pool().query(
-      `SELECT built_in_role, target_realm_id, created_by::text AS created_by, revoked_at
-         FROM admin_grants WHERE id = $1`,
-      [issued.grantId]
+      `SELECT id::text AS id, built_in_role, target_realm_id, created_by::text AS created_by,
+              revoked_at, created_at
+         FROM admin_grants WHERE user_id = $1`,
+      [split.accountId]
     );
     expect(grants).toEqual([
       {
+        id: split.grantId,
         built_in_role: 'security-admin',
         target_realm_id: null,
-        created_by: creator,
+        created_by: admin,
         revoked_at: null,
+        created_at: String(split.grantCreatedAt),
       },
     ]);
     // Only the token's hash is stored, and the token redeems the enrolment.
-    const { rows: stored } = await pool().query<{ token_hash: Buffer }>(
-      'SELECT token_hash FROM admin_enrolments WHERE user_id = $1',
-      [issued.accountId]
+    const { rows: stored } = await pool().query<{ token_hash: Buffer; expires_at: string }>(
+      'SELECT token_hash, expires_at FROM admin_enrolments WHERE user_id = $1',
+      [split.accountId]
     );
     expect(
-      stored[0]?.token_hash.equals(adminEnrolmentTokenHash(issued.token) ?? Buffer.alloc(0))
+      stored[0]?.token_hash.equals(adminEnrolmentTokenHash(split.token) ?? Buffer.alloc(0))
     ).toBe(true);
-    await expect(enrolments.redeem(fresh, issued.token, createdAt + 1)).resolves.toMatchObject({
-      userId: issued.accountId,
+    expect(stored[0]?.expires_at).toBe(String(expiresAt));
+    await expect(enrolments.redeem(fresh, split.token, createdAt + 1)).resolves.toMatchObject({
+      userId: split.accountId,
     });
 
-    // The realm now holds an account: a second first admin is refused.
+    // It runs once: the former realm is no longer the operator realm, and
+    // the new operator realm holds an account.
     await expect(
-      enrolments.issueFirstOperatorAdmin({ realmId: fresh, createdAt, expiresAt, createdBy: null })
+      enrolments.splitOperatorRealm({
+        formerRealmId: former,
+        newRealmId: fresh,
+        createdAt,
+        expiresAt,
+        createdBy: null,
+      })
     ).rejects.toThrow();
-    const { rows: count } = await pool().query<{ n: number }>(
-      'SELECT count(*)::int AS n FROM users WHERE realm_id = $1',
-      [fresh]
-    );
-    expect(count).toEqual([{ n: 1 }]);
+    const third = await realm('third');
+    await expect(
+      enrolments.splitOperatorRealm({
+        formerRealmId: fresh,
+        newRealmId: third,
+        createdAt,
+        expiresAt,
+        createdBy: null,
+      })
+    ).rejects.toThrow();
+    expect(await isOperator(fresh)).toBe(true);
+    expect(await accountsIn(third)).toEqual([]);
+  });
+
+  it('refuses a split outside simple mode, onto a realm with an account, or past its bounds, and writes nothing', async () => {
+    const former = await realm('former-refused', true);
+    const fresh = await realm('fresh-refused');
+    const admin = await account(former);
+    const everyRealm = await grant(admin, null);
+    const enrolments = createAdminEnrolmentsRepository(db());
+    const createdAt = Date.now();
+    const split = (overrides: Partial<Parameters<typeof enrolments.splitOperatorRealm>[0]>) =>
+      enrolments.splitOperatorRealm({
+        formerRealmId: former,
+        newRealmId: fresh,
+        createdAt,
+        expiresAt: createdAt + 3_600_000,
+        createdBy: admin,
+        ...overrides,
+      });
+
+    // An enrolment that outlives a day, a creator who is no account of the
+    // former realm, a realm split onto itself, and a former realm that is
+    // not the operator realm.
+    await expect(split({ expiresAt: createdAt + 86_400_001 })).rejects.toThrow();
+    await expect(split({ createdBy: randomUUID() })).rejects.toThrow();
+    await expect(split({ newRealmId: former })).rejects.toThrow();
+    await expect(split({ formerRealmId: fresh, newRealmId: former })).rejects.toThrow();
+    // A third realm: the deployment is not in simple mode.
+    const third = await realm('third-refused');
+    await expect(split({})).rejects.toThrow();
+    await pool().query('DELETE FROM realms WHERE id = $1', [third]);
+    // A new realm that holds an account already.
+    const squatter = await account(fresh);
+    await expect(split({})).rejects.toThrow();
+    await pool().query('DELETE FROM users WHERE id = $1', [squatter]);
+
+    // Nothing moved, nothing was revoked, nobody was enrolled.
+    expect(await isOperator(former)).toBe(true);
+    expect(await isOperator(fresh)).toBe(false);
+    expect(await revokedAt(everyRealm)).toBeNull();
+    expect(await accountsIn(fresh)).toEqual([]);
+    // And the call it was built for still runs.
+    await expect(split({})).resolves.toMatchObject({ revokedGrants: [everyRealm] });
+  });
+
+  it('keeps a role other than the owner from clearing the operator flag, and lets it set one', async () => {
+    const operator = await realm('flag-operator', true);
+    const other = await realm('flag-other');
+    const role = `flag_probe_${randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    await pool().query(`CREATE ROLE "${role}" NOLOGIN`);
+    await pool().query(`GRANT USAGE ON SCHEMA public TO "${role}"`);
+    await pool().query(`GRANT SELECT, UPDATE ON TABLE realms TO "${role}"`);
+    const client = await pool().connect();
+    const asRole = async (statement: string, values: unknown[]) => {
+      await client.query('BEGIN');
+      try {
+        await client.query(`SET LOCAL ROLE "${role}"`);
+        await client.query(statement, values);
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      }
+    };
+    try {
+      // Clearing it, as a role with the UPDATE grant: refused.
+      await expect(
+        asRole('UPDATE realms SET is_operator = false WHERE id = $1', [operator])
+      ).rejects.toMatchObject({ code: '42501' });
+      expect(await isOperator(operator)).toBe(true);
+      // Its other columns stay open to the grant.
+      await asRole('UPDATE realms SET enabled = enabled WHERE id = $1', [operator]);
+      // Setting it while no realm has it, as the default realm's boot does: allowed.
+      await pool().query('UPDATE realms SET is_operator = false WHERE id = $1', [operator]);
+      await asRole('UPDATE realms SET is_operator = true WHERE id = $1', [other]);
+      expect(await isOperator(other)).toBe(true);
+    } finally {
+      client.release();
+      await pool().query(`DROP OWNED BY "${role}"`);
+      await pool().query(`DROP ROLE "${role}"`);
+    }
   });
 });

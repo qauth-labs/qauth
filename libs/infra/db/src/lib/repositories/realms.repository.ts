@@ -395,8 +395,10 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    * Set or clear the realm's operator flag (ADR-019 Decision 7, #510): the
    * only writer of `is_operator` after a realm's creation, since the realm
    * rule of admin grants rests on it. The default realm's boot step marks the
-   * operator realm when there is none; moving the flag clears it on one realm
-   * and sets it on another, in one transaction.
+   * operator realm when there is none. Only the tables' owner clears it
+   * (migration 0088's `realms_operator_flag_kept`): the operator-realm split
+   * moves it through `realms_split_operator`, so a role's own call to clear it
+   * is refused.
    *
    * @throws NotFoundError if the realm does not exist
    * @throws UniqueConstraintError if another realm is the operator realm

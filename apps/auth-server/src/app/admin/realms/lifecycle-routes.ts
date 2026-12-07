@@ -207,7 +207,7 @@ const operatorSplitSchema = realmSchema
         expiresAt: isoTime,
         approvesFrom: isoTime.meta({
           description:
-            'From when the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7).',
+            'The earliest time the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7). Registering its passkey is a security change, so it approves seven days after that registration, which is later.',
         }),
       })
       .meta({
@@ -303,7 +303,8 @@ function splitNotices(input: {
   return [
     ...creationNotices(input.host),
     `The realm ${input.realmName} is now the operator realm. The realm ${input.formerName} keeps its host, its issuer, its accounts, clients, keys and tokens; its admins administer it alone from now on, and the ${input.revokedGrants} grant(s) on every realm its accounts held were revoked.`,
-    `The enrolment URL is shown this once and works until ${input.expiresAt}: open it on ${input.host} to register the first admin's passkey. That admin approves requests from ${input.approvesFrom}. Enrol more operator-realm admins with the break-glass CLI's enrol-admin --every-realm.`,
+    `The enrolment URL is shown this once and works until ${input.expiresAt}: open it on ${input.host}, once its DNS name and TLS certificate are in place, to register the first admin's passkey. That admin approves requests seven days after it registers its passkey, and no sooner than ${input.approvesFrom}. If the URL is lost or expires, and to enrol more operator-realm admins, run the break-glass CLI's enrol-admin --every-realm on the host.`,
+    `The realm ${input.realmName} starts on the policies the deployment seeds, with the two-admin set of ${input.formerName}; the other policies of ${input.formerName}, such as its sign-in and session settings, did not move: review them.`,
     ...(input.stoppedServiceAccounts === 0
       ? []
       : [
@@ -620,6 +621,15 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       // As the default realm's boot step and a sandbox's creation do: one
       // realm is created at a time.
       await request.server.repositories.realms.lockProvisioning(tx as SandboxRealmTransaction);
+      // Read again under the lock: a split that committed while this call
+      // waited moved the operator flag away from the path's realm.
+      const pathRealm = await request.server.repositories.realms.findById(
+        caller.targetRealm.id,
+        tx
+      );
+      if (pathRealm?.isOperator !== true) {
+        throw new NotFoundError('Realm collection', caller.targetRealm.id);
+      }
       // Simple mode, where the default realm is the operator realm, takes no
       // second realm: the operator-realm split comes first (ADR-019
       // Decision 1). Newest first, two rows hold a realm that is not the
@@ -741,7 +751,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Delete a realm',
         description:
-          "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor a live realm whose sandbox exists, which goes first (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved).",
+          "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor a live realm whose sandbox exists, which goes first, nor the only realm beside the operator realm, which would undo the operator-realm split (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved).",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: realmParams,
         headers: ifMatchHeadersSchema,
@@ -1044,28 +1054,29 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         { expectedVersion: createdPolicies.version, tx }
       );
 
-      // Cleared first: one realm is the operator realm (idx_realms_one_operator).
-      await request.server.repositories.realms.setOperator(former.id, false, tx);
-      const operator = await request.server.repositories.realms.setOperator(
-        created.realm.id,
-        true,
-        tx
-      );
-
-      // The grants on every realm the former operator realm's accounts hold
-      // grant nothing now (helpers/admin-grant-rules.ts): revoked, so no
-      // record shows them live. A grant on the realm itself stays.
-      const revokedGrants = await request.server.repositories.adminGrants.revokeVoid(former.id, tx);
-
-      // The new operator realm's first admin, as the break-glass CLI enrols
-      // one, with the security-admin role on every realm.
+      // One call of the database: the operator flag moves to the new realm;
+      // the grants on every realm the former operator realm's accounts hold,
+      // which grant nothing from then on (helpers/admin-grant-rules.ts), are
+      // revoked, so no record shows them live, while a grant on the realm
+      // itself stays; and the new operator realm's first admin is enrolled,
+      // as the break-glass CLI enrols one, with the security-admin role on
+      // every realm.
       const createdAt = Date.now();
       const expiresAt =
         createdAt + (enrolmentExpiresInMinutes ?? DEFAULT_SPLIT_ENROLMENT_MINUTES) * 60_000;
-      const issued = await request.server.repositories.adminEnrolments.issueFirstOperatorAdmin(
-        { realmId: operator.id, createdAt, expiresAt, createdBy: caller.userId },
+      const issued = await request.server.repositories.adminEnrolments.splitOperatorRealm(
+        {
+          formerRealmId: former.id,
+          newRealmId: created.realm.id,
+          createdAt,
+          expiresAt,
+          createdBy: caller.userId,
+        },
         tx
       );
+      const revokedGrants = [...issued.revokedGrants];
+      const operator = await request.server.repositories.realms.findById(created.realm.id, tx);
+      if (operator === undefined) throw new NotFoundError('Realm', created.realm.id);
       const approvesFrom = Math.max(createdAt, issued.grantCreatedAt) + TWO_ADMIN_WINDOW_MS;
 
       // Left as they are (ADR-019 Decision 7): each is refused from now on.

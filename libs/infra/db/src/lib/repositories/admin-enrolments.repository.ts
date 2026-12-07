@@ -55,20 +55,25 @@ export interface NewAdminEnrolment {
   readonly expiresAt: number;
 }
 
-/** The operator realm's first admin, as the operator-realm split enrols it. */
-export interface NewFirstOperatorAdmin {
-  /** The operator realm, which holds no account yet. */
-  readonly realmId: string;
+/** The operator-realm split's database side, and its first admin's enrolment. */
+export interface OperatorRealmSplit {
+  /** The operator realm as it stands: the deployment's only realm but `newRealmId`. */
+  readonly formerRealmId: string;
+  /** The realm the split created in this transaction, which holds no account. */
+  readonly newRealmId: string;
   /** Epoch ms: when the token is made. */
   readonly createdAt: number;
-  /** Epoch ms: from this moment the token is refused. After `createdAt`. */
+  /** Epoch ms: from this moment the token is refused. After `createdAt`, within a day. */
   readonly expiresAt: number;
-  /** The admin whose call enrols it, or `null`. */
+  /** The admin whose call splits, an account of the former realm, or `null`. */
   readonly createdBy: string | null;
 }
 
-/** What {@link AdminEnrolmentsRepository.issueFirstOperatorAdmin} wrote, and the token. */
-export interface IssuedFirstOperatorAdmin {
+/** What {@link AdminEnrolmentsRepository.splitOperatorRealm} changed, and the token. */
+export interface SplitOperatorRealm {
+  /** The grants of the former realm's accounts it revoked, by id. */
+  readonly revokedGrants: readonly string[];
+  /** The new operator realm's first admin. */
   readonly accountId: string;
   readonly grantId: string;
   /** Epoch ms: when the grant was created, by the database's clock. */
@@ -131,23 +136,25 @@ export interface AdminEnrolmentsRepository {
   issue(enrolment: NewAdminEnrolment, tx?: DbClient): Promise<IssuedAdminEnrolment>;
 
   /**
-   * Enrol the operator realm's first admin, as the operator-realm split does
-   * (#694): the account, with no password and no credential, its enrolment,
-   * of whose token only the hash is written, and its `security-admin` grant
-   * on every realm, created by `createdBy`. Only in the operator realm, and
-   * only while it holds no account: right after the split creates it.
+   * The operator-realm split's database side (#694, ADR-019 Decision 1), in
+   * one call: the operator flag moves from `formerRealmId` to `newRealmId`;
+   * the live grants the former realm's accounts hold on every realm or on
+   * another realm, which grant nothing from then on, are revoked; and the new
+   * operator realm's first admin is enrolled: the account, with no password
+   * and no credential, its enrolment, of whose token only the hash is
+   * written, and its `security-admin` grant on every realm, created by
+   * `createdBy`.
    *
-   * It runs through `admin_enrolments_issue_first_operator_admin` (migration
-   * 0088), since no role inserts accounts, enrolments or grants through a
-   * table grant.
+   * It runs through `realms_split_operator` (migration 0088), since no role
+   * clears the operator flag, or inserts accounts, enrolments or grants,
+   * through a table grant. Call it in the transaction that created the new
+   * realm, under the realm provisioning lock.
    *
-   * @throws the database's `check_violation` when the realm is not the
-   *   operator realm or already holds an account; nothing is written
+   * @throws the database's `check_violation` unless the former realm is the
+   *   operator realm and the deployment's only realm but the new one, which
+   *   is no sandbox and holds no account; nothing is written
    */
-  issueFirstOperatorAdmin(
-    enrolment: NewFirstOperatorAdmin,
-    tx?: DbClient
-  ): Promise<IssuedFirstOperatorAdmin>;
+  splitOperatorRealm(split: OperatorRealmSplit, tx?: DbClient): Promise<SplitOperatorRealm>;
 
   /**
    * Redeem `token` for an account of the realm, once: one conditional update
@@ -251,17 +258,18 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       return tx === undefined ? defaultDb.transaction(write) : write(tx);
     },
 
-    async issueFirstOperatorAdmin(enrolment, tx) {
-      if (!(enrolment.expiresAt > enrolment.createdAt)) {
+    async splitOperatorRealm(split, tx) {
+      if (!(split.expiresAt > split.createdAt)) {
         throw new RangeError('An admin enrolment expires after it is made');
       }
       if (
-        !UUID.test(enrolment.realmId) ||
-        (enrolment.createdBy !== null && !UUID.test(enrolment.createdBy))
+        !UUID.test(split.formerRealmId) ||
+        !UUID.test(split.newRealmId) ||
+        (split.createdBy !== null && !UUID.test(split.createdBy))
       ) {
-        throw new RangeError('An admin enrolment names its realm and its creator by id');
+        throw new RangeError('The operator-realm split names its realms and its creator by id');
       }
-      const accountId = uuidv7(enrolment.createdAt);
+      const accountId = uuidv7(split.createdAt);
       const bytes = randomBytes(ADMIN_ENROLMENT_TOKEN_BYTES);
       const token = bytes.toString('base64url');
       const tokenHash = createHash('sha256').update(bytes).digest();
@@ -269,12 +277,14 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       const { rows } = await (tx ?? defaultDb).execute<{
         grant_id: string;
         grant_created_at: number | string;
+        revoked_grant_ids: string[] | null;
       }>(
-        sql`select "grant_id", "grant_created_at" from "admin_enrolments_issue_first_operator_admin"(${enrolment.realmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint, ${enrolment.createdBy}::uuid)`
+        sql`select "grant_id", "grant_created_at", "revoked_grant_ids"::text[] as "revoked_grant_ids" from "realms_split_operator"(${split.formerRealmId}::uuid, ${split.newRealmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${split.createdAt}::bigint, ${split.expiresAt}::bigint, ${split.createdBy}::uuid)`
       );
       const [row] = rows;
-      if (row === undefined) throw new Error('The first operator-realm admin was not written');
+      if (row === undefined) throw new Error('The operator-realm split wrote nothing');
       return {
+        revokedGrants: row.revoked_grant_ids ?? [],
         accountId,
         grantId: row.grant_id,
         grantCreatedAt: Number(row.grant_created_at),

@@ -21,12 +21,16 @@
  *   (`realms.operator.split`) comes first.
  * - `operator_realm_split`: the operator realm is already a realm of its
  *   own, next to another realm, so there is nothing to split.
+ * - `last_realm_beside_operator`: the realm is the only one beside the
+ *   operator realm. Once split, a deployment keeps one, so the split is
+ *   never undone and never runs again; the realm is not deleted.
  */
 export type RealmLifecycleRefusal =
   | 'operator_realm'
   | 'issuer_host_permanent'
   | 'operator_realm_not_split'
-  | 'operator_realm_split';
+  | 'operator_realm_split'
+  | 'last_realm_beside_operator';
 
 const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze({
   operator_realm:
@@ -37,6 +41,8 @@ const MESSAGES: Readonly<Record<RealmLifecycleRefusal, string>> = Object.freeze(
     'The default realm is still the operator realm: split the operator realm from it first (realms.operator.split), which gives the operator realm a host of its own; realms are added after that.',
   operator_realm_split:
     'The operator realm is already a realm of its own, next to the deployment’s other realms: there is nothing to split.',
+  last_realm_beside_operator:
+    'The realm is the only realm beside the operator realm. Once the operator realm is split from the default realm, the deployment keeps a realm beside it: this one is not deleted.',
 });
 
 /**

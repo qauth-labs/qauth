@@ -93,13 +93,18 @@ describe('the realm lifecycle operations in the registry (#694)', () => {
 });
 
 describe('the state a realm deletion is judged against (#694)', () => {
+  const OPERATOR_ROW = { id: '01900000-0000-7000-8000-0000000000aa', isOperator: true };
+  const OTHER_ROW = { id: '01900000-0000-7000-8000-0000000000bb', isOperator: false };
+
   function realms(
     realm: Record<string, unknown> | undefined,
-    sandbox: Record<string, unknown> | undefined = undefined
+    sandbox: Record<string, unknown> | undefined = undefined,
+    all: Record<string, unknown>[] = [OPERATOR_ROW, ...(realm ? [realm] : []), OTHER_ROW]
   ) {
     return {
       findById: vi.fn(async () => realm),
       findSandboxOf: vi.fn(async () => sandbox),
+      pageAll: vi.fn(async () => all.slice(0, 3)),
       listHosts: vi.fn(async () => [
         { realmId: REALM, host: 'acme.example.com', kind: 'primary' },
         { realmId: REALM, host: 'api.acme.internal', kind: 'endpoint' },
@@ -134,6 +139,19 @@ describe('the state a realm deletion is judged against (#694)', () => {
     expect(repository.findById).toHaveBeenCalledWith(REALM, TX);
     expect(repository.findSandboxOf).toHaveBeenCalledWith(REALM, TX);
     expect(repository.listHosts).toHaveBeenCalledWith(REALM, TX);
+    expect(repository.pageAll).toHaveBeenCalledWith({ limit: 3 }, {}, TX);
+  });
+
+  it('refuses the only realm beside the operator realm: the split is never undone', async () => {
+    const alone = await readDeletionState(realms(ROW, undefined, [OPERATOR_ROW, ROW]), REALM).catch(
+      (error: unknown) => error
+    );
+    expect(alone).toBeInstanceOf(RealmLifecycleConflictError);
+    expect((alone as Error).message).toMatch(/only realm beside the operator realm/);
+    // With another realm beside the operator realm, it goes.
+    await expect(
+      readDeletionState(realms(ROW, undefined, [ROW, OTHER_ROW, OPERATOR_ROW]), REALM)
+    ).resolves.toMatchObject({ id: REALM });
   });
 
   it('refuses the operator realm, and a live realm whose sandbox exists', async () => {

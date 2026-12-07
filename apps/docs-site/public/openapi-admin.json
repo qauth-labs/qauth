@@ -1604,7 +1604,7 @@
       "delete": {
         "operationId": "realms.delete",
         "summary": "Delete a realm",
-        "description": "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor a live realm whose sandbox exists, which goes first (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved).",
+        "description": "Deletes the realm with everything in it, in one transaction: its accounts and their credentials, its clients, keys, sessions, tokens, grants, roles, policies and secrets; its hosts are freed. Its audit log and events stay, and the deletion's event joins the operator realm's. The operator realm is never deleted, nor a live realm whose sandbox exists, which goes first, nor the only realm beside the operator realm, which would undo the operator-realm split (409, before any approval is filed). A security operation: it needs realms.security, held only by operator-realm admins, and an approval, filed against the realm as it stands; If-Match names the realm's ETag (428 without it, 412 when it moved).",
         "requestBody": {
           "required": false,
           "content": {
@@ -14734,7 +14734,7 @@
                 "type": "string",
                 "format": "date-time",
                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-                "description": "From when the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7)."
+                "description": "The earliest time the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7). Registering its passkey is a security change, so it approves seven days after that registration, which is later."
               }
             },
             "required": [

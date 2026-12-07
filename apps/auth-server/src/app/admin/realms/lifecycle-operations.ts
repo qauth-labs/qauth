@@ -92,7 +92,7 @@ export interface RealmDeletionState {
 /** The repositories the deletion state is read through. */
 type RealmReads = Pick<
   FastifyRequest['server']['repositories']['realms'],
-  'findById' | 'findSandboxOf' | 'listHosts'
+  'findById' | 'findSandboxOf' | 'listHosts' | 'pageAll'
 >;
 
 /** The transaction a read takes: the handler's, inside one. */
@@ -100,11 +100,14 @@ type ReadTransaction = Parameters<RealmReads['findById']>[1];
 
 /**
  * The realm `realmId` as `realms.delete` meets it, once it is one a deletion
- * may take: never the operator realm (409), and never a live realm whose
- * sandbox exists (409, `live_realm_has_sandbox`), which goes first.
+ * may take: never the operator realm (409), never a live realm whose sandbox
+ * exists (409, `live_realm_has_sandbox`), which goes first, and never the
+ * only realm beside the operator realm (409), which would leave the operator
+ * realm alone as if it had never been split.
  *
  * @throws NotFoundError when the realm is gone
- * @throws RealmLifecycleConflictError (`operator_realm`) for the operator realm
+ * @throws RealmLifecycleConflictError (`operator_realm`) for the operator
+ *   realm, (`last_realm_beside_operator`) for the only realm beside it
  * @throws SandboxPairingError (`live_realm_has_sandbox`) for a live realm
  *   whose sandbox exists
  */
@@ -118,6 +121,12 @@ export async function readDeletionState(
   if (realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
   if (realm.sandboxOfRealmId === null && (await realms.findSandboxOf(realm.id, tx))) {
     throw new SandboxPairingError('live_realm_has_sandbox');
+  }
+  // Any three realms hold one beside the operator realm and this one; with
+  // fewer, the deployment would be left with the operator realm alone.
+  const others = await realms.pageAll({ limit: 3 }, {}, tx);
+  if (!others.some((other) => !other.isOperator && other.id !== realm.id)) {
+    throw new RealmLifecycleConflictError('last_realm_beside_operator');
   }
   const hosts = await realms.listHosts(realm.id, tx);
   return {
@@ -264,7 +273,7 @@ function renderOperatorSplit(input: RenderInput): RenderedOperation {
       },
       {
         label: 'first admin',
-        value: `An account of the new operator realm with the ${SPLIT_ENROLMENT_ROLE} role on every realm, and a one-time enrolment URL valid for ${splitEnrolmentMinutes(input.body)} minutes, shown once to the requester.`,
+        value: `An account of the new operator realm with the ${SPLIT_ENROLMENT_ROLE} role on every realm, and a one-time enrolment URL valid for ${splitEnrolmentMinutes(input.body)} minutes, shown once to the requester. If it is lost, only the break-glass CLI on the host enrols an operator-realm admin.`,
       },
       PERMANENT_HOST_LINE,
     ],
@@ -344,7 +353,7 @@ export const REALM_LIFECYCLE_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['realm-lifecycle'],
       permissions: ['realms.security'],
       description:
-        'Delete a realm with everything in it, against the version If-Match names; never the operator realm, and never a live realm whose sandbox exists, which goes first.',
+        'Delete a realm with everything in it, against the version If-Match names; never the operator realm, never a live realm whose sandbox exists, which goes first, and never the only realm beside the operator realm.',
       loadState: loadDeletionState,
       stateVersion: (state: unknown) => String((state as RealmDeletionState).version),
       render: renderRealmDelete,
