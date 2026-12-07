@@ -1,4 +1,4 @@
-import { isMlDsaAlgorithm, JOSE_P384_CURVE } from '@qauth-labs/core-crypto';
+import { isMlDsaAlgorithm, isSlhDsaAlgorithm, JOSE_P384_CURVE } from '@qauth-labs/core-crypto';
 
 import type { AkpJwk, Es384Jwk, PublicJwk, Rs256Jwk } from './jwks';
 
@@ -21,8 +21,8 @@ export interface JwksKeySelector {
   /** `kid` from the token's protected header (`kid` for OKP, `pqc_kid` for AKP). */
   kid?: string;
   /**
-   * Required algorithm — `'EdDSA'`, `'ES384'`, `'RS256'`, `'ML-DSA-65'` or
-   * `'ML-DSA-87'`. Never inferred from `kid`.
+   * Required algorithm — `'EdDSA'`, `'ES384'`, `'RS256'`, `'ML-DSA-65'`,
+   * `'ML-DSA-87'` or `'SLH-DSA-SHA2-128f'` (#1248). Never inferred from `kid`.
    */
   alg: string;
 }
@@ -32,7 +32,7 @@ function expectedKty(alg: string): string | undefined {
   if (alg === 'EdDSA') return 'OKP';
   if (alg === 'ES384') return 'EC';
   if (alg === 'RS256') return 'RSA';
-  if (isMlDsaAlgorithm(alg)) return 'AKP';
+  if (isMlDsaAlgorithm(alg) || isSlhDsaAlgorithm(alg)) return 'AKP';
   return undefined;
 }
 

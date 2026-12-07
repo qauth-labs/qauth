@@ -86,7 +86,7 @@ describe('hybrid jwt-service (#245)', () => {
     expect(claims['sub']).toBe('user-1');
   });
 
-  it('verifyHybridAccessToken refuses v1-rc.1, which the server does not sign before #1248', async () => {
+  it('verifyHybridAccessToken accepts a v1-rc.1 token with all three signatures (#1248)', async () => {
     const enabled = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
     const { signing, verify } = await hybridKeys();
     const slh = getSignatureBackend('SLH-DSA-SHA2-128f', enabled).generateKeyPair();
@@ -102,13 +102,42 @@ describe('hybrid jwt-service (#245)', () => {
       }
     );
     expect(decodeProtectedHeader(hybrid.token)['pqc_ver']).toBe(PQC_PARALLEL_HYBRID_ID);
+    const options = { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: enabled };
+    const claims = await verifyHybridAccessToken(
+      hybrid,
+      { ...verify, slhDsa: slh.publicKey },
+      { ...options, requirePqcHbs: true }
+    );
+    expect(claims['sub']).toBe('user-1');
+
+    // The header names the hash-based signature, so it binds: without it the
+    // token is refused, with requirePqcHbs or not.
+    const { pqcHbsSignature: _dropped, ...withoutHbs } = hybrid;
     await expect(
-      verifyHybridAccessToken(
-        hybrid,
-        { ...verify, slhDsa: slh.publicKey },
-        { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: enabled }
-      )
-    ).rejects.toMatchObject({ detail: expect.stringMatching(/unsupported signed pqc_ver/) });
+      verifyHybridAccessToken(withoutHbs, { ...verify, slhDsa: slh.publicKey }, options)
+    ).rejects.toThrow();
+  });
+
+  it('verifyHybridAccessToken with requirePqcHbs refuses a v1-rc.0 token without it (#1248)', async () => {
+    const { signing, verify } = await hybridKeys();
+    const hybrid = await signHybridAccessToken(
+      { sub: 'user-1', clientId: 'client-1' },
+      signing,
+      ISSUER,
+      900,
+      PQC_BACKEND
+    );
+    await expect(
+      verifyHybridAccessToken(hybrid, verify, {
+        requirePqc: true,
+        requirePqcHbs: true,
+        issuer: ISSUER,
+        ...PQC_BACKEND,
+      })
+    ).rejects.toThrow();
+    await expect(
+      verifyHybridAccessToken(hybrid, verify, { requirePqc: true, issuer: ISSUER, ...PQC_BACKEND })
+    ).resolves.toMatchObject({ sub: 'user-1' });
   });
 
   it('verifyHybridAccessToken refuses a hybrid ID token signed by the same pair (RFC 9068 typ)', async () => {

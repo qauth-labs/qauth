@@ -6,6 +6,7 @@ import {
   importPublicSigningJwk,
   isMlDsaAlgorithm,
   isPqcAlgorithm,
+  isPqcHbsAlgorithm,
   jwsSigningInputDigest,
   ML_DSA_ALGORITHMS,
   type MlDsaAlgorithm,
@@ -13,7 +14,9 @@ import {
   PQC_ALG_ML_DSA_65,
   type PqcAlgorithm,
   type PqcBackendSelection,
+  type PqcHbsAlgorithm,
   type SigningKey,
+  type SlhDsaKey,
 } from '@qauth-labs/core-crypto';
 import {
   ACCESS_TOKEN_TYP,
@@ -484,6 +487,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         audience?: string | string[];
         pinIssuer: boolean;
         requirePqc: boolean;
+        /** Require the hash-based signature too (#1248): the token's set has an SLH-DSA key. */
+        requirePqcHbs?: boolean;
         requireTyp: boolean;
       }
     ): Promise<JWTPayload> {
@@ -527,6 +532,23 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           'public'
         );
       };
+      // The SLH-DSA key (#1248) is resolved the same way, from the signed
+      // `pqc_hbs_kid` and `pqc_hbs_alg`, among the realm's verification keys,
+      // as an AKP key of that algorithm: any other resolves to nothing, and
+      // verification fails closed.
+      const slhDsa = (
+        signedHbsKid: string,
+        signedHbsAlg: PqcHbsAlgorithm
+      ): SlhDsaKey | undefined => {
+        if (!pqcBackend.enabledSignatureAlgorithms.includes(signedHbsAlg)) return undefined;
+        const key = verificationKeyFor(verificationKeys, { kid: signedHbsKid, alg: signedHbsAlg });
+        const pub = key?.publicJwk['pub'];
+        if (key?.publicJwk.kty !== 'AKP' || typeof pub !== 'string') return undefined;
+        return getSignatureBackend(signedHbsAlg, pqcBackend.enabledSignatureAlgorithms).importKey(
+          pub,
+          'public'
+        );
+      };
       // `requirePqc` is a FLOOR, not the downgrade control: verifyHybrid
       // treats the issuer-signed `pqc_alg` as binding on its own (#248 F1).
       // Both keys of a hybrid pair retire together, so the Ed25519 key's
@@ -535,10 +557,11 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       const claims = await withEachKey(realm, keys, (ed) =>
         verifyHybridAccessToken(
           hybrid,
-          { ed, mlDsa },
+          { ed, mlDsa, slhDsa },
           {
             ...(verifyOptions.pinIssuer ? { issuer: realm.issuer } : {}),
             requirePqc: verifyOptions.requirePqc,
+            ...(verifyOptions.requirePqcHbs === true ? { requirePqcHbs: true } : {}),
             // RFC 9068 `typ`, under the same rollout switch as the classical
             // path (#283): never a hybrid ID token.
             requireTyp: verifyOptions.requireTyp,
@@ -605,14 +628,35 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           'Invalid token: its stored signature is of no ML-DSA parameter set this server verifies'
         );
       }
+      // The hash-based signature (#1248), where the entry keeps one, of an
+      // algorithm this server knows; the token's signed `pqc_hbs_alg` must
+      // name the same.
+      const storedHbsAlg = stored.pqcHbsAlg;
+      if (storedHbsAlg !== undefined && !isPqcHbsAlgorithm(storedHbsAlg)) {
+        throw new JWTInvalidError(
+          'Invalid token: its stored hash-based signature is of no SLH-DSA parameter set this server verifies'
+        );
+      }
+      // Every signature the key set that signed the token makes is required
+      // (ADR-022, the 2026-12-05 amendment): the set is found from the
+      // token's `kid`, so a token whose set has an SLH-DSA key is refused
+      // without a valid hash-based signature, whatever its header says.
+      const requirePqcHbs = await setHasHashBasedKey(realm, token);
       try {
         // The stored signature is over the signing input it is kept under,
         // or, before #1232, of the token issued under this `jti`: one stored
         // for another token, or a token altered since, does not verify.
         await verifyRealmHybridToken(
           realm,
-          { token, pqcSignature: stored.pqcSignature, pqcAlg: storedAlg },
-          { ...verifyOptions, requirePqc: true }
+          {
+            token,
+            pqcSignature: stored.pqcSignature,
+            pqcAlg: storedAlg,
+            ...(stored.pqcHbsSignature === undefined || storedHbsAlg === undefined
+              ? {}
+              : { pqcHbsSignature: stored.pqcHbsSignature, pqcHbsAlg: storedHbsAlg }),
+          },
+          { ...verifyOptions, requirePqc: true, requirePqcHbs }
         );
       } catch (error) {
         throw ownTokenRefusal(error);
@@ -621,6 +665,27 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // check's, shaped as every caller reads them (`clientId`, `scope`,
       // `cnf`, ...); the hybrid verifier answers the raw JWT payload.
       return claims;
+    }
+
+    /**
+     * Whether the key set whose classical key the token's `kid` names holds
+     * an SLH-DSA key (#1248): a key of `token_signing` with the same `pairId`
+     * among the realm's verification keys. `false` for a token without a
+     * `kid`, a key outside a set, or one this node cannot find; the
+     * signature that key made has verified already, so the key is the
+     * realm's.
+     */
+    async function setHasHashBasedKey(
+      realm: Pick<TokenRealm, 'id'>,
+      token: string
+    ): Promise<boolean> {
+      const { kid, alg } = decodeProtectedHeaderUnsafe(token);
+      if (typeof kid !== 'string' || typeof alg !== 'string') return false;
+      const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+      const classical = verificationKeyFor(keys, { kid, alg });
+      const pairId = classical?.pairId;
+      if (pairId === undefined) return false;
+      return keys.some((key) => key.pairId === pairId && isPqcHbsAlgorithm(key.algorithm));
     }
 
     /** The algorithms of the realm's active `token_signing` keys. */
