@@ -5,11 +5,10 @@
   "adapter": "adapter.ts",
   "families": [
     "jwt/access-token",
-    "pqc/parallel-hybrid-jws",
     "resource/bearer-challenge",
     "resource/jwks-cache",
     "resource/metadata",
     "resource/scope-check"
   ],
-  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667). pqc/parallel-hybrid-jws runs through the guard's `pqc` option, with the detached signature delivered over introspection (#741) and, with no credentials, by the reference endpoint (#1234)."
+  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667). It claims pqc/parallel-hybrid-jws again when it verifies the hash-based signature of the carrier's v1-rc.1 (#1249): the file's v1-rc.1 cases (#1247) name the format qauth-vectors/1-rc.1, which a guard of v1-rc.0 does not read. Until then its own tests cover the carrier's v1-rc.0, with the detached signature delivered over introspection (#741) and by the reference endpoint (#1234)."
 }
