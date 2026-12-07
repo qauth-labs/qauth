@@ -2,6 +2,7 @@ import { UnsecuredJWT } from 'jose';
 
 import { isMlDsaAlgorithm, type MlDsaAlgorithm } from './algorithms';
 import { getSignatureBackend } from './backend-registry';
+import { decodeCanonicalBase64url } from './base64url';
 import { CryptoVerificationError } from './errors';
 import type { PqcBackendSelection } from './hybrid-signing';
 import { ML_DSA_LENGTHS, type MlDsaKey } from './keys';
@@ -39,18 +40,6 @@ export interface MlDsaJwsHeader {
 
 function encodeJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
-}
-
-/** Base64url without padding whose decoding encodes back to the same text: one form per value. */
-function decodeCanonicalBase64url(encoded: string, what: string): Buffer {
-  if (!/^[A-Za-z0-9_-]*$/.test(encoded)) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not base64url` });
-  }
-  const bytes = Buffer.from(encoded, 'base64url');
-  if (bytes.toString('base64url') !== encoded) {
-    throw new CryptoVerificationError('invalid', { detail: `${what} is not canonical base64url` });
-  }
-  return bytes;
 }
 
 /**

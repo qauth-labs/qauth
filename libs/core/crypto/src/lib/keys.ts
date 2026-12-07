@@ -1,6 +1,6 @@
 import type { CryptoKey, JWK } from 'jose';
 
-import type { MlDsaAlgorithm } from './algorithms';
+import type { MlDsaAlgorithm, SlhDsaAlgorithm } from './algorithms';
 
 /**
  * JWK members that carry PRIVATE key material (RFC 7518 §6.2.2, §6.3.2, §6.4).
@@ -267,4 +267,125 @@ export function isMlDsaKey(value: unknown): value is MlDsaKey {
 export interface RawSigningKeyPair {
   privateKey: MlDsaKey;
   publicKey: MlDsaKey;
+}
+
+/**
+ * The byte lengths of one SLH-DSA parameter set (FIPS 205, Table 2; #1247).
+ * FIPS 205 §9.1: the private key is `SK.seed || SK.prf || PK.seed || PK.root`
+ * and the public key `PK.seed || PK.root`, so a private key ends with its
+ * public key.
+ */
+export interface SlhDsaLengths {
+  /** `PK.seed || PK.root`: 2n bytes. */
+  readonly publicKey: number;
+  /** `SK.seed || SK.prf || PK.seed || PK.root`: 4n bytes, the canonical private form. */
+  readonly secretKey: number;
+  readonly signature: number;
+}
+
+/** FIPS 205 SLH-DSA-SHA2-128f byte lengths (n = 16; FIPS 205, Table 2). */
+export const SLH_DSA_SHA2_128F_LENGTHS = {
+  publicKey: 32,
+  secretKey: 64,
+  signature: 17088,
+} as const satisfies SlhDsaLengths;
+
+/** The byte lengths of each SLH-DSA parameter set, by its name. */
+export const SLH_DSA_LENGTHS: Readonly<Record<SlhDsaAlgorithm, SlhDsaLengths>> = Object.freeze({
+  'SLH-DSA-SHA2-128f': SLH_DSA_SHA2_128F_LENGTHS,
+});
+
+/**
+ * A raw SLH-DSA key (FIPS 205, #1247), of one parameter set:
+ * `SLH-DSA-SHA2-128f`, the key of a hybrid token's hash-based second
+ * signature (ADR-022, the 2026-12-05 amendment). Like {@link MlDsaKey}, it is
+ * an opaque byte string rather than a WebCrypto {@link CryptoKey}, its
+ * material sits behind an accessor, and it is redacted from `JSON.stringify`
+ * and `util.inspect`.
+ *
+ * A private key holds the FIPS 205 private key, `SK.seed || SK.prf || PK.seed
+ * || PK.root` (64 bytes for SLH-DSA-SHA2-128f), the form every implementation
+ * reads, so a key object is portable between backends and carries no backend
+ * tag. A public key holds `PK.seed || PK.root` (32 bytes).
+ */
+export class SlhDsaKey {
+  /** The parameter set the key is of. Set once, by its backend. */
+  readonly alg: SlhDsaAlgorithm;
+  readonly kind: 'public' | 'private';
+  /** Whether the private key material may be exported (advisory). */
+  readonly extractable: boolean;
+
+  #material: Uint8Array;
+  #destroyed = false;
+
+  /** @internal — construct via the backend's generate/import functions. */
+  constructor(params: {
+    /** The parameter set. Required: a key's set is never guessed from its length. */
+    alg: SlhDsaAlgorithm;
+    kind: 'public' | 'private';
+    /** The public key (public keys) or the FIPS 205 private key (private keys). */
+    material: Uint8Array;
+    extractable?: boolean;
+  }) {
+    this.alg = params.alg;
+    this.kind = params.kind;
+    this.#material = params.material;
+    this.extractable = params.extractable ?? false;
+  }
+
+  /** The public key bytes (public keys) or the FIPS 205 private key bytes (private keys). */
+  material(): Uint8Array {
+    if (this.#destroyed) {
+      throw new Error('SlhDsaKey has been destroyed and can no longer be used');
+    }
+    return this.#material;
+  }
+
+  /**
+   * Best-effort zeroization: overwrite the key material and mark the key
+   * unusable. JS cannot guarantee no GC-copied bytes remain, and a backend's
+   * own copy (OpenSSL's, for the length of one call) is outside its reach.
+   */
+  destroy(): void {
+    this.#material.fill(0);
+    this.#destroyed = true;
+  }
+
+  /** Redact key material from JSON serialization. */
+  toJSON(): Record<string, unknown> {
+    return { type: 'SlhDsaKey', alg: this.alg, kind: this.kind, material: '[redacted]' };
+  }
+
+  /** Redact key material from `util.inspect` / console logging. */
+  [Symbol.for('nodejs.util.inspect.custom')](): string {
+    return `SlhDsaKey<${this.alg} ${this.kind} [redacted]>`;
+  }
+}
+
+/**
+ * Gate a private {@link SlhDsaKey} into a backend's `sign()` (#1247): the key
+ * must be a private key of the calling backend's parameter set, `alg`, checked
+ * before any key byte is read.
+ *
+ * @throws Error if the key is not a private `alg` key.
+ */
+export function assertSlhDsaSigningKey(privateKey: SlhDsaKey, alg: SlhDsaAlgorithm): void {
+  if (
+    !(privateKey instanceof SlhDsaKey) ||
+    privateKey.alg !== alg ||
+    privateKey.kind !== 'private'
+  ) {
+    throw new Error(`${alg} sign requires a private ${alg} key`);
+  }
+}
+
+/** Type guard for {@link SlhDsaKey}. */
+export function isSlhDsaKey(value: unknown): value is SlhDsaKey {
+  return value instanceof SlhDsaKey;
+}
+
+/** A generated or imported raw SLH-DSA key pair, both keys of one parameter set. */
+export interface SlhDsaKeyPair {
+  privateKey: SlhDsaKey;
+  publicKey: SlhDsaKey;
 }

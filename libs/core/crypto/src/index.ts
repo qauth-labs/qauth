@@ -11,8 +11,11 @@ export {
   type JweKeyAgreementAlgorithm,
   type JwsAlgorithm,
   ML_DSA_ALGORITHMS,
+  isSlhDsaAlgorithm,
   type MlDsaAlgorithm,
   type SignatureAlgorithm,
+  SLH_DSA_ALGORITHMS,
+  type SlhDsaAlgorithm,
 } from './lib/algorithms';
 export {
   getSignatureBackend,
@@ -20,6 +23,7 @@ export {
   resetSignatureBackends,
 } from './lib/backend-registry';
 export { deriveMlDsaPublicKey, deriveMlDsaPublicKeyAndZeroize } from './lib/backends/ml-dsa';
+export { deriveSlhDsaPublicKey } from './lib/backends/slh-dsa';
 export {
   type EncryptionKey,
   EPHEMERAL_ENCRYPTION_KEY_MAX_AGE_SECONDS,
@@ -106,6 +110,13 @@ export {
   type RawSigningKeyPair,
   type SigningKey,
   type SigningKeyPair,
+  assertSlhDsaSigningKey,
+  isSlhDsaKey,
+  SLH_DSA_LENGTHS,
+  SLH_DSA_SHA2_128F_LENGTHS,
+  SlhDsaKey,
+  type SlhDsaKeyPair,
+  type SlhDsaLengths,
 } from './lib/keys';
 export {
   importPublicMlDsaJwk,
@@ -118,7 +129,13 @@ export type {
   GenerateRawKeyPairOptions,
   ImportRawKeyOptions,
   SignatureBackend,
+  SlhDsaSignatureBackend,
 } from './lib/primitives';
+export {
+  exportPublicSlhDsaJwk,
+  importPublicSlhDsaJwk,
+  type SlhDsaPublicJwk,
+} from './lib/slh-dsa-jwk';
 export {
   RESERVED_PROTECTED_HEADER_MEMBERS,
   sign,

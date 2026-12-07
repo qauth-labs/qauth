@@ -1,6 +1,12 @@
-import { isHybridClassicalAlgorithm, type SignatureAlgorithm } from './algorithms';
+import {
+  isHybridClassicalAlgorithm,
+  isSlhDsaAlgorithm,
+  type SignatureAlgorithm,
+  type SlhDsaAlgorithm,
+} from './algorithms';
 import { mlDsa44Backend, mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
-import type { SignatureBackend } from './primitives';
+import { slhDsaSha2128fBackend } from './backends/slh-dsa';
+import type { SignatureBackend, SlhDsaSignatureBackend } from './primitives';
 
 /**
  * Optional per-algorithm backend overrides installed at boot (#248 F11).
@@ -16,7 +22,18 @@ import type { SignatureBackend } from './primitives';
 const overrides = new Map<SignatureAlgorithm, SignatureBackend>();
 
 /**
- * Install a {@link SignatureBackend} as the implementation returned by
+ * The SLH-DSA overrides (#1247), apart from {@link overrides} because their
+ * backends have another shape: the server's signing pool (#1248) registers
+ * one here, so that every SLH-DSA signature runs on it.
+ */
+const slhDsaOverrides = new Map<SlhDsaAlgorithm, SlhDsaSignatureBackend>();
+
+/** The algorithms {@link getSignatureBackend} answers with a {@link SignatureBackend}, or refuses. */
+type ByteLevelAlgorithm = Exclude<SignatureAlgorithm, SlhDsaAlgorithm>;
+
+/**
+ * Install a {@link SignatureBackend} (or, for SLH-DSA, an
+ * {@link SlhDsaSignatureBackend}, #1247) as the implementation returned by
  * {@link getSignatureBackend} for its algorithm.
  *
  * Call this ONCE at boot, before any signing or verification. Swapping a
@@ -31,13 +48,19 @@ const overrides = new Map<SignatureAlgorithm, SignatureBackend>();
  * @param backend - Backend to install; registered under its own `algorithm`.
  * @throws Error if `backend.algorithm` has no byte-level backend slot.
  */
-export function registerSignatureBackend(backend: SignatureBackend): void {
+export function registerSignatureBackend(backend: SignatureBackend): void;
+export function registerSignatureBackend(backend: SlhDsaSignatureBackend): void;
+export function registerSignatureBackend(backend: SignatureBackend | SlhDsaSignatureBackend): void {
   if (isHybridClassicalAlgorithm(backend.algorithm)) {
     throw new Error(
       `'${backend.algorithm}' has no byte-level SignatureBackend — it is signed via the jose token layer (sign/verify).`
     );
   }
-  overrides.set(backend.algorithm, backend);
+  if (isSlhDsaAlgorithm(backend.algorithm)) {
+    slhDsaOverrides.set(backend.algorithm, backend as SlhDsaSignatureBackend);
+    return;
+  }
+  overrides.set(backend.algorithm, backend as SignatureBackend);
 }
 
 /**
@@ -46,6 +69,7 @@ export function registerSignatureBackend(backend: SignatureBackend): void {
  */
 export function resetSignatureBackends(): void {
   overrides.clear();
+  slhDsaOverrides.clear();
 }
 
 /**
@@ -69,13 +93,30 @@ export function resetSignatureBackends(): void {
  * algorithm to the union forces a compile error here until it is handled
  * (`assertNever` default arm).
  *
+ * An SLH-DSA parameter set (#1247) resolves to an
+ * {@link SlhDsaSignatureBackend}, whose `sign` is asynchronous; no
+ * `SIGNING_ALGORITHM_MODE` enables one yet (#1248 adds the modes), so on the
+ * server the allowlist refuses it.
+ *
  * @throws Error if `alg` is not in `enabledAlgorithms`, or has no byte-level
  * backend.
  */
 export function getSignatureBackend(
+  alg: SlhDsaAlgorithm,
+  enabledAlgorithms: readonly SignatureAlgorithm[]
+): SlhDsaSignatureBackend;
+export function getSignatureBackend(
+  alg: ByteLevelAlgorithm,
+  enabledAlgorithms: readonly SignatureAlgorithm[]
+): SignatureBackend;
+export function getSignatureBackend(
   alg: SignatureAlgorithm,
   enabledAlgorithms: readonly SignatureAlgorithm[]
-): SignatureBackend {
+): SignatureBackend | SlhDsaSignatureBackend;
+export function getSignatureBackend(
+  alg: SignatureAlgorithm,
+  enabledAlgorithms: readonly SignatureAlgorithm[]
+): SignatureBackend | SlhDsaSignatureBackend {
   if (!enabledAlgorithms.includes(alg)) {
     throw new Error(
       `Signature algorithm '${alg}' is not enabled (enabled: ${enabledAlgorithms.join(', ') || 'none'}). ` +
@@ -90,6 +131,8 @@ export function getSignatureBackend(
       return overrides.get('ML-DSA-65') ?? mlDsa65Backend;
     case 'ML-DSA-87':
       return overrides.get('ML-DSA-87') ?? mlDsa87Backend;
+    case 'SLH-DSA-SHA2-128f':
+      return slhDsaOverrides.get('SLH-DSA-SHA2-128f') ?? slhDsaSha2128fBackend;
     case 'EdDSA':
     case 'ES384':
       throw new Error(

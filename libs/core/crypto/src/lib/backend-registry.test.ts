@@ -6,7 +6,8 @@ import {
   resetSignatureBackends,
 } from './backend-registry';
 import { mlDsa65Backend, mlDsa87Backend } from './backends/ml-dsa';
-import type { SignatureBackend } from './primitives';
+import { slhDsaSha2128fBackend } from './backends/slh-dsa';
+import type { SignatureBackend, SlhDsaSignatureBackend } from './primitives';
 
 describe('getSignatureBackend (runtime algorithm gating)', () => {
   it('returns the ML-DSA-65 backend when the algorithm is enabled', () => {
@@ -94,5 +95,65 @@ describe('registerSignatureBackend (native-backend seam — #248 F11)', () => {
     expect(() =>
       registerSignatureBackend({ ...stub, algorithm: 'EdDSA' } as unknown as SignatureBackend)
     ).toThrow(/no byte-level SignatureBackend/);
+  });
+});
+
+describe('the SLH-DSA backend (#1247)', () => {
+  const slhStub = {
+    algorithm: 'SLH-DSA-SHA2-128f',
+    generateKeyPair: () => {
+      throw new Error('stub');
+    },
+    sign: () => Promise.reject(new Error('stub')),
+    verify: () => {
+      throw new Error('stub');
+    },
+    exportKey: () => {
+      throw new Error('stub');
+    },
+    importKey: () => {
+      throw new Error('stub');
+    },
+  } as unknown as SlhDsaSignatureBackend;
+
+  afterEach(() => {
+    resetSignatureBackends();
+  });
+
+  it('returns the node:crypto backend when SLH-DSA-SHA2-128f is enabled', () => {
+    const backend = getSignatureBackend('SLH-DSA-SHA2-128f', [
+      'ES384',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ]);
+    expect(backend).toBe(slhDsaSha2128fBackend);
+    expect(backend.algorithm).toBe('SLH-DSA-SHA2-128f');
+  });
+
+  it('goes through the operator allowlist like ML-DSA: no mode enables it yet', () => {
+    // Every SIGNING_ALGORITHM_MODE of today, ML-DSA modes included, leaves it out.
+    expect(() =>
+      getSignatureBackend('SLH-DSA-SHA2-128f', ['EdDSA', 'ES384', 'ML-DSA-65', 'ML-DSA-87'])
+    ).toThrow(/not enabled/);
+    // Enabling it does not enable ML-DSA either.
+    expect(() => getSignatureBackend('ML-DSA-87', ['SLH-DSA-SHA2-128f'])).toThrow(/not enabled/);
+  });
+
+  it('serves a registered SLH-DSA backend in place of the default, and reset restores it', () => {
+    registerSignatureBackend(slhStub);
+    expect(getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])).toBe(slhStub);
+    // It does not take an ML-DSA slot.
+    expect(getSignatureBackend('ML-DSA-65', ['ML-DSA-65'])).toBe(mlDsa65Backend);
+    resetSignatureBackends();
+    expect(getSignatureBackend('SLH-DSA-SHA2-128f', ['SLH-DSA-SHA2-128f'])).toBe(
+      slhDsaSha2128fBackend
+    );
+  });
+
+  it('does not let registration bypass the allowlist', () => {
+    registerSignatureBackend(slhStub);
+    expect(() => getSignatureBackend('SLH-DSA-SHA2-128f', ['ES384', 'ML-DSA-87'])).toThrow(
+      /not enabled/
+    );
   });
 });

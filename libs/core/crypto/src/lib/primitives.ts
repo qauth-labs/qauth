@@ -1,5 +1,5 @@
-import type { SignatureAlgorithm } from './algorithms';
-import type { MlDsaKey, RawSigningKeyPair } from './keys';
+import type { SignatureAlgorithm, SlhDsaAlgorithm } from './algorithms';
+import type { MlDsaKey, RawSigningKeyPair, SlhDsaKey, SlhDsaKeyPair } from './keys';
 
 /** Options for {@link SignatureBackend.generateKeyPair}. */
 export interface GenerateRawKeyPairOptions {
@@ -60,4 +60,55 @@ export interface SignatureBackend {
 
   /** Import a `base64url` key produced by {@link exportKey}. */
   importKey(encoded: string, kind: 'public' | 'private', options?: ImportRawKeyOptions): MlDsaKey;
+}
+
+/**
+ * The byte-level backend of a hash-based signature (FIPS 205 SLH-DSA, #1247):
+ * the {@link SignatureBackend} seam for the second post-quantum signature of a
+ * hybrid token (ADR-022, the 2026-12-05 amendment), with
+ * {@link SlhDsaKey}s in place of `MlDsaKey`s.
+ *
+ * It differs from {@link SignatureBackend} in one way: {@link sign} is
+ * asynchronous. An SLH-DSA-SHA2-128f signature takes about 25 ms of CPU, so
+ * it never runs on the event loop. The built-in backend hands it to
+ * `node:crypto`'s asynchronous `sign`; the server registers its own signing
+ * pool in its place (#1248) through `registerSignatureBackend`, and every
+ * caller of `getSignatureBackend` gets that one.
+ *
+ * Every operation is pure SLH-DSA (`slh_sign` and `slh_verify`, FIPS 205
+ * §10.2.1 and §10.3) with the empty context string, never HashSLH-DSA.
+ */
+export interface SlhDsaSignatureBackend {
+  /** The parameter set this backend implements. */
+  readonly algorithm: SlhDsaAlgorithm;
+
+  /** Generate a fresh key pair from the backend's CSPRNG. */
+  generateKeyPair(options?: GenerateRawKeyPairOptions): SlhDsaKeyPair;
+
+  /**
+   * Produce a detached signature over `message` with a private key, off the
+   * event loop.
+   * @throws Error (the promise rejects) if `privateKey` is not a private key
+   *   of this parameter set.
+   */
+  sign(privateKey: SlhDsaKey, message: Uint8Array): Promise<Uint8Array>;
+
+  /**
+   * Verify a detached signature: about 1.5 ms, so synchronous. Returns
+   * normally on success and throws
+   * {@link import('./errors').CryptoVerificationError} (`reason: 'invalid'`)
+   * on any failure, a signature of the wrong length included, with one
+   * failure vocabulary.
+   */
+  verify(publicKey: SlhDsaKey, message: Uint8Array, signature: Uint8Array): void;
+
+  /**
+   * Serialize a key to `base64url`: the FIPS 205 private key (64 bytes for
+   * SLH-DSA-SHA2-128f) or the public key (32 bytes).
+   * @throws Error if a private key is not extractable.
+   */
+  exportKey(key: SlhDsaKey): string;
+
+  /** Import a `base64url` key produced by {@link exportKey}. */
+  importKey(encoded: string, kind: 'public' | 'private', options?: ImportRawKeyOptions): SlhDsaKey;
 }
