@@ -39,6 +39,7 @@ const HBS_MEMBERS = ['pqc_hbs_alg', 'pqc_hbs_kid'];
 const PQC_MEMBERS = ['pqc_ver', 'pqc_alg', 'pqc_kid', ...HBS_MEMBERS];
 /** FIPS 205, Table 2: the signature of SLH-DSA-SHA2-128f. */
 const SLH_DSA_SHA2_128F_SIGNATURE_BYTES = 17088;
+const SLH_DSA_SHA2_128F_PUBLIC_KEY_BYTES = 32;
 
 const json = (segment: string): Record<string, unknown> =>
   JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
@@ -125,8 +126,10 @@ function read(input: ParallelHybridInput): Expected {
   if (hbsAlg !== 'SLH-DSA-SHA2-128f' || typeof hbsKid !== 'string') return fail('hbs-algorithm');
   if (!input.pqc_hbs_signature) return fail('hbs-signature-missing');
   // (12) Unpadded base64url only: Buffer.from would also read +, /, = and whitespace.
+  // A dangling final character is ignored too, so the bytes must spell it back.
   if (!/^[A-Za-z0-9_-]+$/.test(input.pqc_hbs_signature)) return fail('hbs-signature');
   const hbsSignature = Buffer.from(input.pqc_hbs_signature, 'base64url');
+  if (hbsSignature.toString('base64url') !== input.pqc_hbs_signature) return fail('hbs-signature');
   if (hbsSignature.length !== SLH_DSA_SHA2_128F_SIGNATURE_BYTES) return fail('hbs-signature');
   if (input.pqc_hbs_alg !== undefined && input.pqc_hbs_alg !== hbsAlg) {
     return fail('hbs-transport-alg');
@@ -137,10 +140,19 @@ function read(input: ParallelHybridInput): Expected {
   );
   const [slh] = hbsCandidates;
   if (hbsCandidates.length !== 1 || slh === undefined) return fail('hbs-key');
+  // Its pub is the 32-byte public key, in unpadded base64url.
+  const hbsPub = typeof slh.pub === 'string' ? slh.pub : '';
+  if (
+    !/^[A-Za-z0-9_-]+$/.test(hbsPub) ||
+    Buffer.from(hbsPub, 'base64url').toString('base64url') !== hbsPub ||
+    Buffer.from(hbsPub, 'base64url').length !== SLH_DSA_SHA2_128F_PUBLIC_KEY_BYTES
+  ) {
+    return fail('hbs-key');
+  }
   // (15) Pure SLH-DSA, empty context, over the same signing input. OpenSSL
   // imports an AKP SLH-DSA public key from its pub alone.
   const hbsKey = createPublicKey({
-    key: { kty: 'AKP', alg: hbsAlg, pub: slh.pub } as JsonWebKey,
+    key: { kty: 'AKP', alg: hbsAlg, pub: hbsPub } as JsonWebKey,
     format: 'jwk',
   });
   if (!verify(null, signingInput, hbsKey, hbsSignature)) return fail('hbs-signature');

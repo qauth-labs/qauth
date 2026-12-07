@@ -198,6 +198,17 @@ async function cases(): Promise<VectorCase[]> {
   const jwksHbsTwoKeys = { keys: [ec.jwk, ml87.jwk, slh1.jwk, slh2.jwk] };
   // Two SLH-DSA keys under one kid: the verifier does not try them in turn.
   const jwksHbsSameKid = { keys: [ec.jwk, ml87.jwk, slh1.jwk, { ...slh2.jwk, kid: SLH1_KID }] };
+  // The SLH-DSA key under the signed pqc_hbs_kid, its pub one byte short.
+  const jwksHbsMalformedKey = {
+    keys: [
+      ec.jwk,
+      ml87.jwk,
+      {
+        ...slh1.jwk,
+        pub: Buffer.from(slh1.jwk.pub, 'base64url').subarray(0, 31).toString('base64url'),
+      },
+    ],
+  };
 
   const claims = (n: number) => ({
     sub: 'throwaway-test-subject',
@@ -1046,6 +1057,13 @@ async function cases(): Promise<VectorCase[]> {
         "The valid hash-based signature spelled in base64's standard alphabet (+ and /): the same 17088 bytes to a lenient decoder, but not base64url, so one signature has one spelling.",
     },
     {
+      id: 'hbs-signature-trailing-character',
+      input: hbsInput(tHbs.token, { ...tHbsDelivered, pqc_hbs_signature: `${tHbsSignature}A` }),
+      expected: { valid: false, reason: 'hbs-signature' },
+      notes:
+        'The valid hash-based signature with one character more, 22785 in all: a lenient decoder drops the dangling character and reads the same 17088 bytes, but it is not unpadded base64url.',
+    },
+    {
       id: 'hbs-transport-alg-mismatch',
       input: hbsInput(tHbs.token, { ...tHbsDelivered, pqc_hbs_alg: UNSUPPORTED_HBS_ALG }),
       expected: { valid: false, reason: 'hbs-transport-alg' },
@@ -1076,6 +1094,13 @@ async function cases(): Promise<VectorCase[]> {
       expected: { valid: false, reason: 'hbs-key' },
       notes:
         'Two SLH-DSA keys of the set under the signed pqc_hbs_kid: exactly one must match, and the verifier does not try them in turn.',
+    },
+    {
+      id: 'hbs-kid-names-malformed-key',
+      input: hbsInput(tHbs.token, { ...tHbsDelivered, jwks: jwksHbsMalformedKey }),
+      expected: { valid: false, reason: 'hbs-key' },
+      notes:
+        'The one SLH-DSA key under the signed pqc_hbs_kid has a pub of 31 bytes, not 32: a key the set cannot hold is a key fault, not a signature fault.',
     },
     {
       id: 'hbs-signature-bit-flipped',
@@ -1126,9 +1151,9 @@ const DESCRIPTION = [
   '(9) If the header has neither pqc_hbs_alg nor pqc_hbs_kid, the token is valid unless require_pqc_hbs is true [hbs-required]; input.pqc_hbs_signature is then ignored. Otherwise the remaining checks all apply.',
   '(10) pqc_hbs_alg is the string SLH-DSA-SHA2-128f and pqc_hbs_kid is a string [hbs-algorithm].',
   '(11) input.pqc_hbs_signature is present and not empty [hbs-signature-missing].',
-  '(12) It is unpadded base64url (RFC 7515 §2: the URL-safe alphabet only, no padding, no whitespace) and decodes to exactly 17088 bytes [hbs-signature].',
+  '(12) It is unpadded base64url (RFC 7515 §2: the URL-safe alphabet only, no padding, no whitespace, no dangling final character) and decodes to exactly 17088 bytes [hbs-signature].',
   '(13) input.pqc_hbs_alg, when present, equals the header pqc_hbs_alg [hbs-transport-alg].',
-  '(14) Exactly one key of the set has the kid pqc_hbs_kid, kty AKP and alg equal to pqc_hbs_alg [hbs-key].',
+  '(14) Exactly one key of the set has the kid pqc_hbs_kid, kty AKP and alg equal to pqc_hbs_alg, and its pub is the 32-byte public key in unpadded base64url [hbs-key].',
   '(15) The detached SLH-DSA signature verifies with that key (FIPS 205 slh_verify: pure SLH-DSA, empty context, never HashSLH-DSA) over the same JWS signing input [hbs-signature].',
   'expected is {"valid":true} when every check passes, otherwise {"valid":false,"reason":"<reason>"}.',
 ].join(' ');

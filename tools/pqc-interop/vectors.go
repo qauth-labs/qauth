@@ -10,6 +10,7 @@ package main
 // OpenSSL or @noble/post-quantum either.
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -79,10 +80,11 @@ var mlDSAParameters = map[string]mldsa.Parameters{
 // jsonObject is a JSON object whose members are decoded on demand.
 type jsonObject map[string]json.RawMessage
 
-// str is the member's string value, and whether it is a string at all.
+// str is the member's string value, and whether it is a string at all. A
+// JSON null is no string: Go would decode it into "".
 func (o jsonObject) str(member string) (string, bool) {
 	raw, present := o[member]
-	if !present {
+	if !present || string(bytes.TrimSpace(raw)) == "null" {
 		return "", false
 	}
 	var value string
@@ -322,7 +324,7 @@ func readHashBased(token *compactJWS, keys []jsonObject, encoded, transportAlg *
 	if transportAlg != nil && *transportAlg != hbsAlg {
 		return refused("hbs-transport-alg")
 	}
-	// (14) Exactly one key.
+	// (14) Exactly one key, whose pub is a public key of the set.
 	var candidates []jsonObject
 	for _, key := range keys {
 		kty, _ := key.str("kty")
@@ -335,17 +337,17 @@ func readHashBased(token *compactJWS, keys []jsonObject, encoded, transportAlg *
 	if len(candidates) != 1 {
 		return refused("hbs-key")
 	}
-	// (15) Pure SLH-DSA (slh_verify, FIPS 205 Algorithm 24), the empty context,
-	// over the same signing input.
 	pub, _ := candidates[0].str("pub")
 	rawKey, err := decodeBase64URL(pub)
 	if err != nil {
-		return refused("hbs-signature")
+		return refused("hbs-key")
 	}
 	key := slhdsa.PublicKey{ID: slhdsa.SHA2_128f}
 	if key.UnmarshalBinary(rawKey) != nil {
-		return refused("hbs-signature")
+		return refused("hbs-key")
 	}
+	// (15) Pure SLH-DSA (slh_verify, FIPS 205 Algorithm 24), the empty context,
+	// over the same signing input.
 	if !slhdsa.Verify(&key, slhdsa.NewMessage(token.signingInput), signature, nil) {
 		return refused("hbs-signature")
 	}
