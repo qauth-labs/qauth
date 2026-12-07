@@ -69,7 +69,10 @@ export const REALM_OPERATION_IDS = Object.freeze({
  * view, each secret field as `<name>Set`, and the counter they were read at.
  */
 export interface RealmPolicyState {
-  /** The policies' counter (`policies_version`): the realm's `ETag`. */
+  /**
+   * The realm's version (`policies_version`), its `ETag`: it moves with its
+   * policies, and when it is disabled or enabled or its hosts change (#694).
+   */
   readonly version: number;
   /** The `representation` view of the policies: never a secret's value. */
   readonly policies: Readonly<Record<string, unknown>>;

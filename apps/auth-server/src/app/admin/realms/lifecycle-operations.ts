@@ -74,11 +74,15 @@ export interface RealmHostView {
 
 /**
  * What `realms.delete` is judged and approved against, as its `loadState`
- * reads it: the realm as it stands, and the version of its policies, which
- * is the realm's `ETag` and what `If-Match` names.
+ * reads it: the realm as it stands, and its version, which is the realm's
+ * `ETag` and what `If-Match` names.
  */
 export interface RealmDeletionState {
-  /** The policies' counter (`policies_version`): the realm's `ETag`. */
+  /**
+   * The realm's version (`policies_version`), its `ETag`. It moves with its
+   * policies, and when it is disabled or enabled or its hosts change, so an
+   * approval of its deletion binds what the approver was shown.
+   */
   readonly version: number;
   readonly id: string;
   readonly name: string;

@@ -481,6 +481,16 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
   lockPolicyRecord(realmId: string, tx: DbClient): Promise<RealmPolicyRecord | undefined>;
 
   /**
+   * Advance the realm's version, `policies_version`, for a change of the
+   * realm that is not one of its policies: whether it is enabled, and its
+   * hosts (#694). The version is the realm's ETag, and the state an approval
+   * filed against the realm binds, a deletion's included: one filed before
+   * the change no longer matches it. A realm whose policies are not seeded
+   * yet (version 0) keeps 0, which its seeding moves.
+   */
+  advanceVersion(realmId: string, tx: DbClient): Promise<void>;
+
+  /**
    * Add an endpoint host to a realm. An IP literal is allowed.
    *
    * @throws InvalidRealmHostError if the host cannot be a realm host
@@ -1104,6 +1114,13 @@ export function createRealmsRepository(
         .where(eq(realms.id, realmId))
         .for('no key update');
       return realm === undefined ? undefined : realmPolicyRecord(realm);
+    },
+
+    async advanceVersion(realmId: string, tx: DbClient): Promise<void> {
+      await tx
+        .update(realms)
+        .set({ policiesVersion: sql`${realms.policiesVersion} + 1`, updatedAt: Date.now() })
+        .where(and(eq(realms.id, realmId), sql`${realms.policiesVersion} > 0`));
     },
 
     async addEndpointHost(realmId: string, host: string, tx?: DbClient): Promise<RealmHost> {

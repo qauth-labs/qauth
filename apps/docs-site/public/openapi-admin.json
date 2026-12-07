@@ -1497,7 +1497,7 @@
       "get": {
         "operationId": "realms.get",
         "summary": "Read a realm and its policies",
-        "description": "The ETag is the version of the realm's policies: a policy patch names it in If-Match.",
+        "description": "The ETag is the realm's version, which moves when its policies change, when it is disabled or enabled, and when its hosts change: a policy patch names it in If-Match.",
         "parameters": [
           {
             "schema": {

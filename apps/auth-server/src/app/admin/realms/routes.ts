@@ -432,7 +432,7 @@ export const realmRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Read a realm and its policies',
         description:
-          "The ETag is the version of the realm's policies: a policy patch names it in If-Match.",
+          "The ETag is the realm's version, which moves when its policies change, when it is disabled or enabled, and when its hosts change: a policy patch names it in If-Match.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         response: { 200: realmSchema },

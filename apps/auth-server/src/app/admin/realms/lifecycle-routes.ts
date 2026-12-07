@@ -465,15 +465,24 @@ function hostRefusal(error: unknown, pointer: '/issuer' | '/host'): unknown {
 }
 
 /**
- * The issuer's host, the new realm's issuer host.
+ * The issuer's host, the new realm's issuer host. A new realm's issuer is an
+ * origin with no path: realms are told apart by host, the server's routes sit
+ * at the host's root, and the issuer is permanent. Only a default realm
+ * upgraded from 0.1 keeps an issuer with a path.
  *
- * @throws UnprocessableContentError when the issuer is not a URL
+ * @throws UnprocessableContentError when the issuer is not a URL, or has a path
  */
 function requireIssuerHost(issuer: string): string {
   const host = issuerHostOf(issuer);
   if (host === undefined || host === '') {
     throw new UnprocessableContentError(
       [{ pointer: '/issuer', message: 'is not a URL' }],
+      REALM_HOST_REFUSED_MESSAGE
+    );
+  }
+  if (new URL(issuer).pathname !== '/') {
+    throw new UnprocessableContentError(
+      [{ pointer: '/issuer', message: 'has a path: a realm issuer is an origin' }],
       REALM_HOST_REFUSED_MESSAGE
     );
   }
@@ -676,6 +685,9 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
   ) => {
     const caller = requestAdminCaller(request);
     const tx = adminTransaction(request);
+    // The realm's row first, so a concurrent disable or enable waits and then
+    // reads what this one wrote: a change is recorded once.
+    await request.server.repositories.realms.lockPolicyRecord(caller.targetRealm.id, tx);
     const realm = await request.server.repositories.realms.findById(caller.targetRealm.id, tx);
     if (realm === undefined) throw new NotFoundError('Realm', caller.targetRealm.id);
     // The operator realm's admins administer every realm, so it is never
@@ -683,6 +695,9 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     if (!enabled && realm.isOperator) throw new RealmLifecycleConflictError('operator_realm');
     if (realm.enabled !== enabled) {
       await request.server.repositories.realms.update(realm.id, { enabled }, tx);
+      // An approval filed against the realm as it was, a deletion's
+      // included, no longer matches it.
+      await request.server.repositories.realms.advanceVersion(realm.id, tx);
       await recordRealmChange(
         request,
         operation.id,
@@ -814,6 +829,11 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
+      // The realm's row first, so host changes of one realm run one at a time
+      // and each records the list it changed.
+      if ((await request.server.repositories.realms.lockPolicyRecord(realmId, tx)) === undefined) {
+        throw new NotFoundError('Realm', realmId);
+      }
       const before = await request.server.repositories.realms.listHosts(realmId, tx);
       let added;
       try {
@@ -825,6 +845,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (error) {
         throw hostRefusal(error, '/host');
       }
+      await request.server.repositories.realms.advanceVersion(realmId, tx);
       await recordRealmChange(
         request,
         operations.addHost.id,
@@ -858,6 +879,9 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
+      if ((await request.server.repositories.realms.lockPolicyRecord(realmId, tx)) === undefined) {
+        throw new NotFoundError('Realm', realmId);
+      }
       const before = await request.server.repositories.realms.listHosts(realmId, tx);
       const asked = storedHostOf(request.params.host);
       if (before.some(({ host, kind }) => kind === 'primary' && host === asked)) {
@@ -872,6 +896,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
       ) {
         throw new NotFoundError('Realm host', request.params.host);
       }
+      await request.server.repositories.realms.advanceVersion(realmId, tx);
       const after = await request.server.repositories.realms.listHosts(realmId, tx);
       await recordRealmChange(
         request,
