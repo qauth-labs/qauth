@@ -469,8 +469,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pqc_ver_values_supported` while a realm publishes an SLH-DSA key. Migration
   0090 copies each published key's `pair_id` into `realm_public_keys`, filled
   by a trigger, so every role can find a token's set. The authorization code
-  grant signs the access token and the ID token at once. With no new setting,
-  nothing changes.
+  grant signs the access token and the ID token at once, and the code and
+  refresh token grants now sign before their transaction opens rather than
+  inside it, so a token waiting on the pool holds no database connection or
+  row lock. A token that cannot be signed still leaves the code or the
+  refresh token usable and records no `token.issued`; a request that loses a
+  concurrent redemption or rotation discards the token it signed. With no new
+  setting, nothing else changes.
 
 ### Changed
 
