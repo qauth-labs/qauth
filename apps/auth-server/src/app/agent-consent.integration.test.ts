@@ -31,6 +31,11 @@ import {
  * and `prompt=none`, which may show no screen, answers `consent_required`.
  * A client that is not an agent sees neither line and keeps the skip.
  *
+ * #916: when a stored consent already covers an agent's request, the page says
+ * it keeps working until revoked in place of the "Remember this decision" box,
+ * and the code is remembered; otherwise the box decides, and a code allowed
+ * with it unticked gets no refresh token, whatever consent is stored.
+ *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
@@ -45,6 +50,10 @@ const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
 const AGENT_LINE = 'is an AI agent.';
 const PERSISTENCE_LINE = 'It may keep working until you revoke it';
+/** #916: the line an agent's page shows in place of the box under a covering consent. */
+const STORED_LINE =
+  'Your earlier consent already covers this access. It keeps working until you revoke it.';
+const BOX = '<input type="checkbox" name="allow_forever" value="1" checked />';
 
 describe('the consent screen for an AI agent client (#845, real containers)', () => {
   let infra: E2eInfrastructure | undefined;
@@ -173,8 +182,17 @@ describe('the consent screen for an AI agent client (#845, real containers)', ()
     return { body: screen.body, verifier };
   }
 
-  /** Allow the page, with "Remember this decision" ticked, and return the code. */
-  async function allow(app: FastifyInstance, cookie: string, page: string): Promise<string> {
+  /**
+   * Allow the page and return the code: with "Remember this decision" ticked
+   * unless `remember` is false, which posts no `allow_forever`, as an unticked
+   * box or a page without one does.
+   */
+  async function allow(
+    app: FastifyInstance,
+    cookie: string,
+    page: string,
+    remember = true
+  ): Promise<string> {
     const hidden = Object.fromEntries(
       [...page.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)].map(
         ([, name, value]) => [name, decodeHtmlEntities(value)]
@@ -188,7 +206,7 @@ describe('the consent screen for an AI agent client (#845, real containers)', ()
         ...hidden,
         csrf_token: extractCsrfToken(page),
         decision: 'allow',
-        allow_forever: '1',
+        ...(remember ? { allow_forever: '1' } : {}),
       }).toString(),
     });
     expect(decision.statusCode).toBe(302);
@@ -207,6 +225,53 @@ describe('the consent screen for an AI agent client (#845, real containers)', ()
       headers: FORM,
       payload: new URLSearchParams(form).toString(),
     });
+  }
+
+  /** Exchange an agent's code; the token response's body. */
+  async function exchange(
+    app: FastifyInstance,
+    code: string,
+    verifier: string
+  ): Promise<Record<string, unknown>> {
+    const response = await tokenRequest(app, {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT_URI,
+      client_id: AGENT_ID,
+      code_verifier: verifier,
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json() as Record<string, unknown>;
+  }
+
+  /**
+   * The stored `remembered` of an agent's code (#916), whose row also says the
+   * approval was given to an agent (`agent_client`).
+   */
+  async function rememberedOf(app: FastifyInstance, code: string): Promise<boolean> {
+    const { rows } = await app.dbPool.query<{ remembered: boolean; agent_client: boolean }>(
+      'SELECT remembered, agent_client FROM authorization_codes WHERE code = $1',
+      [code]
+    );
+    expect(rows[0].agent_client).toBe(true);
+    return rows[0].remembered;
+  }
+
+  /** The user's active consents for `clientId`: their sorted scopes and when they were granted. */
+  async function consentsOf(
+    app: FastifyInstance,
+    clientId: string
+  ): Promise<{ scopes: string[]; grantedAt: string }[]> {
+    const { rows } = await app.dbPool.query<{ scopes: string[]; granted_at: string }>(
+      `SELECT c.scopes, c.granted_at FROM oauth_consents c
+       JOIN oauth_clients o ON o.id = c.oauth_client_id
+       WHERE o.client_id = $1 AND c.revoked_at IS NULL`,
+      [clientId]
+    );
+    return rows.map((row) => ({
+      scopes: [...row.scopes].sort(),
+      grantedAt: String(row.granted_at),
+    }));
   }
 
   async function codesOf(app: FastifyInstance, clientId: string): Promise<number> {
@@ -373,6 +438,79 @@ describe('the consent screen for an AI agent client (#845, real containers)', ()
     expect(
       new URL(control.response.headers['location'] as string).searchParams.get('code')
     ).not.toBeNull();
+  });
+
+  it('keeps the box on an agent’s page no stored consent covers, and a code allowed with it unticked gets no refresh token, even under a consent stored since (#916)', async () => {
+    const app = server();
+    await setRealmLimit(app, null);
+    const cookie = await signedInUser(app);
+
+    // No stored consent: the page offers the box, ticked.
+    const first = await consentScreen(app, cookie, AGENT_ID);
+    expect(first.body).toContain(BOX);
+    expect(first.body).not.toContain(STORED_LINE);
+    // The user unticks it.
+    const once = await allow(app, cookie, first.body, false);
+    expect(await rememberedOf(app, once)).toBe(false);
+    expect(await consentsOf(app, AGENT_ID)).toEqual([]);
+
+    // In another visit the user ticks it: a consent covering the request is
+    // stored, and that code starts a refresh-token family.
+    const second = await consentScreen(app, cookie, AGENT_ID);
+    expect(second.body).toContain(BOX);
+    const kept = await allow(app, cookie, second.body, true);
+    expect(await rememberedOf(app, kept)).toBe(true);
+    expect(await consentsOf(app, AGENT_ID)).toHaveLength(1);
+
+    // The code allowed unticked still gets the access token alone: the
+    // consent stored since does not stand in for the box the user left
+    // unticked. The remembered one gets its refresh token.
+    const unticked = await exchange(app, once, first.verifier);
+    expect(unticked['access_token']).toEqual(expect.any(String));
+    expect(unticked).not.toHaveProperty('refresh_token');
+    const ticked = await exchange(app, kept, second.verifier);
+    expect(ticked['refresh_token']).toEqual(expect.any(String));
+  });
+
+  it('says on an agent’s page that a covering stored consent keeps working until revoked, shows no box, and the code gets a refresh token (#916)', async () => {
+    const app = server();
+    await setRealmLimit(app, null);
+    const cookie = await signedInUser(app, { remembered: true });
+
+    const before = await consentsOf(app, AGENT_ID);
+    expect(before.map((consent) => consent.scopes)).toEqual([[...SCOPES].sort()]);
+
+    const { body, verifier } = await consentScreen(app, cookie, AGENT_ID);
+    expect(body).toContain(`<p class="remembered">${STORED_LINE}</p>`);
+    expect(body).not.toContain('name="allow_forever"');
+    expect(body).not.toContain('Remember this decision');
+    // The agent lines are unchanged.
+    expect(body).toContain('<p>This app is an AI agent.</p>');
+    expect(body).toContain(`<p>${PERSISTENCE_LINE}.</p>`);
+
+    // The form has no box to post: the code is remembered, and the stored
+    // consent is the one the user keeps, unchanged.
+    const code = await allow(app, cookie, body, false);
+    expect(await rememberedOf(app, code)).toBe(true);
+    expect(await consentsOf(app, AGENT_ID)).toEqual(before);
+
+    const tokens = await exchange(app, code, verifier);
+    expect(tokens['refresh_token']).toEqual(expect.any(String));
+  });
+
+  it('keeps the box for a client that is not an agent when it sees the page under a covering consent (#916)', async () => {
+    const app = server();
+    await setRealmLimit(app, null);
+    const cookie = await signedInUser(app, { remembered: true });
+
+    // prompt=consent shows the page to a client whose stored consent covers it.
+    const { response } = await authorize(app, cookie, APP_ID, { prompt: 'consent' });
+    const location = response.headers['location'] as string;
+    expect(location.startsWith('/ui/consent?')).toBe(true);
+    const screen = await app.inject({ method: 'GET', url: location, headers: { cookie } });
+    expect(screen.statusCode).toBe(200);
+    expect(screen.body).toContain(BOX);
+    expect(screen.body).not.toContain(STORED_LINE);
   });
 
   it('puts nothing the client declared on the agent line', async () => {

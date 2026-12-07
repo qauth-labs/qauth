@@ -24,6 +24,8 @@ export interface AuthorizationResponse {
   readonly params: URLSearchParams;
   /** The pages the browser was shown, in order. */
   readonly pages: readonly Page[];
+  /** The HTML of each page, in the order of {@link pages}. */
+  readonly pageHtml: readonly string[];
   /** Every response on the way, in order. */
   readonly hops: readonly Hop[];
 }
@@ -69,13 +71,20 @@ export class Browser {
     const target = new URL(redirectUri);
     const stopAt = (url: URL) => isRedirectTarget(url, target);
     const pages: Page[] = [];
+    const pageHtml: string[] = [];
     const hops: Hop[] = [];
 
     let result: FollowResult = await followRedirects(this.jar, authorizationUrl, { stopAt });
     for (;;) {
       hops.push(...result.hops);
       if (result.stoppedAt) {
-        return { url: result.stoppedAt, params: result.stoppedAt.searchParams, pages, hops };
+        return {
+          url: result.stoppedAt,
+          params: result.stoppedAt.searchParams,
+          pages,
+          pageHtml,
+          hops,
+        };
       }
       const last = result.hops[result.hops.length - 1];
       const html = await result.response.text();
@@ -97,12 +106,14 @@ export class Browser {
           );
         }
         pages.push('sign-in');
+        pageHtml.push(html);
         body = formBody(login, {
           set: { email: options.credentials.email, password: options.credentials.password },
         });
         action = login.action;
       } else if (consent) {
         pages.push('consent');
+        pageHtml.push(html);
         body = formBody(consent, {
           set: options.rememberConsent === false ? { allow_forever: null } : {},
           press: options.decision ?? 'allow',

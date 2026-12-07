@@ -24,8 +24,10 @@ import { isClientUsable, unusableClientError } from '../../helpers/client-status
 import {
   agentPersistenceLine,
   canSkipConsent,
+  consentCovers,
   describeScope,
   forcesLoginPrompt,
+  STORED_CONSENT_LINE,
 } from '../../helpers/consent';
 import { malformedDpopJktError, readAuthorizationDpopJkt } from '../../helpers/dpop';
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
@@ -82,6 +84,26 @@ function resourceSetsEqual(a: readonly string[], b: readonly string[]): boolean 
   const left = new Set(a);
   const right = new Set(b);
   return left.size === right.size && [...right].every((r) => left.has(r));
+}
+
+/**
+ * Whether an active stored consent of the user's covers `request` (#916): the
+ * request's scopes at every RFC 8707 resource it names (`consentCovers`), the
+ * rule `/oauth/token` starts a refresh-token family under.
+ */
+async function storedConsentCoversRequest(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string,
+  oauthClientId: string,
+  request: { scopes: string[]; resources: readonly string[] }
+): Promise<boolean> {
+  const consent = await fastify.repositories.oauthConsents.findActive(
+    realmId,
+    userId,
+    oauthClientId
+  );
+  return consent !== undefined && consentCovers(consent, request.scopes, request.resources);
 }
 
 /**
@@ -224,8 +246,12 @@ function consentPage(opts: {
    * ADR-014 §11 (#845): for an agent client (fail-closed `isAgentClient`), the
    * realm's `sso_max_lifespan` the persistence line names, `null` when the
    * realm sets none. Absent for any other client, whose page has neither line.
+   *
+   * `storedConsent` (#916): a stored consent of the user's already covers the
+   * request, so the page says that consent keeps working until it is revoked
+   * in place of the "Remember this decision" box, which could not change it.
    */
-  agent?: { ssoMaxLifespanSeconds: number | null };
+  agent?: { ssoMaxLifespanSeconds: number | null; storedConsent: boolean };
 }): string {
   const scopeRows = opts.scopes.length
     ? opts.scopes.map(
@@ -255,6 +281,21 @@ function consentPage(opts: {
         <p>${agentPersistenceLine(opts.agent.ssoMaxLifespanSeconds)}</p>
       </div>`
     : safe('');
+
+  // #916: for an agent, unticking the box would not stop a stored consent
+  // that already covers the request, so the page offers no box there: it
+  // says the consent keeps working until revoked, and the code is recorded
+  // as remembered. That page alone posts `stored_consent=1`, which the POST
+  // requires beside the session's binding, so a page with the box submitted
+  // after another tab rebound the client never reads as one without it.
+  // Every other page offers the box, ticked by default.
+  const remember = opts.agent?.storedConsent
+    ? html`<p class="remembered">${STORED_CONSENT_LINE}</p>
+        <input type="hidden" name="stored_consent" value="1" />`
+    : html`<label class="forever">
+        <input type="checkbox" name="allow_forever" value="1" checked />
+        Remember this decision
+      </label>`;
 
   return render(
     html`<!doctype html>
@@ -351,6 +392,10 @@ function consentPage(opts: {
               font-weight: var(--font-weight-regular);
               color: var(--body);
             }
+            .remembered {
+              margin: 1rem 0 0;
+              color: var(--body);
+            }
           </style>
         </head>
         <body>
@@ -363,11 +408,7 @@ function consentPage(opts: {
             <ul class="scopes">
               ${scopeRows}
             </ul>
-            ${audienceBlock}
-            <label class="forever">
-              <input type="checkbox" name="allow_forever" value="1" checked />
-              Remember this decision
-            </label>
+            ${audienceBlock} ${remember}
             <input type="hidden" name="csrf_token" value="${opts.csrfToken}" />
             ${hidden}
             <div class="actions">
@@ -525,6 +566,21 @@ export default async function (fastify: FastifyInstance) {
       // session: rendering this screen writes Redis only.
       const side = await readSessionSideRecord(fastify, session);
 
+      // #916: whether a stored consent of the user's already covers what an
+      // agent's page lists, by the rule `/oauth/token` mints a refresh token
+      // under (`consentCovers`: these scopes at every resource named). Such a
+      // page shows no "Remember this decision" box, which could not stop that
+      // consent. Never for any other client: a stored consent that covers its
+      // request skips the page, so a page it sees (`prompt=consent`, a scope
+      // elevation) keeps the box.
+      const agent = isAgentClient(client);
+      const storedConsent =
+        agent &&
+        (await storedConsentCoversRequest(fastify, realm.id, session.userId, client.id, {
+          scopes,
+          resources,
+        }));
+
       // Reuse the session's existing CSRF token if present; only mint a
       // fresh one when none exists yet. Rotating on every GET would break
       // multi-tab flows: opening the consent page in a second tab would
@@ -547,8 +603,10 @@ export default async function (fastify: FastifyInstance) {
       await writeSessionSideRecord(fastify, session, {
         csrfToken,
         // ADR-014 §11 (#845): whether this page names the client as an AI
-        // agent, which the POST checks the client still is.
-        consent: { clientId: client.clientId, scopes, resources, agent: isAgentClient(client) },
+        // agent, which the POST checks the client still is; and whether it
+        // showed the stored consent in place of the box (#916), which the
+        // POST records on the code.
+        consent: { clientId: client.clientId, scopes, resources, agent, stored: storedConsent },
       });
 
       reply.header('Content-Type', 'text/html; charset=utf-8');
@@ -622,9 +680,7 @@ export default async function (fastify: FastifyInstance) {
           // ADR-014 §11 (#845): the AI-agent line and the persistence line,
           // which names the realm's `sso_max_lifespan` (#552) when it sets
           // one. Read from the request realm's row, as /oauth/token reads it.
-          agent: isAgentClient(client)
-            ? { ssoMaxLifespanSeconds: realm.ssoMaxLifespan }
-            : undefined,
+          agent: agent ? { ssoMaxLifespanSeconds: realm.ssoMaxLifespan, storedConsent } : undefined,
         })
       );
     }
@@ -961,6 +1017,29 @@ export default async function (fastify: FastifyInstance) {
       // not persisted is one-time: /oauth/token mints a refresh token only
       // under a stored consent, the row the user can list and revoke.
       //
+      // #916: the code records whether the approval was remembered, and
+      // /oauth/token mints an agent a refresh token only for a code that
+      // was, so an agent approved with the box unticked gets none under a
+      // consent stored before. An agent page that showed a stored consent in
+      // place of the box (bound by the GET, for this client, only while it
+      // is still the agent the page named) is remembered and stores nothing
+      // of its own: the stored consent is the one the user can revoke, and
+      // one revoked since the page gives no refresh token at /oauth/token.
+      // A binding without the flag (a record written by a node of the
+      // previous release) reads as a page with the box.
+      //
+      // The form must say so too: only that page posts `stored_consent=1`.
+      // The binding is per client and every GET rewrites it, so a page with
+      // the box, opened before a covering consent was stored and submitted
+      // after a second tab rebound the client, would otherwise read as the
+      // page without it, and an unticked box as remembered. The marker
+      // posted against a binding without the flag reads as the box as well.
+      // A forged marker buys no more than ticking the box: /oauth/token still
+      // needs a covering stored consent, and nothing is stored here.
+      const storedShown =
+        shownAsAgent && side.consentStored[client.clientId] === true && body.stored_consent === '1';
+      const remembered = storedShown || body.allow_forever === '1';
+      //
       // #549: the code, the record of the client this session served
       // (`session_clients`, what back-channel logout reads) and the
       // remembered grant commit together, in one READ COMMITTED transaction
@@ -993,10 +1072,14 @@ export default async function (fastify: FastifyInstance) {
             state: body.state ?? null,
             // RFC 9449 §10 (#480): the DPoP key the token request must prove.
             dpopJkt: dpopJkt.kind === 'bound' ? dpopJkt.jkt : null,
+            remembered,
+            // #916: the page named the client an agent, which the check
+            // above holds it still is.
+            agentClient: shownAsAgent,
           },
           tx
         );
-        if (outcome !== 'session_ended' && body.allow_forever === '1') {
+        if (outcome !== 'session_ended' && !storedShown && body.allow_forever === '1') {
           await fastify.repositories.oauthConsents.upsertGrant(
             realm.id,
             session.userId,
@@ -1053,7 +1136,7 @@ export default async function (fastify: FastifyInstance) {
         'urn:qauth:event:consent.granted:v1-rc.0',
         {
           scopes,
-          remembered: body.allow_forever === '1',
+          remembered,
           ...(dangerousGranted.length > 0 ? { dangerousScopes: dangerousGranted } : {}),
         },
         { realmId: realm.id, userId: session.userId, clientId: client.clientId, actor: 'user' }

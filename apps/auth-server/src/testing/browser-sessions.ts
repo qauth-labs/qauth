@@ -377,6 +377,12 @@ export interface FakeSideRecordSeed {
    * `consentScopes` too. A client left out was shown as no agent.
    */
   consentAgent?: Record<string, boolean>;
+  /**
+   * Whether the bound page said a stored consent already covers the request
+   * and showed no box (#916), by `client_id`; each client needs
+   * `consentScopes` too. A client left out was shown the box.
+   */
+  consentStored?: Record<string, boolean>;
 }
 
 /**
@@ -452,6 +458,7 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
         for (const clientId of [
           ...Object.keys(side.consentResources ?? {}),
           ...Object.keys(side.consentAgent ?? {}),
+          ...Object.keys(side.consentStored ?? {}),
         ]) {
           if (side.consentScopes?.[clientId] === undefined) {
             throw new Error(`seed consentScopes for ${clientId} with its other bindings`);
@@ -464,6 +471,7 @@ export function createBrowserSessionFixture(): BrowserSessionFixture {
               scopes,
               resources: side.consentResources?.[clientId] ?? [],
               agent: side.consentAgent?.[clientId] ?? false,
+              stored: side.consentStored?.[clientId] ?? false,
             },
           });
         }

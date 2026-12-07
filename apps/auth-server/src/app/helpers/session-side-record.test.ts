@@ -35,6 +35,7 @@ describe('session side record', () => {
       consentScopes: {},
       consentResources: {},
       consentAgent: {},
+      consentStored: {},
     });
   });
 
@@ -42,7 +43,13 @@ describe('session side record', () => {
     await writeSessionSideRecord(fastify, SESSION, { identifier: 'alice@example.com' });
     await writeSessionSideRecord(fastify, SESSION, {
       csrfToken: 'consent-token',
-      consent: { clientId: 'app-1', scopes: ['openid', 'email'], resources: [], agent: false },
+      consent: {
+        clientId: 'app-1',
+        scopes: ['openid', 'email'],
+        resources: [],
+        agent: false,
+        stored: false,
+      },
     });
     await writeSessionSideRecord(fastify, SESSION, { apiCsrfToken: 'api-token' });
     await writeSessionSideRecord(fastify, SESSION, {
@@ -51,6 +58,7 @@ describe('session side record', () => {
         scopes: ['read:foo'],
         resources: ['https://api.example'],
         agent: true,
+        stored: true,
       },
     });
 
@@ -63,6 +71,7 @@ describe('session side record', () => {
       consentScopes: { 'app-1': ['openid', 'email'], 'app-2': ['read:foo'] },
       consentResources: { 'app-1': [], 'app-2': ['https://api.example'] },
       consentAgent: { 'app-1': false, 'app-2': true },
+      consentStored: { 'app-1': false, 'app-2': true },
     });
     expect([...(redis.hashes.get(KEY)?.keys() ?? [])].sort()).toEqual([
       'apiCsrfToken',
@@ -72,6 +81,8 @@ describe('session side record', () => {
       'consentResources:app-2',
       'consentScopes:app-1',
       'consentScopes:app-2',
+      'consentStored:app-1',
+      'consentStored:app-2',
       'csrfToken',
       'identifier',
     ]);
@@ -104,10 +115,17 @@ describe('session side record', () => {
         scopes: ['read:foo', 'write:foo'],
         resources: [],
         agent: false,
+        stored: false,
       },
     });
     await writeSessionSideRecord(fastify, SESSION, {
-      consent: { clientId: 'app-1', scopes: ['read:foo'], resources: [], agent: false },
+      consent: {
+        clientId: 'app-1',
+        scopes: ['read:foo'],
+        resources: [],
+        agent: false,
+        stored: false,
+      },
     });
 
     const side = await readSessionSideRecord(fastify, SESSION);
@@ -122,6 +140,7 @@ describe('session side record', () => {
         ['consentScopes:app-2', '{"scope":"admin"}'],
         ['consentResources:app-3', '[1,2]'],
         ['consentAgent:app-4', 'true'],
+        ['consentStored:app-5', 'yes'],
         ['somethingElse', 'x'],
       ])
     );
@@ -130,6 +149,7 @@ describe('session side record', () => {
       consentScopes: {},
       consentResources: {},
       consentAgent: {},
+      consentStored: {},
     });
   });
 

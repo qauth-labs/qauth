@@ -25,7 +25,7 @@ actions:
     # internal: invoked by core.consent-page, core.consent and core.authorization (the consent skip of
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10)
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:103
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:121
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -43,6 +43,8 @@ actions:
         - assuranceLevel
         - sessionExpiresAt
         - dpopJkt
+        - remembered
+        - agentClient
       properties:
         oauthClientId: { type: string, format: uuid }
         userId: { type: string, format: uuid }
@@ -57,6 +59,12 @@ actions:
         assuranceLevel: { enum: [substantial, high, null] } # null for a password sign-in
         sessionExpiresAt: { type: [integer, 'null'] } # the session's absolute end, which caps the refresh family
         dpopJkt: { type: [string, 'null'], pattern: '^[A-Za-z0-9_-]{43}$' }
+        # #916: the approval stands for later requests: the box ticked, the agent page that showed a covering stored
+        # consent, or the consent skip; /oauth/token mints an agent a refresh token only for a code where it is true
+        remembered: { type: boolean }
+        # #916: the client was an agent when the approval was given; /oauth/token holds the code to the rule of
+        # remembered when this is true or the client is an agent at the exchange
+        agentClient: { type: boolean }
     result: { type: string } # the code sent to the client, 32 random bytes in base64url: a credential, in no example
     sideEffects:
       - >-

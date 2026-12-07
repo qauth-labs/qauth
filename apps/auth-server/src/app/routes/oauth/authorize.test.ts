@@ -521,6 +521,8 @@ describeModes('GET /oauth/authorize — session-cookie integration', () => {
     const recordClient = fastify.repositories.sessions.recordClient as unknown as Mock;
     const [code, tx] = create.mock.calls[0];
     expect(code).toMatchObject({ sessionId: 'sid-549', userId: 'user-1' });
+    // #916: the skip rests on a standing approval, and never serves an agent.
+    expect(code).toMatchObject({ remembered: true, agentClient: false });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith(REALM.id, 'sid-549', CLIENT.id, tx);
     // READ COMMITTED, so the share locks see a revocation that made them wait.
     expect(fastify.db.transaction).toHaveBeenCalledWith(expect.any(Function), {

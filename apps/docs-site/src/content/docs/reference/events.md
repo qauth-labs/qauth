@@ -710,11 +710,11 @@ A user granted a client the scopes it asked for.
 - Subject: `user`, when known
 - Schema: [consent.granted.v1-rc.0.json](/schemas/events/consent.granted.v1-rc.0.json)
 
-| Member            | Type            | Required | Meaning                                                             |
-| ----------------- | --------------- | -------- | ------------------------------------------------------------------- |
-| `scopes`          | array of string | yes      | The scopes granted.                                                 |
-| `remembered`      | boolean         | yes      | Whether the user chose to remember the decision for later requests. |
-| `dangerousScopes` | array of string | no       | The granted scopes classed as dangerous.                            |
+| Member            | Type            | Required | Meaning                                                                                                                                                                                                       |
+| ----------------- | --------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scopes`          | array of string | yes      | The scopes granted.                                                                                                                                                                                           |
+| `remembered`      | boolean         | yes      | Whether the approval stands for later requests: the user chose to remember it, or the consent page of an AI agent showed, in place of that choice, the user's stored consent that already covers the request. |
+| `dangerousScopes` | array of string | no       | The granted scopes classed as dangerous.                                                                                                                                                                      |
 
 ### consent.administrative v1-rc.0
 

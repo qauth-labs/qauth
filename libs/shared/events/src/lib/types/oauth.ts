@@ -118,7 +118,11 @@ export const consentGranted = defineEventType({
     scopes: scopeList('The scopes granted.'),
     remembered: z
       .boolean()
-      .describe('Whether the user chose to remember the decision for later requests.'),
+      .describe(
+        'Whether the approval stands for later requests: the user chose to remember it, or the ' +
+          "consent page of an AI agent showed, in place of that choice, the user's stored consent " +
+          'that already covers the request.'
+      ),
     dangerousScopes: scopeList('The granted scopes classed as dangerous.').optional(),
   }),
 });

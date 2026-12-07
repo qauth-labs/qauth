@@ -115,11 +115,16 @@ session ends the limit after the sign-in
 ([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)). Three things
 the line leaves to this page:
 
-- **The family needs a stored consent.** The code exchange issues a refresh
-  token only under one: the approval with **Remember this decision** ticked,
-  or a consent the user remembered on an earlier visit, which unticking the
-  box later does not remove (revoke it under `/consents`). With neither, no
-  refresh token is issued and the agent stops when its access token expires.
+- **The family needs a remembered approval and a stored consent.** The code
+  exchange issues an agent a refresh token only for an approval that was
+  remembered, and only under a stored consent that covers the code. An
+  approval with **Remember this decision** unticked yields no refresh token,
+  even under a consent the user remembered on an earlier visit or in another
+  tab since: the agent stops when its access token expires. Unticking the box
+  does not remove that earlier consent (revoke it under `/consents`). A
+  client whose metadata stops naming it an agent before it redeems the code
+  is held to the same rule: the code records that it was approved for an
+  agent.
 - **An access token outlives both ends.** Revoking the consent and the
   family's end stop refreshes; an access token already issued works until it
   expires, after the realm's access token lifetime
@@ -136,6 +141,23 @@ the line leaves to this page:
 A stored consent never skips the screen for an agent client (ADR-015
 Decision 11): every authorization request from an agent shows it, and
 `prompt=none` from an agent answers `consent_required` with no code.
+
+When a stored consent already covers the agent's request (its scopes, at
+every resource indicator the request names), the page shows no **Remember
+this decision** box, which could not stop that consent. In its place it says
+"Your earlier consent already covers this access. It keeps working until you
+revoke it." Allowing that page counts as a remembered approval and leaves the
+stored consent as it is, so the code's exchange issues a refresh token as long
+as that consent is still stored. The page's form says it is that page
+(`stored_consent=1`), and the POST reads it only beside what the session
+bound when the page was shown, so a page with the box, opened before the
+consent was stored and submitted after another tab showed the page without
+it, is still read as the box. The line links to no page yet: the hosted
+pages have none that lists consents, and it will link to the account
+console's applications page once that exists
+([#691](https://github.com/qauth-labs/qauth/issues/691)). Until then the user
+revokes the consent under `/consents`. A client that is not an agent always
+sees the box, as a stored consent that covers its request skips the page.
 
 The decision is taken for the page the user saw. A client whose `is_agent`
 changes between the page and the decision (a Client ID Metadata Document can

@@ -451,8 +451,13 @@ Notes:
   A consent remembered for one resource server does not cover another. If they
   untick **Remember this decision** on the consent screen, the approval is
   one-time: the member is absent, and you send them through `/oauth/authorize`
-  again once the access token expires. Requesting `offline_access` does not
-  change this either way: the grant and the consent decide.
+  again once the access token expires. For an AI agent client (`is_agent`)
+  that holds even under a consent stored before: an agent sees the consent
+  screen on every request, and a code approved there with the box unticked
+  gets no refresh token
+  ([Hosted UI](/integrate/hosted-ui/#an-ai-agent-client)). Requesting
+  `offline_access` does not change this either way: the grant, the consent
+  and, for an agent, the remembered approval decide.
 - **`id_token` is issued only for this grant** (`authorization_code`), and
   only when the granted scope includes `openid`. It is a separate,
   **client-audienced** EdDSA JWT (`aud` = your `client_id`, not the resource
