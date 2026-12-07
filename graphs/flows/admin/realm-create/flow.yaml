@@ -493,7 +493,7 @@ assertions:
     source: apps/auth-server/src/app/helpers/sandbox-realm.ts:122
   - id: no-realm-for-a-former-operator-realm
     never: 'realmCreated and movedUnderLock'
-    say: "realms.create adds no realm under a realm the operator flag has left"
+    say: 'realms.create adds no realm under a realm the operator flag has left'
     source: apps/auth-server/src/app/admin/realms/lifecycle-routes.ts:640
   - id: no-realm-before-the-split
     never: 'realmCreated and notSplit'
