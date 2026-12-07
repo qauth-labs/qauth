@@ -9,7 +9,7 @@ import {
 } from '../schemas/oauth';
 import type { OAuthClientLike } from './client-auth';
 import { resolveClientKeySet } from './client-jwks';
-import { resolveClient } from './client-resolution';
+import { cimdUnavailableError, resolveClient } from './client-resolution';
 import { isClientUsable } from './client-status';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
@@ -32,6 +32,8 @@ import type { RealmRow } from './request-realm';
  * `alg`) is used ONLY to look up which registered key set to verify against —
  * never as an established fact. In particular:
  *
+ *   - A `typ` other than none, `JWT` or `client-authentication+jwt` names
+ *     another kind of JWT and is rejected (CIMD -03 §5, RFC 8725 §3.11).
  *   - Key material carried BY the assertion (`jwk`, `jku`, `x5u` headers) is
  *     rejected outright. Honouring it would let anyone sign their own
  *     credential and hand us the key to check it with.
@@ -119,6 +121,29 @@ function isPermittedAlg(alg: string | undefined): boolean {
   );
 }
 
+/** RFC 10070 §8.1's media type for a client authentication JWT, without its `application/` prefix. */
+const CLIENT_AUTHENTICATION_JWT_TYPE = 'client-authentication+jwt';
+
+/**
+ * Whether the protected header's `typ` lets the JWT be a client assertion
+ * (CIMD -03 §5 and RFC 8725 §3.11, #1178): absent, the generic `JWT`, or
+ * `client-authentication+jwt`, the explicit type RFC 10070 §4 asks clients to
+ * set. Compared as a media type (RFC 7515 §4.1.9): case-insensitively, with
+ * the `application/` prefix optional.
+ *
+ * Any other explicit type names another kind of JWT, such as an access token
+ * (`at+jwt`), a DPoP proof or a logout token, and is refused, so a JWT minted
+ * for another purpose never authenticates a client. An assertion without a
+ * `typ` stays accepted: RFC 10070 §4 calls refusing it NOT RECOMMENDED, since
+ * the issuer-only audience above is what protects it.
+ */
+function isClientAssertionTyp(typ: unknown): boolean {
+  if (typ === undefined) return true;
+  if (typeof typ !== 'string') return false;
+  const type = typ.toLowerCase().replace(/^application\//, '');
+  return type === 'jwt' || type === CLIENT_AUTHENTICATION_JWT_TYPE;
+}
+
 /**
  * The unverified `iss` of a client assertion, used ONLY to look up the client
  * record. Returns null when the assertion is not a decodable JWT or its
@@ -159,14 +184,19 @@ function readAssertionSubject(assertion: string): string | null {
  *
  * Returns null for an unknown, disabled or operator-suspended client. The caller maps that to the
  * same `invalid_client` every other failure produces, so this never becomes a
- * client-existence oracle.
+ * client-existence oracle. A CIMD client whose metadata document could not be
+ * fetched now, with no valid copy kept, is a `503` instead (CIMD -03 §6.1,
+ * #1178): an outage of the client's host is not a refused client.
+ *
+ * @throws TemporarilyUnavailableError for that transient failure
  */
 async function findAssertionClient(
   fastify: FastifyInstance,
   realm: ClientAssertionRealm,
   clientId: string
 ): Promise<OAuthClientLike | null> {
-  const { client } = await resolveClient(fastify, realm, clientId);
+  const { client, failure } = await resolveClient(fastify, realm, clientId);
+  if (failure === 'transient') throw cimdUnavailableError();
   if (!client || !isClientUsable(client)) return null;
   return client;
 }
@@ -261,6 +291,9 @@ export async function authenticateClientAssertion(
   }
   if (!isPermittedAlg(header.alg)) {
     throw new InvalidClientError('client_assertion alg is not permitted');
+  }
+  if (!isClientAssertionTyp(header.typ)) {
+    throw new InvalidClientError('client_assertion typ names another kind of JWT');
   }
   if (header.jwk !== undefined || header.jku !== undefined || header.x5u !== undefined) {
     throw new InvalidClientError('client_assertion must not carry its own key material');

@@ -489,7 +489,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/oauth',
     roles: ['api'],
     plugins: ['egress', 'jwt', 'password'],
-    repositories: ['adminGrants', 'events', 'oauthClients', 'users'],
+    repositories: ['adminGrants', 'events', 'oauthClients', 'refreshTokens', 'users'],
     load: () => import('./routes/oauth/introspect'),
   },
   {
@@ -630,6 +630,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClients',
       'oauthConsents',
       'protectedResources',
+      'refreshTokens',
       'sessions',
       'users',
     ],

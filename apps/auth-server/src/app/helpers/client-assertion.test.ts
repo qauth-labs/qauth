@@ -1,5 +1,5 @@
-import { InvalidClientError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance } from 'fastify';
+import { InvalidClientError, TemporarilyUnavailableError } from '@qauth-labs/shared-errors';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +19,7 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
-import { blockedEgress } from '../../testing/egress';
+import { blockedEgress, failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import type { CimdPolicy } from './cimd-policy';
@@ -29,6 +29,7 @@ import {
   CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
   type ClientAssertionCredentials,
 } from './client-assertion';
+import { authenticateClientRequest } from './client-auth';
 
 const ISSUER = 'https://auth.example.com';
 /** The realm the request was resolved to, whose issuer is the only audience (#490). */
@@ -92,6 +93,7 @@ function fastifyStub(client: ClientRow | null) {
       store.set(k, v);
       return 'OK';
     }),
+    del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
   };
   return {
     redis,
@@ -102,7 +104,9 @@ function fastifyStub(client: ClientRow | null) {
         findByClientId: vi.fn(async () => client),
         upsertCimdClient: vi.fn(),
       },
+      refreshTokens: { revokeAllForClient: vi.fn(async () => 0) },
     },
+    passwordHasher: { verifyPassword: vi.fn(async () => true) },
     policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
   };
 }
@@ -200,6 +204,23 @@ describe('authenticateClientAssertion — accepted', () => {
       'realm-b',
       CLIENT_ID
     );
+  });
+
+  // CIMD -03 §5, RFC 10070 §4 (#1178): the explicit type, the generic one, or
+  // none at all.
+  it.each([
+    ['client-authentication+jwt'],
+    ['application/client-authentication+jwt'],
+    ['Client-Authentication+JWT'],
+    ['JWT'],
+    ['jwt'],
+  ])('accepts an assertion whose typ is %s', async (typ) => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({ extraHeader: { typ } });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
+    ).resolves.toMatchObject({ clientId: CLIENT_ID });
   });
 
   it('accepts a one-element `aud` array that holds the issuer', async () => {
@@ -457,6 +478,28 @@ describe('authenticateClientAssertion — rejected', () => {
       authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
     ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/alg is not permitted/) });
   });
+
+  // CIMD -03 §5, RFC 8725 §3.11 (#1178): a JWT typed for another purpose never
+  // authenticates a client, and is refused before the client is looked up.
+  it.each([['at+jwt'], ['dpop+jwt'], ['logout+jwt'], ['application/secevent+jwt'], [42]])(
+    'rejects an assertion whose typ names another kind of JWT (%s)',
+    async (typ) => {
+      const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+      const assertion = await makeAssertion({ extraHeader: { typ } });
+
+      const refusal = await authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(assertion)
+      ).catch((err: unknown) => err);
+
+      expect(refusal).toBeInstanceOf(InvalidClientError);
+      expect((refusal as InvalidClientError).errorDescription).toBe(
+        'client_assertion typ names another kind of JWT'
+      );
+      expect(stub.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects an assertion that carries its own key material (jwk header)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
@@ -824,5 +867,158 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
         creds(await cimdAssertion(es256.privateKey))
       )
     ).rejects.toThrow(InvalidClientError);
+  });
+});
+
+// CIMD -03 §5 and §6.1 (#1178): the client authentication method comes from
+// the methods the document offers, and the token endpoint holds the client to
+// it.
+describe('the token endpoint — CIMD -03 client authentication (#1178)', () => {
+  const CIMD_ID = 'https://app.example.com/client.json';
+  const JWKS_URI = 'https://app.example.com/jwks.json';
+
+  function document(fields: Record<string, unknown>) {
+    return {
+      status: 200,
+      body: JSON.stringify({
+        client_id: CIMD_ID,
+        client_name: 'Example',
+        redirect_uris: ['https://app.example.com/cb'],
+        grant_types: ['authorization_code', 'refresh_token', 'client_credentials'],
+        ...fields,
+      }),
+      headers: {},
+    };
+  }
+
+  /** Serve `doc` at the client_id URL and the test key set at JWKS_URI. */
+  function serve(doc: ReturnType<typeof document>) {
+    egressGet.mockImplementation(async (_fastify: unknown, url: string) =>
+      url === JWKS_URI
+        ? { status: 200, body: JSON.stringify({ keys: [es256Jwk] }), headers: {} }
+        : doc
+    );
+  }
+
+  /** A stub whose CIMD client row is whatever the last resolution wrote. */
+  function cimdStub() {
+    const stub = fastifyStub(null);
+    let stored: ClientRow | null = null;
+    stub.repositories.oauthClients.findByClientId.mockImplementation(async () => stored);
+    stub.repositories.oauthClients.upsertCimdClient.mockImplementation(async (row: ClientRow) => {
+      stored = { ...row, id: 'row-cimd', audience: null };
+      return stored;
+    });
+    return stub;
+  }
+
+  function request(authorization?: string): FastifyRequest {
+    return {
+      headers: authorization === undefined ? {} : { authorization },
+    } as unknown as FastifyRequest;
+  }
+
+  const assertionParams = async () => ({
+    client_assertion_type: ASSERTION_TYPE,
+    client_assertion: await makeAssertion({ iss: CIMD_ID, sub: CIMD_ID }),
+  });
+
+  const authenticate = (
+    stub: ReturnType<typeof fastifyStub>,
+    params: Record<string, string>,
+    authorization?: string
+  ) =>
+    authenticateClientRequest(asFastify(stub), REALM, request(authorization), params, {
+      allowPublic: true,
+    });
+
+  it('serves ["none", "private_key_jwt"] with a jwks_uri as a private_key_jwt client, which must authenticate', async () => {
+    serve(
+      document({
+        token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+        jwks_uri: JWKS_URI,
+      })
+    );
+    const stub = cimdStub();
+
+    // Without an assertion: invalid_client, never a public client.
+    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    expect(stub.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledWith(
+      expect.objectContaining({ tokenEndpointAuthMethod: 'private_key_jwt', jwksUri: JWKS_URI })
+    );
+    // With one signed by the key at the jwks_uri: authenticated.
+    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+      clientId: CIMD_ID,
+      tokenEndpointAuthMethod: 'private_key_jwt',
+    });
+  });
+
+  it('serves a document with neither property as a public client, which may not authenticate', async () => {
+    serve(document({}));
+    const stub = cimdStub();
+
+    await expect(authenticate(stub, { client_id: CIMD_ID })).resolves.toMatchObject({
+      clientId: CIMD_ID,
+      tokenEndpointAuthMethod: 'none',
+    });
+    // An assertion, a Basic secret, a posted secret: each is invalid_client.
+    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    const basic = `Basic ${Buffer.from(`${encodeURIComponent(CIMD_ID)}:secret`).toString('base64')}`;
+    await expect(authenticate(stub, {}, basic)).rejects.toBeInstanceOf(InvalidClientError);
+    await expect(
+      authenticate(stub, { client_id: CIMD_ID, client_secret: 'secret' })
+    ).rejects.toBeInstanceOf(InvalidClientError);
+    expect(stub.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'only methods QAuth does not support',
+      { token_endpoint_auth_methods_supported: ['client_secret_basic', 'tls_client_auth'] },
+    ],
+    [
+      'private_key_jwt without jwks or jwks_uri',
+      { token_endpoint_auth_methods_supported: ['private_key_jwt'] },
+    ],
+  ])('answers invalid_client for a document with %s', async (_label, fields) => {
+    serve(document(fields));
+    const stub = cimdStub();
+
+    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    expect(stub.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 for a document that cannot be fetched now, and keeps serving a valid copy it holds', async () => {
+    const stub = cimdStub();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    await expect(authenticate(stub, { client_id: CIMD_ID })).rejects.toBeInstanceOf(
+      TemporarilyUnavailableError
+    );
+    await expect(authenticate(stub, await assertionParams())).rejects.toBeInstanceOf(
+      TemporarilyUnavailableError
+    );
+
+    // Once fetched, a later timeout serves the copy it kept.
+    serve(document({ token_endpoint_auth_method: 'private_key_jwt', jwks_uri: JWKS_URI }));
+    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+      clientId: CIMD_ID,
+    });
+    for (const key of [...stub.store.keys()]) {
+      if (key.startsWith('cimd:doc:')) stub.store.delete(key);
+    }
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+    await expect(authenticate(stub, await assertionParams())).resolves.toMatchObject({
+      clientId: CIMD_ID,
+    });
   });
 });
