@@ -1,6 +1,7 @@
 /**
  * What the post-quantum vector scripts share (#1200): the throwaway seeds and
- * the append-only write of a `qauth-vectors/1-rc.0` file. Nothing imports this
+ * the append-only write of a `qauth-vectors/1-rc.0` or, since #1247,
+ * `qauth-vectors/1-rc.1` file. Nothing imports this
  * module but the scripts beside it.
  */
 import { execFileSync } from 'node:child_process';
@@ -54,12 +55,17 @@ export function committedCases<C extends VectorCase>(id: string): C[] {
  * (test-vectors/README.md), and a signature made again is never the same, so a
  * committed case is never rewritten; to change one, give it a new id and
  * delete the old one by hand.
+ *
+ * `options.schema` is the format the file names: `qauth-vectors/1-rc.0`
+ * unless its cases need a reader that knows more (#1247).
  */
 export function writeVectorFile(
   id: string,
   file: { description: string; source: string },
-  generated: readonly VectorCase[]
+  generated: readonly VectorCase[],
+  options: { readonly schema?: 'qauth-vectors/1-rc.0' | 'qauth-vectors/1-rc.1' } = {}
 ): void {
+  const schema = options.schema ?? 'qauth-vectors/1-rc.0';
   const root = repositoryRoot();
   const path = join(root, 'test-vectors', `${id}.json`);
   const committed = committedCases(id);
@@ -70,10 +76,7 @@ export function writeVectorFile(
   const duplicate = ids.find((caseId, index) => ids.indexOf(caseId) !== index);
   if (duplicate !== undefined) throw new Error(`${id}: case id ${duplicate} twice`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(
-    path,
-    `${JSON.stringify({ schema: 'qauth-vectors/1-rc.0', id, ...file, cases }, null, 2)}\n`
-  );
+  writeFileSync(path, `${JSON.stringify({ schema, id, ...file, cases }, null, 2)}\n`);
   execFileSync('pnpm', ['exec', 'oxfmt', path], { cwd: root, stdio: 'inherit' });
   console.log(
     `core-crypto: wrote test-vectors/${id}.json (${cases.length} cases, ${added.length} new, ${committed.length} kept)`

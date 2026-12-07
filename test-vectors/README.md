@@ -9,6 +9,7 @@ run them against its code. A vector file is plain JSON: no code, nothing generat
 ```text
 test-vectors/
   schema/vector-file.schema.json   the format, qauth-vectors/1-rc.0, as JSON Schema (draft 2020-12)
+  schema/vector-file-1-rc.1.schema.json   the format qauth-vectors/1-rc.1 (#1247), the same members
   schema/sdk-claims.schema.json    an SDK's claims file, qauth-vector-claims/1-rc.0
   <area>/<name>.json               one vector file; its id is "<area>/<name>"
   SDKS.md                          how an SDK runs the vectors, in any language
@@ -17,25 +18,25 @@ test-vectors/
   project.json                     the Nx project; its validate target checks every file
 ```
 
-| File                                 | What it tests                                                                      | Source                                                              |
-| ------------------------------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `pkce/s256.json`                     | The PKCE S256 check at the token endpoint                                          | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                            |
-| `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                 | Generated with the reference library `standardwebhooks@1.1.1` (npm) |
-| `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                        | RFC 8693 §4.1, ADR-007 §2                                           |
-| `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                             | Generated from fixed-seed throwaway Ed25519 keys                    |
-| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                          | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys |
-| `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                     | The Interaction API v1-rc.0 contract's step examples (#590, #591)   |
-| `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts  | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082) |
-| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature         | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740)  |
-| `pqc/akp-jwk.json`                   | ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs, and their thumbprints   | RFC 9964 Appendix A, and fixed-seed throwaway keys (#1200)          |
-| `pqc/composite-jws.json`             | Experimental: the composite ML-DSA JWS of `draft-ietf-jose-pq-composite-sigs-07`   | The draft's Appendix A.1, and fixed-seed throwaway keys (#1200)     |
-| `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)        |
-| `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL        | RFC 9728 §2 and §3.1 (#597)                                         |
-| `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                       | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                               |
-| `resource/jwks-cache.json`           | The JWKS cache rule on a fake clock, and the `kid` deny-list                       | ADR-019 Decision 9 (#668); fixed-seed throwaway Ed25519 keys        |
-| `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response               | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597) |
-| `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                      | RFC 7523 §3, RFC 10070 (#597)                                       |
-| `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                     | RFC 8693 §2.1 (#597)                                                |
+| File                                 | What it tests                                                                                                       | Source                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `pkce/s256.json`                     | The PKCE S256 check at the token endpoint                                                                           | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                                  |
+| `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                                                  | Generated with the reference library `standardwebhooks@1.1.1` (npm)       |
+| `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                                                         | RFC 8693 §4.1, ADR-007 §2                                                 |
+| `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                                                              | Generated from fixed-seed throwaway Ed25519 keys                          |
+| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                                                           | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys       |
+| `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                                                      | The Interaction API v1-rc.0 contract's step examples (#590, #591)         |
+| `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts                                   | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082)       |
+| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature, and in `v1-rc.1` a detached SLH-DSA one | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740, #1247) |
+| `pqc/akp-jwk.json`                   | ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs, and their thumbprints                                    | RFC 9964 Appendix A, and fixed-seed throwaway keys (#1200)                |
+| `pqc/composite-jws.json`             | Experimental: the composite ML-DSA JWS of `draft-ietf-jose-pq-composite-sigs-07`                                    | The draft's Appendix A.1, and fixed-seed throwaway keys (#1200)           |
+| `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal                                  | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)              |
+| `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL                                         | RFC 9728 §2 and §3.1 (#597)                                               |
+| `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                                                        | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                                     |
+| `resource/jwks-cache.json`           | The JWKS cache rule on a fake clock, and the `kid` deny-list                                                        | ADR-019 Decision 9 (#668); fixed-seed throwaway Ed25519 keys              |
+| `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response                                                | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597)       |
+| `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                                                       | RFC 7523 §3, RFC 10070 (#597)                                             |
+| `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                                                      | RFC 8693 §2.1 (#597)                                                      |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -55,7 +56,8 @@ says how an SDK runs the vectors, in any language, and which families each runs.
 `draft-ayan-jose-parallel-hybrid-jws-00`, and the set the post-quantum library of ADR-018 §7 runs
 too. `libs/server/jwt` runs it through `verifyHybrid`. `libs/shared/test-vectors` runs it through a
 reader written from the file's description with `node:crypto` alone, so OpenSSL's ML-DSA-65 and
-ML-DSA-87, not the `@noble/post-quantum` backends that signed the cases, check every signature.
+ML-DSA-87, not the `@noble/post-quantum` backends that signed the cases, check every ML-DSA
+signature.
 `libs/core/crypto-native` checks the cases that rest on the ML-DSA signature with the native backend
 of the set the signed `pqc_alg` names, where that addon is built. Since #1198 the file holds
 ML-DSA-87 cases beside the ML-DSA-65 ones, and a signed `pqc_alg` that contradicts its key's `alg` is
@@ -67,6 +69,16 @@ removed, and `unsupported-pqc-alg-ml-dsa-44` replaces it. Since #1199 the unknow
 the `es384` cases are signed by a P-384 key whose private scalar is SHA-384 of a fixed label, and two
 cases refuse a header `kid` that names a key of the other type than its `alg`. Since #1200 a case
 refuses a signed `pqc_kid` that names another ML-DSA key of the set.
+
+Since #1247 the file holds the carrier's `v1-rc.1` cases (ADR-022, the 2026-12-05 amendment): a
+P-384 token with a detached ML-DSA signature and a detached SLH-DSA-SHA2-128f one (FIPS 205), named
+by the signed `pqc_hbs_alg` and `pqc_hbs_kid`, the `require_pqc_hbs` policy, and a case for each
+check that refuses the hash-based signature. The library's `node:crypto` backend signed them, so
+OpenSSL is not the independent check of their SLH-DSA signatures: `libs/core/crypto` runs every case
+through `verifyHybrid` a second time with that signature checked by `@noble/post-quantum`, and the
+Go verifier checks it with CIRCL. Their input members are new, so the file names the format
+`qauth-vectors/1-rc.1`. `@qauth-labs/resource-guard` stopped running the file, which it reads by
+the `v1-rc.0` rules; it runs it again once it checks the hash-based signature (#1249).
 
 `pqc/akp-jwk` (#1200) holds ML-DSA public keys as RFC 9964 `AKP` JWKs: a valid key of each parameter
 set with its thumbprint, the three example keys of RFC 9964 Appendix A, and keys refused at each
@@ -86,8 +98,9 @@ a composite signs with. The native backend signs and verifies with the empty con
 checks no composite case.
 
 Every file under `pqc/` is cross-checked, every case, by an implementation that shares no code with
-QAuth's: `tools/pqc-interop`, the independent verifier of #1201, in Go on its standard library alone
-(`crypto/mldsa`, `crypto/ecdsa`, `crypto/ed25519`). Its `go test` reads each file with a reader
+QAuth's: `tools/pqc-interop`, the independent verifier of #1201, in Go on its standard library
+(`crypto/mldsa`, `crypto/ecdsa`, `crypto/ed25519`) and, for the SLH-DSA signature the standard
+library lacks, the CIRCL module's `sign/slhdsa` (v1.6.5). Its `go test` reads each file with a reader
 written from the file's `description`, and fails on a `pqc/` file it has no reader for. Each file's
 `source` records which implementations check which of its cases, and where they run; each of their
 tests fails when that record no longer names it. CI runs the OpenSSL readers, and `verifyHybrid` in
@@ -102,7 +115,7 @@ A file has exactly these members. Any other member makes it invalid.
 
 | Member        | Meaning                                                                                                              |
 | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `schema`      | The format version, `"qauth-vectors/1-rc.0"`.                                                                        |
+| `schema`      | The format version, `"qauth-vectors/1-rc.0"`, or `"qauth-vectors/1-rc.1"` (#1247).                                   |
 | `id`          | The file's path under `test-vectors/` without `.json`, such as `"pkce/s256"`.                                        |
 | `description` | What the cases test and what `input` and `expected` mean in this file. A reader implements the check from this text. |
 | `source`      | Where the cases come from: a specification section, or the tool and version that generated them.                     |
@@ -136,7 +149,8 @@ Values follow three rules:
 
 A reader needs a JSON parser and the primitive under test, nothing else:
 
-1. Read the file and refuse it unless `schema` is `"qauth-vectors/1-rc.0"`.
+1. Read the file and refuse it unless `schema` is `"qauth-vectors/1-rc.0"` or, once the reader
+   implements every check the file's description gives, `"qauth-vectors/1-rc.1"`.
 2. For each case, compute a result from `input` the way the file's `description` says.
 3. Compare the result with `expected` as JSON values, not as text, and report the case by its
    `id`.
@@ -180,6 +194,11 @@ are unique, and every JWK `kid` starts with `throwaway-test-`.
   schema, so a format id never names two formats. The release that ships 1.0.0 drops the suffix,
   and `qauth-vectors/1` is the promise; after that a breaking change is `qauth-vectors/2`. This is
   the rule event type ids follow (ADR-018 §5).
+- **`qauth-vectors/1-rc.1`** (#1247) has the members of `1-rc.0`, and its own JSON Schema,
+  `schema/vector-file-1-rc.1.schema.json`. A file names it when its new cases carry input members
+  that a reader of the file at `1-rc.0` does not know, so that reader refuses the file whole instead
+  of reading the new cases by the old rules. `pqc/parallel-hybrid-jws` names it since its `v1-rc.1`
+  cases; every other file names `1-rc.0`.
 - **A reader refuses a format id it does not know**, so a new member never arrives unannounced.
 
 ## Working on the files
@@ -233,7 +252,7 @@ library's own signer, `akp-jwk.json` with its backends, and `composite-jws.json`
 pnpm exec nx run core-crypto:vectors-export
 ```
 
-ML-DSA and ECDSA signing are randomized, and each token's `iat` is the time it was signed, so no two
+ML-DSA, SLH-DSA and ECDSA signing are randomized, and each token's `iat` is the time it was signed, so no two
 runs write the same bytes. Each script keeps every case already in its file, by id, and adds only
 the cases the file lacks. Its keys come from fixed seeds, so the public keys stay the same. The
 `draft-07-example-*` cases are copied from the draft's text, and the script refuses to write the

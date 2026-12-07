@@ -10,7 +10,10 @@ import { loadVectors } from './load';
  * with `node:crypto`: OpenSSL's Ed25519, ECDSA P-384 (#1245), ML-DSA-65 and ML-DSA-87, not the
  * `@noble/post-quantum` backend of libs/core/crypto that signed them. This is
  * the independent ML-DSA implementation the vectors are cross-checked with;
- * libs/server/jwt runs the same file through `verifyHybrid`.
+ * libs/server/jwt runs the same file through `verifyHybrid`. Since #1247 it
+ * checks the hash-based signature of the `v1-rc.1` cases with OpenSSL's
+ * SLH-DSA-SHA2-128f too, the implementation the server signs with, which the
+ * Go verifier (CIRCL) and `@noble/post-quantum` check independently.
  */
 type JsonWebKey = webcrypto.JsonWebKey;
 
@@ -18,17 +21,24 @@ interface ParallelHybridInput {
   token: string;
   pqc_signature?: string;
   pqc_alg?: string;
+  pqc_hbs_signature?: string;
+  pqc_hbs_alg?: string;
   jwks: { keys: (JsonWebKey & { kid?: string; alg?: string; pub?: string })[] };
   now: number;
   require_pqc: boolean;
+  require_pqc_hbs?: boolean;
 }
 
 type Expected = { valid: true } | { valid: false; reason: string };
 
 const vectors = loadVectors<ParallelHybridInput, Expected>('pqc/parallel-hybrid-jws');
 
-const VERSION = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
-const PQC_MEMBERS = ['pqc_ver', 'pqc_alg', 'pqc_kid'];
+const VERSION_RC_0 = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
+const VERSION_RC_1 = 'urn:qauth:jws:parallel-hybrid:v1-rc.1';
+const HBS_MEMBERS = ['pqc_hbs_alg', 'pqc_hbs_kid'];
+const PQC_MEMBERS = ['pqc_ver', 'pqc_alg', 'pqc_kid', ...HBS_MEMBERS];
+/** FIPS 205, Table 2: the signature of SLH-DSA-SHA2-128f. */
+const SLH_DSA_SHA2_128F_SIGNATURE_BYTES = 17088;
 
 const json = (segment: string): Record<string, unknown> =>
   JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
@@ -73,10 +83,16 @@ function read(input: ParallelHybridInput): Expected {
 
   // (2) No PQC assertion: classical, and any detached signature is ignored.
   if (!PQC_MEMBERS.some((member) => header[member] !== undefined)) {
-    return input.require_pqc ? fail('pqc-required') : { valid: true };
+    return input.require_pqc || input.require_pqc_hbs === true
+      ? fail('pqc-required')
+      : { valid: true };
   }
-  // (3) to (6).
-  if (header['pqc_ver'] !== VERSION) return fail('version');
+  // (3) to (6). A v1-rc.0 header asserts no hash-based signature.
+  const assertsHbs = HBS_MEMBERS.some((member) => header[member] !== undefined);
+  if (header['pqc_ver'] !== VERSION_RC_0 && header['pqc_ver'] !== VERSION_RC_1) {
+    return fail('version');
+  }
+  if (header['pqc_ver'] === VERSION_RC_0 && assertsHbs) return fail('version');
   const pqcAlg = header['pqc_alg'];
   if (pqcAlg !== 'ML-DSA-65' && pqcAlg !== 'ML-DSA-87') return fail('algorithm');
   if (!input.pqc_signature) return fail('signature-missing');
@@ -100,6 +116,32 @@ function read(input: ParallelHybridInput): Expected {
   if (!verify(null, signingInput, pqcKey, Buffer.from(input.pqc_signature, 'base64url'))) {
     return fail('pqc-signature');
   }
+
+  // (9) No hash-based assertion: valid unless the policy requires one.
+  if (!assertsHbs) return input.require_pqc_hbs === true ? fail('hbs-required') : { valid: true };
+  // (10) to (13).
+  const hbsAlg = header['pqc_hbs_alg'];
+  const hbsKid = header['pqc_hbs_kid'];
+  if (hbsAlg !== 'SLH-DSA-SHA2-128f' || typeof hbsKid !== 'string') return fail('hbs-algorithm');
+  if (!input.pqc_hbs_signature) return fail('hbs-signature-missing');
+  const hbsSignature = Buffer.from(input.pqc_hbs_signature, 'base64url');
+  if (hbsSignature.length !== SLH_DSA_SHA2_128F_SIGNATURE_BYTES) return fail('hbs-signature');
+  if (input.pqc_hbs_alg !== undefined && input.pqc_hbs_alg !== hbsAlg) {
+    return fail('hbs-transport-alg');
+  }
+  // (14) Exactly one key.
+  const hbsCandidates = input.jwks.keys.filter(
+    (key) => key.kty === 'AKP' && key.alg === hbsAlg && key.kid === hbsKid
+  );
+  const [slh] = hbsCandidates;
+  if (hbsCandidates.length !== 1 || slh === undefined) return fail('hbs-key');
+  // (15) Pure SLH-DSA, empty context, over the same signing input. OpenSSL
+  // imports an AKP SLH-DSA public key from its pub alone.
+  const hbsKey = createPublicKey({
+    key: { kty: 'AKP', alg: hbsAlg, pub: slh.pub } as JsonWebKey,
+    format: 'jwk',
+  });
+  if (!verify(null, signingInput, hbsKey, hbsSignature)) return fail('hbs-signature');
   return { valid: true };
 }
 
@@ -150,6 +192,23 @@ describe('pqc/parallel-hybrid-jws vectors, checked with node:crypto (OpenSSL ML-
     expect(
       read({ ...valid.input, token: `${header}.${payload}.${flipped.toString('base64url')}` })
     ).toEqual({ valid: false, reason: 'classical' });
+  });
+
+  it('reads a v1-rc.1 case with OpenSSL SLH-DSA-SHA2-128f, and fails it with one bit flipped (#1247)', () => {
+    const valid = vectors.cases.find(({ id }) => id === 'hbs-es384-ml-dsa-87');
+    expect(valid?.expected).toEqual({ valid: true });
+    if (valid === undefined) return;
+    expect(Buffer.from(valid.input.pqc_hbs_signature ?? '', 'base64url')).toHaveLength(17088);
+    const flipped = Buffer.from(valid.input.pqc_hbs_signature ?? '', 'base64url');
+    flipped[0] = (flipped[0] ?? 0) ^ 0x80;
+    expect(read({ ...valid.input, pqc_hbs_signature: flipped.toString('base64url') })).toEqual({
+      valid: false,
+      reason: 'hbs-signature',
+    });
+  });
+
+  it('names its format qauth-vectors/1-rc.1, since its v1-rc.1 cases carry new input members (#1247)', () => {
+    expect(vectors.schema).toBe('qauth-vectors/1-rc.1');
   });
 
   it('fails a valid case whose detached signature has one bit flipped', () => {

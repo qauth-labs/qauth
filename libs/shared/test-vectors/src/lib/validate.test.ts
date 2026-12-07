@@ -53,9 +53,13 @@ describe('validateVectorFile', () => {
     ]);
   });
 
+  it('accepts the format version qauth-vectors/1-rc.1, the members of 1-rc.0 (#1247)', () => {
+    expect(messages({ ...validFile(), schema: 'qauth-vectors/1-rc.1' })).toEqual([]);
+  });
+
   it.each([
     'qauth-vectors/1',
-    'qauth-vectors/1-rc.1',
+    'qauth-vectors/1-rc.2',
     'qauth-vectors/2',
     'QAUTH-VECTORS/1-RC.0',
     '',

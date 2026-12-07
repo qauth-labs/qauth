@@ -28,6 +28,30 @@
       "metadata": {
         "description": "Write the post-quantum vectors under test-vectors/pqc/ (#740, #1200): parallel-hybrid-jws.json, signed by this library from fixed-seed throwaway keys; akp-jwk.json, ML-DSA public keys as AKP JWKs; composite-jws.json, the experimental composite JWS of draft-ietf-jose-pq-composite-sigs-07. Signing is randomized, so each script keeps every committed case and adds only the ones its file lacks. Pass --draft <path of the draft's text> to add the draft's own examples to composite-jws.json."
       }
+    },
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/test-vectors/pqc/parallel-hybrid-jws.json"
+      ],
+      "metadata": {
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which cover only this project's files; the first six entries are the inferred defaults re-declared, because setting `inputs` replaces them. The @noble/post-quantum cross-check reads test-vectors/pqc/parallel-hybrid-jws.json (#1247) by path, so that file is an input too."
+      }
     }
   },
   "// targets": "to see all targets run: nx show project core-crypto --web"
