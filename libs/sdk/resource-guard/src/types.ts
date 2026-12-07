@@ -55,7 +55,8 @@ export interface ValidatedToken {
   /**
    * Whether the guard verified the token's post-quantum half: the ML-DSA
    * signature of a hybrid token, over the same signing input as its
-   * classical signature, Ed25519 or P-384 (#741, #1245, ADR-005). `false` when
+   * classical signature, Ed25519 or P-384 (#741, #1245, ADR-005), and its
+   * SLH-DSA signature when its header names one (#1249). `false` when
    * the guard checked the classical signature alone: with `pqc: 'off'`, for a token that asserts no
    * post-quantum signature under `pqc: 'accept'`, and from a
    * {@link JwtValidator} or {@link IntrospectionValidator} used on its own.
@@ -67,19 +68,25 @@ export interface ValidatedToken {
  * Whether the guard checks the post-quantum half of a hybrid token (#741).
  *
  * A hybrid token is an ordinary JWS, signed with Ed25519 or, since #1245,
- * P-384, whose signed header carries `pqc_ver`, `pqc_alg` and `pqc_kid`; its
- * ML-DSA signature is detached, and QAuth delivers it over introspection and
- * its reference endpoint, and to the client beside the token (ADR-005,
+ * P-384, whose signed header carries `pqc_ver`, `pqc_alg` and `pqc_kid`, and,
+ * under the carrier's `v1-rc.1`, `pqc_hbs_alg` and `pqc_hbs_kid` (#1249); its
+ * ML-DSA signature, and its SLH-DSA signature when the header names one, are
+ * detached, and QAuth delivers them over introspection and its reference
+ * endpoint, and the ML-DSA one to the client beside the token (ADR-005,
  * ADR-022).
  *
  * - `off` — the classical signature alone, as before #741. The post-quantum
  *   members are ignored.
  * - `accept` — a token whose signed header asserts a post-quantum signature
- *   must come with a valid one; a token that asserts none is accepted on its
- *   classical signature. This is a downgrade: anyone able to forge the
- *   classical signature sends a token that asserts none. Use it only while an issuer that now
- *   signs hybrid still has classical tokens in flight.
- * - `required` — every token must come with a valid post-quantum signature.
+ *   must come with a valid one, the hash-based one included when it asserts
+ *   that; a token that asserts none is accepted on its classical signature,
+ *   and one that asserts no hash-based signature on its other two. This is a
+ *   downgrade: anyone able to forge the classical signature sends a token that
+ *   asserts none. Use it only while an issuer that now signs hybrid still has
+ *   classical tokens in flight.
+ * - `required` — every token must come with a valid post-quantum signature,
+ *   and with a valid hash-based one while the AS JWKS publishes an SLH-DSA
+ *   key.
  */
 export type PqcMode = 'off' | 'accept' | 'required';
 
@@ -100,7 +107,9 @@ export interface AuthenticateRequest {
    * `request.headers['pqc-signature']`). A client that holds the access
    * token's detached signature (`access_token_pqc_signature`) may send it
    * there, as a Structured Field Byte Sequence (RFC 9651), so the guard need
-   * not fetch it (ADR-022 §3).
+   * not fetch it (ADR-022 §3). It carries the ML-DSA signature only: the
+   * hash-based one, about 22.8 KB, fits no request field, and the guard
+   * fetches it once per token.
    *
    * Read in `jwt` mode, for a token whose signed header asserts a
    * post-quantum signature, before any other source; a field that does not
@@ -237,8 +246,9 @@ export interface ResourceGuardConfig {
    * guard then accepts SETs (RFC 8417) pushed to it (RFC 8935) by the AS's
    * Shared Signals Framework transmitter; see `ResourceGuard.handleSecurityEventPush`
    * and the Fastify plugin's `securityEventsPath`. Once the transmitter's
-   * JWKS publishes an ML-DSA key, a SET's post-quantum half is required, and
-   * its signature is fetched from the AS's reference endpoint, whatever
+   * JWKS publishes an ML-DSA key, a SET's post-quantum half is required, its
+   * hash-based signature too once that JWKS publishes an SLH-DSA key, and its
+   * signatures are fetched from the AS's reference endpoint, whatever
    * {@link pqc} says of tokens.
    */
   securityEvents?: SecurityEventsConfig;
@@ -247,7 +257,7 @@ export interface ResourceGuardConfig {
    * Introspection endpoint URL. Defaults to `${authorizationServer}/oauth/introspect`,
    * matching the QAuth AS contract. Used in `introspection` mode, and in
    * `jwt` mode, when {@link introspectionClient} is set, to fetch a hybrid
-   * token's detached post-quantum signature (see {@link pqc}).
+   * token's detached post-quantum signatures (see {@link pqc}).
    */
   introspectionEndpoint?: string;
 
@@ -264,39 +274,45 @@ export interface ResourceGuardConfig {
    * Confidential credentials for the introspection endpoint. REQUIRED in
    * `introspection` mode (RFC 7662 mandates client authentication). Optional
    * in `jwt` mode: with them, the guard asks introspection for a hybrid
-   * token's detached post-quantum signature before the AS's reference
+   * token's detached post-quantum signatures before the AS's reference
    * endpoint, which needs none (see {@link pqc}).
    */
   introspectionClient?: IntrospectionClientCredentials;
 
   /**
-   * Whether to check the post-quantum (ML-DSA) half of a hybrid token
-   * (#741); see {@link PqcMode}.
+   * Whether to check the post-quantum half of a hybrid token (#741, #1249):
+   * its ML-DSA signature, and its SLH-DSA signature; see {@link PqcMode}.
    *
    * Left unset, the issuer decides: `required` while the AS JWKS publishes an
-   * ML-DSA key (`kty: AKP`), and `off` only while it publishes none. A guard
-   * pointed at a hybrid issuer then refuses a token signed with a classical
-   * algorithm alone. Set `accept` to take such tokens during a migration (the
-   * guard logs the choice once, at start), or `off` to check the classical
-   * signature alone, with the algorithms {@link allowedAlgorithms} allows.
+   * `AKP` key, and `off` only while it publishes none. A guard pointed at a
+   * hybrid issuer then refuses a token signed with a classical algorithm
+   * alone. Unset or `required`, the guard also requires the hash-based
+   * signature while the JWKS publishes an SLH-DSA key, and refuses a token
+   * whose header names none. Set `accept` to take such tokens during a
+   * migration (the guard logs the choice once, at start), or `off` to check
+   * the classical signature alone, with the algorithms
+   * {@link allowedAlgorithms} allows.
    *
-   * The ML-DSA signature is detached from the token, and no credentials are
-   * needed to get it (ADR-022 §4). In `introspection` mode it comes in the
-   * introspection answer. In `jwt` mode it comes from the first of: the
-   * request's `PQC-Signature` field (see {@link AuthenticateRequest}), the
-   * signature the guard keeps for the token, introspection when
-   * {@link introspectionClient} is set, and the AS's reference endpoint
-   * (`pqc_signature_endpoint` of its RFC 8414 metadata, else
-   * `${authorizationServer}/pqc/signature`). Each source is asked once per
-   * token: its answer is kept until the token expires (up to 1,000 tokens)
-   * and verified again on every request, so a token whose signature is
-   * missing or does not verify is refused until it expires, and concurrent
-   * requests with a new token share one call. A `404` from the endpoint
-   * refuses the token as missing its signature; an endpoint that cannot be
-   * reached, a `5xx` or a timeout throws an `IntrospectionError` (status
-   * 503), as an introspection outage does.
-   * The ML-DSA key is taken from the AS JWKS by the token's signed
-   * `pqc_kid`, by the same cache rule and deny-list as the classical key.
+   * The signatures are detached from the token, and no credentials are
+   * needed to get them (ADR-022 §4). In `introspection` mode they come in the
+   * introspection answer. In `jwt` mode each comes from the first of: the
+   * request's `PQC-Signature` field, for the ML-DSA signature only (see
+   * {@link AuthenticateRequest}), the outcome the guard keeps for the token,
+   * introspection when {@link introspectionClient} is set, and the AS's
+   * reference endpoint (`pqc_signature_endpoint` of its RFC 8414 metadata,
+   * else `${authorizationServer}/pqc/signature`), which answers both in about
+   * 29 KB. Each source is asked once per token, and each signature verified
+   * once: the outcome is kept until the token expires (up to 1,000 tokens),
+   * not the signatures, and every request checks again that the key it
+   * verified with is still the one the JWKS publishes, so a token whose
+   * signature is missing or does not verify is refused until it expires, and
+   * concurrent requests with a new token share one call. A `404` from the
+   * endpoint refuses the token as missing its signature; an endpoint that
+   * cannot be reached, a `5xx` or a timeout throws an `IntrospectionError`
+   * (status 503), as an introspection outage does. The ML-DSA key is taken
+   * from the AS JWKS by the token's signed `pqc_kid`, and the SLH-DSA key by
+   * its `pqc_hbs_kid`, by the same cache rule and deny-list as the classical
+   * key.
    *
    * `accept` and `required` refuse to start with
    * `introspectionLocalCheck: false`: the check needs the token's verified

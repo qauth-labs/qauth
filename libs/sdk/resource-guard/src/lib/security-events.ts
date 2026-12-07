@@ -15,10 +15,11 @@
  * refused with RFC 8935's error answer and changes nothing.
  *
  * Once the transmitter's JWKS publishes an ML-DSA key, a SET's post-quantum
- * half is required too, by the rules of a hybrid token (`pqc.ts`), and its
- * detached signature is fetched from the issuer's reference endpoint
- * (ADR-022 §4): RFC 8935 push sends the SET alone, with no signature beside
- * it.
+ * half is required too, by the rules of a hybrid token (`pqc.ts`), and once
+ * it publishes an SLH-DSA key, its hash-based signature as well (ADR-022, the
+ * 2026-12-05 amendment, #1249). Its detached signatures are fetched from the
+ * issuer's reference endpoint, both in one answer (ADR-022 §4): RFC 8935 push
+ * sends the SET alone, with no signature beside it.
  */
 
 import { errors as joseErrors, type JWTPayload, jwtVerify } from 'jose';
@@ -121,10 +122,11 @@ export interface SecurityEventReceiverOptions {
   readonly authorization?: string;
   /**
    * The post-quantum check over the transmitter's JWKS: required while it
-   * publishes an ML-DSA key, off while it publishes none.
+   * publishes an `AKP` key, off while it publishes none, and the hash-based
+   * signature required while it publishes an SLH-DSA key.
    */
   readonly pqc: PqcPolicy;
-  /** Where a SET's detached post-quantum signature is fetched: the issuer's reference endpoint. */
+  /** Where a SET's detached post-quantum signatures are fetched: the issuer's reference endpoint. */
   readonly pqcSignatures: PqcSignatureReference;
 }
 
@@ -227,8 +229,10 @@ export class SecurityEventReceiver {
 
   /**
    * The post-quantum half, on the header the verified classical signature
-   * covers: required while the transmitter's JWKS publishes an ML-DSA key,
-   * with the detached signature fetched by reference.
+   * covers: required while the transmitter's JWKS publishes an `AKP` key, the
+   * hash-based signature too while it publishes an SLH-DSA key, with the
+   * detached signatures fetched by reference, each time: a SET is checked
+   * once, as it arrives.
    */
   async #verifyPostQuantum(
     set: string,
@@ -242,8 +246,8 @@ export class SecurityEventReceiver {
       await pqc.verify(set, assertion, answer.transport ?? {});
     } catch (error) {
       if (error instanceof InvalidTokenError) {
-        // The transmitter's JWKS could not be fetched for the ML-DSA key: no
-        // verdict on the SET, so the transmitter is asked to retry.
+        // The transmitter's JWKS could not be fetched for a post-quantum key:
+        // no verdict on the SET, so the transmitter is asked to retry.
         if (error.jwksUnavailable) {
           throw new SecurityEventError(undefined, 'the transmitter key set is unavailable');
         }

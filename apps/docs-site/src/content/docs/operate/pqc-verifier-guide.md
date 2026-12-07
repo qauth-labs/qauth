@@ -470,6 +470,17 @@ pointed at a classical issuer validates exactly as before, and the same guard
 starts requiring the PQC signature once the issuer turns hybrid signing on and
 publishes its ML-DSA key.
 
+**The hash-based signature follows the issuer too** (#1249). With `pqc` unset
+or `'required'`, the guard also requires the SLH-DSA signature of `v1-rc.1`
+once the issuer's JWKS publishes an SLH-DSA key, and refuses a token whose
+header names none, a `v1-rc.0` token included; `'accept'` does not require it.
+A header that names one, by `pqc_hbs_alg` or `pqc_hbs_kid`, binds in every
+mode but `'off'`: the guard checks it after the ML-DSA signature, in the order
+of the shared vectors, and refuses a `v1-rc.0` header that carries either
+member. Update the guard before a realm switches to a key set with an SLH-DSA
+key (#1195): a guard of an earlier release refuses every `v1-rc.1` token as an
+unknown version.
+
 The rule reads the JWKS, not the issuer's switch: while the JWKS still
 publishes the ML-DSA key, a guard with `pqc` unset keeps refusing tokens
 signed with Ed25519 alone, also after the issuer turns hybrid signing off.
@@ -486,24 +497,31 @@ in `'accept'` mode as in `'required'` mode.
 
 **The guard needs no credentials** to check the PQC signature (ADR-022 §4,
 #1234). In `jwt` mode, for a token whose signed header asserts one, it takes
-the signature from the first of these that has it:
+each signature from the first of these that has it:
 
-1. **The request's `PQC-Signature` field** (section 2). The Fastify plugin
+1. **The request's `PQC-Signature` field** (section 2), for the ML-DSA
+   signature only. The Fastify plugin
    reads it; another host passes it to `guard.authenticate` as
    `{ pqcSignature }`. A field that does not parse or does not verify refuses
    the request, with no fallback to another source.
-2. **The signature the guard keeps** for the token, under the SHA-256 digest of
+2. **The outcome the guard keeps** for the token, under the SHA-256 digest of
    its JWS Signing Input, until the token expires (up to 1,000 tokens per
-   guard). It is verified again on every request.
-3. **Introspection**, when the guard has `introspectionClient`. A token the
-   introspection reports inactive is refused.
+   guard): whether each signature verified and with which key, not the
+   signatures (#1249). On every request the guard checks those keys again
+   against its deny-list and the JWKS of that moment, so a retired or
+   replaced key refuses the token at once.
+3. **Introspection**, when the guard has `introspectionClient` and its answer
+   carries every signature the header asserts. A token the introspection
+   reports inactive is refused.
 4. **The reference endpoint**: `pqc_signature_endpoint` from the issuer's
-   authorization server metadata, else `<issuer>/pqc/signature`.
+   authorization server metadata, else `<issuer>/pqc/signature`. It answers
+   both signatures, about 29 KB with the hash-based one, which a guard that
+   received the ML-DSA one in `PQC-Signature` still fetches, once per token.
 
 Each source is asked once per token, and concurrent requests with a new token
-share one call. What it answers is kept until the token expires and verified on
-every request: a signature that does not verify, or none, refuses the token
-without asking again. A `404` from the endpoint refuses the token as missing
+share one call. What its answer comes to is kept until the token expires, and
+its keys checked on every request: a signature that does not verify, or none,
+refuses the token without asking again. A `404` from the endpoint refuses the token as missing
 its signature; while the guard cannot read the issuer's metadata, a `404` from
 `<issuer>/pqc/signature` refuses the request but is not kept. An endpoint that
 cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the
@@ -515,24 +533,28 @@ minute per caller by default) for the distinct hybrid tokens the resource
 server sees.
 
 - In `introspection` mode, the response the guard already asks for carries
-  `pqc_signature`, and the `PQC-Signature` field is not read.
+  `pqc_signature` and `pqc_hbs_signature`, and the `PQC-Signature` field is not
+  read. The guard checks the signatures once per token and keeps the outcome.
 - With `introspectionLocalCheck: false`, the guard reads no JWKS: with `pqc`
   unset it checks no PQC signature itself and relies on the server's
   introspection verdict, which QAuth gives only after checking the ML-DSA
   half. `pqc: 'accept'` or `'required'` with it does not start.
 - The guard's security-event receiver requires the PQC half of a Security
-  Event Token once the transmitter's JWKS publishes an ML-DSA key, and fetches
-  its signature by reference.
+  Event Token once the transmitter's JWKS publishes an ML-DSA key, its
+  hash-based signature too once it publishes an SLH-DSA key, and fetches its
+  signatures by reference.
 
 The guard takes the ML-DSA key from the JWKS by the token's signed `pqc_kid`,
-under the same cache rule and deny-list as the Ed25519 key: at most 5 minutes
-old, fetched again for an unknown `pqc_kid` at most once a minute. A validated
-token's `pqcVerified` is `true` exactly when the guard verified the ML-DSA-65
-signature. The guard reads the carrier's `v1-rc.0` only: it refuses a `v1-rc.1`
-token as an unknown version, and checks no hash-based signature yet (#1249).
-It passed the shared vectors, `test-vectors/pqc/parallel-hybrid-jws.json`, in
-both validation modes and, with no credentials, by reference, until the file
-gained its `v1-rc.1` cases (#1247); it runs the file again with #1249.
+and the SLH-DSA key by its `pqc_hbs_kid`, under the same cache rule and
+deny-list as the Ed25519 key: at most 5 minutes old, fetched again for an
+unknown key id at most once a minute. A validated token's `pqcVerified` is
+`true` exactly when the guard verified every post-quantum signature the header
+asserts. It verifies the SLH-DSA signature with `node:crypto` where the runtime
+has SLH-DSA, and with `@noble/post-quantum` otherwise (Node.js 22). It passes
+the shared vectors, `test-vectors/pqc/parallel-hybrid-jws.json`, both carrier
+versions, in both validation modes and, with no credentials, by reference,
+and by reference again with `@noble/post-quantum` checking the hash-based
+signature.
 
 ## References
 

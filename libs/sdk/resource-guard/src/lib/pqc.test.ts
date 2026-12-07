@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, type KeyObject, sign as nodeSign } from 'node:crypto';
 
 import { ml_dsa65, ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
@@ -16,7 +16,13 @@ import {
 import { resourceGuardPlugin } from './fastify-plugin';
 import { IntrospectionValidator } from './introspection-validator';
 import { JwtValidator } from './jwt-validator';
-import { DETACHED_SIGNATURE_CACHE_SIZE, DetachedSignatureCache } from './pqc';
+import {
+  type CheckedKey,
+  SIGNATURE_CHECK_CACHE_SIZE,
+  SignatureCheckCache,
+  type SignatureOutcome,
+} from './pqc';
+import { slhDsaVerifier } from './slh-dsa';
 
 /**
  * The post-quantum check of a hybrid token (#741): the `pqc` option, the
@@ -147,6 +153,12 @@ function authorizationServer(options: {
   introspectionStatus?: number;
   /** Whether introspection hands out the signature; the reference endpoint always does. */
   introspectionDelivers?: boolean;
+  /** The hash-based signature of each token that has one (#1249), handed out beside the ML-DSA one. */
+  hbsSignatures?: Map<string, string>;
+  /** The algorithm reported with the hash-based signature. */
+  hbsAlg?: string;
+  /** Whether introspection hands out the hash-based signature; the reference endpoint always does. */
+  introspectionDeliversHbs?: boolean;
   /** The metadata document served at the RFC 8414 path. */
   metadata?: Record<string, unknown>;
   /** Where the reference endpoint is served. */
@@ -157,6 +169,13 @@ function authorizationServer(options: {
   referenceDown?: boolean;
 }) {
   const calls: Call[] = [];
+  /** The hash-based members of an answer for `token`, when the AS keeps its signature. */
+  const hashBasedMembers = (token: string | undefined): Record<string, unknown> => {
+    const signature = token === undefined ? undefined : options.hbsSignatures?.get(token);
+    return signature === undefined
+      ? {}
+      : { pqc_hbs_signature: signature, pqc_hbs_alg: options.hbsAlg ?? 'SLH-DSA-SHA2-128f' };
+  };
   const fetch: FetchLike = async (input, init) => {
     const url = String(input);
     calls.push({
@@ -177,13 +196,18 @@ function authorizationServer(options: {
     } else if (url.startsWith(`${referenceUrl}?`)) {
       if (options.referenceDown === true) throw new TypeError('fetch failed');
       const digest = new URL(url).searchParams.get('digest');
-      const signature = [...(options.signatures ?? [])].find(
-        ([token]) => digestOf(token) === digest
-      )?.[1];
+      const token = [...(options.signatures?.keys() ?? [])].find(
+        (candidate) => digestOf(candidate) === digest
+      );
+      const signature = token === undefined ? undefined : options.signatures?.get(token);
       status = options.referenceStatus ?? (signature === undefined ? 404 : 200);
       body =
         status === 200 && signature !== undefined
-          ? { pqc_signature: signature, pqc_alg: options.pqcAlg ?? 'ML-DSA-65' }
+          ? {
+              pqc_signature: signature,
+              pqc_alg: options.pqcAlg ?? 'ML-DSA-65',
+              ...hashBasedMembers(token),
+            }
           : { title: 'Not Found' };
     } else if (url === INTROSPECT) {
       status = options.introspectionStatus ?? 200;
@@ -202,6 +226,10 @@ function authorizationServer(options: {
               ...(signature === undefined
                 ? {}
                 : { pqc_signature: signature, pqc_alg: options.pqcAlg ?? 'ML-DSA-65' }),
+              ...(options.introspectionDelivers === false ||
+              options.introspectionDeliversHbs === false
+                ? {}
+                : hashBasedMembers(token)),
             };
     } else {
       throw new Error(`unexpected fetch of ${url}`);
@@ -704,10 +732,18 @@ describe("pqc: 'required'", () => {
   it('refuses an unknown carrier version and algorithm before any introspection call', async () => {
     const as = authorizationServer({ jwks: hybridJwks });
     const guard = guardFor(as, { pqc: 'required' });
-    const version = await hybridToken({ pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1' });
-    expect(await refusalReason(guard, version.token)).toBe(
-      'unsupported post-quantum carrier version'
-    );
+    for (const header of [
+      { pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.2' },
+      { pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1' },
+      // v1-rc.0 has no hash-based signature (#1249).
+      { pqc_hbs_alg: 'SLH-DSA-SHA2-128f', pqc_hbs_kid: 'slhdsa-1' },
+      { pqc_hbs_kid: 'slhdsa-1' },
+    ]) {
+      const version = await hybridToken(header);
+      expect(await refusalReason(guard, version.token), JSON.stringify(header)).toBe(
+        'unsupported post-quantum carrier version'
+      );
+    }
     for (const pqcAlg of ['ML-DSA-44', 'ml-dsa-87', 87]) {
       const algorithm = await hybridToken({ pqc_alg: pqcAlg });
       expect(await refusalReason(guard, algorithm.token)).toBe(
@@ -884,13 +920,33 @@ describe('the detached signature in jwt mode', () => {
     expect(as.introspections()).toBe(1);
   });
 
-  it('keeps nothing in introspection mode, which introspects every request', async () => {
+  it('checks the signature once in introspection mode, which introspects every request', async () => {
     const { token, signature } = await hybridToken();
-    const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });
+    const signatures = new Map([[token, signature]]);
+    const as = authorizationServer({ jwks: hybridJwks, signatures });
     const guard = guardFor(as, { pqc: 'required', validationMode: 'introspection' });
-    await guard.authenticate(`Bearer ${token}`);
-    await guard.authenticate(`Bearer ${token}`);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    // The outcome is kept, not verified again from the next answer (#1249).
+    signatures.set(token, tampered(signature));
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
     expect(as.introspections()).toBe(2);
+  });
+
+  it('keeps nothing from an introspection answer without the signature, so the next answer decides', async () => {
+    const { token, signature } = await hybridToken();
+    const signatures = new Map<string, string>();
+    const as = authorizationServer({ jwks: hybridJwks, signatures });
+    const guard = guardFor(as, { pqc: 'required', validationMode: 'introspection' });
+    // The AS's signature store did not answer: active, without the signature.
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+    signatures.set(token, signature);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
   });
 
   it('shares one introspection call among concurrent requests with a new token', async () => {
@@ -967,73 +1023,80 @@ describe('the detached signature in jwt mode', () => {
     expect(signals[0]?.aborted).toBe(false);
   });
 
-  describe('DetachedSignatureCache', () => {
-    const transport = { pqc_signature: 'c2ln', pqc_alg: 'ML-DSA-65', active: true, sub: 'x' };
+  describe('SignatureCheckCache', () => {
+    const key: CheckedKey = { alg: 'ML-DSA-65', kid: ML_KID, digest: 'pub-digest' };
+    const verified: SignatureOutcome = { verified: true, key };
+    const refused: SignatureOutcome = {
+      verified: false,
+      reason: 'post-quantum signature unavailable',
+    };
     const later = (): number => Math.floor(Date.now() / 1000) + 300;
 
-    it('keeps a signature under the digest of its token, never the token itself', async () => {
-      const cache = new DetachedSignatureCache();
-      const key = await cache.keyOf('header.payload.signature');
-      expect(key).toBe(await cache.keyOf('header.payload.signature'));
-      expect(key).not.toContain('payload');
-      expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
-      cache.set(key, transport, later());
-      // Only the signature and its algorithm are kept, not the rest of the response.
-      expect(cache.get(key)).toEqual({ pqc_signature: 'c2ln', pqc_alg: 'ML-DSA-65' });
+    it('keeps outcomes under the digest of their token, never the token or a signature', async () => {
+      const cache = new SignatureCheckCache();
+      const digest = await cache.keyOf('header.payload.signature');
+      expect(digest).toBe(await cache.keyOf('header.payload.signature'));
+      expect(digest).not.toContain('payload');
+      expect(digest).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      cache.keep(digest, { mlDsa: verified, hashBased: refused }, later());
+      expect(cache.get(digest)).toMatchObject({ mlDsa: verified, hashBased: refused });
     });
 
-    it('keeps nothing for a token without exp, or a transport without a signature', () => {
-      const cache = new DetachedSignatureCache();
-      cache.set('a', transport, undefined);
-      cache.set('b', { pqc_alg: 'ML-DSA-65' }, later());
+    it('keeps nothing for a token without exp', () => {
+      const cache = new SignatureCheckCache();
+      cache.keep('a', { mlDsa: verified, hashBased: undefined }, undefined);
+      cache.keepPresented('b', verified, undefined);
       expect(cache.size).toBe(0);
     });
 
-    it('forgets a signature once its token expires', () => {
+    it('forgets an outcome once its token expires, or when told to', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
-      const cache = new DetachedSignatureCache();
+      const cache = new SignatureCheckCache();
       const now = Date.now();
       vi.setSystemTime(now);
-      cache.set('a', transport, Math.floor(now / 1000) + 10);
+      cache.keep('a', { mlDsa: verified, hashBased: undefined }, Math.floor(now / 1000) + 10);
+      cache.keep('b', { mlDsa: verified, hashBased: undefined }, Math.floor(now / 1000) + 60);
       expect(cache.get('a')).toBeDefined();
       vi.setSystemTime(now + 11_000);
       expect(cache.get('a')).toBeUndefined();
+      cache.forget('b');
+      expect(cache.get('b')).toBeUndefined();
       expect(cache.size).toBe(0);
     });
 
-    it('forgets a shared fetch once it settles, failed or not', async () => {
-      const cache = new DetachedSignatureCache();
+    it('forgets a shared check once it settles, failed or not', async () => {
+      const cache = new SignatureCheckCache();
       const calls: string[] = [];
       const failing = () => {
         calls.push('fail');
         return Promise.reject(new Error('down'));
       };
       await expect(
-        Promise.all([cache.fetchOnce('a', failing), cache.fetchOnce('a', failing)])
+        Promise.all([cache.checkOnce('a', failing), cache.checkOnce('a', failing)])
       ).rejects.toThrow('down');
       expect(calls).toEqual(['fail']);
-      await expect(cache.fetchOnce('a', async () => transport)).resolves.toBe(transport);
+      const checks = { mlDsa: verified, hashBased: undefined };
+      await expect(cache.checkOnce('a', async () => checks)).resolves.toBe(checks);
     });
 
-    it("keeps a source's answer without a signature as missing, and replaces nothing kept", () => {
-      const cache = new DetachedSignatureCache();
-      cache.keepAnswer('a', { active: true }, later());
-      expect(cache.get('a')).toEqual({});
-      cache.keepAnswer('a', transport, later());
-      expect(cache.get('a')).toEqual({});
-      cache.set('b', { pqc_signature: 'ZmllbGQ' }, later());
-      cache.keepAnswer('b', transport, later());
-      expect(cache.get('b')).toEqual({ pqc_signature: 'ZmllbGQ' });
-      cache.keepAnswer('c', transport, undefined);
-      expect(cache.get('c')).toBeUndefined();
+    it("fills only what is not kept: a source's outcome replaces nothing, a field's replaces the ML-DSA one", () => {
+      const cache = new SignatureCheckCache();
+      cache.keepPresented('a', verified, later());
+      cache.keep('a', { mlDsa: refused, hashBased: refused }, later());
+      expect(cache.get('a')).toMatchObject({ mlDsa: verified, hashBased: refused });
+      cache.keep('b', { mlDsa: refused, hashBased: undefined }, later());
+      cache.keep('b', { mlDsa: verified, hashBased: undefined }, later());
+      expect(cache.get('b')).toMatchObject({ mlDsa: refused });
+      cache.keepPresented('b', verified, later());
+      expect(cache.get('b')).toMatchObject({ mlDsa: verified });
     });
 
-    it('holds at most its bound, dropping the signature kept longest', () => {
-      expect(DETACHED_SIGNATURE_CACHE_SIZE).toBe(1_000);
-      const cache = new DetachedSignatureCache(2);
-      cache.set('a', transport, later());
-      cache.set('b', transport, later());
-      cache.set('c', transport, later());
+    it('holds at most its bound, dropping the outcome kept longest', () => {
+      expect(SIGNATURE_CHECK_CACHE_SIZE).toBe(1_000);
+      const cache = new SignatureCheckCache(2);
+      for (const name of ['a', 'b', 'c']) {
+        cache.keep(name, { mlDsa: verified, hashBased: undefined }, later());
+      }
       expect(cache.size).toBe(2);
       expect(cache.get('a')).toBeUndefined();
       expect(cache.get('b')).toBeDefined();
@@ -1659,5 +1722,388 @@ describe('pqc configuration', () => {
     await app.ready();
     await app.close();
     expect(lines.filter((line) => line.includes("pqc is 'accept'"))).toHaveLength(1);
+  });
+});
+
+describe('the hash-based signature (#1249, ADR-022, the 2026-12-05 amendment)', () => {
+  const HBS_ID = 'urn:qauth:jws:parallel-hybrid:v1-rc.1';
+  const SLH_ALG = 'SLH-DSA-SHA2-128f';
+  const SLH_KID = 'slhdsa-1';
+  const slhDsa = generateKeyPairSync('slh-dsa-sha2-128f');
+  const otherSlhDsa = generateKeyPairSync('slh-dsa-sha2-128f');
+
+  function slhJwk(pair: { publicKey: KeyObject } = slhDsa, kid = SLH_KID): JWK {
+    const { pub } = pair.publicKey.export({ format: 'jwk' }) as { pub: string };
+    return { kty: 'AKP', alg: SLH_ALG, pub, use: 'sig', kid };
+  }
+
+  /** The JWKS of an issuer whose key set has an SLH-DSA key (#1248). */
+  const hbsJwks = (): { keys: JWK[] } => ({ keys: [...hybridJwks().keys, slhJwk()] });
+
+  /** A detached SLH-DSA-SHA2-128f signature over `token`'s signing input. */
+  function hashBasedSignature(token: string, privateKey: KeyObject = slhDsa.privateKey): string {
+    const signingInput = Buffer.from(token.slice(0, token.lastIndexOf('.')), 'ascii');
+    return nodeSign(null, signingInput, privateKey).toString('base64url');
+  }
+
+  /** Flip one bit of a base64url signature, keeping its length. */
+  function flipped(signature: string): string {
+    const bytes = Buffer.from(signature, 'base64url');
+    bytes[200] = (bytes[200] ?? 0) ^ 0x01;
+    return bytes.toString('base64url');
+  }
+
+  /** A `v1-rc.1` token as QAuth issues it with an SLH-DSA key set, and its two detached signatures. */
+  async function hbsToken(
+    header: Record<string, unknown> = {}
+  ): Promise<{ token: string; signature: string; hbsSignature: string }> {
+    const token = await classicalToken({
+      pqc_ver: HBS_ID,
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: ML_KID,
+      pqc_hbs_alg: SLH_ALG,
+      pqc_hbs_kid: SLH_KID,
+      ...header,
+    });
+    return { token, signature: detachedSignature(token), hbsSignature: hashBasedSignature(token) };
+  }
+
+  /** A `v1-rc.1` token and an AS that keeps both its signatures, unless `options` says otherwise. */
+  async function served(
+    options: Partial<Parameters<typeof authorizationServer>[0]> = {},
+    header: Record<string, unknown> = {}
+  ) {
+    const issued = await hbsToken(header);
+    const as = authorizationServer({
+      jwks: hbsJwks,
+      signatures: new Map([[issued.token, issued.signature]]),
+      hbsSignatures: new Map([[issued.token, issued.hbsSignature]]),
+      ...options,
+    });
+    return { ...issued, as };
+  }
+
+  /** The three ways a guard with default options gets the signatures. */
+  const DEFAULT_GUARDS: Record<string, Partial<ResourceGuardConfig>> = {
+    'jwt mode, by reference': { introspectionClient: undefined },
+    'jwt mode, with introspection credentials': {},
+    'introspection mode': { validationMode: 'introspection' },
+  };
+
+  describe('with default options, at an issuer whose JWKS publishes an SLH-DSA key', () => {
+    it('accepts a v1-rc.1 token whose three signatures verify', async () => {
+      for (const [name, config] of Object.entries(DEFAULT_GUARDS)) {
+        const { token, as } = await served();
+        await expect(
+          guardFor(as, config).authenticate(`Bearer ${token}`),
+          name
+        ).resolves.toMatchObject({ pqcVerified: true, sub: 'user-1' });
+      }
+    });
+
+    it('refuses it when the hash-based signature is missing', async () => {
+      for (const [name, config] of Object.entries(DEFAULT_GUARDS)) {
+        const { token, as } = await served({ hbsSignatures: new Map() });
+        expect(await refusalReason(guardFor(as, config), token), name).toBe(
+          'hash-based signature unavailable'
+        );
+      }
+    });
+
+    it('refuses it when the hash-based signature is wrong', async () => {
+      const { token, signature, hbsSignature } = await hbsToken();
+      // Another token: a signature over its signing input, not this one's.
+      const other = await hbsToken({ cty: 'other' });
+      const wrongSignatures = {
+        'one bit flipped': flipped(hbsSignature),
+        'signed by another SLH-DSA key': hashBasedSignature(token, otherSlhDsa.privateKey),
+        "another token's": other.hbsSignature,
+        'four characters short': hbsSignature.slice(0, -4),
+      };
+      for (const [name, config] of Object.entries(DEFAULT_GUARDS)) {
+        for (const [wrong, hbs] of Object.entries(wrongSignatures)) {
+          const as = authorizationServer({
+            jwks: hbsJwks,
+            signatures: new Map([[token, signature]]),
+            hbsSignatures: new Map([[token, hbs]]),
+          });
+          expect(await refusalReason(guardFor(as, config), token), `${name}, ${wrong}`).toBe(
+            'hash-based signature verification failed'
+          );
+        }
+      }
+      // Twelve guards and their checks: more than the default 5 s on a loaded runner.
+    }, 30_000);
+
+    it('refuses a token whose header omits pqc_hbs_alg', async () => {
+      const guardOf = (as: ReturnType<typeof authorizationServer>) =>
+        guardFor(as, { introspectionClient: undefined });
+      // A v1-rc.0 token, and a v1-rc.1 token without the members: the ML-DSA
+      // signature verifies, and the hash-based one is required.
+      for (const issued of [
+        await hybridToken(),
+        await hbsToken({ pqc_hbs_alg: undefined, pqc_hbs_kid: undefined }),
+      ]) {
+        const as = authorizationServer({
+          jwks: hbsJwks,
+          signatures: new Map([[issued.token, issued.signature]]),
+          hbsSignatures: new Map([[issued.token, hashBasedSignature(issued.token)]]),
+        });
+        expect(await refusalReason(guardOf(as), issued.token)).toBe(
+          'token carries no hash-based signature, which this resource requires'
+        );
+      }
+      // Only pqc_hbs_kid: the header asserts the signature, but names no algorithm.
+      const { token, as } = await served({}, { pqc_hbs_alg: undefined });
+      expect(await refusalReason(guardOf(as), token)).toBe('unsupported hash-based algorithm');
+      const sha2128s = await served({}, { pqc_hbs_alg: 'SLH-DSA-SHA2-128s' });
+      expect(await refusalReason(guardOf(sha2128s.as), sha2128s.token)).toBe(
+        'unsupported hash-based algorithm'
+      );
+    });
+
+    it('refuses a transport that reports another algorithm, and a key of another set', async () => {
+      const reported = await served({ hbsAlg: 'SLH-DSA-SHAKE-128f' });
+      expect(
+        await refusalReason(
+          guardFor(reported.as, { introspectionClient: undefined }),
+          reported.token
+        )
+      ).toBe('hash-based algorithm reported with the signature does not match the token');
+      const unknownKid = await served({}, { pqc_hbs_kid: 'slhdsa-unknown' });
+      expect(
+        await refusalReason(
+          guardFor(unknownKid.as, { introspectionClient: undefined }),
+          unknownKid.token
+        )
+      ).toBe('no matching hash-based key');
+      const mlDsaKid = await served({}, { pqc_hbs_kid: ML_KID });
+      expect(
+        await refusalReason(
+          guardFor(mlDsaKid.as, { introspectionClient: undefined }),
+          mlDsaKid.token
+        )
+      ).toBe('no matching hash-based key');
+    });
+  });
+
+  it('gets the hash-based signature by reference without introspection credentials, once per token', async () => {
+    const { token, as } = await served();
+    const guard = guardFor(as, { introspectionClient: undefined });
+    for (let request = 0; request < 3; request += 1) {
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+    }
+    expect(as.references()).toBe(1);
+    expect(as.introspections()).toBe(0);
+  });
+
+  it('fetches the hash-based signature once for a client that sends the ML-DSA one in PQC-Signature', async () => {
+    const { token, signature, as } = await served();
+    const guard = guardFor(as, { introspectionClient: undefined });
+    for (let request = 0; request < 3; request += 1) {
+      await expect(
+        guard.authenticate(`Bearer ${token}`, [], { pqcSignature: field(signature) })
+      ).resolves.toMatchObject({ pqcVerified: true });
+    }
+    expect(as.references()).toBe(1);
+    // The field still decides the ML-DSA signature alone.
+    expect(await refusalReason(guard, token, field(tampered(signature)))).toBe(
+      'post-quantum signature verification failed'
+    );
+  });
+
+  it('asks the reference endpoint for what introspection does not hand out', async () => {
+    const { token, as } = await served({ introspectionDeliversHbs: false });
+    const guard = guardFor(as);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    await guard.authenticate(`Bearer ${token}`);
+    expect(as.introspections()).toBe(1);
+    expect(as.references()).toBe(1);
+  });
+
+  it('keeps verifying v1-rc.0 tokens as before at an issuer that publishes no SLH-DSA key', async () => {
+    for (const [name, config] of Object.entries(DEFAULT_GUARDS)) {
+      const { token, signature } = await hybridToken();
+      const as = authorizationServer({
+        jwks: hybridJwks,
+        signatures: new Map([[token, signature]]),
+      });
+      await expect(
+        guardFor(as, config).authenticate(`Bearer ${token}`),
+        name
+      ).resolves.toMatchObject({ pqcVerified: true });
+    }
+  });
+
+  it("requires it under pqc: 'required' only while the JWKS publishes an SLH-DSA key, and never under 'accept'", async () => {
+    const { token, signature } = await hybridToken();
+    const signatures = new Map([[token, signature]]);
+    const classical = authorizationServer({ jwks: hybridJwks, signatures });
+    await expect(
+      guardFor(classical, { pqc: 'required' }).authenticate(`Bearer ${token}`)
+    ).resolves.toMatchObject({ pqcVerified: true });
+    const withSlhDsa = authorizationServer({ jwks: hbsJwks, signatures });
+    expect(await refusalReason(guardFor(withSlhDsa, { pqc: 'required' }), token)).toBe(
+      'token carries no hash-based signature, which this resource requires'
+    );
+    await expect(
+      guardFor(withSlhDsa, { pqc: 'accept' }).authenticate(`Bearer ${token}`)
+    ).resolves.toMatchObject({ pqcVerified: true });
+    // A header that names it binds under 'accept' too.
+    const { token: named, as } = await served({ hbsSignatures: new Map() });
+    expect(await refusalReason(guardFor(as, { pqc: 'accept' }), named)).toBe(
+      'hash-based signature unavailable'
+    );
+  });
+
+  it('follows the issuer when it starts publishing an SLH-DSA key', async () => {
+    let jwks = hybridJwks();
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({ jwks: () => jwks, signatures: new Map([[token, signature]]) });
+    const guard = guardFor(as, { jwksCacheTtlMs: 60_000 });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const start = Date.now();
+    vi.setSystemTime(start);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+    jwks = hbsJwks();
+    vi.setSystemTime(start + 61_000);
+    expect(await refusalReason(guard, token)).toBe(
+      'token carries no hash-based signature, which this resource requires'
+    );
+  });
+
+  it('refuses a v1-rc.0 header that names a hash-based signature before asking any source', async () => {
+    const { token, as } = await served({}, { pqc_ver: HYBRID_ID });
+    expect(await refusalReason(guardFor(as), token)).toBe(
+      'unsupported post-quantum carrier version'
+    );
+    expect(as.introspections() + as.references()).toBe(0);
+  });
+
+  describe('what the guard keeps: the outcome and its keys, not the signatures', () => {
+    it('refuses a kept outcome at once when the issuer retires the SLH-DSA key or it is denied', async () => {
+      let jwks = hbsJwks();
+      const { token, as } = await served({ jwks: () => jwks });
+      const guard = guardFor(as, { introspectionClient: undefined, jwksCacheTtlMs: 60_000 });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      await guard.authenticate(`Bearer ${token}`);
+      jwks = hybridJwks();
+      vi.setSystemTime(start + 61_000);
+      expect(await refusalReason(guard, token)).toBe('no matching hash-based key');
+      jwks = hbsJwks();
+      vi.setSystemTime(start + 122_000);
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      guard.denyKid(SLH_KID);
+      expect(await refusalReason(guard, token)).toBe('signing key is denied');
+      expect(as.references()).toBe(1);
+    });
+
+    it('refuses a kept outcome once another SLH-DSA key takes its kid', async () => {
+      let jwks = hbsJwks();
+      const { token, as } = await served({ jwks: () => jwks });
+      const guard = guardFor(as, { introspectionClient: undefined, jwksCacheTtlMs: 60_000 });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      await guard.authenticate(`Bearer ${token}`);
+      jwks = { keys: [...hybridJwks().keys, slhJwk(otherSlhDsa)] };
+      vi.setSystemTime(start + 61_000);
+      expect(await refusalReason(guard, token)).toBe('hash-based signature verification failed');
+      expect(as.references()).toBe(1);
+    });
+
+    it('asks again once the JWKS publishes the key a kept refusal waited for', async () => {
+      let jwks = hbsJwks();
+      const { token, signature } = await hbsToken({ pqc_hbs_kid: 'slhdsa-2' });
+      const as = authorizationServer({
+        jwks: () => jwks,
+        signatures: new Map([[token, signature]]),
+        hbsSignatures: new Map([[token, hashBasedSignature(token, otherSlhDsa.privateKey)]]),
+      });
+      const guard = guardFor(as, { introspectionClient: undefined });
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const start = Date.now();
+      vi.setSystemTime(start);
+      expect(await refusalReason(guard, token)).toBe('no matching hash-based key');
+      vi.setSystemTime(start + 30_000);
+      expect(await refusalReason(guard, token)).toBe('no matching hash-based key');
+      expect(as.references()).toBe(1);
+      expect(as.jwksFetches()).toBe(1);
+      jwks = { keys: [...hbsJwks().keys, slhJwk(otherSlhDsa, 'slhdsa-2')] };
+      vi.setSystemTime(start + 61_000);
+      await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+        pqcVerified: true,
+      });
+      expect(as.references()).toBe(2);
+      expect(as.jwksFetches()).toBe(2);
+    });
+
+    it('keeps a refusal, so a token whose signature is missing is refused without asking again', async () => {
+      const { token, as } = await served({ hbsSignatures: new Map() });
+      const guard = guardFor(as, { introspectionClient: undefined });
+      expect(await refusalReason(guard, token)).toBe('hash-based signature unavailable');
+      expect(await refusalReason(guard, token)).toBe('hash-based signature unavailable');
+      expect(as.references()).toBe(1);
+    });
+
+    it('shares one fetch and one check among concurrent requests with a new token', async () => {
+      const { token, as } = await served();
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const guard = guardFor(
+        {
+          fetch: async (input, init) => {
+            if (String(input).startsWith(`${REFERENCE}?`)) await gate;
+            return as.fetch(input, init);
+          },
+        },
+        { introspectionClient: undefined }
+      );
+      const requests = [0, 1, 2].map(() => guard.authenticate(`Bearer ${token}`));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      for (const validated of await Promise.all(requests)) {
+        expect(validated.pqcVerified).toBe(true);
+      }
+      expect(as.references()).toBe(1);
+    });
+  });
+
+  describe('on a runtime whose node:crypto has no SLH-DSA', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('verifies with @noble/post-quantum, to the same outcome', async () => {
+      const builtin = process.getBuiltinModule.bind(process);
+      vi.spyOn(process, 'getBuiltinModule').mockImplementation(((id: string) =>
+        id === 'node:crypto' ? undefined : builtin(id)) as typeof process.getBuiltinModule);
+      expect(slhDsaVerifier()).toBe('@noble/post-quantum');
+      const { token, as } = await served();
+      await expect(
+        guardFor(as, { introspectionClient: undefined }).authenticate(`Bearer ${token}`)
+      ).resolves.toMatchObject({ pqcVerified: true });
+      const { token: other, signature } = await hbsToken();
+      const forged = authorizationServer({
+        jwks: hbsJwks,
+        signatures: new Map([[other, signature]]),
+        hbsSignatures: new Map([[other, flipped(hashBasedSignature(other))]]),
+      });
+      expect(await refusalReason(guardFor(forged, { introspectionClient: undefined }), other)).toBe(
+        'hash-based signature verification failed'
+      );
+    });
   });
 });

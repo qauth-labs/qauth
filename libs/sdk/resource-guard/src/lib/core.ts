@@ -41,7 +41,15 @@ import {
   metadataUrlForResource,
   type ProtectedResourceMetadata,
 } from './metadata.js';
-import { carriesSignature, configuredPqcMode, DetachedSignatureCache, PqcPolicy } from './pqc.js';
+import {
+  carriesSignatures,
+  checkDetachedSignatures,
+  configuredPqcMode,
+  PqcPolicy,
+  type SignatureAnswer,
+  SignatureCheckCache,
+  signaturesOf,
+} from './pqc.js';
 import { presentedPqcSignatureField, signatureOfPqcSignatureField } from './pqc-signature-field.js';
 import { PqcSignatureReference } from './pqc-signature-reference.js';
 import { hasRequiredScopes, missingScopes } from './scope.js';
@@ -243,8 +251,14 @@ export class ResourceGuard {
       }
       const local = this.buildAccessTokenVerifier(config);
       const pqc = this.buildPqcPolicy(pqcMode, local);
-      // The signature comes in the introspection answer the guard asks for on
+      // The signatures come in the introspection answer the guard asks for on
       // every request; the `PQC-Signature` field is not read (ADR-022 §4).
+      // They are checked once per token: the outcome is kept until it
+      // expires (ADR-022, the 2026-12-05 amendment), but only from an answer
+      // that carries every signature the token asserts. One that lacks one,
+      // as when the AS's signature store did not answer, is checked and not
+      // kept, so the next answer decides again.
+      const checks = new SignatureCheckCache();
       return {
         validate: async (token) => {
           let verified: VerifiedAccessToken;
@@ -271,7 +285,12 @@ export class ResourceGuard {
           if (assertion === null) {
             return introspected;
           }
-          await pqc.verify(token, assertion, introspected.raw);
+          await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
+            fetch: async () => ({
+              transport: introspected.raw,
+              lasting: carriesSignatures(introspected.raw, assertion.hbs !== undefined),
+            }),
+          });
           return { ...introspected, pqcVerified: true };
         },
       };
@@ -283,47 +302,50 @@ export class ResourceGuard {
       // The classical signature alone, exactly as before #741.
       return { validate: async (token) => (await local.verify(token)).token };
     }
-    // ADR-022 §4: for a token that asserts a post-quantum signature, the
-    // signature comes from the first of these that has it, so a guard needs
-    // no credentials to check it:
+    // ADR-022 §4 and its 2026-12-05 amendment: for a token that asserts a
+    // post-quantum signature, each signature comes from the first of these
+    // that has it, so a guard needs no credentials to check them:
     //
-    // 1. the request's `PQC-Signature` field, which alone decides: a field
-    //    that does not parse or does not verify refuses the request;
-    // 2. the signature kept for the token (or that no source had one);
+    // 1. the request's `PQC-Signature` field, for the ML-DSA signature only,
+    //    which it alone decides: a field that does not parse or does not
+    //    verify refuses the request;
+    // 2. the outcome kept for the token: that it verified, with the key it
+    //    verified with, or why it was refused;
     // 3. introspection, when `introspectionClient` is set;
     // 4. the issuer's reference endpoint.
     //
-    // Sources 3 and 4 are asked once per token: their answer is kept until
-    // the token expires, and concurrent requests with a new token share one
-    // call. The claims stay those of the verified JWT.
+    // No request field carries the hash-based signature, so a guard that
+    // received the ML-DSA one in the field still asks 3 or 4 for it. Sources
+    // 3 and 4 are asked once per token: what their answer comes to is kept
+    // until the token expires, and concurrent requests with a new token
+    // share one call. The claims stay those of the verified JWT.
     const introspection = config.introspectionClient
       ? this.buildIntrospectionValidator(config, config.introspectionClient)
       : undefined;
     const reference = this.pqcReference;
-    const signatures = new DetachedSignatureCache();
+    const checks = new SignatureCheckCache();
     const pqc = this.buildPqcPolicy(pqcMode, local);
-    // Sources 3 and 4, once for concurrent requests; what they answer is
-    // kept, verified or not, so neither is asked again for the token.
-    const fetchSignature = async (
+    // Sources 3 and 4: introspection first, and the reference endpoint for
+    // what its answer lacks; each signature from the first that has it.
+    const fetchSignatures = async (
       token: string,
       digest: string,
-      expiresAt: number | undefined
-    ): Promise<Readonly<Record<string, unknown>>> => {
+      hashBased: boolean
+    ): Promise<SignatureAnswer> => {
+      let introspected: Readonly<Record<string, unknown>> | undefined;
       if (introspection !== undefined) {
         // A token introspection reports inactive is refused here, without
         // asking the reference endpoint.
-        const introspected = (await introspection.validate(token)).raw;
-        if (carriesSignature(introspected)) {
-          signatures.keepAnswer(digest, introspected, expiresAt);
-          return introspected;
+        introspected = (await introspection.validate(token)).raw;
+        if (carriesSignatures(introspected, hashBased)) {
+          return { transport: introspected, lasting: true };
         }
       }
       const answer = await reference.fetch(digest);
-      const transport = answer.transport ?? {};
-      if (answer.lasting) {
-        signatures.keepAnswer(digest, transport, expiresAt);
-      }
-      return transport;
+      return {
+        transport: signaturesOf([introspected, answer.transport]),
+        lasting: answer.lasting,
+      };
     };
     return {
       validate: async (token, request) => {
@@ -337,24 +359,14 @@ export class ResourceGuard {
         if (assertion === null) {
           return verified.token;
         }
-        const expiresAt = verified.token.expiresAt;
-        const key = await signatures.keyOf(token);
         const field = presentedPqcSignatureField(request.pqcSignature);
-        if (field !== undefined) {
-          const presented = { pqc_signature: signatureOfPqcSignatureField(field) };
-          await pqc.verify(token, assertion, presented);
-          signatures.set(key, presented, expiresAt);
-          return { ...verified.token, pqcVerified: true };
-        }
-        const kept = signatures.get(key);
-        if (kept !== undefined) {
-          await pqc.verify(token, assertion, kept);
-          return { ...verified.token, pqcVerified: true };
-        }
-        const fetched = await signatures.fetchOnce(key, () =>
-          fetchSignature(token, key, expiresAt)
-        );
-        await pqc.verify(token, assertion, fetched);
+        await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
+          presented:
+            field === undefined
+              ? undefined
+              : { pqc_signature: signatureOfPqcSignatureField(field) },
+          fetch: (digest) => fetchSignatures(token, digest, assertion.hbs !== undefined),
+        });
         return { ...verified.token, pqcVerified: true };
       },
     };
@@ -426,8 +438,10 @@ export class ResourceGuard {
       denylist: this.denylist,
       authorization: events.authorizationHeader,
       // ADR-022 §4: a SET's post-quantum half is required once the
-      // transmitter's JWKS publishes an ML-DSA key, whatever `pqc` says of
-      // tokens, and its signature is fetched by reference.
+      // transmitter's JWKS publishes an `AKP` key, and its hash-based
+      // signature once it publishes an SLH-DSA key (the 2026-12-05
+      // amendment), whatever `pqc` says of tokens; its signatures are
+      // fetched by reference.
       pqc: new PqcPolicy({ configured: undefined, jwks, logger: this.logger }),
       pqcSignatures: this.pqcReference,
     });
@@ -466,7 +480,8 @@ export class ResourceGuard {
    * puts its `kid` on the deny-list at once. The SET must verify with a key
    * of the transmitter's JWKS, carry `typ: secevent+jwt`, the AS as `iss` and
    * `securityEvents.audience` in `aud`, and, once that JWKS publishes an
-   * ML-DSA key, carry a post-quantum signature that verifies, fetched from the
+   * ML-DSA key, carry a post-quantum signature that verifies, and once it
+   * publishes an SLH-DSA key, a hash-based one too, both fetched from the
    * AS's reference endpoint. Any other event that verifies is accepted and
    * ignored.
    *
@@ -547,11 +562,12 @@ export class ResourceGuard {
    *   and `scopes`, or `scopesSupported` when `scopes` is empty.
    * @throws {InvalidTokenError} when validation fails (→ 401 `invalid_token`),
    *   a sender-constrained (`cnf`-carrying) token included, and a token the
-   *   post-quantum check refuses (`pqc`, #741): its signature missing, or a
-   *   `PQC-Signature` field that does not parse or does not verify.
+   *   post-quantum check refuses (`pqc`, #741, #1249): a signature missing or
+   *   not verifying, the hash-based one included, or a `PQC-Signature` field
+   *   that does not parse or does not verify.
    * @throws {IntrospectionError} when the authorization server cannot be
    *   asked: the introspection call in `introspection` mode, or the call that
-   *   fetches a hybrid token's detached signature (introspection, or the
+   *   fetches a hybrid token's detached signatures (introspection, or the
    *   reference endpoint: unreachable, a `5xx`, a timeout).
    * @throws {InsufficientScopeError} when scopes are insufficient
    *   (→ 403 `insufficient_scope` step-up challenge).

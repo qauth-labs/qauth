@@ -4,15 +4,16 @@
  *
  * `GET <endpoint>?digest=<d>` on the issuer, where `<d>` is the SHA-256 digest
  * of the token's JWS Signing Input, base64url without padding, answers the
- * token's ML-DSA signature as `pqc_signature` and `pqc_alg`, with no
- * credentials: the signature is not secret, and a party without the token
+ * token's ML-DSA signature as `pqc_signature` and `pqc_alg`, and its SLH-DSA
+ * signature, when it has one, as `pqc_hbs_signature` and `pqc_hbs_alg`
+ * (#1248), about 29 KB in all, with no credentials: the signature is not secret, and a party without the token
  * cannot compute its digest. `404` means the issuer keeps no signature for
  * the digest. The guard takes the endpoint from the issuer's authorization
  * server metadata (RFC 8414), `pqc_signature_endpoint`, and falls back to
  * `<issuer>/pqc/signature`, where QAuth serves it.
  *
  * The endpoint is no trust anchor: every signature it hands out is verified
- * against the ML-DSA key of the issuer's JWKS before it counts. A wrong
+ * against the issuer's JWKS key of its algorithm before it counts. A wrong
  * endpoint can only make the guard refuse.
  */
 
@@ -47,7 +48,8 @@ export async function signingInputDigest(jws: string): Promise<string> {
 /** What the reference endpoint answered for a digest. */
 export interface PqcSignatureAnswer {
   /**
-   * Its members (`pqc_signature`, `pqc_alg`), unchecked, or `undefined` when
+   * Its members (`pqc_signature`, `pqc_alg`, `pqc_hbs_signature`,
+   * `pqc_hbs_alg`), unchecked, or `undefined` when
    * the issuer keeps no signature for the digest (`404`).
    */
   readonly transport: Readonly<Record<string, unknown>> | undefined;

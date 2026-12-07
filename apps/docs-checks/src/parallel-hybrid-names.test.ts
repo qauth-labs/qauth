@@ -59,6 +59,13 @@ const WIRE_NAME_CONSTANTS = [
 const HBS_WIRE_NAME_CONSTANTS = ['PQC_HBS_HEADER_ALG_MEMBER', 'PQC_HBS_HEADER_KID_MEMBER'] as const;
 
 /**
+ * The constants of the hash-based signature's own members, which introspection
+ * and the reference endpoint answer (#1248) and which the guide names since
+ * the guard reads them (#1249). Not header members.
+ */
+const HBS_SIGNATURE_NAME_CONSTANTS = ['PQC_HBS_SIGNATURE_MEMBER'] as const;
+
+/**
  * The token members whose detached signature a body carries beside them
  * (ADR-022 §3, #1233). The code names each signature member with
  * `pqcSignatureMemberOf`: the token's member followed by
@@ -108,7 +115,10 @@ const RC_0_WIRE_NAMES = [
   ...BODY_TOKEN_MEMBERS.map((member) => `${member}${SIGNATURE_MEMBER_SUFFIX}`),
 ];
 const HBS_WIRE_NAMES = HBS_WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name));
-const WIRE_NAMES = [...RC_0_WIRE_NAMES, ...HBS_WIRE_NAMES];
+const HBS_SIGNATURE_NAMES = HBS_SIGNATURE_NAME_CONSTANTS.map((name) =>
+  constantValue(constants, name)
+);
+const WIRE_NAMES = [...RC_0_WIRE_NAMES, ...HBS_WIRE_NAMES, ...HBS_SIGNATURE_NAMES];
 /** The protected-header members, whose presence makes a token hybrid. */
 const HEADER_MEMBERS = [...RC_0_WIRE_NAMES.slice(0, 3), ...HBS_WIRE_NAMES];
 
@@ -147,13 +157,16 @@ describe('the parallel hybrid carrier names (#1199)', () => {
       'access_token_pqc_signature',
       'pqc_hbs_alg',
       'pqc_hbs_kid',
+      'pqc_hbs_signature',
     ]);
   });
 
   it('finds v1-rc.1 and the hash-based members in ADR-022, which decides them (#1247)', () => {
     const text = read(ADR_022_PATH);
     expect(carrierIdentifiers(text).has(IDENTIFIER)).toBe(true);
-    for (const name of HBS_WIRE_NAMES) expect(inlinePqcNames(text).has(name)).toBe(true);
+    for (const name of [...HBS_WIRE_NAMES, ...HBS_SIGNATURE_NAMES]) {
+      expect(inlinePqcNames(text).has(name)).toBe(true);
+    }
   });
 
   describe.each(DOCUMENTS)('$path', ({ path, identifiers, names }) => {
