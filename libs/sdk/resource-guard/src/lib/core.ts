@@ -254,7 +254,10 @@ export class ResourceGuard {
       // The signatures come in the introspection answer the guard asks for on
       // every request; the `PQC-Signature` field is not read (ADR-022 §4).
       // They are checked once per token: the outcome is kept until it
-      // expires (ADR-022, the 2026-12-05 amendment).
+      // expires (ADR-022, the 2026-12-05 amendment), but only from an answer
+      // that carries every signature the token asserts. One that lacks one,
+      // as when the AS's signature store did not answer, is checked and not
+      // kept, so the next answer decides again.
       const checks = new SignatureCheckCache();
       return {
         validate: async (token) => {
@@ -283,7 +286,10 @@ export class ResourceGuard {
             return introspected;
           }
           await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
-            fetch: async () => ({ transport: introspected.raw, lasting: true }),
+            fetch: async () => ({
+              transport: introspected.raw,
+              lasting: carriesSignatures(introspected.raw, assertion.hbs !== undefined),
+            }),
           });
           return { ...introspected, pqcVerified: true };
         },

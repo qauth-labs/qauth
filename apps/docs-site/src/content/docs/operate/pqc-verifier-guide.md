@@ -519,9 +519,9 @@ each signature from the first of these that has it:
    received the ML-DSA one in `PQC-Signature` still fetches, once per token.
 
 Each source is asked once per token, and concurrent requests with a new token
-share one call. What it answers is kept until the token expires and verified on
-every request: a signature that does not verify, or none, refuses the token
-without asking again. A `404` from the endpoint refuses the token as missing
+share one call. What its answer comes to is kept until the token expires, and
+its keys checked on every request: a signature that does not verify, or none,
+refuses the token without asking again. A `404` from the endpoint refuses the token as missing
 its signature; while the guard cannot read the issuer's metadata, a `404` from
 `<issuer>/pqc/signature` refuses the request but is not kept. An endpoint that
 cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the

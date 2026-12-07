@@ -936,6 +936,19 @@ describe('the detached signature in jwt mode', () => {
     expect(as.introspections()).toBe(2);
   });
 
+  it('keeps nothing from an introspection answer without the signature, so the next answer decides', async () => {
+    const { token, signature } = await hybridToken();
+    const signatures = new Map<string, string>();
+    const as = authorizationServer({ jwks: hybridJwks, signatures });
+    const guard = guardFor(as, { pqc: 'required', validationMode: 'introspection' });
+    // The AS's signature store did not answer: active, without the signature.
+    expect(await refusalReason(guard, token)).toBe('post-quantum signature unavailable');
+    signatures.set(token, signature);
+    await expect(guard.authenticate(`Bearer ${token}`)).resolves.toMatchObject({
+      pqcVerified: true,
+    });
+  });
+
   it('shares one introspection call among concurrent requests with a new token', async () => {
     const { token, signature } = await hybridToken();
     const as = authorizationServer({ jwks: hybridJwks, signatures: new Map([[token, signature]]) });

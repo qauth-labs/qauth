@@ -514,7 +514,9 @@ either mode.
 In `introspection` mode the signatures come in the introspection answer the
 guard asks for on every request, about 29 KB with a hash-based one, and the
 `PQC-Signature` header is not read. The guard checks them once per token and
-keeps the outcome, as in `jwt` mode.
+keeps the outcome, as in `jwt` mode, from an answer that carries every
+signature the token asserts: an answer without one, as when the AS's signature
+store did not answer, refuses that request only.
 
 ```ts
 await app.register(resourceGuardPlugin, {
