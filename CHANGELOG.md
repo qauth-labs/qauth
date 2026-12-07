@@ -442,6 +442,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   members of `1-rc.0` and its own JSON Schema; OpenSSL through `node:crypto`,
   `verifyHybrid` with `@noble/post-quantum`, and the Go verifier with
   CIRCL's `sign/slhdsa` v1.6.5 check every case.
+- **Hybrid key sets with an SLH-DSA-SHA2-128f key, a signing pool, and the
+  hash-based signature in every answer that carries the ML-DSA one**
+  ([#1248], ADR-022, the 2026-12-05 amendment). `SIGNING_ALGORITHM_MODE`
+  takes `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and
+  `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`; neither is a default. Under such a
+  mode a new hybrid set has three keys under one `pair_id`, sealed under the
+  KEK, published, activated, rotated and retired together; no key joins a set
+  that exists, and the key boot step refuses an active set without its SLH-DSA
+  key (`HYBRID_PAIR_INCOMPLETE`). The JWKS publishes the key as `AKP` with
+  `alg` `SLH-DSA-SHA2-128f`. A token of such a set carries `pqc_ver`
+  `v1-rc.1`, `pqc_hbs_alg` and `pqc_hbs_kid`, and its SLH-DSA signature is
+  made on a pool of worker threads of the `signer` role, sized by the new
+  `PQC_HBS_SIGNING_THREADS` (default the available parallelism minus one, at
+  least 1). Each realm queues at most 32 signatures per thread, served in
+  turn; with its queue full a token request is answered `503` with
+  `Retry-After` and no token, and the signer logs
+  `pqc_hbs_signing_queue_full`. Shutdown drains the pool. The signature store
+  keeps the hash-based signature in the same entry, base64url, about 29 KB with
+  an ML-DSA-87 partner; entries written before keep reading. Introspection and
+  `GET /pqc/signature` answer `pqc_hbs_signature` and `pqc_hbs_alg` beside
+  `pqc_signature` and `pqc_alg`; no request header and no token response member
+  carries it. The server's own check finds the token's key set from its `kid`
+  and refuses a token of a set with an SLH-DSA key whose hash-based signature
+  is missing or does not verify. Discovery lists `v1-rc.1` in
+  `pqc_ver_values_supported` while a realm publishes an SLH-DSA key. Migration
+  0090 copies each published key's `pair_id` into `realm_public_keys`, filled
+  by a trigger, so every role can find a token's set. The authorization code
+  grant signs the access token and the ID token at once. With no new setting,
+  nothing changes.
 
 ### Changed
 
@@ -6363,6 +6392,7 @@ It adds migrations 0068 and 0069.
 [#1241]: https://github.com/qauth-labs/qauth/issues/1241
 [#1245]: https://github.com/qauth-labs/qauth/issues/1245
 [#1247]: https://github.com/qauth-labs/qauth/issues/1247
+[#1248]: https://github.com/qauth-labs/qauth/issues/1248
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 
 ### Deprecated
