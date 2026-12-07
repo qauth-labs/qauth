@@ -2291,6 +2291,38 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     expect(fastify.jwtUtils.getRefreshTokenLifespan).not.toHaveBeenCalled();
   });
 
+  it('signs the ID token while the access token is still signing, and records the grant only once both are (#1248)', async () => {
+    const { fastify, ctx, authCode } = setupAuthCodeStub();
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({ ...authCode, scopes: ['openid', 'read:foo'] });
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      id: 'consent-uuid-1',
+      scopes: ['openid', 'read:foo'],
+      revokedAt: null,
+    });
+    // The access token waits, as one of a set with an SLH-DSA key waits on
+    // the signing pool.
+    let finishAccessToken: (token: string) => void = () => undefined;
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockReturnValue(
+      new Promise<string>((resolve) => {
+        finishAccessToken = resolve;
+      })
+    );
+    await tokenRoute(fastify);
+    if (!ctx.handler) throw new Error('Handler missing');
+
+    const answer = ctx.handler(baseRequest(), createReply());
+    await vi.waitFor(() => expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledTimes(1));
+    expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledTimes(1);
+    finishAccessToken('signed.jwt.token');
+
+    await expect(answer).resolves.toMatchObject({
+      access_token: 'signed.jwt.token',
+      id_token: 'signed.id.token',
+    });
+  });
+
   it('issues access + refresh tokens on a valid authorization_code exchange', async () => {
     const { fastify, ctx, client, user } = setupAuthCodeStub();
     await tokenRoute(fastify);

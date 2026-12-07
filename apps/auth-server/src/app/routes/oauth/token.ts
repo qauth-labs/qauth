@@ -1468,7 +1468,10 @@ async function handleAuthorizationCode(
     // Signed here, after the compare-and-set and before the event: a lost
     // race mints nothing, and a signing failure rolls the redemption back, so
     // the code is not spent and `token.issued` records only tokens that exist.
-    const accessToken = await issueAccessTokenWithSignature(
+    // The access token and the ID token are signed at once (#1248): a hybrid
+    // access token of a set with an SLH-DSA key waits on the signing pool,
+    // and the ID token need not wait behind it.
+    const signingAccessToken = issueAccessTokenWithSignature(
       fastify,
       requestRealm(request),
       {
@@ -1485,13 +1488,6 @@ async function handleAuthorizationCode(
       },
       accessTokenSigning
     );
-    // Recorded against the code and the family it starts, before the commit,
-    // so a second redemption of the code can revoke it (ADR-017 Decision 10).
-    await recordGrantAccessToken(fastify, accessToken.token, {
-      authorizationCodeId: authCode.id,
-      refreshFamilyId: refresh?.familyId ?? null,
-    });
-
     // OIDC Core §3.1.3.3: when the granted scope includes `openid`, the token
     // response also carries an ID token asserting the end-user's authentication
     // to this client. `aud` is the client_id (NOT the resource audience used for
@@ -1500,8 +1496,8 @@ async function handleAuthorizationCode(
     // keys (RS256 when the realm has an RS256 key, #309), so the realm's JWKS
     // verifies both; in the client's own algorithm when it registered one
     // (#1241).
-    const idToken = codeScopes.includes('openid')
-      ? await fastify.jwtUtils.signIdToken(
+    const signingIdToken = codeScopes.includes('openid')
+      ? fastify.jwtUtils.signIdToken(
           requestRealm(request),
           {
             sub: user.id,
@@ -1545,6 +1541,15 @@ async function handleAuthorizationCode(
           idTokenSigning
         )
       : undefined;
+    // Both settled before anything is recorded: a failure of either rolls the
+    // redemption back, and no grant names a token that was never issued.
+    const [accessToken, idToken] = await Promise.all([signingAccessToken, signingIdToken]);
+    // Recorded against the code and the family it starts, before the commit,
+    // so a second redemption of the code can revoke it (ADR-017 Decision 10).
+    await recordGrantAccessToken(fastify, accessToken.token, {
+      authorizationCodeId: authCode.id,
+      refreshFamilyId: refresh?.familyId ?? null,
+    });
 
     await emitUserEvent(
       request,
