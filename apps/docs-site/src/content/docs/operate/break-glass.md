@@ -78,11 +78,25 @@ administers:
 tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
 ```
 
-| Flag           | What it sets                                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `--realm`      | The realm the account lives in. Its grant covers that realm only. The realm must be enabled and have an issuer.     |
-| `--role`       | A built-in admin role: `viewer`, `editor` or `security-admin`. Only `security-admin` approves another admin's work. |
-| `--expires-in` | Minutes until the URL expires, 1 to 1440. Default: 60.                                                              |
+| Flag            | What it sets                                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `--realm`       | The realm the account lives in. Its grant covers that realm only, unless `--every-realm`. The realm must be enabled and have an issuer. |
+| `--role`        | A built-in admin role: `viewer`, `editor` or `security-admin`. Only `security-admin` approves another admin's work.                     |
+| `--expires-in`  | Minutes until the URL expires, 1 to 1440. Default: 60.                                                                                  |
+| `--every-realm` | Grant the role on every realm, not the realm alone: only in the operator realm, whose admins administer every realm.                    |
+
+Without `--every-realm` the grant covers the realm itself and nothing else.
+An admin of the operator realm administers every realm only by a grant on
+every realm, so enrol one with `--every-realm` when the operator realm has
+no admin left, or after the operator realm was split from the realm it
+administered:
+
+```console
+tsx src/break-glass.ts enrol-admin --realm operator --role security-admin --every-realm
+```
+
+The command refuses `--every-realm` in any other realm and writes nothing:
+only the operator realm's accounts may hold a grant on every realm.
 
 In one transaction the command writes its record, then the account (a user
 of the realm with no password and no credential), the enrolment, and the

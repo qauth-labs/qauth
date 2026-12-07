@@ -112,6 +112,12 @@ export const BREAK_GLASS_COMMANDS = Object.freeze({
         required: false,
         description: `Minutes until the URL expires, 1 to ${MAX_ENROLMENT_MINUTES}. Default: ${DEFAULT_ENROLMENT_MINUTES}.`,
       }),
+      'every-realm': Object.freeze({
+        type: 'boolean',
+        required: false,
+        description:
+          'Grant the role on every realm, not the realm alone: only in the operator realm, whose admins administer every realm.',
+      }),
     }),
   }),
   'retire-key': Object.freeze({
@@ -171,6 +177,7 @@ export const BREAK_GLASS_EXIT = Object.freeze({
 });
 
 export const BREAK_GLASS_USAGE = `Usage: break-glass enrol-admin --realm <name> --role <role> [--expires-in <minutes>]
+                          [--every-realm]
        break-glass retire-key --realm <name> --kid <kid> --confirm
 
 The way in when no admin can act (ADR-019 Decision 7). Run it on a host that holds the database
@@ -183,6 +190,7 @@ enrol-admin   ${BREAK_GLASS_COMMANDS['enrol-admin'].summary}
   --realm       ${BREAK_GLASS_COMMANDS['enrol-admin'].options.realm.description}
   --role        ${BREAK_GLASS_COMMANDS['enrol-admin'].options.role.description}
   --expires-in  ${BREAK_GLASS_COMMANDS['enrol-admin'].options['expires-in'].description}
+  --every-realm ${BREAK_GLASS_COMMANDS['enrol-admin'].options['every-realm'].description}
               The URL works once. Whoever opens it registers the account's first passkey, so hand
               it to the new admin only, over a channel you trust. The account cannot approve another
               admin's request for 7 days.
@@ -208,6 +216,7 @@ Exit codes: 0 done, 1 refused or failed with nothing changed, 2 a usage error or
 Examples, from apps/auth-server in a checkout, and from /app in the auth-server image:
 
   pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin
+  pnpm exec tsx src/break-glass.ts enrol-admin --realm operator --role security-admin --every-realm
   tsx src/break-glass.ts retire-key --realm acme --kid <kid> --confirm`;
 
 /** Thrown for arguments the group does not take; the message ends with the usage. */
@@ -233,6 +242,8 @@ export type BreakGlassCommand =
       readonly role: BuiltInRoleName;
       /** How long the URL is valid, in ms. */
       readonly ttlMs: number;
+      /** `--every-realm`: the grant's target is every realm (`null`), not the realm itself. */
+      readonly everyRealm: boolean;
       readonly arguments: RecordedArguments;
     }
   | {
@@ -358,6 +369,7 @@ export function parseBreakGlassArguments(argv: readonly string[]): BreakGlassCom
       realmName,
       role,
       ttlMs: minutes * 60_000,
+      everyRealm: values['every-realm'] === true,
       arguments: recorded,
     });
   }
@@ -520,6 +532,8 @@ export interface EnrolledAdmin {
   readonly accountId: string;
   readonly grantId: string;
   readonly role: BuiltInRoleName;
+  /** Where the grant applies: the realm itself, or every realm. */
+  readonly grantOn: 'realm' | 'every-realm';
   readonly createdAt: number;
   readonly expiresAt: number;
   /** The enrolment URL: the only copy of the token. Print it once and keep it nowhere. */
@@ -543,8 +557,8 @@ export class EnrolAdminRefusedError extends Error {
  * realm's issuer, from the realm row; its token travels in the fragment, so
  * no server, proxy or `Referer` sees it.
  *
- * @throws EnrolAdminRefusedError for an unknown or disabled realm, or one
- *   with no issuer, with nothing written
+ * @throws EnrolAdminRefusedError for an unknown or disabled realm, one with no
+ *   issuer, or `--every-realm` outside the operator realm, with nothing written
  * @throws the repositories' errors, with nothing written
  */
 export async function enrolAdmin(
@@ -564,6 +578,12 @@ export async function enrolAdmin(
       `the realm '${realm.name}' has no issuer, so no enrolment URL can be built for it`
     );
   }
+  if (command.everyRealm && !realm.isOperator) {
+    throw new EnrolAdminRefusedError(
+      `the realm '${realm.name}' is not the operator realm: only an operator-realm admin holds a grant on every realm`
+    );
+  }
+  const targetRealmId = command.everyRealm ? null : realm.id;
   const accountId = deps.adminEnrolments.newAccountId();
   const createdAt = deps.now();
   const expiresAt = createdAt + command.ttlMs;
@@ -571,7 +591,7 @@ export async function enrolAdmin(
   const written = await deps.transaction(async (tx) => {
     await recordBreakGlassRun(deps, tx, run, realm.id, {
       account: { id: accountId, realmId: realm.id },
-      grant: { role: command.role, targetRealmId: realm.id },
+      grant: { role: command.role, targetRealmId },
       enrolment: { expiresAt },
     });
     const issued = await deps.adminEnrolments.issue(
@@ -582,7 +602,7 @@ export async function enrolAdmin(
       {
         userId: issued.account.id,
         role: { kind: 'built-in', name: command.role },
-        targetRealmId: realm.id,
+        targetRealmId,
         createdBy: null,
       },
       tx
@@ -595,6 +615,7 @@ export async function enrolAdmin(
     accountId: written.issued.account.id,
     grantId: written.grant.id,
     role: command.role,
+    grantOn: command.everyRealm ? 'every-realm' : 'realm',
     createdAt,
     expiresAt,
     url: buildRealmUrl(realm, `${ADMIN_ENROLMENT_PAGE_PATH}#token=${written.issued.token}`),
@@ -690,7 +711,8 @@ export async function runBreakGlass(
   }
   deps.out(
     `Enrolled admin account ${enrolled.accountId} in realm ${enrolled.realm.name} ` +
-      `(${enrolled.realm.id}) with the role ${enrolled.role}, run ${run.id} by ` +
+      `(${enrolled.realm.id}) with the role ${enrolled.role} on ` +
+      `${enrolled.grantOn === 'every-realm' ? 'every realm' : 'the realm alone'}, run ${run.id} by ` +
       `${run.operator.name} on ${run.operator.host}.`
   );
   deps.out(

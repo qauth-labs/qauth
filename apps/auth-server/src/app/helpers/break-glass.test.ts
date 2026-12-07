@@ -69,7 +69,7 @@ describe('the command list', () => {
         ])
       )
     ).toEqual({
-      'enrol-admin': ['realm', 'role', 'expires-in'],
+      'enrol-admin': ['realm', 'role', 'expires-in', 'every-realm'],
       'retire-key': ['realm', 'kid', 'confirm'],
     });
     for (const spec of Object.values(BREAK_GLASS_COMMANDS)) {
@@ -101,7 +101,21 @@ describe('parseBreakGlassArguments', () => {
       realmName: 'acme',
       role: 'security-admin',
       ttlMs: 60 * 60_000,
+      everyRealm: false,
       arguments: { values: { realm: 'acme', role: 'security-admin' }, annotations: {} },
+    });
+    expect(
+      parsed(['enrol-admin', '--realm', 'operator', '--role', 'security-admin', '--every-realm'])
+    ).toEqual({
+      name: 'enrol-admin',
+      realmName: 'operator',
+      role: 'security-admin',
+      ttlMs: 60 * 60_000,
+      everyRealm: true,
+      arguments: {
+        values: { realm: 'operator', role: 'security-admin', 'every-realm': true },
+        annotations: {},
+      },
     });
     expect(
       parsed(['enrol-admin', '--realm=acme', '--role=viewer', '--expires-in=15'])
@@ -245,12 +259,23 @@ describe('the record of a run', () => {
 /** A log of what the fakes were asked to do, in order. */
 function enrolmentFakes(
   log: string[],
-  overrides: Partial<{ realm: object | undefined; appendFails: boolean; emitFails: boolean }> = {}
+  overrides: Partial<{
+    realm: object | undefined;
+    operator: boolean;
+    appendFails: boolean;
+    emitFails: boolean;
+  }> = {}
 ) {
   const realm =
     'realm' in overrides
       ? overrides.realm
-      : { id: REALM_ID, name: 'acme', enabled: true, issuer: ISSUER };
+      : {
+          id: REALM_ID,
+          name: 'acme',
+          enabled: true,
+          issuer: ISSUER,
+          isOperator: overrides.operator === true,
+        };
   const appendAdminAudit = vi.fn<(tx: unknown, entry: unknown) => Promise<never>>(async (tx) => {
     log.push(`audit:${tx === TX}`);
     if (overrides.appendFails) throw new Error('audit log down');
@@ -451,6 +476,60 @@ describe('runBreakGlass: enrol-admin', () => {
       `cannot approve another admin's request before ${new Date(NOW + 5 + TWO_ADMIN_WINDOW_MS).toISOString()}`
     );
     expect(deps.err).not.toHaveBeenCalled();
+  });
+
+  it('grants on every realm with --every-realm in the operator realm, and records null', async () => {
+    const log: string[] = [];
+    const { deps: enrolment, appendAdminAudit } = enrolmentFakes(log, { operator: true });
+    const deps = dependencies({ enrolment: () => enrolment });
+    const every = parsed([
+      'enrol-admin',
+      '--realm',
+      'acme',
+      '--role',
+      'security-admin',
+      '--every-realm',
+    ]);
+
+    expect(await runBreakGlass(every, deps)).toBe(BREAK_GLASS_EXIT.done);
+    expect(appendAdminAudit.mock.calls[0]?.[1]).toMatchObject({
+      diff: {
+        change: {
+          after: {
+            run: { arguments: { 'every-realm': true } },
+            grant: { role: 'security-admin', targetRealmId: null },
+          },
+        },
+      },
+    });
+    expect(enrolment.adminGrants.create).toHaveBeenCalledWith(
+      expect.objectContaining({ targetRealmId: null }),
+      TX
+    );
+    expect(deps.out.mock.calls.map(([line]) => line as string).join('\n')).toContain(
+      'on every realm'
+    );
+  });
+
+  it('refuses --every-realm outside the operator realm, with nothing written', async () => {
+    const log: string[] = [];
+    const { deps: enrolment, appendAdminAudit } = enrolmentFakes(log);
+    const deps = dependencies({ enrolment: () => enrolment });
+    const every = parsed([
+      'enrol-admin',
+      '--realm',
+      'acme',
+      '--role',
+      'security-admin',
+      '--every-realm',
+    ]);
+
+    expect(await runBreakGlass(every, deps)).toBe(BREAK_GLASS_EXIT.failed);
+    expect(log).toEqual([]);
+    expect(appendAdminAudit).not.toHaveBeenCalled();
+    expect(deps.err.mock.calls.map(([line]) => line as string).join('\n')).toContain(
+      "the realm 'acme' is not the operator realm: only an operator-realm admin holds a grant on every realm"
+    );
   });
 
   for (const [what, overrides] of [
