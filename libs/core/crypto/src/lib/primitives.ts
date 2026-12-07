@@ -29,8 +29,12 @@ export interface ImportRawKeyOptions {
  * always `reason: 'invalid'`, never `'expired'` (a token-layer concept).
  */
 export interface SignatureBackend {
-  /** The algorithm this backend implements. */
-  readonly algorithm: SignatureAlgorithm;
+  /**
+   * The algorithm this backend implements. Never an SLH-DSA set: those have
+   * their own contract, {@link SlhDsaSignatureBackend}, with asynchronous
+   * signing and {@link SlhDsaKey} material.
+   */
+  readonly algorithm: Exclude<SignatureAlgorithm, SlhDsaAlgorithm>;
 
   /** Generate a fresh key pair from a CSPRNG-sourced seed. */
   generateKeyPair(options?: GenerateRawKeyPairOptions): RawSigningKeyPair;

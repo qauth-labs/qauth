@@ -99,7 +99,7 @@ describe('verifyMlDsaJwsWithHeader refuses (#1241)', () => {
     ).rejects.toThrow(/alg is not ML-DSA-65/);
   });
 
-  it.each(['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid'])(
+  it.each(['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid', 'pqc_hbs_alg', 'pqc_hbs_kid'])(
     "a header that carries '%s'",
     async (member) => {
       const token = withHeader('ML-DSA-65', privateKey, {

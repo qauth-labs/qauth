@@ -28,7 +28,15 @@ import { toCryptoVerificationError, type VerifiedToken, type VerifyOptions } fro
  */
 
 /** Members a plain ML-DSA JWS header never carries: it is no hybrid carrier, and nothing is critical. */
-const REFUSED_HEADER_MEMBERS = ['crit', 'b64', 'pqc_ver', 'pqc_alg', 'pqc_kid'] as const;
+const REFUSED_HEADER_MEMBERS = [
+  'crit',
+  'b64',
+  'pqc_ver',
+  'pqc_alg',
+  'pqc_kid',
+  'pqc_hbs_alg',
+  'pqc_hbs_kid',
+] as const;
 
 /** The members {@link signMlDsaJws} writes in the protected header besides `alg`. */
 export interface MlDsaJwsHeader {
