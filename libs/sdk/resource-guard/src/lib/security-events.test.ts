@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign as nodeSign } from 'node:crypto';
 
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import Fastify from 'fastify';
@@ -353,6 +353,15 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
     pqc_alg: 'ML-DSA-65',
     pqc_kid: ML_KID,
   };
+  const SLH_KID = 'event-slhdsa-1';
+  const slh = generateKeyPairSync('slh-dsa-sha2-128f');
+  const eventSlh: JWK = {
+    kty: 'AKP',
+    alg: 'SLH-DSA-SHA2-128f',
+    kid: SLH_KID,
+    use: 'sig',
+    pub: (slh.publicKey.export({ format: 'jwk' }) as { pub: string }).pub,
+  };
 
   function signingInputOf(jws: string): string {
     return jws.slice(0, jws.lastIndexOf('.'));
@@ -365,13 +374,21 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
     );
   }
 
+  /** The detached SLH-DSA-SHA2-128f signature of a SET, as the transmitter keeps it (#1249). */
+  function hashBasedSignature(set: string): string {
+    return nodeSign(null, Buffer.from(signingInputOf(set), 'ascii'), slh.privateKey).toString(
+      'base64url'
+    );
+  }
+
   /**
    * A transmitter whose JWKS publishes an ML-DSA key beside its event key
    * (unless `akp` is false), and whose reference endpoint hands out the
    * signatures it keeps, by the digest of the SET's signing input.
    */
-  function transmitter(options: { akp?: boolean; referenceStatus?: number } = {}) {
+  function transmitter(options: { akp?: boolean; slh?: boolean; referenceStatus?: number } = {}) {
     const signatures = new Map<string, string>();
+    const hbsSignatures = new Map<string, string>();
     const calls: string[] = [];
     const fetch: FetchLike = async (url) => {
       const href = String(url);
@@ -381,15 +398,32 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
       if (href === TOKEN_JWKS) {
         body = { keys: [tokenKey.jwk] };
       } else if (href === SSF_JWKS) {
-        body = { keys: options.akp === false ? [eventKey.jwk] : [eventKey.jwk, eventAkp] };
+        body = {
+          keys:
+            options.akp === false
+              ? [eventKey.jwk]
+              : [eventKey.jwk, eventAkp, ...(options.slh === true ? [eventSlh] : [])],
+        };
       } else if (href.startsWith(`${REFERENCE}?`)) {
         const digest = new URL(href).searchParams.get('digest');
-        const signature = [...signatures].find(
-          ([set]) =>
-            createHash('sha256').update(signingInputOf(set), 'ascii').digest('base64url') === digest
-        )?.[1];
+        const set = [...signatures.keys()].find(
+          (candidate) =>
+            createHash('sha256').update(signingInputOf(candidate), 'ascii').digest('base64url') ===
+            digest
+        );
+        const signature = set === undefined ? undefined : signatures.get(set);
+        const hbsSignature = set === undefined ? undefined : hbsSignatures.get(set);
         status = options.referenceStatus ?? (signature === undefined ? 404 : 200);
-        body = signature === undefined ? {} : { pqc_signature: signature, pqc_alg: 'ML-DSA-65' };
+        body =
+          signature === undefined
+            ? {}
+            : {
+                pqc_signature: signature,
+                pqc_alg: 'ML-DSA-65',
+                ...(hbsSignature === undefined
+                  ? {}
+                  : { pqc_hbs_signature: hbsSignature, pqc_hbs_alg: 'SLH-DSA-SHA2-128f' }),
+              };
       } else {
         status = 404;
         body = {};
@@ -404,6 +438,7 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
     return {
       fetch,
       signatures,
+      hbsSignatures,
       references: () => calls.filter((href) => href.startsWith(`${REFERENCE}?`)).length,
     };
   }
@@ -486,6 +521,78 @@ describe("a SET's post-quantum half (ADR-022 §4, #1234)", () => {
       statusCode: 202,
     });
     expect(as.references()).toBe(0);
+  });
+
+  describe('its hash-based signature (#1249)', () => {
+    const HBS_HEADER = {
+      ...HYBRID_HEADER,
+      pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      pqc_hbs_kid: SLH_KID,
+    };
+
+    it('accepts a SET whose three signatures verify, both detached ones by reference', async () => {
+      const as = transmitter({ slh: true });
+      const set = await securityEventToken(tokenKey.kid, { header: HBS_HEADER });
+      as.signatures.set(set, detachedSignature(set));
+      as.hbsSignatures.set(set, hashBasedSignature(set));
+      const guard = receiver(as);
+      expect(await push(guard, set)).toEqual({ statusCode: 202 });
+      expect(guard.deniedKids()).toEqual([tokenKey.kid]);
+      expect(as.references()).toBe(1);
+    });
+
+    it('refuses a SET whose hash-based signature is missing or does not verify', async () => {
+      const as = transmitter({ slh: true });
+      const missing = await securityEventToken(tokenKey.kid, { header: HBS_HEADER });
+      as.signatures.set(missing, detachedSignature(missing));
+      const wrong = await securityEventToken('k2', { header: HBS_HEADER });
+      as.signatures.set(wrong, detachedSignature(wrong));
+      as.hbsSignatures.set(wrong, hashBasedSignature(missing));
+      const guard = receiver(as);
+      expect(await push(guard, missing)).toMatchObject({
+        statusCode: 400,
+        body: {
+          err: 'invalid_key',
+          description:
+            'the SET post-quantum signature is refused: hash-based signature unavailable',
+        },
+      });
+      expect(await push(guard, wrong)).toMatchObject({
+        statusCode: 400,
+        body: {
+          err: 'invalid_key',
+          description:
+            'the SET post-quantum signature is refused: hash-based signature verification failed',
+        },
+      });
+      expect(guard.deniedKids()).toEqual([]);
+    });
+
+    it("refuses a SET without it once the transmitter's JWKS publishes an SLH-DSA key, whatever pqc says", async () => {
+      for (const pqc of [undefined, 'off', 'accept'] as const) {
+        const as = transmitter({ slh: true });
+        const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+        as.signatures.set(set, detachedSignature(set));
+        const guard = receiver(as, { pqc });
+        expect(await push(guard, set)).toMatchObject({
+          statusCode: 400,
+          body: {
+            err: 'invalid_key',
+            description:
+              'the SET post-quantum signature is refused: token carries no hash-based signature, which this resource requires',
+          },
+        });
+        expect(guard.deniedKids()).toEqual([]);
+      }
+    });
+
+    it('accepts a v1-rc.0 SET while the transmitter publishes no SLH-DSA key', async () => {
+      const as = transmitter();
+      const set = await securityEventToken(tokenKey.kid, { header: HYBRID_HEADER });
+      as.signatures.set(set, detachedSignature(set));
+      expect(await push(receiver(as), set)).toEqual({ statusCode: 202 });
+    });
   });
 
   it('answers 503 when the reference endpoint is out of reach, so the AS retries', async () => {
