@@ -70,9 +70,10 @@ import { bytea, EPOCH_MS_NOW } from './sql-helpers';
  * those owners live in different tables (or in configuration), and the
  * owner's deletion removes its key rows. NULL for every unscoped purpose.
  *
- * `pair_id` is shared by the Ed25519 and ML-DSA-65 keys of a hybrid signing
- * pair (ADR-005), so the two rotate and retire together. It is a group id, not
- * a row reference.
+ * `pair_id` is shared by the keys of a hybrid signing set (ADR-005): the
+ * classical key, its ML-DSA key and, since #1248, its SLH-DSA key, so they
+ * rotate and retire together. It is a group id, not a row reference, and
+ * `realm_public_keys` carries a copy of it.
  */
 export const realmKeys = pgTable(
   'realm_keys',
@@ -182,7 +183,8 @@ export const realmKeys = pgTable(
  * - deleting the key row removes its public row.
  *
  * `publish_at` and `unpublish_at` are this row's own: they are the JWKS window,
- * and the signer sets them here.
+ * and the signer sets them here. `pair_id` is the key row's, copied by a
+ * trigger (#1248).
  */
 export const realmPublicKeys = pgTable(
   'realm_public_keys',
@@ -196,6 +198,14 @@ export const realmPublicKeys = pgTable(
     publicJwk: jsonb('public_jwk').notNull().$type<Record<string, unknown>>(),
     publishAt: bigint('publish_at', { mode: 'number' }).notNull(),
     unpublishAt: bigint('unpublish_at', { mode: 'number' }),
+    /**
+     * The key row's `pair_id` (#1248): which hybrid set the key belongs to,
+     * so a role that cannot read `realm_keys` finds the set of a token's
+     * `kid`. Never written by a caller: the `realm_public_keys_pair_id`
+     * trigger copies it from the key row on insert, and keeps it on update.
+     * NULL for a key outside a set.
+     */
+    pairId: uuid('pair_id'),
   },
   (t) => [
     primaryKey({ columns: [t.realmId, t.kid], name: 'realm_public_keys_pk' }),
