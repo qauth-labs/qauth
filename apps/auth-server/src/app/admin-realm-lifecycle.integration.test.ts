@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
@@ -33,7 +33,10 @@ import { ADMIN_SCOPE_LIST, ADMIN_SCOPES } from './helpers/admin-scopes';
  * operation that changes an issuer host; a realm-local admin who creates and
  * deletes nothing; and a deletion that needs `qauth:admin:security` and an
  * approval, and never takes the operator realm or a live realm whose sandbox
- * exists.
+ * exists. In simple mode the default realm is also the operator realm, and no
+ * realm is added until the operator-realm split gives the operator realm a
+ * realm of its own: each test that needs the operator realm splits it first,
+ * through the admin API, and one follows the split itself.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -75,6 +78,21 @@ interface RealmBody {
   sandboxOf: string | null;
   sandbox: string | null;
   notices?: string[];
+}
+
+interface SplitBody extends RealmBody {
+  formerOperatorRealm: { id: string; name: string };
+  enrolment: {
+    accountId: string;
+    grantId: string;
+    role: string;
+    url: string;
+    expiresAt: string;
+    approvesFrom: string;
+  };
+  revokedGrants: string[];
+  stoppedServiceAccounts: { id: string; name: string }[];
+  notices: string[];
 }
 
 interface PairedRealm {
@@ -129,15 +147,84 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     return booted.admin;
   }
 
-  /** The default realm, which is the operator realm in simple mode. */
-  async function operatorRealm(): Promise<{ id: string; issuer: string }> {
+  /** The default realm, which is the operator realm too in simple mode. */
+  async function defaultRealm(): Promise<{ id: string; issuer: string; name: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('default realm missing');
-    expect(realm.isOperator).toBe(true);
+    return { id: realm.id, issuer: realm.issuer, name: realm.name };
+  }
+
+  /**
+   * The operator realm, once it is a realm of its own: split from the default
+   * realm through the admin API first, while it is not.
+   */
+  async function operatorRealm(): Promise<{ id: string; issuer: string }> {
+    await ensureSplit();
+    const realm = await app().repositories.realms.findOperator();
+    if (!realm?.issuer) throw new Error('operator realm missing');
     return { id: realm.id, issuer: realm.issuer };
   }
 
-  type Admin = Awaited<ReturnType<typeof operatorAdmin>>;
+  interface Admin {
+    userId: string;
+    token: string;
+    approver: { realmId: string; accountId: string };
+  }
+
+  /**
+   * In simple mode, a security admin of the default realm, which is the
+   * operator realm, on every realm: its token signed with the realm's keys.
+   */
+  async function simpleModeAdmin(): Promise<Admin & { grantId: string }> {
+    const realm = await defaultRealm();
+    const userId = (
+      await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
+    ).id;
+    const grant = await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: 'security-admin' },
+      targetRealmId: null,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope: ALL_ADMIN_SCOPES,
+    });
+    return {
+      userId,
+      token,
+      approver: { realmId: realm.id, accountId: userId },
+      grantId: grant.id,
+    };
+  }
+
+  /** The body of an operator-realm split: a new realm on a host of its own. */
+  function splitBody(): { name: string; issuer: string } {
+    const suffix = randomUUID().slice(0, 8);
+    return { name: `operator-${suffix}`, issuer: `https://ops-${suffix}.example.com` };
+  }
+
+  /** The operator-realm split under `realmId`'s path, approved: the answer. */
+  async function split(
+    realmId: string,
+    by: Admin,
+    body: { name: string; issuer: string } = splitBody()
+  ): Promise<LightMyRequestResponse> {
+    const approvalId = await fileAndApprove(realmId, by, 'realms.operator.split', {}, body);
+    return send('POST', `${realmPath(realmId)}/split`, by.token, body, {
+      'qauth-approval': approvalId,
+    });
+  }
+
+  /** Split the operator realm from the default realm, unless it is already. */
+  async function ensureSplit(): Promise<void> {
+    const operator = await app().repositories.realms.findOperator();
+    if (operator !== undefined && operator.name !== E2E_REALM_NAME) return;
+    const response = await split((await defaultRealm()).id, await simpleModeAdmin());
+    expect(response.statusCode, response.body).toBe(201);
+  }
 
   /**
    * An admin of the operator realm with `role` on every realm: its token,
@@ -147,7 +234,7 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     role: 'viewer' | 'editor' | 'security-admin' = 'security-admin',
     scope = ALL_ADMIN_SCOPES,
     targetRealmId: string | null = null
-  ) {
+  ): Promise<Admin> {
     const realm = await operatorRealm();
     const userId = (
       await app().repositories.users.create({ realmId: realm.id }, testPrimaryCredential())
@@ -321,6 +408,132 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
     );
     return rows.map((row) => row.data).filter((data) => data['operation'] === operation);
   }
+
+  it('splits the operator realm from the default realm once, before any realm is added', async () => {
+    const simple = await defaultRealm();
+    const admin = await simpleModeAdmin();
+    // A service account of the operator realm, which the split stops.
+    const { publicKey } = generateKeyPairSync('ed25519');
+    const service = await app().repositories.serviceAccounts.create({
+      realmId: simple.id,
+      name: 'ci-before-split',
+      clientId: 'ci-before-split',
+      jwks: { keys: [publicKey.export({ format: 'jwk' }) as Record<string, unknown>] },
+      createdBy: null,
+    });
+
+    // Simple mode takes no second realm: the split comes first.
+    const tenant = {
+      name: `tenant-${randomUUID().slice(0, 8)}`,
+      issuer: `https://tenant-${randomUUID().slice(0, 8)}.example.com`,
+    };
+    const createApproval = await fileAndApprove(simple.id, admin, 'realms.create', {}, tenant);
+    const early = await send('POST', realmsPath(simple.id), admin.token, tenant, {
+      'qauth-approval': createApproval,
+    });
+    expect(early.statusCode, early.body).toBe(409);
+    expect(early.json()).toMatchObject({ code: 'conflict' });
+    expect(await app().repositories.realms.findByName(tenant.name)).toBeUndefined();
+
+    const body = splitBody();
+    const host = new URL(body.issuer).host;
+    // A security operation: not without an approval.
+    const unapproved = await send('POST', `${realmPath(simple.id)}/split`, admin.token, body);
+    expect(unapproved.statusCode, unapproved.body).toBe(403);
+    expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
+
+    const response = await split(simple.id, admin, body);
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const result = response.json<SplitBody>();
+    expect(response.headers['location']).toBe(realmPath(result.id));
+    expect(result).toMatchObject({
+      name: body.name,
+      enabled: true,
+      operator: true,
+      issuer: body.issuer,
+      hosts: [{ host, kind: 'primary' }],
+      formerOperatorRealm: { id: simple.id, name: E2E_REALM_NAME },
+      enrolment: { role: 'security-admin' },
+      stoppedServiceAccounts: [{ id: service.serviceAccount.id, name: 'ci-before-split' }],
+    });
+    // The enrolment URL starts at the new operator realm's issuer; its token
+    // travels in the fragment.
+    expect(result.enrolment.url.startsWith(`https://${host}/ui/admin-enrolment#token=`)).toBe(true);
+    const token = result.enrolment.url.split('#token=')[1] ?? '';
+    expect(token.length).toBeGreaterThan(20);
+    // It expires in an hour by default; its admin approves seven days after its grant.
+    expect(
+      Date.parse(result.enrolment.approvesFrom) - Date.parse(result.enrolment.expiresAt)
+    ).toBeGreaterThan(6 * 24 * 60 * 60 * 1000);
+    const notices = result.notices.join(' ');
+    expect(notices).toMatch(/permanent/);
+    expect(notices).toMatch(/shown this once/);
+    expect(notices).toMatch(/service-accounts create/);
+
+    // The flag moved. The default realm keeps its host, its issuer and its keys.
+    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: result.id });
+    expect(await app().repositories.realms.findById(simple.id)).toMatchObject({
+      isOperator: false,
+      issuer: simple.issuer,
+    });
+    const simpleHost = new URL(simple.issuer).host;
+    const discovery = await discoveryAt(simpleHost);
+    expect(discovery.statusCode, discovery.body).toBe(200);
+    expect(discovery.json<{ issuer: string }>().issuer).toBe(simple.issuer);
+    const newDiscovery = await discoveryAt(host);
+    expect(newDiscovery.json<{ issuer: string }>().issuer).toBe(body.issuer);
+    const kids = await kidsAt(host);
+    expect(kids.length).toBeGreaterThan(0);
+    const simpleKids = await kidsAt(simpleHost);
+    expect(kids.filter((kid) => simpleKids.includes(kid))).toEqual([]);
+
+    // The default realm's admin held a grant on every realm, which grants
+    // nothing now: revoked.
+    expect(await app().repositories.adminGrants.listLive(simple.id, admin.userId)).toEqual([]);
+    expect(result.revokedGrants).toContain(admin.grantId);
+
+    // The first admin: an account of the new operator realm, with
+    // security-admin on every realm, created by the admin who split.
+    const { rows } = await app().dbPool.query(
+      `SELECT g.id::text AS id, g.built_in_role, g.target_realm_id,
+              g.created_by::text AS created_by, u.realm_id::text AS realm_id
+         FROM admin_grants g JOIN users u ON u.id = g.user_id WHERE g.user_id = $1`,
+      [result.enrolment.accountId]
+    );
+    expect(rows).toEqual([
+      {
+        id: result.enrolment.grantId,
+        built_in_role: 'security-admin',
+        target_realm_id: null,
+        created_by: admin.userId,
+        realm_id: result.id,
+      },
+    ]);
+
+    // The audit row and the events join the default realm's chain, and none
+    // holds the enrolment token.
+    const audit = await auditRows(simple.id, 'realms.operator.split');
+    expect(audit.filter((row) => row.outcome === 'succeeded')).toMatchObject([
+      { operation_class: 'security' },
+    ]);
+    const events = await changeEvents(simple.id, 'realms.operator.split');
+    expect(events).toMatchObject([
+      { target: { type: 'realm', id: simple.id }, approvals: [expect.any(Object)] },
+      { target: { type: 'realm', id: result.id } },
+    ]);
+    expect(JSON.stringify([audit, events])).not.toContain(token);
+
+    // The default realm's admin no longer reaches the operator realm.
+    expect((await send('GET', realmsPath(result.id), admin.token)).statusCode).toBe(404);
+    // The split runs once; realms are added from then on.
+    const operatorSide = await operatorAdmin();
+    const again = await split(result.id, operatorSide);
+    expect(again.statusCode, again.body).toBe(409);
+    expect(again.json()).toMatchObject({ code: 'conflict' });
+    expect(await app().repositories.realms.findOperator()).toMatchObject({ id: result.id });
+    expect((await createRealm(operatorSide)).statusCode).toBe(201);
+  });
 
   it('creates a realm on its permanent issuer host, says so, and resolves it by that host', async () => {
     const operator = await operatorRealm();
@@ -625,10 +838,15 @@ describe('the admin realm lifecycle operations (#694, real containers)', () => {
       reason: 'The realm is no longer needed.',
     });
     expect(filed.statusCode, filed.body).toBe(403);
+    // Nor does it split the operator realm, from the operator realm's path or its own.
+    expect(
+      (await send('POST', `${realmPath(operator.id)}/split`, local.token, body)).statusCode
+    ).toBe(404);
     for (const [method, url, payload] of [
       ['POST', `${realmPath(realm.id)}/disable`, undefined],
       ['POST', hostsPath(realm.id), { host: 'local-api.internal' }],
       ['POST', sandboxPath(realm.id), body],
+      ['POST', `${realmPath(realm.id)}/split`, body],
     ] as const) {
       const refused = await send(method, url, local.token, payload);
       expect(refused.statusCode, `${url}: ${refused.body}`).toBe(403);
