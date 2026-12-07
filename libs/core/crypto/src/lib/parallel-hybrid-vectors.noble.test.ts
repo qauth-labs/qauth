@@ -203,9 +203,12 @@ describe('pqc/parallel-hybrid-jws vectors, the SLH-DSA signature checked by @nob
       const assertsHbs = header['pqc_hbs_alg'] !== undefined || header['pqc_hbs_kid'] !== undefined;
       return assertsHbs && (expected.valid || expected.reason === 'hbs-signature');
     });
-    // The truncated signature is refused before the key resolves.
-    const truncated = file.cases.filter(({ id }) => id === 'hbs-signature-truncated');
-    expect(nobleChecks).toHaveLength(reachingNoble.length - truncated.length);
+    // The truncated and the respelled signature are refused before the key resolves.
+    const refusedEarly = file.cases.filter(({ id }) =>
+      ['hbs-signature-truncated', 'hbs-signature-standard-base64'].includes(id)
+    );
+    expect(refusedEarly).toHaveLength(2);
+    expect(nobleChecks).toHaveLength(reachingNoble.length - refusedEarly.length);
     expect(nobleChecks.filter(Boolean)).toHaveLength(
       reachingNoble.filter(({ expected }) => expected.valid).length
     );

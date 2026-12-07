@@ -391,6 +391,12 @@ async function cases(): Promise<VectorCase[]> {
     return hybrid.pqcHbsSignature;
   };
   const tHbsSignature = hbsSignatureOf(tHbs);
+  /** The same bytes in base64's standard alphabet, which a lenient decoder also reads. */
+  const standardBase64 = (signature: string): string => {
+    const respelled = signature.replaceAll('-', '+').replaceAll('_', '/');
+    if (respelled === signature) throw new Error('the signature has no URL-safe character');
+    return respelled;
+  };
   const tHbsDelivered = {
     pqc_signature: tHbs.pqcSignature,
     pqc_alg: tHbs.pqcAlg,
@@ -1030,6 +1036,16 @@ async function cases(): Promise<VectorCase[]> {
       notes: 'The hash-based signature without its last byte: 17087 bytes, not 17088.',
     },
     {
+      id: 'hbs-signature-standard-base64',
+      input: hbsInput(tHbs.token, {
+        ...tHbsDelivered,
+        pqc_hbs_signature: standardBase64(tHbsSignature),
+      }),
+      expected: { valid: false, reason: 'hbs-signature' },
+      notes:
+        "The valid hash-based signature spelled in base64's standard alphabet (+ and /): the same 17088 bytes to a lenient decoder, but not base64url, so one signature has one spelling.",
+    },
+    {
       id: 'hbs-transport-alg-mismatch',
       input: hbsInput(tHbs.token, { ...tHbsDelivered, pqc_hbs_alg: UNSUPPORTED_HBS_ALG }),
       expected: { valid: false, reason: 'hbs-transport-alg' },
@@ -1110,7 +1126,7 @@ const DESCRIPTION = [
   '(9) If the header has neither pqc_hbs_alg nor pqc_hbs_kid, the token is valid unless require_pqc_hbs is true [hbs-required]; input.pqc_hbs_signature is then ignored. Otherwise the remaining checks all apply.',
   '(10) pqc_hbs_alg is the string SLH-DSA-SHA2-128f and pqc_hbs_kid is a string [hbs-algorithm].',
   '(11) input.pqc_hbs_signature is present and not empty [hbs-signature-missing].',
-  '(12) It decodes to exactly 17088 bytes [hbs-signature].',
+  '(12) It is unpadded base64url (RFC 7515 §2: the URL-safe alphabet only, no padding, no whitespace) and decodes to exactly 17088 bytes [hbs-signature].',
   '(13) input.pqc_hbs_alg, when present, equals the header pqc_hbs_alg [hbs-transport-alg].',
   '(14) Exactly one key of the set has the kid pqc_hbs_kid, kty AKP and alg equal to pqc_hbs_alg [hbs-key].',
   '(15) The detached SLH-DSA signature verifies with that key (FIPS 205 slh_verify: pure SLH-DSA, empty context, never HashSLH-DSA) over the same JWS signing input [hbs-signature].',

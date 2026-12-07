@@ -124,6 +124,8 @@ function read(input: ParallelHybridInput): Expected {
   const hbsKid = header['pqc_hbs_kid'];
   if (hbsAlg !== 'SLH-DSA-SHA2-128f' || typeof hbsKid !== 'string') return fail('hbs-algorithm');
   if (!input.pqc_hbs_signature) return fail('hbs-signature-missing');
+  // (12) Unpadded base64url only: Buffer.from would also read +, /, = and whitespace.
+  if (!/^[A-Za-z0-9_-]+$/.test(input.pqc_hbs_signature)) return fail('hbs-signature');
   const hbsSignature = Buffer.from(input.pqc_hbs_signature, 'base64url');
   if (hbsSignature.length !== SLH_DSA_SHA2_128F_SIGNATURE_BYTES) return fail('hbs-signature');
   if (input.pqc_hbs_alg !== undefined && input.pqc_hbs_alg !== hbsAlg) {
