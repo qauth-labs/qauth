@@ -7,12 +7,14 @@ import {
   createInProcessSigner,
   createKeyFactory,
   createLocalKekProvider,
+  createSlhDsaSigningPool,
   type HashBasedSigner,
   type NewStoredKeyRow,
   type PublicKeyRecord,
   type RealmKeyBootStore,
   type SignerKeyRecord,
   type SignerKeyStore,
+  type SlhDsaSigningPool,
   type StoredKeyStatus,
   type WrappedSignerKey,
 } from '@qauth-labs/server-keys/custody';
@@ -69,6 +71,13 @@ export interface TestSignerOptions {
    * library's SLH-DSA backend when absent.
    */
   readonly hashBasedSigner?: HashBasedSigner;
+  /**
+   * Make the hash-based signatures on a signing pool of this many worker
+   * threads (#1248), as the signer plugin does with `PQC_HBS_SIGNING_THREADS`:
+   * for a test that measures the pool. {@link TestSigner.hashBasedPool} is
+   * the pool, which the test closes. Not with {@link hashBasedSigner}.
+   */
+  readonly hashBasedSigningThreads?: number;
 }
 
 /** A realm to add to a {@link TestSigner}. */
@@ -155,6 +164,8 @@ export interface TestSigner {
   addUpstreamClient(realmId: string, providerId: string, client: TestUpstreamClient): Promise<void>;
   /** Every store read the signer made, by method name, in order. */
   readonly storeReads: string[];
+  /** The signing pool of {@link TestSignerOptions.hashBasedSigningThreads}, when one was asked for. */
+  readonly hashBasedPool?: Pick<SlhDsaSigningPool, 'sign' | 'threads' | 'stats' | 'close'>;
 }
 
 /** An upstream provider a {@link TestSigner} signs client assertions toward. */
@@ -350,6 +361,16 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
     enabledSignatureAlgorithms,
     hybridSigning,
   });
+  if (options.hashBasedSigner !== undefined && options.hashBasedSigningThreads !== undefined) {
+    throw new Error(
+      'createTestSigner: hashBasedSigner and hashBasedSigningThreads exclude each other'
+    );
+  }
+  const hashBasedPool =
+    options.hashBasedSigningThreads === undefined
+      ? undefined
+      : createSlhDsaSigningPool({ threads: options.hashBasedSigningThreads });
+  const hashBasedSigner = options.hashBasedSigner ?? hashBasedPool;
 
   return {
     signer: createInProcessSigner({
@@ -360,10 +381,9 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
       ...(options.refreshIntervalMs === undefined
         ? {}
         : { refreshIntervalMs: options.refreshIntervalMs }),
-      ...(options.hashBasedSigner === undefined
-        ? {}
-        : { hashBasedSigner: options.hashBasedSigner }),
+      ...(hashBasedSigner === undefined ? {} : { hashBasedSigner }),
     }),
+    ...(hashBasedPool === undefined ? {} : { hashBasedPool }),
     async addRealm(realm) {
       const id = realm.id ?? randomUUID();
       issuers.set(id, realm.issuer);
