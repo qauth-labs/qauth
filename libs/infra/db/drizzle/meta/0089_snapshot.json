@@ -1,5 +1,5 @@
 {
-  "id": "da56a373-1977-4638-a5ba-a4b116401485",
+  "id": "f48bbca7-f2e8-4424-8900-a24155af6ea6",
   "prevId": "3ea66aab-5edb-4da6-861b-b995a2d36926",
   "version": "7",
   "dialect": "postgresql",
@@ -6005,6 +6005,13 @@
         },
         "remembered": {
           "name": "remembered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "agent_client": {
+          "name": "agent_client",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

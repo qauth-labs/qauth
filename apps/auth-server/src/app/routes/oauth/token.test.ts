@@ -2565,13 +2565,16 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   // earlier visit would give it a refresh token for an approval given with
   // "Remember this decision" unticked.
   describe('a refresh token for an agent client only for a remembered code (#916)', () => {
-    /** The stub, its client an agent or not, its code remembered or not. */
-    function stubFor(isAgent: boolean, remembered: boolean) {
+    /**
+     * The stub, its client an agent or not, its code remembered or not, and
+     * approved for an agent (`agent_client`) as the client is unless said.
+     */
+    function stubFor(isAgent: boolean, remembered: boolean, agentClient = isAgent) {
       const stub = setupAuthCodeStub();
       Object.assign(stub.client, { isAgent, maxAgentMode: isAgent ? 'readonly' : null });
       (
         stub.fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
-      ).mockResolvedValue({ ...stub.authCode, remembered });
+      ).mockResolvedValue({ ...stub.authCode, remembered, agentClient });
       return stub;
     }
 
@@ -2616,6 +2619,32 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
         undefined
       );
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('holds a code approved for an agent to the rule after the client stops being one', async () => {
+      // A Client ID Metadata Document can drop is_agent between the approval
+      // and the exchange; the code remembers what the approval was given to.
+      const { fastify, ctx } = stubFor(false, false, true);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(baseRequest(), createReply());
+
+      expect(result).toMatchObject({ access_token: 'signed.jwt.token' });
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.oauthConsents.findActive).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('holds a code to the rule when the client became an agent after the approval', async () => {
+      const { fastify, ctx } = stubFor(true, false, false);
       await tokenRoute(fastify);
       if (!ctx.handler) throw new Error('Handler missing');
 

@@ -244,12 +244,16 @@ describe('the consent screen for an AI agent client (#845, real containers)', ()
     return response.json() as Record<string, unknown>;
   }
 
-  /** The stored `remembered` of a code (#916). */
+  /**
+   * The stored `remembered` of an agent's code (#916), whose row also says the
+   * approval was given to an agent (`agent_client`).
+   */
   async function rememberedOf(app: FastifyInstance, code: string): Promise<boolean> {
-    const { rows } = await app.dbPool.query<{ remembered: boolean }>(
-      'SELECT remembered FROM authorization_codes WHERE code = $1',
+    const { rows } = await app.dbPool.query<{ remembered: boolean; agent_client: boolean }>(
+      'SELECT remembered, agent_client FROM authorization_codes WHERE code = $1',
       [code]
     );
+    expect(rows[0].agent_client).toBe(true);
     return rows[0].remembered;
   }
 

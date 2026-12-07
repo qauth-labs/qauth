@@ -1,9 +1,9 @@
 /**
- * Migration 0089 adds `authorization_codes.remembered` (#916): one boolean
- * column, NOT NULL with the constant default `false`, so no row is rewritten,
- * every code already stored reads false, and the inserts of a release before
- * this one, which names no such column, still succeed during a rolling
- * upgrade.
+ * Migration 0089 adds `authorization_codes.remembered` and
+ * `authorization_codes.agent_client` (#916): two boolean columns, NOT NULL
+ * with the constant default `false`, so no row is rewritten, every code
+ * already stored reads false, and the inserts of a release before this one,
+ * which names neither column, still succeed during a rolling upgrade.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -42,7 +42,7 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-describe('migration 0089 (authorization_codes.remembered)', () => {
+describe('migration 0089 (authorization_codes.remembered and agent_client)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0088', () => {
@@ -51,22 +51,26 @@ describe('migration 0089 (authorization_codes.remembered)', () => {
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0088_realm_lifecycle_functions');
   });
 
-  it('adds one column with a constant default and writes no row', () => {
+  it('adds two columns with a constant default and writes no row', () => {
     expect(statements).toEqual([
       'ALTER TABLE "authorization_codes" ADD COLUMN "remembered" boolean DEFAULT false NOT NULL;',
+      'ALTER TABLE "authorization_codes" ADD COLUMN "agent_client" boolean DEFAULT false NOT NULL;',
     ]);
   });
 
-  it('is the column the schema declares, NOT NULL with the default false', () => {
-    const column = getTableConfig(authorizationCodes).columns.find(
-      (candidate) => candidate.name === 'remembered'
-    );
-    expect(column?.notNull).toBe(true);
-    expect(column?.hasDefault).toBe(true);
-    expect(column?.default).toBe(false);
-  });
+  it.each(['remembered', 'agent_client'])(
+    'declares %s in the schema, NOT NULL with the default false',
+    (name) => {
+      const column = getTableConfig(authorizationCodes).columns.find(
+        (candidate) => candidate.name === name
+      );
+      expect(column?.notNull).toBe(true);
+      expect(column?.hasDefault).toBe(true);
+      expect(column?.default).toBe(false);
+    }
+  );
 
-  it('needs no grant of its own: the roles that write and read codes reach the column', () => {
+  it('needs no grant of its own: the roles that write and read codes reach the columns', () => {
     expect(TABLE_GRANTS['authorization_codes']).toEqual({
       web: ['SELECT', 'INSERT', 'UPDATE'],
       api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],

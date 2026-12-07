@@ -1350,8 +1350,9 @@ describe('finishConsent', () => {
           resource: ['https://api.example.com/v1'],
           state: REQUEST.state,
           dpopJkt: target.dpopJkt,
-          // The answer's "remember" (#916).
+          // The answer's "remember", and whether the client is an agent (#916).
           remembered: true,
+          agentClient: false,
         },
         TX
       );
@@ -1468,6 +1469,8 @@ describe('finishConsent', () => {
       );
 
       expect(mintAuthorizationCode).toHaveBeenCalledOnce();
+      // The code says it was approved for an agent (#916).
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ agentClient: true });
       expect(emitted('urn:qauth:event:step_up.elevated:v1-rc.0')[0]?.data).toMatchObject({
         dangerousScopes: ['agent:exec'],
         scopeMode: 'exec',

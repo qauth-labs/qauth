@@ -34,6 +34,7 @@ const GRANT: AuthorizationCodeGrant = {
   sessionExpiresAt: 1_700_086_400_000,
   dpopJkt: null,
   remembered: true,
+  agentClient: false,
   session: null,
 };
 
@@ -123,6 +124,16 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const once = stub();
     await mintAuthorizationCode(once.fastify, { ...GRANT, remembered: false });
     expect(once.create.mock.calls[0]?.[0]).toMatchObject({ remembered: false });
+  });
+
+  it('writes whether the approval was given to an agent, as the grant says (#916)', async () => {
+    const agent = stub();
+    await mintAuthorizationCode(agent.fastify, { ...GRANT, agentClient: true });
+    expect(agent.create.mock.calls[0]?.[0]).toMatchObject({ agentClient: true });
+
+    const other = stub();
+    await mintAuthorizationCode(other.fastify, { ...GRANT, agentClient: false });
+    expect(other.create.mock.calls[0]?.[0]).toMatchObject({ agentClient: false });
   });
 
   it('writes the sign-in methods as a list of their own, and none for a grant with none (#662)', async () => {

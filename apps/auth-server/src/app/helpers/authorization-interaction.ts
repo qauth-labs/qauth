@@ -856,6 +856,9 @@ export async function finishConsent(
         // #916: the answer's "remember". An agent's code answered without
         // it gets no refresh token, whatever consent is stored already.
         remembered: answer.remember,
+        // The step named the client an agent, which the check above holds it
+        // still is (#845).
+        agentClient: isAgentClient(client),
       },
       tx
     );

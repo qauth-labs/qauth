@@ -197,6 +197,20 @@ export const authorizationCodes = pgTable(
      * agent's code from either gets no refresh token.
      */
     remembered: boolean('remembered').notNull().default(false),
+    /**
+     * Whether the client was an AI agent when the approval behind this code
+     * was given (issue #916): `oauth_clients.is_agent` as the mint read it,
+     * through the fail-closed `isAgentClient`. `/oauth/token` applies the
+     * agent rule of {@link remembered} when this is true or the client is an
+     * agent now, so a client that stops being an agent between the approval
+     * and the exchange (a Client ID Metadata Document can change `is_agent`)
+     * does not escape it.
+     *
+     * False on every row written before migration 0089 and on every row a
+     * release before it writes: the client as `/oauth/token` reads it then
+     * decides alone, as before.
+     */
+    agentClient: boolean('agent_client').notNull().default(false),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),

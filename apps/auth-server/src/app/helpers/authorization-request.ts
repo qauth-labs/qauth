@@ -23,7 +23,12 @@ import {
   subjectGrant,
 } from './authorization-subject';
 import { findExceedingAgentScopesForClient, unlistedReservedAudiences } from './client-auth';
-import { resolveClient, type ResolvedClient, unresolvedClientError } from './client-resolution';
+import {
+  isAgentClient,
+  resolveClient,
+  type ResolvedClient,
+  unresolvedClientError,
+} from './client-resolution';
 import { isClientUsable, unusableClientError } from './client-status';
 import {
   administrativeConsentFor,
@@ -711,6 +716,7 @@ export async function decideAuthorization(
         // re-checked above or the operator's administrative consent. Never
         // an agent's code: `canSkipConsent` refuses every agent client.
         remembered: true,
+        agentClient: isAgentClient(client),
       },
       tx
     );

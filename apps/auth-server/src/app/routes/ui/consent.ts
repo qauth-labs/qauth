@@ -1059,6 +1059,9 @@ export default async function (fastify: FastifyInstance) {
             // RFC 9449 §10 (#480): the DPoP key the token request must prove.
             dpopJkt: dpopJkt.kind === 'bound' ? dpopJkt.jkt : null,
             remembered,
+            // #916: the page named the client an agent, which the check
+            // above holds it still is.
+            agentClient: shownAsAgent,
           },
           tx
         );

@@ -110,6 +110,15 @@ export interface AuthorizationCodeGrant {
    */
   readonly remembered: boolean;
   /**
+   * Whether the client was an AI agent (`isAgentClient`, fail-closed) when
+   * the approval behind the code was given (#916). `/oauth/token` applies
+   * the agent rule of {@link remembered} when this holds or the client is an
+   * agent at the exchange, so a client whose metadata stops naming it an
+   * agent in between (a Client ID Metadata Document can) does not escape
+   * the rule. Required, so no mint site can leave it out.
+   */
+  readonly agentClient: boolean;
+  /**
    * ADR-019 Decisions 3 and 4 (#549): the browser session the code is issued
    * under. Its `sid` is stored on the code, and the code exchange puts it in
    * the ID token; the client is recorded against the session
@@ -255,6 +264,7 @@ async function mintIn(
       state: grant.state,
       dpopJkt: grant.dpopJkt,
       remembered: grant.remembered,
+      agentClient: grant.agentClient,
       expiresAt,
     };
     try {
