@@ -445,6 +445,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **"Remember this decision" now decides an AI agent's refresh token**
+  ([#916], migration 0089). An agent client sees the consent screen on every
+  request (ADR-015 Decision 11), so a consent stored on an earlier visit gave
+  it a refresh token even when the box was left unticked. Each authorization
+  code now records whether its approval was remembered
+  (`authorization_codes.remembered`), and `/oauth/token` issues an agent a
+  refresh token only for a remembered code, still under a stored consent that
+  covers it. When a stored consent already covers the agent's request, its
+  consent page shows no box: it says the earlier consent keeps working until
+  revoked, and allowing it counts as remembered. The Interaction API's
+  consent step records its `remember` answer the same way. Clients that are
+  not agents are unchanged. An agent's code issued before the migration, or
+  by the previous release during a rolling upgrade, gets no refresh token.
+
 - **A sign-out ends only the accounts it names** ([#548]). With several
   accounts on one browser, RP-initiated logout with a valid `id_token_hint`
   ends the session of the account it names, active or not; its confirmation
@@ -6269,6 +6283,7 @@ It adds migrations 0068 and 0069.
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#914]: https://github.com/qauth-labs/qauth/issues/914
+[#916]: https://github.com/qauth-labs/qauth/issues/916
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933
 [#934]: https://github.com/qauth-labs/qauth/issues/934
