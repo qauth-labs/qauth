@@ -78,6 +78,12 @@ export interface TestSignerOptions {
    * the pool, which the test closes. Not with {@link hashBasedSigner}.
    */
   readonly hashBasedSigningThreads?: number;
+  /**
+   * How long a signature may wait for a thread of that pool, in ms: the
+   * pool's own default (1 s) when absent. A throughput measurement that
+   * queues many signatures at once on a loaded host raises it.
+   */
+  readonly hashBasedSigningMaxWaitMs?: number;
 }
 
 /** A realm to add to a {@link TestSigner}. */
@@ -369,7 +375,12 @@ export function createTestSigner(options: TestSignerOptions = {}): TestSigner {
   const hashBasedPool =
     options.hashBasedSigningThreads === undefined
       ? undefined
-      : createSlhDsaSigningPool({ threads: options.hashBasedSigningThreads });
+      : createSlhDsaSigningPool({
+          threads: options.hashBasedSigningThreads,
+          ...(options.hashBasedSigningMaxWaitMs === undefined
+            ? {}
+            : { maxWaitMs: options.hashBasedSigningMaxWaitMs }),
+        });
   const hashBasedSigner = options.hashBasedSigner ?? hashBasedPool;
 
   return {

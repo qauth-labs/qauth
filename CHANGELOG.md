@@ -456,8 +456,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   made on a pool of worker threads of the `signer` role, sized by the new
   `PQC_HBS_SIGNING_THREADS` (default the available parallelism minus one, at
   least 1). Each realm queues at most 32 signatures per thread, served in
-  turn; with its queue full a token request is answered `503` with
-  `Retry-After` and no token, and the signer logs
+  turn, and a signature waits at most 1 s for a thread; with its queue full,
+  or past that wait, a token request is answered `503` with `Retry-After` and
+  no token, and the signer logs
   `pqc_hbs_signing_queue_full`. Shutdown drains the pool. The signature store
   keeps the hash-based signature in the same entry, base64url, about 29 KB with
   an ML-DSA-87 partner; entries written before keep reading. Introspection and

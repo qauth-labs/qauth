@@ -292,7 +292,14 @@ async function buildApp(
   const signer = createTestSigner({
     hybridSigning: true,
     refreshIntervalMs: 0,
-    ...(hashBasedThreads === undefined ? {} : { hashBasedSigningThreads: hashBasedThreads }),
+    ...(hashBasedThreads === undefined
+      ? {}
+      : {
+          hashBasedSigningThreads: hashBasedThreads,
+          // A throughput measurement queues every signature at once; the
+          // pool's 1 s wait deadline would cut it short on a loaded host.
+          hashBasedSigningMaxWaitMs: 60_000,
+        }),
   });
   const realm = {
     id: await signer.addRealm({
@@ -913,6 +920,8 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
         await pool.close();
         await app.close();
       }
-    }
+    },
+    // Two threads sign 80 SLH-DSA signatures: seconds, not the default 5.
+    60_000
   );
 });

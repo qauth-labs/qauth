@@ -441,9 +441,13 @@ Each realm queues at most 32 signatures per thread, and the realms' queues are
 served in turn, so one busy realm does not starve another. With a realm's
 queue full, the token request is refused at once: `503` with `Retry-After: 1`
 and `temporarily_unavailable`, and no token is issued without the signature its
-set makes. The `signer` node logs an `error` with the event
+set makes. A signature that waits more than 1 second for a thread, as it may
+when many realms are busy at once, is refused the same way, so a split `api`
+node gets the `503` back before its 2-second signer call timeout counts the call
+as an outage. The `signer` node logs an `error` with the event
 `pqc_hbs_signing_queue_full`, at most once a realm every 10 seconds, with the
-realm, the queue and the refusals since the last line: alert on it, and raise
+realm, the queue, whether the wait ran out (`expired`) and the refusals since
+the last line: alert on it, and raise
 `PQC_HBS_SIGNING_THREADS` or add `signer` nodes. A split `api` node passes the
 same `503` on. At shutdown the pool refuses new signatures and finishes the
 queued ones before the process exits.

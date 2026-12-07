@@ -151,6 +151,7 @@ export type {
 } from './lib/signer-key-store';
 export {
   createSlhDsaSigningPool,
+  DEFAULT_SLH_DSA_MAX_WAIT_MS,
   DEFAULT_SLH_DSA_QUEUE_PER_THREAD,
   type SlhDsaQueueFull,
   type SlhDsaSigningPool,

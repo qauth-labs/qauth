@@ -25,6 +25,13 @@ import type { HashBasedSigner } from './in-process-signer';
  *   {@link SlhDsaSigningPool.capacityPerRealm} signatures, the next one is
  *   refused with {@link PqcHbsSigningBusyError} (a `503` with `Retry-After`):
  *   a token is never issued without the signature its key set makes.
+ * - **A deadline.** A signature that waits longer than
+ *   {@link SlhDsaSigningPoolOptions.maxWaitMs} for a thread leaves its queue
+ *   and is refused the same way. The per-realm bound alone does not bound the
+ *   wait: with several realms queued, each waits for the others' turns too,
+ *   and a split `api` node gives up on a signer call after
+ *   `DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS` (2 s), counting it as an
+ *   outage towards opening its circuit, rather than passing a `503` on.
  * - **Keys.** The private key goes to a thread as a `KeyObject`, which
  *   `postMessage` clones inside OpenSSL; its bytes are never copied into a
  *   message. A thread signs with it and keeps nothing.
@@ -33,11 +40,19 @@ import type { HashBasedSigner } from './in-process-signer';
  *   it signs. A thread that dies fails its signature, and another starts in
  *   its place at the next one.
  * - **Shutdown** ({@link SlhDsaSigningPool.close}) refuses new signatures,
- *   finishes every queued one, then ends the threads.
+ *   finishes every queued one (each still under the deadline), then ends the
+ *   threads.
  */
 
 /** Signatures each realm may queue per thread, by default: about 0.8 s of the pool's work. */
 export const DEFAULT_SLH_DSA_QUEUE_PER_THREAD = 32;
+
+/**
+ * How long a signature may wait for a thread, by default: half the remote
+ * signer's attempt timeout, so a split `api` node gets the `503` back before
+ * it gives up on the call.
+ */
+export const DEFAULT_SLH_DSA_MAX_WAIT_MS = 1_000;
 
 /** What {@link SlhDsaSigningPoolOptions.onQueueFull} is told. */
 export interface SlhDsaQueueFull {
@@ -49,6 +64,11 @@ export interface SlhDsaQueueFull {
   readonly capacity: number;
   /** Whether the pool refused because it is closing, rather than full. */
   readonly closing: boolean;
+  /**
+   * Whether the signature was admitted, then waited longer than
+   * {@link SlhDsaSigningPoolOptions.maxWaitMs} for a thread.
+   */
+  readonly expired: boolean;
 }
 
 /** Options of {@link createSlhDsaSigningPool}. */
@@ -60,6 +80,11 @@ export interface SlhDsaSigningPoolOptions {
    * {@link DEFAULT_SLH_DSA_QUEUE_PER_THREAD}.
    */
   readonly queuePerThread?: number;
+  /**
+   * How long, in ms, a signature may wait for a thread before it is refused.
+   * Defaults to {@link DEFAULT_SLH_DSA_MAX_WAIT_MS}.
+   */
+  readonly maxWaitMs?: number;
   /**
    * Called for each signature the pool refuses, before the refusal is thrown:
    * the hook for the log line operators alert on. It must not throw.
@@ -126,6 +151,8 @@ interface Job {
   readonly length: number;
   readonly resolve: (signature: Uint8Array) => void;
   readonly reject: (error: Error) => void;
+  /** Refuses the signature once it has waited {@link SlhDsaSigningPoolOptions.maxWaitMs}. */
+  deadline?: ReturnType<typeof setTimeout>;
 }
 
 /** A thread, and the signature it makes now. */
@@ -144,15 +171,17 @@ interface ThreadAnswer {
 /**
  * Create the signing pool of a process that holds the signer role.
  *
- * @throws TypeError when `threads` or `queuePerThread` is not a whole number
- *   from 1 up
+ * @throws TypeError when `threads`, `queuePerThread` or `maxWaitMs` is not a
+ *   whole number from 1 up
  */
 export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhDsaSigningPool {
   const { threads } = options;
   const queuePerThread = options.queuePerThread ?? DEFAULT_SLH_DSA_QUEUE_PER_THREAD;
+  const maxWaitMs = options.maxWaitMs ?? DEFAULT_SLH_DSA_MAX_WAIT_MS;
   for (const [name, value] of [
     ['threads', threads],
     ['queuePerThread', queuePerThread],
+    ['maxWaitMs', maxWaitMs],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) {
       throw new TypeError(`The SLH-DSA signing pool's ${name} is a whole number from 1 up`);
@@ -179,8 +208,35 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       queued: queues.get(realmId)?.length ?? 0,
       capacity: capacityPerRealm,
       closing,
+      expired: false,
     });
     throw new PqcHbsSigningBusyError();
+  };
+
+  /** A queued signature past its deadline: out of its queue, and refused. */
+  const expire = (job: Job) => {
+    const jobs = queues.get(job.realmId);
+    const index = jobs?.indexOf(job) ?? -1;
+    // Taken by a thread in the meantime.
+    if (jobs === undefined || index === -1) return;
+    jobs.splice(index, 1);
+    queued -= 1;
+    if (jobs.length === 0) queues.delete(job.realmId);
+    refused += 1;
+    try {
+      options.onQueueFull?.({
+        realmId: job.realmId,
+        queued: jobs.length,
+        capacity: capacityPerRealm,
+        closing,
+        expired: true,
+      });
+    } catch {
+      // A timer's callback: a hook that throws must not end the process.
+    }
+    job.reject(new PqcHbsSigningBusyError());
+    // A drain may have been waiting for this one.
+    dispatch();
   };
 
   /** The `KeyObject` of a private key, made once per key object the signer holds. */
@@ -274,6 +330,7 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
       const [realmId, jobs] = queues.entries().next().value as [string, Job[]];
       const job = jobs.shift() as Job;
       queued -= 1;
+      clearTimeout(job.deadline);
       // The realm goes to the back of the turn, or out of it when empty.
       queues.delete(realmId);
       if (jobs.length > 0) queues.set(realmId, jobs);
@@ -305,7 +362,7 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
         return Promise.reject(error);
       }
       return new Promise<Uint8Array>((resolve, reject) => {
-        jobs.push({
+        const job: Job = {
           id: (nextId += 1),
           realmId,
           key: keyObject,
@@ -314,8 +371,12 @@ export function createSlhDsaSigningPool(options: SlhDsaSigningPoolOptions): SlhD
           length: SLH_DSA_LENGTHS[key.alg].signature,
           resolve,
           reject,
-        });
+        };
+        jobs.push(job);
         queued += 1;
+        job.deadline = setTimeout(() => expire(job), maxWaitMs);
+        // A waiting signature holds no process open: its caller's request does.
+        job.deadline.unref();
         if (!queues.has(realmId)) queues.set(realmId, jobs);
         dispatch();
       });

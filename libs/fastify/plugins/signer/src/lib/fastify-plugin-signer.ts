@@ -256,11 +256,14 @@ function queueFullLog(fastify: FastifyInstance): (event: SlhDsaQueueFull) => voi
         queued: event.queued,
         capacity: event.capacity,
         closing: event.closing,
+        expired: event.expired,
         suppressed: last?.suppressed ?? 0,
       },
-      event.closing
+      event.closing && !event.expired
         ? 'Refused a hybrid token: the SLH-DSA signing pool is closing for shutdown'
-        : "Refused a hybrid token: the realm's SLH-DSA signing queue is full (raise PQC_HBS_SIGNING_THREADS or add signer nodes)"
+        : event.expired
+          ? 'Refused a hybrid token: it waited too long for an SLH-DSA signing thread (raise PQC_HBS_SIGNING_THREADS or add signer nodes)'
+          : "Refused a hybrid token: the realm's SLH-DSA signing queue is full (raise PQC_HBS_SIGNING_THREADS or add signer nodes)"
     );
   };
 }

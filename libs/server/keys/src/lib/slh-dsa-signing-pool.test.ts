@@ -4,8 +4,10 @@ import { getSignatureBackend, SLH_DSA_LENGTHS, type SlhDsaKey } from '@qauth-lab
 import { PqcHbsSigningBusyError } from '@qauth-labs/shared-errors';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS } from './remote-signer';
 import {
   createSlhDsaSigningPool,
+  DEFAULT_SLH_DSA_MAX_WAIT_MS,
   DEFAULT_SLH_DSA_QUEUE_PER_THREAD,
   type SlhDsaQueueFull,
   type SlhDsaSigningPool,
@@ -28,8 +30,13 @@ afterEach(async () => {
   await Promise.all(pools.splice(0).map((pool) => pool.close()));
 });
 
+/**
+ * A pool for one test. Its wait deadline is 30 s unless the test sets one:
+ * the tests that queue many signatures at once measure something else, and a
+ * loaded host would make the default 1 s refuse some of them.
+ */
 function pool(options: Parameters<typeof createSlhDsaSigningPool>[0]): SlhDsaSigningPool {
-  const created = createSlhDsaSigningPool(options);
+  const created = createSlhDsaSigningPool({ maxWaitMs: 30_000, ...options });
   pools.push(created);
   return created;
 }
@@ -74,9 +81,7 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     const histogram = monitorEventLoopDelay({ resolution: 1 });
     histogram.enable();
     const signatures = await Promise.all(
-      Array.from({ length: 100 }, (_, n) =>
-        signing.sign(`realm-${n % 4}`, privateKey, message(n))
-      )
+      Array.from({ length: 100 }, (_, n) => signing.sign(`realm-${n % 4}`, privateKey, message(n)))
     );
     histogram.disable();
     expect(signatures).toHaveLength(100);
@@ -90,7 +95,11 @@ describe('createSlhDsaSigningPool (#1248)', () => {
 
   it("refuses a signature beyond the realm's queue with a 503 error, and logs it", async () => {
     const full: SlhDsaQueueFull[] = [];
-    const signing = pool({ threads: 1, queuePerThread: 2, onQueueFull: (event) => full.push(event) });
+    const signing = pool({
+      threads: 1,
+      queuePerThread: 2,
+      onQueueFull: (event) => full.push(event),
+    });
     expect(signing.capacityPerRealm).toBe(2);
     // One signs now; two wait; the fourth finds the queue full.
     const admitted = [0, 1, 2].map((n) => signing.sign('busy', privateKey, message(n)));
@@ -98,7 +107,9 @@ describe('createSlhDsaSigningPool (#1248)', () => {
 
     await expect(refused).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
     await expect(refused).rejects.toMatchObject({ statusCode: 503, retryAfterSeconds: 1 });
-    expect(full).toEqual([{ realmId: 'busy', queued: 2, capacity: 2, closing: false }]);
+    expect(full).toEqual([
+      { realmId: 'busy', queued: 2, capacity: 2, closing: false, expired: false },
+    ]);
     // Another realm has a queue of its own.
     const other = signing.sign('quiet', privateKey, message(4));
     await expect(Promise.all([...admitted, other])).resolves.toHaveLength(4);
@@ -119,7 +130,11 @@ describe('createSlhDsaSigningPool (#1248)', () => {
 
   it('drains on close: queued signatures finish, new ones are refused', async () => {
     const full: SlhDsaQueueFull[] = [];
-    const signing = createSlhDsaSigningPool({ threads: 1, onQueueFull: (e) => full.push(e) });
+    const signing = createSlhDsaSigningPool({
+      threads: 1,
+      maxWaitMs: 30_000,
+      onQueueFull: (e) => full.push(e),
+    });
     const queued = [0, 1, 2].map((n) => signing.sign('realm-a', privateKey, message(n)));
     const closed = signing.close();
     await expect(signing.sign('realm-a', privateKey, message(3))).rejects.toBeInstanceOf(
@@ -134,6 +149,28 @@ describe('createSlhDsaSigningPool (#1248)', () => {
     await expect(signing.close()).resolves.toBeUndefined();
   });
 
+  it('refuses a signature that waits past its deadline for a thread, with the same 503 error', async () => {
+    const full: SlhDsaQueueFull[] = [];
+    // A thread takes tens of ms to start and 25 ms to sign: the second
+    // signature waits far longer than 1 ms for it.
+    const signing = pool({ threads: 1, maxWaitMs: 1, onQueueFull: (event) => full.push(event) });
+    const first = signing.sign('realm-a', privateKey, message(0));
+    const waiting = signing.sign('realm-a', privateKey, message(1));
+
+    await expect(waiting).rejects.toBeInstanceOf(PqcHbsSigningBusyError);
+    expect(full).toEqual([
+      { realmId: 'realm-a', queued: 0, capacity: 32, closing: false, expired: true },
+    ]);
+    // The one a thread took is not cut off.
+    expect(verifies(message(0), await first)).toBe(true);
+    expect(signing.stats()).toMatchObject({ queued: 0, signed: 1, refused: 1 });
+  });
+
+  it('waits 1 s at most for a thread by default, under the remote signer attempt timeout', () => {
+    expect(DEFAULT_SLH_DSA_MAX_WAIT_MS).toBe(1_000);
+    expect(DEFAULT_SLH_DSA_MAX_WAIT_MS).toBeLessThan(DEFAULT_REMOTE_SIGNER_ATTEMPT_TIMEOUT_MS);
+  });
+
   it('signs with a private key only', async () => {
     const signing = pool({ threads: 1 });
     await expect(signing.sign('realm-a', publicKey, message(0))).rejects.toThrow(
@@ -143,6 +180,10 @@ describe('createSlhDsaSigningPool (#1248)', () => {
 
   it.each([0, 1.5, -1, Number.NaN])('refuses %s threads', (threads) => {
     expect(() => createSlhDsaSigningPool({ threads })).toThrow(TypeError);
+  });
+
+  it.each([0, 1.5, -1])('refuses a deadline of %s ms', (maxWaitMs) => {
+    expect(() => createSlhDsaSigningPool({ threads: 1, maxWaitMs })).toThrow(TypeError);
   });
 
   it('queues 32 signatures per thread and realm by default', () => {
