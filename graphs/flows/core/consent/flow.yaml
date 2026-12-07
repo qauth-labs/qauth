@@ -645,7 +645,8 @@ states:
     description: >-
       One READ COMMITTED transaction (MINT_TRANSACTION) begins with mintAuthorizationCode: the shown scopes, the shown
       resources, the request's code_challenge and method, nonce, state, redirect_uri and dpop_jkt, the session's sign-in
-      time, assurance level, expiry and sid. It locks the session's row and refuses a session that has ended; nothing
+      time, assurance level, expiry and sid, and the answer's remember as whether the approval was remembered, without
+      which /oauth/token mints an agent client no refresh token (#916). It locks the session's row and refuses a session that has ended; nothing
       is written then, and authorization.failed { error: login_required, reason: session_ended_during_authorization }
       is recorded.
     invoke: { action: AuthorizationCode.mint }

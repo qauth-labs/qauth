@@ -71,6 +71,13 @@ states:
         from: body
         css: 'form[action="/ui/consent"] input[name="csrf_token"]'
         attribute: value
+  renderedForAgentRemembered:
+    # the same form, without the box, on an agent's page under a covering stored consent (#916)
+    save:
+      csrfToken:
+        from: body
+        css: 'form[action="/ui/consent"] input[name="csrf_token"]'
+        attribute: value
 
 scenarios:
   # The main story first, then one scenario for each guard of flow.yaml, in the order the server checks them.
@@ -84,6 +91,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -104,6 +112,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -125,6 +134,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -143,6 +153,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -161,6 +172,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -184,6 +196,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -208,6 +221,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -226,6 +240,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -244,6 +259,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -261,6 +277,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -284,6 +301,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -316,6 +334,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -341,6 +360,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -373,6 +393,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -418,6 +439,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -452,6 +474,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -494,6 +517,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -531,6 +555,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -558,7 +583,8 @@ scenarios:
     # agentClient: consent-agent is an agent, and the request stays within its readonly cap. The shared binding's realm
     # sets no sso_max_lifespan, so the page says only "until you revoke it"; the wording under a realm limit is not
     # replayed (no replay step sets a realm column the realm resolver caches), and agent-consent.integration.test.ts
-    # covers it.
+    # covers it. The page of an agent whose request a stored consent covers (storedConsentShown, #916) is not replayed
+    # either: the seed stores no consent, and agent-consent.integration.test.ts covers it.
     given:
       gate: open
       returnUrl: fits
@@ -566,6 +592,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: true
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -596,6 +623,7 @@ scenarios:
       agentScope: overCap
       audience: listed
       clientIsAgent: true
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -636,6 +664,7 @@ scenarios:
       agentScope: overCapSelfService
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -671,6 +700,7 @@ scenarios:
       agentScope: withinCap
       audience: unlisted
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -692,6 +722,7 @@ scenarios:
       agentScope: withinCap
       audience: unlistedSelfService
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -728,6 +759,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: wrong
       decision: allow
@@ -749,6 +781,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: wrong
       decision: allow
@@ -793,6 +826,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: deny
@@ -814,6 +848,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -836,6 +871,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -872,6 +908,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -893,6 +930,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -915,6 +953,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -939,6 +978,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -967,6 +1007,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
@@ -989,6 +1030,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: development
       csrf: matches
       decision: allow
@@ -1035,6 +1077,7 @@ scenarios:
       agentScope: withinCap
       audience: listed
       clientIsAgent: false
+      storedConsent: false
       environment: production
       csrf: matches
       decision: allow
