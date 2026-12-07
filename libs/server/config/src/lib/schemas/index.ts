@@ -29,7 +29,10 @@ export {
 export {
   type CryptoEnv,
   cryptoEnvSchema,
+  defaultPqcHbsSigningThreads,
+  HASH_BASED_SIGNING_ALGORITHM_MODES,
   HYBRID_SIGNING_ALGORITHM_MODES,
+  MAX_PQC_HBS_SIGNING_THREADS,
   SIGNING_ALGORITHM_MODES,
   type SigningAlgorithmMode,
 } from './crypto';
