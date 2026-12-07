@@ -15,11 +15,12 @@
  * nothing, whatever the set lists, from the moment it is denied.
  *
  * One cache serves every key the set holds, the classical (Ed25519) and the
- * ML-DSA key alike, and the rule and the deny-list apply to both the same way
- * (SDK-05, #741). A key is picked by `kid` and `alg` together: a classical
- * key through jose's local key set ({@link JwksCache.resolve}), an ML-DSA key
- * (`kty: AKP`, RFC 9964) by {@link JwksCache.resolveAkpKey}, which hands the
- * public JWK to the guard's ML-DSA verifier.
+ * post-quantum keys alike, and the rule and the deny-list apply to all of them
+ * the same way (SDK-05, #741). A key is picked by `kid` and `alg` together: a
+ * classical key through jose's local key set ({@link JwksCache.resolve}), an
+ * ML-DSA or SLH-DSA key (`kty: AKP`, RFC 9964, #1249) by
+ * {@link JwksCache.resolveAkpKey}, which hands the public JWK to the guard's
+ * verifier of that algorithm.
  */
 
 import {
@@ -34,6 +35,7 @@ import {
 import type { FetchLike } from '../types.js';
 import { ResourceGuardConfigError } from './errors.js';
 import type { KidDenylist } from './kid-denylist.js';
+import { namesSlhDsaAlgorithm } from './slh-dsa.js';
 
 /** The rule's cache lifetime, in milliseconds: 5 minutes. */
 export const JWKS_CACHE_MAX_AGE_MS = 300_000;
@@ -165,8 +167,8 @@ export class JwksCache {
   }
 
   /**
-   * The ML-DSA public key (`kty: AKP`, RFC 9964) of `alg` named `kid`, as the
-   * set publishes it, by the same rule as {@link resolve}: the set is fetched
+   * The ML-DSA or SLH-DSA public key (`kty: AKP`, RFC 9964) of `alg` named
+   * `kid`, as the set publishes it, by the same rule as {@link resolve}: the set is fetched
    * first when it has expired, and again for an unknown `kid` when the rule
    * allows. Without `kid`, the set's only usable key of `alg`.
    *
@@ -191,6 +193,18 @@ export class JwksCache {
    */
   publishesAkpKey(): boolean | undefined {
     return this.#keys === undefined ? undefined : this.#keys.keys.some((key) => key.kty === 'AKP');
+  }
+
+  /**
+   * Whether the set last fetched publishes an SLH-DSA key (a `kty: AKP` entry
+   * whose `alg` is an SLH-DSA algorithm, #1249), denied ones included;
+   * `undefined` before the first fetch succeeds. A failed fetch leaves the
+   * answer of the last set that was fetched.
+   */
+  publishesSlhDsaKey(): boolean | undefined {
+    return this.#keys === undefined
+      ? undefined
+      : this.#keys.keys.some((key) => key.kty === 'AKP' && namesSlhDsaAlgorithm(key.alg));
   }
 
   /** Look a key up by `lookup`, fetching the set as the rule allows. */
