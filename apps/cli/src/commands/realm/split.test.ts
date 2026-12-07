@@ -175,18 +175,17 @@ describe('qauth realm split', () => {
     expect(stdout).toContain('\nPoint ADMIN_ISSUER at https://ops.example.test.\n');
     expect(stdout.split(ENROLMENT_URL)).toHaveLength(2);
     expect(stdout).not.toContain('Standard output is not a terminal');
-    expect(stdout).toMatch(
-      new RegExp(
-        '----- BEGIN QAUTH ADMIN ENROLMENT -----\n' +
-          'account_id: 0193a1b2-0000-7000-8000-0000000000b1\n' +
-          'grant_id: 0193a1b2-0000-7000-8000-0000000000b2\n' +
-          'role: security-admin\n' +
-          'expires_at: 2026-12-04T11:00:00Z\n' +
-          'approves_from: 2026-12-04T10:00:00Z\n' +
-          `url: ${ENROLMENT_URL.replace(/[.#]/g, '\\$&')}\n` +
-          '----- END QAUTH ADMIN ENROLMENT -----\n$'
-      )
-    );
+    // The block ends standard output, exactly.
+    const block =
+      '----- BEGIN QAUTH ADMIN ENROLMENT -----\n' +
+      'account_id: 0193a1b2-0000-7000-8000-0000000000b1\n' +
+      'grant_id: 0193a1b2-0000-7000-8000-0000000000b2\n' +
+      'role: security-admin\n' +
+      'expires_at: 2026-12-04T11:00:00Z\n' +
+      'approves_from: 2026-12-04T10:00:00Z\n' +
+      `url: ${ENROLMENT_URL}\n` +
+      '----- END QAUTH ADMIN ENROLMENT -----\n';
+    expect(stdout.slice(-block.length)).toBe(block);
     expect(result.stderr()).not.toContain(ENROLMENT_URL);
   });
 
