@@ -367,3 +367,6 @@ listener never serves the admin API. `ADMIN_API_PORT` must differ from `PORT`.
   the stable ones.
 - [Keys](/operate/keys/): the key store and the KEK.
 - [Reverse proxy](/operate/reverse-proxy/).
+- `deploy/reference/distributed/` in the repository: the roles apart in one
+  Compose deployment, with the certificates, the database users and the
+  settings of each role.

@@ -63,6 +63,25 @@ describe('rotation settings', () => {
     expect(KEY_ACTIVATION_DELAY_MS).toBe(2 * DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS);
   });
 
+  it("counts the windows in the test's day when one is given (#543), and in real days otherwise", () => {
+    const days = { periodDays: 2, prepublishDays: 1, retiredRetentionDays: 1 };
+    expect(keyRotationSettingsFromDays(days)).toEqual({
+      periodMs: 2 * DAY,
+      prepublishMs: DAY,
+      retiredRetentionMs: DAY,
+    });
+    expect(keyRotationSettingsFromDays({ ...days, dayMs: 30_000 })).toEqual({
+      periodMs: 60_000,
+      prepublishMs: 30_000,
+      retiredRetentionMs: 30_000,
+    });
+    // The activation delay stays the key caches' real interval.
+    expect(
+      resolveKeyRotationSettings(keyRotationSettingsFromDays({ ...days, dayMs: 30_000 }))
+        .activationDelayMs
+    ).toBe(KEY_ACTIVATION_DELAY_MS);
+  });
+
   it('refuses a period shorter than the pre-publication window', () => {
     expect(() =>
       resolveKeyRotationSettings(

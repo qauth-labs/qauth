@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { keyRotationEnvSchema, keyRotationProblems } from './key-rotation';
+import {
+  keyRotationEnvSchema,
+  keyRotationProblems,
+  keyRotationTestDayProblems,
+  MIN_KEY_ROTATION_TEST_DAY_SECONDS,
+} from './key-rotation';
 
 describe('keyRotationEnvSchema (#542)', () => {
   it('rotates every 90 days, publishes 7 days ahead and keeps a retired key 14 days by default', () => {
@@ -56,5 +61,47 @@ describe('keyRotationProblems (#542)', () => {
     expect(keyRotationProblems({ KEY_ROTATION_PERIOD_DAYS: 90, KEY_PREPUBLISH_DAYS: 7 })).toEqual(
       []
     );
+  });
+});
+
+describe('KEY_ROTATION_TEST_DAY_SECONDS (#543)', () => {
+  it('is unset by default: a day is a day', () => {
+    expect(keyRotationEnvSchema.parse({}).KEY_ROTATION_TEST_DAY_SECONDS).toBeUndefined();
+  });
+
+  it('reads whole seconds, from the shortest day to a real one', () => {
+    for (const seconds of [MIN_KEY_ROTATION_TEST_DAY_SECONDS, 30, 86_400]) {
+      expect(
+        keyRotationEnvSchema.parse({ KEY_ROTATION_TEST_DAY_SECONDS: String(seconds) })
+          .KEY_ROTATION_TEST_DAY_SECONDS
+      ).toBe(seconds);
+    }
+  });
+
+  it.each(['9', '0', '-30', '1.5', '86401', 'minute'])('refuses %j', (value) => {
+    expect(keyRotationEnvSchema.safeParse({ KEY_ROTATION_TEST_DAY_SECONDS: value }).success).toBe(
+      false
+    );
+  });
+
+  it('is refused unless NODE_ENV is test', () => {
+    for (const nodeEnv of ['production', 'development']) {
+      const [problem, ...rest] = keyRotationTestDayProblems({
+        KEY_ROTATION_TEST_DAY_SECONDS: 30,
+        NODE_ENV: nodeEnv,
+      });
+      expect(rest).toEqual([]);
+      expect(problem).toContain('KEY_ROTATION_TEST_DAY_SECONDS is test support');
+      expect(problem).toContain(`it is ${nodeEnv}`);
+    }
+    expect(
+      keyRotationTestDayProblems({ KEY_ROTATION_TEST_DAY_SECONDS: 30, NODE_ENV: 'test' })
+    ).toEqual([]);
+    expect(
+      keyRotationTestDayProblems({
+        KEY_ROTATION_TEST_DAY_SECONDS: undefined,
+        NODE_ENV: 'production',
+      })
+    ).toEqual([]);
   });
 });

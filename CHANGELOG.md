@@ -328,6 +328,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with P-384 boots only with the OID4VP verifier certificate chain, as the
   `oid4vp-1.0-base` profile's boot check counts an Ed25519 token key and not
   a P-384 one.
+- **A reference distributed deployment, and its end-to-end test** ([#543],
+  ADR-019 Decisions 8 and 9). `deploy/reference/distributed/` runs the
+  service roles apart with Docker Compose: one signer, two web and two api
+  nodes, the migration runner, Postgres, Redis, the reference proxy and a
+  stub ceremony app. Each role has its own database user and certificate;
+  only the signer holds the KEK. Its scripts make a test CA with a
+  certificate per role, the database users, and the KEK and passwords. The
+  new `distributed-e2e` project starts it and checks it from outside: a
+  sign-in at one web node and the session at the other, the code exchanged
+  at api and the tokens verified against every node's JWKS, byte-identical
+  discovery and JWKS, the database grants, the signer's grants to each role,
+  the boot refusals, a signer outage and its recovery, `/metrics` and an
+  unknown host at the proxy, and a key rotation that keeps old tokens and
+  sessions valid. Its `test-integration` target runs in CI's integration
+  job when what it covers changes. For that test, `KEY_ROTATION_TEST_DAY_SECONDS`
+  shortens the day of the three rotation windows to seconds; it is refused
+  unless `NODE_ENV` is `test`.
 
 ### Changed
 
@@ -6048,6 +6065,7 @@ It adds migrations 0068 and 0069.
 [#540]: https://github.com/qauth-labs/qauth/issues/540
 [#541]: https://github.com/qauth-labs/qauth/issues/541
 [#542]: https://github.com/qauth-labs/qauth/issues/542
+[#543]: https://github.com/qauth-labs/qauth/issues/543
 [#544]: https://github.com/qauth-labs/qauth/issues/544
 [#545]: https://github.com/qauth-labs/qauth/issues/545
 [#546]: https://github.com/qauth-labs/qauth/issues/546

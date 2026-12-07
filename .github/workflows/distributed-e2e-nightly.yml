@@ -1,0 +1,42 @@
+name: Distributed deployment (nightly)
+
+# The reference distributed deployment's end-to-end suites (#543), every night
+# on main and by hand. The CI workflow's integration job runs them only when a
+# change reaches the target's inputs (apps/distributed-e2e/project.json); this
+# run catches what those leave out, such as a dependency update.
+on:
+  schedule:
+    - cron: '41 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: distributed-e2e-nightly
+  cancel-in-progress: false
+
+jobs:
+  distributed-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # QAUTH_INTEGRATION_SHARD is unset, so every suite runs on this one job.
+      - run: pnpm exec nx run distributed-e2e:test-integration

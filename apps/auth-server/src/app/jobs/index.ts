@@ -94,6 +94,11 @@ export interface ServerJobSettings {
    * lifespan. Defaults to a day, the variable's default.
    */
   readonly sessionCookieTtlSeconds?: number;
+  /**
+   * How often the key rotation runs, in ms, when a test shortens the
+   * rotation's day (`keyRotationIntervalMs`, #543). Defaults to an hour.
+   */
+  readonly keyRotationIntervalMs?: number;
 }
 
 /**
@@ -175,6 +180,9 @@ export const SERVER_JOBS: readonly ServerJobPlacement[] = [
         realms: fastify.repositories.realms,
         sessionCookieTtlSeconds:
           settings.sessionCookieTtlSeconds ?? DEFAULT_SESSION_COOKIE_TTL_SECONDS,
+        ...(settings.keyRotationIntervalMs === undefined
+          ? {}
+          : { intervalMs: settings.keyRotationIntervalMs }),
       }),
   },
   {

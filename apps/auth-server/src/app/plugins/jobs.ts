@@ -73,6 +73,9 @@ export const jobsPlugin = fp<JobsPluginOptions>(
             ...(options.sessionCookieTtlSeconds === undefined
               ? {}
               : { sessionCookieTtlSeconds: options.sessionCookieTtlSeconds }),
+            ...(options.keyRotationIntervalMs === undefined
+              ? {}
+              : { keyRotationIntervalMs: options.keyRotationIntervalMs }),
           },
           roles
         ),
