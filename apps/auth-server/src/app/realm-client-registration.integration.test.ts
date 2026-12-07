@@ -346,8 +346,9 @@ describe('client registration read from the realm row (#534, real containers)', 
         registration: { cimd: { trustPolicy: 'allowlist', trustedDomains: [] } },
       });
 
-      // Refused before any fetch.
-      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_request');
+      // Refused before any fetch: a CIMD client the realm's trust policy
+      // refuses is invalid_client (CIMD -03 §5, §6.1, #1178).
+      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_client');
       expect(documentHost.requests).toHaveLength(0);
 
       // The default realm keeps the seeded policy: any HTTPS host.
@@ -358,7 +359,7 @@ describe('client registration read from the realm row (#534, real containers)', 
       ).resolves.toMatchObject({ metadata: { registrationType: 'cimd' } });
 
       // The document realm A cached does not let it into realm B.
-      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_request');
+      expect(refusal(await authorize(app, HOST_B, CIMD_ID)).error).toBe('invalid_client');
       expect(documentHost.requests).toHaveLength(1);
       await expect(
         app.repositories.oauthClients.findByClientId(realmB, CIMD_ID)
