@@ -36,6 +36,8 @@ Start work immediately; do not ask for permission.
 | OAuth 2.1 draft | PKCE mandatory; implicit/password grant removed |
 | FAPI 2.0        | High-security profile (banking, eHealth, eGov)  |
 
+Never quote or cite a spec from memory: fetch the pinned text with `spec get --set qauth` and cite it as `key@rev §section`.
+
 ## Security and CVE Awareness (2025–2026)
 
 ### Audience Injection (CVE-2025-27370, CVE-2025-27371)
