@@ -341,8 +341,9 @@ The split is one security operation of the admin API,
 It creates the operator realm on its own permanent host, with its own keys,
 moves the operator flag to it, revokes the grants on every realm the default
 realm's admins held and enrols the operator realm's first admin. It comes
-before any other realm: until it has run, `realms.create` answers `409`. After
-it, an operator-realm admin adds realms through the admin API
+before any other realm: until it has run, `realms.create` answers `409`. It
+runs once: from then on `realms.delete` keeps a realm beside the operator
+realm. After it, an operator-realm admin adds realms through the admin API
 (`realms.create`, [Admin API](/reference/admin-api/#realms)). The
 [upgrade guide](/operate/upgrades/#the-operator-realm) gives the steps.
 

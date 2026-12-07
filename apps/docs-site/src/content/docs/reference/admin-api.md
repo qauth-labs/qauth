@@ -102,7 +102,9 @@ every realm lists them all, and the list confirms no realm the caller could not 
 - **Deletion.** `realms.delete` takes the realm's accounts, clients, keys, sessions, grants,
   policies and secrets, and frees its hosts. Its audit log and events stay, and the deletion's
   `admin.change_applied` event joins the operator realm's chain. A deletion of the operator realm,
-  or of a live realm whose sandbox exists, is refused with `409` before an approval can be filed.
+  or of a live realm whose sandbox exists, is refused with `409` before an approval can be filed,
+  and so is a deletion of the only realm beside the operator realm, which would undo the
+  operator-realm split.
 - **Other nodes.** The node that makes a change forgets its cached hosts at once. Another node
   answers a host as it was for up to 30 seconds.
 - **The operator-realm split comes first.** In simple mode the default realm is also the operator
@@ -121,7 +123,8 @@ every realm lists them all, and the list confirms no realm the caller could not 
   - the new operator realm's first admin is enrolled: an account with no credential, with the
     `security-admin` role on every realm. The answer's `enrolment.url` is its one-time enrolment URL,
     shown this once and never stored. Whoever opens it registers the account's first passkey. The
-    account approves requests seven days after its grant, under the two-admin rule.
+    account approves requests seven days after that registration, under the two-admin rule;
+    `enrolment.approvesFrom` is the earliest time it could.
 
   The former operator realm's service accounts are left as they are, and are refused from then on,
   because a service account lives in the operator realm. The answer lists them in

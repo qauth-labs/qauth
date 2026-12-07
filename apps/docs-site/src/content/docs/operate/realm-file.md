@@ -232,7 +232,8 @@ qauth realm split --realm $REALM --name operator \
 The split enrols the new operator realm's first admin, a `security-admin`,
 and answers a one-time enrolment URL once. The CLI prints it once, to
 standard output, in a labeled block, with the account, the grant, when the
-URL expires and from when the admin may approve:
+URL expires and the earliest time the admin may approve, which its passkey's
+registration moves to seven days after that registration:
 
 ```text
 ----- BEGIN QAUTH ADMIN ENROLMENT -----

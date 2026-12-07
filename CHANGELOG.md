@@ -45,10 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the operator realm. The new operator realm's first admin, a
   `security-admin` on every realm, is enrolled by a one-time URL the answer
   carries once. The break-glass CLI's `enrol-admin` takes `--every-realm` to
-  enrol more operator-realm admins. The admin role deletes a realm and makes
-  these changes through definer functions (migration 0088): its database user
-  still deletes no realm and writes no account or admin grant through a table
-  grant. The upgrade guide gives the steps.
+  enrol more operator-realm admins. The split runs once: `realms.delete`
+  keeps a realm beside the operator realm from then on. The admin role
+  deletes a realm and makes these changes through definer functions
+  (migration 0088): its database user still deletes no realm and writes no
+  account or admin grant through a table grant, and a trigger keeps any role
+  but the tables' owner from clearing the operator flag. The upgrade guide
+  gives the steps.
 - **Several accounts in one browser** ([#548], ADR-019 Decision 3). The
   session cookie lists up to five sessions of the realm, one per account,
   the account the browser acts as first. A sign-in adds its account and keeps

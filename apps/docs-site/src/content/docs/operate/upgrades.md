@@ -559,9 +559,9 @@ CLI runs as `qauth realm split`. To split:
    one-time enrolment URL, on the new host, for an account with the
    `security-admin` role on every realm. Open it in that admin's browser
    before it expires, 60 minutes by default (`--expires-in`), to register
-   the account's passkey. The account approves requests seven days after its
-   grant, under the two-admin rule. Enrol a second admin, and any later one,
-   with the break-glass CLI on the host:
+   the account's passkey. The account approves requests seven days after it
+   registers the passkey, under the two-admin rule. Enrol a second admin, and
+   any later one, with the break-glass CLI on the host:
 
    ```console
    pnpm exec tsx src/break-glass.ts enrol-admin --realm operator \
@@ -580,7 +580,9 @@ CLI runs as `qauth realm split`. To split:
    the new issuer. A CI job that exchanges a workload token needs the
    operator realm's `admin.workloadIssuers` policy set again on the new realm
    ([CI token exchange](/operate/ci-token-exchange/)): the split takes the
-   two-admin set with it, and no other policy.
+   two-admin set with it, and no other policy. Review the new operator
+   realm's other policies, such as its sign-in and session settings, which
+   start from the deployment's seeds.
 5. **Add realms.** `realms.create` works from then on.
 
 What the split changes for the default realm: its host, issuer, users,
@@ -588,7 +590,12 @@ clients, keys, tokens and passkeys stay as they are, and its sign-in pages
 answer as before. Its admins keep their grants on the default realm itself
 and administer it alone; their grants on every realm are revoked, since they
 no longer grant anything. The split runs once: with a realm next to the
-operator realm, it answers `409`.
+operator realm, it answers `409`, and `realms.delete` keeps one realm beside
+the operator realm, so the split is never undone.
+
+If the enrolment URL is lost, or expires before the host answers, the
+operator realm has no admin that can sign in yet: enrol one with the
+break-glass CLI on the host, as in step 3.
 
 ### Users sign in once more after the upgrade to v0.2
 
@@ -1946,15 +1953,17 @@ The admin API's realm lifecycle operations
 ([#694](https://github.com/qauth-labs/qauth/issues/694),
 [Admin API](/reference/admin-api/#the-realm-lifecycle)) delete a realm, remove
 an endpoint host and split the operator realm. Migration 0088 only creates
-four functions, `realms_delete`, `realm_hosts_remove_endpoint`,
-`admin_grants_revoke_void` and `admin_enrolments_issue_first_operator_admin`:
-it rewrites no row and takes no lock a request waits for. No role deletes a
-realm or a realm host, or writes an account, an enrolment or an admin grant,
-through a table grant; `admin` does each of these through the functions alone,
-and each refuses what its operation never does: the operator realm's deletion,
-an issuer host's removal, a revocation while the realm is still the operator
-realm, and a first admin anywhere but in an operator realm that holds no
-account.
+three functions, `realms_delete`, `realm_hosts_remove_endpoint` and
+`realms_split_operator`, and one trigger on `realms`,
+`realms_operator_flag_kept`: it rewrites no row and takes no lock a request
+waits for. No role deletes a realm or a realm host, or writes an account, an
+enrolment or an admin grant, through a table grant; `admin` does each of these
+through the functions alone, and each refuses what its operation never does:
+the operator realm's deletion or that of the only realm beside it, an issuer
+host's removal, and a split anywhere but from the deployment's only realm onto
+a new realm that holds no account. The trigger keeps every role but the one
+that owns the tables from clearing the operator flag through its own `UPDATE`
+grant: the flag leaves the operator realm only through the split.
 
 `EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
 migration runner grants the roles' database users
@@ -1965,8 +1974,7 @@ applies the grants by hand applies, before the new version starts:
 ```sql
 GRANT EXECUTE ON FUNCTION "realms_delete"(uuid) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "realm_hosts_remove_endpoint"(uuid, text) TO <admin_role>;
-GRANT EXECUTE ON FUNCTION "admin_grants_revoke_void"(uuid) TO <admin_role>;
-GRANT EXECUTE ON FUNCTION "admin_enrolments_issue_first_operator_admin"(uuid, uuid, bytea, bigint, bigint, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "realms_split_operator"(uuid, uuid, uuid, bytea, bigint, bigint, uuid) TO <admin_role>;
 ```
 
 Nothing checks the grants at boot. Without them `realms.delete`,
