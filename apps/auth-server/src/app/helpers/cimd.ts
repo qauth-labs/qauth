@@ -521,7 +521,13 @@ export function cimdTokenEndpointAuthMethod(
  */
 export function isConfusableCimdClientId(clientId: string, realmIssuer: string | null): boolean {
   if (clientId === realmIssuer) return true;
-  return env.ID_JAG_ENABLED === true && env.ID_JAG_TRUSTED_ISSUERS.includes(clientId);
+  if (env.ID_JAG_ENABLED !== true) return false;
+  // As the ID-JAG verifier reads its trust list (`resolveIssuerIdentifier`):
+  // an entry without its trailing slash is the identifier `iss` is compared
+  // with, so both spellings are refused.
+  return env.ID_JAG_TRUSTED_ISSUERS.some(
+    (entry) => clientId === entry || clientId === entry.replace(/\/$/, '')
+  );
 }
 
 /**
@@ -764,7 +770,10 @@ async function readCache(
 /**
  * Cache a validated document for `ttlSeconds`, and keep it as the last valid
  * copy for `CIMD_CACHE_MAX_TTL` longer (CIMD -03 §6.1, #1178). A response the
- * client marked `no-store` or `no-cache` (`ttlSeconds` 0) is kept in neither.
+ * client marked not to be cached (`ttlSeconds` 0: `no-store`, `no-cache`,
+ * `max-age=0`, an `Expires` in the past) is kept in neither, and replaces any
+ * copy an earlier response left: a transient failure must never bring back a
+ * document the client has since replaced.
  */
 async function writeCache(
   fastify: FastifyInstance,
@@ -772,7 +781,10 @@ async function writeCache(
   doc: CimdDocument,
   ttlSeconds: number
 ): Promise<void> {
-  if (ttlSeconds <= 0) return;
+  if (ttlSeconds <= 0) {
+    await dropCache(fastify, clientId);
+    return;
+  }
   const value = JSON.stringify(doc);
   try {
     await fastify.redis.set(cacheKey(clientId), value, 'EX', ttlSeconds);

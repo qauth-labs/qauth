@@ -1074,6 +1074,24 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
     );
   });
 
+  // Security review of #1178: a no-store response replaced a cacheable one,
+  // and a timeout then brought the replaced document back.
+  it('never serves a copy a newer response marked not to be cached replaced', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockResolvedValue(
+      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'no-store' })
+    );
+    expect((await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).client_name).toBe(
+      'Replaced'
+    );
+    egressGet.mockReset();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdTransientFailure
+    );
+  });
+
   it.each([
     ['a 404', () => Promise.resolve({ status: 404, body: '', headers: {} })],
     ['a redirect', () => Promise.resolve({ status: 302, body: '', headers: {} })],

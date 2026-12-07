@@ -519,11 +519,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     support (such as `client_secret_basic`), is now refused with
     `invalid_client` at the authorization and token endpoints; before, it
     became a public client. A document whose `token_endpoint_auth_method` is
-    not one of its `token_endpoint_auth_methods_supported` is refused too.
-  - `/oauth/authorize` and the consent step answer a refused document
-    `invalid_client` (HTTP `400`) instead of `invalid_request`, and a document
-    that cannot be fetched now `503` with `Retry-After`. Neither redirects to
-    the client. An unknown `client_id` is still `invalid_request`.
+    not one of its `token_endpoint_auth_methods_supported` is refused too. A
+    client already stored is re-read on its next request: a public client
+    whose document offers `private_key_jwt` with keys becomes a
+    `private_key_jwt` client, and its requests without an assertion, a public
+    refresh included, get `invalid_client`.
+  - `/oauth/authorize` answers a refused document `invalid_client` (HTTP
+    `400`) instead of `invalid_request`; the consent step still answers a
+    `400` problem document whose `code` is `invalid_request`. Both answer a
+    document that cannot be fetched now `503` with `Retry-After`. Neither
+    redirects to the client. An unknown `client_id` is still
+    `invalid_request`.
   - A fetch that fails for a reason that may pass (a timeout, a network
     error, a `429`, a `5xx`) no longer refuses the client: the last valid copy
     of its document is served, for up to `CIMD_CACHE_MAX_TTL` past its own

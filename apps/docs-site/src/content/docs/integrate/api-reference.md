@@ -71,7 +71,10 @@ defines, `application/json` with only `error` and, where there is something to s
 userinfo endpoints and the wallet-facing OID4VP endpoints.
 
 ```json
-{ "error": "invalid_client", "error_description": "CIMD document is not valid JSON" }
+{
+  "error": "invalid_client",
+  "error_description": "the client's metadata document could not be used"
+}
 ```
 
 `error` is the registered code (RFC 6749 §5.2, RFC 7591 §3.2.2, RFC 6750 §3.1); the codes are
@@ -79,15 +82,15 @@ listed in [OAuth 2.1 Flow → Errors](/integrate/oauth-flow/#errors). `error_des
 where describing the failure would be an enumeration oracle: client authentication failures answer
 with the bare `invalid_client`. The `Retry-After` and `WWW-Authenticate` headers are sent as before.
 
-| Status | Meaning                                                                                             |
-| ------ | --------------------------------------------------------------------------------------------------- |
-| `400`  | Malformed request / validation error                                                                |
-| `401`  | Missing, malformed, or invalid bearer token / session                                               |
-| `403`  | Authenticated but not permitted (e.g. insufficient scope)                                           |
-| `404`  | Resource not found                                                                                  |
-| `409`  | Conflict (e.g. a resource that must be unique)                                                      |
-| `429`  | Rate limited                                                                                        |
-| `503`  | Too busy to check a client secret now; `Retry-After` says when to retry (`temporarily_unavailable`) |
+| Status | Meaning                                                                                                                                                                                   |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `400`  | Malformed request / validation error                                                                                                                                                      |
+| `401`  | Missing, malformed, or invalid bearer token / session                                                                                                                                     |
+| `403`  | Authenticated but not permitted (e.g. insufficient scope)                                                                                                                                 |
+| `404`  | Resource not found                                                                                                                                                                        |
+| `409`  | Conflict (e.g. a resource that must be unique)                                                                                                                                            |
+| `429`  | Rate limited                                                                                                                                                                              |
+| `503`  | Too busy to check a client secret now, or a CIMD client's metadata document cannot be fetched now and no valid copy is kept; `Retry-After` says when to retry (`temporarily_unavailable`) |
 
 ---
 

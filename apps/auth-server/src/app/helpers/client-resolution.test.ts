@@ -524,6 +524,18 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     );
     expect(egressGet).not.toHaveBeenCalled();
   });
+
+  it('refuses a trusted ID-JAG issuer listed with a trailing slash, as ID-JAG compares it', async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    ENV.ID_JAG_ENABLED = true;
+    ENV.ID_JAG_TRUSTED_ISSUERS = ['https://idp.example.com/tenant/'];
+
+    expect((await resolveClient(fastify, REALM, 'https://idp.example.com/tenant')).failure).toBe(
+      'refused'
+    );
+    expect(egressGet).not.toHaveBeenCalled();
+  });
 });
 
 describe('resolveClient — the CIMD policy of the realm it is given (#534)', () => {

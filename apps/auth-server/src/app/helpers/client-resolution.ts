@@ -365,7 +365,9 @@ export async function resolveClient(
   //    removed from the realm's trust allowlist and CIMD switched off in the
   //    realm would never take effect, because all of those live in
   //    `fetchAndValidateCimdDocument`. That call is cheap within the cache
-  //    TTL: the switch and trust policy run first, then a cache read.
+  //    TTL: the switch and trust policy run first, then a cache read. Before
+  //    it, one read of the realm's registered protected resources (CIMD -03
+  //    §10.1, #1178).
   if (isCimdClientId(clientId) || persisted) {
     // The realm's switch and trust policy (#534), read outside the `try`: a
     // stored policy document the schema refuses is the server's error, not

@@ -1509,12 +1509,14 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > The errors RFC 6749 §4.1.2.1 forbids redirecting — a `client_id` that names
 > no client, and a `redirect_uri` that is not registered or not permitted for
 > the environment — reach the caller in the JSON body instead, as
-> `invalid_request`. A CIMD client whose metadata document was refused gets
-> `invalid_client` there (HTTP `400`), and one whose document cannot be fetched
-> now `temporarily_unavailable` (HTTP `503`, with `Retry-After`; CIMD `-03`
-> §6.1, [#1178](https://github.com/qauth-labs/qauth/issues/1178)). So is `unauthorized_client` (a disabled client, or one not
+> `invalid_request`. So is `unauthorized_client` (a disabled client, or one not
 > registered for the `authorization_code` grant or the `code` response type):
-> it is checked before any user interaction, and is never redirected.
+> it is checked before any user interaction, and is never redirected. A CIMD
+> client whose metadata document was refused gets `invalid_client` in the body
+> (HTTP `400`), and one whose document cannot be fetched now
+> `temporarily_unavailable` (HTTP `503`, with `Retry-After`; CIMD `-03` §6.1,
+> [#1178](https://github.com/qauth-labs/qauth/issues/1178)). Neither is
+> redirected.
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.
