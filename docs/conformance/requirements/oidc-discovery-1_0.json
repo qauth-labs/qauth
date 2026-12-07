@@ -14,7 +14,7 @@
       "id": "oidc-discovery-3-issuer",
       "section": "3",
       "level": "REQUIRED",
-      "quote": "issuer: REQUIRED. URL using the https scheme with no query or fragment components that the OP asserts as its Issuer Identifier. This also MUST be identical to the iss Claim value in ID Tokens issued from this Issuer.",
+      "quote": "issuer: REQUIRED. URL using the https scheme with no query or fragment components that the OP asserts as its Issuer Identifier. If Issuer discovery is supported (see Section 2 (OpenID Provider Issuer Discovery)), this value MUST be identical to the issuer value returned by WebFinger. This also MUST be identical to the iss Claim value in ID Tokens issued from this Issuer.",
       "applies": "apps/auth-server/src/app/helpers/discovery.ts — buildOpenIdConfiguration extends the RFC 8414 document, so both carry the same resolved issuer.",
       "status": "covered",
       "evidenceMatch": "document superset of the AS metadata"
@@ -68,7 +68,7 @@
       "id": "oidc-discovery-4-well-known-document",
       "section": "4",
       "level": "MUST",
-      "quote": "OpenID Providers supporting Discovery MUST make a JSON document available at the path formed by concatenating the string /.well-known/openid-configuration to the Issuer. openid-configuration MUST point to a JSON document compliant with this specification and MUST be returned using the application/json content type.",
+      "quote": "OpenID Providers supporting Discovery MUST make a JSON document available at the path formed by concatenating the string /.well-known/openid-configuration to the Issuer. The syntax and semantics of .well-known are defined in RFC 5785 [RFC5785] and apply to the Issuer value when it contains no path component. openid-configuration MUST point to a JSON document compliant with this specification and MUST be returned using the application/json content type.",
       "applies": "apps/auth-server/src/app/routes/well-known.ts — GET /.well-known/openid-configuration.",
       "status": "covered"
     },

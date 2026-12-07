@@ -15,7 +15,7 @@
       "id": "oidc-core-2-id-token-sub",
       "section": "2",
       "level": "REQUIRED",
-      "quote": "sub: REQUIRED. Subject Identifier. A locally unique and never reassigned identifier within the Issuer for the End-User, which is intended to be consumed by the Client. It MUST NOT exceed 255 ASCII [RFC20] characters in length.",
+      "quote": "sub: REQUIRED. Subject Identifier. A locally unique and never reassigned identifier within the Issuer for the End-User, which is intended to be consumed by the Client, e.g., 24400320 or AItOawmwtWwcT0k51BayewNvutrJUqsvl6qs7A4. It MUST NOT exceed 255 ASCII [RFC20] characters in length.",
       "applies": "libs/fastify/plugins/jwt (signIdToken) — the user id, a UUID, is well inside 255 ASCII characters and is never reassigned.",
       "status": "covered",
       "evidenceMatch": "all required claims"
@@ -33,7 +33,7 @@
       "id": "oidc-core-2-id-token-exp-iat",
       "section": "2",
       "level": "REQUIRED",
-      "quote": "exp: REQUIRED. Expiration time on or after which the ID Token MUST NOT be accepted by the RP when performing authentication with the OP. iat: REQUIRED. Time at which the JWT was issued.",
+      "quote": "exp: REQUIRED. Expiration time on or after which the ID Token MUST NOT be accepted by the RP when performing authentication with the OP. The processing of this parameter requires that the current date/time MUST be before the expiration date/time listed in the value. Implementers MAY provide for some small leeway, usually no more than a few minutes, to account for clock skew. Its value is a JSON [RFC8259] number representing the number of seconds from 1970-01-01T00:00:00Z as measured in UTC until the date/time. See RFC 3339 [RFC3339] for details regarding date/times in general and UTC in particular. NOTE: The ID Token expiration time is unrelated the lifetime of the authenticated session between the RP and the OP. iat: REQUIRED. Time at which the JWT was issued.",
       "applies": "libs/fastify/plugins/jwt (signIdToken) — both are emitted as epoch seconds.",
       "status": "covered",
       "evidenceMatch": "all required claims"
@@ -42,7 +42,7 @@
       "id": "oidc-core-2-id-token-auth-time",
       "section": "2",
       "level": "REQUIRED",
-      "quote": "auth_time: Time when the End-User authentication occurred. When a max_age request is made or when auth_time is requested as an Essential Claim, then this Claim is REQUIRED; otherwise, its inclusion is OPTIONAL.",
+      "quote": "auth_time: Time when the End-User authentication occurred. Its value is a JSON number representing the number of seconds from 1970-01-01T00:00:00Z as measured in UTC until the date/time. When a max_age request is made or when auth_time is requested as an Essential Claim, then this Claim is REQUIRED; otherwise, its inclusion is OPTIONAL.",
       "applies": "apps/auth-server/src/app/routes/oauth/token.ts — the authorization code carries auth_time in epoch milliseconds and the token endpoint threads it into the ID Token as epoch seconds (#310).",
       "status": "covered",
       "evidenceMatch": "auth_time"
