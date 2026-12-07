@@ -303,7 +303,7 @@ export function buildAuthorizationServerMetadata(
     // RFC 8707 §3: advertise Resource Indicator support. Clients that want
     // audience-scoped tokens can rely on this metadata flag.
     resource_indicators_supported: true,
-    // RFC 9207 §3 (#282): an AS that emits `iss` in authorization responses
+    // RFC 9207 §2.3 (#282): an AS that emits `iss` in authorization responses
     // MUST advertise it, so clients know they can (and should) validate the
     // parameter instead of ignoring an unrecognised one. Hard-coded true
     // rather than configurable: /oauth/authorize emits `iss` unconditionally
