@@ -121,7 +121,10 @@ the line leaves to this page:
   approval with **Remember this decision** unticked yields no refresh token,
   even under a consent the user remembered on an earlier visit or in another
   tab since: the agent stops when its access token expires. Unticking the box
-  does not remove that earlier consent (revoke it under `/consents`).
+  does not remove that earlier consent (revoke it under `/consents`). A
+  client whose metadata stops naming it an agent before it redeems the code
+  is held to the same rule: the code records that it was approved for an
+  agent.
 - **An access token outlives both ends.** Revoking the consent and the
   family's end stop refreshes; an access token already issued works until it
   expires, after the realm's access token lifetime
@@ -145,7 +148,11 @@ this decision** box, which could not stop that consent. In its place it says
 "Your earlier consent already covers this access. It keeps working until you
 revoke it." Allowing that page counts as a remembered approval and leaves the
 stored consent as it is, so the code's exchange issues a refresh token as long
-as that consent is still stored. The line links to no page yet: the hosted
+as that consent is still stored. The page's form says it is that page
+(`stored_consent=1`), and the POST reads it only beside what the session
+bound when the page was shown, so a page with the box, opened before the
+consent was stored and submitted after another tab showed the page without
+it, is still read as the box. The line links to no page yet: the hosted
 pages have none that lists consents, and it will link to the account
 console's applications page once that exists
 ([#691](https://github.com/qauth-labs/qauth/issues/691)). Until then the user

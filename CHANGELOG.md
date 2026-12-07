@@ -450,11 +450,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request (ADR-015 Decision 11), so a consent stored on an earlier visit gave
   it a refresh token even when the box was left unticked. Each authorization
   code now records whether its approval was remembered
-  (`authorization_codes.remembered`), and `/oauth/token` issues an agent a
-  refresh token only for a remembered code, still under a stored consent that
-  covers it. When a stored consent already covers the agent's request, its
-  consent page shows no box: it says the earlier consent keeps working until
-  revoked, and allowing it counts as remembered. The Interaction API's
+  (`authorization_codes.remembered`) and whether the client was an agent
+  when it was approved (`authorization_codes.agent_client`), and
+  `/oauth/token` issues a code that was approved for an agent, or whose
+  client is one now, a refresh token only when the code is remembered, still
+  under a stored consent that covers it. When a stored consent already covers
+  the agent's request, its consent page shows no box: it says the earlier
+  consent keeps working until revoked, and allowing it counts as remembered.
+  The `consent.granted` event's `remembered` says the same. The Interaction API's
   consent step records its `remember` answer the same way. Clients that are
   not agents are unchanged. An agent's code issued before the migration, or
   by the previous release during a rolling upgrade, gets no refresh token.

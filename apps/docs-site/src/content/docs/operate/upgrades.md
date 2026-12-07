@@ -1988,14 +1988,16 @@ realm lifecycle operations.
 ### An agent's code from before migration 0089 gets no refresh token
 
 Migration 0089 ([#916](https://github.com/qauth-labs/qauth/issues/916)) adds
-`authorization_codes.remembered`, whether the approval behind a code was
-remembered: **Remember this decision** ticked, or an AI agent's consent page
-that showed a covering stored consent in place of the box. `/oauth/token`
-issues an agent client a refresh token only for a remembered code. The column
-is `NOT NULL` with the constant default `false`, so the migration rewrites no
-row and holds its lock only while it changes the catalog, and the previous
-release, which names no such column, keeps inserting codes during a rolling
-upgrade.
+two columns to `authorization_codes`: `remembered`, whether the approval
+behind a code was remembered (**Remember this decision** ticked, or an AI
+agent's consent page that showed a covering stored consent in place of the
+box), and `agent_client`, whether the client was an agent when it was
+approved. `/oauth/token` issues a code approved for an agent, or whose client
+is an agent now, a refresh token only when the code is remembered. Both
+columns are `NOT NULL` with the constant default `false`, so the migration
+rewrites no row and holds its lock only while it changes the catalog, and the
+previous release, which names neither column, keeps inserting codes during a
+rolling upgrade.
 
 Every code those inserts write, and every code already stored when the
 migration runs, reads `false`. An agent that redeems such a code on the new
@@ -2003,6 +2005,12 @@ version gets its access token and ID token but no refresh token, and comes
 back through `/oauth/authorize` when the access token expires. A code lives
 five minutes, so this lasts as long as the previous release still answers the
 consent page, plus five minutes. Clients that are not agents are not affected.
+
+The other way round, the previous release's `/oauth/token` reads neither
+column: an agent's code approved on the new version with the box unticked and
+redeemed on a node of the previous release still gets a refresh token under a
+consent stored before, as it did before this release. The rule holds once no
+node of the previous release serves `/oauth/token`.
 
 ## Upgrading within 1.x
 
