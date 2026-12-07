@@ -1330,9 +1330,20 @@ async function handleAuthorizationCode(
   // that waits in the database until it expires or the consent is withdrawn.
   // Whether `offline_access` must be requested as well is not decided here:
   // a covering consent and the grant are the whole rule.
-  const consent = client.grantTypes.includes('refresh_token')
-    ? await fastify.repositories.oauthConsents.findActive(ctx.realmId, user.id, client.id)
-    : undefined;
+  //
+  // For an AI agent client (fail-closed `isAgentClient`) a third condition
+  // (#916): the code was approved as remembered (`authorization_codes.
+  // remembered`). An agent sees the consent screen on every request (ADR-015
+  // Decision 11), so a consent stored on an earlier visit would otherwise
+  // outlive an approval given with "Remember this decision" unticked; with
+  // it, that approval yields the access token alone. A code the previous
+  // release minted reads false. Every other client is left to the stored
+  // consent: a covering one skips its screen, and the screen it does see
+  // cannot stand in for the row the user revokes.
+  const consent =
+    client.grantTypes.includes('refresh_token') && (authCode.remembered || !isAgentClient(client))
+      ? await fastify.repositories.oauthConsents.findActive(ctx.realmId, user.id, client.id)
+      : undefined;
   const familyCreatedAt = issuedAt;
   const refresh =
     consent && consentCovers(consent, codeScopes, effectiveResource)

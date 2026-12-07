@@ -178,6 +178,8 @@ function makeFastify() {
       protectedResources: { listByRealm: async () => [] },
       oauthConsents: {
         upsertGrant: vi.fn().mockResolvedValue({}),
+        // No stored consent unless a test says otherwise (#916).
+        findActive: vi.fn().mockResolvedValue(undefined),
       },
       authorizationCodes: {
         create: vi.fn().mockResolvedValue({ id: 'code-1' }),

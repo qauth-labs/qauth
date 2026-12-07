@@ -707,6 +707,10 @@ export async function decideAuthorization(
         state: query.state ?? null,
         // RFC 9449 §10 (#480): the DPoP key the token request must prove.
         dpopJkt: target.dpopJkt,
+        // #916: the skip rests on a standing approval, the stored consent
+        // re-checked above or the operator's administrative consent. Never
+        // an agent's code: `canSkipConsent` refuses every agent client.
+        remembered: true,
       },
       tx
     );

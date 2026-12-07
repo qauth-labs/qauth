@@ -830,7 +830,9 @@ export async function finishConsent(
   // grant and the events commit together, in one READ COMMITTED transaction
   // (`MINT_TRANSACTION`). A sign-out that committed first leaves no live
   // session, and nothing is written. A grant that is not remembered is
-  // one-time: /oauth/token mints a refresh token only under a stored consent.
+  // one-time: /oauth/token mints a refresh token only under a stored consent,
+  // and for an agent client only for a code whose answer remembered it
+  // (#916).
   const dangerous = scopes.filter(isDangerousScope);
   const minted = await fastify.db.transaction(async (tx) => {
     const outcome = await mintAuthorizationCode(
@@ -851,6 +853,9 @@ export async function finishConsent(
         state: query.state ?? null,
         // RFC 9449 §10 (#480): the DPoP key the token request must prove.
         dpopJkt: target.dpopJkt,
+        // #916: the answer's "remember". An agent's code answered without
+        // it gets no refresh token, whatever consent is stored already.
+        remembered: answer.remember,
       },
       tx
     );

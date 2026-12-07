@@ -1350,6 +1350,8 @@ describe('finishConsent', () => {
           resource: ['https://api.example.com/v1'],
           state: REQUEST.state,
           dpopJkt: target.dpopJkt,
+          // The answer's "remember" (#916).
+          remembered: true,
         },
         TX
       );
@@ -1377,6 +1379,8 @@ describe('finishConsent', () => {
 
       expect(location.searchParams.get('code')).toBe('c0de');
       expect(upsertGrant).not.toHaveBeenCalled();
+      // The code says so (#916): /oauth/token mints an agent no refresh token for it.
+      expect(mintAuthorizationCode.mock.calls[0]?.[1]).toMatchObject({ remembered: false });
       expect(emitted('urn:qauth:event:consent.granted:v1-rc.0')).toEqual([
         {
           data: { scopes: ['openid', 'email'], remembered: false },

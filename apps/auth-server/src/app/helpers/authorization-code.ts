@@ -101,6 +101,15 @@ export interface AuthorizationCodeGrant {
   /** RFC 9449 §10 `dpop_jkt`: the key the token request must prove. */
   readonly dpopJkt: string | null;
   /**
+   * Whether the approval behind the code stands for later requests (#916):
+   * "Remember this decision" ticked, the agent consent screen that said a
+   * stored consent already covers the request, or the consent skip. False
+   * for an approval given for this code alone, after which `/oauth/token`
+   * mints no refresh token for an AI agent client. Required, so no mint site
+   * can leave it out.
+   */
+  readonly remembered: boolean;
+  /**
    * ADR-019 Decisions 3 and 4 (#549): the browser session the code is issued
    * under. Its `sid` is stored on the code, and the code exchange puts it in
    * the ID token; the client is recorded against the session
@@ -245,6 +254,7 @@ async function mintIn(
       resource: grant.resource,
       state: grant.state,
       dpopJkt: grant.dpopJkt,
+      remembered: grant.remembered,
       expiresAt,
     };
     try {

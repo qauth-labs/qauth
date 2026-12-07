@@ -338,6 +338,15 @@ export function agentPersistenceLine(ssoMaxLifespanSeconds: number | null): stri
 }
 
 /**
+ * The consent screen's line for an agent client whose request a stored
+ * consent already covers (#916), shown in place of the "Remember this
+ * decision" box: unticking it could not stop that consent, which goes on
+ * giving the agent refresh tokens until the user revokes it.
+ */
+export const STORED_CONSENT_LINE =
+  'Your earlier consent already covers this access. It keeps working until you revoke it.';
+
+/**
  * Extract the host (with its port) of a redirect URI, for the issuer page an
  * authorization error is shown on instead of a redirect
  * (`helpers/authorization-error.ts`), so the user sees where the link goes.

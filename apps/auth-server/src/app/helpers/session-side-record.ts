@@ -66,6 +66,16 @@ export interface SessionSideRecord {
    * page that named no agent.
    */
   consentAgent: Record<string, boolean>;
+  /**
+   * Whether that same consent screen was the agent page that said a stored
+   * consent already covers the request (#916), keyed by `client_id`: `true`
+   * when it showed that the consent keeps working until revoked in place of
+   * the "Remember this decision" box. The consent POST then records the
+   * code as remembered and stores no consent of its own. Absent (a record
+   * lost, or written by a node of the previous release) reads as a page that
+   * showed the box, whose answer then decides.
+   */
+  consentStored: Record<string, boolean>;
 }
 
 /** What {@link writeSessionSideRecord} sets; a field left out is kept. */
@@ -75,10 +85,17 @@ export interface SessionSideRecordUpdate {
   apiCsrfToken?: string;
   accountCsrfToken?: string;
   /**
-   * The scopes and resources one consent screen named, for its client, and
-   * whether it was the page for an AI agent.
+   * The scopes and resources one consent screen named, for its client,
+   * whether it was the page for an AI agent, and whether that page said a
+   * stored consent already covers the request instead of showing the box.
    */
-  consent?: { clientId: string; scopes: string[]; resources: string[]; agent: boolean };
+  consent?: {
+    clientId: string;
+    scopes: string[];
+    resources: string[];
+    agent: boolean;
+    stored: boolean;
+  };
 }
 
 /** The hash fields. A client's binding is one field per `client_id`. */
@@ -90,6 +107,7 @@ const FIELD = {
   consentScopesPrefix: 'consentScopes:',
   consentResourcesPrefix: 'consentResources:',
   consentAgentPrefix: 'consentAgent:',
+  consentStoredPrefix: 'consentStored:',
 } as const;
 
 const stringList = z.array(z.string());
@@ -118,7 +136,12 @@ export async function readSessionSideRecord(
   session: Pick<BrowserSession, 'realmId' | 'sid'>
 ): Promise<SessionSideRecord> {
   const fields = await fastify.redis.hgetall(sideRecordKey(session.realmId, session.sid));
-  const record: SessionSideRecord = { consentScopes: {}, consentResources: {}, consentAgent: {} };
+  const record: SessionSideRecord = {
+    consentScopes: {},
+    consentResources: {},
+    consentAgent: {},
+    consentStored: {},
+  };
   for (const [field, value] of Object.entries(fields ?? {})) {
     if (field === FIELD.identifier) record.identifier = value;
     else if (field === FIELD.csrfToken) record.csrfToken = value;
@@ -136,6 +159,11 @@ export async function readSessionSideRecord(
       // Only the two values written below; anything else is left out.
       if (value === '1' || value === '0') {
         record.consentAgent[field.slice(FIELD.consentAgentPrefix.length)] = value === '1';
+      }
+    } else if (field.startsWith(FIELD.consentStoredPrefix)) {
+      // The same two values; anything else is left out.
+      if (value === '1' || value === '0') {
+        record.consentStored[field.slice(FIELD.consentStoredPrefix.length)] = value === '1';
       }
     }
   }
@@ -160,10 +188,11 @@ export async function writeSessionSideRecord(
     fields[FIELD.accountCsrfToken] = update.accountCsrfToken;
   }
   if (update.consent !== undefined) {
-    const { clientId, scopes, resources, agent } = update.consent;
+    const { clientId, scopes, resources, agent, stored } = update.consent;
     fields[`${FIELD.consentScopesPrefix}${clientId}`] = JSON.stringify(scopes);
     fields[`${FIELD.consentResourcesPrefix}${clientId}`] = JSON.stringify(resources);
     fields[`${FIELD.consentAgentPrefix}${clientId}`] = agent ? '1' : '0';
+    fields[`${FIELD.consentStoredPrefix}${clientId}`] = stored ? '1' : '0';
   }
   if (Object.keys(fields).length === 0) return;
   const key = sideRecordKey(session.realmId, session.sid);
