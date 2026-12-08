@@ -765,12 +765,20 @@ catalog:
   '@fontsource-variable/dm-sans': '^5.2.8'
   '@fontsource-variable/jetbrains-mono': '^5.2.8'
   '@fontsource/instrument-serif': '^5.2.8'
-  # The ceremony app stack spike (#471, apps/ceremony-spike), dev and test only:
-  # nothing here reaches an image. React Aria Components is the library
-  # ADR-020 §6 (decided 2026-10-19) builds libs/ui's interactive entry on; the
-  # spike renders its Checkbox and Select under the proxy's CSP before #556
-  # adds that entry. 1.22.1 is the newest release a week old.
+  # React Aria Components, the library ADR-020 §6 (decided 2026-10-19) builds
+  # libs/ui's interactive entry (`@qauth-labs/ui/interactive`, #556) on: its
+  # Checkbox, Switch, Select and Dialog. Apps import libs/ui, never the library.
+  # The ceremony app stack spike (#471, apps/ceremony-spike) renders it under
+  # the proxy's CSP. 1.22.1 is the newest release a week old.
   react-aria-components: '^1.22.1'
+  # Test only (libs/ui, #556): the jsdom tests of the components find each
+  # control by its role and accessible name, as a screen reader does
+  # (@testing-library/dom, through dom-accessibility-api), and press keys the
+  # way a browser does (user-event: Space ticks a checkbox, Tab moves focus).
+  # 14.6.13 is the newest user-event release a week old.
+  '@testing-library/dom': '^10.4.1'
+  '@testing-library/react': '^16.3.2'
+  '@testing-library/user-event': '^14.6.13'
   # Drives the spike's checks with JavaScript off and on in Chromium. EXACT pin:
   # each Playwright release needs its own browser build (1.65.1: Chromium and
   # the headless shell at revision 1255), installed by `playwright install`.
