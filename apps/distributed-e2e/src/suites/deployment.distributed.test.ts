@@ -353,11 +353,12 @@ describe.skipIf(context.skip !== null)('the reference distributed deployment', (
     });
 
     it('a node started with another HYBRID_SIGNING_ENABLED refuses to boot', async () => {
-      // HYBRID_SIGNING_ENABLED=true needs an ML-DSA signing mode; both are
-      // settings every node shares, so the node names both.
+      // The deployment signs hybrid tokens, as the reference compose file does
+      // by default (#1195). The mode follows the switch, and both are settings
+      // every node shares, so the node names both.
       const result = await deployment().runOnce('web-2', {
-        HYBRID_SIGNING_ENABLED: 'true',
-        SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+        HYBRID_SIGNING_ENABLED: 'false',
+        SIGNING_ALGORITHM_MODE: 'ecdsa-p384',
       });
       const output = `${result.stdout}${result.stderr}`;
       expect(result.timedOut, 'the node booted').toBe(false);
