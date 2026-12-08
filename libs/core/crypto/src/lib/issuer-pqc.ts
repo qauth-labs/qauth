@@ -84,19 +84,27 @@ function isMlDsaName(alg: string): boolean {
  * the algorithms the key's `pqc_algs` names when it carries the member, `[]`
  * naming none; otherwise those of every post-quantum algorithm the set
  * publishes a key of. A member a verifier cannot read counts as absent, so
- * the stricter rule applies.
+ * the stricter rule applies; and an ML-DSA or SLH-DSA key whose `pub` cannot
+ * be read still counts as published, so the token needs its signature and,
+ * with no key to verify it, is refused rather than accepted on its classical
+ * one.
  */
 export function issuerPqcRequirementOf(
   keys: readonly Readonly<Record<string, unknown>>[],
   jwk: Readonly<Record<string, unknown>>
 ): IssuerPqcRequirement {
+  const publishedAlgorithms = keys.flatMap(({ kty, alg }): string[] =>
+    kty === 'AKP' && typeof alg === 'string' && (isMlDsaName(alg) || isPqcHbsAlgorithm(alg))
+      ? [alg]
+      : []
+  );
   const published = keys.flatMap((candidate): PublishedPqcKey[] => {
     const { kty, kid, alg, pub } = candidate;
     if (kty !== 'AKP' || typeof alg !== 'string' || typeof pub !== 'string') return [];
     if (!isMlDsaName(alg) && !isPqcHbsAlgorithm(alg)) return [];
     return [{ ...(typeof kid === 'string' ? { kid } : {}), alg, pub }];
   });
-  const algorithms = pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]) ?? published.map((key) => key.alg);
+  const algorithms = pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]) ?? publishedAlgorithms;
   return Object.freeze({
     requiresMlDsa: algorithms.some(isMlDsaName),
     requiresHashBased: algorithms.some((alg) => isPqcHbsAlgorithm(alg)),

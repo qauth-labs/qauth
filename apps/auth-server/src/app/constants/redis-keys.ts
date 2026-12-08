@@ -176,8 +176,14 @@ export const REDIS_KEYS = {
    * refresh rather than waiting the TTL out, at most once per
    * {@link REDIS_KEYS.ID_JAG_KEY_REFRESH} cooldown, so a key rotation is picked
    * up promptly without turning every verification into a network fetch.
+   *
+   * `v2` since #1235: the entry keeps each AKP key's `pub` and each key's
+   * `pqc_algs`, which decide the post-quantum signatures a token needs
+   * (ADR-022 §4). An entry of an earlier release dropped them, and read here
+   * it would require none, so it is never read: a node of either release
+   * writes and reads its own key.
    */
-  ID_JAG_JWKS: (issuer: string) => `id-jag:jwks:${digest(issuer)}`,
+  ID_JAG_JWKS: (issuer: string) => `id-jag:jwks:v2:${digest(issuer)}`,
   /**
    * Per-issuer cooldown marker on the refresh a `kid` miss forces (#433).
    *
@@ -217,7 +223,7 @@ export const REDIS_KEYS = {
   WORKLOAD_FETCH_REFUSED: (issuer: string, realm: string) =>
     `workload:fetch-refused:${digest(issuer)}:${digest(realm)}`,
   /** As {@link REDIS_KEYS.ID_JAG_JWKS}, for a workload issuer (#526). */
-  WORKLOAD_JWKS: (issuer: string) => `workload:jwks:${digest(issuer)}`,
+  WORKLOAD_JWKS: (issuer: string) => `workload:jwks:v2:${digest(issuer)}`,
   /** As {@link REDIS_KEYS.ID_JAG_KEY_REFRESH}, for a workload issuer (#526). */
   WORKLOAD_KEY_REFRESH: (issuer: string) => `workload:key-refresh:${digest(issuer)}`,
   /** As {@link REDIS_KEYS.ID_JAG_FETCH_FAILED}, for a workload issuer (#526). */

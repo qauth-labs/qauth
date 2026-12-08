@@ -50,11 +50,20 @@ describe('issuerPqcRequirementOf', () => {
     });
   });
 
+  it('counts an ML-DSA or SLH-DSA key whose pub it cannot read, with no key to verify with (#1235)', () => {
+    const { pub: _ml, ...unreadableMlDsa } = mlDsa;
+    const { pub: _slh, ...unreadableSlhDsa } = slhDsa;
+    expect(issuerPqcRequirementOf([ed, unreadableMlDsa, unreadableSlhDsa], ed)).toEqual({
+      requiresMlDsa: true,
+      requiresHashBased: true,
+      keys: [],
+    });
+  });
+
   it('ignores a key that is not an AKP key of a known algorithm', () => {
     const odd = [
       { kty: 'AKP', kid: 'x', alg: 'FALCON-512', pub: 'p' },
       { kty: 'OKP', kid: 'y', alg: 'ML-DSA-65', pub: 'p' },
-      { kty: 'AKP', kid: 'z', alg: 'ML-DSA-65' },
     ];
     expect(issuerPqcRequirementOf([ed, ...odd], ed)).toEqual({
       requiresMlDsa: false,
