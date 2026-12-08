@@ -148,7 +148,7 @@ the first page.
 (`apps/auth-server/src/app/routes/clients/api-keys.ts:206`), and the portal has a full
 create/list/revoke UI in
 `apps/developer-portal/src/components/api-keys-section.tsx`, rendered inside the client-detail page
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:247`). The delivery record agrees:
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:250`). The delivery record agrees:
 `apps/docs-site/src/lib/status.ts:162` carries API keys as `shipped`. The dashboard card that says
 otherwise (`apps/developer-portal/src/routes/_authed/dashboard.tsx:42`) is simply stale.
 

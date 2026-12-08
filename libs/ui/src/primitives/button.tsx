@@ -2,7 +2,8 @@ import { cva } from 'class-variance-authority';
 
 import { cn } from '../lib/utils';
 
-export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+/** A native button's props, `ref` included (React 19 passes it as a prop). */
+export type ButtonProps = React.ComponentProps<'button'> & {
   variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
   size?: 'default' | 'sm' | 'lg';
   /**

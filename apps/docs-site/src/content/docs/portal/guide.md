@@ -144,10 +144,10 @@ All of `/clients` sits under the `_authed` layout.
   `getClientFn` and is also where edit, delete, secret regeneration, and API-key management all
   live.
 - **Edit** is the same detail page in an editing state, submitting to `updateClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:77`, the `handleSave`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:79`, the `handleSave`
   function).
 - **Delete** is a confirmation modal calling `deleteClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:107`, the `handleDelete`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:109`, the `handleDelete`
   function); the modal's own copy says the deletion "cannot be undone."
 
 Every client-management server function (`apps/developer-portal/src/server/actions/clients.server.ts`)
@@ -161,7 +161,7 @@ token is attached server-side on every request; the browser never sees it.
 
 A confidential client's secret is shown exactly once — at creation
 (`apps/developer-portal/src/routes/_authed/clients.new.tsx:86`, the `SecretReveal` render) or
-after a regeneration (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:351`) —
+after a regeneration (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:354`) —
 through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its
 own doc comment states the mechanism plainly:
@@ -173,9 +173,9 @@ own doc comment states the mechanism plainly:
 
 There is no "view secret again" affordance anywhere in the client-detail page: once the reveal
 modal closes, the detail view only ever shows "Hidden. Secrets are shown only once, at creation
-or regeneration." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:227`). A public
+or regeneration." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:229`). A public
 client (`tokenEndpointAuthMethod === 'none'`) has no secret to show at all
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:225`).
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:227`).
 **Regenerating** a secret (behind a confirmation modal warning that existing integrations break
 immediately) invalidates the old one and re-triggers the same one-time reveal.
 
@@ -223,7 +223,7 @@ the tree today: `apps/developer-portal/src/components/api-keys-section.tsx`.
 
 The management UI is **not** a standalone page — it is a section embedded in the client-detail
 page, rendered under the client's own fields
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:247`). Its own doc comment
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:250`). Its own doc comment
 describes the gate:
 
 > Environment gating: the create form renders ONLY when `client.staticApiKeysAllowed` is true (a
