@@ -1,5 +1,9 @@
 import { createRealmPublicKeysRepository } from '@qauth-labs/infra-db';
-import type { Signer } from '@qauth-labs/server-keys';
+import {
+  DEFAULT_KEY_ROTATION_SETTINGS,
+  keyRotationSettingsFromDays,
+  type Signer,
+} from '@qauth-labs/server-keys';
 import {
   createInProcessSignerWithKeyLists,
   createSlhDsaSigningPool,
@@ -13,7 +17,7 @@ import packageJson from '../../package.json';
 import type { SignerPluginOptions } from '../types';
 import { checkKeyCustody } from './key-custody-check';
 import { createRealmKeyProvisioning, type RealmKeyProvisioning } from './realm-key-provisioning';
-import { bootRealmKeysByName, warnShortRsaKeys } from './realm-keys';
+import { bootRealmKeysByName, heldTokenKids, warnShortRsaKeys } from './realm-keys';
 import {
   createRepositoryKekCanaryStore,
   createRepositorySignerKeyStore,
@@ -118,6 +122,9 @@ export const signerPlugin = fp<SignerPluginOptions>(
       await kekProvider.close?.();
     });
 
+    // The token keys the key variables hold (#1195): the boot step finds
+    // them, and the scheduled rotation never moves their realm.
+    let heldKids: ReadonlySet<string> = new Set();
     if (options.realmKeysBoot !== undefined) {
       const settings = options.realmKeysBoot;
       fastify.addHook('onReady', async () => {
@@ -129,8 +136,18 @@ export const signerPlugin = fp<SignerPluginOptions>(
             hybridSigning: options.hybridSigning,
             log: fastify.log,
           },
-          settings
+          {
+            ...settings,
+            // The set a realm moves to is published for the rotation's window.
+            prepublishMs:
+              settings.prepublishMs ??
+              (options.keyRotation === undefined
+                ? DEFAULT_KEY_ROTATION_SETTINGS
+                : keyRotationSettingsFromDays(options.keyRotation)
+              ).prepublishMs,
+          }
         );
+        heldKids = heldTokenKids(result);
         // RSA keys shorter than 3072 bits are accepted, with a warning (#1251).
         await warnShortRsaKeys(
           { realmPublicKeys: createRealmPublicKeysRepository(options.db), log: fastify.log },
@@ -218,6 +235,7 @@ export const signerPlugin = fp<SignerPluginOptions>(
         ...(options.refreshIntervalMs !== undefined
           ? { signerRefreshIntervalMs: options.refreshIntervalMs }
           : {}),
+        heldKids: () => heldKids,
       })
     );
 

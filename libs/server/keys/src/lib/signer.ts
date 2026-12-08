@@ -65,6 +65,10 @@ export interface Signer {
    *
    * @throws SignerRequestRefusedError (`HYBRID_SIGNING_DISABLED`) when
    *   `HYBRID_SIGNING_ENABLED` is off: the ML-DSA-65 key is then never unwrapped
+   * @throws SignerRequestRefusedError (`NO_HYBRID_SET`) when the realm's
+   *   classical key that signs now belongs to no set: the realm moves to one
+   *   (#1195), and its access tokens are classical until the switch, signed
+   *   with {@link signJws}
    * @throws SignerKeyNotFoundError when the realm has no active classical
    *   (EdDSA or ES384) and ML-DSA `token_signing` keys that form one pair
    * @throws the errors of {@link signJws} otherwise

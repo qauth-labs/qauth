@@ -104,6 +104,12 @@ export type SignerRefusalReason =
   | 'INVALID_CLAIMS'
   /** `HYBRID_SIGNING_ENABLED` is off. */
   | 'HYBRID_SIGNING_DISABLED'
+  /**
+   * The realm's classical token key that signs now has no hybrid set: a key
+   * hybrid signing found alone, while the realm moves to a set (#1195). Its
+   * access tokens are classical until the switch, signed through `signJws`.
+   */
+  | 'NO_HYBRID_SET'
   /** The plaintext is not bytes. */
   | 'INVALID_PLAINTEXT'
   /** The context is not a well-formed string of at most `MAX_DATA_CONTEXT_LENGTH` characters. */
@@ -149,6 +155,7 @@ export const SIGNER_REFUSAL_REASONS = Object.freeze([
   'UNEXPECTED_FIELD',
   'INVALID_CLAIMS',
   'HYBRID_SIGNING_DISABLED',
+  'NO_HYBRID_SET',
   'INVALID_PLAINTEXT',
   'INVALID_CONTEXT',
   'INVALID_KID',

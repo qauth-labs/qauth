@@ -326,6 +326,43 @@ describe('#275 — live hybrid issuance', () => {
     await app.close();
   });
 
+  // #1195: a realm that moves to a key set signs with its classical key alone
+  // until the switch. The signer refuses a hybrid token for it with a reason
+  // of its own (`NO_HYBRID_SET`), the same from a remote signer, and the
+  // token is then classical: nothing is stored, and no signature handed out.
+  it('issues a classical token while the realm has no key set yet, and nothing else on a refusal (#1195)', async () => {
+    const { app, redis, realm, signer } = await buildApp({ hybrid: true });
+    const refusal = (reason: string) =>
+      Object.assign(new Error(`refused: ${reason}`), { code: 'SIGNER_REQUEST_REFUSED', reason });
+    const signHybrid = vi
+      .spyOn(app.jwtUtils, 'signHybridAccessToken')
+      .mockRejectedValueOnce(refusal('NO_HYBRID_SET'));
+
+    const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
+    expect(issued).toEqual({ token: expect.any(String) });
+    const header = JSON.parse(
+      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
+    expect(header).toEqual({
+      alg: 'EdDSA',
+      kid: await activeKid(signer, realm, 'EdDSA'),
+      typ: 'at+jwt',
+    });
+    expect(redis.setex).not.toHaveBeenCalled();
+    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
+
+    // Any other refusal is no classical token.
+    signHybrid.mockRejectedValueOnce(refusal('HYBRID_SIGNING_DISABLED'));
+    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toThrow(
+      'refused: HYBRID_SIGNING_DISABLED'
+    );
+    signHybrid.mockRejectedValueOnce(new Error('NO_HYBRID_SET'));
+    await expect(issueAccessTokenWithSignature(app, realm, PAYLOAD)).rejects.toThrow(
+      'NO_HYBRID_SET'
+    );
+    await app.close();
+  });
+
   it('registering with hybridSigningEnabled but no ML-DSA-65 enabled fails fast', async () => {
     const signer = createTestSigner();
     const realm = { id: await signer.addRealm({ issuer: ISSUER }), issuer: ISSUER };

@@ -4,14 +4,20 @@ import {
   DEFAULT_KEY_PREPUBLISH_DAYS,
   DEFAULT_KEY_RETIRED_RETENTION_DAYS,
   DEFAULT_KEY_ROTATION_PERIOD_DAYS,
+  defaultAlgorithmOf,
+  defaultCompanionOf,
   hybridCompanionsOf,
   isHashBasedCompanion,
   isHybridCompanion,
   isLeadAlgorithm,
+  isSetCompanion,
   KEY_PURPOSES,
   type KeyAlgorithm,
   type KeyPurpose,
   type KeyPurposeDefinition,
+  leadAlgorithmsOf,
+  namesHashBasedSet,
+  shareKeyPlace,
 } from './key-purposes';
 import type { StoredKeySummary } from './key-store';
 import { DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS } from './published-keys';
@@ -42,7 +48,14 @@ import { DEFAULT_PUBLISHED_KEY_REFRESH_INTERVAL_MS } from './published-keys';
  *
  * A job that was down past the due date does not skip the overlap: it creates
  * the `next` key, and the old key signs on until the new one has been
- * published for the whole window. Both keys of a hybrid pair move together,
+ * published for the whole window.
+ *
+ * The two classical algorithms of the token and event keys, EdDSA and ES384,
+ * take one key place (#1245): a realm holds one active key of either, and a
+ * rotation plans the place, not each algorithm. A realm whose token key set
+ * is not the one `SIGNING_ALGORITHM_MODE` gives a new realm moves to it once
+ * (#1195, {@link keyMoveOf}): the `next` set is created at once, whatever the
+ * active key's age, and switched to once its pre-publication window has run. Both keys of a hybrid pair move together,
  * in one transaction. Every step runs under the realm's key lock and reads the
  * keys again first, so a second node, or a repeated run, finds nothing left to
  * do. The job itself is `createKeyRotation` (`key-rotation.ts`, custody);
@@ -220,10 +233,25 @@ export interface KeysRotatedStep {
 /** One change the rotation wrote. */
 export type KeyRotationStep = NextKeyCreatedStep | KeysRotatedStep;
 
-/** What {@link planKeyRotation} decided for one purpose and algorithm. */
+/** What {@link planKeyRotation} decided for one purpose and key place. */
 export type KeyRotationPlan =
   | { readonly action: 'none' }
-  | { readonly action: 'create'; readonly activatesAt: number }
+  | {
+      readonly action: 'create';
+      readonly activatesAt: number;
+      /**
+       * The algorithm of the new key: the active key's, or the one the realm
+       * moves to ({@link KeyMove.algorithm}).
+       */
+      readonly algorithm: KeyAlgorithm;
+      /**
+       * The new key is the set a realm moves to (#1195): created as a planned
+       * key (`createPlannedNextKey`), with `activatesAt` as its `activateAt`,
+       * so that the switch waits for its window only, not the active key's
+       * period.
+       */
+      readonly move: boolean;
+    }
   | {
       readonly action: 'activate';
       readonly incoming: readonly StoredKeySummary[];
@@ -238,7 +266,11 @@ export type KeyRotationPlan =
 /** Input of {@link planKeyRotation}. */
 export interface PlanKeyRotationInput {
   readonly purpose: KeyPurpose;
-  /** The algorithm to rotate: one of the purpose's, never a hybrid companion. */
+  /**
+   * The algorithm to rotate: one of the purpose's, never a hybrid companion.
+   * It names its key place: for the token and event keys, EdDSA and ES384
+   * name the same one (#1245).
+   */
   readonly algorithm: KeyAlgorithm;
   /** Every unscoped key of the realm's purpose, whatever its status. */
   readonly keys: readonly StoredKeySummary[];
@@ -247,6 +279,13 @@ export interface PlanKeyRotationInput {
   readonly hybridSigning: boolean;
   /** Epoch ms. */
   readonly now: number;
+  /**
+   * The move of the realm's key set to the mode's (#1195,
+   * {@link keyMoveOf}), when it must move and QAuth may move it: no key
+   * variable holds its key. With no `next` key waiting, its `next` set is due
+   * at once.
+   */
+  readonly move?: KeyMove;
 }
 
 /**
@@ -282,14 +321,15 @@ function previousKeyHold(purpose: KeyPurpose, keys: readonly StoredKeySummary[])
 export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
   const { purpose, algorithm, keys, settings, now } = input;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const ofAlgorithm = keys.filter((key) => key.algorithm === algorithm);
-  const active = ofAlgorithm.filter((key) => key.status === 'active');
+  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  const place = placeName(definition, algorithm);
+  const active = inPlace.filter((key) => key.status === 'active');
   if (active.length === 0) return { action: 'none' };
   if (active.length > 1) {
     return {
       action: 'refuse',
       reason: 'AMBIGUOUS_KEYS',
-      message: `The realm holds ${active.length} active '${algorithm}' keys for purpose '${purpose}'`,
+      message: `The realm holds ${active.length} active ${place} keys for purpose '${purpose}'`,
     };
   }
   const [current] = active;
@@ -297,46 +337,192 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
   // A switch written earlier has not taken effect yet.
   if (startedAt > now) return { action: 'none' };
 
-  const next = ofAlgorithm.filter((key) => key.status === 'next');
+  const next = inPlace.filter((key) => key.status === 'next');
   if (next.length > 1) {
     return {
       action: 'refuse',
       reason: 'AMBIGUOUS_KEYS',
-      message: `The realm holds ${next.length} next '${algorithm}' keys for purpose '${purpose}'`,
+      message: `The realm holds ${next.length} next ${place} keys for purpose '${purpose}'`,
     };
   }
   if (next.length === 0) {
+    const hold = previousKeyHold(purpose, inPlace);
+    // A realm that moves to the mode's set (#1195) gets it now, published
+    // for the whole window before it signs.
+    if (input.move !== undefined && input.move.from.kid === current.kid) {
+      return {
+        action: 'create',
+        activatesAt: Math.max(now + settings.prepublishMs, hold),
+        algorithm: input.move.algorithm,
+        move: true,
+      };
+    }
     if (now < startedAt + settings.periodMs - settings.prepublishMs) return { action: 'none' };
     return {
       action: 'create',
-      activatesAt: Math.max(
-        startedAt + settings.periodMs,
-        now + settings.prepublishMs,
-        previousKeyHold(purpose, ofAlgorithm)
-      ),
+      activatesAt: Math.max(startedAt + settings.periodMs, now + settings.prepublishMs, hold),
+      algorithm: current.algorithm as KeyAlgorithm,
+      move: false,
     };
   }
 
   const incoming = incomingKeys(next[0], keys);
-  const split = splitPairRefusal(input, definition, incoming);
+  const split = splitPairRefusal(input, definition, current, keys, incoming);
   if (split !== null) return split;
 
   const notBefore = switchNotBefore(
     incoming,
     startedAt,
-    previousKeyHold(purpose, ofAlgorithm),
+    previousKeyHold(purpose, inPlace),
     settings
   );
   if (now < notBefore) return { action: 'none' };
 
+  // The active key goes, whatever its algorithm: a realm that moves from
+  // EdDSA to ES384 (#1195) switches its one key place.
   const incomingAlgorithms = new Set(incoming.map((key) => key.algorithm));
   const outgoing = keys.filter(
     (key) =>
       key.status === 'active' &&
-      (incomingAlgorithms.has(key.algorithm) ||
+      (key.kid === current.kid ||
+        incomingAlgorithms.has(key.algorithm) ||
         (current.pairId !== null && key.pairId === current.pairId))
   );
   return { action: 'activate', incoming, outgoing };
+}
+
+/**
+ * How a key place is named in a refusal: its algorithm, or for the token and
+ * event keys' classical place, both of its algorithms (#1245).
+ */
+function placeName(definition: KeyPurposeDefinition, algorithm: string): string {
+  const leads = leadAlgorithmsOf(definition);
+  return leads.length > 1 && isLeadAlgorithm(definition, algorithm)
+    ? `'${leads.join("' or '")}'`
+    : `'${algorithm}'`;
+}
+
+/**
+ * The key places of a purpose, each named by its first algorithm: every
+ * algorithm but a set's companions, with EdDSA and ES384 as one place for
+ * the token and event keys (#1245). A rotation plans each place once.
+ */
+export function keyPlacesOf(definition: KeyPurposeDefinition): readonly KeyAlgorithm[] {
+  const places: KeyAlgorithm[] = [];
+  for (const algorithm of definition.algorithms) {
+    if (isSetCompanion(definition, algorithm)) continue;
+    if (places.some((place) => shareKeyPlace(definition, place, algorithm))) continue;
+    places.push(algorithm);
+  }
+  return places;
+}
+
+/** Why a realm's key set moves (#1195). See {@link keyMoveOf}. */
+export type KeyMoveReason =
+  /** Its classical key is not of the algorithm the mode names: EdDSA under every mode since #1195. */
+  | 'classical_algorithm'
+  /** Hybrid signing is on, and its classical key has no ML-DSA partner. */
+  | 'hybrid_set'
+  /** The mode names the hash-based set, and its set has no SLH-DSA key. */
+  | 'hash_based_key';
+
+/**
+ * The move of a realm's key set to the one `SIGNING_ALGORITHM_MODE` gives a
+ * new realm (#1195). See {@link keyMoveOf}.
+ */
+export interface KeyMove {
+  /** The realm's active classical key, which the new set replaces with its partners. */
+  readonly from: StoredKeySummary;
+  /** The new set's classical key: the mode's, ES384 under every mode since #1195. */
+  readonly algorithm: KeyAlgorithm;
+  /** The new set's ML-DSA key, with hybrid signing on; `undefined` otherwise. */
+  readonly companion: KeyAlgorithm | undefined;
+  /** Whether the new set has an SLH-DSA key, with hybrid signing on; `undefined` otherwise. */
+  readonly hashBased: boolean | undefined;
+  readonly reasons: readonly KeyMoveReason[];
+}
+
+/** Input of {@link keyMoveOf}. */
+export interface KeyMoveInput {
+  readonly purpose: KeyPurpose;
+  /** Every unscoped key of the realm's purpose, whatever its status. */
+  readonly keys: readonly StoredKeySummary[];
+  /** `cryptoEnv.enabledSignatureAlgorithms` (`SIGNING_ALGORITHM_MODE`). */
+  readonly enabledSignatureAlgorithms: readonly string[];
+  /** `HYBRID_SIGNING_ENABLED`. */
+  readonly hybridSigning: boolean;
+}
+
+/**
+ * Whether the realm's key set of `purpose` must move to the set the mode
+ * gives a new realm, and to what (#1195; ADR-005 and ADR-022, the 2026-12-05
+ * amendments): `undefined` when it need not, or the purpose's keys never
+ * pair. Pure, like {@link planKeyRotation}.
+ *
+ * Only the token key moves here: the event key moves when it gets its
+ * post-quantum partner (ADR-022 §7, step 5), and the RS256 key stays RS256.
+ * The realm's one active classical key moves when:
+ *
+ * - it is not of the algorithm the mode names (`classical_algorithm`): an
+ *   Ed25519 key, alone or in a hybrid pair, moves to P-384;
+ * - hybrid signing is on and it has no ML-DSA partner (`hybrid_set`);
+ * - the mode names the hash-based set and its set has no SLH-DSA key
+ *   (`hash_based_key`).
+ *
+ * The new set's ML-DSA key is the mode's (ML-DSA-87 by default), unless the
+ * classical key stays of its algorithm and has a partner: then the realm
+ * keeps its parameter set, its own choice (#1198). It has an SLH-DSA key when
+ * the mode names one or the realm's set has one. A new key is never paired
+ * with a key that exists: the whole set is new.
+ */
+export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
+  const { keys, enabledSignatureAlgorithms, hybridSigning } = input;
+  const definition: KeyPurposeDefinition = KEY_PURPOSES[input.purpose];
+  if (hybridCompanionsOf(definition).length === 0 || leadAlgorithmsOf(definition).length < 2) {
+    return undefined;
+  }
+  const leads = keys.filter(
+    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
+  );
+  if (leads.length !== 1) return undefined;
+  const [from] = leads;
+  const partners =
+    from.pairId === null
+      ? []
+      : keys.filter(
+          (key) => key.kid !== from.kid && key.pairId === from.pairId && key.status === from.status
+        );
+  const partner = partners.find((key) => isHybridCompanion(definition, key.algorithm));
+  const hasHashBasedKey = partners.some((key) => isHashBasedCompanion(definition, key.algorithm));
+  const algorithm = defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
+  const wantsHashBasedKey = hybridSigning && namesHashBasedSet(enabledSignatureAlgorithms);
+
+  const reasons: KeyMoveReason[] = [];
+  if (from.algorithm !== algorithm) reasons.push('classical_algorithm');
+  if (hybridSigning && partner === undefined) reasons.push('hybrid_set');
+  else if (wantsHashBasedKey && !hasHashBasedKey) reasons.push('hash_based_key');
+  if (reasons.length === 0) return undefined;
+
+  if (!hybridSigning) {
+    return Object.freeze({
+      from,
+      algorithm,
+      companion: undefined,
+      hashBased: undefined,
+      reasons: Object.freeze(reasons),
+    });
+  }
+  const companion =
+    from.algorithm === algorithm && partner !== undefined
+      ? (partner.algorithm as KeyAlgorithm)
+      : defaultCompanionOf(definition, enabledSignatureAlgorithms);
+  return Object.freeze({
+    from,
+    algorithm,
+    companion,
+    hashBased: wantsHashBasedKey || hasHashBasedKey,
+    reasons: Object.freeze(reasons),
+  });
 }
 
 /** The `next` keys that switch together with `lead`: its hybrid pair, or `lead` alone. */
@@ -402,13 +588,18 @@ export function pairHasHashBasedKey(
 
 /**
  * The refusal of `incoming` when switching to it would split a hybrid pair:
- * hybrid signing is on, and the next key of one of the purpose's lead
- * algorithms has no companion, of any of the purpose's companion algorithms. `null`
- * otherwise.
+ * hybrid signing is on, the next key of one of the purpose's lead algorithms
+ * has no companion, of any of the purpose's companion algorithms, and the
+ * active key it replaces, `current`, has one. `null` otherwise: a realm whose
+ * classical key has no partner yet, such as one hybrid signing has just been
+ * turned on for, loses nothing by the switch, and moves to a set after it
+ * (#1195, {@link keyMoveOf}).
  */
 function splitPairRefusal(
   input: Pick<PlanKeyRotationInput, 'purpose' | 'algorithm' | 'hybridSigning'>,
   definition: KeyPurposeDefinition,
+  current: StoredKeySummary,
+  keys: readonly StoredKeySummary[],
   incoming: readonly StoredKeySummary[]
 ): {
   readonly action: 'refuse';
@@ -421,13 +612,20 @@ function splitPairRefusal(
     input.hybridSigning === true &&
     companions.length > 0 &&
     isLeadAlgorithm(definition, algorithm) &&
-    !incoming.some((key) => isHybridCompanion(definition, key.algorithm))
+    !incoming.some((key) => isHybridCompanion(definition, key.algorithm)) &&
+    current.pairId !== null &&
+    keys.some(
+      (key) =>
+        key.pairId === current.pairId &&
+        key.kid !== current.kid &&
+        isHybridCompanion(definition, key.algorithm)
+    )
   ) {
     return {
       action: 'refuse',
       reason: 'SPLIT_HYBRID_PAIR',
       message:
-        `The next '${algorithm}' key for purpose '${purpose}' has no ` +
+        `The next ${placeName(definition, algorithm)} key for purpose '${purpose}' has no ` +
         `'${companions.join("' or '")}' partner, and hybrid signing is on`,
     };
   }
@@ -465,12 +663,21 @@ function switchNotBefore(
   return Math.max(window, planned);
 }
 
-/** What {@link planKeyRotationNow} decided for one purpose and algorithm. */
+/** What {@link planKeyRotationNow} decided for one purpose and key place. */
 export type KeyRotationNowPlan =
-  /** The realm holds no active key of the algorithm: there is nothing to rotate. */
+  /** The realm holds no active key of the place: there is nothing to rotate. */
   | { readonly action: 'none' }
-  /** Create the `next` key now. `activatesAt` is the earliest moment it may sign. */
-  | { readonly action: 'create'; readonly activatesAt: number }
+  /**
+   * Create the `next` key now, of `algorithm`: the active key's, or the one
+   * the realm moves to (#1195). `activatesAt` is the earliest moment it may
+   * sign.
+   */
+  | {
+      readonly action: 'create';
+      readonly activatesAt: number;
+      readonly algorithm: KeyAlgorithm;
+      readonly move: boolean;
+    }
   /**
    * A `next` key (or a hybrid pair of them) waits already: keep it, create no
    * second. `activatesAt` is the earliest moment it may sign.
@@ -510,35 +717,43 @@ export type KeyRotationNowPlan =
 export function planKeyRotationNow(input: PlanKeyRotationInput): KeyRotationNowPlan {
   const { purpose, algorithm, keys, settings, now } = input;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
-  const ofAlgorithm = keys.filter((key) => key.algorithm === algorithm);
-  const active = ofAlgorithm.filter((key) => key.status === 'active');
+  const inPlace = keys.filter((key) => shareKeyPlace(definition, key.algorithm, algorithm));
+  const place = placeName(definition, algorithm);
+  const active = inPlace.filter((key) => key.status === 'active');
   if (active.length === 0) return { action: 'none' };
   if (active.length > 1) {
     return {
       action: 'refuse',
       reason: 'AMBIGUOUS_KEYS',
-      message: `The realm holds ${active.length} active '${algorithm}' keys for purpose '${purpose}'`,
+      message: `The realm holds ${active.length} active ${place} keys for purpose '${purpose}'`,
     };
   }
-  const next = ofAlgorithm.filter((key) => key.status === 'next');
+  const next = inPlace.filter((key) => key.status === 'next');
   if (next.length > 1) {
     return {
       action: 'refuse',
       reason: 'AMBIGUOUS_KEYS',
-      message: `The realm holds ${next.length} next '${algorithm}' keys for purpose '${purpose}'`,
+      message: `The realm holds ${next.length} next ${place} keys for purpose '${purpose}'`,
     };
   }
   const [current] = active;
   const startedAt = current.activateAt ?? current.createdAt;
-  const hold = previousKeyHold(purpose, ofAlgorithm);
+  const hold = previousKeyHold(purpose, inPlace);
   if (next.length === 0) {
+    // A realm that must move to the mode's set (#1195) rotates to it.
+    const move = input.move !== undefined && input.move.from.kid === current.kid;
     return {
       action: 'create',
       activatesAt: Math.max(startedAt, hold, now + settings.prepublishMs),
+      algorithm:
+        move && input.move !== undefined
+          ? input.move.algorithm
+          : (current.algorithm as KeyAlgorithm),
+      move,
     };
   }
   const incoming = incomingKeys(next[0], keys);
-  const split = splitPairRefusal(input, definition, incoming);
+  const split = splitPairRefusal(input, definition, current, keys, incoming);
   if (split !== null) return split;
   return {
     action: 'keep',

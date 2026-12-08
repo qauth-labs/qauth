@@ -40,6 +40,7 @@ function bootResult(kid: string, variables: readonly string[]): RealmKeysBootRes
     alreadyStored: [{ purpose: 'token_signing', algorithm: 'RS256', kid, variables }],
     inactive: [],
     generated: [],
+    move: undefined,
   };
 }
 

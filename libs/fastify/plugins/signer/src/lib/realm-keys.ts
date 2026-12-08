@@ -50,6 +50,12 @@ export interface RealmKeysBootSettings {
    * ML-DSA-65 seed only with hybrid signing on.
    */
   readonly environmentKeys: EnvironmentKeySettings;
+  /**
+   * How long the set a realm moves to (#1195) is published before it signs,
+   * in ms: the scheduled rotation's pre-publication window
+   * (`KEY_PREPUBLISH_DAYS`). Defaults to 7 days.
+   */
+  readonly prepublishMs?: number;
 }
 
 /** What the key boot step and key creation work with. */
@@ -165,25 +171,17 @@ export async function bootRealmKeysByName(
       hybridSigning: deps.hybridSigning,
       realmId: realm.id,
       environmentKeys: settings.environmentKeys,
+      ...(settings.prepublishMs === undefined ? {} : { prepublishMs: settings.prepublishMs }),
     });
   } catch (error) {
-    // Hybrid signing on, and the realm's active token keys are a classical
-    // (EdDSA or ES384) key without its ML-DSA half: tokens would be signed
-    // classical-only, so
-    // the boot is refused (#491). Say what the operator can do today, before
-    // rotation through the store ships (#542).
+    // Hybrid signing on, and the realm holds an active post-quantum key of a
+    // set without its classical key: no token could be signed with the set.
+    // A classical key without its partners is no refusal since #1195: the
+    // realm moves to a new set.
     if (error instanceof KeyCreationRefusedError && error.reason === 'HYBRID_PAIR_INCOMPLETE') {
-      // A set without the SLH-DSA key a mode names (#1248): no key joins a
-      // set that exists, so the realm moves to a new set.
-      if (/SLH-DSA/.test(error.message)) {
-        throw new KeyCreationRefusedError(
-          'HYBRID_PAIR_INCOMPLETE',
-          `SIGNING_ALGORITHM_MODE=${modeNameOf(deps.enabledSignatureAlgorithms)} needs the realm's token keys as a hybrid set with an SLH-DSA-SHA2-128f key, but the realm "${realm.name}" holds an active set without one, and a key never joins a set that exists. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored set at boot and gets a new SLH-DSA key with it; or, while the server runs on its previous mode, create the next set with \`keys:create --purpose=token_signing --status=next\` under this mode and let the rotation switch to it; or choose a mode without +slh-dsa-sha2-128f.`
-        );
-      }
       throw new KeyCreationRefusedError(
         'HYBRID_PAIR_INCOMPLETE',
-        `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid pair, but the realm "${realm.name}" holds an active classical (EdDSA or ES384) key without its ML-DSA key. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored key at boot, or turn hybrid signing off.`
+        `HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid set, but the realm "${realm.name}" holds an active post-quantum token key without the classical (EdDSA or ES384) key of its set. Set JWT_PRIVATE_KEY and JWT_MLDSA_PRIVATE_KEY to a new pair, which replaces the stored keys at boot, or turn hybrid signing off. (${error.message})`
       );
     }
     throw error;
@@ -208,6 +206,8 @@ export async function bootRealmKeysByName(
     'realm keys ready'
   );
 
+  logKeyMove(deps, realm.name, result.move);
+
   for (const { purpose, algorithm, kid, variables, retiredKids } of result.replaced) {
     deps.log.warn(
       { realm: realm.name, purpose, algorithm, kid, retiredKids, variables },
@@ -229,6 +229,90 @@ export async function bootRealmKeysByName(
     deps.log.warn({ variable, realm: realm.name }, keyVariableWarning(variable, purpose));
   }
   return result;
+}
+
+/** What a key set of `keys` is, in words: `ES384, ML-DSA-87 and SLH-DSA-SHA2-128f`. */
+function setName(algorithms: readonly string[]): string {
+  if (algorithms.length < 2) return algorithms.join('');
+  return `${algorithms.slice(0, -1).join(', ')} and ${algorithms.at(-1)}`;
+}
+
+/**
+ * The message logged at the boot that moves the realm's token key set to the
+ * one the mode gives a new realm (#1195). The log line carries the `kid`s.
+ */
+export function keyMovePlannedMessage(
+  realmName: string,
+  from: string,
+  algorithms: readonly string[],
+  activatesAt: number
+): string {
+  return `The realm "${realmName}" moves from its ${from} token key to a new ${setName(algorithms)} key set: the new keys are published now and sign from ${new Date(activatesAt).toISOString()}, once the scheduled key rotation switches to them; the old keys then retire like rotated keys and stay published until their retention ends. Update every @qauth-labs/resource-guard to a release that verifies ES384, ML-DSA-87 and SLH-DSA-SHA2-128f before then, and add ES384 to allowedAlgorithms where you set it.`;
+}
+
+/**
+ * The message logged at every boot while a key variable holds the realm's
+ * token key, which therefore does not move to the mode's set (#1195).
+ */
+export function keyMoveHeldMessage(
+  variables: readonly string[],
+  from: string,
+  algorithm: string
+): string {
+  return `${variables.join(' and ')} holds the realm's ${from} token key, so the realm keeps it: QAuth moves a realm to the ${algorithm} key set SIGNING_ALGORITHM_MODE names only from keys it holds itself. Remove ${variables.join(' and ')}, and the realm moves to a key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to; or set it to a key of the mode's algorithms, which replaces the stored key at boot.`;
+}
+
+/** Log what the boot step did about moving the realm's token key set (#1195). */
+function logKeyMove(
+  deps: { readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'> },
+  realmName: string,
+  move: RealmKeysBootResult['move']
+): void {
+  if (move === undefined) return;
+  const base = {
+    realm: realmName,
+    purpose: 'token_signing',
+    fromKid: move.fromKid,
+    fromAlgorithm: move.fromAlgorithm,
+    reasons: move.reasons,
+  };
+  if (move.kind === 'planned') {
+    deps.log.warn(
+      {
+        ...base,
+        keys: move.keys.map(({ kid, algorithm }) => ({ kid, algorithm })),
+        activatesAt: new Date(move.activatesAt).toISOString(),
+      },
+      keyMovePlannedMessage(
+        realmName,
+        move.fromAlgorithm,
+        move.keys.map(({ algorithm }) => algorithm),
+        move.activatesAt
+      )
+    );
+  } else if (move.kind === 'held') {
+    deps.log.warn(
+      { ...base, variables: move.variables, algorithm: move.algorithm },
+      keyMoveHeldMessage(move.variables, move.fromAlgorithm, move.algorithm)
+    );
+  } else {
+    deps.log.info(
+      { ...base, nextKid: move.nextKid },
+      `The realm "${realmName}" moves from its ${move.fromAlgorithm} token key to the key set SIGNING_ALGORITHM_MODE names after the switch already planned`
+    );
+  }
+}
+
+/**
+ * The `kid`s of the token keys the key variables hold, as a boot result
+ * names them: the scheduled rotation never moves them (#1195).
+ */
+export function heldTokenKids(result: RealmKeysBootResult): ReadonlySet<string> {
+  return new Set(
+    [...result.imported, ...result.alreadyStored]
+      .filter((key) => key.purpose === 'token_signing')
+      .map((key) => key.kid)
+  );
 }
 
 /** The issue that explains the RSA key size warning. */
@@ -444,13 +528,4 @@ function resolveAlgorithm(algorithm: string | undefined): KeyAlgorithm | undefin
     );
   }
   return algorithm as KeyAlgorithm;
-}
-
-/**
- * The mode a `SIGNING_ALGORITHM_MODE` list names, as its value spells the
- * hash-based part: `<classical>+<ml-dsa>+slh-dsa-sha2-128f` (#1248).
- */
-function modeNameOf(enabledSignatureAlgorithms: readonly SignatureAlgorithm[]): string {
-  const [classical, mlDsa] = enabledSignatureAlgorithms;
-  return `${classical === 'ES384' ? 'ecdsa-p384' : 'ed25519'}+${String(mlDsa).toLowerCase()}+slh-dsa-sha2-128f`;
 }

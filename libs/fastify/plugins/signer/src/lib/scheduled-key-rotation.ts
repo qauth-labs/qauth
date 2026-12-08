@@ -104,6 +104,12 @@ export interface ScheduledKeyRotationOptions {
    * every key cache has learned of the new key by then.
    */
   readonly signerRefreshIntervalMs?: number;
+  /**
+   * The `kid`s of the token keys the key variables hold, as the key boot
+   * step found them: the rotation never moves their realm to the mode's key
+   * set (#1195). Read at each run.
+   */
+  readonly heldKids?: () => ReadonlySet<string>;
 }
 
 /**
@@ -133,6 +139,7 @@ export function createScheduledKeyRotation(
       ...base,
       activationDelayMs: Math.max(KEY_ACTIVATION_DELAY_MS, 2 * Math.ceil(refreshIntervalMs)),
     },
+    ...(options.heldKids === undefined ? {} : { heldKids: options.heldKids }),
   });
   return Object.freeze({
     settings: rotation.settings,
