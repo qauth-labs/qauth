@@ -285,16 +285,13 @@ export function renderOperation(
       `the renderer of ${approval.operationId} returned more than ${DISPLAY_LIMITS.fields} fields`
     );
   }
+  const shownFields = fields.map(displayField);
   // The value a change replaces comes from the state the approval is bound
   // to (#902). A renderer given no such state could only repeat what the
-  // requester sent, and show it to the approver as the stored value.
-  if (
-    !rendersFromState &&
-    fields.some(
-      (field: unknown) =>
-        typeof field === 'object' && field !== null && Object.hasOwn(field, 'before')
-    )
-  ) {
+  // requester sent, and show it to the approver as the stored value. Judged
+  // on the fields as they would be shown, so a `before` the renderer's object
+  // inherits counts, and one left undefined does not.
+  if (!rendersFromState && shownFields.some((field) => field.before !== undefined)) {
     throw new ApprovalRenderError(
       `the renderer of ${approval.operationId} shows a value the request replaces, but the operation reads no state it is bound to; only the state read at filing gives a before`
     );
@@ -317,7 +314,7 @@ export function renderOperation(
   return Object.freeze({
     operation: displayText(approval.operationId, DISPLAY_LIMITS.operation),
     title: displayText(title, DISPLAY_LIMITS.title),
-    fields: Object.freeze(fields.map(displayField)),
+    fields: Object.freeze(shownFields),
     reason:
       approval.reason === null
         ? null

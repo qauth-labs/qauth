@@ -286,6 +286,23 @@ describe('the value a change replaces (#902)', () => {
     expect(seen !== undefined && 'state' in seen).toBe(false);
   });
 
+  it('counts a before the field inherits, and not one left undefined', () => {
+    const inherited = () => ({
+      title: 'Change the comment',
+      fields: [
+        Object.assign(Object.create({ before: 'stored' }), { label: 'Comment', value: 'new' }),
+      ],
+    });
+    expect(() => renderOperation(CLAIMING, registryOf(inherited, false))).toThrow(/reads no state/);
+    const unset = () => ({
+      title: 'Change the comment',
+      fields: [{ label: 'Comment', value: 'new', before: undefined }],
+    });
+    expect(renderOperation(CLAIMING, registryOf(unset, false)).fields).toEqual([
+      { label: 'Comment', value: 'new' },
+    ]);
+  });
+
   it('files nothing for an operation that reads state when no state was read', () => {
     const unread: RenderableApproval = { ...CLAIMING, state: undefined };
     expect(() => renderOperation(unread, registryOf(comparing('body')))).toThrow(
