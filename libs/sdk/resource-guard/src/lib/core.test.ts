@@ -283,6 +283,7 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       jwksDown?: boolean;
       introspectionLocalCheck?: boolean;
       introspectionBody?: Record<string, unknown>;
+      introspectionCacheTtlMs?: number;
     } = {}
   ) {
     const introspected: string[] = [];
@@ -309,6 +310,9 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
       validationMode: 'introspection',
       introspectionClient: { clientId: 'rs', clientSecret: 's' },
       introspectionLocalCheck: options.introspectionLocalCheck,
+      ...(options.introspectionCacheTtlMs === undefined
+        ? {}
+        : { introspectionCacheTtlMs: options.introspectionCacheTtlMs }),
       fetch,
     });
     return { guard, introspected };
@@ -350,6 +354,51 @@ describe('ResourceGuard.authenticate (introspection mode)', () => {
     const claims = await guard.authenticate('Bearer opaque-token-value', ['mcp:read']);
     expect(introspected).toEqual(['opaque-token-value']);
     expect(claims.sub).toBe('u');
+  });
+
+  // #750: the AS limits introspection per client, so a token presented again
+  // is answered from the guard's cache, for up to 60 seconds and never past
+  // the token's exp.
+  describe('the introspection cache (#750)', () => {
+    const KEPT_BODY = {
+      active: true,
+      sub: 'u',
+      client_id: 'c',
+      scope: 'mcp:read',
+      aud: RESOURCE,
+      exp: Math.floor(Date.now() / 1000) + 600,
+    };
+
+    it('introspects a token once however often it is presented', async () => {
+      const { guard, introspected } = introspectionGuard({ introspectionBody: KEPT_BODY });
+      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
+      const again = await guard.authenticate(`Bearer ${token}`, ['mcp:read']);
+
+      expect(introspected).toEqual([token]);
+      expect(again.sub).toBe('u');
+    });
+
+    it('introspects on every request with introspectionCacheTtlMs 0', async () => {
+      const { guard, introspected } = introspectionGuard({
+        introspectionBody: KEPT_BODY,
+        introspectionCacheTtlMs: 0,
+      });
+      const token = await signToken({ sub: 'u', client_id: 'c', scope: 'mcp:read' }, RESOURCE);
+      await guard.authenticate(`Bearer ${token}`);
+      await guard.authenticate(`Bearer ${token}`);
+
+      expect(introspected).toEqual([token, token]);
+    });
+
+    it('refuses an introspectionCacheTtlMs above 60 seconds', () => {
+      expect(() => introspectionGuard({ introspectionCacheTtlMs: 60_001 })).toThrow(
+        ResourceGuardConfigError
+      );
+      expect(() => introspectionGuard({ introspectionCacheTtlMs: 60_001 })).toThrow(
+        /`introspectionCacheTtlMs` is 60001/
+      );
+    });
   });
 
   // RFC 9449 §7.2. What QAuth's introspection endpoint answers for a

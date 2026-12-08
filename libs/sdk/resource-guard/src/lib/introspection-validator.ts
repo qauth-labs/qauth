@@ -16,7 +16,13 @@
  */
 
 import type { FetchLike, IntrospectionClientCredentials, ValidatedToken } from '../types.js';
-import { IntrospectionError, InvalidTokenError } from './errors.js';
+import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors.js';
+import {
+  INTROSPECTION_CACHE_MAX_AGE_MS,
+  type IntrospectionAnswer,
+  IntrospectionAnswerCache,
+  introspectionCacheKey,
+} from './introspection-cache.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -40,6 +46,37 @@ export interface IntrospectionValidatorOptions {
   client: IntrospectionClientCredentials;
   /** Injectable fetch. Defaults to the global `fetch`. */
   fetch?: FetchLike;
+  /**
+   * How long an answer is kept for its token, in ms (#750): at most
+   * {@link INTROSPECTION_CACHE_MAX_AGE_MS} (60 seconds, QAuth's rule), which
+   * is the default, and never past the `exp` an active answer reports. `0`
+   * keeps nothing: every call asks the AS.
+   */
+  cacheMaxAgeMs?: number;
+}
+
+/**
+ * The cache age `value` names, checked against QAuth's rule: a whole number
+ * of milliseconds from 0 to {@link INTROSPECTION_CACHE_MAX_AGE_MS}, the
+ * default when unset. `name` is the option's name in the error.
+ *
+ * @throws {ResourceGuardConfigError} for any other value.
+ */
+export function resolveIntrospectionCacheMaxAge(value: number | undefined, name: string): number {
+  const maxAgeMs = value ?? INTROSPECTION_CACHE_MAX_AGE_MS;
+  if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) {
+    throw new ResourceGuardConfigError(
+      `\`${name}\` must be a whole number of milliseconds, 0 to keep nothing`
+    );
+  }
+  if (maxAgeMs > INTROSPECTION_CACHE_MAX_AGE_MS) {
+    throw new ResourceGuardConfigError(
+      `\`${name}\` is ${maxAgeMs}, above the ${INTROSPECTION_CACHE_MAX_AGE_MS} ms (60 seconds) ` +
+        `an introspection answer may be kept: a token revoked at the authorization server would ` +
+        `keep being accepted for that long`
+    );
+  }
+  return maxAgeMs;
 }
 
 /** Shape of the RFC 7662 introspection response QAuth returns. */
@@ -65,12 +102,19 @@ function audienceList(aud: string | string[] | undefined): string[] {
   return Array.isArray(aud) ? aud : [aud];
 }
 
-/** Reusable RFC 7662 introspection validator. */
+/**
+ * Reusable RFC 7662 introspection validator. It keeps each answer for its
+ * token, by hash, for up to 60 seconds and never past the token's `exp`
+ * (`cacheMaxAgeMs`, #750), so a token presented again within that time is
+ * answered without a call to the AS.
+ */
 export class IntrospectionValidator {
   private readonly endpoint: string;
   private readonly audience: string;
   private readonly authorization: string;
   private readonly fetchImpl: FetchLike;
+  /** Answers kept per token; `undefined` when `cacheMaxAgeMs` is 0. */
+  private readonly cache: IntrospectionAnswerCache | undefined;
 
   constructor(options: IntrospectionValidatorOptions) {
     this.endpoint = options.endpoint;
@@ -82,6 +126,8 @@ export class IntrospectionValidator {
     const basic = btoa(`${options.client.clientId}:${options.client.clientSecret}`);
     this.authorization = `Basic ${basic}`;
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
+    const maxAgeMs = resolveIntrospectionCacheMaxAge(options.cacheMaxAgeMs, 'cacheMaxAgeMs');
+    this.cache = maxAgeMs > 0 ? new IntrospectionAnswerCache({ maxAgeMs }) : undefined;
   }
 
   /**
@@ -106,6 +152,33 @@ export class IntrospectionValidator {
    * Reasons are short and non-sensitive; the token is never echoed.
    */
   async validate(token: string): Promise<ValidatedToken> {
+    const cache = this.cache;
+    if (cache === undefined) {
+      return this.verdict(await this.introspect(token));
+    }
+    const key = await introspectionCacheKey(token);
+    const answer = cache.get(key) ?? (await cache.answerOnce(key, () => this.introspect(token)));
+    // A copy: the kept answer is read again by every later request.
+    return this.verdict(structuredClone(answer));
+  }
+
+  /**
+   * Forget the answer kept for `token`, so the next {@link validate} asks the
+   * AS again. Does nothing when no answer is kept.
+   */
+  async forget(token: string): Promise<void> {
+    if (this.cache === undefined) {
+      return;
+    }
+    this.cache.forget(await introspectionCacheKey(token));
+  }
+
+  /**
+   * Ask the AS about `token`: its answer, unread.
+   *
+   * @throws {IntrospectionError} when the call fails: see {@link validate}.
+   */
+  private async introspect(token: string): Promise<IntrospectionAnswer> {
     // One deadline for the request and the body read alike.
     const signal = AbortSignal.timeout(INTROSPECTION_TIMEOUT_MS);
     let response: Awaited<ReturnType<FetchLike>>;
@@ -144,9 +217,9 @@ export class IntrospectionValidator {
       throw new IntrospectionError(`introspection request failed with status ${response.status}`);
     }
 
-    let body: IntrospectionResponse;
+    let body: unknown;
     try {
-      body = (await response.json()) as IntrospectionResponse;
+      body = await response.json();
     } catch (err) {
       // A 2xx with an unparseable body is a broken/misbehaving AS — again an
       // operational fault rather than an invalid token.
@@ -154,7 +227,17 @@ export class IntrospectionValidator {
         isTimeout(err) ? 'introspection request timed out' : 'malformed introspection response'
       );
     }
+    // RFC 7662 §2.2: the answer is a JSON object. Anything else is no answer,
+    // and is not kept.
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      throw new IntrospectionError('malformed introspection response');
+    }
+    return body as IntrospectionAnswer;
+  }
 
+  /** What an answer says of its token, read afresh for every request. */
+  private verdict(answer: IntrospectionAnswer): ValidatedToken {
+    const body = answer as unknown as IntrospectionResponse;
     if (!body.active) {
       throw new InvalidTokenError('token is not active');
     }

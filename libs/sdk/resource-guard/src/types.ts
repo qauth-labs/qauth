@@ -280,6 +280,21 @@ export interface ResourceGuardConfig {
   introspectionClient?: IntrospectionClientCredentials;
 
   /**
+   * How long (ms) an introspection answer is kept for its token, keyed by the
+   * token's SHA-256 hash (#750). Defaults to 60_000 (60 seconds), the most
+   * QAuth's standard for resource servers allows: a token presented again
+   * within that time is answered without a call to the AS, so the AS's
+   * per-client introspection budget is spent per distinct token, not per
+   * request. An active answer is never kept past the `exp` it reports; an
+   * inactive one is kept the full time, since it only refuses; a failed call
+   * is never kept. A lower value is allowed, and `0` keeps nothing. A higher
+   * one is refused with `ResourceGuardConfigError`: a token the AS revokes
+   * stays accepted here for as long as its answer is kept. Each guard keeps
+   * up to 1,000 tokens' answers.
+   */
+  introspectionCacheTtlMs?: number;
+
+  /**
    * Whether to check the post-quantum half of a hybrid token (#741, #1249):
    * its ML-DSA signature, and its SLH-DSA signature; see {@link PqcMode}.
    *

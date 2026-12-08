@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FetchLike } from '../types';
-import { IntrospectionError, InvalidTokenError } from './errors';
+import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors';
 import { IntrospectionValidator } from './introspection-validator';
 
 const ENDPOINT = 'https://auth.example.com/oauth/introspect';
@@ -253,5 +253,128 @@ describe('IntrospectionValidator — sender-constrained tokens (RFC 9449 §6.2, 
       fakeFetch({ body: { active: false, token_type: 'DPoP', cnf: DPOP_CNF } })
     );
     await expect(validator.validate('x')).rejects.toThrow(/not active/);
+  });
+});
+
+describe('IntrospectionValidator — the answer cache (#750)', () => {
+  const NOW_MS = Date.UTC(2026, 11, 8, 12, 0, 0);
+  const EXP = NOW_MS / 1000 + 900;
+  const ACTIVE = { active: true, sub: 'user-1', scope: 'mcp:read', aud: RESOURCE, exp: EXP };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW_MS);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A validator whose AS answers `body` (or `status`) and counts its calls. */
+  function counted(
+    response: { ok?: boolean; status?: number; body: unknown },
+    cacheMaxAgeMs?: number
+  ) {
+    const calls: string[] = [];
+    const validator = new IntrospectionValidator({
+      endpoint: ENDPOINT,
+      audience: RESOURCE,
+      client: CLIENT,
+      fetch: fakeFetch(response, (_input, init) => {
+        calls.push(new URLSearchParams(String(init?.['body'])).get('token') ?? '');
+      }),
+      ...(cacheMaxAgeMs === undefined ? {} : { cacheMaxAgeMs }),
+    });
+    return { validator, calls };
+  }
+
+  it('answers a repeated token from its cache without a call', async () => {
+    const { validator, calls } = counted({ body: ACTIVE });
+    const first = await validator.validate('token-a');
+    vi.setSystemTime(NOW_MS + 59_000);
+    const second = await validator.validate('token-a');
+
+    expect(calls).toEqual(['token-a']);
+    expect(second).toEqual(first);
+    expect(second.sub).toBe('user-1');
+  });
+
+  it('asks again for another token, and for the same one once 60 seconds have passed', async () => {
+    const { validator, calls } = counted({ body: ACTIVE });
+    await validator.validate('token-a');
+    await validator.validate('token-b');
+    vi.setSystemTime(NOW_MS + 60_000);
+    await validator.validate('token-a');
+
+    expect(calls).toEqual(['token-a', 'token-b', 'token-a']);
+  });
+
+  it('never answers from the cache past the exp the AS reported', async () => {
+    const { validator, calls } = counted({ body: { ...ACTIVE, exp: NOW_MS / 1000 + 5 } });
+    await validator.validate('token-a');
+    vi.setSystemTime(NOW_MS + 5_000);
+    await validator.validate('token-a');
+
+    expect(calls).toEqual(['token-a', 'token-a']);
+  });
+
+  it('keeps a refusal too, and refuses the repeat the same way without a call', async () => {
+    const { validator, calls } = counted({ body: { active: false } });
+    await expect(validator.validate('token-a')).rejects.toThrow(/not active/);
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(InvalidTokenError);
+
+    expect(calls).toEqual(['token-a']);
+  });
+
+  it('keeps no failed call: a 429 from the AS is asked again', async () => {
+    const { validator, calls } = counted({ ok: false, status: 429, body: {} });
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
+
+    expect(calls).toEqual(['token-a', 'token-a']);
+  });
+
+  it('refuses an answer that is not a JSON object as malformed, and keeps nothing', async () => {
+    const { validator, calls } = counted({ body: null });
+    await expect(validator.validate('token-a')).rejects.toThrow('malformed introspection response');
+    await expect(validator.validate('token-a')).rejects.toBeInstanceOf(IntrospectionError);
+
+    expect(calls).toEqual(['token-a', 'token-a']);
+  });
+
+  it('hands every caller its own copy of the claims', async () => {
+    const { validator } = counted({ body: ACTIVE });
+    const first = await validator.validate('token-a');
+    first.scopes.push('mcp:admin');
+    (first.raw as Record<string, unknown>)['scope'] = 'mcp:admin';
+
+    const second = await validator.validate('token-a');
+    expect(second.scopes).toEqual(['mcp:read']);
+    expect(second.raw['scope']).toBe('mcp:read');
+  });
+
+  it('forgets a token on request', async () => {
+    const { validator, calls } = counted({ body: ACTIVE });
+    await validator.validate('token-a');
+    await validator.forget('token-a');
+    await validator.validate('token-a');
+
+    expect(calls).toEqual(['token-a', 'token-a']);
+  });
+
+  it('keeps nothing with cacheMaxAgeMs 0', async () => {
+    const { validator, calls } = counted({ body: ACTIVE }, 0);
+    await validator.validate('token-a');
+    await validator.validate('token-a');
+
+    expect(calls).toEqual(['token-a', 'token-a']);
+  });
+
+  it('refuses a cache age above 60 seconds, or one that is not a whole number of ms', () => {
+    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(ResourceGuardConfigError);
+    expect(() => counted({ body: ACTIVE }, 60_001)).toThrow(/above the 60000 ms/);
+    for (const age of [-1, 1.5, Number.NaN]) {
+      expect(() => counted({ body: ACTIVE }, age)).toThrow(/whole number of milliseconds/);
+    }
   });
 });

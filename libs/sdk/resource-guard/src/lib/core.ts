@@ -31,7 +31,10 @@ import {
   ResourceGuardConfigError,
   type ResourceGuardError,
 } from './errors.js';
-import { IntrospectionValidator } from './introspection-validator.js';
+import {
+  IntrospectionValidator,
+  resolveIntrospectionCacheMaxAge,
+} from './introspection-validator.js';
 import { JwksCache, type JwksCacheTiming, resolveJwksCacheTiming } from './jwks-cache.js';
 import { AccessTokenVerifier, type VerifiedAccessToken } from './jwt-validator.js';
 import { KidDenylist } from './kid-denylist.js';
@@ -226,10 +229,12 @@ export class ResourceGuard {
       // active after verifying it as a JWT it signed, so a bearer the JWKS
       // cannot verify can never be active and is refused here without an
       // introspection call. Without this gate every inbound bearer, made-up
-      // ones included, costs one call against the AS's per-caller
-      // introspection rate limit (30/min by default) — anyone able to reach
-      // this RS could empty that budget and have every valid token answered
-      // with an upstream 429 for the rest of the window. The introspection
+      // ones included, costs one call against this RS's introspection
+      // budget at the AS (QAuth's: 600 a minute per client by default, #750)
+      // — anyone able to reach this RS could empty that budget and have every
+      // valid token answered with an upstream 429 for the rest of the window.
+      // A token that passes is asked about once per cache age (60 seconds by
+      // default, `introspectionCacheTtlMs`), not once per request. The introspection
       // verdict stays authoritative: it reflects revocation and carries the
       // detached PQC signature, neither of which the local check can see.
       //
@@ -286,10 +291,16 @@ export class ResourceGuard {
             return introspected;
           }
           await checkDetachedSignatures(pqc, checks, token, assertion, verified.token.expiresAt, {
-            fetch: async () => ({
-              transport: introspected.raw,
-              lasting: carriesSignatures(introspected.raw, assertion.hbs !== undefined),
-            }),
+            fetch: async () => {
+              const lasting = carriesSignatures(introspected.raw, assertion.hbs !== undefined);
+              // An answer that lacks a signature is not kept either (#750):
+              // the next request asks the AS again rather than reading the
+              // same gap from the cache.
+              if (!lasting) {
+                await introspection.forget(token);
+              }
+              return { transport: introspected.raw, lasting };
+            },
           });
           return { ...introspected, pqcVerified: true };
         },
@@ -381,6 +392,11 @@ export class ResourceGuard {
       audience: this.resource,
       client,
       fetch: config.fetch,
+      // Checked under the config's own name: at most 60 seconds (#750).
+      cacheMaxAgeMs: resolveIntrospectionCacheMaxAge(
+        config.introspectionCacheTtlMs,
+        'introspectionCacheTtlMs'
+      ),
     });
   }
 
