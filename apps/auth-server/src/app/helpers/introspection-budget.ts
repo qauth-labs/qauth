@@ -12,15 +12,24 @@ import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit
  *   the client's own `introspection_rate_limit`, or the deployment's
  *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`. One resource
  *   server's calls never spend another's budget, whatever address either
- *   calls from;
+ *   calls from. A client past it is refused before its secret is hashed;
  * - **per realm and client address**, only the requests whose client
  *   authentication fails (`INTROSPECT_RATE_LIMIT`): an address past that
- *   count has every request refused before its credentials are checked, so
- *   a stranger cannot make the server hash secrets without end, and a
- *   resource server whose credentials are right is never counted there.
+ *   count has every request refused before its credentials are checked, a
+ *   resource server's own included, until the window ends. A resource server
+ *   whose credentials are right is never counted there.
+ *
+ * Each count is read before a secret is hashed and made after the check, so
+ * requests already being checked when a count is reached still complete:
+ * past a count, the most hashed in a window is the count plus the checks
+ * then in flight, which the Argon2 queue bounds (`PASSWORD_HASH_QUEUE_LIMIT`).
  */
 
-/** The client a request to `/oauth/introspect` authenticated as, set by the route's first step. */
+/**
+ * The client a request to `/oauth/introspect` names, set by the route's first
+ * step once the client is found and before its secret is checked. The
+ * handler runs only once it authenticated.
+ */
 export interface IntrospectionCaller {
   /** The realm of the request. */
   readonly realmId: string;
@@ -35,29 +44,30 @@ export interface IntrospectionCaller {
 
 const callers = new WeakMap<object, IntrospectionCaller>();
 
-/** Record the client `request` authenticated as. */
+/** Record the client `request` names, found and about to be checked. */
 export function rememberIntrospectionCaller(request: object, caller: IntrospectionCaller): void {
   callers.set(request, caller);
 }
 
 /**
- * The client `request` authenticated as.
+ * The client `request` names: in the handler, the client it authenticated as.
  *
- * @throws {Error} before the route's client authentication, which sets it
+ * @throws {Error} before the route's first step found the client
  */
 export function introspectionCallerOf(request: object): IntrospectionCaller {
   const caller = callers.get(request);
   if (caller === undefined) {
-    throw new Error('The introspection budget is counted after client authentication');
+    throw new Error('The introspection budget is read once the route found the client');
   }
   return caller;
 }
 
 /**
- * The bucket key of an authenticated client's introspection budget: the
- * realm and the client's row id, whatever address it calls from.
+ * The bucket key of a client's introspection budget: the realm and the
+ * client's row id, whatever address it calls from. Read before the client's
+ * secret is checked, counted only once it authenticated.
  *
- * @throws {Error} before the route's client authentication
+ * @throws {Error} before the route's first step found the client
  */
 export function introspectionClientRateLimitKey(request: object): string {
   const caller = introspectionCallerOf(request);

@@ -279,11 +279,18 @@ export function extractClientCredentials(
  * is computed, and counts the refusal. Only a client that exists, is usable
  * and authenticates with a secret gets that far; every other request is the
  * same `invalid_client` as before.
+ *
+ * `options.beforeSecretCheck`, when given, runs with the client found, once
+ * it may authenticate with a secret, and before its secret is hashed: a
+ * caller refuses there what it would refuse after the check anyway, such as
+ * a client past its introspection budget (#750), without paying for the
+ * hash. What it throws, the call throws.
  */
 export async function authenticateClient(
   fastify: FastifyInstance,
   realmId: string,
-  creds: ExtractedClientCredentials
+  creds: ExtractedClientCredentials,
+  options: { beforeSecretCheck?: (client: OAuthClientLike) => Promise<void> } = {}
 ): Promise<OAuthClientLike> {
   const client = await fastify.repositories.oauthClients.findByClientId(realmId, creds.clientId);
   // A disabled or operator-suspended client authenticates nothing.
@@ -293,6 +300,7 @@ export async function authenticateClient(
   if (!acceptsClientSecret(client.tokenEndpointAuthMethod)) {
     throw new InvalidClientError();
   }
+  await options.beforeSecretCheck?.(client);
   let valid: boolean;
   try {
     valid = await fastify.passwordHasher.verifyPassword(

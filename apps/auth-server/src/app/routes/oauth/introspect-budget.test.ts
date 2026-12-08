@@ -137,6 +137,33 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
     }
   });
 
+  it('refuses a client past its budget before checking its secret', async () => {
+    const { introspect, verifyPassword } = await buildApp();
+    for (let call = 0; call < 3; call += 1) {
+      expect((await introspect('rs-a')).statusCode).toBe(200);
+    }
+    expect(verifyPassword).toHaveBeenCalledTimes(3);
+
+    // A flood with the right secret, past the budget, hashes nothing more.
+    for (let call = 0; call < 5; call += 1) {
+      expect((await introspect('rs-a')).statusCode).toBe(429);
+    }
+    expect(verifyPassword).toHaveBeenCalledTimes(3);
+  });
+
+  it("never spends a client's budget on a request that does not authenticate as it", async () => {
+    const { introspect } = await buildApp();
+    // Wrong secrets naming rs-a, from two other addresses, each below its
+    // count of refusals.
+    expect((await introspect('rs-a', 'wrong-secret', '198.51.100.1')).statusCode).toBe(401);
+    expect((await introspect('rs-a', 'wrong-secret', '198.51.100.2')).statusCode).toBe(401);
+    // rs-a still has its whole budget.
+    for (let call = 0; call < 3; call += 1) {
+      expect((await introspect('rs-a')).statusCode).toBe(200);
+    }
+    expect((await introspect('rs-a')).statusCode).toBe(429);
+  });
+
   it("takes a client's own budget over the deployment's", async () => {
     const { introspect } = await buildApp();
     expect((await introspect('rs-small')).statusCode).toBe(200);
@@ -167,7 +194,10 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
     for (const clientId of ['rs-a', 'rs-a', 'rs-a', 'rs-b', 'rs-b', 'rs-b']) {
       expect((await introspect(clientId)).statusCode).toBe(200);
     }
-    // And a refusal after them is the first the address has.
-    expect((await introspect('rs-a', 'wrong-secret')).statusCode).toBe(401);
+    // And a refusal after them, naming a client within its budget, is the
+    // first the address has.
+    expect((await introspect('rs-small', 'wrong-secret')).statusCode).toBe(401);
+    expect((await introspect('rs-small', 'wrong-secret')).statusCode).toBe(401);
+    expect((await introspect('rs-small', 'wrong-secret')).statusCode).toBe(429);
   });
 });

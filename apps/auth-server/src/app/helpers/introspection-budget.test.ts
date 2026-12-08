@@ -43,9 +43,9 @@ describe('the introspection budgets (#750)', () => {
     );
   });
 
-  it('never counts a request against a budget before its client authenticated', () => {
-    expect(() => introspectionClientRateLimitKey({})).toThrow(/after client authentication/);
-    expect(() => introspectionBudgetOf({}, 600)).toThrow(/after client authentication/);
+  it('reads no budget before the route found the client', () => {
+    expect(() => introspectionClientRateLimitKey({})).toThrow(/once the route found the client/);
+    expect(() => introspectionBudgetOf({}, 600)).toThrow(/once the route found the client/);
   });
 
   it("takes the client's own budget, or the deployment's when it has none", () => {

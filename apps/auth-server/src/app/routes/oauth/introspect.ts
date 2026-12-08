@@ -48,10 +48,11 @@ import {
  *   checked before the handler, in the route's `preHandler`.
  * - Counts each authenticated client's requests against its own budget
  *   (#750): the client's `introspection_rate_limit`, or
- *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`. Per realm
- *   and address it counts only the requests whose client authentication
- *   fails (`INTROSPECT_RATE_LIMIT`), and past that count refuses every
- *   request from the address before checking its credentials
+ *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`; a client
+ *   past it is refused before its secret is hashed. Per realm and address it
+ *   counts only the requests whose client authentication fails
+ *   (`INTROSPECT_RATE_LIMIT`), and past that count refuses every request
+ *   from the address before checking its credentials
  *   (`helpers/introspection-budget.ts`).
  * - Returns token activity and selected claims for valid tokens.
  * - Returns active: false for invalid, expired, or cross-client tokens.
@@ -151,26 +152,44 @@ function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): 
 }
 
 export default async function (fastify: FastifyInstance) {
-  // The count, per realm and client address, of the requests whose client
-  // authentication failed (#750): read before the credentials are checked,
-  // counted after a refusal. A request that authenticates is counted against
-  // its client's budget instead (the route's own limit), so a resource
-  // server's traffic never fills its address's count. None where no rate
-  // limiter is registered (RATE_LIMIT_ENABLED=false).
-  const refusalsByAddress =
-    typeof fastify.createRateLimit === 'function'
-      ? fastify.createRateLimit({
-          max: env.INTROSPECT_RATE_LIMIT,
-          timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
-          keyGenerator: introspectionRefusalRateLimitKey,
-        })
-      : undefined;
+  // The route's counts (#750), made in its first step rather than by a
+  // route-level limit, as each is read before the client's secret is hashed
+  // and counted after the check. None where no rate limiter is registered
+  // (RATE_LIMIT_ENABLED=false).
+  const counting = typeof fastify.createRateLimit === 'function';
+  // Per realm and client address, the requests whose client authentication
+  // failed. A request that authenticates is never counted here, so a
+  // resource server's traffic never fills its address's count.
+  const refusalsByAddress = counting
+    ? fastify.createRateLimit({
+        max: env.INTROSPECT_RATE_LIMIT,
+        timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+        keyGenerator: introspectionRefusalRateLimitKey,
+      })
+    : undefined;
+  // Per realm and client, the requests the client authenticated: its own
+  // budget or the deployment's, whatever address it calls from, so one
+  // resource server's calls never spend another's, and a caller without the
+  // client's secret cannot spend it.
+  const callsByClient = counting
+    ? fastify.createRateLimit({
+        max: (request: FastifyRequest) =>
+          introspectionBudgetOf(request, env.INTROSPECT_CLIENT_RATE_LIMIT),
+        timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+        keyGenerator: introspectionClientRateLimitKey,
+      })
+    : undefined;
 
   /**
    * The route's first step: authenticate the calling client (RFC 7662 §2.1),
-   * and remember it for its budget and the handler. An address past its count
-   * of refusals is refused (429) before its credentials are checked, so a
-   * stranger cannot make the server hash secrets without end.
+   * count it, and remember it for the handler.
+   *
+   * Nothing is hashed for a request that would be refused anyway: an address
+   * past its count of refusals is refused (429) before its credentials are
+   * read, and a client past its budget before its secret is checked, so
+   * neither a stranger nor a client's own flood makes the server hash
+   * secrets without end. Past its budget the 429 answers whoever names the
+   * client; only a request that authenticates spends the budget.
    */
   async function authenticateCaller(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const startTime = Date.now();
@@ -187,8 +206,30 @@ export default async function (fastify: FastifyInstance) {
     let client;
     try {
       const creds = extractClientCredentials(request, body.client_id, body.client_secret);
-      client = await authenticateClient(fastify, realm.id, creds);
+      client = await authenticateClient(fastify, realm.id, creds, {
+        beforeSecretCheck: async (found) => {
+          rememberIntrospectionCaller(request, {
+            realmId: realm.id,
+            client: found,
+            startedAt: startTime,
+          });
+          if (callsByClient === undefined) return;
+          const count = await callsByClient(request, { increment: false });
+          if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
+        },
+      });
     } catch (err) {
+      // A client past its budget: not a failed authentication, and not
+      // counted against the address.
+      if (err instanceof TooManyRequestsError) throw err;
+      // Counted at once, before the event and the response-time floor, so a
+      // burst from one address meets its count as soon as possible. Only a
+      // refusal of the credentials counts: a secret check shed under load
+      // (#751) or an outage says nothing of the caller.
+      const refusals =
+        err instanceof InvalidClientError && refusalsByAddress !== undefined
+          ? await refusalsByAddress(request)
+          : undefined;
       // The caller did not authenticate: its claimed `client_id` is not
       // recorded as the event's client.
       await emitUserEvent(
@@ -198,15 +239,16 @@ export default async function (fastify: FastifyInstance) {
         { realmId: realm.id, actor: 'client' }
       );
       await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
-      // Only a refusal of the credentials counts: a secret check shed under
-      // load (#751) or an outage says nothing of the caller.
-      if (err instanceof InvalidClientError && refusalsByAddress !== undefined) {
-        const count = await refusalsByAddress(request);
-        if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
+      if (refusals !== undefined && !refusals.isAllowed && refusals.isExceeded) {
+        tooManyRequests(reply, refusals);
       }
       throw err;
     }
-    rememberIntrospectionCaller(request, { realmId: realm.id, client, startedAt: startTime });
+
+    if (callsByClient !== undefined) {
+      const count = await callsByClient(request);
+      if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
+    }
   }
 
   fastify.withTypeProvider<ZodTypeProvider>().post(
@@ -217,7 +259,8 @@ export default async function (fastify: FastifyInstance) {
           'RFC 7662 token introspection. Send access token and client credentials in application/x-www-form-urlencoded body. Returns active and claims when token is valid for the client.',
         tags: ['OAuth', 'Introspection'],
         'x-qauth-stability': 'stable',
-        'x-qauth-errors': [400, 401, 503],
+        // 429: the route's counts, made in its first step (#750).
+        'x-qauth-errors': [400, 401, 429, 503],
         body: introspectRequestSchema,
         response: {
           200: introspectResponseSchema,
@@ -228,19 +271,13 @@ export default async function (fastify: FastifyInstance) {
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
         // (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
-        // The budget of the authenticated client (#750), counted after the
-        // route's first step authenticated it, whatever address it calls
-        // from: one resource server's calls never spend another's budget.
-        rateLimit: {
-          hook: 'preHandler',
-          max: (request: FastifyRequest) =>
-            introspectionBudgetOf(request, env.INTROSPECT_CLIENT_RATE_LIMIT),
-          timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
-          keyGenerator: introspectionClientRateLimitKey,
-        },
+        // Not the deployment's limit per address (#750): the route counts
+        // each authenticated client against its own budget, and each address
+        // only for its failed client authentications, in its first step
+        // (`authenticateCaller`), where each count is read before a secret
+        // is hashed.
+        rateLimit: false,
       },
-      // Before the route's limit, which @fastify/rate-limit appends to the
-      // route's own preHandler hooks.
       preHandler: [authenticateCaller],
     },
     async (request, reply) => {
