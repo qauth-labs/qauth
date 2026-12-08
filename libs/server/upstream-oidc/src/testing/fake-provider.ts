@@ -4,7 +4,7 @@ import {
   extractJwsSigningInput,
   getSignatureBackend,
   jwsSigningInputDigest,
-  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
 } from '@qauth-labs/core-crypto';
 import {
   createLocalJWKSet,
@@ -369,7 +369,8 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     accessTokens.set(accessToken, issued.person);
     if (pqcPair !== undefined && postQuantum !== undefined) {
       const hybridHeader = {
-        pqc_ver: PQC_PARALLEL_HYBRID_ID,
+        // A pair's version, as QAuth's own pairs sign.
+        pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
         pqc_alg: 'ML-DSA-65',
         pqc_kid: pqcKid,
       };

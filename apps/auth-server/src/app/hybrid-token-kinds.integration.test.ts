@@ -8,6 +8,7 @@ import {
   PQC_ALG_ML_DSA_87,
   PQC_HBS_ALG_SLH_DSA_SHA2_128F,
   PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
 } from '@qauth-labs/core-crypto';
 import {
   createFixtureNetwork,
@@ -928,7 +929,8 @@ async function fakeIssuer(net: FixtureNetwork): Promise<FakeIssuer> {
           alg: 'EdDSA',
           typ: ID_JAG_TYP,
           kid: 'idp-ed-1',
-          pqc_ver: PQC_PARALLEL_HYBRID_ID,
+          // A pair's version, as QAuth's own pairs sign.
+          pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
           pqc_alg: PQC_ALG_ML_DSA_65,
           pqc_kid: 'idp-ml-1',
         })
