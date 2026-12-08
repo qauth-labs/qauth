@@ -146,7 +146,7 @@ export const DELIVERY_TRACKS: DeliveryTrack[] = [
     name: 'Federation + PQC (long-term platform)',
     state: 'partial',
     summary:
-      'Identifier abstraction, the gate this track waited on, shipped and closed. Wallet federation completes a browser sign-in end to end behind a default-off flag — HAIP profile wiring (#377) and the same-device return leg (#405) both landed 2026-09-11 — with the real-wallet interoperability pass still open; PQC hybrid signing shipped behind a default-off flag, and is on by default since #1195. See the feature rows below.',
+      'Identifier abstraction, the gate this track waited on, shipped and closed. Wallet federation completes a browser sign-in end to end behind a default-off flag — HAIP profile wiring (#377) and the same-device return leg (#405) both landed 2026-09-11 — with the real-wallet interoperability pass still open. PQC hybrid signing shipped behind a default-off flag, and is on by default since #1195. See the feature rows below.',
   },
 ];
 
@@ -311,6 +311,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     summary:
       "Operator-realm admins add, list, disable, enable and delete realms through the admin API, add and remove a realm's endpoint hosts, and create and read a live realm's paired sandbox realm (#694, ADR-019 Decisions 1 and 11). A new realm's issuer host comes from its issuer and is permanent; hosts are unique across every realm, sandbox twins included, and a wildcard is refused. Creating a realm or a sandbox and deleting a realm are security operations that need `qauth:admin:security` and an approval; a realm-local admin does none of them, and the operator realm is never disabled or deleted. In simple mode the default realm is also the operator realm, and the operator-realm split comes before any other realm: one security operation (`qauth realm split`) gives the operator realm a permanent host of its own, moves the operator flag to it, revokes the default realm's admins' grants on every realm and enrols the operator realm's first admin by a one-time URL. Open: the admin console's screens for them (#677, #678).",
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
+    id: 'node-sdk',
+    feature: 'Node SDK',
+    state: 'partial',
+    summary:
+      '`@qauth-labs/node` signs users in to a server-side app or a backend for frontend (ADR-018 §6, #598): redirect login with PKCE S256, `state` and `nonce`, a single-use pending login bound to the browser by a cookie, the `iss` response parameter checked against the pinned issuer, the ID token validated (signature, `iss`, `aud`, `azp`, `exp`, `nonce`, and `auth_time` when `max_age` was sent), and the code redeemed with `client_secret_basic`, `client_secret_post`, `private_key_jwt` or PKCE alone. It depends on `jose` alone, works on Web `Request` and `Response`, has Fastify and Express adapters, and passes the shared client vectors. Open: sessions, refresh, logout and token exchange (#676), and the experimental first-party subpath (#717).',
   },
   {
     id: 'admin-console',

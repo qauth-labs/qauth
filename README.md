@@ -72,6 +72,9 @@ the open work.
 - Resource indicators (RFC 8707): each token is bound to its audience.
 - Client registration by Client ID Metadata Document (CIMD). RFC 7591 dynamic
   registration remains as a fallback.
+- [`@qauth-labs/node`](./libs/sdk/node/README.md) signs users in to a
+  server-side app or a backend for frontend: redirect login with PKCE, `state`,
+  `nonce` and `iss` checked, and the ID token validated.
 
 **MCP servers and AI agents**
 

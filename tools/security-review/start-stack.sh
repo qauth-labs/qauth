@@ -128,6 +128,9 @@ fi
 : "${JWT_PRIVATE_KEY:=$(cat "$STATE_DIR/jwt-private.pem")}"
 : "${JWT_PUBLIC_KEY:=$(cat "$STATE_DIR/jwt-public.pem")}"
 : "${JWT_ISSUER:=http://localhost:${PORT}}"
+# As the CI smoke test (#1195 turned hybrid signing on by default): the review
+# image builds no native ML-DSA binding, and a signer without it refuses to boot.
+: "${HYBRID_SIGNING_ENABLED:=false}"
 : "${SESSION_COOKIE_SECRET:=$(cat "$STATE_DIR/session-secret")}"
 : "${SESSION_COOKIE_SECURE:=false}"
 : "${KEK_PATH:=$STATE_DIR/kek}"
@@ -135,7 +138,8 @@ fi
 : "${EMAIL_FROM_ADDRESS:=noreply@example.test}"
 : "${EMAIL_BASE_URL:=http://localhost:${PORT}}"
 export NODE_ENV HOST PORT LOG_LEVEL DATABASE_URL REDIS_URL REDIS_HOST REDIS_PORT \
-  JWT_PRIVATE_KEY JWT_PUBLIC_KEY JWT_ISSUER SESSION_COOKIE_SECRET SESSION_COOKIE_SECURE KEK_PATH \
+  JWT_PRIVATE_KEY JWT_PUBLIC_KEY JWT_ISSUER HYBRID_SIGNING_ENABLED SESSION_COOKIE_SECRET \
+  SESSION_COOKIE_SECURE KEK_PATH \
   EMAIL_PROVIDER EMAIL_FROM_ADDRESS EMAIL_BASE_URL
 
 # --- Migrations: drizzle-kit, into the table the migration runner reads ------

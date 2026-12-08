@@ -1,0 +1,43 @@
+{
+  "name": "node",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/sdk/node/src",
+  "projectType": "library",
+  "tags": ["scope:sdk", "type:sdk"],
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.spec.json --noEmit"
+      }
+    },
+    "test": {
+      "dependsOn": [
+        {
+          "projects": ["shared-test-vectors"],
+          "target": "sdk-vectors"
+        }
+      ],
+      "metadata": {
+        "description": "vitest run, after shared-test-vectors:sdk-vectors, which runs the shared vector families this SDK claims in vectors/claims.json through vectors/adapter.ts (#597, #598)."
+      }
+    },
+    "build-npm": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/LICENSE",
+        {
+          "externalDependencies": ["@typescript/native-preview"]
+        }
+      ],
+      "outputs": ["{projectRoot}/dist"],
+      "options": {
+        "cwd": "{projectRoot}",
+        "commands": ["rm -rf dist", "tsgo -p tsconfig.npm.json"],
+        "parallel": false
+      }
+    }
+  },
+  "// targets": "to see all targets run: nx show project node --web"
+}

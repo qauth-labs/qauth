@@ -37,6 +37,7 @@ test-vectors/
 | `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response                                                | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597)       |
 | `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                                                       | RFC 7523 §3, RFC 10070 (#597)                                             |
 | `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                                                      | RFC 8693 §2.1 (#597)                                                      |
+| `client/id-token.json`               | The ID token checks at a redirect login's callback, `auth_time` against `max_age` included                          | OpenID Connect Core §3.1.3.7; fixed-seed throwaway Ed25519 keys (#598)    |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -48,8 +49,11 @@ too, in `libs/shared/interaction-client`.
 
 Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
 through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and
-the four `resource/` files. No client SDK exists yet; `libs/shared/test-vectors` checks the three
-`client/` files with readers written from their descriptions until one does. [SDKS.md](./SDKS.md)
+the four `resource/` files; `@qauth-labs/node` runs `pkce/s256`, `client/redirect-response`,
+`client/private-key-jwt` and `client/id-token` (#598). `libs/shared/test-vectors` also checks the
+three `client/` files of #597 with readers written from their descriptions, among them
+`client/token-exchange-request`, which `@qauth-labs/node` runs once it exchanges tokens (#676).
+[SDKS.md](./SDKS.md)
 says how an SDK runs the vectors, in any language, and which families each runs.
 
 `pqc/parallel-hybrid-jws` is the test-vector appendix of the Internet-Draft

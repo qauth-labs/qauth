@@ -1,0 +1,79 @@
+{
+  "name": "@qauth-labs/node",
+  "version": "0.0.0",
+  "description": "QAuth SDK for server-side apps and BFFs: OpenID Connect redirect login with PKCE, state, nonce and the iss check, and client authentication with a secret or private_key_jwt, on Web-standard Request and Response, with Fastify and Express adapters.",
+  "keywords": [
+    "oauth",
+    "oauth2.1",
+    "openid-connect",
+    "oidc",
+    "pkce",
+    "bff",
+    "login",
+    "qauth"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://docs.qauth.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qauth-labs/qauth.git",
+    "directory": "libs/sdk/node"
+  },
+  "bugs": {
+    "url": "https://github.com/qauth-labs/qauth/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fastify": "./src/fastify.ts",
+    "./express": "./src/express.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./fastify": {
+        "types": "./dist/fastify.d.ts",
+        "import": "./dist/fastify.js"
+      },
+      "./express": {
+        "types": "./dist/express.d.ts",
+        "import": "./dist/express.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "dependencies": {
+    "jose": "catalog:"
+  },
+  "peerDependencies": {
+    "fastify": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "fastify": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
+    "@vitest/ui": "catalog:",
+    "fastify": "catalog:",
+    "vitest": "catalog:"
+  }
+}

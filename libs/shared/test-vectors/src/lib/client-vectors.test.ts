@@ -6,9 +6,10 @@ import { loadVectors } from './load';
 
 /**
  * The client families (#597): checked against readers written here from each
- * file's description with `node:crypto` alone. No client SDK exists yet;
- * `@qauth-labs/node` claims these families when it does (#598, #676), and
- * these readers show what its adapter has to compute.
+ * file's description with `node:crypto` alone, which show the files can be
+ * implemented as written. `@qauth-labs/node` runs `client/redirect-response`
+ * and `client/private-key-jwt` through its adapter (#598), and
+ * `client/token-exchange-request` once it exchanges tokens (#676).
  */
 
 type Json = Record<string, unknown>;
