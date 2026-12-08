@@ -40,6 +40,8 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   HYBRID_PAIR_INCOMPLETE: 'libs/server/keys/src/lib/key-creation-errors.ts',
   HYBRID_SIGNING_DISABLED: 'libs/server/keys/src/lib/in-process-signer.ts',
   SPLIT_HYBRID_PAIR: 'libs/server/keys/src/lib/key-rotation-plan.ts',
+  // The signer's refusal of a hybrid signature for a key with no set (#1195).
+  NO_HYBRID_SET: 'libs/server/keys/src/lib/signer-errors.ts',
   // The hybrid token's protected-header members.
   pqc_ver: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   pqc_alg: 'libs/core/crypto/src/lib/hybrid-constants.ts',
@@ -57,6 +59,8 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   cookie_hmac: 'libs/server/keys/src/lib/key-purposes.ts',
   data_at_rest: 'libs/server/keys/src/lib/key-purposes.ts',
   pair_id: 'libs/infra/db/src/lib/schema/keys.ts',
+  // The JWKS member that names a classical token key's set (#1195).
+  pqc_algs: 'libs/server/keys/src/lib/published-keys.ts',
   realm_keys: 'libs/infra/db/src/lib/schema/keys.ts',
   // Introspection: its member (a carrier name since #1199), its failure reasons.
   pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
@@ -82,6 +86,7 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   pqcVerified: 'libs/sdk/resource-guard/src/lib/core.ts',
   mlDsaBackend: 'libs/fastify/plugins/signer/src/lib/ml-dsa-backend.ts',
   jwksCacheTtlMs: 'libs/sdk/resource-guard/src/lib/core.ts',
+  allowedAlgorithms: 'libs/sdk/resource-guard/src/lib/core.ts',
 };
 
 /** The file whose `PQC_MODES` lists the guard's `pqc` modes. */
@@ -111,8 +116,18 @@ const QUOTED: readonly { readonly text: string; readonly file: string; readonly 
     // The signature store's key prefix.
     { text: 'pqc-signature:', file: 'apps/auth-server/src/app/helpers/pqc-signature-store.ts' },
     {
-      text: 'holds an active classical (EdDSA or ES384) key without its ML-DSA key',
+      text: 'holds an active post-quantum token key without the classical (EdDSA or ES384) key of its set',
       file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+    },
+    // The move to the mode's key set (#1195): planned, held, refused.
+    {
+      text: 'the new keys are published now and sign from',
+      file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts',
+    },
+    { text: 'so the realm keeps it', file: 'libs/fastify/plugins/signer/src/lib/realm-keys.ts' },
+    {
+      text: 'has no ML-DSA partner, and hybrid signing is on',
+      file: 'libs/server/keys/src/lib/realm-key-boot.ts',
     },
     { text: 'no complete hybrid pair', file: 'libs/server/keys/src/lib/in-process-signer.ts' },
     { text: 'already holds a next', file: 'libs/server/keys/src/lib/key-creation-errors.ts' },

@@ -192,8 +192,8 @@ server → 200  ✅  (resource-guard verified signature, issuer, audience, scope
 
 ## ES384 tokens
 
-A QAuth realm signs its tokens with an Ed25519 key (`EdDSA`) or, once it
-moves to one, with a P-384 key (`ES384`). A hybrid token's classical signature is either one;
+A QAuth realm signs its tokens with a P-384 key (`ES384`), the default since
+QAuth 0.3.0 (#1195), or with an Ed25519 key (`EdDSA`) until it moves to one. A hybrid token's classical signature is either one;
 its post-quantum signature is checked the same way. This release accepts both
 by default, for access tokens and for security event tokens.
 
@@ -385,12 +385,13 @@ another way.
 
 ## Hybrid post-quantum tokens
 
-With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005), QAuth signs every
-access token twice: an ordinary JWS, signed with the realm's classical key
-(Ed25519, or P-384 since #1245), whose signed header carries
-`pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA signature over the
-same bytes: ML-DSA-65, or ML-DSA-87 for a realm whose pair has that partner
-(#1198). The JWKS publishes the ML-DSA public key beside the classical one, as
+With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005, on by default
+since QAuth 0.3.0, #1195), QAuth signs every access token with the realm's
+key set: an ordinary JWS, signed with the realm's classical key (P-384 by
+default, Ed25519 for a realm that has not moved yet), whose signed header
+carries `pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA signature
+over the same bytes: ML-DSA-87 by default, or ML-DSA-65 for a set that has
+that key (#1198). The JWKS publishes the ML-DSA public key beside the classical one, as
 a `kty: "AKP"` entry (RFC 9964). The bearer token stays small; the signature,
 4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87, does not travel with it. QAuth
 hands it out as `pqc_signature`, over introspection and from its reference
@@ -398,8 +399,8 @@ endpoint, `GET /pqc/signature?digest=<d>`, which needs no credentials. It also
 gives it to the client beside the token, as `access_token_pqc_signature`, and
 the client may pass it on in a `PQC-Signature` request header (ADR-022).
 
-A realm whose key set also has an SLH-DSA-SHA2-128f key (FIPS 205) signs each
-token a third time, with that hash-based key (ADR-022, the 2026-12-05
+A realm whose key set also has an SLH-DSA-SHA2-128f key (FIPS 205), as the
+default set does, signs each token a third time, with that hash-based key (ADR-022, the 2026-12-05
 amendment). Its signed header then names the carrier's
 `urn:qauth:jws:parallel-hybrid:v1-rc.1` and carries `pqc_hbs_alg` and
 `pqc_hbs_kid` too, and the JWKS publishes the SLH-DSA public key as another
@@ -411,12 +412,31 @@ field that long is over the header limits of nginx, Apache and Node.js.
 
 A guard that checks only the classical signature gains nothing from this:
 whoever can forge it sends a token without the `pqc_*` members, and it is
-accepted. The `pqc` option decides what the guard requires. Left unset, it is
-`'required'` while the AS JWKS publishes an `AKP` key, and `'off'` only while
-it publishes none. Unset or `'required'`, the guard also requires the
-hash-based signature while the JWKS publishes an SLH-DSA key (#1249), so a
-token whose header names none is refused: otherwise whoever could forge the
-classical and the ML-DSA signatures would leave the hash-based members out.
+accepted. The `pqc` option decides what the guard requires.
+
+**Left unset, `pqc` follows the key that signed the token** (#1195). QAuth's
+JWKS marks every classical token key, `EdDSA` or `ES384`, with `pqc_algs`: the
+post-quantum algorithms of its key set, `["ML-DSA-87", "SLH-DSA-SHA2-128f"]`
+for the default set, or `[]` for a key outside any set. The guard reads it
+from the key that verified the token, matched by `kid` and `alg`:
+
+- a non-empty list requires the ML-DSA signature, and the hash-based one too
+  when it names an SLH-DSA algorithm;
+- `[]` requires none. Such a key signs classical tokens while its realm waits
+  for its move to a key set, and until its retention ends; a token of a set
+  is never accepted without its signatures;
+- no `pqc_algs` on the key, or a malformed one (not an array of strings, or
+  more than 8 entries), keeps the whole-JWKS rule: `'required'` while the AS
+  JWKS publishes an `AKP` key, and `'off'` only while it publishes none. Under
+  that rule the guard also requires the hash-based signature while the JWKS
+  publishes an SLH-DSA key (#1249), so a token whose header names none is
+  refused: otherwise whoever could forge the classical and the ML-DSA
+  signatures would leave the hash-based members out.
+
+`'required'` refuses every token with a classical signature alone, whatever
+`pqc_algs` says. It requires the hash-based signature as the key's `pqc_algs`
+says, and by the whole-JWKS rule for a key without the member; the table's
+last column reads so.
 
 | `pqc`        | A token that asserts a post-quantum signature     | A token with a classical signature alone | A token without the hash-based signature, while the JWKS publishes an SLH-DSA key |
 | ------------ | ------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------- |
@@ -425,10 +445,13 @@ classical and the ML-DSA signatures would leave the hash-based members out.
 | `'off'`      | accepted on its classical signature, as before    | accepted                                 | accepted on its classical signature                                               |
 
 The default follows the issuer, not this package's version: a guard pointed at
-an issuer that signs hybrid refuses a token with a classical signature alone, and a
-guard pointed at a classical issuer validates exactly as before. `'accept'` is
-for a migration window, while tokens issued before the issuer turned hybrid
-signing on are still in flight (one access token lifetime). The guard logs the
+an issuer that signs hybrid refuses a token of a key set with a classical
+signature alone, and a guard pointed at a classical issuer validates exactly as
+before. A realm's move to a key set needs no `'accept'`: leave `pqc` unset
+until the realm has switched, and the classical tokens of the wait pass. A
+release of this package without the `pqc_algs` rule refuses them once the new
+set is published, so update the guard before the issuer. `'accept'` accepts a
+token with a classical signature alone, whatever its key; the guard logs the
 choice once, at start, as a downgrade. `'off'` checks the classical signature
 alone on purpose, with the algorithms `allowedAlgorithms` allows.
 
@@ -534,9 +557,9 @@ await app.register(resourceGuardPlugin, {
   relies on the introspection verdict; QAuth's introspection checks the
   ML-DSA half itself before it answers `active`.
 - The default reads the JWKS, not the issuer's switch. While the AS JWKS still
-  publishes its ML-DSA key, a guard with `pqc` unset refuses tokens with a
-  classical signature alone, also after the issuer turns hybrid signing off. Before
-  turning it off, set `pqc: 'accept'` on the guards, or retire the ML-DSA key
+  names a key set for the classical key, a guard with `pqc` unset refuses the
+  tokens that key signs alone, also after the issuer turns hybrid signing off.
+  Before turning it off, set `pqc: 'accept'` on the guards, or retire the set
   from the JWKS.
 - In introspection mode, a JWKS outage falls through to the introspection
   verdict only while the guard checks the classical signature alone: `pqc: 'off'`, or `pqc`
@@ -555,10 +578,11 @@ await app.register(resourceGuardPlugin, {
   an SLH-DSA key: the default from #1195, or an operator's
   `SIGNING_ALGORITHM_MODE` ending in `+slh-dsa-sha2-128f` earlier. A guard
   of an earlier release refuses every `v1-rc.1` token as an unsupported
-  carrier version. Once the JWKS publishes the SLH-DSA key, this release
-  refuses the realm's tokens that carry no hash-based signature, those of its
-  earlier key set included; #1195's upgrade note says how they keep being
-  accepted during the switch.
+  carrier version. With `pqc` unset, a key of the earlier set whose
+  `pqc_algs` names no SLH-DSA algorithm keeps its tokens passing without the
+  hash-based signature until its retention ends; QAuth's
+  [upgrade note](https://docs.qauth.dev/operate/upgrades/#hybrid-signing-is-on-by-default)
+  says the rest.
 - Get the JWKS and the introspection answer over a connection a quantum
   attacker cannot break, as the
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/)

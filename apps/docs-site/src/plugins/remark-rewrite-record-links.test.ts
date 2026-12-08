@@ -449,7 +449,12 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     //
     // 658 → 659 with the store decision #1248 recorded in ADR-022: one →
     // ROUTE (ADR-022 → ADR-005's #1248 amendment).
-    expect(extractAllLinks()).toHaveLength(659);
+    //
+    // 659 → 663 with hybrid signing on by default (#1195): two external links
+    // (an ADR's link to the upgrade note, the review's 2026-12-08 note to the
+    // PQC Operator Runbook) and two → ROUTE (ADR-005 → ADR-022, ADR-022 →
+    // ADR-005).
+    expect(extractAllLinks()).toHaveLength(663);
   });
 
   it('every link falls into exactly one of the four outcomes, with none left unresolved', () => {
@@ -597,7 +602,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // (its seven sources). Anchors unchanged.
     // The plain ML-DSA amendment to ADR-022 (#1241): 328 → 332 external (the
     // OpenID Foundation's post, OIDC DCR 1.0 §2, RFC 9964, RFC 9864).
-    expect(untouchedExternalOrAnchor).toBe(332 + 40);
+    // Hybrid signing on by default (#1195): 332 → 334 external (the upgrade
+    // note, and the review's note → the PQC Operator Runbook).
+    expect(untouchedExternalOrAnchor).toBe(334 + 40);
     //
     // The 2026-10-11 decisions on ADR-011: 228 → 229 route (net +1, see the total
     // above). External, anchors, blob and unresolved unchanged.
@@ -625,7 +632,9 @@ describe('rewriteRecordLink — the real docs/adr and docs/security corpus, enum
     // ADR-005 and ADR-019; ADR-005 → ADR-022).
     // The plain ML-DSA amendment (#1241): 258 → 259 route (ADR-005 → ADR-022).
     // The store decision of #1248: 259 → 260 route (ADR-022 → ADR-005).
-    expect(rewrittenToRoute).toBe(260);
+    // Hybrid signing on by default (#1195): 260 → 262 route (ADR-005 →
+    // ADR-022, ADR-022 → ADR-005).
+    expect(rewrittenToRoute).toBe(262);
     //
     // The 2026-12-03 amendment to ADR-005: 24 → 25 blob (the spec pin log).
     // External, anchors, route and unresolved unchanged.

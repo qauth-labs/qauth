@@ -466,7 +466,7 @@ Notes:
   end user and never carries one; `refresh_token` does **not** reissue one
   either (see [Refresh Token](#refresh-token-rotation)).
 - **`access_token_pqc_signature`** sits beside `access_token` when the server
-  signs hybrid (`HYBRID_SIGNING_ENABLED`, off by default): the access token's
+  signs hybrid (`HYBRID_SIGNING_ENABLED`, on by default since 0.3.0): the access token's
   detached ML-DSA signature, base64url without padding (ADR-022 §3). Every
   grant's response carries it for a hybrid token, and so does
   `POST /auth/login`; a classical token gets no such member. The
@@ -1372,13 +1372,16 @@ introspect before writes and actions that cannot be undone, where a revoked
 token must stop working within a minute
 ([Token checks at resource servers](/operate/token-checks/)).
 
-> When `HYBRID_SIGNING_ENABLED=true` (default off — see the
+> When `HYBRID_SIGNING_ENABLED=true` (the default since 0.3.0 — see the
 > [Status page](/reference/status/)), a successful response also carries
 > `pqc_signature` and `pqc_alg`: the token's detached ML-DSA signature and
 > its parameter set (`ML-DSA-65` or `ML-DSA-87`), delivered here because the
-> bearer JWT itself has no room for a second signature. Omitted whenever the
-> flag is off or the signature record isn't found; neither case affects the
-> `active` decision.
+> bearer JWT itself has no room for a second signature. A token of a set with
+> an SLH-DSA key, the default set, also gets `pqc_hbs_signature` and
+> `pqc_hbs_alg`. Omitted for a classical token, such as one a realm signs
+> with a key outside any set while it waits for its move (#1195), and
+> whenever the flag is off. With the flag on, a token of a set whose stored
+> signature is missing or does not verify is reported `active: false`.
 >
 > A verifier without client credentials, such as a resource server behind an
 > MCP client, gets the same two members from `GET /pqc/signature?digest=<d>`

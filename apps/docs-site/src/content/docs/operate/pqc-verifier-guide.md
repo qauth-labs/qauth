@@ -1,52 +1,63 @@
 ---
 title: PQC Verifier Guide
-description: How token verifiers behave when hybrid post-quantum signing (ADR-005) is enabled — what changes, what doesn't, and what to do if you validate the PQC signature.
+description: How token verifiers behave with hybrid post-quantum signing (ADR-005), on by default since 0.3.0 — what changes, what doesn't, and what to do if you validate the PQC signatures.
 sidebar:
   order: 6
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-08'
 ---
 
 This guide explains how token **verifiers** behave with QAuth's post-quantum
 hybrid-signing feature (ADR-005): what changes, what doesn't, and what — if
 anything — you need to do. The operator of the QAuth server has the
-[PQC Operator Runbook](/operate/pqc-runbook/): how to turn hybrid signing on
-and off, what to size and what to watch.
+[PQC Operator Runbook](/operate/pqc-runbook/): how hybrid signing runs, how to turn it
+off, how each realm moves to its key set, what to size and what to
+watch.
 
-> **TL;DR for existing integrators: nothing is required.** A classical,
-> Ed25519-only verifier keeps working **unchanged**. Hybrid signing is designed
-> so the bearer token stays an ordinary `EdDSA` JWS that stock JOSE libraries
-> validate byte-for-byte. Read on only if you want to _additionally_ validate
-> the post-quantum signature.
+> **TL;DR for existing integrators: accept `ES384`.** Hybrid signing is on by
+> default since 0.3.0, and a realm's tokens move from `EdDSA` to `ES384` once
+> (#1195). The bearer token stays an ordinary classical JWS that
+> stock JOSE libraries validate byte-for-byte, so a classical verifier keeps
+> working once its algorithm list holds `ES384`. Read on only if you want to
+> _additionally_ validate the post-quantum signatures.
 >
-> **On `@qauth-labs/resource-guard`, the guard validates it for you** once the
-> issuer publishes an ML-DSA key, with no credentials: it fetches the signature
-> by reference when no other source has it. See
+> **On `@qauth-labs/resource-guard`, the guard validates them for you**, with
+> no credentials: it fetches the signatures by reference when no other source
+> has them. Update it before the server: a guard of an earlier release refuses
+> the classical tokens a realm signs while it waits for its move. See
 > [Verifying with `resource-guard`](#5-verifying-with-resource-guard).
 
 ## Current status (read this first)
 
-Hybrid (Ed25519 + ML-DSA-65, or ML-DSA-87 where a realm chooses it) signing has **shipped** and is wired into the live
-token routes: `POST /oauth/token` and `POST /auth/login` issue hybrid-signed
+Hybrid signing has **shipped** and is wired into the live token routes: `POST /oauth/token` and `POST /auth/login` issue hybrid-signed
 access tokens whenever it's on, each with its detached PQC signature beside it
 in the response (`access_token_pqc_signature`), and `POST /oauth/introspect`
 returns the detached PQC component for a hybrid token (see
 [OAuth 2.1 Flow → Introspection](/integrate/oauth-flow/#token-introspection-rfc-7662)).
-It is a **capability that is OFF by default** (`HYBRID_SIGNING_ENABLED=false`),
-so a fresh deployment issues classical Ed25519 access/ID tokens and serves an
-EdDSA-only JWKS until an operator opts in. ID tokens are always classical
-Ed25519 (or RS256, when configured) — only access tokens can carry the PQC
-signature. [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
-decides that every token the server signs becomes hybrid; that is not built
-yet. This guide describes the behavior you will observe **once an
-operator enables hybrid signing**.
+It is **on by default since 0.3.0** (`HYBRID_SIGNING_ENABLED=true`, #1195),
+and an operator may turn it off. A realm's token keys are a set of three under
+one `pair_id`: an ECDSA P-384 key, an ML-DSA-87 key and an SLH-DSA-SHA2-128f
+key. Its access tokens are `ES384` JWSs with `pqc_ver`
+`urn:qauth:jws:parallel-hybrid:v1-rc.1` and two detached post-quantum
+signatures. A realm that holds a key of an earlier release, an Ed25519 key
+alone or an Ed25519 + ML-DSA-65 pair, moves to such a set once: the set is
+published at once and signs 7 days later (`KEY_PREPUBLISH_DAYS`). Until then
+an Ed25519 key alone signs classical `EdDSA` access tokens with no
+post-quantum signature
+([PQC Operator Runbook](/operate/pqc-runbook/#a-deployment-that-already-has-realms)).
+ID tokens are classical (`ES384`, `EdDSA` before a realm moves, or RS256) —
+only access tokens carry the PQC signatures.
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) decides that
+every token the server signs becomes hybrid; that is not built yet.
 
-With hybrid signing on, the server checks the post-quantum half of its own
-access tokens wherever it checks one: introspection, revocation, logout, token
-exchange, userinfo, the admin API and every other API it guards. It reads the
-ML-DSA-65 signature it stored under the token's `jti`. A token with no valid
-stored signature is refused, and introspection reports it `active: false`.
-That covers a token signed with Ed25519 alone, one issued before hybrid
-signing was turned on, and one whose stored signature is gone. So
+With hybrid signing on, the server checks the post-quantum signatures of its
+own access tokens wherever it checks one: introspection, revocation, logout,
+token exchange, userinfo, the admin API and every other API it guards. It
+requires what the key set of the token's key makes, and reads the signatures
+it stored for the token. A token of a set with no valid stored signature is
+refused, and introspection reports it `active: false`: that covers a classical
+token signed by a key of a set, and one whose stored signature is gone. A
+token whose key belongs to no set, as a realm's old key before its move, has
+no post-quantum signature to check, and is accepted on its classical one. So
 introspection hands out a `pqc_signature` only beside an `active: true` that
 has checked it.
 
@@ -58,17 +69,18 @@ QAuth's own resource-server SDK, performs the PQC signature check for you
 
 > The linked [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/)
 > was re-checked against the code on 2026-12-04 (#1193). Its checklist says,
-> item by item, what is done and what still stands before hybrid signing can
-> be on by default.
+> item by item, what was done before hybrid signing went on by default, and
+> what still stands.
 
 ## The design in one paragraph
 
 QAuth uses a **detached parallel** hybrid signature, deliberately _not_ the
 strict concatenated composite of the JOSE/LAMPS drafts. A hybrid token **is** an
-ordinary Ed25519 compact JWS: the JWS `alg` stays `EdDSA`, and a stock verifier
-validates it with no changes. The ML-DSA (FIPS 204) post-quantum signature,
-ML-DSA-65 (NIST Level 3) or, for a realm whose pair has that partner,
-ML-DSA-87 (Level 5, #1198), covers the **identical** JWS signing-input and is carried
+ordinary classical compact JWS: the JWS `alg` stays the realm's classical one,
+`ES384` by default or `EdDSA` for an Ed25519 key of an earlier release, and a
+stock verifier validates it with no changes. The ML-DSA (FIPS 204) post-quantum
+signature, ML-DSA-87 (NIST Level 5, #1198) by default or ML-DSA-65 (Level 3)
+where a realm has that key, covers the **identical** JWS signing-input and is carried
 **alongside** the token — never inside the compact string — and delivered
 out-of-band: by introspection, by reference, and beside the token in the
 response that hands it out. Three non-critical protected-header members
@@ -77,7 +89,8 @@ the construction (`urn:qauth:jws:parallel-hybrid:v1-rc.0`), `pqc_alg` and
 `pqc_kid`. A classical verifier ignores them. This is why existing verifiers
 need no changes. The carrier's next version, `urn:qauth:jws:parallel-hybrid:v1-rc.1`,
 adds a hash-based second post-quantum signature beside the ML-DSA one
-([below](#v1-rc1-the-hash-based-second-signature)); the server signs none yet.
+([below](#v1-rc1-the-hash-based-second-signature)); a realm's default key set
+signs it.
 
 The construction is written up as an individual JOSE Internet-Draft,
 `draft-ayan-jose-parallel-hybrid-jws-00` (#740), with the verification rules
@@ -85,62 +98,78 @@ below and test vectors.
 
 ## 1. JWKS: mixed key types (`OKP` + `AKP`)
 
-When hybrid signing is configured, `GET /.well-known/jwks.json` publishes the
-ML-DSA public key **alongside** the Ed25519 key:
+With hybrid signing on, as it is by default, `GET /.well-known/jwks.json`
+publishes the post-quantum public keys **alongside** the classical key of
+their set:
 
 ```jsonc
 {
   "keys": [
     {
-      // Ed25519 signing key — RFC 8037. Verifies the bearer token.
-      "kty": "OKP",
-      "crv": "Ed25519",
+      // ECDSA P-384 signing key — RFC 7518. Verifies the bearer token.
+      "kty": "EC",
+      "crv": "P-384",
       "x": "…",
+      "y": "…",
       "use": "sig",
-      "alg": "EdDSA",
-      "kid": "ed-2026",
+      "alg": "ES384",
+      "kid": "es-2026",
+      // The post-quantum algorithms of this key's set (#1195).
+      "pqc_algs": ["ML-DSA-87", "SLH-DSA-SHA2-128f"],
     },
     {
-      // ML-DSA-65 public key — the post-quantum half. Public material only.
+      // ML-DSA-87 public key. Public material only.
       "kty": "AKP",
-      "pub": "…", // base64url raw ML-DSA-65 public key (1952 bytes)
+      "pub": "…", // base64url raw ML-DSA-87 public key (2592 bytes)
       "use": "sig",
-      "alg": "ML-DSA-65",
+      "alg": "ML-DSA-87",
       "kid": "mldsa-2026",
+    },
+    {
+      // SLH-DSA-SHA2-128f public key: the hash-based signature of v1-rc.1.
+      "kty": "AKP",
+      "pub": "…", // base64url, 32 bytes
+      "use": "sig",
+      "alg": "SLH-DSA-SHA2-128f",
+      "kid": "slh-2026",
     },
   ],
 }
 ```
 
-**Classical-only verifiers: no action required.** RFC 7517 requires a verifier
+**Classical-only verifiers: accept `ES384`.** RFC 7517 requires a verifier
 to **ignore** JWK entries whose `kty` it does not understand. Every mainstream
-JOSE library already does this — it selects the `OKP`/`EdDSA` key by `alg`/`kid`
-and skips the `AKP` entry. The `AKP` entry never affects Ed25519 verification.
+JOSE library already does this — it selects the `EC`/`ES384` key by `alg`/`kid`
+and skips the `AKP` entries, and ignores the `pqc_algs` member it does not
+know. The `AKP` entries never affect the classical verification.
 
-The `AKP` entry carries **only** the public key (`pub`); it never contains
+The `AKP` entries carry **only** the public key (`pub`); they never contain
 private material (no `priv`, no `d`).
 
-> The `AKP` entry is the realm's ML-DSA-65 key, the second key of its token
-> key pair. A realm gets the pair only while `HYBRID_SIGNING_ENABLED` is on:
-> generated, or imported from `JWT_MLDSA_PRIVATE_KEY` with `JWT_PRIVATE_KEY`.
-> Turning hybrid signing off does not remove the entry at once. It stays
-> published until a rotation retires the pair and the retired key's retention
-> ends.
+> **`pqc_algs`** (#1195) is on every classical token key, `EdDSA` or `ES384`,
+> of a realm JWKS. It lists the post-quantum algorithms of the key's set: the
+> ML-DSA key's, then the SLH-DSA key's when the set has one. It is `[]` for a
+> key outside any set, such as a realm's Ed25519 key that signs classical
+> tokens until the realm moves to its new set, and keeps verifying them until
+> its retention ends. A verifier may hold a token to exactly the signatures
+> the set of its key makes: `@qauth-labs/resource-guard` does
+> ([section 5](#5-verifying-with-resource-guard)). The member is QAuth's own,
+> and unregistered.
 >
-> A realm may pair its Ed25519 key with an ML-DSA-87 key instead (#1198). Its
-> `AKP` entry then has `alg: "ML-DSA-87"` and a 2592-byte `pub` (3456
-> base64url characters), and its tokens' signed `pqc_alg` is `ML-DSA-87`. A
-> realm changes its partner only by a new pair, so while the old pair's
-> retention runs its JWKS holds one key of each. Pick the key by the signed
-> `pqc_kid`, and refuse it unless its `alg` is the signed `pqc_alg`.
+> A realm gets its set from the key boot step or the key rotation while
+> `HYBRID_SIGNING_ENABLED` is on, or imports a pair from
+> `JWT_MLDSA_PRIVATE_KEY` with `JWT_PRIVATE_KEY`. Turning hybrid signing off
+> does not remove the `AKP` entries at once. They stay published until a
+> rotation retires the set and the retired key's retention ends.
 >
-> A realm may sign with a P-384 key in place of the Ed25519 one (#1245, under
-> an `ecdsa-p384` value of `SIGNING_ALGORITHM_MODE`). Its JWKS entry is
-> `"kty": "EC"`, `"crv": "P-384"`, `"alg": "ES384"`, with `x` and `y`, and its
-> tokens' `alg` is `ES384`; the carrier, the `pqc_*` members and the detached
-> signature are the same. Select the classical key by `kid` and refuse it
-> unless it fits the header `alg`: an `OKP` Ed25519 key for `EdDSA`, an `EC`
-> P-384 key for `ES384`. The shared test vectors hold both.
+> A realm's set may have an ML-DSA-65 key in place of the ML-DSA-87 one, and
+> a realm of an earlier release has an Ed25519 key (`"kty": "OKP"`,
+> `"crv": "Ed25519"`, `"alg": "EdDSA"`) until it moves. While an old set's
+> retention runs, the JWKS holds the keys of both. Select the classical key by
+> `kid` and refuse it unless it fits the header `alg`: an `OKP` Ed25519 key for
+> `EdDSA`, an `EC` P-384 key for `ES384`. Pick the ML-DSA key by the signed
+> `pqc_kid`, and refuse it unless its `alg` is the signed `pqc_alg`. The
+> shared test vectors hold both classical algorithms.
 
 ## 2. Token delivery: reference-token / introspection is the default
 
@@ -287,8 +316,9 @@ a draft revision cannot silently change the wire shape:
 - **Which version an issuer speaks.** While hybrid signing is on, the AS
   metadata (`/.well-known/oauth-authorization-server`) and the OpenID Connect
   discovery document list the `pqc_ver` values of the server's hybrid tokens in
-  `pqc_ver_values_supported`, today
-  `["urn:qauth:jws:parallel-hybrid:v1-rc.0"]` (#1199). A verifier learns there,
+  `pqc_ver_values_supported` (#1199): `urn:qauth:jws:parallel-hybrid:v1-rc.0`,
+  and `urn:qauth:jws:parallel-hybrid:v1-rc.1` beside it while a realm
+  publishes an SLH-DSA key, as it does by default. A verifier learns there,
   before its first token, whether it implements the version the issuer signs.
   An issuer that moves to a new version lists both while tokens of the earlier
   one are valid. The member is absent while hybrid signing is off. It does not
@@ -315,7 +345,8 @@ amendment) gives every hybrid token a second detached post-quantum signature,
 SLH-DSA-SHA2-128f (FIPS 205), over the same JWS signing-input. SLH-DSA rests on
 its hash function alone, so a token holds while either post-quantum signature
 holds. `@qauth-labs/core-crypto` signs and verifies it since #1247; the server
-signs none yet.
+signs it with every key set that has an SLH-DSA key (#1248), the default set
+since 0.3.0 (#1195).
 
 - **The header.** Two more non-critical protected-header members name it:
   `pqc_hbs_alg`, the hash-based algorithm (`SLH-DSA-SHA2-128f`, the only one
@@ -335,9 +366,10 @@ signs none yet.
   the same members as an ML-DSA key. The algorithm name is FIPS 205's set in the
   spelling of `draft-ietf-cose-sphincs-plus-11`, which registers only the small
   sets; it stays unregistered until IANA registers it.
-- **Delivery.** The ways that hand a verifier the hash-based signature, and the
-  server's key sets that make it, come with #1248. No QAuth server issues a
-  `v1-rc.1` token before then, and none by default before #1195.
+- **Delivery.** Introspection and the reference endpoint hand a verifier the
+  hash-based signature as `pqc_hbs_signature` (#1248). No request header and
+  no token response member carries it: at 22784 characters it is over common
+  header limits.
 
 **The AKP key members are stable**: RFC 9964 is a published Standards Track
 RFC, so `kty`/`alg`/`pub` will not change under you. The `pqc_*` header members
@@ -353,18 +385,20 @@ to the individual `-prabel-` draft) — and would be pinned under its own consta
 
 ## 4. Migration checklist
 
-### If you are a classical, Ed25519-only verifier
+### If you are a classical-only verifier
 
-**Nothing is required.** Concretely, confirm only that:
+**Only `ES384`.** Concretely, confirm only that:
 
 - [ ] You fetch keys from `GET /.well-known/jwks.json` and **select by `kid` /
       `alg`** (as every JOSE library does), rather than assuming a single-entry
-      JWKS. You will simply skip the `AKP` entry.
+      JWKS. You will simply skip the `AKP` entries.
 - [ ] You pin the accepted algorithms (you should already — it blocks `alg`
       confusion). The bearer token's `alg` stays the realm's classical one
-      under hybrid: `EdDSA`, or `ES384` for a realm that signs with P-384
-      (#1245). Add `ES384` to your list before a realm you trust moves to
-      P-384 (#1195); `@qauth-labs/resource-guard` accepts both by default.
+      under hybrid: `ES384` by default since 0.3.0, or `EdDSA` for a realm
+      that has not moved yet (#1245, #1195). Add `ES384` to your list before
+      the server you trust upgrades: a realm's new key is published at once
+      and signs 7 days later. `@qauth-labs/resource-guard` accepts both by
+      default, unless its host sets `allowedAlgorithms`.
 
 That's it. Your integration is unaffected by the rollout.
 
@@ -411,7 +445,7 @@ is a checklist for building it yourself:
 - [ ] Recompute the JWS signing-input — `base64url(header) + "." +
   base64url(payload)` — and verify the ML-DSA signature, under the parameter
       set the signed `pqc_alg` names, over those exact bytes with the `AKP`
-      public key. (This is the same preimage the Ed25519
+      public key. (This is the same preimage the classical
       signature covers, so tampering breaks both.)
 - [ ] When the signed header carries `pqc_hbs_alg` or `pqc_hbs_kid`, check the
       hash-based signature after the ML-DSA one, in this order: both members
@@ -425,10 +459,10 @@ is a checklist for building it yourself:
       hash-based signature beside a header without these members is ignored,
       like an unvouched ML-DSA one.
 - [ ] Decide your **downgrade policy**, per issuer, in your configuration.
-      Verifying the Ed25519 signature is the classical floor; require the PQC
+      Verifying the classical signature is the floor; require the PQC
       component wherever you expect post-quantum assurance. Never infer that
       requirement from the tokens you receive: an attacker who can forge
-      Ed25519 sends a token whose header carries none of the five members, and
+      the classical algorithm sends a token whose header carries none of the five members, and
       only a configured requirement rejects it. Treat a missing signature as a
       rejection rather than a silent downgrade — a token whose signed header
       carries any of `pqc_ver`, `pqc_alg`, `pqc_kid`, `pqc_hbs_alg` and
@@ -437,7 +471,10 @@ is a checklist for building it yourself:
       token, whatever your policy.
 - [ ] Once the issuer's JWKS publishes an SLH-DSA key, **require the
       hash-based signature** too: refuse a token whose signed header carries no
-      `pqc_hbs_alg`. Otherwise an attacker who can forge the classical and the
+      `pqc_hbs_alg`. Where the classical key that verified the token carries
+      `pqc_algs`, you may require exactly what it lists instead: the ML-DSA
+      signature when it names an ML-DSA algorithm, the hash-based one when it
+      names SLH-DSA, and neither for `[]`. Otherwise an attacker who can forge the classical and the
       ML-DSA signatures simply leaves the hash-based members out. The version
       does not decide this: a `v1-rc.1` header without the members passes
       where your policy allows it. In `@qauth-labs/core-crypto`, `verifyHybrid`
@@ -457,23 +494,39 @@ is a checklist for building it yourself:
 [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md#hybrid-post-quantum-tokens)
 runs the checklist above itself. Its `pqc` option sets the downgrade policy:
 
-| `pqc`        | A token whose signed header asserts a PQC signature | A token signed with Ed25519 alone |
-| ------------ | --------------------------------------------------- | --------------------------------- |
-| `'required'` | verified; refused unless the signature is valid     | refused                           |
-| `'accept'`   | verified; refused unless the signature is valid     | accepted                          |
-| `'off'`      | accepted on its Ed25519 signature                   | accepted                          |
+| `pqc`        | A token whose signed header asserts a PQC signature | A token signed with a classical key alone |
+| ------------ | --------------------------------------------------- | ----------------------------------------- |
+| `'required'` | verified; refused unless the signature is valid     | refused                                   |
+| `'accept'`   | verified; refused unless the signature is valid     | accepted                                  |
+| `'off'`      | accepted on its classical signature                 | accepted                                  |
 
-**Left unset, `pqc` follows the issuer**: `'required'` while the issuer's JWKS
-publishes an `AKP` key, and `'off'` only while it publishes none. The guard
-reads this from the JWKS it already fetches for the Ed25519 key, so a guard
-pointed at a classical issuer validates exactly as before, and the same guard
-starts requiring the PQC signature once the issuer turns hybrid signing on and
-publishes its ML-DSA key.
+**Left unset, `pqc` follows the key that signed the token** (#1195). The guard
+reads `pqc_algs` from the JWKS entry of the classical key that verified the
+token, matched by `kid` and `alg`, in the JWKS it already fetches:
+
+- a list that names any algorithm requires the ML-DSA signature, and the
+  hash-based one too when it names an SLH-DSA algorithm;
+- `[]` requires none: the key belongs to no set, as a realm's old key does
+  while the realm waits for its move, so the classical tokens of that wait
+  pass, and a token of a set never passes without its signatures;
+- with no `pqc_algs` on the key, or a malformed one (not an array of strings,
+  or more than 8 entries), the guard keeps the whole-JWKS rule of earlier
+  releases: `'required'` while the issuer's JWKS publishes an `AKP` key, and
+  `'off'` only while it publishes none. A guard pointed at a classical issuer
+  validates exactly as before.
+
+A guard of an earlier release knows only the whole-JWKS rule: it refuses the
+classical tokens of a realm's wait from the moment the new set is published.
+Update it before the server, and leave `pqc` unset until the realm has
+switched.
 
 **The hash-based signature follows the issuer too** (#1249). With `pqc` unset
-or `'required'`, the guard also requires the SLH-DSA signature of `v1-rc.1`
-once the issuer's JWKS publishes an SLH-DSA key, and refuses a token whose
-header names none, a `v1-rc.0` token included; `'accept'` does not require it.
+or `'required'`, the guard requires the SLH-DSA signature of `v1-rc.1` when
+the key's `pqc_algs` names an SLH-DSA algorithm, or, for a key without the
+member, once the issuer's JWKS publishes an SLH-DSA key, and refuses a token
+whose header names none, a `v1-rc.0` token included; `'accept'` does not
+require it. `'required'` refuses a token with a classical signature alone,
+whatever `pqc_algs` says.
 A header that names one, by `pqc_hbs_alg` or `pqc_hbs_kid`, binds in every
 mode but `'off'`: the guard checks it after the ML-DSA signature, in the order
 of the shared vectors, and refuses a `v1-rc.0` header that carries either
@@ -482,18 +535,17 @@ key (#1195): a guard of an earlier release refuses every `v1-rc.1` token as an
 unknown version.
 
 The rule reads the JWKS, not the issuer's switch: while the JWKS still
-publishes the ML-DSA key, a guard with `pqc` unset keeps refusing tokens
-signed with Ed25519 alone, also after the issuer turns hybrid signing off.
-Before turning it off, set `pqc: 'accept'` on the resource servers' guards, or
-retire the ML-DSA key from the JWKS.
+names a set for the key, a guard with `pqc` unset keeps refusing tokens that
+key signs alone, also after the issuer turns hybrid signing off. Before
+turning it off, set `pqc: 'accept'` on the resource servers' guards, or
+retire the set from the JWKS.
 
-**`'accept'` is a downgrade.** It accepts a token signed with Ed25519 alone, so
-anyone able to forge Ed25519 sends a token without the three header members
-and is accepted. It exists for a migration window: while tokens issued before
-hybrid signing was turned on are still in flight, which is one access token
-lifetime (`ACCESS_TOKEN_LIFESPAN`, 900 seconds by default). The guard logs the
-choice once, at start. A token that does assert a PQC signature is held to it
-in `'accept'` mode as in `'required'` mode.
+**`'accept'` is a downgrade.** It accepts a token signed with a classical key
+alone, so anyone able to forge the classical algorithm sends a token without
+the `pqc_*` header members and is accepted. A realm's move needs no
+`'accept'`: `pqc` unset already accepts the classical tokens of the wait, and
+only those. The guard logs the choice once, at start. A token that does assert
+a PQC signature is held to it in `'accept'` mode as in `'required'` mode.
 
 **The guard needs no credentials** to check the PQC signature (ADR-022 §4,
 #1234). In `jwt` mode, for a token whose signed header asserts one, it takes
@@ -546,7 +598,7 @@ server sees.
 
 The guard takes the ML-DSA key from the JWKS by the token's signed `pqc_kid`,
 and the SLH-DSA key by its `pqc_hbs_kid`, under the same cache rule and
-deny-list as the Ed25519 key: at most 5 minutes old, fetched again for an
+deny-list as the classical key: at most 5 minutes old, fetched again for an
 unknown key id at most once a minute. A validated token's `pqcVerified` is
 `true` exactly when the guard verified every post-quantum signature the header
 asserts. It verifies the SLH-DSA signature with `node:crypto` where the runtime
@@ -565,8 +617,9 @@ signature.
 - [OAuth 2.1 Flow → Introspection](/integrate/oauth-flow/#token-introspection-rfc-7662) — the introspection endpoint
   used as the PQC delivery channel.
 - [`@qauth-labs/resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) —
-  the resource-server SDK, which validates the Ed25519 and, with `pqc`, the
-  ML-DSA-65 signature.
-- [Keys](/operate/keys/) — generating the ML-DSA seed this feature needs.
-- [PQC Operator Runbook](/operate/pqc-runbook/) — turning hybrid signing on
-  and off on the server, and the resource servers' policy through it.
+  the resource-server SDK, which validates the classical signature and, with
+  `pqc`, the post-quantum ones.
+- [Keys](/operate/keys/) — the key store, and the key sets this feature uses.
+- [PQC Operator Runbook](/operate/pqc-runbook/) — hybrid signing on the
+  server, each realm's move to its set, and the resource servers' policy
+  through it.

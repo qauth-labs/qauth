@@ -234,9 +234,10 @@ or as soon as a cookie names a key it does not know yet. The internal TLS
 files are read again every five seconds, as the listener reads them, and a
 rotated certificate is used for the next calls.
 
-Hybrid signing (`HYBRID_SIGNING_ENABLED=true`) describes what the signer
-issues, so every process of a hybrid deployment sets it: a process without the
-signer verifies hybrid tokens with the realm's published ML-DSA-65 keys.
+Hybrid signing (`HYBRID_SIGNING_ENABLED`, on by default since 0.3.0) describes
+what the signer issues, so every process of a deployment holds the same value:
+a process without the signer verifies hybrid tokens with the realm's published
+post-quantum keys.
 
 A deployment with every role apart:
 

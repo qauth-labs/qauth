@@ -1027,27 +1027,29 @@ for the resolution model.
 
 ### Post-quantum hybrid signing (ADR-005)
 
-Also **off by default** — tokens are Ed25519-only and the JWKS is EdDSA-only
-unless configured. See the [verifier guide](/operate/pqc-verifier-guide/).
+**On by default** since 0.3.0 (#1195): each realm's token keys are a P-384,
+an ML-DSA-87 and an SLH-DSA-SHA2-128f key, generated in the key store, and its
+access tokens are `ES384` JWSs with two detached post-quantum signatures. A
+realm of an earlier release moves to such a set once. See the
+[PQC Operator Runbook](/operate/pqc-runbook/) and the
+[verifier guide](/operate/pqc-verifier-guide/).
 
-| Variable                 | Required               | Default   | Description                                                                                                                                                                     |
-| ------------------------ | ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SIGNING_ALGORITHM_MODE` | No                     | `ed25519` | `ed25519` or `ed25519+ml-dsa-65`. Must be the latter for hybrid.                                                                                                                |
-| `HYBRID_SIGNING_ENABLED` | No                     | `false`   | Turns on live hybrid token issuance. Enabling it without an ML-DSA key **throws at startup** — a half-configured deployment fails fast rather than degrading to classical-only. |
-| `JWT_MLDSA_PRIVATE_KEY`  | Yes, when hybrid is on | _(unset)_ | ML-DSA-65 private key as a base64url 32-byte seed (or `JWT_MLDSA_PRIVATE_KEY_PATH`).                                                                                            |
-| `JWT_MLDSA_KID`          | No                     | _(unset)_ | Stable `kid` for the ML-DSA key published in the `AKP` JWK.                                                                                                                     |
+| Variable                 | Required | Default                                  | Description                                                                                                                                                                     |
+| ------------------------ | -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SIGNING_ALGORITHM_MODE` | No       | `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` | Unset, follows `HYBRID_SIGNING_ENABLED`: `ecdsa-p384` with it off. A mode that names no ML-DSA set with hybrid signing on **stops the boot**.                                   |
+| `HYBRID_SIGNING_ENABLED` | No       | `true`                                   | Hybrid token issuance. Set `false` to sign classical tokens only.                                                                                                               |
+| `JWT_MLDSA_PRIVATE_KEY`  | No       | _(unset)_                                | Imports an ML-DSA-65 seed (base64url, 32 bytes) with `JWT_PRIVATE_KEY` as a pair the realm keeps, or `JWT_MLDSA_PRIVATE_KEY_PATH`. Not needed: the key store generates the set. |
+| `JWT_MLDSA_KID`          | No       | _(unset)_                                | Stable `kid` for the imported ML-DSA key published in the `AKP` JWK.                                                                                                            |
 
-The bearer stays a small Ed25519 JWS: a verifier gets the ML-DSA-65 signature
-from introspection or from `GET /pqc/signature`, and no setting chooses how.
-`PQC_TOKEN_DELIVERY` was removed in 0.3.0 and stops the boot when set.
-
-> Setting `JWT_MLDSA_PRIVATE_KEY` alone publishes the ML-DSA public key in the
-> JWKS without issuing any hybrid token — deliberate, so verifiers can fetch the
-> key before issuance is switched on.
+The bearer stays a small classical JWS: a verifier gets the post-quantum
+signatures from introspection or from `GET /pqc/signature`, and no setting
+chooses how. `PQC_TOKEN_DELIVERY` was removed in 0.3.0 and stops the boot when
+set. With hybrid signing on, a `JWT_PRIVATE_KEY` that holds a lone classical
+key stops the boot: remove it, or set `HYBRID_SIGNING_ENABLED=false`.
 
 > **Note:** `.env.docker.example` does not list the wallet-federation or
-> post-quantum variables. Both features are off by default, so the stack runs
-> without them. The `auth-server` `environment:` map does list them — every
+> post-quantum variables. Wallet federation is off by default, and hybrid
+> signing needs none of them, so the stack runs without them. The `auth-server` `environment:` map does list them — every
 > wallet variable above including the four `OID4VP_SUBJECT_*`, and every
 > post-quantum one (`SIGNING_ALGORITHM_MODE`, `HYBRID_SIGNING_ENABLED`,
 > `JWT_MLDSA_*`, `PQC_*`) — so all of them can be set from `.env`. Note that

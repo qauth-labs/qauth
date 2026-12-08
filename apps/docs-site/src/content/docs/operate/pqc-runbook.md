@@ -1,142 +1,169 @@
 ---
 title: PQC Operator Runbook
-description: How an operator turns hybrid post-quantum signing on and off — the two settings, the keys each realm needs, the resource servers' policy, the Redis, JWKS and introspection sizes to plan for, rotation and emergency retirement of a hybrid pair, the TLS terminator, and the logs and events to watch.
+description: How an operator runs hybrid post-quantum signing, on by default, and turns it off — the two settings, how each realm moves to its key set, the resource servers' policy, the Redis, JWKS and introspection sizes to plan for, rotation and emergency retirement of a hybrid set, the TLS terminator, and the logs and events to watch.
 sidebar:
   order: 6
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-08'
 ---
 
-This page takes a deployment from classical signing to hybrid post-quantum
-signing and back. It is for the operator of the QAuth server. The people who
-run resource servers have the [PQC Verifier Guide](/operate/pqc-verifier-guide/);
-this page says where they have to act, and when.
+This page is for the operator of the QAuth server: what hybrid post-quantum
+signing does, how each realm moves to it, and how to turn it off. The people
+who run resource servers have the
+[PQC Verifier Guide](/operate/pqc-verifier-guide/); this page says where they
+have to act, and when.
 
-Hybrid signing is off by default in this release. Turning it on by default is
-planned, in [#1195](https://github.com/qauth-labs/qauth/issues/1195). From that
-release on, new pairs are an ECDSA P-384 key with an ML-DSA-87 key, as the
-2026-12-05 amendment to
-[ADR-005](/reference/records/adr/005-pqc-hybrid-signing/) decides, and every
-hybrid token also carries a hash-based SLH-DSA signature, as the amendment of
-the same day to [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
-decides. This page describes the Ed25519 and ML-DSA-65 pair this release signs
-with by default; [A set with an SLH-DSA key](#a-set-with-an-slh-dsa-key) covers
-the modes that add the hash-based signature, which this release builds and
-leaves off.
+Hybrid signing is on by default since 0.3.0
+([#1195](https://github.com/qauth-labs/qauth/issues/1195)). A realm's token
+keys are a set of three under one `pair_id`: an ECDSA P-384 key, an ML-DSA-87
+key and an SLH-DSA-SHA2-128f key, as the 2026-12-05 amendments to
+[ADR-005](/reference/records/adr/005-pqc-hybrid-signing/) and
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) decide. A realm
+that holds a key of an earlier release, an Ed25519 key alone or an Ed25519 and
+ML-DSA-65 pair, moves to that set once
+([A deployment that already has realms](#a-deployment-that-already-has-realms)).
+Some sections below still give the numbers of an ML-DSA-65 or ML-DSA-87 pair
+without the hash-based key: such a pair keeps verifying until it retires, and a
+mode without `+slh-dsa-sha2-128f` still makes one.
+[A set with an SLH-DSA key](#a-set-with-an-slh-dsa-key) covers the hash-based
+third key.
 
 ## What hybrid signing changes
 
-- **Each realm's token key becomes a pair**: an Ed25519 key and an ML-DSA-65
-  key ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)). Every access
-  token is signed with both. The token stays an ordinary `EdDSA` JWS of about
-  1 KB. Its signed header names the construction (`pqc_ver`), the algorithm
-  (`pqc_alg`) and the ML-DSA-65 key (`pqc_kid`). The ML-DSA-65 signature,
-  3309 bytes, travels apart from the token.
-- **The server keeps that signature in Redis** for as long as the token lives,
-  and hands it out by introspection and by the reference endpoint
+- **Each realm's token key is a set**: a P-384 key, an ML-DSA-87 key
+  ([FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)) and an
+  SLH-DSA-SHA2-128f key ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)).
+  Every access token is signed with all three. The token stays an ordinary
+  `ES384` JWS of about 1 KB. Its signed header names the construction
+  (`pqc_ver`), the ML-DSA algorithm and key (`pqc_alg`, `pqc_kid`) and the
+  hash-based ones (`pqc_hbs_alg`, `pqc_hbs_kid`). The two post-quantum
+  signatures, 4627 and 17088 bytes, travel apart from the token.
+- **The server keeps those signatures in Redis** for as long as the token lives,
+  and hands them out by introspection and by the reference endpoint
   `GET /pqc/signature`.
-- **The server checks both halves of its own access tokens** wherever it checks
-  one: introspection, revocation, logout, token exchange, userinfo, the admin
-  API and every other API it guards. A token with no valid stored signature is
-  refused. That includes every token issued before the switch.
-- **The realm JWKS publishes the ML-DSA-65 public key** as an `AKP` entry beside
-  the Ed25519 key.
+- **The server checks every signature of its own access tokens** wherever it
+  checks one: introspection, revocation, logout, token exchange, userinfo, the
+  admin API and every other API it guards. It requires what the set of the
+  token's key makes: a token of a set with no valid stored signature is
+  refused. A token whose key belongs to no set, as a realm's old key does
+  until the realm moves, has no post-quantum signature to check, and is
+  accepted on its classical one.
+- **The realm JWKS publishes the ML-DSA and SLH-DSA public keys** as `AKP`
+  entries beside the P-384 key, and marks every classical token key with
+  `pqc_algs`: the post-quantum algorithms of its set
+  (`["ML-DSA-87", "SLH-DSA-SHA2-128f"]`), or `[]` for a key outside any set.
 - **ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions stay
   classical.** [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
   makes them hybrid; that is planned, in
   [#1235](https://github.com/qauth-labs/qauth/issues/1235).
 
 A hybrid signature protects a token only where the verifier checks the
-post-quantum half. A verifier that ignores `pqc_alg` checks the Ed25519
-signature alone, and gets Ed25519 security only: whoever can forge Ed25519 can
-forge the token for it. And it protects a token only as far as the verifier's
-copy of the ML-DSA-65 key can be trusted: a key fetched over TLS with a
-classical certificate can be swapped by whoever breaks that certificate
+post-quantum signatures. A verifier that ignores `pqc_alg` checks the classical
+signature alone, and gets classical security only: whoever can forge ECDSA
+P-384, or Ed25519 for an older key, can forge the token for it. And it protects
+a token only as far as the verifier's copy of the post-quantum keys can be
+trusted: a key fetched over TLS with a classical certificate can be swapped by
+whoever breaks that certificate
 ([What verifiers must do](#what-verifiers-must-do)).
 
-## Before you turn it on
+## Before you upgrade
 
 1. Redis has room for the signatures, and runs with
    `maxmemory-policy noeviction` ([Sizing](#sizing)).
-2. Every resource server can check the post-quantum half, and the server can
-   take the introspection calls that costs
-   ([What verifiers must do](#what-verifiers-must-do),
-   [Introspection load](#introspection-load)).
+2. Every resource server runs a release of `@qauth-labs/resource-guard`, or a
+   verifier of its own, that verifies ES384, ML-DSA-87 and SLH-DSA-SHA2-128f
+   and reads `pqc_algs`, and the server can take the introspection calls that
+   costs ([What verifiers must do](#what-verifiers-must-do),
+   [Introspection load](#introspection-load)). A host that sets
+   `allowedAlgorithms` adds `ES384`.
 3. The TLS terminator in front of the public and admin listeners offers
    X25519MLKEM768 ([TLS](#tls-in-front-of-the-server)).
 4. Every node that holds the `signer` role runs with the native ML-DSA-65
    binding, as the published image does: without it, such a node refuses to
-   start ([The ML-DSA-65 backend](#the-ml-dsa-65-backend)). The boot log says
-   which backend signs.
-5. On a deployment that already has realms, every realm's active token key is
-   a hybrid pair ([A deployment that already has realms](#a-deployment-that-already-has-realms)).
+   start ([The ML-DSA-65 backend](#the-ml-dsa-65-backend)). The binding signs
+   ML-DSA-87 too. The boot log says which backend signs.
+5. No `JWT_PRIVATE_KEY` holds a realm's lone classical key: with hybrid signing
+   on, such a variable stops the boot
+   ([A deployment that already has realms](#a-deployment-that-already-has-realms)).
 
-## Turning it on
+## Hybrid signing by default
 
 ### The two settings
 
 ```bash
-SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65
+# The defaults: neither needs to be set.
 HYBRID_SIGNING_ENABLED=true
+SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f
 ```
 
+- `HYBRID_SIGNING_ENABLED` turns hybrid signing on. Its default is `true` since
+  0.3.0; it was `false` before.
 - `SIGNING_ALGORITHM_MODE` names the signature algorithms the deployment may
-  use: `ed25519`, the default, or `ed25519+ml-dsa-65`.
-- `HYBRID_SIGNING_ENABLED` turns hybrid signing on. Its default is `false`.
-  `HYBRID_SIGNING_ENABLED=true` with `SIGNING_ALGORITHM_MODE=ed25519` stops the
-  boot.
+  use, and the ones a realm's new keys get. Unset, it follows the switch:
+  `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` with hybrid signing on,
+  `ecdsa-p384` with it off. A hybrid mode without `+slh-dsa-sha2-128f`, such
+  as `ecdsa-p384+ml-dsa-87`, boots with a warning that points to ADR-022: its
+  tokens carry no hash-based signature.
+- Hybrid signing on with a mode that names no ML-DSA set stops the boot.
+  `ed25519` and `ed25519+ml-dsa-65`, the values of before, boot with a warning
+  that points to ADR-005, and are read as `ecdsa-p384` and the default hybrid
+  mode: no realm gets an Ed25519 key any more. So
+  `SIGNING_ALGORITHM_MODE=ed25519` with `HYBRID_SIGNING_ENABLED` unset stops
+  the boot. Remove the mode to take the default, or set
+  `HYBRID_SIGNING_ENABLED=false`.
 
 Give both settings the same value on every node. Each is a
 [setting every node shares](/operate/service-roles/#settings-every-node-shares):
 a node of the same release whose value differs refuses to boot. Restart every
-node at once with the new values. A rolling restart needs
+node at once when you change one. A rolling restart needs
 `CONFIG_DIGEST_ROLLOUT=true` on the nodes that start with the new values,
 removed once every node runs them. During such a rollout, a node with hybrid
-signing on refuses the Ed25519-only tokens the other nodes still issue, and a
-node with it still off checks every token, hybrid ones included, on its
-Ed25519 signature alone: until the last node switches, the deployment has
-Ed25519 security only. Keep the rollout short.
+signing on refuses the classical tokens that a node with it off signs with a
+key of a set, and a node with it off checks every token, hybrid ones included,
+on its classical signature alone: until the last node switches, the deployment
+has classical security only. Keep the rollout short.
 
 In a deployment that splits the [service roles](/operate/service-roles/),
 start the `signer` nodes with the new values first. A signer with hybrid signing
 off refuses every hybrid signature (`HYBRID_SIGNING_DISABLED`), and a signer
-with it on still signs Ed25519 alone for a node that asks for that.
+with it on still signs a classical token alone for a node that asks for that.
 
-Turning hybrid signing on refuses every access token issued before the switch
-at the server's own checks: introspection answers `active: false`, and userinfo
-and the APIs answer `401`. A client with a refresh token gets a new token; a
-machine client asks for a new one. Turn it on at a quiet hour.
+Hybrid signing does not refuse the tokens a key outside any set signed before
+it: such a key makes no post-quantum signature, and the server accepts its
+tokens on their classical signature. It does refuse the classical tokens a key
+of a set signed while hybrid signing was off, as on a deployment that turns it
+off and on again: introspection answers `active: false`, and userinfo and the
+APIs answer `401`. A client with a refresh token gets a new token; a machine
+client asks for a new one. Turn it back on at a quiet hour.
 
 ### A fresh deployment
 
-On a fresh deployment, set the two settings before the first boot and no key
-variable. The [key boot step](/operate/keys/#the-key-boot-step) runs for the
-default realm, on every process that holds the signer, and creates:
+On a fresh deployment, set no key variable. The
+[key boot step](/operate/keys/#the-key-boot-step) runs for the default realm,
+on every process that holds the signer, and creates:
 
-| Purpose         | Keys                                         | Published at             |
-| --------------- | -------------------------------------------- | ------------------------ |
-| `token_signing` | an Ed25519 and an ML-DSA-65 key, as one pair | `/.well-known/jwks.json` |
-| `token_signing` | an RS256 key, which signs ID tokens          | `/.well-known/jwks.json` |
-| `event_signing` | an Ed25519 key                               | `/ssf/jwks.json`         |
-| `cookie_hmac`   | an HS256 key                                 | never                    |
-| `data_at_rest`  | an A256GCM key                               | never                    |
+| Purpose         | Keys                                                           | Published at             |
+| --------------- | -------------------------------------------------------------- | ------------------------ |
+| `token_signing` | a P-384, an ML-DSA-87 and an SLH-DSA-SHA2-128f key, as one set | `/.well-known/jwks.json` |
+| `token_signing` | an RS256 key, which signs ID tokens                            | `/.well-known/jwks.json` |
+| `event_signing` | a P-384 key                                                    | `/ssf/jwks.json`         |
+| `cookie_hmac`   | an HS256 key                                                   | never                    |
+| `data_at_rest`  | an A256GCM key                                                 | never                    |
 
 It logs `realm keys ready`, naming each key by purpose, algorithm and `kid`.
-Only `token_signing` has a post-quantum partner.
+Only `token_signing` has post-quantum keys.
 
 The boot step runs for the default realm only. Another realm gets its token
 keys from [`auth-server:keys:create`](/operate/keys/#adding-a-key-auth-serverkeyscreate),
-run with the server's environment. Under the two settings above, an `EdDSA`
-key of `token_signing` comes with its ML-DSA-65 partner:
+run with the server's environment. Under the defaults, a `token_signing` key
+comes as the set of three:
 
 ```bash
 pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing
 ```
 
-For an ML-DSA-87 partner instead
-([#1198](https://github.com/qauth-labs/qauth/issues/1198)), add
-`--companion=ML-DSA-87`. A realm that has a pair changes its partner by a new
-one: create it with `--status=next` and the partner, and the scheduled
-rotation switches to the whole pair
+For an ML-DSA-65 key in place of the ML-DSA-87 one, add
+`--companion=ML-DSA-65`. A realm that has a set changes it by a new one: create
+it with `--status=next`, and the scheduled rotation switches to the whole set
 ([An ML-DSA-87 partner](/operate/keys/#an-ml-dsa-87-partner)).
 
 ### Check it
@@ -153,8 +180,9 @@ input, through the shell's own `printf`, so other users of the host cannot
 read them in the process list.
 
 ```bash
-# The JWKS lists an AKP key with alg ML-DSA-65 (or ML-DSA-87) beside the OKP key.
-curl -s https://auth.example.com/.well-known/jwks.json | jq '[.keys[] | {kty, alg, kid}]'
+# The JWKS lists two AKP keys, ML-DSA-87 and SLH-DSA-SHA2-128f, beside the EC
+# key, whose pqc_algs names them.
+curl -s https://auth.example.com/.well-known/jwks.json | jq '[.keys[] | {kty, alg, kid, pqc_algs}]'
 
 # A token from a machine client of the realm (client_secret_basic here).
 TOKEN=$(printf 'user = "%s:%s"\n' "$CLIENT_ID" "$CLIENT_SECRET" \
@@ -162,7 +190,8 @@ TOKEN=$(printf 'user = "%s:%s"\n' "$CLIENT_ID" "$CLIENT_SECRET" \
     -d grant_type=client_credentials -d scope="$SCOPE" \
   | jq -r .access_token)
 
-# Its signed header: "alg": "EdDSA", with pqc_ver, pqc_alg and pqc_kid.
+# Its signed header: "alg": "ES384", with pqc_ver, pqc_alg, pqc_kid,
+# pqc_hbs_alg and pqc_hbs_kid.
 printf '%s' "$TOKEN" \
   | node -e 'const t = require("fs").readFileSync(0, "utf8");
       console.log(JSON.parse(Buffer.from(t.split(".")[0], "base64url")))'
@@ -170,75 +199,87 @@ printf '%s' "$TOKEN" \
 # Introspected by the resource server's client: active, with the signature.
 printf 'user = "%s:%s"\ndata = "token=%s"\n' "$RS_CLIENT_ID" "$RS_CLIENT_SECRET" "$TOKEN" \
   | curl -s -K - https://auth.example.com/oauth/introspect \
-  | jq '{active, pqc_alg, signature_length: (.pqc_signature | length)}'
+  | jq '{active, pqc_alg, signature_length: (.pqc_signature | length),
+         pqc_hbs_alg, hbs_signature_length: (.pqc_hbs_signature | length)}'
 
-# Through the resource server, whose guard requires the post-quantum half: 200.
+# Through the resource server, whose guard requires the post-quantum signatures: 200.
 printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" \
   | curl -s -o /dev/null -w '%{http_code}\n' -K - "$RS_URL"
 ```
 
-The introspection call prints `"active": true`, `"pqc_alg": "ML-DSA-65"` and a
-signature 4412 characters long, or `"pqc_alg": "ML-DSA-87"` and 6170
-characters for a realm whose pair has that partner. The resource server's client must be one the
-realm lets introspect the token, as for any introspection: its audience
-includes the token's. The last call prints `200`: the guard verified both
-signatures, and the route's handler sees `tokenClaims.pqcVerified` set to
-`true` on the request. A `401` names the reason in its `WWW-Authenticate`
-header ([A token's ML-DSA-65 half is refused](#a-tokens-ml-dsa-65-half-is-refused)).
-The integration
-suite `apps/auth-server/src/app/resource-guard-hybrid.integration.test.ts`
-checks the same against a server booted this way: the realm JWKS lists the
-`AKP` key, and a guard in `pqc: 'required'` mode accepts the token endpoint's
-token, in both of its validation modes.
+The introspection call prints `"active": true`, `"pqc_alg": "ML-DSA-87"` and a
+signature 6170 characters long, and `"pqc_hbs_alg": "SLH-DSA-SHA2-128f"` with
+a hash-based signature 22784 characters long. A realm whose set has an
+ML-DSA-65 key prints `"pqc_alg": "ML-DSA-65"` and 4412 characters. The
+resource server's client must be one the realm lets introspect the token, as
+for any introspection: its audience includes the token's. The last call prints
+`200`: the guard verified every signature, and the route's handler sees
+`tokenClaims.pqcVerified` set to `true` on the request. A `401` names the
+reason in its `WWW-Authenticate` header
+([A token's post-quantum signature is refused](#a-tokens-post-quantum-signature-is-refused)).
+The integration suite
+`apps/auth-server/src/app/resource-guard-hybrid.integration.test.ts` checks the
+same against a server booted this way: the realm JWKS lists the `AKP` keys, and
+a guard in `pqc: 'required'` mode accepts the token endpoint's token, in both
+of its validation modes.
+
+A realm that is still waiting for its move signs classical tokens: the header
+has no `pqc_*` member, introspection carries no signature, and a guard in
+`pqc: 'required'` mode refuses the token. Run the check again once the realm
+has switched.
 
 ### A deployment that already has realms
 
-A realm that got its keys while hybrid signing was off holds a lone Ed25519
-token key. Turning hybrid signing on does not give it an ML-DSA-65 partner:
-a new ML-DSA-65 key is never paired with an existing Ed25519 key.
+A realm that got its keys from an earlier release holds an Ed25519 token key
+alone, or an Ed25519 and ML-DSA-65 pair. QAuth never pairs a new key with a key
+that exists. Instead, each such realm moves to a new set once (#1195):
 
-- **The default realm refuses to boot** with `HYBRID_PAIR_INCOMPLETE`. The
-  message says that the realm "holds an active classical (EdDSA or ES384) key
-  without its ML-DSA key". It is also given, with the same wording, when the
-  lone key is the ML-DSA one. Every process that holds the signer stops at boot.
-- **Every other realm starts, and cannot issue a token.** Its token requests
-  fail with `server_error`, and the server's `Error occurred` line names the
-  realm's id and says `no complete hybrid pair`.
+1. **The new set is planned.** The key boot step plans it for the default
+   realm, and the hourly key rotation for every realm. The set, a P-384 key
+   with an ML-DSA-87 and an SLH-DSA-SHA2-128f key under the default mode, is
+   written as `next` and published at once. The boot logs a warning that names
+   the new keys and the time they sign from ("the new keys are published now
+   and sign from"): the end of `KEY_PREPUBLISH_DAYS`, 7 days by default. A
+   realm that already has a `next` key waiting moves after that key's switch.
+2. **The wait.** Until then the realm signs classical access tokens with its
+   old key, `EdDSA`, with no post-quantum signature. The signer refuses a
+   hybrid signature for a key with no set (`NO_HYBRID_SET`), and the token
+   endpoint issues a classical token in its place. The server accepts these
+   tokens, because their key belongs to no set; its JWKS marks that key with
+   `"pqc_algs": []`, and a guard of the current release with `pqc` unset
+   requires nothing more of its tokens. A realm that had an Ed25519 and
+   ML-DSA-65 pair keeps signing hybrid tokens with it until the switch.
+3. **The switch.** Once the wait has run, the
+   [scheduled rotation](/operate/keys/#the-scheduled-rotation) switches the
+   realm to the new set. The old keys retire like rotated keys: they stay
+   published and verifying for the retention (`KEY_RETIRED_RETENTION_DAYS`,
+   14 days), so the tokens they signed keep working.
 
-So give every realm a pair before you turn the switch on. Two ways exist.
+A later boot plans nothing more. To end the wait at once, retire the old key
+in an emergency (`keys.retire` in the admin API, or `auth-server:keys:retire`,
+[#551](https://github.com/qauth-labs/qauth/issues/551)): the waiting set signs
+from that moment ([Emergency retirement](#emergency-retirement)). With hybrid
+signing off, a realm on Ed25519 moves the same way to a P-384 key alone.
 
-**A pair published ahead, then the scheduled rotation (keeps the overlap).**
-While hybrid signing is still off, create a `next` pair in each realm, with
-the two settings set for this command alone:
+**A key a variable holds is never moved.** The key store holds the key of
+`JWT_PRIVATE_KEY` since 0.2, and QAuth moves a realm only from keys it holds
+itself. With hybrid signing on, a `JWT_PRIVATE_KEY` that holds the realm's
+lone Ed25519 or P-384 key stops the boot: the message says the key "has no
+ML-DSA partner, and hybrid signing is on". Remove the variable, with
+`JWT_PUBLIC_KEY`, and the realm moves to a set it generates; or set
+`HYBRID_SIGNING_ENABLED=false`. A pair imported through `JWT_PRIVATE_KEY` and
+`JWT_MLDSA_PRIVATE_KEY` is kept as it is, with a warning at every boot ("so
+the realm keeps it"), until you remove both.
 
-```bash
-SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 HYBRID_SIGNING_ENABLED=true \
-  pnpm nx run auth-server:keys:create --realm=<realm> --purpose=token_signing --status=next
-```
-
-The pair is published at once and signs nothing yet. The
-[scheduled rotation](/operate/keys/#the-scheduled-rotation) makes it active once
-the active key has served its period (`KEY_ROTATION_PERIOD_DAYS`, 90 days by
-default) and the pair has been published for the pre-publication window
-(`KEY_PREPUBLISH_DAYS`, 7 days). The event
-`urn:qauth:event:key.rotated:v1-rc.0` records the switch, with both keys of the
-pair under `activated`. The old Ed25519 key stays published and verifying for
-the retention (`KEY_RETIRED_RETENTION_DAYS`, 14 days). Once every realm has
-switched, turn hybrid signing on. This is the slow way: it can take up to the
-whole period.
-
-The command refuses a realm that already holds a `next` Ed25519 key ("already
-holds a next"): the scheduled rotation creates one `KEY_PREPUBLISH_DAYS`
-before each switch. Let that key become active, then create the pair, which
-then waits the next whole period.
-
-From the moment the `next` pair is published, the realm's JWKS lists an `AKP`
-key, and a guard with `pqc` unset requires the post-quantum half: it refuses
-the Ed25519-only tokens the server still issues. That fails closed, so it is a
-loss of availability, not of security. Before you run the command, set `pqc`
-on each resource server's guard to `'accept'`, the migration window of
-[What verifiers must do](#what-verifiers-must-do), and set it to `'required'`
-once every node runs with hybrid signing on.
+**A set without its classical key stops the boot.** With hybrid signing on, a
+realm whose active post-quantum key has lost the classical key of its set
+refuses to boot with `HYBRID_PAIR_INCOMPLETE`: the message says the realm
+"holds an active post-quantum token key without the classical (EdDSA or ES384)
+key of its set". A realm in that state that is not the default realm cannot
+issue a token: its token requests fail with `server_error`, and the server's
+`Error occurred` line names the realm's id and says
+`no complete hybrid pair`. A lone classical key is no such case any more: it
+is moved, or held, as above.
 
 To see each realm's active and waiting token keys, query the database as the
 signer's user where each role has a user of its own (only it reads
@@ -252,35 +293,32 @@ WHERE k.purpose = 'token_signing' AND k.status IN ('active', 'next')
 ORDER BY r.name, k.status, k.algorithm;
 ```
 
-A realm is ready when its `active` rows hold one `EdDSA` key and one
-`ML-DSA-65` key with the same `pair_id`. An RS256 key, which signs ID tokens,
-stays outside any pair.
-
-**A pair imported at boot (default realm only, no overlap).** Set
-`JWT_PRIVATE_KEY` to a new Ed25519 key and `JWT_MLDSA_PRIVATE_KEY` to a new
-ML-DSA-65 seed ([Keys](/operate/keys/#ml-dsa-65-seed--only-with-hybrid-signing)
-gives the commands), with the two settings, and restart. The boot step stores
-the pair and
-[replaces](/operate/keys/#replacing-a-signing-key) the realm's active Ed25519
-key: the old key leaves the JWKS at once, with no retention, so every token it
-signed stops verifying, at the server and at every verifier. Users sign in
-again, and clients without a refresh token ask for a new token. This works for
-the default realm alone: a key variable is only read by its boot step. Remove
-both variables once the store holds the pair.
-
-If a realm hits the refusal after the switch, turn hybrid signing off again
-(that realm issues classical tokens again at once) and prepare it as above.
+A realm waits for its move while its `next` rows hold the new set, and has
+switched when its `active` rows hold one `ES384` key, one `ML-DSA-87` key and
+one `SLH-DSA-SHA2-128f` key with the same `pair_id`. An RS256 key, which signs
+ID tokens, stays outside any set.
 
 ## What verifiers must do
 
 On `@qauth-labs/resource-guard`, the `pqc` option is the resource server's
 policy ([PQC Verifier Guide §5](/operate/pqc-verifier-guide/#5-verifying-with-resource-guard)).
 
-- **`'required'` is the target.** The guard verifies the ML-DSA-65 signature of
-  every token, and refuses a token signed with Ed25519 alone. Left unset, `pqc`
-  follows the issuer: `'required'` while the realm's JWKS publishes an `AKP`
-  key, `'off'` while it publishes none. Set `'required'` explicitly once
-  hybrid signing is on, so the policy does not depend on what the JWKS lists.
+- **`'required'` is the target.** The guard verifies the post-quantum
+  signatures of every token, and refuses a token signed with a classical key
+  alone. It refuses the classical tokens a realm signs while it waits for its
+  move: set it once every realm the guard trusts has switched, and the policy
+  then no longer depends on what the JWKS lists.
+- **Left unset, `pqc` follows the key that signed the token** (#1195). The
+  guard reads `pqc_algs` from the JWKS entry of that key, matched by `kid` and
+  `alg`. A non-empty list requires the ML-DSA signature, and the hash-based one
+  too when it names an SLH-DSA algorithm; `[]` requires none, so the classical
+  tokens of the wait pass, and a token of a set never passes without its
+  signatures. Without the member, or with a malformed one, the guard keeps
+  the rule of earlier releases: `'required'` while the realm's JWKS publishes
+  an `AKP` key, `'off'` while it publishes none. A guard of an earlier release
+  knows only that rule, and refuses the classical tokens of the wait from the
+  moment the new set is published: update it before you upgrade the server.
+  Leave `pqc` unset until the realm has switched.
 - **What `'required'` does not cover.** The guard fetches the JWKS, and calls
   introspection, over ordinary HTTPS. Whoever can break the TLS certificate in
   front of the issuer, an ECDSA or RSA certificate today, can serve another
@@ -291,17 +329,14 @@ policy ([PQC Verifier Guide §5](/operate/pqc-verifier-guide/#5-verifying-with-r
   [PQC Verifier Guide](/operate/pqc-verifier-guide/#if-you-want-to-validate-the-post-quantum-signature)
   on getting the key over a post-quantum channel.
 - **`'accept'` is a downgrade, not a safe middle.** It accepts a token whose
-  header asserts no post-quantum signature on its Ed25519 signature alone.
-  Whoever can forge Ed25519 writes such a header and is accepted, so a guard
-  in `'accept'` mode has Ed25519 security only, against every token. It exists
-  for a bounded migration window: from the moment the realm's JWKS first lists
-  an `AKP` key while the server still issues Ed25519-only tokens, until every
-  node of the server signs hybrid. From then on the server itself refuses
-  every token issued before the switch, so a guard that stays in `'accept'`
-  keeps only those tokens working, and pays for it with Ed25519 security for
-  every token. Write down when the window ends, and set `'required'` then. The
-  guard logs a warning at start while `pqc` is `'accept'`.
-- **`'off'` checks Ed25519 alone**, as a classical verifier does.
+  header asserts no post-quantum signature on its classical signature alone.
+  Whoever can forge the classical algorithm writes such a header and is
+  accepted, so a guard in `'accept'` mode has classical security only, against
+  every token. The move needs no `'accept'`: a guard with `pqc` unset already
+  accepts the classical tokens of the wait, and only those. The guard logs a
+  warning at start while `pqc` is `'accept'`.
+- **`'off'` checks the classical signature alone**, as a classical verifier
+  does.
 - **The guard needs no credentials** to get the detached signature
   ([#1234](https://github.com/qauth-labs/qauth/issues/1234)). It takes it from
   the request's `PQC-Signature` header when the client sends one, from its
@@ -324,8 +359,10 @@ await app.register(resourceGuardPlugin, {
 A verifier that is not the guard follows the checklist of the
 [PQC Verifier Guide](/operate/pqc-verifier-guide/#if-you-want-to-validate-the-post-quantum-signature),
 and needs a policy of its own: never infer from a token whether its
-post-quantum half is required. ID tokens have no post-quantum half yet, so a
-relying party checks their Ed25519 or RS256 signature alone.
+post-quantum signatures are required. It may read `pqc_algs` from the JWKS
+entry of the token's key, as the guard does. ID tokens have no post-quantum
+signature yet, so a relying party checks their classical signature (`ES384`,
+`EdDSA` before a realm switches, or `RS256`) alone.
 
 ## Sizing
 
@@ -357,7 +394,10 @@ for one whose pair has an ML-DSA-87 partner:
 `pqc-signature:<digest>`, until the token expires. The number of live tokens
 is the rate at which the server issues access tokens times their lifetime: 10
 tokens a second with the default 900 seconds is 9000 live tokens, about 39
-MiB, or 54 MiB with an ML-DSA-87 partner. A `development` client's tokens live 28800 seconds by default, 32 times as
+MiB, or 54 MiB with an ML-DSA-87 partner. With the default set, whose entries
+also keep the hash-based signature, they take about 250 MiB: about 29 KB a
+token, 278 MiB for 10 000 live tokens
+([A set with an SLH-DSA key](#a-set-with-an-slh-dsa-key)). A `development` client's tokens live 28800 seconds by default, 32 times as
 long. The memory above is for the entries alone: Redis adds its own overhead
 per key and rounds each allocation up. Size Redis with `MEMORY USAGE` on a
 sample `pqc-signature:*` key of your own instance, and alert on its memory use.
@@ -375,7 +415,9 @@ public key is 1952 bytes, 2603 base64url characters. The JWKS holds two pairs,
 pair's retention ends: 21 days of every 90 with the defaults
 (`KEY_PREPUBLISH_DAYS` and `KEY_RETIRED_RETENTION_DAYS`). The bench's realm has
 no RS256 key; a realm that has one, as a fresh realm does, publishes about 450
-bytes more. Check that every verifier's JWKS client takes a set of that size.
+bytes more. An SLH-DSA-SHA2-128f public key is 32 bytes, so the default set
+adds little beyond its ML-DSA-87 key. Check that every verifier's JWKS client
+takes a set of that size.
 
 **Introspection responses.** A response that carries the signature is about
 4.7 KB, almost all of it the signature. It travels in a response body, which
@@ -387,21 +429,18 @@ header, cookie and URL.
 Two modes add the hash-based signature
 ([#1248](https://github.com/qauth-labs/qauth/issues/1248)):
 `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and
-`ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. Neither is a default. With hybrid
+`ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. The first is the default since
+0.3.0 ([#1195](https://github.com/qauth-labs/qauth/issues/1195)). With hybrid
 signing on and one of them in `SIGNING_ALGORITHM_MODE`, every new hybrid key
 set has three keys under one `pair_id`: the P-384 key, the ML-DSA key and an
 SLH-DSA-SHA2-128f key
 ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)). The three are
 published, activated, rotated and retired together, and an SLH-DSA key is never
-added to a set that exists. A realm whose active set has no SLH-DSA key while
-the mode names one stops the boot with `HYBRID_PAIR_INCOMPLETE`, as a set
-without its ML-DSA key does. A fresh deployment, and a realm created under such
-a mode, gets a set of three at once. An existing realm moves at a rotation:
-while the server still runs on its previous mode, create the next set with
-`keys:create --purpose=token_signing --status=next` run under the new mode, let
-the rotation activate it, then switch the server to the new mode. Moving every
-realm this way is planned, in
-[#1195](https://github.com/qauth-labs/qauth/issues/1195).
+added to a set that exists. A fresh deployment, and a realm created under such
+a mode, gets a set of three at once. A realm whose active set has no SLH-DSA
+key while the mode names one moves to a new set of three once, as
+[A deployment that already has realms](#a-deployment-that-already-has-realms)
+describes; until the switch it signs with its old pair.
 
 What changes for such a realm:
 
@@ -498,9 +537,10 @@ The numbers to plan for:
   client. A client secret is an Argon2id check, the largest cost of the call,
   and `qauth_client_secret_checks_shed_total` counts the checks refused with
   `503` when too many wait (`PASSWORD_HASH_QUEUE_LIMIT`). Then the call
-  verifies the token's Ed25519 signature, reads the stored signature from
+  verifies the token's classical signature, reads the stored signature from
   Redis, verifies it, and reads it once more to hand it out: about 4.5 KB read
-  from Redis twice and 4.7 KB sent per call.
+  from Redis twice and 4.7 KB sent per call for an ML-DSA-65 pair; with the
+  default set, whose answer carries the hash-based signature too, about 29 KB.
 
 The server's own checks (userinfo, the APIs, revocation, logout and token
 exchange) read the store once per request, and make no introspection call.
@@ -509,56 +549,63 @@ exchange) read the store once per request, and make no introspection call.
 
 ### The scheduled rotation
 
-The [scheduled rotation](/operate/keys/#the-scheduled-rotation) treats a pair
-as one key. Both keys are created together as `next` keys
+The [scheduled rotation](/operate/keys/#the-scheduled-rotation) treats a set
+as one key. Its keys are created together as `next` keys
 (`urn:qauth:event:key.next_created:v1-rc.0`), published 7 days ahead, and
 switched together in one transaction
-(`urn:qauth:event:key.rotated:v1-rc.0`), so the JWKS never shows half a pair.
-While hybrid signing is on, the rotation refuses to switch to a `next`
-Ed25519 key with no ML-DSA-65 partner (`SPLIT_HYBRID_PAIR`).
+(`urn:qauth:event:key.rotated:v1-rc.0`), so the JWKS never shows part of a
+set. While hybrid signing is on, the rotation refuses to switch to a `next`
+classical key with no ML-DSA partner (`SPLIT_HYBRID_PAIR`). The hourly run also
+plans a realm's move to the mode's set
+([A deployment that already has realms](#a-deployment-that-already-has-realms)).
+The realm's `event_signing` key does not move: an Ed25519 event key stays
+Ed25519.
 
 ### The retired-key window
 
-After the switch, the old pair is `retired`: both keys stay in the JWKS and
+After the switch, the old set is `retired`: its keys stay in the JWKS and
 keep verifying the tokens they signed for the retention,
 `KEY_RETIRED_RETENTION_DAYS` (14 days by default, never less than a day, the
-longest an access token lives). Then both leave the JWKS. During the window
-the JWKS holds two pairs ([Sizing](#sizing)), and a hybrid token signed before
-the switch verifies with the retired ML-DSA-65 key its `pqc_kid` names.
+longest an access token lives). Then they leave the JWKS. During the window
+the JWKS holds two sets ([Sizing](#sizing)), and a hybrid token signed before
+the switch verifies with the retired keys its `pqc_kid` and `pqc_hbs_kid`
+name.
 
-### Adding a pair ahead of the schedule
+### Adding a set ahead of the schedule
 
-`auth-server:keys:create --purpose=token_signing --status=next` under the two
-settings creates a `next` pair at once, as in
-[A deployment that already has realms](#a-deployment-that-already-has-realms).
-The scheduled rotation still switches to it only once the active pair has
-served its period. A manual rotation that switches sooner ships in the key
+`auth-server:keys:create --purpose=token_signing --status=next`, run with the
+server's environment, creates a `next` set at once. It refuses a realm that
+already holds a `next` key ("already holds a next"), as a realm waiting for
+its move does. The scheduled rotation still switches to it only once the
+active set has served its period (`KEY_ROTATION_PERIOD_DAYS`, 90 days by
+default). A manual rotation that switches sooner ships in the key
 library, with no command or admin API route yet
 ([Manual rotation](/operate/keys/#manual-rotation)).
 
 ### Emergency retirement
 
-A pair that may be compromised is retired at once, without the overlap
-([Emergency retirement](/operate/keys/#emergency-retirement)). Run the command
-on a host that holds the KEK, with the server's environment, the two settings
-included:
+A set that may be compromised is retired at once, without the overlap
+([Emergency retirement](/operate/keys/#emergency-retirement)), through the
+admin API (`keys.retire`) or the command. Run the command on a host that holds
+the KEK, with the server's environment, the two settings included:
 
 ```bash
-pnpm nx run auth-server:keys:retire --kid=<the Ed25519 key's kid> --realm=<realm> --yes
+pnpm nx run auth-server:keys:retire --kid=<the classical key's kid> --realm=<realm> --yes
 ```
 
-- The ML-DSA-65 partner goes with the Ed25519 key: both are marked
+- The post-quantum keys go with the classical key: all are marked
   `compromised`, leave the JWKS, and go on the realm's denylist.
-- A new pair signs at once, with no pre-publication. The command creates a
-  pair only when it runs with hybrid signing on. Run without the two settings
-  while the server has hybrid signing on, it creates a lone Ed25519 key: the
-  realm then cannot issue a token (`no complete hybrid pair`), and the default
-  realm's next boot stops with `HYBRID_PAIR_INCOMPLETE`.
+- A new set signs at once, with no pre-publication. In a realm that waits for
+  its move, the waiting set is that set: it signs from that moment, and the
+  move ends there (#1195). Otherwise the command creates a set when it runs
+  with hybrid signing on. Run with `HYBRID_SIGNING_ENABLED=false` while the
+  server has hybrid signing on, it creates a lone P-384 key: the realm then
+  signs classical tokens and moves to a set again, as above.
 - Every refresh token family and browser session of the realm used since the
-  pair may have signed is revoked or ended.
+  set may have signed is revoked or ended.
 - `urn:qauth:event:key.emergency_retired:v1-rc.0`, a critical event, names each
   retired `kid`.
-- QAuth's own servers refuse the pair's tokens within 10 seconds while Redis
+- QAuth's own servers refuse the set's tokens within 10 seconds while Redis
   works. A guard refuses them once its JWKS cache expires, at most 5 minutes
   after its last fetch. The JWKS is served with
   `Cache-Control: public, max-age=300`, so a shared cache between the guard
@@ -566,7 +613,7 @@ pnpm nx run auth-server:keys:retire --kid=<the Ed25519 key's kid> --realm=<realm
   about 10 minutes at a guard, and longer where a guard allows a longer
   `jwksCacheTtlMs`.
 
-The new pair is not published ahead, so a guard meets its first tokens with a
+A new set made by the retirement is not published ahead, so a guard meets its first tokens with a
 `pqc_kid` it has not seen, and fetches the JWKS again for it, at most once a
 minute.
 
@@ -609,45 +656,50 @@ over a post-quantum channel.
 
 ## Turning it off
 
-Turning hybrid signing off is a change of the same two settings, in the
-reverse order of turning it on.
+Hybrid signing is on by default; turning it off is an opt-out, and a
+downgrade to classical security. It is a change of the same two settings,
+resource servers first.
 
-1. **The resource servers first.** The realm's ML-DSA-65 key stays in the JWKS
-   after the switch: it leaves only when a rotation retires the pair and the
-   retention ends, up to the rotation period and the retention later. A guard
-   with `pqc` unset or `'required'` refuses every Ed25519-only token while the
-   JWKS lists it. Set `pqc` to `'accept'` on each guard before you turn
-   hybrid signing off: it keeps checking the post-quantum half of the hybrid
-   tokens still in flight, and accepts the Ed25519-only tokens that follow.
-   From then on the resource servers have Ed25519 security only, which is what
-   turning hybrid signing off means.
+1. **The resource servers first.** The realm's post-quantum keys stay in the
+   JWKS after the change: they leave only when a rotation retires the set and
+   the retention ends, up to the rotation period and the retention later.
+   Their classical key keeps its `pqc_algs`, so a guard with `pqc` unset or
+   `'required'` refuses every classical token that key signs. Set `pqc` to
+   `'accept'` on each guard before you turn hybrid signing off: it keeps
+   checking the post-quantum signatures of the hybrid tokens still in flight,
+   and accepts the classical tokens that follow. From then on the resource
+   servers have classical security only, which is what turning hybrid signing
+   off means.
 2. **Then the server.** Set `HYBRID_SIGNING_ENABLED=false` on every node, at
    once or with `CONFIG_DIGEST_ROLLOUT=true` for the rollout. In a split
-   deployment, change the other roles before the `signer` nodes.
-   `SIGNING_ALGORITHM_MODE` may stay `ed25519+ml-dsa-65`, or go back to
-   `ed25519`: either way the stored ML-DSA-65 keys stay published and
-   verifying until the rotation retires them.
+   deployment, change the other roles before the `signer` nodes. Leave
+   `SIGNING_ALGORITHM_MODE` unset, and it follows the switch to `ecdsa-p384`;
+   a hybrid mode may also stay. Either way the stored post-quantum keys stay
+   published and verifying until the rotation retires them.
 
 What happens to what was already issued:
 
-- **New access tokens** are signed with the Ed25519 key of the realm's pair
+- **New access tokens** are signed with the classical key of the realm's set
   alone, and carry no `pqc_*` header member.
 - **Hybrid tokens already issued** keep working until they expire. The server
-  checks them under Ed25519 alone; their header still asserts the post-quantum
-  half, so a guard in any mode but `'off'` still verifies it.
+  checks them on their classical signature alone; their header still asserts
+  the post-quantum signatures, so a guard in any mode but `'off'` still
+  verifies them.
 - **Their stored signatures** stay in Redis until each token expires, and
   introspection and the reference endpoint still hand them out: they are read
   whatever the switch says. Once the longest access token lifetime of any
   realm has passed since the switch, the store is empty. A realm's policy may
   set that lifetime above the defaults
   ([Realm Policies](/reference/realm-policies/#tokens)).
-- **The pair stays active.** The scheduled rotation's next key is an Ed25519
-  key alone; at that switch the ML-DSA-65 key is retired with its partner, and
-  it leaves the JWKS when the retention ends. Until then, turning hybrid
-  signing on again needs no new key.
+- **The set stays active.** The scheduled rotation's next key is a P-384 key
+  alone; at that switch the post-quantum keys are retired with their classical
+  key, and they leave the JWKS when the retention ends. Until then, turning
+  hybrid signing on again needs no new key.
+- **A realm still on Ed25519 moves anyway**, to a P-384 key alone, the same
+  way as above: published as `next`, signing after `KEY_PREPUBLISH_DAYS`.
 
-An Ed25519 key imported with `JWT_PRIVATE_KEY` while hybrid signing is off also
-retires the pair at once, both keys with no retention, and every token they
+A classical key imported with `JWT_PRIVATE_KEY` while hybrid signing is off
+also retires the set at once, every key with no retention, and every token they
 signed stops verifying. Prefer the rotation.
 
 ## Logs and events to watch
@@ -666,27 +718,30 @@ through the routes the [Events](/reference/events/) page describes.
   server's tokens (userinfo, the APIs, revocation, logout and token exchange)
   answers `503` with `Retry-After: 5`. The reference endpoint answers `503`.
 - **What it means:** every token of the server is refused until Redis answers.
-  The server never falls back to Ed25519 alone. `GET /ready` fails its `redis`
+  The server never falls back to the classical signature alone. `GET /ready` fails its `redis`
   check on the `web`, `api` and `admin` roles
   ([Health and readiness](/operate/observability/#health-and-readiness)).
 - **Writes:** while the store cannot be written, token requests fail with
   `server_error` once the Redis client gives up, and the `Error occurred` line
   carries the Redis error. No token is issued without its stored signature.
 
-### A token's ML-DSA-65 half is refused
+### A token's post-quantum signature is refused
 
 - **At the server:** introspection answers `active: false` and records
   `urn:qauth:event:token.introspection_failed:v1-rc.0` with the reason
   `token_invalid`; userinfo and the APIs answer `401`. A missing stored
-  signature, a signature that does not verify and a token signed with Ed25519
-  alone are refused alike, and the reason does not tell them apart.
+  signature, a signature that does not verify and a classical token of a key
+  that has a set are refused alike, and the reason does not tell them apart.
 - **At a guard:** `401` `invalid_token`, whose `error_description` says why:
   `token carries no post-quantum signature, which this resource requires`,
   `post-quantum signature unavailable`, `no matching post-quantum key` or
   `post-quantum signature verification failed`.
-- **Reading a rise:** right after the switch, it is the tokens issued before
-  it, for the longest access token lifetime. Later, with Redis well, it is a
-  forged or altered token, or store entries that were lost.
+- **Reading a rise:** right after hybrid signing is turned back on, it is the
+  classical tokens a key of a set signed while it was off, for the longest
+  access token lifetime. At a guard right after the upgrade, it is a guard of
+  an earlier release, or one set to `'required'`, refusing the classical tokens
+  of a realm that waits for its move. Later, with Redis well, it is a forged
+  or altered token, or store entries that were lost.
 
 ### The ML-DSA-65 backend
 
@@ -697,7 +752,8 @@ through the routes the [Events](/reference/events/) page describes.
   ([Images](/operate/images/#the-native-ml-dsa-65-binding)), so expect
   `native` there.
 - **A node that signs ML-DSA-65 without the native binding,** one that holds
-  the `signer` role while `SIGNING_ALGORITHM_MODE` enables ML-DSA-65, stops
+  the `signer` role while `SIGNING_ALGORITHM_MODE` enables ML-DSA-65, as every
+  hybrid mode does, the default included, stops
   the boot with `MlDsaBackendBootError`, naming `ML_DSA_BACKEND=typescript`.
   Run the published image, or build the binding for the host. Setting
   `ML_DSA_BACKEND=typescript` lets the node start and sign with
@@ -715,15 +771,27 @@ through the routes the [Events](/reference/events/) page describes.
 
 ### Keys
 
-- **Half a pair:** the default realm's boot stops with
+- **A planned move:** a `warn` line that names the realm, its old key, the
+  new keys and the time they sign from ("the new keys are published now and
+  sign from"), once, at the boot or the rotation that plans it. Update the
+  resource servers' guards before that time
+  ([A deployment that already has realms](#a-deployment-that-already-has-realms)).
+- **A held key:** a `warn` line at every boot while `JWT_PRIVATE_KEY` and
+  `JWT_MLDSA_PRIVATE_KEY` hold the realm's pair ("so the realm keeps it"),
+  saying what to remove. A `JWT_PRIVATE_KEY` that holds a lone classical key
+  stops the boot instead, with hybrid signing on.
+- **The mode:** a `warn` line at every boot for `ed25519` or
+  `ed25519+ml-dsa-65`, which point to ADR-005, and for a hybrid mode without
+  `+slh-dsa-sha2-128f`, which points to ADR-022.
+- **A set without its classical key:** the default realm's boot stops with
   `HYBRID_PAIR_INCOMPLETE`; another realm's token requests fail with
   `no complete hybrid pair` in the `Error occurred` line
   ([A deployment that already has realms](#a-deployment-that-already-has-realms)).
 - **At boot:** `realm keys ready` names each key the boot step imported or
   created.
 - **The rotation:** `urn:qauth:event:key.next_created:v1-rc.0` when a `next`
-  pair is created, and `urn:qauth:event:key.rotated:v1-rc.0`, with both keys of
-  the pair under `activated`, at the switch.
+  set is created, and `urn:qauth:event:key.rotated:v1-rc.0`, with every key of
+  the set under `activated`, at the switch.
 - **An emergency retirement:** `urn:qauth:event:key.emergency_retired:v1-rc.0`,
   critical, names each retired `kid`.
 
