@@ -7,7 +7,7 @@
   "targets": {
     "typecheck": {
       "options": {
-        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.vectors.json --noEmit"
+        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.spec.json --noEmit"
       }
     },
     "test": {

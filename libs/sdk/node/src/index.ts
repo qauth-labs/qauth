@@ -3,18 +3,18 @@
  * ADR-018 §6). The root entry is framework-agnostic and needs `jose` alone;
  * the Fastify and Express adapters are the `/fastify` and `/express` entries.
  */
-export type { ClientAuthentication } from './lib/client-auth.js';
 export {
   type ClientConfig,
   createClient,
+  type Logger,
   type LoginCallbackResult,
   type LoginStartOptions,
   type LoginStartResult,
-  type Logger,
   type Prompt,
   type QAuthClient,
   type TokenSet,
 } from './lib/client.js';
+export type { ClientAuthentication } from './lib/client-auth.js';
 export type { AuthorizationServerMetadata } from './lib/discovery.js';
 export {
   ConfigurationError,

@@ -266,7 +266,9 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
       return { access_token: 'vector-access-token', token_type: 'Bearer' };
     },
   };
-  const jti = vi.spyOn(crypto, 'randomUUID').mockReturnValue(input['jti'] as ReturnType<Crypto['randomUUID']>);
+  const jti = vi
+    .spyOn(crypto, 'randomUUID')
+    .mockReturnValue(input['jti'] as ReturnType<Crypto['randomUUID']>);
   try {
     return await at(input['now'] as number, async () => {
       try {

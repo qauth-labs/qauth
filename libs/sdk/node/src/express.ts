@@ -66,7 +66,11 @@ export interface QAuthLoginHandlers {
 function appendSetCookie(res: ServerResponse, value: string): void {
   const existing = res.getHeader('set-cookie');
   const list =
-    existing === undefined ? [] : Array.isArray(existing) ? existing.map(String) : [String(existing)];
+    existing === undefined
+      ? []
+      : Array.isArray(existing)
+        ? existing.map(String)
+        : [String(existing)];
   res.setHeader('set-cookie', [...list, value]);
 }
 

@@ -92,7 +92,8 @@ function assertionAuthenticator(
   const keyId = authentication.keyId ?? jwk?.kid;
   let signingKey: Promise<CryptoKey | Uint8Array> | undefined;
   const key = () => {
-    signingKey ??= jwk === undefined ? Promise.resolve(privateKey as CryptoKey) : importJWK(jwk, algorithm);
+    signingKey ??=
+      jwk === undefined ? Promise.resolve(privateKey as CryptoKey) : importJWK(jwk, algorithm);
     return signingKey;
   };
 
@@ -172,4 +173,3 @@ export function clientAuthenticator(
       );
   }
 }
-

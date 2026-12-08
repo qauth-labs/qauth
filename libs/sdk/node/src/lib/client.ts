@@ -175,7 +175,10 @@ function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
   }
   const plainLoopback = url.protocol === 'http:' && LOOPBACK.has(url.hostname);
   if (url.protocol !== 'https:' && !plainLoopback) {
-    throw new ConfigurationError('invalid_config', `${name} must use https (http only on localhost)`);
+    throw new ConfigurationError(
+      'invalid_config',
+      `${name} must use https (http only on localhost)`
+    );
   }
   if (url.hash !== '' || (!allowQuery && url.search !== '')) {
     throw new ConfigurationError('invalid_config', `${name} must have no fragment or query`);
@@ -187,17 +190,38 @@ function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
 }
 
 /** An integer setting in `[min, max]`, or `fallback` when unset. */
-function bounded(value: number | undefined, name: string, min: number, max: number, fallback: number): number {
+function bounded(
+  value: number | undefined,
+  name: string,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   if (value === undefined) return fallback;
   if (!Number.isInteger(value) || value < min || value > max) {
-    throw new ConfigurationError('invalid_config', `${name} must be an integer from ${min} to ${max}`);
+    throw new ConfigurationError(
+      'invalid_config',
+      `${name} must be an integer from ${min} to ${max}`
+    );
   }
   return value;
 }
 
 /** Whether `value` is a non-empty string with no control or space character. */
 const isToken = (value: unknown): value is string =>
-  typeof value === 'string' && /^[\x21-\x7e]+$/.test(value) && !value.includes('"') && !value.includes('\\');
+  typeof value === 'string' &&
+  /^[\x21-\x7e]+$/.test(value) &&
+  !value.includes('"') &&
+  !value.includes('\\');
+
+/** Whether `value` holds a C0 control character or DEL. */
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const unit = value.charCodeAt(i);
+    if (unit < 0x20 || unit === 0x7f) return true;
+  }
+  return false;
+}
 
 /** The resource indicators of `value`: absolute URLs without a fragment (RFC 8707). */
 function resourcesOf(value: string | readonly string[] | undefined): string[] | undefined {
@@ -226,7 +250,11 @@ export function createClient(config: ClientConfig): QAuthClient {
   }
   configUrl(config.redirectUri, 'redirectUri', true);
   const redirectUri = config.redirectUri;
-  if (typeof config.clientId !== 'string' || config.clientId === '' || config.clientId.length > 2048) {
+  if (
+    typeof config.clientId !== 'string' ||
+    config.clientId === '' ||
+    config.clientId.length > 2048
+  ) {
     throw new ConfigurationError('invalid_config', 'clientId must be a non-empty string');
   }
   const clientId = config.clientId;
@@ -308,7 +336,9 @@ export function createClient(config: ClientConfig): QAuthClient {
   const algorithmsFor = (metadata: AuthorizationServerMetadata): readonly string[] => {
     if (configuredAlgorithms !== undefined) return configuredAlgorithms;
     const listed = metadata.id_token_signing_alg_values_supported ?? DEFAULT_ID_TOKEN_ALGORITHMS;
-    const usable = listed.filter((alg) => !isForbiddenAlgorithm(alg) && ID_TOKEN_ALGORITHMS.includes(alg));
+    const usable = listed.filter(
+      (alg) => !isForbiddenAlgorithm(alg) && ID_TOKEN_ALGORITHMS.includes(alg)
+    );
     if (usable.length === 0) throw new LoginError('discovery_failed');
     return usable;
   };
@@ -322,7 +352,10 @@ export function createClient(config: ClientConfig): QAuthClient {
     throw error;
   };
 
-  async function start(request?: Request, options: LoginStartOptions = {}): Promise<LoginStartResult> {
+  async function start(
+    request?: Request,
+    options: LoginStartOptions = {}
+  ): Promise<LoginStartResult> {
     try {
       const requested =
         options.returnTo ??
@@ -334,7 +367,10 @@ export function createClient(config: ClientConfig): QAuthClient {
         throw new LoginError('invalid_request');
       }
       const { maxAge, loginHint } = options;
-      if (maxAge !== undefined && (!Number.isInteger(maxAge) || maxAge < 0 || maxAge > 315_360_000)) {
+      if (
+        maxAge !== undefined &&
+        (!Number.isInteger(maxAge) || maxAge < 0 || maxAge > 315_360_000)
+      ) {
         throw new LoginError('invalid_request');
       }
       if (
@@ -342,7 +378,7 @@ export function createClient(config: ClientConfig): QAuthClient {
         (typeof loginHint !== 'string' ||
           loginHint === '' ||
           new TextEncoder().encode(loginHint).length > 254 ||
-          /[\x00-\x1f\x7f]/.test(loginHint))
+          hasControlCharacter(loginHint))
       ) {
         throw new LoginError('invalid_request');
       }
@@ -452,7 +488,9 @@ export function createClient(config: ClientConfig): QAuthClient {
       tokenType,
       ...(expiresIn === undefined
         ? {}
-        : { expiresAt: Math.floor(Date.now() / 1000) + Math.max(0, Math.floor(expiresIn as number)) }),
+        : {
+            expiresAt: Math.floor(Date.now() / 1000) + Math.max(0, Math.floor(expiresIn as number)),
+          }),
       ...(refreshToken === undefined ? {} : { refreshToken: refreshToken as string }),
       ...(idToken === undefined ? {} : { idToken: idToken as string }),
       ...(granted === undefined ? {} : { scope: granted as string }),

@@ -31,7 +31,9 @@ export interface QAuthLoginOptions {
   /** The route of the callback. Default: the path of the client's redirect URI. */
   readonly callbackPath?: string;
   /** Options for each `login.start`, such as `prompt`; `returnTo` defaults to the query's. */
-  readonly loginOptions?: (request: FastifyRequest) => LoginStartOptions | Promise<LoginStartOptions>;
+  readonly loginOptions?: (
+    request: FastifyRequest
+  ) => LoginStartOptions | Promise<LoginStartOptions>;
   /**
    * A sign-in finished: start the app's session. The reply already removes
    * the login cookie; unless this sends a reply itself, the route then
@@ -47,7 +49,10 @@ export interface QAuthLoginOptions {
 }
 
 /** The login and callback routes, as a Fastify plugin. */
-export async function qauthLogin(fastify: FastifyInstance, options: QAuthLoginOptions): Promise<void> {
+export async function qauthLogin(
+  fastify: FastifyInstance,
+  options: QAuthLoginOptions
+): Promise<void> {
   const { client } = options;
   const redirectUri = new URL(client.redirectUri);
   const origin = redirectUri.origin;
