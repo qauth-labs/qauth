@@ -532,8 +532,11 @@ call, or a cached one:
   it, and keeps the signature until the token expires, up to 1,000 tokens per
   guard process. A guard process that sees more distinct live tokens than that
   introspects some of them again.
-- **In `introspection` mode**, a guard introspects on every request, as it did
-  before hybrid signing.
+- **In `introspection` mode**, a guard introspects a token at most once per
+  `introspectionCacheTtlMs` (60 seconds by default), and keeps the answer,
+  signatures included, until then or the token's `exp`, whichever comes
+  first, up to 1,000 tokens per guard process
+  ([Token checks](/operate/token-checks/#the-introspection-budget)).
 
 The numbers to plan for:
 
@@ -541,19 +544,22 @@ The numbers to plan for:
   live tokens each guard process sees, divided by the token lifetime, summed
   over the guard processes. With 900-second tokens, a guard process that sees
   450 distinct tokens makes about one call every two seconds.
-- **The rate limit.** `/oauth/introspect` allows `INTROSPECT_RATE_LIMIT`
-  calls per `INTROSPECT_RATE_WINDOW` seconds, 30 per 60 by default, for each
-  realm and client address, not for each client. Every resource server behind
-  one outbound address shares it. At the default, the resource servers behind
-  one address can verify about 450 distinct 900-second tokens before they meet
-  the limit, which refuses the excess with `429`. That holds only while their
-  first sightings spread evenly: the limit counts calls in each window, so 31
-  new tokens within one minute meet it. Raise it to the peak of new tokens per
-  window, with headroom.
+- **The budget.** `/oauth/introspect` counts each resource server's calls
+  against its own client's budget: `INTROSPECT_CLIENT_RATE_LIMIT` calls per
+  `INTROSPECT_RATE_WINDOW` seconds, 600 per 60 by default, or the client's own
+  `introspectionRateLimit` ([Clients](/operate/clients/#the-introspection-budget)).
+  Resource servers behind one outbound address do not share it. At the
+  default, a resource server in `jwt` mode can verify about 9,000 distinct
+  900-second tokens before it meets its budget, which refuses the excess with
+  `429`. That holds only while its first sightings spread evenly: the budget
+  counts calls in each window, so 601 new tokens within one minute meet it.
+  Raise the client's budget to its peak of new tokens per window, with
+  headroom. Per address, the server counts only the calls whose client
+  authentication fails (`INTROSPECT_RATE_LIMIT`, 30 per window).
 - **Latency.** An introspection call answers no sooner than 300 milliseconds,
   a floor the server keeps against timing attacks. In `jwt` mode that delays
-  the first request with each new token; in `introspection` mode, every
-  request.
+  the first request with each new token; in `introspection` mode, the first
+  request with each token in each cache period.
 - **Work on the server.** Each call authenticates the resource server's
   client. A client secret is an Argon2id check, the largest cost of the call,
   and `qauth_client_secret_checks_shed_total` counts the checks refused with

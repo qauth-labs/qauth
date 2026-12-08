@@ -838,6 +838,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Each resource server has its own introspection budget, and the resource
+  guard caches introspection answers** ([#750], GHSA-6qmv-hg2c-5gwc).
+  `POST /oauth/introspect` allowed 30 requests a minute per realm and client
+  address, so the resource servers behind one address shared one bucket, and
+  a caller holding real tokens could spend it and make their introspection
+  fail. The endpoint now authenticates the client first and counts its
+  request against the client's own budget: `introspectionRateLimit`, which an
+  admin sets (migration 0092; raising it is a security change), or the new
+  `INTROSPECT_CLIENT_RATE_LIMIT`, 600 per `INTROSPECT_RATE_WINDOW` by default.
+  `INTROSPECT_RATE_LIMIT` (30) now counts, per address, only the requests
+  whose client authentication fails; past it the address is refused with
+  `429` before any secret is checked. `@qauth-labs/resource-guard` keeps each
+  introspection answer under the SHA-256 of the token for at most 60 seconds
+  (`introspectionCacheTtlMs`, `0` to keep nothing) and never past the
+  token's `exp`, so a repeated token makes no call;
+  [Token checks](https://docs.qauth.dev/operate/token-checks/#the-introspection-budget)
+  documents both.
 - **A CIMD client whose document stops naming its own URL loses its refresh
   tokens, and a `client_id` that names a trusted party is refused**
   ([#1178], CIMD `-03` §6.1 and §10.1). When the document at a CIMD client's
@@ -6562,6 +6579,7 @@ It adds migrations 0068 and 0069.
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
+[#750]: https://github.com/qauth-labs/qauth/issues/750
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845

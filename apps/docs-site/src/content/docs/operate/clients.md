@@ -3,7 +3,7 @@ title: Clients
 description: How an admin lists, registers, changes, suspends and deletes any client of a realm through the admin API, and which changes need an approval.
 sidebar:
   order: 15
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-08'
 ---
 
 The admin API manages every client of a realm, whoever owns it: a
@@ -51,12 +51,14 @@ the patch makes:
 | `idTokenSignedResponseAlg`, the algorithm of the client's ID tokens  | `clients.write`                    |
 | a scope removed or added, a grant type or response type removed      | `clients.write`                    |
 | a stricter environment, PKCE or DPoP switched on, a shorter lifetime | `clients.write`                    |
+| a lower introspection budget                                         | `clients.write`                    |
 | the redirect URIs, the post-logout redirect URIs                     | `clients.security` and an approval |
 | the authentication method, `jwks`, `jwksUri`                         | `clients.security` and an approval |
 | first-party trust, the verified domain, the agent fields             | `clients.security` and an approval |
 | a grant or response type added, a `qauth:` scope added               | `clients.security` and an approval |
 | a back-channel logout URI set, the `client_credentials` list widened | `clients.security` and an approval |
 | a laxer environment, PKCE or DPoP switched off, a longer lifetime    | `clients.security` and an approval |
+| an introspection budget raised, set first, or given back (`null`)    | `clients.security` and an approval |
 
 A patch of both kinds needs both permissions, and one approval. Every patch
 needs `clients.read` too: it answers the client.
@@ -116,6 +118,16 @@ lifetimes of its own, shorter than the realm's (`422` for a longer one);
 `null` takes the realm's. A move to another environment is checked against
 the lifetimes of that environment's tier. The token endpoint issues the shorter of the two,
 so a client never outlives a realm whose lifetimes were shortened after it.
+
+### The introspection budget
+
+`introspectionRateLimit` gives a resource server's client a budget of its own
+at `POST /oauth/introspect`: 1 to 1,000,000 calls per `INTROSPECT_RATE_WINDOW`,
+counted for the client whatever address it calls from. `null` takes the
+deployment's `INTROSPECT_CLIENT_RATE_LIMIT` (600 by default). Lowering it is a
+write; raising it, setting a first one or giving it back is a security change,
+as the deployment's budget may be higher or lower than the client's. A realm
+file does not carry it ([Token checks](/operate/token-checks/#the-introspection-budget)).
 
 ### A CIMD client
 
