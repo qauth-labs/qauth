@@ -44,7 +44,9 @@ import {
  *   set ahead of the switch, signs classical tokens with the old key until
  *   the scheduled rotation switches, and hybrid tokens after it; the old
  *   key's tokens verify while the key is retained.
- * - A realm on an Ed25519 and ML-DSA-65 pair moves to the same set, once.
+ * - A realm on an Ed25519 and ML-DSA-65 pair moves to the same set, once:
+ *   it signs hybrid `v1-rc.0` tokens with the pair until the switch, and
+ *   the pair's tokens verify on both their signatures after it.
  * - `HYBRID_SIGNING_ENABLED=false` signs classical tokens, as before.
  *
  * The switch comes once the pre-publication window (`KEY_PREPUBLISH_DAYS`,
@@ -466,7 +468,7 @@ describe('hybrid signing on by default (#1195)', () => {
     expect(await introspect(after, beforeSwitchToken)).toMatchObject({ active: true });
   }, 240_000);
 
-  it('moves a realm on an Ed25519 and ML-DSA-65 pair to a new P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, once', async () => {
+  it('moves a realm on an Ed25519 and ML-DSA-65 pair to a new P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, once, and keeps the pair tokens verifying', async () => {
     // A hybrid deployment of before 0.3: an Ed25519 key and an ML-DSA-65 seed
     // in the key variables, imported as one pair. `ecdsa-p384+ml-dsa-65`
     // names no hash-based set, so the import stores the pair as such a
@@ -524,7 +526,65 @@ describe('hybrid signing on by default (#1195)', () => {
         nextKid: keyOf(next, 'ES384', 'next').kid,
       })
     );
-  }, 180_000);
+
+    // Until the switch the pair signs hybrid tokens, as it did before: its
+    // Ed25519 signature with its ML-DSA-65 one, and no hash-based one.
+    const edKid = keyOf(imported, 'EdDSA', 'active').kid;
+    const mlDsaKid = keyOf(imported, 'ML-DSA-65', 'active').kid;
+    await seedMachineClient(third);
+    const pairToken = String((await machineTokenResponse(third))['access_token']);
+    const pairHeader = decodeProtectedHeader(pairToken) as Record<string, unknown>;
+    expect(pairHeader).toMatchObject({
+      alg: 'EdDSA',
+      kid: edKid,
+      [PQC_HEADER_KID_MEMBER]: mlDsaKid,
+    });
+    expect(pairHeader).not.toHaveProperty(PQC_HBS_HEADER_ALG_MEMBER);
+    expect(await introspect(third, pairToken)).toMatchObject({ active: true });
+
+    // The window has run, as for a key alone: the scheduled rotation switches
+    // the realm to the new set.
+    const rotation = third.keyRotation;
+    if (rotation === null) throw new Error('the server holds no key rotation');
+    await third.dbPool.query(
+      `UPDATE realm_keys
+          SET created_at = created_at - $2,
+              publish_at = publish_at - $2,
+              activate_at = activate_at - $2
+        WHERE realm_id = $1 AND purpose = 'token_signing'`,
+      [await realmId(third), rotation.settings.prepublishMs + DAY_MS]
+    );
+    const rotatedAt = Date.now() - rotation.settings.activationDelayMs - 1_000;
+    const report = await rotation.run({ now: () => rotatedAt, lifetimeOf: async () => DAY_MS });
+    expect(report.failures).toEqual([]);
+    const tokenSteps = report.steps.filter((step) => step.purpose === 'token_signing');
+    expect(tokenSteps.map((step) => step.kind)).toEqual(['rotated']);
+    const [switched] = tokenSteps;
+    expect(
+      switched?.kind === 'rotated' ? switched.activated.map((key) => key.kid).sort() : []
+    ).toEqual(next.map((key) => key.kid).sort());
+    await closeAll();
+
+    // A node that starts after the switch signs with the new set.
+    const after = await boot(noPqcSettings());
+    const header = await expectDefaultHybridToken(after, await machineTokenResponse(after));
+    expect(header['kid']).toBe(keyOf(next, 'ES384', 'next').kid);
+
+    // Both keys of the pair retired like a rotated set: still published, the
+    // classical one still naming its ML-DSA-65 partner, and the pair's
+    // tokens verifying on both their signatures for the retention.
+    const switchedKeys = await storedTokenKeys(after);
+    expect(
+      switchedKeys
+        .filter((key) => key.pair_id === oldPairId)
+        .map((key) => `${key.algorithm}/${key.status}`)
+        .sort()
+    ).toEqual(['EdDSA/retired', 'ML-DSA-65/retired']);
+    const jwksAfter = await jwksByKid(after);
+    expect(jwksAfter.get(edKid)?.[PQC_ALGS]).toEqual(['ML-DSA-65']);
+    expect(jwksAfter.has(mlDsaKid)).toBe(true);
+    expect(await introspect(after, pairToken)).toMatchObject({ active: true });
+  }, 240_000);
 
   it('signs classical tokens with nothing post-quantum beside them when HYBRID_SIGNING_ENABLED=false', async () => {
     const app = await boot(noPqcSettings({ HYBRID_SIGNING_ENABLED: 'false' }));
