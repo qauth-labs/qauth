@@ -394,7 +394,17 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
 
     expect(again.imported).toEqual([]);
     expect(again.generated).toEqual([]);
-    expect(store.rows.filter(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toHaveLength(1);
+    // The token set's, and the event set's own (#1235).
+    expect(
+      store.rows.filter(
+        ({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f' && key.purpose === 'token_signing'
+      )
+    ).toHaveLength(1);
+    expect(
+      store.rows.filter(
+        ({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f' && key.purpose === 'event_signing'
+      )
+    ).toHaveLength(1);
   });
 
   it('keeps a pair the variables hold, without an SLH-DSA key: no key joins a set that exists', async () => {
@@ -416,7 +426,11 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
       reasons: ['hash_based_key'],
       variables: ['JWT_PRIVATE_KEY'],
     });
-    expect(store.rows.some(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toBe(false);
+    expect(
+      store.rows.some(
+        ({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f' && key.purpose === 'token_signing'
+      )
+    ).toBe(false);
   });
 
   it('moves a stored pair without an SLH-DSA key to a new three-key set (#1195)', async () => {
@@ -468,12 +482,20 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
       enabledSignatureAlgorithms: hybrid ? HYBRID_CAPABLE : ED25519_ONLY,
       hybridSigning: hybrid,
     });
-    return store.rows
-      .map(({ key }) => key)
-      .filter(
-        (key) =>
-          key.purpose === 'token_signing' && key.status === 'active' && key.algorithm !== 'RS256'
-      );
+    const keys = store.rows.map(({ key }) => key);
+    // The RS256 key leads a set of its own with hybrid signing on (#1235).
+    const rs256Sets = new Set(
+      keys
+        .filter((key) => key.algorithm === 'RS256' && key.pairId !== null)
+        .map((key) => key.pairId)
+    );
+    return keys.filter(
+      (key) =>
+        key.purpose === 'token_signing' &&
+        key.status === 'active' &&
+        key.algorithm !== 'RS256' &&
+        (key.pairId === null || !rs256Sets.has(key.pairId))
+    );
   }
 
   it('pre-publishes a P-384, ML-DSA-87 and SLH-DSA set for an Ed25519 realm, once', async () => {
@@ -621,17 +643,134 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
       ['ES384', 'active'],
       ['ML-DSA-87', 'active'],
       ['SLH-DSA-SHA2-128f', 'active'],
+      // The RS256 key a fresh realm gets leads a set of its own (#1235).
       ['RS256', 'active'],
+      ['ML-DSA-87', 'active'],
+      ['SLH-DSA-SHA2-128f', 'active'],
     ]);
+    expect(fresh.setMoves).toEqual([]);
     const again = await boot(store, {
       now: () => LATER,
       enabledSignatureAlgorithms: DEFAULT_MODE,
       hybridSigning: true,
     });
     expect(again.move).toBeUndefined();
+    expect(again.setMoves).toEqual([]);
     expect(again.generated).toEqual([]);
   });
 });
+
+// Each boot generates RSA and SLH-DSA keys: slow on a loaded runner.
+describe(
+  'bootRealmKeys — the RS256 and event keys get sets of their own (#1235)',
+  { timeout: 30_000 },
+  () => {
+    const P384_ML_DSA_65: readonly SignatureAlgorithm[] = [
+      'ES384',
+      'ML-DSA-65',
+      'ML-DSA-87',
+      'ML-DSA-44',
+      'EdDSA',
+      'SLH-DSA-SHA2-128f',
+    ];
+    const WEEK = 7 * 86_400_000;
+
+    it('gives an upgraded realm a new RS256 and ML-DSA-65 pair, published ahead, never pairing its RS256 key', async () => {
+      const store = createMemoryKeyStore();
+      // A realm as hybrid signing off left it: an RS256 key outside any set.
+      await boot(store, { enabledSignatureAlgorithms: ['ES384', 'EdDSA'], hybridSigning: false });
+      const [oldRsa] = store.rows
+        .map(({ key }) => key)
+        .filter((key) => key.purpose === 'token_signing' && key.algorithm === 'RS256');
+      expect(oldRsa).toMatchObject({ status: 'active', pairId: null });
+      const before = new Set(store.rows.map(({ key }) => key.kid));
+
+      const result = await boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: P384_ML_DSA_65,
+        hybridSigning: true,
+        prepublishMs: WEEK,
+      });
+
+      const rsaMove = result.setMoves.find((move) => move.purpose === 'token_signing');
+      expect(rsaMove).toMatchObject({
+        kind: 'planned',
+        fromKid: oldRsa.kid,
+        fromAlgorithm: 'RS256',
+        reasons: ['hybrid_set'],
+        activatesAt: LATER + WEEK,
+      });
+      const keys = rsaMove?.kind === 'planned' ? rsaMove.keys : [];
+      expect(keys.map((key) => [key.algorithm, key.status, key.publishAt, key.activateAt])).toEqual(
+        [
+          ['RS256', 'next', LATER, LATER + WEEK],
+          ['ML-DSA-65', 'next', LATER, LATER + WEEK],
+        ]
+      );
+      // A new pair: two new keys under a new pair id.
+      expect(keys.every((key) => !before.has(key.kid))).toBe(true);
+      expect(keys[0].pairId).not.toBeNull();
+      expect(keys[1].pairId).toBe(keys[0].pairId);
+      // The RS256 key that exists stays outside any set, and signs until the
+      // switch: no ML-DSA key is paired with it.
+      expect(storedKey(store, oldRsa.kid)).toMatchObject({ status: 'active', pairId: null });
+      expect(
+        store.rows.filter(({ key }) => key.pairId === oldRsa.pairId && key.pairId !== null)
+      ).toEqual([]);
+      // The realm set's own move does not borrow the RS256 pair's partner.
+      const tokenSet = result.move?.kind === 'planned' ? result.move.keys : [];
+      expect(tokenSet.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-65']);
+      expect(tokenSet[0].pairId).not.toBe(keys[0].pairId);
+    });
+
+    it('moves the event key to its own set, and nothing with hybrid signing off', async () => {
+      const store = createMemoryKeyStore();
+      await boot(store, { enabledSignatureAlgorithms: ['ES384', 'EdDSA'], hybridSigning: false });
+      const [oldEvent] = store.rows
+        .map(({ key }) => key)
+        .filter((key) => key.purpose === 'event_signing');
+      expect(oldEvent.pairId).toBeNull();
+
+      const classical = await boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: ['ES384', 'EdDSA'],
+        hybridSigning: false,
+      });
+      expect(classical.setMoves).toEqual([]);
+
+      const result = await boot(store, {
+        now: () => LATER,
+        enabledSignatureAlgorithms: P384_ML_DSA_65,
+        hybridSigning: true,
+        prepublishMs: WEEK,
+      });
+      const eventMove = result.setMoves.find((move) => move.purpose === 'event_signing');
+      const keys = eventMove?.kind === 'planned' ? eventMove.keys : [];
+      expect(keys.map((key) => [key.purpose, key.algorithm, key.status])).toEqual([
+        ['event_signing', 'ES384', 'next'],
+        ['event_signing', 'ML-DSA-65', 'next'],
+      ]);
+      expect(keys.every((key) => key.kid !== oldEvent.kid)).toBe(true);
+    });
+
+    it('keeps an RS256 key a variable holds, without refusing to boot', async () => {
+      const store = createMemoryKeyStore();
+      const result = await boot(store, {
+        enabledSignatureAlgorithms: P384_ML_DSA_65,
+        hybridSigning: true,
+        environmentKeys: { rs256: UPGRADE.rs256 },
+      });
+      expect(result.setMoves).toEqual([
+        expect.objectContaining({
+          purpose: 'token_signing',
+          kind: 'held',
+          fromAlgorithm: 'RS256',
+          reasons: ['hybrid_set'],
+        }),
+      ]);
+    });
+  }
+);
 
 describe('bootRealmKeys — later boots', () => {
   it('imports nothing when the variables are still set, and reports them as stored', async () => {

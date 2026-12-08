@@ -102,6 +102,7 @@ export {
   type KeyPurposeDefinition,
   type KeyRotationDefault,
   leadAlgorithmsOf,
+  leadsHybridSet,
   namesHashBasedSet,
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,

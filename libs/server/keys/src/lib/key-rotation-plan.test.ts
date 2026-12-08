@@ -570,7 +570,7 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
     });
   });
 
-  it('leaves a realm on the set the mode gives a new realm, and every purpose but the token key', () => {
+  it('leaves a realm on the set the mode gives a new realm', () => {
     const set = [
       key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' }),
       key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p1' }),
@@ -584,15 +584,108 @@ describe('keyMoveOf and the move it plans (#1195)', () => {
     // A fresh realm, and two active classical keys, are not the move's.
     expect(move([])).toBeUndefined();
     expect(move([key({ kid: 'a' }), key({ kid: 'b', algorithm: 'ES384' })])).toBeUndefined();
-    // The event key moves with its post-quantum partner (ADR-022 §7, step 5).
-    expect(
-      keyMoveOf({
-        purpose: 'event_signing',
-        keys: [key({ kid: 'ed' })],
-        enabledSignatureAlgorithms: HYBRID,
+    // The RS256 key is a place of its own: the lead place does not see it.
+    expect(move([...set, key({ kid: 'rsa', algorithm: 'RS256' })])).toBeUndefined();
+  });
+
+  describe('the RS256 token key and the event key (#1235)', () => {
+    const placeMove = (
+      purpose: 'token_signing' | 'event_signing',
+      place: 'RS256' | 'ES384',
+      keys: readonly StoredKeySummary[],
+      enabledSignatureAlgorithms: readonly string[] = HYBRID,
+      hybridSigning = true
+    ) => keyMoveOf({ purpose, place, keys, enabledSignatureAlgorithms, hybridSigning });
+
+    it('moves an RS256 key alone to a new RS256 set, never pairing it with a key that exists', () => {
+      const realmSet = [
+        key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' }),
+        key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p1' }),
+        key({ kid: 'slh', algorithm: 'SLH-DSA-SHA2-128f', pairId: 'p1' }),
+      ];
+      const rsa = key({ kid: 'rsa', algorithm: 'RS256' });
+      expect(placeMove('token_signing', 'RS256', [...realmSet, rsa])).toEqual({
+        from: rsa,
+        algorithm: 'RS256',
+        companion: 'ML-DSA-87',
+        hashBased: true,
+        reasons: ['hybrid_set'],
+      });
+      // Under a mode that names ML-DSA-65 and no hash-based set, a pair.
+      expect(placeMove('token_signing', 'RS256', [rsa], HYBRID_NO_HBS)).toMatchObject({
+        algorithm: 'RS256',
+        companion: expect.stringMatching(/^ML-DSA-/),
+        hashBased: false,
+        reasons: ['hybrid_set'],
+      });
+    });
+
+    it('leaves an RS256 key in a complete set, and every RS256 key with hybrid signing off', () => {
+      const rsaSet = [
+        key({ kid: 'rsa', algorithm: 'RS256', pairId: 'p2' }),
+        key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p2' }),
+        key({ kid: 'slh', algorithm: 'SLH-DSA-SHA2-128f', pairId: 'p2' }),
+      ];
+      expect(placeMove('token_signing', 'RS256', rsaSet)).toBeUndefined();
+      expect(
+        placeMove(
+          'token_signing',
+          'RS256',
+          [key({ kid: 'rsa', algorithm: 'RS256' })],
+          CLASSICAL,
+          false
+        )
+      ).toBeUndefined();
+      // A set without the hash-based key moves to one that has it.
+      expect(placeMove('token_signing', 'RS256', rsaSet.slice(0, 2))).toMatchObject({
+        algorithm: 'RS256',
+        companion: 'ML-DSA-87',
+        hashBased: true,
+        reasons: ['hash_based_key'],
+      });
+    });
+
+    it('moves the event key to the mode set with its partners, and not with hybrid signing off', () => {
+      const ed = key({ kid: 'ed' });
+      expect(placeMove('event_signing', 'ES384', [ed])).toEqual({
+        from: ed,
+        algorithm: 'ES384',
+        companion: 'ML-DSA-87',
+        hashBased: true,
+        reasons: ['classical_algorithm', 'hybrid_set'],
+      });
+      expect(placeMove('event_signing', 'ES384', [ed], CLASSICAL, false)).toBeUndefined();
+      expect(
+        placeMove('event_signing', 'ES384', [
+          key({ kid: 'ec', algorithm: 'ES384', pairId: 'p3' }),
+          key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p3' }),
+          key({ kid: 'slh', algorithm: 'SLH-DSA-SHA2-128f', pairId: 'p3' }),
+        ])
+      ).toBeUndefined();
+    });
+
+    it('switches the RS256 set alone, leaving the realm set with its partners', () => {
+      const keys = [
+        key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' }),
+        key({ kid: 'ml1', algorithm: 'ML-DSA-87', pairId: 'p1' }),
+        key({ kid: 'rsa', algorithm: 'RS256', pairId: 'p2' }),
+        key({ kid: 'ml2', algorithm: 'ML-DSA-87', pairId: 'p2' }),
+        key({ kid: 'rsa-next', algorithm: 'RS256', pairId: 'p3', status: 'next' }),
+        key({ kid: 'ml3', algorithm: 'ML-DSA-87', pairId: 'p3', status: 'next' }),
+      ];
+      const result = planKeyRotation({
+        purpose: 'token_signing',
+        algorithm: 'RS256',
+        keys,
+        settings: SETTINGS,
         hybridSigning: true,
-      })
-    ).toBeUndefined();
+        now: T0 + 90 * DAY,
+      });
+      expect(result).toMatchObject({ action: 'activate' });
+      if (result.action !== 'activate') return;
+      expect(result.incoming.map((incoming) => incoming.kid)).toEqual(['rsa-next', 'ml3']);
+      expect(result.outgoing.map((outgoing) => outgoing.kid).sort()).toEqual(['ml2', 'rsa']);
+    });
   });
 
   it('plans EdDSA and ES384 as one key place', () => {

@@ -16,6 +16,7 @@ import {
   type KeyPurpose,
   type KeyPurposeDefinition,
   leadAlgorithmsOf,
+  leadsHybridSet,
   namesHashBasedSet,
   shareKeyPlace,
 } from './key-purposes';
@@ -379,14 +380,19 @@ export function planKeyRotation(input: PlanKeyRotationInput): KeyRotationPlan {
   if (now < notBefore) return { action: 'none' };
 
   // The active key goes, whatever its algorithm: a realm that moves from
-  // EdDSA to ES384 (#1195) switches its one key place.
+  // EdDSA to ES384 (#1195) switches its one key place. A set's partners go
+  // with it, and only its own: another set's partners of the same algorithm,
+  // such as the ML-DSA key of the RS256 token key's set beside the ES384
+  // key's (#1235), stay with their set. A key of an incoming algorithm
+  // outside any set goes, which the one-active index would refuse beside it.
   const incomingAlgorithms = new Set(incoming.map((key) => key.algorithm));
   const outgoing = keys.filter(
     (key) =>
       key.status === 'active' &&
       (key.kid === current.kid ||
-        incomingAlgorithms.has(key.algorithm) ||
-        (current.pairId !== null && key.pairId === current.pairId))
+        (current.pairId !== null && key.pairId === current.pairId) ||
+        (incomingAlgorithms.has(key.algorithm) &&
+          (key.pairId === null || !isSetCompanion(definition, key.algorithm))))
   );
   return { action: 'activate', incoming, outgoing };
 }
@@ -445,6 +451,12 @@ export interface KeyMove {
 /** Input of {@link keyMoveOf}. */
 export interface KeyMoveInput {
   readonly purpose: KeyPurpose;
+  /**
+   * The key place whose set moves, named by one of its algorithms
+   * (`keyPlacesOf`): the purpose's lead place, EdDSA and ES384, by default,
+   * or RS256 (#1235).
+   */
+  readonly place?: KeyAlgorithm;
   /** Every unscoped key of the realm's purpose, whatever its status. */
   readonly keys: readonly StoredKeySummary[];
   /** `cryptoEnv.enabledSignatureAlgorithms` (`SIGNING_ALGORITHM_MODE`). */
@@ -454,20 +466,26 @@ export interface KeyMoveInput {
 }
 
 /**
- * Whether the realm's key set of `purpose` must move to the set the mode
- * gives a new realm, and to what (#1195; ADR-005 and ADR-022, the 2026-12-05
- * amendments): `undefined` when it need not, or the purpose's keys never
- * pair. Pure, like {@link planKeyRotation}.
+ * Whether the realm's key set of `purpose` in one key place must move to the
+ * set the mode gives a new realm, and to what (#1195, #1235; ADR-005 and
+ * ADR-022, the 2026-12-05 amendments, and ADR-022 §5): `undefined` when it
+ * need not, or the purpose's keys never pair. Pure, like
+ * {@link planKeyRotation}.
  *
- * Only the token key moves here: the event key moves when it gets its
- * post-quantum partner (ADR-022 §7, step 5), and the RS256 key stays RS256.
- * The realm's one active classical key moves when:
+ * The realm's one active classical key of the place moves when:
  *
- * - it is not of the algorithm the mode names (`classical_algorithm`): an
- *   Ed25519 key, alone or in a hybrid pair, moves to P-384;
+ * - it is not of the algorithm the mode names (`classical_algorithm`): for
+ *   the token key's lead place, an Ed25519 key, alone or in a hybrid pair,
+ *   moves to P-384;
  * - hybrid signing is on and it has no ML-DSA partner (`hybrid_set`);
  * - the mode names the hash-based set and its set has no SLH-DSA key
  *   (`hash_based_key`).
+ *
+ * The other places move only to a set (#1235, ADR-022 §7, step 5), with
+ * hybrid signing on: an RS256 key stays RS256 and gets partners of its own,
+ * and the event key moves to the mode's classical algorithm with them, so
+ * that no realm migrates twice. With hybrid signing off, they stay as they
+ * are.
  *
  * The new set's ML-DSA key is the mode's (ML-DSA-87 by default), unless the
  * classical key stays of its algorithm and has a partner: then the realm
@@ -478,14 +496,19 @@ export interface KeyMoveInput {
 export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
   const { keys, enabledSignatureAlgorithms, hybridSigning } = input;
   const definition: KeyPurposeDefinition = KEY_PURPOSES[input.purpose];
-  if (hybridCompanionsOf(definition).length === 0 || leadAlgorithmsOf(definition).length < 2) {
-    return undefined;
-  }
-  const leads = keys.filter(
-    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
+  if (hybridCompanionsOf(definition).length === 0) return undefined;
+  const place = input.place ?? definition.defaultAlgorithm;
+  if (!leadsHybridSet(definition, place)) return undefined;
+  const leadPlace = isLeadAlgorithm(definition, place) && leadAlgorithmsOf(definition).length > 1;
+  // The token key's lead place moves with hybrid signing off as well (#1195);
+  // every other place moves only to a set (#1235).
+  const tokenLeadPlace = input.purpose === 'token_signing' && leadPlace;
+  if (!tokenLeadPlace && !hybridSigning) return undefined;
+  const inPlace = keys.filter(
+    (key) => key.status === 'active' && shareKeyPlace(definition, key.algorithm, place)
   );
-  if (leads.length !== 1) return undefined;
-  const [from] = leads;
+  if (inPlace.length !== 1) return undefined;
+  const [from] = inPlace;
   const partners =
     from.pairId === null
       ? []
@@ -494,13 +517,18 @@ export function keyMoveOf(input: KeyMoveInput): KeyMove | undefined {
         );
   const partner = partners.find((key) => isHybridCompanion(definition, key.algorithm));
   const hasHashBasedKey = partners.some((key) => isHashBasedCompanion(definition, key.algorithm));
-  const algorithm = defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
+  const algorithm = leadPlace
+    ? defaultAlgorithmOf(definition, enabledSignatureAlgorithms)
+    : (from.algorithm as KeyAlgorithm);
   const wantsHashBasedKey = hybridSigning && namesHashBasedSet(enabledSignatureAlgorithms);
 
   const reasons: KeyMoveReason[] = [];
-  if (from.algorithm !== algorithm) reasons.push('classical_algorithm');
   if (hybridSigning && partner === undefined) reasons.push('hybrid_set');
   else if (wantsHashBasedKey && !hasHashBasedKey) reasons.push('hash_based_key');
+  // Another place changes its classical algorithm only as it moves to a set.
+  if (from.algorithm !== algorithm && (tokenLeadPlace || reasons.length > 0)) {
+    reasons.unshift('classical_algorithm');
+  }
   if (reasons.length === 0) return undefined;
 
   if (!hybridSigning) {
@@ -545,12 +573,12 @@ function incomingKeys(
  */
 export function pairCompanionOf(
   definition: KeyPurposeDefinition,
-  keys: readonly StoredKeySummary[]
+  keys: readonly StoredKeySummary[],
+  place: KeyAlgorithm = definition.defaultAlgorithm
 ): KeyAlgorithm | undefined {
-  // The pair's first key is of any of the purpose's lead algorithms (#1245).
-  const leads = keys.filter(
-    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
-  );
+  // The pair's first key is of any of the purpose's lead algorithms (#1245),
+  // or of the place's own, such as an RS256 token key (#1235).
+  const leads = activeKeysOfPlace(definition, keys, place);
   if (leads.length !== 1 || leads[0].pairId === null) return undefined;
   const [lead] = leads;
   const partner = keys.find(
@@ -571,11 +599,10 @@ export function pairCompanionOf(
  */
 export function pairHasHashBasedKey(
   definition: KeyPurposeDefinition,
-  keys: readonly StoredKeySummary[]
+  keys: readonly StoredKeySummary[],
+  place: KeyAlgorithm = definition.defaultAlgorithm
 ): boolean {
-  const leads = keys.filter(
-    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
-  );
+  const leads = activeKeysOfPlace(definition, keys, place);
   if (leads.length !== 1 || leads[0].pairId === null) return false;
   const [lead] = leads;
   return keys.some(
@@ -583,6 +610,24 @@ export function pairHasHashBasedKey(
       key.pairId === lead.pairId &&
       key.kid !== lead.kid &&
       isHashBasedCompanion(definition, key.algorithm)
+  );
+}
+
+/**
+ * The active classical keys of the key place `place` names: of the purpose's
+ * lead algorithms for one of them (#1245), else of `place` alone, such as the
+ * RS256 token key (#1235).
+ */
+function activeKeysOfPlace(
+  definition: KeyPurposeDefinition,
+  keys: readonly StoredKeySummary[],
+  place: KeyAlgorithm
+): readonly StoredKeySummary[] {
+  return keys.filter(
+    (key) =>
+      key.status === 'active' &&
+      !isSetCompanion(definition, key.algorithm) &&
+      shareKeyPlace(definition, key.algorithm, place)
   );
 }
 
@@ -611,7 +656,7 @@ function splitPairRefusal(
   if (
     input.hybridSigning === true &&
     companions.length > 0 &&
-    isLeadAlgorithm(definition, algorithm) &&
+    leadsHybridSet(definition, algorithm) &&
     !incoming.some((key) => isHybridCompanion(definition, key.algorithm)) &&
     current.pairId !== null &&
     keys.some(

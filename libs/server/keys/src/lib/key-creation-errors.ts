@@ -84,7 +84,9 @@ export class KeyCreationRefusedError extends Error {
 
 /**
  * A new `active` key would be the second active key of its realm, purpose,
- * scope and algorithm (`idx_realm_keys_one_active`). Raised before the insert.
+ * scope and algorithm (`idx_realm_keys_one_active`), or a hybrid set's second
+ * active partner of one algorithm (`idx_realm_keys_one_active_partner`,
+ * #1235). Raised before the insert.
  * A replacement is created as `next` and activated by a rotation.
  */
 export class ActiveKeyConflictError extends Error {

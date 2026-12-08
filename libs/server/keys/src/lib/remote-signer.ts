@@ -517,8 +517,12 @@ export function createRemoteSigner(options: RemoteSignerOptions): Signer {
     if (!hasSignerGrant(caller, operation)) deny();
     if (operation === 'signJws' || operation === 'signHybrid') {
       const typ = member(request, 'typ');
+      // signHybrid signs with `token_signing` unless the request names
+      // `event_signing` (#1235).
       const purposeField =
-        operation === 'signHybrid' ? 'token_signing' : member(request, 'purpose');
+        operation === 'signHybrid'
+          ? (member(request, 'purpose') ?? 'token_signing')
+          : member(request, 'purpose');
       const purpose =
         typeof purposeField === 'string' && isKeyPurpose(purposeField) ? purposeField : undefined;
       if (

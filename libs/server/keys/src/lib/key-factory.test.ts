@@ -324,13 +324,13 @@ describe('createKey', () => {
       await expect(
         factory.createKey({
           realmId: REALM,
-          purpose: 'token_signing',
+          purpose: 'federation_entity',
           algorithm: 'RS256',
           companion: 'ML-DSA-87',
         })
       ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
       await expect(
-        factory.createKey({ realmId: REALM, purpose: 'event_signing', companion: 'ML-DSA-87' })
+        factory.createKey({ realmId: REALM, purpose: 'cookie_hmac', companion: 'ML-DSA-87' })
       ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
       expect(store.rows).toEqual([]);
     });
@@ -366,15 +366,16 @@ describe('createKey', () => {
     it('creates one key for a purpose with no hybrid companion', async () => {
       const { factory, store } = setup(hybrid);
 
-      const keys = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+      const keys = await factory.createKey({ realmId: REALM, purpose: 'cookie_hmac' });
 
       expect(keys).toHaveLength(1);
       expect(keys[0].pairId).toBeNull();
       expect(store.rows).toHaveLength(1);
     });
 
-    it('creates one key for an RS256 token key', async () => {
-      const { factory } = setup(hybrid);
+    it('creates an RS256 token key with partners of its own, beside the realm set (#1235)', async () => {
+      const { factory, store } = setup(hybrid);
+      const realmSet = await factory.createKey({ realmId: REALM, purpose: 'token_signing' });
 
       const keys = await factory.createKey({
         realmId: REALM,
@@ -382,7 +383,52 @@ describe('createKey', () => {
         algorithm: 'RS256',
       });
 
-      expect(keys.map((key) => [key.algorithm, key.pairId])).toEqual([['RS256', null]]);
+      expect(keys.map((key) => [key.algorithm, key.status])).toEqual([
+        ['RS256', 'active'],
+        ['ML-DSA-65', 'active'],
+      ]);
+      expect(keys[0].pairId).not.toBeNull();
+      expect(keys[1].pairId).toBe(keys[0].pairId);
+      // Never the realm set's ML-DSA key: each classical key has its own.
+      expect(keys[0].pairId).not.toBe(realmSet[0].pairId);
+      expect(keys[1].kid).not.toBe(realmSet[1].kid);
+      expect(store.rows.filter((row) => row.key.algorithm === 'ML-DSA-65')).toHaveLength(2);
+    });
+
+    it('pairs an event key as it pairs the token key (#1235)', async () => {
+      const { factory } = setup(hybrid);
+
+      const keys = await factory.createKey({ realmId: REALM, purpose: 'event_signing' });
+
+      expect(keys.map((key) => [key.purpose, key.algorithm])).toEqual([
+        ['event_signing', 'EdDSA'],
+        ['event_signing', 'ML-DSA-65'],
+      ]);
+      expect(keys[1].pairId).toBe(keys[0].pairId);
+    });
+
+    it('still waits one next RS256 set at a time (#1235)', async () => {
+      const { factory } = setup(hybrid);
+      await factory.createKey({ realmId: REALM, purpose: 'token_signing', algorithm: 'RS256' });
+      await factory.createKey({
+        realmId: REALM,
+        purpose: 'token_signing',
+        algorithm: 'RS256',
+        status: 'next',
+      });
+
+      await expect(
+        factory.createKey({
+          realmId: REALM,
+          purpose: 'token_signing',
+          algorithm: 'RS256',
+          status: 'next',
+        })
+      ).rejects.toBeInstanceOf(NextKeyConflictError);
+      // A next set of the lead place is another place's: it may wait beside it.
+      await expect(
+        factory.createKey({ realmId: REALM, purpose: 'token_signing', status: 'next' })
+      ).resolves.toHaveLength(2);
     });
 
     it('refuses an ML-DSA-65 key on its own', async () => {
@@ -757,11 +803,16 @@ describe('provisionRealmKeys', () => {
       ['token_signing', 'EdDSA'],
       ['token_signing', 'ML-DSA-65'],
       ['event_signing', 'EdDSA'],
+      ['event_signing', 'ML-DSA-65'],
       ['cookie_hmac', 'HS256'],
       ['data_at_rest', 'A256GCM'],
     ]);
     expect(keys[0].pairId).not.toBeNull();
     expect(keys[1].pairId).toBe(keys[0].pairId);
+    // The event key leads a set of its own (#1235).
+    expect(keys[2].pairId).not.toBeNull();
+    expect(keys[3].pairId).toBe(keys[2].pairId);
+    expect(keys[2].pairId).not.toBe(keys[0].pairId);
   });
 
   it('leaves a complete hybrid pair alone when called again', async () => {
@@ -772,7 +823,7 @@ describe('provisionRealmKeys', () => {
     await factory.provisionRealmKeys(REALM);
 
     expect(await factory.provisionRealmKeys(REALM)).toEqual([]);
-    expect(store.rows).toHaveLength(5);
+    expect(store.rows).toHaveLength(6);
   });
 
   it('leaves an Ed25519 and ML-DSA-87 pair alone: it is complete (#1198)', async () => {
@@ -1482,6 +1533,7 @@ describe('ES384 token and event keys (#1245)', () => {
       ['token_signing', 'ES384'],
       ['token_signing', 'ML-DSA-65'],
       ['event_signing', 'ES384'],
+      ['event_signing', 'ML-DSA-65'],
       ['cookie_hmac', 'HS256'],
       ['data_at_rest', 'A256GCM'],
     ]);

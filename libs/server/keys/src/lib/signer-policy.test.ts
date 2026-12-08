@@ -82,6 +82,7 @@ describe('SIGNER_POLICY', () => {
       delivery: [
         'signJws:logout+jwt',
         'signJws:secevent+jwt',
+        'signHybrid',
         'signWebhook',
         'getVerificationKeys',
         'getJwks',

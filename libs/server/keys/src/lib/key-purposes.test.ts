@@ -17,6 +17,7 @@ import {
   KEY_PURPOSES,
   type KeyPurposeDefinition,
   leadAlgorithmsOf,
+  leadsHybridSet,
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
 } from './key-purposes';
@@ -142,11 +143,34 @@ describe('KEY_PURPOSES', () => {
     ]);
   });
 
-  it('pairs only token signing for hybrid signing, with ML-DSA-87 by default (ADR-005, #1195)', () => {
+  it('pairs token and event signing for hybrid signing, with ML-DSA-87 by default (ADR-005, #1195, #1235)', () => {
     const hybrid = entries.filter(([, definition]) => definition.hybridCompanion !== undefined);
     expect(hybrid.map(([name, definition]) => [name, definition.hybridCompanion])).toEqual([
       ['token_signing', 'ML-DSA-87'],
+      ['event_signing', 'ML-DSA-87'],
     ]);
+    expect(KEY_PURPOSES.event_signing.hashBasedCompanion).toBe('SLH-DSA-SHA2-128f');
+  });
+
+  it('lets every classical token and event key lead a set of its own, RS256 included (#1235)', () => {
+    for (const purpose of ['token_signing', 'event_signing'] as const) {
+      const definition = KEY_PURPOSES[purpose];
+      for (const algorithm of ['EdDSA', 'ES384', 'RS256']) {
+        expect(leadsHybridSet(definition, algorithm)).toBe(true);
+      }
+      for (const algorithm of ['ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f', 'ES256']) {
+        expect(leadsHybridSet(definition, algorithm)).toBe(false);
+      }
+      // RS256 is a key place of its own, beside the lead place.
+      expect(shareKeyPlace(definition, 'RS256', 'ES384')).toBe(false);
+    }
+    // No other purpose pairs its keys.
+    for (const [name, definition] of entries) {
+      if (name === 'token_signing' || name === 'event_signing') continue;
+      for (const algorithm of definition.algorithms) {
+        expect(leadsHybridSet(definition, algorithm)).toBe(false);
+      }
+    }
   });
 
   it('lets a realm pair its token keys with ML-DSA-87 instead (#1198)', () => {
@@ -157,15 +181,16 @@ describe('KEY_PURPOSES', () => {
     expect(isHybridCompanion(definition, 'ML-DSA-87')).toBe(true);
     expect(isHybridCompanion(definition, 'ML-DSA-65')).toBe(true);
     expect(isHybridCompanion(definition, 'EdDSA')).toBe(false);
-    expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(false);
-    expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual([]);
+    // The event key's sets take the same companions (#1235).
+    expect(isHybridCompanion(KEY_PURPOSES.event_signing, 'ML-DSA-65')).toBe(true);
+    expect(hybridCompanionsOf(KEY_PURPOSES.event_signing)).toEqual(['ML-DSA-65', 'ML-DSA-87']);
   });
 
   it('signs tokens and events with EdDSA or ES384, one at a time (#1245)', () => {
-    // ES384 is the token key's default since #1195; the event key moves with
-    // its post-quantum partner (ADR-022 §7, step 5).
+    // ES384 is the token key's default since #1195, and the event key's
+    // since it moves with its post-quantum partners (ADR-022 §7, step 5).
     expect(KEY_PURPOSES.token_signing.defaultAlgorithm).toBe('ES384');
-    expect(KEY_PURPOSES.event_signing.defaultAlgorithm).toBe('EdDSA');
+    expect(KEY_PURPOSES.event_signing.defaultAlgorithm).toBe('ES384');
     for (const purpose of ['token_signing', 'event_signing'] as const) {
       const definition = KEY_PURPOSES[purpose];
       expect(definition.algorithms).toContain('ES384');

@@ -56,21 +56,32 @@ export interface Signer {
   signJws(caller: SignerCaller, request: SignJwsRequest): Promise<string>;
 
   /**
-   * Sign `claims` with the realm's hybrid `token_signing` pair: the
+   * Sign `claims` with one of the realm's hybrid sets: the
    * detached-parallel carrier of ADR-005. `token` is an ordinary compact JWS,
-   * EdDSA or ES384 as the realm's classical key is (#1245), whose protected
-   * header also names the ML-DSA key (`pqc_alg`, `pqc_kid`); `pqcSignature`
-   * is the ML-DSA signature over the same JWS signing input. `verifyHybrid`
-   * in `@qauth-labs/core-crypto` checks both.
+   * EdDSA or ES384 as the realm's classical key is (#1245), or RS256 where
+   * the caller names it (#1235), whose protected header also names the
+   * ML-DSA key (`pqc_alg`, `pqc_kid`); `pqcSignature` is the ML-DSA signature
+   * over the same JWS signing input. `verifyHybrid` in
+   * `@qauth-labs/core-crypto` checks both.
+   *
+   * Every JWS of a `token_signing` or `event_signing` key is hybrid while
+   * hybrid signing is on (ADR-022 §5): access tokens, ID tokens, logout
+   * tokens and ID-JAG assertions with a `token_signing` set, Security Event
+   * Tokens with an `event_signing` set. Each classical key has its own set,
+   * so an RS256 ID token never borrows the ML-DSA key of the realm's ES384
+   * set.
    *
    * @throws SignerRequestRefusedError (`HYBRID_SIGNING_DISABLED`) when
    *   `HYBRID_SIGNING_ENABLED` is off: the ML-DSA-65 key is then never unwrapped
    * @throws SignerRequestRefusedError (`NO_HYBRID_SET`) when the realm's
    *   classical key that signs now belongs to no set: the realm moves to one
-   *   (#1195), and its access tokens are classical until the switch, signed
+   *   (#1195, #1235), and its tokens are classical until the switch, signed
    *   with {@link signJws}
+   * @throws SignerRequestRefusedError (`PURPOSE_NOT_ALLOWED`,
+   *   `ALGORITHM_NOT_ALLOWED`) for another purpose than `token_signing` and
+   *   `event_signing`, or an algorithm that leads no set of the purpose
    * @throws SignerKeyNotFoundError when the realm has no active classical
-   *   (EdDSA or ES384) and ML-DSA `token_signing` keys that form one pair
+   *   key of the algorithm and ML-DSA key of the purpose that form one set
    * @throws the errors of {@link signJws} otherwise
    */
   signHybrid(caller: SignerCaller, request: SignHybridRequest): Promise<HybridSignedToken>;
@@ -299,11 +310,25 @@ export interface SignJwsRequest {
   readonly claims: Readonly<Record<string, unknown>>;
 }
 
-/** Input of {@link Signer.signHybrid}. The purpose is always `token_signing`. */
+/** Input of {@link Signer.signHybrid}. */
 export interface SignHybridRequest {
   readonly realmId: string;
-  /** The token type. It must be one that `token_signing` signs. */
+  /**
+   * The purpose whose set signs: `token_signing`, the default, or
+   * `event_signing` for a Security Event Token (#1235).
+   */
+  readonly purpose?: 'token_signing' | 'event_signing';
+  /** The token type. It must be one that the purpose signs. */
   readonly typ: string;
+  /**
+   * The classical algorithm of the set to sign with (#1235): `RS256` for an
+   * ID token of a realm that signs them in RS256, or of a client that
+   * registered it, and for that client's logout tokens. Defaults to the
+   * purpose's classical key, EdDSA or ES384 (#1245), and for a logout token
+   * to the realm's ID-token algorithm (`idTokenAlgorithm`). An ML-DSA
+   * algorithm is refused: a plain ML-DSA token is signed through `signJws`.
+   */
+  readonly algorithm?: JwsKeyAlgorithm;
   /** The claims set, without `iss`. */
   readonly claims: Readonly<Record<string, unknown>>;
 }

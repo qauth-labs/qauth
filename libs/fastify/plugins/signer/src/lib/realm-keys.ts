@@ -207,6 +207,7 @@ export async function bootRealmKeysByName(
   );
 
   logKeyMove(deps, realm.name, result.move);
+  for (const setMove of result.setMoves) logKeySetMove(deps, realm.name, setMove);
 
   for (const { purpose, algorithm, kid, variables, retiredKids } of result.replaced) {
     deps.log.warn(
@@ -299,6 +300,74 @@ function logKeyMove(
     deps.log.info(
       { ...base, nextKid: move.nextKid },
       `The realm "${realmName}" moves from its ${move.fromAlgorithm} token key to the key set SIGNING_ALGORITHM_MODE names after the switch already planned`
+    );
+  }
+}
+
+/** How a key of `purpose` is named in a boot message: `RS256 token key`, `ES384 event key`. */
+function keyName(purpose: string, algorithm: string): string {
+  return `${algorithm} ${purpose === 'event_signing' ? 'event' : 'token'} key`;
+}
+
+/**
+ * The message logged at the boot that moves one of the realm's other key
+ * sets, its RS256 token key's or its event key's, to a hybrid set (#1235).
+ */
+export function keySetMovePlannedMessage(
+  realmName: string,
+  purpose: string,
+  from: string,
+  algorithms: readonly string[],
+  activatesAt: number
+): string {
+  return `The realm "${realmName}" moves its ${keyName(purpose, from)} to a new ${setName(algorithms)} key set: the new keys are published now and sign from ${new Date(activatesAt).toISOString()}, once the scheduled key rotation switches to them; the old key then retires like a rotated key, and the tokens it signed keep verifying until they expire. From then on, the ${purpose === 'event_signing' ? 'Security Event Tokens' : 'tokens'} it signs are hybrid, and their post-quantum signatures are served at the reference endpoint.`;
+}
+
+/**
+ * The message logged at every boot while a key variable holds the realm's
+ * RS256 token key, which therefore signs classical ID tokens alone (#1235).
+ */
+export function keySetMoveHeldMessage(variables: readonly string[], from: string): string {
+  return `${variables.join(' and ')} holds the realm's ${from} token key, so it keeps signing classical tokens alone: QAuth gives a key a hybrid set only when it holds the key itself. Remove ${variables.join(' and ')} once the key store holds the key, and the realm moves it to a new hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to. While hybrid signing is on, an id_token_hint this key signed only names its client at logout.`;
+}
+
+/** Log what the boot step did about moving one of the realm's other key sets (#1235). */
+function logKeySetMove(
+  deps: { readonly log: Pick<FastifyBaseLogger, 'info' | 'warn'> },
+  realmName: string,
+  move: RealmKeysBootResult['setMoves'][number]
+): void {
+  const base = {
+    realm: realmName,
+    purpose: move.purpose,
+    fromKid: move.fromKid,
+    fromAlgorithm: move.fromAlgorithm,
+    reasons: move.reasons,
+  };
+  if (move.kind === 'planned') {
+    deps.log.warn(
+      {
+        ...base,
+        keys: move.keys.map(({ kid, algorithm }) => ({ kid, algorithm })),
+        activatesAt: new Date(move.activatesAt).toISOString(),
+      },
+      keySetMovePlannedMessage(
+        realmName,
+        move.purpose,
+        move.fromAlgorithm,
+        move.keys.map(({ algorithm }) => algorithm),
+        move.activatesAt
+      )
+    );
+  } else if (move.kind === 'held') {
+    deps.log.warn(
+      { ...base, variables: move.variables },
+      keySetMoveHeldMessage(move.variables, move.fromAlgorithm)
+    );
+  } else {
+    deps.log.info(
+      { ...base, nextKid: move.nextKid },
+      `The realm "${realmName}" moves its ${keyName(move.purpose, move.fromAlgorithm)} to a hybrid key set after the switch already planned`
     );
   }
 }
