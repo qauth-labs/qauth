@@ -41,7 +41,7 @@ any other realm, create them before turning its switch on (see
 [Keys](/operate/keys/#adding-a-key-auth-serverkeyscreate)):
 
 ```bash
-pnpm nx run auth-server:keys:create --realm=<realm> --purpose=event_signing --algorithm=EdDSA
+pnpm nx run auth-server:keys:create --realm=<realm> --purpose=event_signing --algorithm=ES384
 pnpm nx run auth-server:keys:create --realm=<realm> --purpose=data_at_rest --algorithm=A256GCM
 ```
 
@@ -60,6 +60,14 @@ With both on, the realm:
 - keeps the SET keys out of the realm JWKS at `/.well-known/jwks.json`, which holds only the keys
   of its access, ID and logout tokens. A resource server that skips the `typ` check therefore cannot take
   a SET for an access token;
+- signs every SET hybrid while hybrid signing is on
+  ([#1235](https://github.com/qauth-labs/qauth/issues/1235)), the verification event's included:
+  its event key leads a key set of its own, whose ML-DSA and SLH-DSA keys `/ssf/jwks.json` publishes
+  beside it. The SET's header names them in `pqc_alg`, `pqc_kid` and `pqc_ver`, and a receiver
+  fetches the detached signatures from the reference endpoint by the digest of the SET's signing
+  input, for 24 hours from each delivery attempt
+  ([PQC verifier guide](/operate/pqc-verifier-guide/)). The metadata names that endpoint as
+  `pqc_signature_endpoint`, and the SETs' versions as `pqc_ver_values_supported`;
 - serves stream management under `/ssf/` (see the
   [API reference](/integrate/api-reference/#shared-signals-framework-transmitter)).
 

@@ -51,10 +51,15 @@ third key.
   entries beside the P-384 key, and marks every classical token key with
   `pqc_algs`: the post-quantum algorithms of its set
   (`["ML-DSA-87", "SLH-DSA-SHA2-128f"]`), or `[]` for a key outside any set.
-- **ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions stay
-  classical.** [ADR-022](/reference/records/adr/022-pqc-signature-delivery/)
-  makes them hybrid; that is planned, in
-  [#1235](https://github.com/qauth-labs/qauth/issues/1235).
+- **Every other token is hybrid too**
+  ([#1235](https://github.com/qauth-labs/qauth/issues/1235),
+  [ADR-022](/reference/records/adr/022-pqc-signature-delivery/) §5): ID
+  tokens, RS256 ones included, back-channel logout tokens, ID-JAG assertions
+  and Security Event Tokens. The RS256 token key and the event key each lead
+  a key set of their own; the event key's set is published in
+  `/ssf/jwks.json`, never in the realm JWKS. Each token's signatures go
+  beside it where a body carries it (`id_token_pqc_signature`,
+  `logout_token_pqc_signature`) and to the reference endpoint.
 
 A hybrid signature protects a token only where the verifier checks the
 post-quantum signatures. A verifier that ignores `pqc_alg` checks the classical
@@ -408,6 +413,15 @@ token, 278 MiB for 10 000 live tokens
 long. The memory above is for the entries alone: Redis adds its own overhead
 per key and rounds each allocation up. Size Redis with `MEMORY USAGE` on a
 sample `pqc-signature:*` key of your own instance, and alert on its memory use.
+
+Every token the server signs keeps an entry
+([#1235](https://github.com/qauth-labs/qauth/issues/1235)). A sign-in
+issues an ID token beside its access token, and the ID token lives as long:
+one sign-in keeps two entries, 9150 bytes with ML-DSA-65 partners (the
+2026-12-08 measurement), about 58 KB with the default set. A back-channel
+logout token keeps one until its `exp`, and each delivery attempt of a
+Security Event Token one for 24 hours. Count the SETs your streams receive a
+day in the sizing.
 
 Run Redis with `maxmemory-policy noeviction`, as
 [Observability](/operate/observability/#per-account-failure-ladder) already
