@@ -2,31 +2,67 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cryptoEnvSchema,
+  DEFAULT_CLASSICAL_SIGNING_ALGORITHM_MODE,
+  DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE,
   defaultPqcHbsSigningThreads,
   HASH_BASED_SIGNING_ALGORITHM_MODES,
   HYBRID_SIGNING_ALGORITHM_MODES,
+  LEGACY_SIGNING_ALGORITHM_MODES,
   MAX_PQC_HBS_SIGNING_THREADS,
   SIGNING_ALGORITHM_MODES,
+  signingModeWarnings,
 } from './crypto';
 
 describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
-  it('defaults to ed25519-only when unset (fail-safe: PQC opt-in)', () => {
+  it('defaults to the P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set when unset (#1195)', () => {
     const parsed = cryptoEnvSchema.parse({});
-    expect(parsed.SIGNING_ALGORITHM_MODE).toBe('ed25519');
-    // EdDSA first: a realm's new keys stay Ed25519 (#1245 changes no default).
-    expect(parsed.enabledSignatureAlgorithms).toEqual(['EdDSA', 'ES384']);
+    expect(parsed.SIGNING_ALGORITHM_MODE).toBe('ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f');
+    expect(parsed.SIGNING_ALGORITHM_MODE).toBe(DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE);
+    expect(parsed.configuredSigningAlgorithmMode).toBeUndefined();
+    // ES384 first: a realm's new keys are P-384, with ML-DSA-87 and SLH-DSA.
+    expect(parsed.enabledSignatureAlgorithms).toEqual([
+      'ES384',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+      'ML-DSA-65',
+      'ML-DSA-44',
+      'EdDSA',
+    ]);
   });
 
-  it('enables EdDSA and every ML-DSA parameter set in ed25519+ml-dsa-65 mode (#1198, #1241)', () => {
-    const parsed = cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' });
-    expect(parsed.enabledSignatureAlgorithms).toEqual([
-      'EdDSA',
-      'ML-DSA-65',
-      'ML-DSA-87',
-      'ML-DSA-44',
-      'ES384',
-      'SLH-DSA-SHA2-128f',
-    ]);
+  it('follows the switch when unset: ecdsa-p384 with HYBRID_SIGNING_ENABLED=false (#1195)', () => {
+    for (const off of ['false', '0']) {
+      const parsed = cryptoEnvSchema.parse({ HYBRID_SIGNING_ENABLED: off });
+      expect(parsed.HYBRID_SIGNING_ENABLED).toBe(false);
+      expect(parsed.SIGNING_ALGORITHM_MODE).toBe('ecdsa-p384');
+      expect(parsed.SIGNING_ALGORITHM_MODE).toBe(DEFAULT_CLASSICAL_SIGNING_ALGORITHM_MODE);
+      expect(parsed.enabledSignatureAlgorithms).toEqual(['ES384', 'EdDSA']);
+    }
+  });
+
+  // ADR-005, the 2026-12-05 amendment: the values of before stay accepted,
+  // and no longer hold a realm on Ed25519.
+  it.each([
+    ['ed25519', 'false', 'ecdsa-p384'],
+    ['ed25519+ml-dsa-65', 'true', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f'],
+    ['ed25519+ml-dsa-65', undefined, 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f'],
+  ] as const)('reads %s (switch %s) as %s (#1195)', (value, hybrid, mode) => {
+    const parsed = cryptoEnvSchema.parse({
+      SIGNING_ALGORITHM_MODE: value,
+      ...(hybrid === undefined ? {} : { HYBRID_SIGNING_ENABLED: hybrid }),
+    });
+    expect(parsed.SIGNING_ALGORITHM_MODE).toBe(mode);
+    expect(parsed.configuredSigningAlgorithmMode).toBe(value);
+    expect(parsed.enabledSignatureAlgorithms).toEqual(SIGNING_ALGORITHM_MODES[mode]);
+    // No value names EdDSA first any more: a realm's new keys are P-384.
+    expect(parsed.enabledSignatureAlgorithms[0]).toBe('ES384');
+  });
+
+  it('reads every value of before as a mode, and names no Ed25519 mode itself (#1195)', () => {
+    expect(Object.keys(LEGACY_SIGNING_ALGORITHM_MODES)).toEqual(['ed25519', 'ed25519+ml-dsa-65']);
+    for (const mode of Object.keys(SIGNING_ALGORITHM_MODES)) {
+      expect(mode.startsWith('ed25519'), mode).toBe(false);
+    }
   });
 
   // #1245: the mode's own classical algorithm and ML-DSA set come first among
@@ -52,7 +88,12 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
       ['ES384', 'ML-DSA-65', 'SLH-DSA-SHA2-128f', 'ML-DSA-87', 'ML-DSA-44', 'EdDSA'],
     ],
   ] as const)('enables %s with its own algorithms first (#1245, #1248)', (mode, enabled) => {
-    const parsed = cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: mode });
+    // A mode that names no ML-DSA set takes the switch off (#1195).
+    const hybrid = (HYBRID_SIGNING_ALGORITHM_MODES as readonly string[]).includes(mode);
+    const parsed = cryptoEnvSchema.parse({
+      SIGNING_ALGORITHM_MODE: mode,
+      HYBRID_SIGNING_ENABLED: String(hybrid),
+    });
     expect(parsed.SIGNING_ALGORITHM_MODE).toBe(mode);
     expect(parsed.enabledSignatureAlgorithms).toEqual(enabled);
   });
@@ -96,9 +137,13 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
     }
   });
 
-  it('keeps ed25519 as the default: no setting names the hash-based set (#1248)', () => {
+  it('names the hash-based set by default (#1195, ADR-022)', () => {
     const parsed = cryptoEnvSchema.parse({});
-    expect(parsed.enabledSignatureAlgorithms).not.toContain('SLH-DSA-SHA2-128f');
+    expect(
+      (HASH_BASED_SIGNING_ALGORITHM_MODES as readonly string[]).includes(
+        parsed.SIGNING_ALGORITHM_MODE
+      )
+    ).toBe(true);
   });
 
   it('rejects an unknown mode at parse time', () => {
@@ -109,23 +154,43 @@ describe('cryptoEnvSchema (SIGNING_ALGORITHM_MODE)', () => {
 describe('cryptoEnvSchema (HYBRID_SIGNING_ENABLED coupling — #245)', () => {
   const SEED = Buffer.alloc(32, 7).toString('base64url'); // a valid 32-byte seed
 
-  it('is off by default (no ML-DSA key required)', () => {
+  it('is on by default (ADR-018 §3 as amended by #1191), with no ML-DSA key required (#1195)', () => {
     const parsed = cryptoEnvSchema.parse({});
-    expect(parsed.HYBRID_SIGNING_ENABLED).toBe(false);
+    expect(parsed.HYBRID_SIGNING_ENABLED).toBe(true);
+    expect(parsed.JWT_MLDSA_PRIVATE_KEY).toBeUndefined();
   });
 
-  it.each(['ed25519', 'ecdsa-p384'])(
-    'enabling requires a mode that names an ML-DSA set, not %s (fail-fast)',
-    (mode) => {
+  // The rule of before stands: a switch that is on, set or by default, with
+  // a mode that names no ML-DSA set stops the boot, and says both ways out.
+  it.each([
+    ['ed25519', 'true'],
+    ['ecdsa-p384', 'true'],
+    ['ed25519', undefined],
+    ['ecdsa-p384', undefined],
+  ] as const)(
+    'stops with %s and the switch %s: the mode names no ML-DSA set (fail-fast)',
+    (mode, hybrid) => {
       expect(() =>
         cryptoEnvSchema.parse({
-          HYBRID_SIGNING_ENABLED: 'true',
+          ...(hybrid === undefined ? {} : { HYBRID_SIGNING_ENABLED: hybrid }),
           SIGNING_ALGORITHM_MODE: mode,
           JWT_MLDSA_PRIVATE_KEY: SEED,
         })
       ).toThrow(
-        "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'."
+        `HYBRID_SIGNING_ENABLED is true (its default since 0.3.0 when unset), which requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set, but SIGNING_ALGORITHM_MODE=${mode} names none. To sign classical tokens only, set HYBRID_SIGNING_ENABLED=false. To sign hybrid tokens, remove SIGNING_ALGORITHM_MODE, whose default is then 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', or set one of 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'.`
       );
+    }
+  );
+
+  it.each(['ed25519', 'ecdsa-p384'])(
+    'signs classical tokens with %s and the switch off',
+    (mode) => {
+      const parsed = cryptoEnvSchema.parse({
+        HYBRID_SIGNING_ENABLED: 'false',
+        SIGNING_ALGORITHM_MODE: mode,
+      });
+      expect(parsed.HYBRID_SIGNING_ENABLED).toBe(false);
+      expect(parsed.SIGNING_ALGORITHM_MODE).toBe('ecdsa-p384');
     }
   );
 
@@ -230,11 +295,14 @@ describe('cryptoEnvSchema (ML-DSA seed validation — #248 F8)', () => {
     ).toThrow(/not unpadded base64url/);
   });
 
-  it('validates a CONFIGURED seed even while hybrid signing is still off', () => {
+  it('validates a CONFIGURED seed even while hybrid signing is off', () => {
     // Staging the key before flipping the flag must surface a bad seed now,
     // not at the moment PQC signing is enabled in production.
     expect(() =>
-      cryptoEnvSchema.parse({ JWT_MLDSA_PRIVATE_KEY: Buffer.alloc(16, 7).toString('base64url') })
+      cryptoEnvSchema.parse({
+        HYBRID_SIGNING_ENABLED: 'false',
+        JWT_MLDSA_PRIVATE_KEY: Buffer.alloc(16, 7).toString('base64url'),
+      })
     ).toThrow(/expected exactly 32/);
   });
 
@@ -292,4 +360,66 @@ describe('cryptoEnvSchema (PQC_HBS_SIGNING_THREADS — #1248)', () => {
       expect(() => cryptoEnvSchema.parse({ PQC_HBS_SIGNING_THREADS: value }), value).toThrow();
     }
   });
+});
+
+describe('signingModeWarnings (#1195)', () => {
+  const warningsOf = (env: Record<string, string>) =>
+    signingModeWarnings(cryptoEnvSchema.parse(env)).map((warning) => warning.message);
+
+  it('says nothing about the defaults, or about a mode of now with its hash-based set', () => {
+    expect(warningsOf({})).toEqual([]);
+    expect(warningsOf({ HYBRID_SIGNING_ENABLED: 'false' })).toEqual([]);
+    expect(
+      warningsOf({ SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f' })
+    ).toEqual([]);
+    expect(
+      warningsOf({ HYBRID_SIGNING_ENABLED: 'false', SIGNING_ALGORITHM_MODE: 'ecdsa-p384' })
+    ).toEqual([]);
+  });
+
+  it('warns about a value of before, pointing to the ADR-005 amendment', () => {
+    const [classical] = warningsOf({
+      HYBRID_SIGNING_ENABLED: 'false',
+      SIGNING_ALGORITHM_MODE: 'ed25519',
+    });
+    expect(classical).toContain(
+      "SIGNING_ALGORITHM_MODE=ed25519 is a value of before 0.3.0, read as 'ecdsa-p384'"
+    );
+    expect(classical).toContain('a new P-384 key,');
+    expect(classical).toContain(
+      'https://docs.qauth.dev/reference/records/adr/005-pqc-hybrid-signing/'
+    );
+
+    const hybrid = warningsOf({
+      HYBRID_SIGNING_ENABLED: 'true',
+      SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+    });
+    // Read as the default mode, which names the hash-based set: one warning.
+    expect(hybrid).toHaveLength(1);
+    expect(hybrid[0]).toContain(
+      "SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 is a value of before 0.3.0, read as 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f'"
+    );
+    expect(hybrid[0]).toContain('a new P-384 hybrid key set');
+  });
+
+  it.each(['ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-65'])(
+    'warns about the hybrid mode %s without the hash-based set, pointing to the ADR-022 amendment',
+    (mode) => {
+      const warnings = signingModeWarnings(cryptoEnvSchema.parse({ SIGNING_ALGORITHM_MODE: mode }));
+      expect(warnings).toEqual([
+        {
+          variable: 'SIGNING_ALGORITHM_MODE',
+          message: expect.stringContaining(
+            `SIGNING_ALGORITHM_MODE=${mode} names no hash-based set`
+          ),
+        },
+      ]);
+      expect(warnings[0]?.message).toContain(`Use '${mode}+slh-dsa-sha2-128f'`);
+      expect(warnings[0]?.message).toContain(
+        'https://docs.qauth.dev/reference/records/adr/022-pqc-signature-delivery/'
+      );
+      // The value it names is a mode the setting takes.
+      expect(Object.keys(SIGNING_ALGORITHM_MODES)).toContain(`${mode}+slh-dsa-sha2-128f`);
+    }
+  );
 });

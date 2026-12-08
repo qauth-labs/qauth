@@ -97,8 +97,8 @@ const MODE_ALGORITHMS: readonly KeyAlgorithm[] = [
  */
 export const HYBRID_MODE_REQUIRED =
   'HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: ' +
-  "'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', " +
-  "'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' or 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'.";
+  "'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' (the default), 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f', " +
+  "'ecdsa-p384+ml-dsa-87' or 'ecdsa-p384+ml-dsa-65'.";
 
 /**
  * Whether the deployment's `SIGNING_ALGORITHM_MODE` allows a key of

@@ -18,7 +18,7 @@ import {
   NextKeyConflictError,
 } from './key-creation-errors';
 import { createKeyFactory, type KeyFactoryOptions, MAX_SCOPE_ID_LENGTH } from './key-factory';
-import { KEY_PURPOSES, type KeyPurpose } from './key-purposes';
+import { defaultAlgorithmOf, KEY_PURPOSES, type KeyPurpose } from './key-purposes';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const NOW = 1_800_000_000_000;
@@ -176,7 +176,8 @@ describe('createKey', () => {
     });
 
     const definition = KEY_PURPOSES[purpose];
-    expect(key.algorithm).toBe(definition.defaultAlgorithm);
+    // The lead the enabled list names first, for a purpose with two (#1245).
+    expect(key.algorithm).toBe(defaultAlgorithmOf(definition, ED25519_ONLY));
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0].publicJwk !== undefined).toBe(definition.published);
   });
@@ -1577,7 +1578,7 @@ describe('ES384 token and event keys (#1245)', () => {
     expect(() =>
       setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'], hybridSigning: true })
     ).toThrow(
-      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' or 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'."
+      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' (the default), 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-87' or 'ecdsa-p384+ml-dsa-65'."
     );
   });
 });

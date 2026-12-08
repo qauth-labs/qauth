@@ -29,12 +29,19 @@ export {
 export {
   type CryptoEnv,
   cryptoEnvSchema,
+  DEFAULT_CLASSICAL_SIGNING_ALGORITHM_MODE,
+  DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE,
   defaultPqcHbsSigningThreads,
   HASH_BASED_SIGNING_ALGORITHM_MODES,
   HYBRID_SIGNING_ALGORITHM_MODES,
+  LEGACY_SIGNING_ALGORITHM_MODES,
+  type LegacySigningAlgorithmMode,
   MAX_PQC_HBS_SIGNING_THREADS,
   SIGNING_ALGORITHM_MODES,
   type SigningAlgorithmMode,
+  type SigningAlgorithmModeValue,
+  type SigningModeWarning,
+  signingModeWarnings,
 } from './crypto';
 export { type DatabaseEnv, databaseEnvSchema } from './database';
 export { type DeploymentNodesEnv, deploymentNodesEnvSchema } from './deployment-nodes';

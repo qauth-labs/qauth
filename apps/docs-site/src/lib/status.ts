@@ -170,7 +170,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'shipped',
     summary:
       'Epic #241 closed. Hybrid ML-DSA-65 + Ed25519 signing, mixed AKP+OKP JWKS, a native aws-lc-rs backend via napi-rs, and an attested reproducible build channel all shipped. The native binding is built for six platforms, byte-for-byte reproducible on the four Linux ones, attested on release tags, shipped in the auth-server image and registered at boot once it matches its checksum (#1196). It signs wherever it loads: a process that signs ML-DSA-65 refuses to start without it unless `ML_DSA_BACKEND=typescript` names the weaker TypeScript backend, and the metrics count the signatures by backend (#1197). `@qauth-labs/resource-guard` verifies the ML-DSA half of a hybrid token (#741): by default it requires it once the issuer publishes an ML-DSA key, with the detached signature taken from the `PQC-Signature` header, introspection or the reference endpoint, so it needs no credentials (#1234). A realm may pair its token key with ML-DSA-87 instead of ML-DSA-65 (#1198), and every verifier QAuth ships checks either. Every hybrid token names the carrier version in a signed `pqc_ver` (#740), and the discovery documents list it as `pqc_ver_values_supported` while hybrid signing is on (#1199).',
-    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
+    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'on' },
   },
   {
     id: 'pqc-signature-delivery',
@@ -178,7 +178,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'partial',
     summary:
       'ADR-022 (#1192): every verifier gets the ML-DSA-65 signature of a hybrid token without credentials, and every token the server signs becomes hybrid. Shipped: the reference endpoint `GET /pqc/signature`, keyed by the SHA-256 digest of the JWS Signing Input, unauthenticated and cacheable until the token expires, named `pqc_signature_endpoint` in the discovery documents and the SSF configuration while hybrid signing is on; the store keeps each signature under that digest, and `PQC_TOKEN_DELIVERY` is a removed key (#1232); every response that hands out a hybrid access token carries its signature beside it as `access_token_pqc_signature`, which a client may pass to a resource server in the `PQC-Signature` request header (#1233). `@qauth-labs/resource-guard` takes the signature from that header, its cache, introspection or the endpoint, so it needs no credentials, and its security-event receiver fetches the signature of a SET by reference (#1234). Open: hybrid ID tokens, logout tokens, Security Event Tokens and ID-JAG assertions with an ML-DSA-65 partner for every classical key, RS256 included (#1235).',
-    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
+    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'on' },
   },
   {
     id: 'pqc-hash-based-signature',
@@ -186,7 +186,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'shipped',
     summary:
       "ADR-022, the 2026-12-05 hash-based amendment: every hybrid token gets a second detached post-quantum signature, SLH-DSA-SHA2-128f (FIPS 205), beside its ML-DSA one, under the carrier identifier `urn:qauth:jws:parallel-hybrid:v1-rc.1`, and a verifier requires both once the issuer publishes an SLH-DSA key. It goes on by default with #1195. Shipped: the carrier in `@qauth-labs/core-crypto`, an SLH-DSA backend over `node:crypto`, `signHybrid` with an SLH-DSA key and `verifyHybrid` with the `v1-rc.1` rules and its `requirePqcHbs` policy, and the shared vectors, which three independent implementations check (#1247); key sets of three keys under the `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f` modes, their SLH-DSA signatures made on a pool of worker threads (`PQC_HBS_SIGNING_THREADS`) that answers `503` with `Retry-After` when a realm's queue is full, the hash-based signature in the store, introspection and the reference endpoint, and the server's own check requiring it for a token of such a set (#1248); `@qauth-labs/resource-guard` requiring and verifying it once the issuer's JWKS publishes an SLH-DSA key, with `node:crypto` or `@noble/post-quantum`, fetched by reference once per token when it has no introspection credentials (#1249).",
-    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'off' },
+    flag: { name: 'HYBRID_SIGNING_ENABLED', default: 'on' },
   },
   {
     id: 'pqc-tls-key-exchange',

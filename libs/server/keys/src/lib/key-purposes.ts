@@ -244,20 +244,20 @@ export const KEY_PURPOSES = freezeRegistry({
     description: 'Signs access tokens, ID tokens and logout tokens.',
     kind: 'signing',
     algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
-    // ES384 becomes the default with #1195 (ADR-005, the 2026-12-05
-    // amendment); until then a realm's new keys are ES384 where
-    // SIGNING_ALGORITHM_MODE names it (#1245).
-    defaultAlgorithm: 'EdDSA',
+    // ES384 since #1195 (ADR-005, the 2026-12-05 amendment). The mode names
+    // the algorithm a new key gets (`defaultAlgorithmOf`); this is the one a
+    // list that names neither lead algorithm falls back to.
+    defaultAlgorithm: 'ES384',
     leadAlgorithms: ['EdDSA', 'ES384'],
     scoped: false,
     published: true,
     rotation: AUTOMATIC,
-    // ML-DSA-87 becomes the default with #1195 (ADR-005, the 2026-12-05
-    // amendment); until then a realm takes it by creating a new pair with it.
-    hybridCompanion: 'ML-DSA-65',
+    // ML-DSA-87 since #1195 (ADR-005, the 2026-12-05 amendment); ML-DSA-65
+    // stays a realm's explicit choice, through the mode or a new set.
+    hybridCompanion: 'ML-DSA-87',
     hybridCompanions: ['ML-DSA-65', 'ML-DSA-87'],
     // The hash-based third key of a hybrid set (ADR-022, #1248), where the
-    // mode names it; on by default with #1195.
+    // mode names it, as the default mode does since #1195.
     hashBasedCompanion: 'SLH-DSA-SHA2-128f',
   },
   ml_dsa_token_signing: {
