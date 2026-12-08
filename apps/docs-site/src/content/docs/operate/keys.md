@@ -183,7 +183,10 @@ The boot stops, and names the variable, when:
   (Ed25519 or P-384) signing key, with no ML-DSA key beside it: QAuth moves a
   realm to a new set only from keys it holds itself. Remove the variable, and
   the realm moves to a set it generates, or set
-  `HYBRID_SIGNING_ENABLED=false` (#1195);
+  `HYBRID_SIGNING_ENABLED=false` (#1195). A key the store does not hold yet,
+  as after an upgrade from 0.1, is imported first: boot once with
+  `HYBRID_SIGNING_ENABLED=false`, then remove the variable, or the realm
+  starts on new keys and the old key's tokens stop verifying;
 - with hybrid signing on, the realm holds an active post-quantum key without
   the classical key of its set (`HYBRID_PAIR_INCOMPLETE`).
 

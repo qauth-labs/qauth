@@ -572,7 +572,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
        that the window's classical tokens do not have. A host that sets
        `allowedAlgorithms` adds `ES384`. A guard set to `pqc: 'required'`
        (the target of [#741]) refuses the window's classical tokens: leave
-       `pqc` unset until the realm has switched.
+       `pqc` unset until the realm has switched. Test each classical-only
+       verifier against a JWKS with `AKP` keys: some JOSE libraries refuse a
+       whole JWKS that holds a key type they do not know.
     2. Remove `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` once the key
        store holds their keys, or set `HYBRID_SIGNING_ENABLED=false`.
     3. Every process that signs now signs ML-DSA and refuses to start
@@ -592,7 +594,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
        says how.
 
     To keep classical tokens, set `HYBRID_SIGNING_ENABLED=false`; a realm's
-    Ed25519 key then moves to a P-384 key alone. A client that registers
+    Ed25519 key then moves to a P-384 key alone. A realm that already holds a
+    hybrid set keeps it, and its JWKS keeps naming the set: set `pqc` to
+    `'accept'` on each guard first, as the runbook's "Turning it off" says. A client that registers
     `id_token_signed_response_alg=EdDSA` while its realm waits for the switch
     gets `server_error` at the token endpoint once the realm has switched:
     register `ES384`. A realm without an active RS256 key signs its ID tokens

@@ -270,7 +270,11 @@ itself. With hybrid signing on, a `JWT_PRIVATE_KEY` that holds the realm's
 lone Ed25519 or P-384 key stops the boot: the message says the key "has no
 ML-DSA partner, and hybrid signing is on". Remove the variable, with
 `JWT_PUBLIC_KEY`, and the realm moves to a set it generates; or set
-`HYBRID_SIGNING_ENABLED=false`. A pair imported through `JWT_PRIVATE_KEY` and
+`HYBRID_SIGNING_ENABLED=false`. A deployment that upgrades from 0.1 holds its
+key in the variable alone, and the message then says so: boot once with
+`HYBRID_SIGNING_ENABLED=false`, which imports the key, then remove the
+variable. Removing it first would start the realm on new keys, and every token
+the old key signed would stop verifying. A pair imported through `JWT_PRIVATE_KEY` and
 `JWT_MLDSA_PRIVATE_KEY` is kept as it is, with a warning at every boot ("so
 the realm keeps it"), until you remove both.
 

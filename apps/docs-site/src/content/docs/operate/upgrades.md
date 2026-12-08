@@ -2037,6 +2037,10 @@ same values: the node list refuses one whose configuration differs.
   ML-DSA key in the JWKS and requires a post-quantum signature from every
   token, which the classical tokens of the wait below do not carry.
 - A host that sets `allowedAlgorithms` adds `ES384`.
+- Test each classical-only verifier against a JWKS with `AKP` keys. Most JOSE
+  libraries skip a key type they do not know, but some refuse the whole JWKS,
+  and from the first boot every realm JWKS holds the set's ML-DSA and SLH-DSA
+  keys.
 - A guard set to `pqc: 'required'` refuses the classical tokens of the wait.
   Leave `pqc` unset until every realm it trusts has switched, then set
   `'required'`, the target. Unset, the guard reads the key that verified the
@@ -2114,7 +2118,11 @@ source, or a platform the binding is not built for, sets
 
 **To keep classical tokens**, set `HYBRID_SIGNING_ENABLED=false` on every
 node. A realm on Ed25519 then moves to a P-384 key alone, the same way, and its
-tokens are ES384.
+tokens are ES384. A realm that already holds a hybrid set, active or still
+waiting for its switch, keeps it, and its JWKS keeps naming the set, so a guard
+with `pqc` unset refuses the classical tokens that follow: turn it off as
+[Turning it off](/operate/pqc-runbook/#turning-it-off) says, resource servers
+first.
 
 **ID tokens** of a realm without an active RS256 key follow its classical
 key: ES384 once the realm has switched. A client that registered `id_token_signed_response_alg=EdDSA` while

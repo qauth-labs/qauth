@@ -242,11 +242,11 @@ post-quantum keys.
 A deployment with every role apart:
 
 ```bash
-# The signer nodes: the KEK and the private keys live here only. Their
+# The signer nodes: the KEK and the private keys live here only, in the key
+# store, whose first boot generates each realm's key set (#1195). Their
 # certificate holds the SAN spiffe://example.org/qauth/signer.
 SERVICE_ROLES=signer
 KEK_PATH=/run/secrets/qauth-kek
-JWT_PRIVATE_KEY_PATH=/run/secrets/qauth-ed25519.pem
 INTERNAL_HOST=0.0.0.0
 INTERNAL_TLS_CERT_PATH=/run/secrets/signer.crt
 INTERNAL_TLS_KEY_PATH=/run/secrets/signer.key

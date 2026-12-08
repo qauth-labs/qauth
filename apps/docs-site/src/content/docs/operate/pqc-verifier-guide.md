@@ -137,11 +137,14 @@ their set:
 }
 ```
 
-**Classical-only verifiers: accept `ES384`.** RFC 7517 requires a verifier
-to **ignore** JWK entries whose `kty` it does not understand. Every mainstream
-JOSE library already does this — it selects the `EC`/`ES384` key by `alg`/`kid`
-and skips the `AKP` entries, and ignores the `pqc_algs` member it does not
-know. The `AKP` entries never affect the classical verification.
+**Classical-only verifiers: accept `ES384`, and test the JWKS.** A verifier
+should skip JWK entries whose `kty` it does not understand, and most JOSE
+libraries do: they select the `EC`/`ES384` key by `alg`/`kid`, skip the `AKP`
+entries, and ignore the `pqc_algs` member they do not know. Some refuse the
+whole JWKS instead. Test each classical-only verifier against a realm JWKS
+with its `AKP` keys before the server is upgraded: from the first boot of
+0.3.0 every realm publishes them. Once a verifier takes the JWKS, the `AKP`
+entries never affect the classical verification.
 
 The `AKP` entries carry **only** the public key (`pub`); they never contain
 private material (no `priv`, no `d`).
