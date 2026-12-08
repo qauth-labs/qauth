@@ -94,12 +94,12 @@ export type TokenMembers<M extends string> = { [K in M]: string } & {
  * component is unretrievable would silently downgrade the deployment's posture
  * to classical-only, which is exactly what #248 F1 exists to prevent.
  *
- * A token for a registered resource that asked for another algorithm than
- * the realm's own (#1177, `signing.algorithm`, RS256) is never hybrid: it is
- * a plain JWS of that algorithm, with no detached signature stored or handed
- * out, whether or not hybrid signing is on. The hybrid pair is the realm's
- * classical key and its ML-DSA key, and the resource that asked for RS256
- * verifies RSA signatures only.
+ * A token for a registered resource that asked for RS256 (#1177,
+ * `signing.algorithm`) is signed with the realm's RS256 key, hybrid while
+ * hybrid signing is on (ADR-022 §5, #1235): the RS256 key leads a set of its
+ * own, and a resource that verifies RSA signatures only reads the classical
+ * half and ignores the rest. One that asked for an ML-DSA set (#1241) gets a
+ * plain ML-DSA JWS, which carries no detached signature.
  *
  * @param fastify - Server instance (jwtUtils + redis).
  * @param realm - The realm the token is issued in: its keys sign it, and its
@@ -115,23 +115,20 @@ export async function issueAccessTokenWithSignature(
   payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1],
   signing?: AccessTokenSigningOptions
 ): Promise<IssuedToken> {
-  if (signing?.algorithm !== undefined) {
+  if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
     return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
-  }
-  if (!fastify.jwtUtils.isHybridSigningEnabled()) {
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
   }
 
   let hybrid: HybridSignedToken;
   try {
-    hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
+    hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload, signing);
   } catch (error) {
     // The realm's token key has no hybrid set yet: it moves to one (#1195),
     // and signs classical access tokens until the switch. The server's own
     // check and the guard require of a token what its key's set makes, so
     // they accept these, and only these, without a post-quantum signature.
     if (!isNoHybridSetRefusal(error)) throw error;
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
+    return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
   }
   await storePqcSignature(fastify, realm, hybrid);
   return { token: hybrid.token, pqcSignature: hybrid.pqcSignature };

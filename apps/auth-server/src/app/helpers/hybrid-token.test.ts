@@ -298,7 +298,7 @@ describe('#275 — live hybrid issuance', () => {
     await app.close();
   });
 
-  it('a token for a resource that asked for RS256 is plain RS256 with hybrid signing on: nothing stored, no signature handed out (#1177)', async () => {
+  it("a token for a resource that asked for RS256 is signed by the RS256 key's own set, its signature kept and handed out (#1177, #1235)", async () => {
     const { app, redis, realm, signer } = await buildApp({ hybrid: true, rs256: true });
     const issued = await issueAccessTokenWithSignature(
       app,
@@ -307,8 +307,46 @@ describe('#275 — live hybrid issuance', () => {
       { algorithm: 'RS256' }
     );
 
+    expect(issued).toEqual({ token: expect.any(String), pqcSignature: expect.any(String) });
+    const header = JSON.parse(
+      Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
+    ) as Record<string, unknown>;
+    const keys = await signer.signer.getVerificationKeys('local', realm.id, 'token_signing');
+    const rs256 = keys.find((key) => key.algorithm === 'RS256' && key.status === 'active');
+    // The ML-DSA key of the RS256 key's own set, never the EdDSA set's.
+    const partner = keys.find(
+      (key) =>
+        key.algorithm === 'ML-DSA-65' && key.status === 'active' && key.pairId === rs256?.pairId
+    );
+    expect(rs256?.pairId).toEqual(expect.any(String));
+    expect(header).toEqual({
+      alg: 'RS256',
+      kid: rs256?.kid,
+      typ: 'at+jwt',
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: partner?.kid,
+    });
+    expect(redis.store.has(digestKey(issued.token))).toBe(true);
+    expect(tokenMembers('access_token', issued)).toEqual({
+      access_token: issued.token,
+      access_token_pqc_signature: issued.pqcSignature,
+    });
+    await app.close();
+  });
+
+  it('a token for a resource that asked for RS256 is plain RS256 while the RS256 key has no set (#1177, #1195)', async () => {
+    const { app, redis, realm, signer } = await buildApp({ hybrid: true, rs256: true });
+    vi.spyOn(app.jwtUtils, 'signHybridAccessToken').mockRejectedValueOnce(
+      Object.assign(new Error('refused: NO_HYBRID_SET'), {
+        code: 'SIGNER_REQUEST_REFUSED',
+        reason: 'NO_HYBRID_SET',
+      })
+    );
+    const issued = await issueAccessTokenWithSignature(app, realm, PAYLOAD, {
+      algorithm: 'RS256',
+    });
     expect(issued).toEqual({ token: expect.any(String) });
-    expect(issued.pqcSignature).toBeUndefined();
     const header = JSON.parse(
       Buffer.from(issued.token.split('.')[0], 'base64url').toString('utf-8')
     ) as Record<string, unknown>;
@@ -318,11 +356,6 @@ describe('#275 — live hybrid issuance', () => {
       typ: 'at+jwt',
     });
     expect(redis.setex).not.toHaveBeenCalled();
-    expect(tokenMembers('access_token', issued)).toEqual({ access_token: issued.token });
-
-    // The same server's other tokens stay hybrid.
-    const hybrid = await issueAccessTokenWithSignature(app, realm, PAYLOAD);
-    expect(hybrid.pqcSignature).toEqual(expect.any(String));
     await app.close();
   });
 

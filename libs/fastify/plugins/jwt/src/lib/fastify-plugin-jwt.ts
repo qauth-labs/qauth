@@ -874,9 +874,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       isHybridSigningEnabled() {
         return hybridSigningEnabled;
       },
-      async signHybridAccessToken(realm, payload) {
+      async signHybridAccessToken(realm, payload, signingOptions = {}) {
         if (!hybridSigningEnabled) {
           throw new Error('Hybrid signing is not enabled on this server.');
+        }
+        // A resource that registered RS256 (#1177) gets a token of the realm's
+        // RS256 key, signed by that key's own set (ADR-022 §5, #1235). A
+        // plain ML-DSA access token (#1241) is never a hybrid carrier.
+        const named = signingOptions.algorithm;
+        if (named !== undefined && named !== 'RS256') {
+          throw new Error(`signHybridAccessToken: ${String(named)} signs no hybrid access token`);
         }
         // Same lifespan semantics as the classical signer: `expiresInOverride`
         // replaces the configured lifespan (the realm's, or an RFC 8693
@@ -887,6 +894,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         return signer.signHybrid(SIGNER_CALLER, {
           realmId: realm.id,
           typ: ACCESS_TOKEN_TYP,
+          ...(named === undefined ? {} : { algorithm: named }),
           claims: withLifetime(
             claims,
             audience,

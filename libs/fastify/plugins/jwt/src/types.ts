@@ -454,9 +454,13 @@ export interface JwtUtils {
    *
    * The signer signs it with the realm's hybrid pair: the protected header
    * names the classical (EdDSA or ES384) key's `kid` and the ML-DSA key's
-   * `pqc_kid`.
+   * `pqc_kid`. A token for a resource that registered RS256 (#1177) names
+   * `options.algorithm`, and the realm's RS256 key's own set signs it
+   * (ADR-022 §5, #1235); a plain ML-DSA access token is never hybrid, and is
+   * refused here.
    *
-   * @throws Error if hybrid signing is not enabled on this server.
+   * @throws Error if hybrid signing is not enabled on this server, or
+   *   `options.algorithm` is not RS256.
    */
   signHybridAccessToken(
     realm: Pick<TokenRealm, 'id'>,
@@ -478,7 +482,8 @@ export interface JwtUtils {
       expiresInOverride?: number;
       /** The latest `exp`, in epoch seconds, as for {@link signAccessToken}. */
       expiresNotAfter?: number;
-    }
+    },
+    options?: AccessTokenSigningOptions
   ): Promise<HybridSignedToken>;
   /**
    * Verify a hybrid access token: the Ed25519 component always, plus the

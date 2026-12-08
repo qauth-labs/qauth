@@ -1268,6 +1268,51 @@ describe('hybrid issuance through the signer (#275, #491)', () => {
     }
   });
 
+  it("signs an access token for a resource that registered RS256 with the RS256 key's own set, and no plain ML-DSA one (#1177, #1235)", async () => {
+    const realms = await createRealms({ hybridSigning: true, rs256: true });
+    const app = await buildTestApp(realms, {
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: PQC_ENABLED,
+    });
+    try {
+      const hybrid = await app.jwtUtils.signHybridAccessToken(
+        realms.a,
+        { sub: 'user-1', clientId: 'client-1', aud: 'https://legacy.example/api' },
+        { algorithm: 'RS256' }
+      );
+      const keys = await realms.signer.signer.getVerificationKeys(
+        'local',
+        realms.a.id,
+        'token_signing'
+      );
+      const rs256 = keys.find((key) => key.algorithm === 'RS256' && key.status === 'active');
+      const partner = keys.find(
+        (key) => key.algorithm === 'ML-DSA-65' && key.pairId === rs256?.pairId
+      );
+      expect(header(hybrid.token)).toEqual({
+        alg: 'RS256',
+        kid: rs256?.kid,
+        typ: 'at+jwt',
+        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: partner?.kid,
+      });
+      // Its own set, never the EdDSA key's.
+      const eddsa = keys.find((key) => key.algorithm === 'EdDSA' && key.status === 'active');
+      expect(rs256?.pairId).toEqual(expect.any(String));
+      expect(rs256?.pairId).not.toBe(eddsa?.pairId);
+      await expect(
+        app.jwtUtils.signHybridAccessToken(
+          realms.a,
+          { sub: 'user-1', clientId: 'client-1' },
+          { algorithm: 'ML-DSA-65' }
+        )
+      ).rejects.toThrow('signHybridAccessToken: ML-DSA-65 signs no hybrid access token');
+    } finally {
+      await app.close();
+    }
+  });
+
   it('refuses a hybrid token of the realm that is not an access token (RFC 9068 typ)', async () => {
     const realms = await createRealms({ hybridSigning: true });
     const app = await buildTestApp(realms, {
