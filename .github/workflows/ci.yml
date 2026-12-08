@@ -503,15 +503,10 @@ jobs:
       - name: Start auth-server container
         run: |
           set -euo pipefail
-          # Ephemeral EdDSA signing keypair — generated per run, never
-          # persisted. Both halves are passed: the plugin only derives the
-          # public key when JWT_PUBLIC_KEY is absent, and that derivation path
-          # cannot export SPKI from a private key, so a real deployment always
-          # supplies both (see .env.docker.example). The KEK is ephemeral too:
-          # a production boot imports these keys into the realm key store,
-          # sealed with it, and refuses to start without one (#485).
-          jwt_private_key="$(openssl genpkey -algorithm ed25519)"
-          jwt_public_key="$(printf '%s' "$jwt_private_key" | openssl pkey -pubout)"
+          # No signing key is passed: a fresh deployment generates its key
+          # set on first boot, with hybrid signing on by default (#1195), and
+          # seals it in the realm key store with the KEK. The KEK is ephemeral
+          # here; a production boot refuses to start without one (#485).
           docker run -d \
             --name "$CONTAINER" \
             --network host \
@@ -523,8 +518,6 @@ jobs:
             -e REDIS_URL='redis://localhost:6379/0' \
             -e REDIS_HOST=localhost \
             -e REDIS_PORT=6379 \
-            -e JWT_PRIVATE_KEY="$jwt_private_key" \
-            -e JWT_PUBLIC_KEY="$jwt_public_key" \
             -e JWT_ISSUER='http://localhost:3000' \
             -e KEK="$(openssl rand -base64 32)" \
             -e SESSION_COOKIE_SECRET="$(openssl rand -base64 48)" \
@@ -780,6 +773,7 @@ jobs:
             -e REDIS_PORT=6379 \
             -e JWT_PRIVATE_KEY="$jwt_private_key" \
             -e JWT_PUBLIC_KEY="$jwt_public_key" \
+            -e HYBRID_SIGNING_ENABLED=false \
             -e JWT_ISSUER="$QAUTH_BASE_URL" \
             -e KEK="$(openssl rand -base64 32)" \
             -e SESSION_COOKIE_SECRET="$(openssl rand -base64 48)" \
