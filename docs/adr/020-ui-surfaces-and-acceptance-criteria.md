@@ -461,6 +461,80 @@ a regression fails the build.
   attribute that JavaScript sets, so it renders correctly with JavaScript off.
 - React Aria's toast is not stable yet. Until it is, `libs/ui` uses its own `Alert` region.
 
+#### Spike result (#471, 2026-12-08)
+
+The fixture is `apps/ceremony-spike`: TanStack Start 1.169, React 19.3 and Vite 8.3 on the srvx
+entry. It runs behind a proxy that sets the policy of ADR-019 Decision 5 on every `/ui/*` answer:
+`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Its forms post to a stub
+Interaction API. Playwright 1.65 drives Chromium. Two copies of the app run: the **server-only**
+copy renders each page on the server and never hydrates; the **hydrating** copy is Start's
+default, with `<Scripts />`.
+
+| Check                                                                            | Server-only                    | Hydrating                                            |
+| -------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------- |
+| JavaScript off: the identifier step, the password step, the redirect to the app  | pass                           | pass                                                 |
+| JavaScript off: a wrong password shows the error and the form, password emptied  | pass                           | pass                                                 |
+| JavaScript on: no CSP violation                                                  | pass                           | **fail**: two inline scripts refused                 |
+| JavaScript on: hydration completes                                               | never hydrates, by design      | **fail**: the client throws and React drops the page |
+| JavaScript on, the scripts fail to load: the forms still post                    | pass                           | pass                                                 |
+| Inline `<script>` in the server's HTML of six pages                              | none                           | two on every page (below)                            |
+| The wallet QR page's poller loads as a file from the origin and ends the sign-in | pass, no violation             | not run                                              |
+| React Aria `Checkbox`: `sr-only` hides its input, the label ticks it, it posts   | pass, JavaScript off and on    | the page loses its form, as above                    |
+| React Aria's inline `style` attributes                                           | two refused (`style-src-attr`) | two refused                                          |
+| React Aria `Select` opens                                                        | no, it needs hydration         | only without the policy                              |
+| The password page, cold cache, JavaScript on, compressed                         | 44.3 KB in 5 requests          | 167 KB in 11 requests                                |
+
+The hydrating copy's two inline scripts:
+
+1. `<script data-tsr-stream-part>`: Start's `$_TSR` runtime and the router's state for the client.
+   It carries the step's data, so it differs on every answer and no hash can allow it.
+2. `document.currentScript.remove();/*$tsr-stream-boundary*/`: the end of the stream.
+
+Both come from hydration. `<Scripts />` writes them, and Start's server handler writes the first
+into every page through its HTML transform even without `<Scripts />`. No setting removes them:
+`ssr.nonce` needs a nonce per answer, which the proxy's static policy cannot carry, and the
+router's `disableHydration()` does not stop Start's handler from writing the state.
+
+The server-only copy writes none. Four choices keep them out:
+
+- its server entry (`src/server.tsx`) renders the page without Start's HTML transform;
+- its root renders neither `<Scripts />` nor the `modulepreload` links of the client entry;
+- its router leaves `scrollRestoration` off, which writes an inline script;
+- its Vite build sets `assetsInlineLimit` to 0. By default a script under 4 KiB becomes a `data:`
+  URL, which the policy refuses.
+
+React Router 8.5's framework mode, on a one-step copy of the fixture under the same policy:
+`<Scripts />` writes four inline scripts (`window.__reactRouterContext`, the module that imports
+the route and hydrates, and the stream's two writes). The browser refuses all four, and the page
+keeps its form but does not hydrate. Without `<Scripts />` it writes none, like Start's
+server-only copy. Its hydration needs inline script too, so moving would not change the result.
+
+**Decision:** the ceremony app stays on TanStack Start and renders its pages on the server only,
+without hydration, loading the scripts a step needs (passkeys, the proof of work, the wallet
+poller) as module files from the realm origin.
+
+**Size budget** (#572): the password page measured 44.3 KB on a cold cache with JavaScript on,
+compressed as a proxy sends it (gzip; the font as it is). That is 1.2 KB of HTML, 5.4 KB of CSS,
+0.6 KB of script, one 36.9 KB font file and the 0.1 KB read of who is signing in, in 5 requests.
+The budget is **52 KiB, at most 1 KiB of it script, in at most 6 requests**: the measured numbers
+plus 20%, as #572 sets its budgets. Start's hydrating copy measured 167 KB, 123 KB of it script.
+
+Follow-ups:
+
+- The ceremony app (#571) starts from the fixture's server entry, root and Vite settings.
+- The policy #575 plans adds `form-action 'self'`. Chromium then refuses the `303` to the client
+  after the last answer; the fixture shows it. The Interaction API's `formAction` member names the
+  source a page must allow, but the proxy's policy is static and the app cannot loosen it.
+- Without JavaScript the password page cannot say who is signing in. The step read carries no
+  personal data, and the read that does needs the flow cookie, which the proxy strips from
+  `/ui/*`. With JavaScript, a script file from the origin reads it.
+- React Aria's `Select`, and any control that needs hydration, cannot work in the ceremony app.
+  That confirms the rule above: the ceremony app imports the static entry of `libs/ui` only. The
+  spike imported React Aria Components directly, because `libs/ui` has no interactive entry yet
+  (#556).
+- The budget holds only when the proxy compresses its answers.
+
 ### 7. Delivery
 
 Each area's screens ship with that area's 0.x beta (ADR-018 §2):
