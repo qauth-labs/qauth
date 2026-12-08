@@ -146,7 +146,7 @@ export const DELIVERY_TRACKS: DeliveryTrack[] = [
     name: 'Federation + PQC (long-term platform)',
     state: 'partial',
     summary:
-      'Identifier abstraction, the gate this track waited on, shipped and closed. Wallet federation completes a browser sign-in end to end behind a default-off flag — HAIP profile wiring (#377) and the same-device return leg (#405) both landed 2026-09-11 — with the real-wallet interoperability pass still open; PQC hybrid signing shipped behind a default-off flag, and is on by default since #1195. See the feature rows below.',
+      'Identifier abstraction, the gate this track waited on, shipped and closed. Wallet federation completes a browser sign-in end to end behind a default-off flag — HAIP profile wiring (#377) and the same-device return leg (#405) both landed 2026-09-11 — with the real-wallet interoperability pass still open. PQC hybrid signing shipped behind a default-off flag, and is on by default since #1195. See the feature rows below.',
   },
 ];
 
