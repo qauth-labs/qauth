@@ -39,7 +39,18 @@ export interface CodeExchange {
 export interface UpstreamTokens {
   readonly idToken: string;
   readonly accessToken: string;
+  /**
+   * The ID token's detached ML-DSA signature, when the provider sent it as
+   * `id_token_pqc_signature` (ADR-022 §3, #1235). Unchecked: it counts only
+   * once it verified with the provider's key.
+   */
+  readonly idTokenPqcSignature?: string;
+  /** The ID token's SLH-DSA signature, `id_token_pqc_hbs_signature`, as above. */
+  readonly idTokenPqcHbsSignature?: string;
 }
+
+/** The longest detached signature the client reads from a token response, in characters. */
+const MAX_PQC_SIGNATURE_LENGTH = 32 * 1024;
 
 /**
  * Value as `application/x-www-form-urlencoded` encodes it, the encoding
@@ -187,7 +198,26 @@ export async function redeemCode(
   if (typeof idToken !== 'string' || idToken.length === 0) {
     throw invalidResponse(`${purpose}: no ID token`);
   }
-  return { idToken, accessToken };
+  const signature = (member: string): string | undefined => {
+    const value = Object.hasOwn(document, member) ? document[member] : undefined;
+    if (value === undefined) return undefined;
+    if (
+      typeof value !== 'string' ||
+      value.length === 0 ||
+      value.length > MAX_PQC_SIGNATURE_LENGTH
+    ) {
+      throw invalidResponse(`${purpose}: the ${member} is not a signature`);
+    }
+    return value;
+  };
+  const idTokenPqcSignature = signature('id_token_pqc_signature');
+  const idTokenPqcHbsSignature = signature('id_token_pqc_hbs_signature');
+  return {
+    idToken,
+    accessToken,
+    ...(idTokenPqcSignature === undefined ? {} : { idTokenPqcSignature }),
+    ...(idTokenPqcHbsSignature === undefined ? {} : { idTokenPqcHbsSignature }),
+  };
 }
 
 /**

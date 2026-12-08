@@ -60,6 +60,24 @@ export interface IdTokenExpectations {
   readonly algorithms: readonly UpstreamIdTokenAlgorithm[];
 }
 
+/** The key that verified an ID token's classical signature (#1235). */
+export interface IdTokenVerifiedKey {
+  /** The provider's published key. */
+  readonly jwk: JWK;
+  /** It, imported for {@link algorithm}. */
+  readonly key: CryptoKey;
+  readonly algorithm: UpstreamIdTokenAlgorithm;
+  /** The token's `iss`, checked. */
+  readonly issuer: string;
+}
+
+/**
+ * The check of an ID token's post-quantum half (ADR-022 §4, #1235), once
+ * every other check passed, with the key that verified its classical
+ * signature.
+ */
+export type IdTokenPostQuantumCheck = (verified: IdTokenVerifiedKey) => Promise<void>;
+
 /** The keys that may verify a token of `algorithm` with `kid`. */
 export type IdTokenKeys = (
   algorithm: UpstreamIdTokenAlgorithm,
@@ -85,6 +103,9 @@ export type IdTokenKeys = (
  * - `nonce` equals the authorization request's, compared in constant time.
  * - `sub` is 1 to 255 characters of well-formed text with no control
  *   character.
+ * - Last, `postQuantum`, when given, with the key that verified the
+ *   signature: the post-quantum half the provider's key set requires
+ *   (ADR-022 §4, #1235).
  *
  * @throws UpstreamOidcError `invalid_response` when a check fails; the
  *   message names the check, never the token
@@ -92,7 +113,8 @@ export type IdTokenKeys = (
 export async function validateIdToken(
   token: unknown,
   expected: IdTokenExpectations,
-  keys: IdTokenKeys
+  keys: IdTokenKeys,
+  postQuantum?: IdTokenPostQuantumCheck
 ): Promise<Record<string, unknown>> {
   if (typeof token !== 'string' || token.length === 0 || token.length > MAX_ID_TOKEN_LENGTH) {
     throw invalidResponse('id_token: missing, or longer than the client reads');
@@ -124,6 +146,7 @@ export async function validateIdToken(
   }
 
   let payload: Record<string, unknown> | undefined;
+  let verifiedWith: { readonly jwk: JWK; readonly key: CryptoKey } | undefined;
   for (const candidate of candidates) {
     // A secret key never verifies an ID token: the provider shares it.
     if (candidate.kty === 'oct' || candidate.k !== undefined) continue;
@@ -144,6 +167,8 @@ export async function validateIdToken(
         requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat'],
       });
       payload = verified.payload as Record<string, unknown>;
+      // An asymmetric key: `importJWK` gives bytes only for `oct`, skipped above.
+      verifiedWith = { jwk: candidate, key: key as CryptoKey };
       break;
     } catch (error) {
       // Another key of the set may have signed it; any other failure is final.
@@ -182,6 +207,13 @@ export async function validateIdToken(
   }
   if (typeof nonce !== 'string' || !sameText(nonce, expected.nonce)) {
     throw invalidResponse("id_token: the nonce is not the authorization request's");
+  }
+  if (postQuantum !== undefined && verifiedWith !== undefined) {
+    await postQuantum({
+      ...verifiedWith,
+      algorithm: algorithm as UpstreamIdTokenAlgorithm,
+      issuer: payload['iss'] as string,
+    });
   }
   return payload;
 }

@@ -1989,6 +1989,9 @@ importers:
 
   libs/server/upstream-oidc:
     dependencies:
+      '@qauth-labs/core-crypto':
+        specifier: workspace:*
+        version: link:../../core/crypto
       '@qauth-labs/server-federation':
         specifier: workspace:*
         version: link:../federation

@@ -50,6 +50,7 @@ import {
   resolveProviderMetadata,
   type UpstreamProviderMetadata,
 } from './metadata';
+import { requireIdTokenPqcSignature } from './pqc-signature';
 import { readUserinfo, redeemCode } from './token-request';
 import { TtlCache } from './ttl-cache';
 
@@ -403,6 +404,7 @@ export function upstreamOidcClientMethod<TConfig>(
       codeVerifier: transaction.codeVerifier,
     });
     const scope = context.routeUrl(UPSTREAM_OIDC_CALLBACK_PATH);
+    const location = { scope, uri: metadata.jwksUri, source: metadata.endpointSource } as const;
     const idTokenClaims = await validateIdToken(
       tokens.idToken,
       {
@@ -411,13 +413,20 @@ export function upstreamOidcClientMethod<TConfig>(
         nonce: transaction.nonce,
         algorithms: metadata.idTokenSigningAlgorithms,
       },
-      (algorithm, kid) =>
-        keySets.candidates(
-          context.egress,
-          { scope, uri: metadata.jwksUri, source: metadata.endpointSource },
-          algorithm,
-          kid
-        )
+      (algorithm, kid) => keySets.candidates(context.egress, location, algorithm, kid),
+      // ADR-022 §4 (#1235): the post-quantum half the provider's key set
+      // requires, from the token response or its reference endpoint.
+      async (verified) =>
+        requireIdTokenPqcSignature(context.egress, {
+          token: tokens.idToken,
+          verified,
+          keySet: await keySets.keySet(context.egress, location),
+          tokens,
+          metadata,
+          ...(parts.endpointOrigins === undefined
+            ? {}
+            : { endpointOrigins: parts.endpointOrigins }),
+        })
     );
     const sub = idTokenClaims['sub'] as string;
     const userinfo = config.fetchUserinfo
@@ -552,6 +561,7 @@ function requireEndpointsOn(
     ['token endpoint', metadata.tokenEndpoint],
     ['JWKS URI', metadata.jwksUri],
     ['userinfo endpoint', metadata.userinfoEndpoint],
+    ['post-quantum signature endpoint', metadata.pqcSignatureEndpoint],
   ];
   for (const [name, url] of endpoints) {
     if (url === undefined) continue;

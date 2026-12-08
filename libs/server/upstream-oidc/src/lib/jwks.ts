@@ -1,3 +1,4 @@
+import { PQC_ALGS_JWK_MEMBER, pqcAlgsOf } from '@qauth-labs/core-crypto';
 import type { AuthMethodEgress } from '@qauth-labs/server-federation';
 import type { JWK } from 'jose';
 
@@ -30,11 +31,15 @@ export const MAX_UPSTREAM_JWKS_KEYS = 64;
 /** How many key sets one method keeps. */
 const MAX_CACHED_KEY_SETS = 256;
 
-/** Members of a JWK that hold private or secret key material. */
-const SECRET_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'] as const;
+/** Members of a JWK that hold private or secret key material: `priv` is an `AKP` key's. */
+const SECRET_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'] as const;
 
-/** The members of a published key the client reads, each a string. */
-const STRING_MEMBERS = ['kty', 'kid', 'alg', 'use', 'crv', 'x', 'y', 'n', 'e'] as const;
+/**
+ * The members of a published key the client reads, each a string: `pub` is
+ * an `AKP` key's public key, which the post-quantum half of a hybrid ID
+ * token verifies with (ADR-022 §4, #1235).
+ */
+const STRING_MEMBERS = ['kty', 'kid', 'alg', 'use', 'crv', 'x', 'y', 'n', 'e', 'pub'] as const;
 
 /** The key type, and the curve where there is one, each algorithm verifies with. */
 const KEY_FAMILY: Readonly<
@@ -88,6 +93,11 @@ export function parseJwks(document: Record<string, unknown>): readonly JWK[] {
         kept[name] = value;
       }
       if (kept['kty'] === undefined) throw invalidResponse(`${purpose}: a key has no kty`);
+      // The post-quantum algorithms of the key's set (ADR-022, the #1195
+      // amendment), kept only when it reads as such: one that does not
+      // leaves the stricter rule in force for the key.
+      const pqcAlgs = pqcAlgsOf(member(PQC_ALGS_JWK_MEMBER));
+      if (pqcAlgs !== undefined) kept[PQC_ALGS_JWK_MEMBER] = pqcAlgs;
       const keyOps = member('key_ops');
       if (keyOps !== undefined) {
         if (!Array.isArray(keyOps) || !keyOps.every((op) => typeof op === 'string')) {
@@ -174,6 +184,18 @@ export class UpstreamJwksCache {
     }
     this.#sets.delete(key);
     return verificationCandidates(await this.#sets.get(key, load), algorithm, kid);
+  }
+
+  /**
+   * The whole key set the last {@link candidates} call read, `AKP` keys
+   * included (#1235): what the set requires of a token, and the keys its
+   * post-quantum half verifies with. Fetched only when none is kept.
+   *
+   * @throws UpstreamOidcError when the key set cannot be fetched or fails a check
+   */
+  async keySet(egress: AuthMethodEgress, location: JwksLocation): Promise<readonly JWK[]> {
+    const key = JSON.stringify([location.scope, location.uri, location.source]);
+    return this.#sets.get(key, () => fetchJwks(egress, location));
   }
 }
 
