@@ -508,6 +508,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **CIMD clients are read by draft `-03` of the Client ID Metadata Document
+  specification** ([#1178]). The citation stays at `-00`, which MCP
+  2026-07-28 still names; what changes for a client:
+  - A document's client authentication comes from
+    `token_endpoint_auth_methods_supported`, else `token_endpoint_auth_method`,
+    else `none`. QAuth picks `private_key_jwt` when the document offers it,
+    and then the document must publish `jwks` or `jwks_uri`. A document that
+    declares `private_key_jwt` without keys, or only methods QAuth does not
+    support (such as `client_secret_basic`), is now refused with
+    `invalid_client` at the authorization and token endpoints; before, it
+    became a public client. A document whose `token_endpoint_auth_method` is
+    not one of its `token_endpoint_auth_methods_supported` is refused too. A
+    client already stored is re-read on its next request: a public client
+    whose document offers `private_key_jwt` with keys becomes a
+    `private_key_jwt` client, and its requests without an assertion, a public
+    refresh included, get `invalid_client`.
+  - `/oauth/authorize` answers a refused document `invalid_client` (HTTP
+    `400`) instead of `invalid_request`; the consent step still answers a
+    `400` problem document whose `code` is `invalid_request`. Both answer a
+    document that cannot be fetched now `503` with `Retry-After`. Neither
+    redirects to the client. An unknown `client_id` is still
+    `invalid_request`.
+  - A fetch that fails for a reason that may pass (a timeout, a network
+    error, a `429`, a `5xx`) no longer refuses the client: the last valid copy
+    of its document is served, for up to `CIMD_CACHE_MAX_TTL` past its own
+    cache lifetime, and without one the token endpoint answers `503` instead
+    of `invalid_client`.
+  - A `client_id` that is not already in the form QAuth fetches (an
+    upper-case host, the default port `:443`, a dot segment, an empty
+    userinfo, a trailing `#`) is no longer a CIMD client: QAuth does not
+    normalise it. The seed manifest's `cimd_clients` refuses one the same way.
+  - A client assertion whose `typ` names another kind of JWT (`at+jwt`, a
+    DPoP proof, a logout token) is refused, for every client. `JWT`,
+    `client-authentication+jwt` (RFC 10070) and no `typ` are accepted.
+
 - **"Remember this decision" now decides an AI agent's refresh token**
   ([#916], migration 0089). An agent client sees the consent screen on every
   request (ADR-015 Decision 11), so a consent stored on an earlier visit gave
@@ -623,6 +658,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A CIMD client whose document stops naming its own URL loses its refresh
+  tokens, and a `client_id` that names a trusted party is refused**
+  ([#1178], CIMD `-03` §6.1 and §10.1). When the document at a CIMD client's
+  URL comes back with another `client_id`, the refresh tokens of the client
+  stored under that URL are revoked (`cimd_client_id_mismatch`), as the
+  binding they rest on is gone; a transient fetch failure revokes nothing. A
+  `client_id` equal to the realm's issuer, to a trusted ID-JAG issuer while
+  ID-JAG is on, or to a protected resource registered in the realm is refused
+  before any fetch, so no token issued to a client names one of them in `aud`.
+  A document QAuth refuses is no longer cached, and a terminal failure drops
+  every cached copy of it.
 - **A private key read from a key variable or imported is zeroed where it
   was exported, not in a copy of it** ([#1112], ADR-019 Decision 9). A key
   from `JWT_PRIVATE_KEY`, `JWT_RS256_PRIVATE_KEY` or
@@ -6399,6 +6445,7 @@ It adds migrations 0068 and 0069.
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
 [#1177]: https://github.com/qauth-labs/qauth/issues/1177
+[#1178]: https://github.com/qauth-labs/qauth/issues/1178
 [#1184]: https://github.com/qauth-labs/qauth/issues/1184
 [#1187]: https://github.com/qauth-labs/qauth/issues/1187
 [#1188]: https://github.com/qauth-labs/qauth/issues/1188

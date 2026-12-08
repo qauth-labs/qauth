@@ -28,6 +28,7 @@ import {
   resolveClient,
   type ResolvedClient,
   unresolvedClientError,
+  unresolvedClientErrorCode,
 } from './client-resolution';
 import { isClientUsable, unusableClientError } from './client-status';
 import {
@@ -67,7 +68,8 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *    environment policy, the grant and response type, then `dpop_jkt`, then
  *    whether the `resource` values take one access-token algorithm (#1177).
  *    These need no user. A failure of the first four is a `400` that never
- *    redirects; a malformed `dpop_jkt` and resources that take different
+ *    redirects (a `503` for a CIMD document that could not be fetched now,
+ *    #1178); a malformed `dpop_jkt` and resources that take different
  *    algorithms are an error for the client's `redirect_uri`.
  * 2. {@link decideAuthorization}, for the browser session the request comes
  *    with (or none): `prompt=none` without a session, the agent scope cap, the
@@ -134,6 +136,10 @@ export type CheckedAuthorizationRequest =
  *
  * @throws InvalidRequestError for a `client_id` that names no client, a
  *   `redirect_uri` the client did not register, or one no environment permits
+ * @throws CimdClientRefusedError (`invalid_client`) for a CIMD client whose
+ *   metadata document was refused (CIMD -03 §5, §6.1, #1178)
+ * @throws TemporarilyUnavailableError for a CIMD client whose metadata
+ *   document could not be fetched now (CIMD -03 §6.1)
  * @throws UnauthorizedClientError for a client that may not use the endpoint
  */
 export async function checkAuthorizationRequest(
@@ -152,19 +158,22 @@ export async function checkAuthorizationRequest(
   // idempotently materialised as a row) → unknown. A resolved CIMD
   // client is a real persisted row, so the existing auth-code /
   // refresh-token foreign keys work unchanged. See client-resolution.ts.
-  const { client, reason } = await resolveClient(fastify, realm, query.client_id);
+  const { client, reason, failure } = await resolveClient(fastify, realm, query.client_id);
 
   if (!client) {
     // No client resolved: the `client_id` the request named is not one,
     // so the event names no client. Its `error` is the one the caller is
-    // answered, `invalid_request` (RFC 6749 §4.1.2.1; #513).
+    // answered on the issuer, never by redirect (RFC 6749 §4.1.2.1, #513;
+    // CIMD -03 §6.1, #1178): `invalid_request` for an unknown client,
+    // `invalid_client` for a CIMD document refused, `temporarily_unavailable`
+    // for one that could not be fetched now.
     await emitUserEvent(
       request,
       'urn:qauth:event:authorization.failed:v1-rc.0',
-      { error: 'invalid_request', reason: unresolvedClientReason(reason) },
+      { error: unresolvedClientErrorCode(failure), reason: unresolvedClientReason(reason) },
       { realmId: realm.id, actor: 'client' }
     );
-    throw unresolvedClientError();
+    throw unresolvedClientError(failure);
   }
 
   const clientEvent: UserEventOptions = {

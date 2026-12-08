@@ -1,10 +1,16 @@
 import type { SessionAssuranceLevel } from '@qauth-labs/fastify-plugin-sessions';
-import { InvalidRequestError, JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
+import {
+  InvalidRequestError,
+  JWTInvalidError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { blockedEgress, failedEgress } from '../../../testing/egress';
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { testRealm } from '../../../testing/request-realm';
+import { CimdClientRefusedError } from '../../helpers/cimd-errors';
 import type { CimdPolicy } from '../../helpers/cimd-policy';
 import type { RealmRow } from '../../helpers/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -1379,20 +1385,129 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
           },
           reply
         )
-      ).rejects.toBeInstanceOf(InvalidRequestError);
+      ).rejects.toBeInstanceOf(CimdClientRefusedError);
       expect(state.redirected).toBeUndefined();
       // Fail closed: nothing is materialised from the refused document.
       expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
       // The refusal's prose stays in the log; the event carries the code the
-      // caller is answered, and names no client: none resolved.
+      // caller is answered (CIMD -03 §6.1, #1178), and names no client: none
+      // resolved.
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorization.failed:v1-rc.0',
-        { error: 'invalid_request', reason: 'cimd_client_refused' },
+        { error: 'invalid_client', reason: 'cimd_client_refused' },
         { realmId: expect.any(String), actor: 'client' }
       );
     }
   );
+
+  // CIMD -03 §5 and §6.1 (#1178): a document QAuth cannot use is answered
+  // `invalid_client` on the issuer, a document it cannot fetch now `503`, and
+  // neither ever sends the browser to the client.
+  describe('CIMD -03 failures (#1178)', () => {
+    async function authorize(fastify: FastifyInstance, ctx: { handler?: any }) {
+      await authorizeRoute(fastify);
+      const { reply, state } = createReply();
+      const refusal = await ctx.handler!(
+        {
+          query: {
+            response_type: 'code',
+            client_id: CIMD_ID,
+            redirect_uri: 'https://app.example.com/callback',
+            code_challenge: 'A'.repeat(43),
+            code_challenge_method: 'S256',
+            state: 'xyz',
+          },
+          url: `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(CIMD_ID)}`,
+          headers: {},
+          ip: '127.0.0.1',
+        },
+        reply
+      ).catch((err: unknown) => err);
+      return { refusal, state };
+    }
+
+    function withMethods(fields: Record<string, unknown>) {
+      const doc = cimdDoc(['https://app.example.com/callback']);
+      return { ...doc, body: JSON.stringify({ ...JSON.parse(doc.body), ...fields }) };
+    }
+
+    it.each([
+      [
+        'only methods QAuth does not support',
+        { token_endpoint_auth_methods_supported: ['client_secret_basic', 'tls_client_auth'] },
+      ],
+      [
+        'private_key_jwt without jwks or jwks_uri',
+        { token_endpoint_auth_method: 'private_key_jwt' },
+      ],
+    ])('answers invalid_client, not a redirect, for a document with %s', async (_label, fields) => {
+      egressGet.mockReset();
+      egressGet.mockResolvedValue(withMethods(fields));
+      const { fastify, ctx } = makeCimdFastify();
+
+      const { refusal, state } = await authorize(fastify, ctx);
+
+      expect(refusal).toBeInstanceOf(CimdClientRefusedError);
+      expect(refusal).toMatchObject({ statusCode: 400, message: 'invalid_client' });
+      expect(state.redirected).toBeUndefined();
+      expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorization.failed:v1-rc.0',
+        { error: 'invalid_client', reason: 'cimd_client_refused' },
+        { realmId: expect.any(String), actor: 'client' }
+      );
+    });
+
+    it.each([
+      ['a timeout', () => Promise.reject(failedEgress('timed out'))],
+      ['a 503', () => Promise.resolve({ status: 503, body: '', headers: {} })],
+    ])(
+      'answers 503 on the issuer, not a redirect, after %s with no valid copy',
+      async (_label, fetch) => {
+        egressGet.mockReset();
+        egressGet.mockImplementation(fetch);
+        const { fastify, ctx } = makeCimdFastify();
+
+        const { refusal, state } = await authorize(fastify, ctx);
+
+        expect(refusal).toBeInstanceOf(TemporarilyUnavailableError);
+        expect(refusal).toMatchObject({ statusCode: 503, retryAfterSeconds: 10 });
+        expect(state.redirected).toBeUndefined();
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorization.failed:v1-rc.0',
+          { error: 'temporarily_unavailable', reason: 'cimd_document_unavailable' },
+          { realmId: expect.any(String), actor: 'client' }
+        );
+      }
+    );
+
+    it.each([
+      ['a 404', () => Promise.resolve({ status: 404, body: '', headers: {} })],
+      [
+        'a redirect',
+        () =>
+          Promise.resolve({
+            status: 302,
+            body: '',
+            headers: { location: 'https://app.example.com/callback' },
+          }),
+      ],
+      ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
+      ['a malformed document', () => Promise.resolve({ status: 200, body: '{', headers: {} })],
+    ])('answers invalid_client, not a redirect, after %s', async (_label, fetch) => {
+      egressGet.mockReset();
+      egressGet.mockImplementation(fetch);
+      const { fastify, ctx } = makeCimdFastify();
+
+      const { refusal, state } = await authorize(fastify, ctx);
+
+      expect(refusal).toBeInstanceOf(CimdClientRefusedError);
+      expect(state.redirected).toBeUndefined();
+    });
+  });
 
   it('happy path: resolves CIMD client, materialises it, and proceeds to login/consent', async () => {
     egressGet.mockReset();

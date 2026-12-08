@@ -435,7 +435,8 @@ export default async function (fastify: FastifyInstance) {
           'Render the OAuth consent screen. Requires a valid __Host-qauth_session cookie; otherwise redirects to /ui/login.',
         tags: ['UI'],
         'x-qauth-stability': 'stable',
-        'x-qauth-errors': [400],
+        // 503: a CIMD client's metadata document could not be fetched now (#1178).
+        'x-qauth-errors': [400, 503],
         querystring: authorizeQuerySchema,
       },
       config: { surface: 'browser' },
@@ -473,8 +474,8 @@ export default async function (fastify: FastifyInstance) {
       // already materialised by /oauth/authorize, so findByClientId inside
       // resolveClient hits it; if its document cache expired it is re-fetched
       // and re-validated here).
-      const { client } = await resolveClient(fastify, realm, query.client_id);
-      if (!client) throw unresolvedClientError();
+      const { client, failure } = await resolveClient(fastify, realm, query.client_id);
+      if (!client) throw unresolvedClientError(failure);
       // A disabled or operator-suspended client (ANT-2026-DR5XI3LV).
       if (!isClientUsable(client)) throw unusableClientError();
       if (!redirectUriMatchesRegistered(query.redirect_uri, client.redirectUris)) {
@@ -698,7 +699,8 @@ export default async function (fastify: FastifyInstance) {
           'Submit the consent decision. CSRF-protected; re-uses the authorize params to issue a code on Allow.',
         tags: ['UI'],
         'x-qauth-stability': 'stable',
-        'x-qauth-errors': [400],
+        // 503: a CIMD client's metadata document could not be fetched now (#1178).
+        'x-qauth-errors': [400, 503],
         body: consentFormSchema,
       },
       config: {
@@ -764,8 +766,8 @@ export default async function (fastify: FastifyInstance) {
       await burnConsentCsrfToken(fastify, session);
 
       const realm = requestRealm(request);
-      const { client } = await resolveClient(fastify, realm, body.client_id);
-      if (!client) throw unresolvedClientError();
+      const { client, failure } = await resolveClient(fastify, realm, body.client_id);
+      if (!client) throw unresolvedClientError(failure);
       // A disabled or operator-suspended client (ANT-2026-DR5XI3LV).
       if (!isClientUsable(client)) throw unusableClientError();
       if (!redirectUriMatchesRegistered(body.redirect_uri, client.redirectUris)) {

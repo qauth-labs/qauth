@@ -237,10 +237,13 @@ describe('RFC 8414 §2 — client ID metadata documents, on by default', () => {
 
 // The server resolves a URL client_id by fetching its metadata document, and
 // fetches nothing from a loopback address unless an operator allows it, so
-// this request is refused before any lookup or connection: the test needs no
-// network beyond the server.
-describe('RFC 6749 §4.1.2.1 — a URL client_id whose metadata document the server may not fetch', () => {
-  it('answers it exactly as a client_id that names no client: 400 invalid_request, no redirect (§4.1.2.1)', async () => {
+// the first request is refused before any lookup or connection, and the
+// second fails at the name lookup (`.invalid` never resolves, RFC 6761 §6.4):
+// the tests need no network beyond the server. Since CIMD -03 (#1178) the two
+// differ: a document the server may not use is refused as `invalid_client`,
+// one it cannot fetch now is `503`, and neither leaves the server.
+describe('[GET /oauth/authorize] RFC 6749 §4.1.2.1 — a URL client_id whose metadata document the server cannot use', () => {
+  it('refuses a document it may not fetch with 400 invalid_client, unlike a client_id that names no client, and never redirects (§4.1.2.1)', async () => {
     const asUrl = authorizationRequest({
       client_id: `https://127.0.0.1/wire-suite/${randomUUID()}/client.json`,
     });
@@ -251,11 +254,19 @@ describe('RFC 6749 §4.1.2.1 — a URL client_id whose metadata document the ser
     expect(urlResponse.headers.get('location')).toBeNull();
     expect(nameResponse.headers.get('location')).toBeNull();
 
-    const urlError = await expectOAuthError(urlResponse, { status: 400, error: 'invalid_request' });
-    const nameError = await expectOAuthError(nameResponse, {
-      status: 400,
-      error: 'invalid_request',
+    await expectOAuthError(urlResponse, { status: 400, error: 'invalid_client' });
+    await expectOAuthError(nameResponse, { status: 400, error: 'invalid_request' });
+  });
+
+  it('answers a document it cannot fetch now with 503 temporarily_unavailable and Retry-After, and never redirects (§4.1.2.1)', async () => {
+    const { params } = authorizationRequest({
+      client_id: `https://wire-suite-${randomUUID()}.invalid/client.json`,
     });
-    expect(urlError).toEqual(nameError);
+
+    const response = await call('GET /oauth/authorize', { query: params });
+
+    expect(response.headers.get('location')).toBeNull();
+    expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0);
+    await expectOAuthError(response, { status: 503, error: 'temporarily_unavailable' });
   });
 });

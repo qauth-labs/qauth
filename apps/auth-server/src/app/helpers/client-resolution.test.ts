@@ -8,6 +8,8 @@ const { ENV, egressGet } = vi.hoisted(() => ({
     CIMD_CACHE_MAX_TTL: 3600,
     CIMD_MAX_DOCUMENT_BYTES: 65536,
     CIMD_FETCH_TIMEOUT_MS: 5000,
+    ID_JAG_ENABLED: false,
+    ID_JAG_TRUSTED_ISSUERS: [] as string[],
   },
   egressGet: vi.fn(),
 }));
@@ -20,6 +22,7 @@ vi.mock('./egress-get', () => ({ egressGet }));
 
 import { PolicyValidationError } from '@qauth-labs/fastify-plugin-realm-policy';
 
+import { failedEgress } from '../../testing/egress';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { testRealm } from '../../testing/request-realm';
 import type { CimdPolicy } from './cimd-policy';
@@ -58,8 +61,12 @@ function fastifyStub() {
           store.set(k, v);
           return 'OK';
         }),
+        del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
       },
+      log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       repositories: {
+        refreshTokens: { revokeAllForClient: vi.fn(async () => 2) },
+        protectedResources: { listByRealm: vi.fn(async () => [] as { resource: string }[]) },
         oauthClients: {
           findByClientId: vi.fn(),
           upsertCimdClient: vi.fn(async (row: any) => {
@@ -80,11 +87,14 @@ function fastifyStub() {
       policyStore: testPolicyStore({}, { registration: { cimd: CIMD } }),
     } as any,
     upserted,
+    store,
   };
 }
 
 beforeEach(() => {
   egressGet.mockReset();
+  ENV.ID_JAG_ENABLED = false;
+  ENV.ID_JAG_TRUSTED_ISSUERS = [];
   CIMD.enabled = true;
   CIMD.trustPolicy = 'accept-any-https';
   CIMD.trustedDomains = [];
@@ -241,9 +251,12 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
       const { fastify } = await materialise();
       egressGet.mockResolvedValue({ status: 404, body: '', headers: {} });
 
-      const { client } = await resolveClient(fastify, REALM, CIMD_ID);
+      const { client, failure } = await resolveClient(fastify, REALM, CIMD_ID);
 
       expect(client).toBeNull();
+      expect(failure).toBe('refused');
+      // Refused is not the client_id mismatch: nothing is revoked.
+      expect(fastify.repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
     });
 
     it('never lets the document re-enable a client the server disabled', async () => {
@@ -352,12 +365,15 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
       })
     );
 
-    const { client, reason } = await resolveClient(fastify, REALM, CIMD_ID);
+    const { client, reason, failure } = await resolveClient(fastify, REALM, CIMD_ID);
 
     expect(client).toBeNull();
     expect(reason).toMatch(/does not match/);
-    // Never materialised a row for the rejected document.
+    expect(failure).toBe('refused');
+    // Never materialised a row for the rejected document, and with no row
+    // there are no refresh tokens to revoke.
     expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
   });
 
   it('cimdSentinelSecretHash returns a unique, well-formed, unverifiable argon2id string', () => {
@@ -375,6 +391,205 @@ describe('resolveClient — pre-registered → CIMD priority (MCP 2025-11-25)', 
 
     expect(client).toBeNull();
     expect(reason).toBe('invalid_client');
+    expect(egressGet).not.toHaveBeenCalled();
+  });
+});
+
+// CIMD -03 §6.1 and §10.1 (#1178).
+describe('resolveClient — CIMD -03 failures (#1178)', () => {
+  const DOC = {
+    client_id: CIMD_ID,
+    client_name: 'Example',
+    redirect_uris: ['https://app.example.com/cb'],
+  };
+
+  /** A client materialised from a document QAuth fetched and kept. */
+  async function materialised() {
+    const stub = fastifyStub();
+    stub.fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    egressGet.mockResolvedValue(ok(DOC, { 'cache-control': 'max-age=60' }));
+    await resolveClient(stub.fastify, REALM, CIMD_ID);
+    stub.fastify.repositories.oauthClients.findByClientId.mockResolvedValue(stub.upserted[0]);
+    stub.fastify.repositories.oauthClients.upsertCimdClient.mockClear();
+    egressGet.mockReset();
+    return stub;
+  }
+
+  /** Expire the fresh copy, as its max-age would; the last valid one stays. */
+  function expireFreshCopy(store: Map<string, string>) {
+    for (const key of [...store.keys()]) if (key.startsWith('cimd:doc:')) store.delete(key);
+  }
+
+  it('keeps the client, from its last valid document, when a refetch times out', async () => {
+    const { fastify, store, upserted } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    const { client, failure } = await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect(client).toBe(upserted[0]);
+    expect(failure).toBeUndefined();
+    expect(fastify.repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
+  });
+
+  it('answers a transient failure, and revokes nothing, when no valid document is kept', async () => {
+    const { fastify, store } = await materialised();
+    store.clear();
+    egressGet.mockResolvedValue({ status: 503, body: '', headers: {} });
+
+    const resolution = await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect(resolution).toEqual({
+      client: null,
+      reason: 'cimd_document_unavailable',
+      failure: 'transient',
+    });
+    expect(fastify.repositories.refreshTokens.revokeAllForClient).not.toHaveBeenCalled();
+    expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+  });
+
+  it("revokes the client's refresh tokens when its document names another client_id", async () => {
+    const { fastify, store, upserted } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://app.example.com/other.json' }));
+
+    const { client, failure } = await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect(client).toBeNull();
+    expect(failure).toBe('refused');
+    expect(fastify.repositories.refreshTokens.revokeAllForClient).toHaveBeenCalledExactlyOnceWith(
+      upserted[0].id,
+      'cimd_client_id_mismatch'
+    );
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      { clientId: CIMD_ID, revokedRefreshTokens: 2 },
+      'CIMD document names another client_id: the client refresh tokens were revoked'
+    );
+    // And the last valid copy is gone: a later timeout brings nothing back.
+    egressGet.mockReset();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+    expect((await resolveClient(fastify, REALM, CIMD_ID)).failure).toBe('transient');
+  });
+
+  // Review of #1279: a failed revocation write was forgotten, and a document
+  // fixed before a retry brought the client back with its refresh tokens.
+  describe('when the revocation a mismatch owes fails', () => {
+    async function mismatchWithFailedRevocation() {
+      const stub = await materialised();
+      expireFreshCopy(stub.store);
+      egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://app.example.com/other.json' }));
+      const revoke = stub.fastify.repositories.refreshTokens.revokeAllForClient;
+      revoke.mockRejectedValueOnce(new Error('connection terminated'));
+      await expect(resolveClient(stub.fastify, REALM, CIMD_ID)).rejects.toThrow(
+        'connection terminated'
+      );
+      // The document is right again.
+      egressGet.mockReset();
+      egressGet.mockResolvedValue(ok(DOC, { 'cache-control': 'max-age=60' }));
+      return stub;
+    }
+
+    it('revokes before the client resolves again from its fixed document', async () => {
+      const { fastify, store, upserted } = await mismatchWithFailedRevocation();
+      const revoke = fastify.repositories.refreshTokens.revokeAllForClient;
+
+      const { client } = await resolveClient(fastify, REALM, CIMD_ID);
+
+      expect(client).toBe(upserted[0]);
+      expect(revoke).toHaveBeenCalledTimes(2);
+      expect(revoke).toHaveBeenLastCalledWith(upserted[0].id, 'cimd_client_id_mismatch');
+      expect([...store.keys()].some((key) => key.startsWith('cimd:revoke-owed:'))).toBe(false);
+      // Settled: the next resolution revokes nothing.
+      await resolveClient(fastify, REALM, CIMD_ID);
+      expect(revoke).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses the client while the revocation keeps failing', async () => {
+      const { fastify } = await mismatchWithFailedRevocation();
+      fastify.repositories.refreshTokens.revokeAllForClient.mockRejectedValueOnce(
+        new Error('connection terminated')
+      );
+
+      const { client, failure } = await resolveClient(fastify, REALM, CIMD_ID);
+
+      expect(client).toBeNull();
+      expect(failure).toBe('refused');
+    });
+  });
+
+  it('leaves no revocation owed once a mismatch revocation went through', async () => {
+    const { fastify, store } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://app.example.com/other.json' }));
+
+    await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect([...store.keys()].some((key) => key.startsWith('cimd:revoke-owed:'))).toBe(false);
+  });
+
+  it("refuses the realm's own issuer identifier as a client_id, before any fetch (-03 §10.1)", async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    const realm = testRealm({ id: 'realm-1', issuer: 'https://auth.example.com/realms/acme' });
+
+    const resolution = await resolveClient(fastify, realm, 'https://auth.example.com/realms/acme');
+
+    expect(resolution).toEqual({
+      client: null,
+      reason: 'cimd_client_id_confusable',
+      failure: 'refused',
+    });
+    expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses the identifier of a protected resource registered in the realm, before any fetch (-03 §10.1)', async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    fastify.repositories.protectedResources.listByRealm.mockResolvedValue([
+      { resource: 'https://mcp.example.com/mcp' },
+    ]);
+
+    const resolution = await resolveClient(fastify, REALM, 'https://mcp.example.com/mcp');
+
+    expect(resolution).toEqual({
+      client: null,
+      reason: 'cimd_client_id_confusable',
+      failure: 'refused',
+    });
+    expect(fastify.repositories.protectedResources.listByRealm).toHaveBeenCalledWith(
+      REALM.id,
+      undefined
+    );
+    expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a trusted ID-JAG issuer as a client_id while ID-JAG is on (-03 §10.1)', async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://idp.example.com/tenant' }));
+    ENV.ID_JAG_TRUSTED_ISSUERS = ['https://idp.example.com/tenant'];
+
+    // Off: an ordinary URL, fetched.
+    expect(
+      (await resolveClient(fastify, REALM, 'https://idp.example.com/tenant')).client
+    ).not.toBeNull();
+    ENV.ID_JAG_ENABLED = true;
+    egressGet.mockClear();
+    expect((await resolveClient(fastify, REALM, 'https://idp.example.com/tenant')).failure).toBe(
+      'refused'
+    );
+    expect(egressGet).not.toHaveBeenCalled();
+  });
+
+  it('refuses a trusted ID-JAG issuer listed with a trailing slash, as ID-JAG compares it', async () => {
+    const { fastify } = fastifyStub();
+    fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
+    ENV.ID_JAG_ENABLED = true;
+    ENV.ID_JAG_TRUSTED_ISSUERS = ['https://idp.example.com/tenant/'];
+
+    expect((await resolveClient(fastify, REALM, 'https://idp.example.com/tenant')).failure).toBe(
+      'refused'
+    );
     expect(egressGet).not.toHaveBeenCalled();
   });
 });
@@ -418,6 +633,7 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
     expect(closed).toEqual({
       client: null,
       reason: 'client_id host is not in the CIMD trust allowlist',
+      failure: 'refused',
     });
     // One fetch, for the open realm; the document it cached served no other.
     expect(egressGet).toHaveBeenCalledOnce();
@@ -435,7 +651,7 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
     const cimd = await resolveClient(fastify, CLOSED, CIMD_ID);
     const unknown = await resolveClient(fastify, CLOSED, 'totally-unknown');
 
-    expect(cimd).toEqual({ client: null, reason: 'invalid_client' });
+    expect(cimd).toEqual({ client: null, reason: 'invalid_client', failure: 'unknown' });
     expect(cimd).toEqual(unknown);
     expect(egressGet).not.toHaveBeenCalled();
     expect(fastify.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();

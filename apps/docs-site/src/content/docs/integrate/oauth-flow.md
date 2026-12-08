@@ -1482,6 +1482,15 @@ audience (see
 
 For MCP clients, **CIMD** (an HTTPS-URL `client_id`) is the recommended
 alternative to DCR — see the [MCP Quickstart](/integrate/mcp-quickstart/#client-registration-cimd-vs-dcr).
+A CIMD document is read by draft `-03` ([#1178](https://github.com/qauth-labs/qauth/issues/1178)),
+which differs from a registration request in two ways. It may list
+`token_endpoint_auth_methods_supported`, which QAuth reads in place of
+`token_endpoint_auth_method` when the document has it. And a document with
+neither registers a public client (`none`), not RFC 7591's
+`client_secret_basic`. When the methods offered include `private_key_jwt`,
+QAuth picks it, and the document must publish `jwks` or an `https` `jwks_uri`:
+one without is refused, even when it offers `none` as well. Otherwise QAuth
+picks `none`, and refuses a document that offers neither.
 
 ---
 
@@ -1505,7 +1514,12 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > the environment — reach the caller in the JSON body instead, as
 > `invalid_request`. So is `unauthorized_client` (a disabled client, or one not
 > registered for the `authorization_code` grant or the `code` response type):
-> it is checked before any user interaction, and is never redirected.
+> it is checked before any user interaction, and is never redirected. A CIMD
+> client whose metadata document was refused gets `invalid_client` in the body
+> (HTTP `400`), and one whose document cannot be fetched now
+> `temporarily_unavailable` (HTTP `503`, with `Retry-After`; CIMD `-03` §6.1,
+> [#1178](https://github.com/qauth-labs/qauth/issues/1178)). Neither is
+> redirected.
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.
@@ -1521,22 +1535,22 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > of a 302. An owner who changes the redirect URIs of an operator-provisioned
 > client through `PATCH /api/clients/{id}` removes that trust.
 
-| Code                      | Meaning                                                                                                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `invalid_request`         | Missing/malformed parameter.                                                                                                                                                                                             |
-| `invalid_client`          | Client authentication failed or client unknown.                                                                                                                                                                          |
-| `invalid_grant`           | Bad, expired or already-redeemed code, wrong or missing `redirect_uri`, bad PKCE verifier, or invalid/replayed refresh token.                                                                                            |
-| `unauthorized_client`     | Client not allowed to use this grant.                                                                                                                                                                                    |
-| `invalid_scope`           | Requested scope outside the allowlist (or empty for `client_credentials`).                                                                                                                                               |
-| `invalid_target`          | RFC 8707 `resource` outside the grant's bound audience, or a QAuth API audience (`urn:qauth:aud:`) the client's `audience` does not list.                                                                                |
-| `unsupported_grant_type`  | A `grant_type` the token endpoint does not serve; a missing one is `invalid_request`.                                                                                                                                    |
-| `invalid_client_metadata` | Dynamic registration: a metadata value is not valid or not allowed (RFC 7591 §3.2.2).                                                                                                                                    |
-| `invalid_redirect_uri`    | Dynamic registration: a redirect URI is not valid or not allowed (RFC 7591 §3.2.2).                                                                                                                                      |
-| `access_denied`           | Dynamic registration with a developer token: the developer already has as many clients as the realm allows (HTTP `403`). RFC 7591 defines no error for this refusal; QAuth answers RFC 6749's `access_denied`.           |
-| `invalid_token`           | Userinfo, and dynamic registration with a developer token that is not valid: the access token is missing, not valid, or names no active user (RFC 6750 §3.1). A request without one gets a challenge with no error code. |
-| `invalid_dpop_proof`      | With DPoP on, the DPoP proof is missing or not valid (RFC 9449).                                                                                                                                                         |
-| `temporarily_unavailable` | HTTP `503` with `Retry-After` when the server is too busy to check the client secret now, or `429` when the rate limit refuses the request; retry after the delay.                                                       |
-| `server_error`            | HTTP `5xx`: the server failed. The answer says nothing more; its `X-Request-Id` finds the log line.                                                                                                                      |
+| Code                      | Meaning                                                                                                                                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_request`         | Missing/malformed parameter.                                                                                                                                                                                                                      |
+| `invalid_client`          | Client authentication failed or client unknown; at `/oauth/authorize`, a CIMD client whose metadata document was refused (HTTP `400`).                                                                                                            |
+| `invalid_grant`           | Bad, expired or already-redeemed code, wrong or missing `redirect_uri`, bad PKCE verifier, or invalid/replayed refresh token.                                                                                                                     |
+| `unauthorized_client`     | Client not allowed to use this grant.                                                                                                                                                                                                             |
+| `invalid_scope`           | Requested scope outside the allowlist (or empty for `client_credentials`).                                                                                                                                                                        |
+| `invalid_target`          | RFC 8707 `resource` outside the grant's bound audience, or a QAuth API audience (`urn:qauth:aud:`) the client's `audience` does not list.                                                                                                         |
+| `unsupported_grant_type`  | A `grant_type` the token endpoint does not serve; a missing one is `invalid_request`.                                                                                                                                                             |
+| `invalid_client_metadata` | Dynamic registration: a metadata value is not valid or not allowed (RFC 7591 §3.2.2).                                                                                                                                                             |
+| `invalid_redirect_uri`    | Dynamic registration: a redirect URI is not valid or not allowed (RFC 7591 §3.2.2).                                                                                                                                                               |
+| `access_denied`           | Dynamic registration with a developer token: the developer already has as many clients as the realm allows (HTTP `403`). RFC 7591 defines no error for this refusal; QAuth answers RFC 6749's `access_denied`.                                    |
+| `invalid_token`           | Userinfo, and dynamic registration with a developer token that is not valid: the access token is missing, not valid, or names no active user (RFC 6750 §3.1). A request without one gets a challenge with no error code.                          |
+| `invalid_dpop_proof`      | With DPoP on, the DPoP proof is missing or not valid (RFC 9449).                                                                                                                                                                                  |
+| `temporarily_unavailable` | HTTP `503` with `Retry-After` when the server is too busy to check the client secret now, or cannot fetch a CIMD client's metadata document now and holds no valid copy, or `429` when the rate limit refuses the request; retry after the delay. |
+| `server_error`            | HTTP `5xx`: the server failed. The answer says nothing more; its `X-Request-Id` finds the log line.                                                                                                                                               |
 
 ---
 

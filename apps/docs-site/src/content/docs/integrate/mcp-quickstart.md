@@ -372,10 +372,36 @@ CIMD for anything you deploy.
   scopes it may get without a user.
   For purely local testing over `http://localhost`, CIMD is impractical — use DCR.
   MCP 2026-07-28 still cites `draft-ietf-oauth-client-id-metadata-document-00`;
-  the IETF draft has since reached **-02** (6 July 2026), and QAuth's
-  implementation already satisfies its added hardening (HTTPS-only fetches with
-  no redirect following, HTTP 200 required, and simple string comparison of the
-  document's `client_id` against the requested one).
+  QAuth implements the newest revision, **-03** (2 November 2026), which a
+  client should follow too:
+  - **Client authentication.** A document names the methods its client can use
+    in `token_endpoint_auth_methods_supported`, or one in
+    `token_endpoint_auth_method`; when it has both, the second must be one of
+    the first. QAuth picks `private_key_jwt` when the document offers it, and
+    the document must then publish `jwks` or `jwks_uri`. Otherwise the client
+    is public (`none`), as is a client whose document has neither property.
+    A document that offers only methods QAuth does not support (any
+    `client_secret_*` method, `tls_client_auth`), or `private_key_jwt` without
+    keys, is refused. At the token endpoint a `private_key_jwt` client must
+    send its assertion, and a public client must send no client
+    authentication at all: either mistake is `invalid_client`. Set `typ` to
+    `client-authentication+jwt` in the assertion (RFC 10070); one with no `typ`
+    or `JWT` is still accepted, one typed as another kind of JWT is not.
+  - **The `client_id` URL.** It must be exactly the URL the document is served
+    at, already normalised: QAuth compares it as a string and never normalises
+    it, so it refuses one with an upper-case host, the default port `:443`, a
+    `.` or `..` segment, userinfo or a `#`. A `client_id` equal to the realm's
+    issuer, or to a protected resource registered in the realm, is refused.
+  - **When the document cannot be fetched.** A timeout, a network error, an
+    egress client too busy to make the call, a `429` or a `5xx` is a failure
+    that may pass: QAuth keeps using the last
+    valid copy it fetched, for up to `CIMD_CACHE_MAX_TTL` past that copy's
+    cache lifetime, and with none `/oauth/authorize` and `/oauth/token`
+    answer `503` with `Retry-After`. Any other failure (a `404`, a redirect,
+    a document that is malformed or refused) refuses the client:
+    `invalid_client`, which `/oauth/authorize` answers on its own response,
+    never by redirect to the client. A document whose `client_id` no longer
+    names its own URL also revokes the client's refresh tokens.
 - **DCR** open mode is rate-limited per IP (30 requests per 60-second window by
   default — `REGISTER_CLIENT_RATE_LIMIT` / `REGISTER_CLIENT_RATE_WINDOW`).
   Tighten or gate it for any internet-facing deployment. See

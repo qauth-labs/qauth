@@ -1,10 +1,24 @@
 import { randomBytes } from 'node:crypto';
 
-import { InvalidClientError, InvalidRequestError } from '@qauth-labs/shared-errors';
+import {
+  InvalidClientError,
+  InvalidRequestError,
+  TemporarilyUnavailableError,
+} from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
-import { fetchAndValidateCimdDocument, isCimdClientId, toCimdClientInsert } from './cimd';
+import {
+  CIMD_TRANSIENT_RETRY_AFTER_SECONDS,
+  CimdClientIdMismatchError,
+  CimdTransientFailure,
+  fetchAndValidateCimdDocument,
+  isCimdClientId,
+  isConfusableCimdClientId,
+  toCimdClientInsert,
+} from './cimd';
+import { CimdClientRefusedError } from './cimd-errors';
 import { cimdPolicyOf } from './cimd-policy';
+import { registeredResourcesOf } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 
@@ -245,15 +259,79 @@ function cimdRowMatchesInsert(row: object, insert: object): boolean {
 }
 
 /**
+ * Why {@link resolveClient} resolved no client:
+ *
+ * - `unknown`: the `client_id` names no client, or is a URL in a realm that
+ *   switched CIMD off;
+ * - `refused`: a CIMD client whose metadata document was refused, a terminal
+ *   failure (CIMD -03 §6.1, #1178): the document could not be used, its host
+ *   is not trusted, or its `client_id` is not one QAuth accepts;
+ * - `transient`: a CIMD client whose metadata document could not be fetched
+ *   now, with no valid copy kept (CIMD -03 §6.1).
+ */
+export type ClientResolutionFailure = 'unknown' | 'refused' | 'transient';
+
+/** What {@link resolveClient} returns. */
+export type ClientResolution =
+  | { client: ResolvedClient; reason?: undefined; failure?: undefined }
+  | { client: null; reason: string; failure: ClientResolutionFailure };
+
+/** The OAuth `error` of {@link unresolvedClientError} for a failure, for the event. */
+export function unresolvedClientErrorCode(failure: ClientResolutionFailure | undefined): string {
+  if (failure === 'refused') return 'invalid_client';
+  if (failure === 'transient') return 'temporarily_unavailable';
+  return 'invalid_request';
+}
+
+/**
  * The refusal of a `client_id` {@link resolveClient} resolves to no client, at
  * the authorization and consent endpoints (#513). RFC 6749 §4.1.2.1 forbids
- * redirecting it, so it is answered in place, as `invalid_request`: the
- * parameter names no client this realm can use. Why (unknown, a CIMD document
- * refused) goes to the event, never to the wire.
+ * redirecting it, and so does CIMD -03 §6.1, so it is answered in place:
+ *
+ * - `invalid_request` for a `client_id` that names no client this realm can
+ *   use;
+ * - `invalid_client` ({@link CimdClientRefusedError}) for a CIMD client whose
+ *   metadata document was refused (CIMD -03 §5, §6.1, #1178);
+ * - `503` `temporarily_unavailable` for one whose document could not be
+ *   fetched now (-03 §6.1).
+ *
+ * Why goes to the event, never to the wire.
  */
-export function unresolvedClientError(): InvalidRequestError {
+export function unresolvedClientError(
+  failure?: ClientResolutionFailure
+): InvalidRequestError | CimdClientRefusedError | TemporarilyUnavailableError {
+  if (failure === 'refused') return new CimdClientRefusedError();
+  if (failure === 'transient') return cimdUnavailableError();
   return new InvalidRequestError('client_id does not name a client of this realm');
 }
+
+/**
+ * The `503` of a request whose CIMD client's metadata document could not be
+ * fetched now (CIMD -03 §6.1, #1178), with `Retry-After`. At the token
+ * endpoint it is the answer -03 names for a transient failure; at the
+ * authorization endpoint it tells the person to try again.
+ */
+export function cimdUnavailableError(): TemporarilyUnavailableError {
+  return new TemporarilyUnavailableError(CIMD_TRANSIENT_RETRY_AFTER_SECONDS, {
+    reason: 'cimd_document_unavailable',
+  });
+}
+
+/** `refresh_tokens.revoked_reason` of the tokens a `client_id` mismatch revokes (CIMD -03 §6.1). */
+export const CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON = 'cimd_client_id_mismatch';
+
+/**
+ * Redis key namespace, per materialised client row, of a refresh-token
+ * revocation a `client_id` mismatch owes (CIMD -03 §6.1, #1178): set before
+ * the revocation, deleted once it went through. It lives outside the
+ * database the revocation writes to, so a write that failed is still owed
+ * when the document is right again, and the client resolves only once it is
+ * settled ({@link settleOwedRevocation}).
+ */
+const CIMD_REVOCATION_OWED_PREFIX = 'cimd:revoke-owed:';
+
+/** The value of an owed-revocation key; anything else under it reads as nothing owed. */
+const CIMD_REVOCATION_OWED = 'owed';
 
 /**
  * Resolve a client_id to a client record of `realm`, the realm the request
@@ -268,6 +346,15 @@ export function unresolvedClientError(): InvalidRequestError {
  * read off the row the caller holds: a realm that switched CIMD off resolves
  * a URL `client_id` as it does any unknown one.
  *
+ * CIMD -03 (#1178): `failure` says why no client resolved. A `client_id`
+ * equal to the realm's issuer, to an ID-JAG issuer the deployment trusts, or
+ * to a protected resource registered in the realm, is refused before any
+ * fetch (-03 §10.1). A document whose own `client_id`
+ * is not its URL revokes the outstanding refresh tokens of the client
+ * materialised under that `client_id` (-03 §6.1); when that revocation
+ * fails, the client resolves again only once a later one went through. A
+ * transient failure keeps them, and the row.
+ *
  * @throws PolicyValidationError when the CIMD branch runs and the realm's
  *   stored policies are not a valid policy document: a server error, as for
  *   the token lifetimes (#527), not an unknown client
@@ -276,7 +363,7 @@ export async function resolveClient(
   fastify: FastifyInstance,
   realm: RealmRow,
   clientId: string
-): Promise<{ client: ResolvedClient | null; reason?: string }> {
+): Promise<ClientResolution> {
   const realmId = realm.id;
   // 1. Pre-registered (DB) — highest priority.
   const persisted = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
@@ -292,14 +379,29 @@ export async function resolveClient(
   //    removed from the realm's trust allowlist and CIMD switched off in the
   //    realm would never take effect, because all of those live in
   //    `fetchAndValidateCimdDocument`. That call is cheap within the cache
-  //    TTL: the switch and trust policy run first, then a cache read.
+  //    TTL: the switch and trust policy run first, then a cache read. Before
+  //    it, one read of the realm's registered protected resources (CIMD -03
+  //    §10.1, #1178).
   if (isCimdClientId(clientId) || persisted) {
     // The realm's switch and trust policy (#534), read outside the `try`: a
     // stored policy document the schema refuses is the server's error, not
     // a reason to call the client unknown.
     const policy = cimdPolicyOf(fastify, realm);
+    // A realm that switched CIMD off knows no URL client (#534).
+    if (!policy.enabled) {
+      return { client: null, reason: 'invalid_client', failure: 'unknown' };
+    }
+    if (
+      isConfusableCimdClientId(clientId, realm.issuer) ||
+      (await namesRegisteredResource(fastify, realm, clientId))
+    ) {
+      return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
+    }
     try {
       const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy);
+      // A revocation an earlier mismatch could not complete is completed
+      // before the client is served again; a failure refuses it.
+      if (persisted) await settleOwedRevocation(fastify, persisted);
 
       // Public client → no usable secret. Store a non-verifiable sentinel
       // shaped like a real argon2id hash so the NOT-NULL column is satisfied
@@ -324,6 +426,12 @@ export async function resolveClient(
       const row = await fastify.repositories.oauthClients.upsertCimdClient(data);
       return { client: row };
     } catch (err) {
+      if (err instanceof CimdTransientFailure) {
+        return { client: null, reason: 'cimd_document_unavailable', failure: 'transient' };
+      }
+      if (err instanceof CimdClientIdMismatchError && persisted) {
+        await revokeMismatchedClientTokens(fastify, persisted);
+      }
       // `errorDescription` before `message` (#365): since `InvalidClientError`
       // carries the registered RFC 6749 §5.2 token as its message, reading
       // `message` here would collapse every distinct CIMD failure into the
@@ -335,10 +443,80 @@ export async function resolveClient(
         err instanceof InvalidClientError
           ? (err.errorDescription ?? err.message)
           : 'cimd_resolution_failed';
-      return { client: null, reason };
+      return { client: null, reason, failure: 'refused' };
     }
   }
 
   // 3. Unknown.
-  return { client: null, reason: 'invalid_client' };
+  return { client: null, reason: 'invalid_client', failure: 'unknown' };
+}
+
+/**
+ * Whether a CIMD `client_id` is the identifier of a protected resource
+ * registered in the realm (CIMD -03 §10.1, #1178): a resource server the realm
+ * trusts. Tokens issued to the client would name it in `aud`, and a resource
+ * that took them as its own would be confused. Simple string comparison.
+ */
+async function namesRegisteredResource(
+  fastify: FastifyInstance,
+  realm: RealmRow,
+  clientId: string
+): Promise<boolean> {
+  const resources = await registeredResourcesOf(fastify, realm.id);
+  return resources.some((registered) => registered.resource === clientId);
+}
+
+/**
+ * CIMD -03 §6.1 (#1178): the document at a client's `client_id` URL now names
+ * another `client_id`, so the client materialised under it lost the binding
+ * its refresh tokens rest on, and they are revoked at once. Its access tokens
+ * expire on their own. The row stays, refused until the document is right
+ * again. The revocation is marked owed in Redis until it went through, so a
+ * failed write is completed before the client is served again.
+ */
+async function revokeMismatchedClientTokens(
+  fastify: FastifyInstance,
+  client: { id: string; clientId: string }
+): Promise<void> {
+  const owed = CIMD_REVOCATION_OWED_PREFIX + client.id;
+  try {
+    await fastify.redis.set(owed, CIMD_REVOCATION_OWED);
+  } catch {
+    // Best effort: the revocation still runs, and its failure fails the request.
+  }
+  const revoked = await fastify.repositories.refreshTokens.revokeAllForClient(
+    client.id,
+    CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON
+  );
+  try {
+    await fastify.redis.del(owed);
+  } catch {
+    // Still marked: the next resolution revokes again, which changes nothing.
+  }
+  if (revoked > 0) {
+    fastify.log.warn(
+      { clientId: client.clientId, revokedRefreshTokens: revoked },
+      'CIMD document names another client_id: the client refresh tokens were revoked'
+    );
+  }
+}
+
+/**
+ * Complete a revocation a `client_id` mismatch owes `client` (CIMD -03 §6.1,
+ * #1178): one whose database write failed. Throws when it fails again, so the
+ * client is refused until it goes through. Redis unreachable reads as nothing
+ * owed, as the document cache does: the mark covers a failed database write,
+ * not a failure of both stores.
+ */
+async function settleOwedRevocation(
+  fastify: FastifyInstance,
+  client: { id: string; clientId: string }
+): Promise<void> {
+  let owed: string | null;
+  try {
+    owed = await fastify.redis.get(CIMD_REVOCATION_OWED_PREFIX + client.id);
+  } catch {
+    return;
+  }
+  if (owed === CIMD_REVOCATION_OWED) await revokeMismatchedClientTokens(fastify, client);
 }

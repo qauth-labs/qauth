@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { isEgressError } from '@qauth-labs/fastify-plugin-egress';
+import { type EgressError, isEgressError } from '@qauth-labs/fastify-plugin-egress';
 import { InvalidClientError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
 import { backchannelLogoutUriProblem } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
@@ -47,13 +47,79 @@ import { egressGet } from './egress-get';
  *     policies, #534) gates which hosts may act as CIMD clients of the realm
  *     at all, and its switch whether a URL `client_id` is one at all.
  *
+ * Read against `-03` (2026-11-02) ahead of the `-00` pin, #1178; the pin log's
+ * CIMD row note in `docs/spec-pin-log.md` says what `-03` changed and where
+ * QAuth stands on each change:
+ *   - the token endpoint authentication method comes from
+ *     `token_endpoint_auth_methods_supported` ({@link cimdTokenEndpointAuthMethod});
+ *   - a `client_id` that is not exactly the URL QAuth fetches is refused,
+ *     never normalised ({@link isCimdClientId});
+ *   - a fetch that fails for a reason that may pass (a network error, a
+ *     timeout, a `429` or `5xx`) is a transient failure: the last valid copy
+ *     of the document keeps serving, and without one the request is answered
+ *     `503` ({@link CimdTransientFailure}). Every other failure is terminal.
+ *
  * CIMD clients are deliberately NOT persisted: there is no registration
  * record to spam, which is what neutralizes the open-DCR abuse surface
  * (ADR-007 §1 / spec tracking).
  */
 
-/** Cache key namespace for stored CIMD documents in Redis. */
-const CIMD_CACHE_PREFIX = 'cimd:doc:';
+/**
+ * Cache key namespace for stored CIMD documents in Redis. A cached document
+ * is the schema's output, so a copy written before the schema read a field
+ * lacks it. `03` names the reading of draft -03 (#1178): a copy cached before
+ * it has no `token_endpoint_auth_methods_supported`, and read back it would
+ * make a client that offers `private_key_jwt` only in that list a public one
+ * until it expired. Copies under the old namespace are never read again.
+ */
+const CIMD_CACHE_PREFIX = 'cimd:doc:03:';
+
+/**
+ * Cache key namespace for the last valid copy of a document, which outlives
+ * the copy above by `CIMD_CACHE_MAX_TTL` so that a transient failure of the
+ * fetch that would have refreshed it does not discard it (CIMD -03 §6.1,
+ * #1178). Read only when that fetch failed transiently; deleted by a terminal
+ * failure.
+ */
+const CIMD_LAST_VALID_PREFIX = 'cimd:last:';
+
+/**
+ * `Retry-After`, in seconds, of a request refused because a client's metadata
+ * document could not be fetched now and no valid copy of it was kept (CIMD
+ * -03 §6.1, #1178).
+ */
+export const CIMD_TRANSIENT_RETRY_AFTER_SECONDS = 10;
+
+/**
+ * A fetch of a client's metadata document that failed for a reason that may
+ * pass, with no valid copy of the document to serve instead (CIMD -03 §6.1,
+ * #1178): a network error or a timeout, a `429` or `5xx` answer, or the egress
+ * client too busy to make the call. It is not the client's fault, so it
+ * neither refuses the client nor revokes anything: the token endpoint answers
+ * `503`, and so does the authorization endpoint, on the issuer.
+ *
+ * No `statusCode`: callers turn it into a `TemporarilyUnavailableError`.
+ */
+export class CimdTransientFailure extends Error {
+  constructor(readonly detail: string) {
+    super('CIMD document temporarily unavailable');
+    this.name = 'CimdTransientFailure';
+    Object.setPrototypeOf(this, CimdTransientFailure.prototype);
+  }
+}
+
+/**
+ * The terminal failure of a document whose own `client_id` is not the URL it
+ * was fetched from (CIMD -03 §6.1, #1178): the one failure after which the
+ * client's outstanding refresh tokens are revoked (`resolveClient`).
+ */
+export class CimdClientIdMismatchError extends InvalidClientError {
+  constructor() {
+    super('CIMD client_id does not match the document URL');
+    this.name = 'CimdClientIdMismatchError';
+    Object.setPrototypeOf(this, CimdClientIdMismatchError.prototype);
+  }
+}
 
 /**
  * CIMD metadata document shape. Mirrors the RFC 7591 client-metadata
@@ -104,7 +170,26 @@ export const cimdDocumentSchema = z.object({
    */
   grant_types: z.array(z.string().min(1).max(128)).max(16).optional(),
   response_types: z.array(z.string().min(1).max(64)).max(8).optional(),
+  /**
+   * RFC 7591 §2. CIMD -03 §5 marks it NOT RECOMMENDED and reads it only
+   * where {@link token_endpoint_auth_methods_supported} is absent; when both
+   * are present it must be one of that list.
+   */
   token_endpoint_auth_method: z.string().min(1).max(64).optional(),
+  /**
+   * OpenID Connect RP Metadata Choices 1.0 §2 (CIMD -03 §5, #1178): every
+   * client authentication method the client can use, which QAuth recognises
+   * without implementing the rest of RP Metadata Choices and picks from
+   * ({@link cimdTokenEndpointAuthMethod}). Not tolerated as the logout fields
+   * are: a value that is not a non-empty list of bounded strings refuses the
+   * document, a terminal failure (-03 §6.1). Read as absent, it would make a
+   * client that asked for `private_key_jwt` a public one.
+   */
+  token_endpoint_auth_methods_supported: z
+    .array(z.string().min(1).max(64))
+    .min(1)
+    .max(16)
+    .optional(),
   client_uri: z.string().max(2048).optional(),
   logo_uri: z.string().max(2048).optional(),
   tos_uri: z.string().max(2048).optional(),
@@ -263,12 +348,13 @@ export interface CimdClientInsert {
   grantTypes: CimdGrantType[];
   responseTypes: 'code'[];
   /**
-   * `'none'` (public, PKCE-only) for every CIMD client that publishes no key
-   * set — which is the overwhelming majority and the historical behaviour.
-   * `'private_key_jwt'` only when the document BOTH declares that method and
-   * publishes exactly one of `jwks` / `jwks_uri` (#384).
+   * The method {@link cimdTokenEndpointAuthMethod} picks from the document
+   * (CIMD -03 §5, #1178): `'private_key_jwt'` when the document offers it
+   * (it must then publish exactly one of `jwks` / `jwks_uri`, #384), else
+   * `'none'` (public, PKCE-only), which is also what a document naming no
+   * method gets.
    */
-  tokenEndpointAuthMethod: 'none' | 'private_key_jwt';
+  tokenEndpointAuthMethod: CimdAuthMethod;
   /**
    * The client's PUBLIC assertion-signing keys, carried over from the metadata
    * document. NULL unless {@link tokenEndpointAuthMethod} resolved to
@@ -336,6 +422,16 @@ export interface CimdClientInsert {
  * is not a parseable https URL with a path is treated as an opaque,
  * pre-registered client_id.
  *
+ * CIMD -03 §3 (#1178): no userinfo, no fragment (an empty `#` included), no
+ * dot segments, and a path other than `/`. The client SHOULD normalise its
+ * URL (RFC 3986 §6.2.2, §6.2.3) and the authorization server MUST NOT, so
+ * the `client_id` must already be exactly the URL QAuth fetches: one the
+ * WHATWG parser would rewrite (an upper-case scheme or host, the default port
+ * `:443`, a dot segment, an empty userinfo, a character it percent-encodes)
+ * is refused rather than fetched under another name. The document's own
+ * `client_id` is then compared with it as a string, and the URL fetched is the
+ * same string, so no two `client_id` strings ever reach the same document.
+ *
  * The length and the character set are checked BEFORE the parse. This runs
  * for every unknown `client_id`, including one from an HTTP Basic header or a
  * client assertion that no request schema bounded, and `new URL()` is
@@ -354,12 +450,99 @@ export function isCimdClientId(clientId: string): boolean {
     return false;
   }
   if (parsed.protocol !== 'https:') return false;
+  // Not the URL QAuth would fetch: the parser rewrote it (-03 §3).
+  if (parsed.href !== clientId) return false;
+  if (parsed.username !== '' || parsed.password !== '') return false;
   // Require a path component beyond "/". A metadata document lives at a
   // specific path, not a bare origin.
   if (parsed.pathname === '' || parsed.pathname === '/') return false;
-  // Fragments are meaningless for a fetch target and a sign of a malformed id.
-  if (parsed.hash) return false;
+  // Fragments are meaningless for a fetch target and a sign of a malformed id;
+  // the parser keeps an empty one, so the string is checked.
+  if (clientId.includes('#')) return false;
   return true;
+}
+
+/**
+ * The token endpoint authentication methods QAuth accepts from a CIMD client.
+ * Every method built on a shared secret is out (CIMD -03 §4.1): a document is
+ * public, so there was never a place to agree on one.
+ */
+export type CimdAuthMethod = 'none' | 'private_key_jwt';
+
+/** Whether `value` is an absolute `https` URL, the only kind the egress client fetches. */
+function isHttpsUrl(value: string): boolean {
+  return URL.canParse(value) && new URL(value).protocol === 'https:';
+}
+
+/**
+ * The token endpoint authentication method of the client a document
+ * describes (CIMD -03 §5, #1178).
+ *
+ * - The methods are `token_endpoint_auth_methods_supported` when the document
+ *   has it (RP Metadata Choices 1.0 §2), else the singular
+ *   `token_endpoint_auth_method`, else `none`: never RFC 7591's
+ *   `client_secret_basic` default.
+ * - When both properties are present, the singular value must be one of the
+ *   list.
+ * - QAuth picks `private_key_jwt` when the client offers it, the stronger
+ *   choice -03 §5.1 describes for `["none", "private_key_jwt"]`, and the
+ *   document must then publish `jwks` or `jwks_uri`. Otherwise `none`. A
+ *   method QAuth does not support is no error while another is left.
+ * - A document that leaves QAuth no method it supports is refused, and the
+ *   authorization and token endpoints answer `invalid_client`.
+ *
+ * @throws InvalidClientError for a document QAuth cannot take a method from
+ */
+export function cimdTokenEndpointAuthMethod(
+  doc: Pick<
+    CimdDocument,
+    'token_endpoint_auth_methods_supported' | 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'
+  >
+): CimdAuthMethod {
+  const supported = doc.token_endpoint_auth_methods_supported;
+  const single = doc.token_endpoint_auth_method;
+  if (supported !== undefined && single !== undefined && !supported.includes(single)) {
+    throw new InvalidClientError(
+      'CIMD document refused: token_endpoint_auth_method is not one of token_endpoint_auth_methods_supported'
+    );
+  }
+  const declared: readonly string[] = supported ?? (single === undefined ? ['none'] : [single]);
+  if (declared.includes('private_key_jwt')) {
+    // -03 §5: the key the assertion is verified with comes from the document.
+    // A `jwks_uri` that is not an absolute https URL is no key source: the
+    // egress client fetches https only, so the token endpoint could never
+    // read it.
+    if (doc.jwks === undefined && (doc.jwks_uri === undefined || !isHttpsUrl(doc.jwks_uri))) {
+      throw new InvalidClientError(
+        'CIMD document refused: private_key_jwt without jwks or an https jwks_uri'
+      );
+    }
+    return 'private_key_jwt';
+  }
+  if (declared.includes('none')) return 'none';
+  throw new InvalidClientError(
+    'CIMD document refused: no token endpoint authentication method QAuth supports'
+  );
+}
+
+/**
+ * Whether a `client_id` is the identifier of a party QAuth trusts or is (CIMD
+ * -03 §10.1, #1178): the realm's own issuer identifier, or, while ID-JAG is
+ * on, an issuer the deployment trusts for ID-JAG assertions. Such a
+ * `client_id` would make the `aud` of the client's ID tokens, or the `iss` of
+ * its assertions, name that party, so it is refused before any fetch. Simple
+ * string comparison (RFC 3986 §6.2.1), as -03 asks. `resolveClient` also
+ * refuses the identifier of a protected resource registered in the realm.
+ */
+export function isConfusableCimdClientId(clientId: string, realmIssuer: string | null): boolean {
+  if (clientId === realmIssuer) return true;
+  if (env.ID_JAG_ENABLED !== true) return false;
+  // As the ID-JAG verifier reads its trust list (`resolveIssuerIdentifier`):
+  // an entry without its trailing slash is the identifier `iss` is compared
+  // with, so both spellings are refused.
+  return env.ID_JAG_TRUSTED_ISSUERS.some(
+    (entry) => clientId === entry || clientId === entry.replace(/\/$/, '')
+  );
 }
 
 /**
@@ -418,9 +601,9 @@ export function resolveCacheTtlSeconds(headers: Record<string, string>): number 
   return Math.min(env.CIMD_CACHE_DEFAULT_TTL, env.CIMD_CACHE_MAX_TTL);
 }
 
-function cacheKey(clientId: string): string {
+function cacheKey(clientId: string, prefix = CIMD_CACHE_PREFIX): string {
   // Hash the URL so the Redis key is bounded and free of reserved chars.
-  return CIMD_CACHE_PREFIX + createHash('sha256').update(clientId).digest('hex');
+  return prefix + createHash('sha256').update(clientId).digest('hex');
 }
 
 /**
@@ -503,14 +686,12 @@ export function toCimdClientInsert(
   // materialised with a guess.
   assertJwksMutuallyExclusive(doc.jwks, doc.jwks_uri, 'CIMD document');
 
-  const hasKeySet = doc.jwks !== undefined || doc.jwks_uri !== undefined;
-  // Fail SAFE, not merely closed: a document that asks for `private_key_jwt`
-  // without publishing keys, or publishes keys without asking for the method,
-  // falls back to the public posture it would have had before #384. Neither
-  // half-configuration can authenticate an assertion (the verifier requires the
-  // registered method AND a key set), so the fallback grants nothing — it just
-  // avoids breaking a client over metadata it never needed us to act on.
-  const usesPrivateKeyJwt = doc.token_endpoint_auth_method === 'private_key_jwt' && hasKeySet;
+  // CIMD -03 §5 (#1178): the method comes from the methods the document
+  // offers. A document that offers `private_key_jwt` without a key set, or
+  // only methods QAuth does not support, is refused: before -03 it fell back
+  // to a public client. A key set the document did not offer
+  // `private_key_jwt` for is still dropped (below).
+  const usesPrivateKeyJwt = cimdTokenEndpointAuthMethod(doc) === 'private_key_jwt';
 
   // RFC 8693 token exchange requires a CONFIDENTIAL client: `POST /oauth/token`
   // authenticates the agent through the confidential client-auth path and
@@ -581,12 +762,18 @@ export function toCimdClientInsert(
 }
 
 /**
- * Read a cached, already-validated CIMD document from Redis. Returns null on
- * a miss or any cache error (cache is best-effort; a miss just re-fetches).
+ * Read a cached, already-validated CIMD document from Redis: the fresh copy,
+ * or with `prefix` {@link CIMD_LAST_VALID_PREFIX} the last valid one. Returns
+ * null on a miss or any cache error (cache is best-effort; a miss just
+ * re-fetches).
  */
-async function readCache(fastify: FastifyInstance, clientId: string): Promise<CimdDocument | null> {
+async function readCache(
+  fastify: FastifyInstance,
+  clientId: string,
+  prefix = CIMD_CACHE_PREFIX
+): Promise<CimdDocument | null> {
   try {
-    const raw = await fastify.redis.get(cacheKey(clientId));
+    const raw = await fastify.redis.get(cacheKey(clientId, prefix));
     if (!raw) return null;
     const parsed = cimdDocumentSchema.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
@@ -595,18 +782,67 @@ async function readCache(fastify: FastifyInstance, clientId: string): Promise<Ci
   }
 }
 
+/**
+ * Cache a validated document for `ttlSeconds`, and keep it as the last valid
+ * copy for `CIMD_CACHE_MAX_TTL` longer (CIMD -03 §6.1, #1178). A response the
+ * client marked not to be cached (`ttlSeconds` 0: `no-store`, `no-cache`,
+ * `max-age=0`, an `Expires` in the past) is kept in neither, and replaces any
+ * copy an earlier response left: a transient failure must never bring back a
+ * document the client has since replaced.
+ */
 async function writeCache(
   fastify: FastifyInstance,
   clientId: string,
   doc: CimdDocument,
   ttlSeconds: number
 ): Promise<void> {
-  if (ttlSeconds <= 0) return;
+  if (ttlSeconds <= 0) {
+    await dropCache(fastify, clientId);
+    return;
+  }
+  const value = JSON.stringify(doc);
   try {
-    await fastify.redis.set(cacheKey(clientId), JSON.stringify(doc), 'EX', ttlSeconds);
+    // The last valid copy first: when its write fails, the fresh copy is not
+    // written either, and the next request fetches the document again. The
+    // other order could leave a fresh copy of this document beside a last
+    // valid copy of the one it replaced, which a transient failure after the
+    // fresh copy expired would bring back.
+    await fastify.redis.set(
+      cacheKey(clientId, CIMD_LAST_VALID_PREFIX),
+      value,
+      'EX',
+      ttlSeconds + env.CIMD_CACHE_MAX_TTL
+    );
+    await fastify.redis.set(cacheKey(clientId), value, 'EX', ttlSeconds);
   } catch {
     // Best-effort cache; ignore write failures.
   }
+}
+
+/**
+ * Forget every copy of a document after a terminal failure (CIMD -03 §6.1,
+ * #1178), so a later transient failure cannot bring back a document that was
+ * refused since.
+ */
+async function dropCache(fastify: FastifyInstance, clientId: string): Promise<void> {
+  try {
+    await fastify.redis.del(cacheKey(clientId), cacheKey(clientId, CIMD_LAST_VALID_PREFIX));
+  } catch {
+    // Best-effort: both copies expire on their own.
+  }
+}
+
+/** Whether an egress failure may pass (CIMD -03 §6.1): QAuth could not reach the document now. */
+function isTransientEgressFailure(err: EgressError): boolean {
+  return (
+    err.outcome === 'failed' &&
+    (err.reason === 'timeout' || err.reason === 'network' || err.reason === 'busy')
+  );
+}
+
+/** Whether an answer other than `200` may pass (CIMD -03 §6.1): `429` or a server error. */
+function isTransientStatus(status: number): boolean {
+  return status === 429 || (status >= 500 && status <= 599);
 }
 
 /**
@@ -618,15 +854,22 @@ async function writeCache(
  *   3. Document cache hit → return cached doc (HTTP cache-header behaviour).
  *      The cache holds the document of a URL, which is the same for every
  *      realm; steps 1 and 2 are the realm's and run first, on every call.
- *   4. SSRF-guarded https GET (no redirects, DNS-pinned, size/time-bounded).
+ *   4. SSRF-guarded https GET (`Accept: application/json`, no redirects,
+ *      DNS-pinned, size/time-bounded).
  *   5. 200 + valid JSON + required fields.
  *   6. **client_id == document URL** (exact) — the core CIMD binding.
  *   7. Cache the validated doc per the response cache headers.
  *
  * Throws {@link InvalidClientError} (RFC 6749 §5.2 `invalid_client`) for any
- * failure so the caller surfaces a uniform error and never leaks why the
- * document was rejected; the message carries detail for the caller's audit
- * log only.
+ * terminal failure so the caller surfaces a uniform error and never leaks why
+ * the document was rejected; the message carries detail for the caller's audit
+ * log only. A terminal failure forgets every cached copy of the document; one
+ * caused by a `client_id` mismatch is a {@link CimdClientIdMismatchError}.
+ *
+ * A fetch that fails for a reason that may pass (CIMD -03 §6.1, #1178: a
+ * network error, a timeout, an egress client too busy, a `429` or `5xx`)
+ * returns the last valid copy of the document instead, when one is kept, and
+ * throws {@link CimdTransientFailure} when none is. It refuses nothing.
  *
  * `policy` is the CIMD policy of the realm the request resolved to
  * (`cimdPolicyOf`, ADR-019 Decisions 1 and 10, #534): a realm that switched
@@ -658,6 +901,24 @@ export async function fetchAndValidateCimdDocument(
     return cached;
   }
 
+  /** A failure that may pass: the last valid copy, else {@link CimdTransientFailure}. */
+  const transient = async (detail: string): Promise<CimdDocument> => {
+    const lastValid = await readCache(fastify, clientId, CIMD_LAST_VALID_PREFIX);
+    if (lastValid) {
+      fastify.log.warn(
+        { clientId, reason: detail },
+        'CIMD document fetch failed transiently; serving the last valid copy'
+      );
+      return lastValid;
+    }
+    throw new CimdTransientFailure(detail);
+  };
+  /** A terminal failure: every cached copy is forgotten, then `error` is thrown. */
+  const terminal = async (error: InvalidClientError): Promise<never> => {
+    await dropCache(fastify, clientId);
+    throw error;
+  };
+
   let result;
   try {
     result = await egressGet(fastify, clientId, {
@@ -667,38 +928,64 @@ export async function fetchAndValidateCimdDocument(
       maxBytes: env.CIMD_MAX_DOCUMENT_BYTES,
     });
   } catch (err) {
-    if (isEgressError(err) && err.outcome === 'blocked') {
-      // Distinguish in the error chain for the caller's audit log, but still
-      // present invalid_client to the client.
-      throw new InvalidClientError(`CIMD fetch blocked: ${err.message}`);
-    }
-    throw new InvalidClientError('CIMD document fetch failed');
+    if (!isEgressError(err)) return transient('CIMD document fetch failed');
+    if (isTransientEgressFailure(err))
+      return transient(`CIMD document fetch failed: ${err.reason}`);
+    // Distinguish in the error chain for the caller's audit log, but still
+    // present invalid_client to the client.
+    return terminal(
+      new InvalidClientError(
+        err.outcome === 'blocked'
+          ? `CIMD fetch blocked: ${err.message}`
+          : `CIMD document fetch failed: ${err.reason}`
+      )
+    );
   }
 
   if (result.status !== 200) {
-    throw new InvalidClientError(`CIMD document fetch returned ${result.status}`);
+    if (isTransientStatus(result.status)) {
+      return transient(`CIMD document fetch returned ${result.status}`);
+    }
+    return terminal(new InvalidClientError(`CIMD document fetch returned ${result.status}`));
   }
 
   let json: unknown;
   try {
     json = JSON.parse(result.body);
   } catch {
-    throw new InvalidClientError('CIMD document is not valid JSON');
+    return terminal(new InvalidClientError('CIMD document is not valid JSON'));
   }
 
   const parsed = cimdDocumentSchema.safeParse(json);
   if (!parsed.success) {
-    throw new InvalidClientError('CIMD document is missing required fields');
+    // A document that names another `client_id` is a mismatch, whatever else
+    // is wrong with it: the client's refresh tokens are revoked for it
+    // (-03 §6.1), so a malformed field must not hide it.
+    const named = (json as { client_id?: unknown } | null)?.client_id;
+    if (typeof named === 'string' && named !== clientId) {
+      return terminal(new CimdClientIdMismatchError());
+    }
+    return terminal(new InvalidClientError('CIMD document is missing required fields'));
   }
 
   // Core CIMD binding: the document's own client_id MUST equal the URL it
   // was fetched from, exactly. This stops a document hosted at URL A from
   // impersonating client B.
   if (parsed.data.client_id !== clientId) {
-    throw new InvalidClientError('CIMD client_id does not match the document URL');
+    return terminal(new CimdClientIdMismatchError());
   }
 
   const document = await withRegistrableBackchannelLogoutUri(fastify, parsed.data);
+  // A document QAuth cannot materialise is invalid, and an invalid document
+  // is never cached (CIMD -03 §6.2): its redirect URIs, its grant and
+  // response types and its authentication method (-03 §5) are checked before
+  // the cache write, as well as on every resolution.
+  try {
+    toCimdClientInsert('', clientId, document, '');
+  } catch (err) {
+    if (err instanceof InvalidClientError) return terminal(err);
+    throw err;
+  }
   const ttl = resolveCacheTtlSeconds(result.headers);
   await writeCache(fastify, clientId, document, ttl);
 

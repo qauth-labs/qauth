@@ -65,6 +65,7 @@ import {
   ApprovalStateError,
   ApprovalUnavailableError,
 } from '../helpers/approval-required';
+import { CimdClientRefusedError } from '../helpers/cimd-errors';
 import { ContentTooLargeError, InvalidAnswerError } from '../helpers/interaction-errors';
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { PluginKeyConflictError } from '../helpers/plugin-key-errors';
@@ -313,6 +314,14 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
     errorClass: ClientManagedByDocumentError,
     code: 'conflict',
     oauthError: 'invalid_request',
+  },
+  // A CIMD client whose metadata document was refused, at the authorization
+  // endpoint and the consent step (CIMD -03 §5, §6.1, #1178): `invalid_client`
+  // on the OAuth endpoint, a 400 everywhere.
+  {
+    errorClass: CimdClientRefusedError,
+    code: 'invalid_request',
+    oauthError: 'invalid_client',
   },
   // A realm-file import whose plan moved since the dry run, or that names
   // another plan than the realm's (#531): nothing was applied.

@@ -309,9 +309,9 @@ core, an Extensions framework, Tasks, and MCP Apps.
   published MCP 2026-07-28 specification cites `-13` (Standards Compliance,
   Access Token Usage) and `-14` (Refresh Tokens). QAuth's "OAuth 2.1"
   positioning is accurate but the base is still moving.
-- **CIMD is at `draft-ietf-oauth-client-id-metadata-document-02`** (6 July 2026);
-  QAuth and the MCP 2026-07-28 specification both still cite `-00`. QAuth's own
-  `-00` citations live in the header comment of
+- **CIMD is at `draft-ietf-oauth-client-id-metadata-document-03`** (2 November
+  2026); QAuth and the MCP 2026-07-28 specification both still cite `-00`.
+  QAuth's own `-00` citations live in the header comment of
   `apps/auth-server/src/app/helpers/cimd.ts` and beside the
   `client_id_metadata_document_supported` advertisement in
   `helpers/discovery.ts`. No interop break — but note that `-01` added SSRF
@@ -319,8 +319,11 @@ core, an Extensions framework, Tasks, and MCP Apps.
   simple string comparison without default-port normalisation.
   **QAuth's implementation already satisfies all of these** (DNS-pinned IP
   validation, no redirect following, https-only, size bounds, non-200 rejection,
-  byte-for-byte `client_id` match) — re-verified 2026-08-06. The citation lags
-  the code, not the reverse.
+  byte-for-byte `client_id` match) — re-verified 2026-08-06. `-03` changed
+  client authentication, the client identifier URL and the handling of fetch
+  failures; the code was read against it and brought up to it on 2026-12-07
+  (#1178), and the CIMD row note of `docs/spec-pin-log.md` records where it
+  stands section by section. The citation lags the code, not the reverse.
 
 ### Process note
 

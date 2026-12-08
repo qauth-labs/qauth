@@ -14,7 +14,7 @@ import {
   type ClientAssertionCredentials,
   type ClientAssertionRealm,
 } from './client-assertion';
-import { isAgentClient, resolveClient } from './client-resolution';
+import { cimdUnavailableError, isAgentClient, resolveClient } from './client-resolution';
 import { isClientUsable } from './client-status';
 import { systemClientId } from './oauth-client';
 import { type AgentMode, findExceedingAgentScopes, parseAgentMode } from './scope-modes';
@@ -369,7 +369,10 @@ export async function authenticateClientPublicOrConfidential(
   if (!bodyClientId) {
     throw new InvalidClientError();
   }
-  const { client } = await resolveClient(fastify, realm, bodyClientId);
+  const { client, failure } = await resolveClient(fastify, realm, bodyClientId);
+  // CIMD -03 §6.1 (#1178): a metadata document that could not be fetched now,
+  // with no valid copy kept, is a 503, not a refused client.
+  if (failure === 'transient') throw cimdUnavailableError();
   if (!client || !isClientUsable(client)) {
     throw new InvalidClientError();
   }

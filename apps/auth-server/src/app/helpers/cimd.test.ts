@@ -19,9 +19,14 @@ vi.mock('../../config/env', () => ({ env: ENV }));
 
 vi.mock('./egress-get', () => ({ egressGet }));
 
+import { EgressError } from '@qauth-labs/fastify-plugin-egress';
+
 import { blockedEgress, failedEgress } from '../../testing/egress';
 import {
+  CimdClientIdMismatchError,
   cimdDocumentSchema,
+  cimdTokenEndpointAuthMethod,
+  CimdTransientFailure,
   fetchAndValidateCimdDocument,
   isCimdClientId,
   resolveCacheTtlSeconds,
@@ -56,9 +61,18 @@ function fastifyStub() {
         store.set(k, v);
         return 'OK';
       }),
+      del: vi.fn(async (...keys: string[]) => keys.filter((k) => store.delete(k)).length),
     },
+    store,
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   } as any;
+}
+
+/** Expire the fresh copies the stub holds, keeping the last valid ones. */
+function expireFreshCopies(fastify: { store: Map<string, string> }) {
+  for (const key of [...fastify.store.keys()]) {
+    if (key.startsWith('cimd:doc:')) fastify.store.delete(key);
+  }
 }
 
 function ok(body: unknown, headers: Record<string, string> = {}) {
@@ -85,6 +99,34 @@ describe('isCimdClientId', () => {
     expect(isCimdClientId('https://app.example.com')).toBe(false); // bare origin, no path
     expect(isCimdClientId('https://app.example.com/')).toBe(false); // root path only
     expect(isCimdClientId('https://app.example.com/c.json#x')).toBe(false); // fragment
+  });
+
+  // CIMD -03 §3 (#1178): the server MUST NOT normalise a Client Identifier URL,
+  // so one that is not already the URL QAuth fetches is refused, not fetched
+  // under another name.
+  it.each([
+    ['an empty fragment', 'https://app.example.com/c.json#'],
+    ['userinfo', 'https://user@app.example.com/c.json'],
+    ['an empty userinfo', 'https://@app.example.com/c.json'],
+    ['a dot segment', 'https://app.example.com/a/../c.json'],
+    ['a single-dot segment', 'https://app.example.com/./c.json'],
+    ['a percent-encoded dot segment', 'https://app.example.com/a/%2e%2e/c.json'],
+    ['the default port', 'https://app.example.com:443/c.json'],
+    ['an upper-case host', 'https://App.example.com/c.json'],
+    ['an upper-case scheme', 'HTTPS://app.example.com/c.json'],
+    ['a backslash', 'https://app.example.com\\c.json'],
+    ['a character the parser percent-encodes', 'https://app.example.com/c{1}.json'],
+    ['the root path with a query', 'https://app.example.com/?client=1'],
+  ])('refuses a client_id with %s (-03 §3)', (_label, clientId) => {
+    expect(isCimdClientId(clientId)).toBe(false);
+  });
+
+  it.each([
+    ['a port other than the default', 'https://app.example.com:8443/c.json'],
+    ['a query (SHOULD NOT, not MUST NOT)', 'https://app.example.com/c.json?v=1'],
+    ['percent-encoding the parser keeps', 'https://app.example.com/c%7e.json'],
+  ])('accepts a client_id with %s', (_label, clientId) => {
+    expect(isCimdClientId(clientId)).toBe(true);
   });
 
   it('refuses an over-long or non-ASCII client_id BEFORE parsing it as a URL', () => {
@@ -157,8 +199,14 @@ describe('fetchAndValidateCimdDocument', () => {
       timeoutMs: 5000,
       maxBytes: 65536,
     });
-    // Cached with the clamped max-age (600 < max 3600).
-    expect((fastify.redis.set as Mock).mock.calls[0][3]).toBe(600);
+    // Kept as the last valid copy for CIMD_CACHE_MAX_TTL longer (CIMD -03
+    // §6.1, #1178), written first, then cached with the clamped max-age
+    // (600 < max 3600) under the namespace of draft -03's reading.
+    const sets = (fastify.redis.set as Mock).mock.calls;
+    expect(sets[0][0]).toMatch(/^cimd:last:/);
+    expect(sets[0][3]).toBe(600 + 3600);
+    expect(sets[1][0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
+    expect(sets[1][3]).toBe(600);
   });
 
   it('rejects when the document client_id does not equal the URL (impersonation)', async () => {
@@ -296,7 +344,8 @@ describe('fetchAndValidateCimdDocument', () => {
       const fastify = fastifyStub();
       egressGet.mockResolvedValue(ok(validDoc()));
       await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);
-      expect(fastify.redis.set).toHaveBeenCalledOnce();
+      // The fresh copy and the last valid one.
+      expect(fastify.redis.set).toHaveBeenCalledTimes(2);
 
       await expect(
         fetchAndValidateCimdDocument(fastify, CLIENT_ID, {
@@ -574,27 +623,26 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
     expect(insert.responseTypes).toEqual(['code']);
   });
 
-  it('falls back to a public client when private_key_jwt is declared without a key set', () => {
-    // Half-configured: the document asks for assertion authentication but
-    // publishes nothing to verify an assertion against. It keeps the public,
-    // PKCE-only posture it had before #384 rather than being rejected — the
-    // fallback grants nothing, because the verifier requires BOTH the
-    // registered method and a key set.
+  // CIMD -03 §5 (#1178): before -03 both documents fell back to a public
+  // client. -03 requires a key set with `private_key_jwt`, and refuses a
+  // document that leaves the server no method it supports.
+  it('refuses a document that declares private_key_jwt without a key set', () => {
     const doc = cimdDocumentSchema.parse(
       validDoc({ token_endpoint_auth_method: 'private_key_jwt' })
     );
-    const insert = toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL);
-    expect(insert.tokenEndpointAuthMethod).toBe('none');
-    expect(insert.jwks).toBeNull();
-    expect(insert.jwksUri).toBeNull();
+    expect(() => toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL)).toThrow(
+      expect.objectContaining({
+        errorDescription:
+          'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
+      })
+    );
   });
 
-  it('accepts an unrecognised token_endpoint_auth_method and materialises a public client', () => {
+  it('refuses a document whose only method is one built on a shared secret', () => {
     const doc = cimdDocumentSchema.parse(
       validDoc({ token_endpoint_auth_method: 'client_secret_basic' })
     );
-    const insert = toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL);
-    expect(insert.tokenEndpointAuthMethod).toBe('none');
+    expect(() => toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL)).toThrow(InvalidClientError);
   });
 });
 
@@ -845,5 +893,307 @@ describe('backchannel_logout_uri in a CIMD document (OpenID Connect Back-Channel
     const insert = toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL);
     expect(insert.backchannelLogoutUri).toBeNull();
     expect(insert.backchannelLogoutSessionRequired).toBe(false);
+  });
+});
+
+// CIMD -03 §5 (#1178): the method comes from token_endpoint_auth_methods_supported.
+describe('cimdTokenEndpointAuthMethod (CIMD -03 §5, #1178)', () => {
+  const JWKS = { keys: [{ kty: 'EC', crv: 'P-256', x: 'abc', y: 'def', kid: 'k1' }] };
+  const JWKS_URI = 'https://app.example.com/jwks.json';
+  const method = (fields: Record<string, unknown>) =>
+    cimdTokenEndpointAuthMethod(cimdDocumentSchema.parse(validDoc(fields)));
+
+  it('is none for a document with neither property, never client_secret_basic', () => {
+    expect(method({})).toBe('none');
+  });
+
+  it('picks private_key_jwt from ["none", "private_key_jwt"] when the document has a jwks_uri', () => {
+    expect(
+      method({
+        token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+        jwks_uri: JWKS_URI,
+      })
+    ).toBe('private_key_jwt');
+  });
+
+  it.each([
+    ['["none"]', { token_endpoint_auth_methods_supported: ['none'] }],
+    ['the singular none', { token_endpoint_auth_method: 'none' }],
+    // A method QAuth does not support is no error while another is left.
+    [
+      'a shared-secret method beside none',
+      { token_endpoint_auth_methods_supported: ['client_secret_basic', 'none'] },
+    ],
+    [
+      'an unknown method beside none',
+      { token_endpoint_auth_methods_supported: ['tls_client_auth', 'none'] },
+    ],
+  ])('is none for %s', (_label, fields) => {
+    expect(method(fields)).toBe('none');
+  });
+
+  it('reads the singular property only when the list is absent', () => {
+    expect(method({ token_endpoint_auth_method: 'private_key_jwt', jwks: JWKS })).toBe(
+      'private_key_jwt'
+    );
+    // Both present: the list decides, and the singular value is one of it.
+    expect(
+      method({
+        token_endpoint_auth_method: 'none',
+        token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+        jwks: JWKS,
+      })
+    ).toBe('private_key_jwt');
+  });
+
+  it.each([
+    [
+      'the singular value is not one of the list',
+      {
+        token_endpoint_auth_method: 'private_key_jwt',
+        token_endpoint_auth_methods_supported: ['none'],
+        jwks: JWKS,
+      },
+      'CIMD document refused: token_endpoint_auth_method is not one of token_endpoint_auth_methods_supported',
+    ],
+    [
+      'private_key_jwt is offered without jwks or jwks_uri',
+      { token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'] },
+      'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
+    ],
+    [
+      'only methods QAuth does not support are declared',
+      {
+        token_endpoint_auth_methods_supported: ['tls_client_auth', 'client_secret_post'],
+        jwks: JWKS,
+      },
+      'CIMD document refused: no token endpoint authentication method QAuth supports',
+    ],
+  ])('refuses a document where %s', (_label, fields, description) => {
+    let thrown: unknown;
+    try {
+      method(fields);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(InvalidClientError);
+    expect((thrown as InvalidClientError).errorDescription).toBe(description);
+  });
+
+  // Review of #1279: the egress client fetches https only, so such a
+  // jwks_uri could never verify an assertion.
+  it.each([['keys.json'], ['/jwks.json'], ['http://app.example.com/jwks.json'], ['not a url']])(
+    'refuses a document that offers private_key_jwt with the jwks_uri %s',
+    (jwksUri) => {
+      expect(() =>
+        method({
+          token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+          jwks_uri: jwksUri,
+        })
+      ).toThrow(
+        expect.objectContaining({
+          errorDescription:
+            'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
+        })
+      );
+    }
+  );
+
+  it.each([['private_key_jwt'], [[]], [[42]], [['']], [Array.from({ length: 17 }, () => 'none')]])(
+    'refuses a document whose list is malformed (%j), a terminal failure (-03 §6.1)',
+    (value) => {
+      expect(
+        cimdDocumentSchema.safeParse(validDoc({ token_endpoint_auth_methods_supported: value }))
+          .success
+      ).toBe(false);
+    }
+  );
+
+  it('materialises the client with the picked method and its key set', () => {
+    const doc = cimdDocumentSchema.parse(
+      validDoc({
+        token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+        jwks_uri: JWKS_URI,
+      })
+    );
+    const insert = toCimdClientInsert('realm-1', CLIENT_ID, doc, 'sentinel');
+    expect(insert.tokenEndpointAuthMethod).toBe('private_key_jwt');
+    expect(insert.jwksUri).toBe(JWKS_URI);
+  });
+
+  it('never caches a document it refuses (-03 §6.2)', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(
+      ok(validDoc({ token_endpoint_auth_methods_supported: ['tls_client_auth'] }), {
+        'cache-control': 'max-age=600',
+      })
+    );
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    expect(fastify.redis.set).not.toHaveBeenCalled();
+  });
+});
+
+// CIMD -03 §6.1 (#1178): a transient failure keeps the last valid copy; a
+// terminal one forgets every copy.
+describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD -03 §6.1, #1178)', () => {
+  async function cachedOnce() {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(ok(validDoc(), { 'cache-control': 'max-age=600' }));
+    await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);
+    expireFreshCopies(fastify);
+    egressGet.mockReset();
+    return fastify;
+  }
+
+  const networkFailure = () =>
+    new EgressError({
+      reason: 'network',
+      outcome: 'failed',
+      purpose: 'cimd',
+      host: 'app.example.com',
+      message: 'the name did not resolve',
+    });
+
+  it.each([
+    ['a timeout', () => Promise.reject(failedEgress('timed out'))],
+    ['a network error', () => Promise.reject(networkFailure())],
+    ['a 503', () => Promise.resolve({ status: 503, body: '', headers: {} })],
+    ['a 429', () => Promise.resolve({ status: 429, body: '', headers: {} })],
+  ])('serves the last valid copy after %s', async (_label, fetch) => {
+    const fastify = await cachedOnce();
+    egressGet.mockImplementation(fetch);
+
+    const doc = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);
+
+    expect(doc.client_id).toBe(CLIENT_ID);
+    expect(egressGet).toHaveBeenCalledOnce();
+    expect(fastify.redis.del).not.toHaveBeenCalled();
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ clientId: CLIENT_ID }),
+      'CIMD document fetch failed transiently; serving the last valid copy'
+    );
+  });
+
+  it('throws CimdTransientFailure after a timeout when no valid copy is kept', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdTransientFailure
+    );
+  });
+
+  it('keeps no copy of a document the client marked no-store', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(ok(validDoc(), { 'cache-control': 'no-store' }));
+    await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY);
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdTransientFailure
+    );
+  });
+
+  // Security review of #1178: a no-store response replaced a cacheable one,
+  // and a timeout then brought the replaced document back.
+  it('never serves a copy a newer response marked not to be cached replaced', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockResolvedValue(
+      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'no-store' })
+    );
+    expect((await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).client_name).toBe(
+      'Replaced'
+    );
+    egressGet.mockReset();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdTransientFailure
+    );
+  });
+
+  it.each([
+    ['a 404', () => Promise.resolve({ status: 404, body: '', headers: {} })],
+    ['a redirect', () => Promise.resolve({ status: 302, body: '', headers: {} })],
+    [
+      'a malformed document',
+      () => Promise.resolve({ status: 200, body: '{"client_id":', headers: {} }),
+    ],
+    ['a blocked address', () => Promise.reject(blockedEgress('resolves to 10.0.0.1'))],
+    ['a document over the size cap', () => Promise.reject(blockedEgress('too large', 'size'))],
+  ])('treats %s as terminal and forgets every copy', async (_label, fetch) => {
+    const fastify = await cachedOnce();
+    egressGet.mockImplementation(fetch);
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      InvalidClientError
+    );
+    expect(fastify.redis.del).toHaveBeenCalledOnce();
+    // A later timeout finds no copy to bring back.
+    egressGet.mockReset();
+    egressGet.mockRejectedValue(failedEgress('timed out'));
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdTransientFailure
+    );
+  });
+
+  it('marks a client_id mismatch, the failure that revokes refresh tokens', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockResolvedValue(ok(validDoc({ client_id: 'https://app.example.com/other.json' })));
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdClientIdMismatchError
+    );
+    expect(fastify.redis.del).toHaveBeenCalledOnce();
+  });
+
+  // Review of #1279: the schema refused the document first, and the
+  // mismatch, the one failure that revokes refresh tokens, went unnoticed.
+  it('marks a client_id mismatch in a document the schema refuses', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockResolvedValue(
+      ok(
+        validDoc({
+          client_id: 'https://app.example.com/other.json',
+          token_endpoint_auth_methods_supported: [],
+        })
+      )
+    );
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdClientIdMismatchError
+    );
+    expect(fastify.redis.del).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the generic refusal for a document the schema refuses that names no other client_id', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(ok(validDoc({ client_name: '' })));
+
+    const err = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY).catch((e) => e);
+    expect(err).toBeInstanceOf(InvalidClientError);
+    expect(err).not.toBeInstanceOf(CimdClientIdMismatchError);
+  });
+
+  // Review of #1279: with the fresh copy written first, a failed write of the
+  // last valid one left it holding the document the fresh copy replaced.
+  it('writes no fresh copy when the last valid copy could not be written', async () => {
+    const fastify = await cachedOnce();
+    (fastify.redis.set as Mock).mockImplementation(async (key: string, value: string) => {
+      if (key.startsWith('cimd:last:')) throw new Error('connection lost');
+      fastify.store.set(key, value);
+      return 'OK';
+    });
+    egressGet.mockResolvedValue(
+      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'max-age=600' })
+    );
+
+    expect((await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).client_name).toBe(
+      'Replaced'
+    );
+    expect([...fastify.store.keys()].some((key) => key.startsWith('cimd:doc:'))).toBe(false);
   });
 });

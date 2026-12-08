@@ -308,14 +308,14 @@ At boot, each auth server node compares a digest of the keys below with the node
 
 ### Client registration
 
-| Key                         | Role       | Default | Since | Description                                                                                                             |
-| --------------------------- | ---------- | ------- | ----- | ----------------------------------------------------------------------------------------------------------------------- |
-| `CIMD_CACHE_DEFAULT_TTL`    | deployment | `300`   | 0.1.0 | How long, in seconds, a fetched metadata document is cached when its response states no lifetime.                       |
-| `CIMD_CACHE_MAX_TTL`        | deployment | `3600`  | 0.1.0 | The longest time, in seconds, a fetched metadata document is cached, whatever its response states.                      |
-| `CIMD_FETCH_TIMEOUT_MS`     | deployment | `5000`  | 0.1.0 | The deadline, in milliseconds, for one whole metadata document fetch.                                                   |
-| `CIMD_MAX_DOCUMENT_BYTES`   | deployment | `65536` | 0.1.0 | The largest metadata document, in bytes, the server accepts.                                                            |
-| `DYNAMIC_CLIENT_BADGE_DAYS` | deployment | `30`    | 0.1.0 | How many days after dynamic registration the consent screen marks a client as newly registered; `0` turns the mark off. |
-| `MAX_CLIENTS_PER_DEVELOPER` | deployment | `100`   | 0.1.0 | The most OAuth clients one developer account may own, at least 1.                                                       |
+| Key                         | Role       | Default | Since | Description                                                                                                                                                                                           |
+| --------------------------- | ---------- | ------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CIMD_CACHE_DEFAULT_TTL`    | deployment | `300`   | 0.1.0 | How long, in seconds, a fetched metadata document is cached when its response states no lifetime.                                                                                                     |
+| `CIMD_CACHE_MAX_TTL`        | deployment | `3600`  | 0.1.0 | The longest time, in seconds, a fetched metadata document is served from the cache, whatever its response states; its last valid copy is kept that much longer, for a refetch that fails transiently. |
+| `CIMD_FETCH_TIMEOUT_MS`     | deployment | `5000`  | 0.1.0 | The deadline, in milliseconds, for one whole metadata document fetch.                                                                                                                                 |
+| `CIMD_MAX_DOCUMENT_BYTES`   | deployment | `65536` | 0.1.0 | The largest metadata document, in bytes, the server accepts.                                                                                                                                          |
+| `DYNAMIC_CLIENT_BADGE_DAYS` | deployment | `30`    | 0.1.0 | How many days after dynamic registration the consent screen marks a client as newly registered; `0` turns the mark off.                                                                               |
+| `MAX_CLIENTS_PER_DEVELOPER` | deployment | `100`   | 0.1.0 | The most OAuth clients one developer account may own, at least 1.                                                                                                                                     |
 
 ### Enterprise-managed authorization (ID-JAG)
 
