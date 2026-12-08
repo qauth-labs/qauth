@@ -63,6 +63,11 @@ internal_port="${INTERNAL_PORT:-3443}"
 container="pqc-interop-${backend}"
 refused_container="pqc-interop-${backend}-refused"
 
+# The server imports this Ed25519 + ML-DSA-65 pair as the default realm's
+# token keys and keeps it, since a variable holds it (#1195). The mode names
+# ML-DSA-65 and no hash-based set: under the default mode the boot would give
+# the pair an SLH-DSA key, and its tokens would be v1-rc.1, which this
+# verifier does not read.
 JWT_PRIVATE_KEY="$(cat "$PQC_INTEROP_KEYS/ed25519.pem")"
 JWT_PUBLIC_KEY="$(cat "$PQC_INTEROP_KEYS/ed25519.pub.pem")"
 JWT_MLDSA_PRIVATE_KEY="$(cat "$PQC_INTEROP_KEYS/mldsa-seed")"
@@ -104,7 +109,7 @@ server_env=(
   -e EMAIL_FROM_ADDRESS='noreply@qauth.dev' \
   -e EMAIL_BASE_URL="$issuer" \
   -e HYBRID_SIGNING_ENABLED=true \
-  -e SIGNING_ALGORITHM_MODE='ed25519+ml-dsa-65'
+  -e SIGNING_ALGORITHM_MODE='ecdsa-p384+ml-dsa-65'
 )
 
 # Without the binding, a hybrid deployment's signer refuses to start unless
