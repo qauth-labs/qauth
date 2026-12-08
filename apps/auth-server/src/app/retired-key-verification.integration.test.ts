@@ -110,9 +110,13 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     await Promise.all(booted.splice(0).map(async (server) => server.close()));
   }
 
-  /** Empty the database through a throwaway server, so the next boot is a first one. */
+  /**
+   * Empty the database through a throwaway server, so the next boot is a first
+   * one. It holds no key variable: the harness's Ed25519 key would be refused
+   * beside a realm's waiting ES384 key (#1195).
+   */
   async function emptyDatabase(): Promise<void> {
-    const server = await bootAuthServer(variables());
+    const server = await bootAuthServer(noKeyVariables());
     await server.app.dbPool.query(truncateDomainTablesStatement());
     await server.close();
   }
@@ -495,12 +499,17 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   it.each(['next', 'compromised'] as const)(
     'refuses a token whose kid names a %s key',
     async (status) => {
-      const before = await boot(variables());
+      // A first boot with no key variable: the realm generates its classical
+      // key, P-384 since #1195. The boot after the change below generates a
+      // new active key of the same algorithm; an Ed25519 key waiting as
+      // `next` would refuse an active ES384 one beside it.
+      await emptyDatabase();
+      const before = await boot(noKeyVariables());
       await resetE2eState(before);
       await seedMachineClient(before);
       const { accessToken } = await userTokens(before);
       const machine = await machineToken(before);
-      const kid = await activeKid(before, 'EdDSA');
+      const kid = await activeKid(before, 'ES384');
 
       // The key that signed the tokens moves to `status` in the table. No
       // signer signs with a `next` key, so a token naming one exists only this

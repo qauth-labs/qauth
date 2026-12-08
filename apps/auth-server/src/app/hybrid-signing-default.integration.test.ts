@@ -116,8 +116,13 @@ describe('hybrid signing on by default (#1195)', () => {
       return;
     }
     // A throwaway server only to reach the stores: every test starts with
-    // none of the realm's keys, so its first boot is a first one.
-    const server = await bootAuthServer(baseEnvironment(requireInfra(), requireJwt()));
+    // none of the realm's keys, so its first boot is a first one. It holds no
+    // key variable: a realm an earlier test left with a planned ES384 set
+    // would refuse the harness's Ed25519 key.
+    const environment = baseEnvironment(requireInfra(), requireJwt());
+    delete environment['JWT_PRIVATE_KEY'];
+    delete environment['JWT_PUBLIC_KEY'];
+    const server = await bootAuthServer(environment);
     await server.app.dbPool.query(truncateDomainTablesStatement());
     await server.app.redis.flushdb();
     await server.close();

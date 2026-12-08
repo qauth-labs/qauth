@@ -402,7 +402,7 @@ describe('key creation integration (real Postgres)', () => {
       expect(created[0].pairId).toBe(rows[0].pair_id);
 
       const published = await publicRows(realmId);
-      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'OKP']);
+      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'EC']);
       for (const row of rows) {
         const material = await open(row);
         const publicRow = published.find((candidate) => candidate.kid === row.kid);

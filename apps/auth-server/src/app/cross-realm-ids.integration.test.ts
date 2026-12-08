@@ -199,14 +199,21 @@ async function expectSameAnswerAsUnknown(
 }
 
 /**
- * `token` with its header and claims as they are, signed by a fresh Ed25519
- * key that no realm holds: a forgery that names the same key.
+ * `token` with its header and claims as they are, signed by a fresh key of
+ * the header's algorithm that no realm holds: a forgery that names the same
+ * key. A realm created at run time signs ES384 (#1195), the default realm
+ * EdDSA with the harness's key.
  */
 async function forgedLike(token: string): Promise<string> {
   const [, payload] = token.split('.');
+  const header = decodeProtectedHeader(token) as CompactJWSHeaderParameters;
+  const { privateKey } =
+    header.alg === 'ES384'
+      ? generateKeyPairSync('ec', { namedCurve: 'P-384' })
+      : generateKeyPairSync('ed25519');
   return new CompactSign(Buffer.from(payload, 'base64url'))
-    .setProtectedHeader(decodeProtectedHeader(token) as CompactJWSHeaderParameters)
-    .sign(generateKeyPairSync('ed25519').privateKey);
+    .setProtectedHeader(header)
+    .sign(privateKey);
 }
 
 describe('an id from another realm is an unknown id (#489)', () => {
