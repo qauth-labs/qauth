@@ -197,6 +197,33 @@ describe('realm_keys integration (real Postgres)', () => {
       expect(active.every((key) => key.pairId === pairId)).toBe(true);
     });
 
+    it("allows two sets' partners of one algorithm, one per set, and one ML-DSA key outside a set (#1235)", async () => {
+      const realmId = await seedRealm();
+      const esSet = '0190a000-0000-7000-8000-00000000e384';
+      const rsaSet = '0190a000-0000-7000-8000-00000000a256';
+      await keys.create({ key: keyRow(realmId, { algorithm: 'ES384', pairId: esSet }) });
+      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: esSet }) });
+      await keys.create({ key: keyRow(realmId, { algorithm: 'RS256', pairId: rsaSet }) });
+      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }) });
+
+      // A second partner of one algorithm in a set is refused.
+      await expect(
+        keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: rsaSet }) })
+      ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active_partner' });
+      // A plain ML-DSA key (#1241) is one per realm, purpose and algorithm.
+      await keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }) });
+      await expect(
+        keys.create({ key: keyRow(realmId, { algorithm: 'ML-DSA-87', pairId: null }) })
+      ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
+      // A classical key in a set is still one per realm, purpose and algorithm.
+      await expect(
+        keys.create({ key: keyRow(realmId, { algorithm: 'RS256', pairId: esSet }) })
+      ).rejects.toMatchObject({ constraint: 'idx_realm_keys_one_active' });
+
+      const active = await keys.listByRealm(realmId, { status: 'active' });
+      expect(active.filter((key) => key.algorithm === 'ML-DSA-87')).toHaveLength(3);
+    });
+
     it('refuses an empty scope_id, which would collide with the unscoped key', async () => {
       const realmId = await seedRealm();
 
