@@ -97,9 +97,28 @@ describe.each([
   it('draws its state from the real input, not from a data attribute', () => {
     const { container } = render(<Toggle>A</Toggle>);
     const indicator = container.querySelector('[data-slot="indicator"]');
-    expect(indicator?.className).toContain('group-has-[:checked]:bg-primary');
-    expect(indicator?.className).toContain('group-has-[[aria-invalid=true]]:border-destructive');
-    expect(indicator?.className).toContain('group-has-[:focus-visible]:outline-ring');
+    expect(indicator?.className).toContain('group-has-[:checked]/toggle:bg-primary');
+    expect(indicator?.className).toContain(
+      'group-has-[[aria-invalid=true]]/toggle:border-destructive'
+    );
+    expect(indicator?.className).toContain('group-has-[:focus-visible]/toggle:outline-ring');
     expect(indicator?.className).not.toMatch(/data-\[|group-data-/);
+  });
+
+  it("reads only its own input, never an outer .group's", () => {
+    // An unnamed `group-has-[:checked]:` matches any ancestor with the class `group`: inside a
+    // `.group` row, ticking one box would draw every box as ticked. Each variant names its group.
+    const { container } = render(
+      <div className="group">
+        <Toggle>A</Toggle>
+      </div>
+    );
+    const tokens = [...container.querySelectorAll('[class]')].flatMap((element) =>
+      [...element.classList].filter((token) => token.startsWith('group'))
+    );
+    expect(tokens).toContain('group/toggle');
+    const variants = tokens.filter((token) => token.startsWith('group-'));
+    expect(variants.length).toBeGreaterThan(0);
+    for (const token of variants) expect(token).toMatch(/^group-[^/]+\/toggle:/);
   });
 });

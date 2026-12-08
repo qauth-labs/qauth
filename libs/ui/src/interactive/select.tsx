@@ -98,9 +98,9 @@ export function Select({
       autoFocus={autoFocus}
       disabledKeys={options.filter((option) => option.disabled).map((option) => option.value)}
       data-qauth-control="select"
-      className={cn('group flex flex-col gap-1.5', className)}
+      className={cn('group/select flex flex-col gap-1.5', className)}
     >
-      <AriaLabel className="text-foreground text-sm leading-none font-medium group-data-[disabled]:opacity-70">
+      <AriaLabel className="text-foreground text-sm leading-none font-medium group-data-[disabled]/select:opacity-70">
         {label}
       </AriaLabel>
       <AriaButton
@@ -109,7 +109,7 @@ export function Select({
           'ease-standard transition-colors duration-(--duration-fast)',
           'focus-visible:border-ring',
           'disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50',
-          'group-data-[invalid]:border-destructive group-data-[invalid]:focus-visible:outline-destructive'
+          'group-data-[invalid]/select:border-destructive group-data-[invalid]/select:focus-visible:outline-destructive'
         )}
       >
         <SelectValue className="data-[placeholder]:text-muted-foreground truncate" />

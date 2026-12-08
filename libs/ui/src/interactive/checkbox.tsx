@@ -28,23 +28,23 @@ export function Checkbox(props: CheckboxProps) {
       data-qauth-control="checkbox"
       className={cn('flex flex-col gap-1', props.className)}
     >
-      <CheckboxButton className="group text-foreground relative inline-flex w-fit cursor-pointer items-start gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+      <CheckboxButton className="group/toggle text-foreground relative inline-flex w-fit cursor-pointer items-start gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
         <span
           aria-hidden="true"
           data-slot="indicator"
           className={cn(
             'rounded-control border-input bg-background text-primary-foreground mt-0.5 inline-flex size-4 shrink-0 items-center justify-center border',
             'ease-standard transition-colors duration-(--duration-fast)',
-            'group-has-[:checked]:border-primary group-has-[:checked]:bg-primary',
-            'group-has-[[aria-invalid=true]]:border-destructive',
-            'group-has-[:focus-visible]:outline-ring group-has-[:focus-visible]:outline-(length:--focus-ring-width) group-has-[:focus-visible]:outline-offset-(--focus-ring-offset)',
-            'group-has-[[aria-invalid=true]:focus-visible]:outline-destructive'
+            'group-has-[:checked]/toggle:border-primary group-has-[:checked]/toggle:bg-primary',
+            'group-has-[[aria-invalid=true]]/toggle:border-destructive',
+            'group-has-[:focus-visible]/toggle:outline-ring group-has-[:focus-visible]/toggle:outline-(length:--focus-ring-width) group-has-[:focus-visible]/toggle:outline-offset-(--focus-ring-offset)',
+            'group-has-[[aria-invalid=true]:focus-visible]/toggle:outline-destructive'
           )}
         >
           <svg
             viewBox="0 0 16 16"
             fill="none"
-            className="hidden size-3 group-has-[:checked]:block"
+            className="hidden size-3 group-has-[:checked]/toggle:block"
             aria-hidden="true"
           >
             <path d="M3 8.5l3 3 7-7" stroke="currentColor" strokeWidth="2" />

@@ -112,6 +112,19 @@ describe('Select', () => {
     ).toBe('true');
   });
 
+  it("reads only its own state, never an outer .group's", () => {
+    const { container } = render(
+      <div className="group" data-invalid="">
+        <Select label="Language" options={LANGUAGES} />
+      </div>
+    );
+    const variants = [...container.querySelectorAll('[class]')].flatMap((element) =>
+      [...element.classList].filter((token) => token.startsWith('group-'))
+    );
+    expect(variants.length).toBeGreaterThan(0);
+    for (const token of variants) expect(token).toMatch(/^group-[^/]+\/select:/);
+  });
+
   it('shows the placeholder while nothing is chosen', () => {
     render(<Select label="Language" options={LANGUAGES} placeholder="Choose one" />);
     expect(screen.getByRole('button', { name: 'Choose one Language' })).toBeTruthy();

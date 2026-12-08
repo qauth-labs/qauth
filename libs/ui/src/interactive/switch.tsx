@@ -30,24 +30,24 @@ export function Switch(props: SwitchProps) {
       data-qauth-control="switch"
       className={cn('flex flex-col gap-1', props.className)}
     >
-      <SwitchButton className="group text-foreground relative inline-flex w-fit cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+      <SwitchButton className="group/toggle text-foreground relative inline-flex w-fit cursor-pointer items-center gap-2 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
         <span
           aria-hidden="true"
           data-slot="indicator"
           className={cn(
             'rounded-control border-input bg-muted inline-flex h-5 w-9 shrink-0 items-center border p-0.5',
             'ease-standard transition-colors duration-(--duration-fast)',
-            'group-has-[:checked]:border-primary group-has-[:checked]:bg-primary',
-            'group-has-[[aria-invalid=true]]:border-destructive',
-            'group-has-[:focus-visible]:outline-ring group-has-[:focus-visible]:outline-(length:--focus-ring-width) group-has-[:focus-visible]:outline-offset-(--focus-ring-offset)',
-            'group-has-[[aria-invalid=true]:focus-visible]:outline-destructive'
+            'group-has-[:checked]/toggle:border-primary group-has-[:checked]/toggle:bg-primary',
+            'group-has-[[aria-invalid=true]]/toggle:border-destructive',
+            'group-has-[:focus-visible]/toggle:outline-ring group-has-[:focus-visible]/toggle:outline-(length:--focus-ring-width) group-has-[:focus-visible]/toggle:outline-offset-(--focus-ring-offset)',
+            'group-has-[[aria-invalid=true]:focus-visible]/toggle:outline-destructive'
           )}
         >
           <span
             className={cn(
               'rounded-control bg-muted-foreground size-3.5',
               'ease-standard transition-transform duration-(--duration-fast)',
-              'group-has-[:checked]:bg-primary-foreground group-has-[:checked]:translate-x-4'
+              'group-has-[:checked]/toggle:bg-primary-foreground group-has-[:checked]/toggle:translate-x-4'
             )}
           />
         </span>
