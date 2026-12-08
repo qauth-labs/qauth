@@ -198,7 +198,9 @@ const NOTHING_ELSE = {
  *   (`logout+jwt`, with the `token_signing` key that signs the ID tokens, as
  *   OpenID Connect Back-Channel Logout 1.0 §2.4 asks, #624) and webhook
  *   messages (#547), and no other token of either key: the signer holds both
- *   kinds of event token to their claims (`eventTokenClaimsProblem`). It
+ *   kinds of event token to their claims (`eventTokenClaimsProblem`). While
+ *   hybrid signing is on, it has both signed hybrid (`signHybrid`, ADR-022
+ *   §5, #1235), held to the same two types. It
  *   holds no secret: it
  *   sends the message to the signer and gets the signature header back. It
  *   may decrypt, never encrypt, and only a ciphertext whose `context` starts
@@ -278,6 +280,8 @@ export const SIGNER_POLICY: Readonly<Record<SignerCaller, SignerGrant>> = freeze
   delivery: {
     ...NOTHING_ELSE,
     signJws: ['secevent+jwt', 'logout+jwt'],
+    // The same two types as hybrid tokens (ADR-022 §5, #1235).
+    signHybrid: true,
     signWebhook: true,
     decrypt: [DELIVERY_SECRET_CONTEXT_PREFIX],
     ...PUBLIC_READS,

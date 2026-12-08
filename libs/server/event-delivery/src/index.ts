@@ -39,6 +39,8 @@ export {
   type DeliveryStore,
   type DestinationTypeRule,
   type EventSubjectRef,
+  type EventTokenRequest,
   ROUTE_BACKFILL_MAX_MS,
   type RouteDestination,
+  type SignedEventToken,
 } from './lib/types';

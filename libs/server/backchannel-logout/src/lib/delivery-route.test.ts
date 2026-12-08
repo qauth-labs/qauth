@@ -13,6 +13,7 @@ import {
   type BackchannelLogoutClientSource,
   createBackchannelLogoutRoute,
 } from './delivery-route';
+import { logoutRequestBody } from './logout-token';
 
 const REALM = '0192a000-0000-7000-8000-000000000001';
 const OTHER_REALM = '0192a000-0000-7000-8000-000000000002';
@@ -93,7 +94,7 @@ function setup(
   });
   const signer: DeliverySigner = {
     signWebhook: vi.fn(),
-    signEventToken: vi.fn(async () => 'signed.logout.token'),
+    signEventToken: vi.fn(async () => ({ token: 'signed.logout.token' })),
     decrypt: vi.fn(),
   };
   const route = createBackchannelLogoutRoute({ clients, egress: { request }, now: () => NOW });
@@ -166,6 +167,31 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
     });
   });
 
+  it('POSTs a hybrid logout token with its detached signatures beside it (ADR-022 §3, #1235)', async () => {
+    const { route, request, signer, context } = setup();
+    vi.mocked(signer.signEventToken).mockResolvedValueOnce({
+      token: 'h.p.s',
+      pqcSignature: 'ml-dsa_signature',
+      pqcHbsSignature: 'slh-dsa_signature',
+    });
+
+    await route.deliver(delivery, ended(), context);
+
+    const body = new URLSearchParams(request.mock.calls[0][0].body as string);
+    expect(Object.fromEntries(body)).toEqual({
+      logout_token: 'h.p.s',
+      logout_token_pqc_signature: 'ml-dsa_signature',
+      logout_token_pqc_hbs_signature: 'slh-dsa_signature',
+    });
+  });
+
+  it('builds the form body of a classical token, and of a hybrid one without an SLH-DSA key', () => {
+    expect(logoutRequestBody({ token: 'a.b.c' })).toBe('logout_token=a.b.c');
+    expect(logoutRequestBody({ token: 'a.b.c', pqcSignature: 'sig' })).toBe(
+      'logout_token=a.b.c&logout_token_pqc_signature=sig'
+    );
+  });
+
   it('POSTs to a URI with a query as it was registered, and keeps the query (§2.2)', async () => {
     const uri = 'https://rp.example/backchannel?tenant=a&x=1';
     const { route, request, context } = setup({ found: client({ uri }) });
@@ -190,7 +216,7 @@ describe('createBackchannelLogoutRoute (OpenID Connect Back-Channel Logout 1.0, 
       listDestinations: vi.fn(async () => []),
       findForDelivery: vi.fn(async () => client()),
     };
-    const signEventToken = vi.fn(async () => 't');
+    const signEventToken = vi.fn(async () => ({ token: 't' }));
     const route = createBackchannelLogoutRoute({
       clients,
       egress: {

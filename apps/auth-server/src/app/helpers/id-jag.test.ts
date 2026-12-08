@@ -160,6 +160,8 @@ function fastifyStub() {
     fastify: {
       redis,
       signer: SIGNER.signer,
+      // Classical: the hybrid ID-JAG (#1235) is covered by the token route's tests.
+      jwtUtils: { isHybridSigningEnabled: () => false },
       log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any,

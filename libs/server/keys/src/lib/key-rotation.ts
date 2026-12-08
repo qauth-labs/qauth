@@ -27,6 +27,7 @@ import {
   type KeyAlgorithm,
   type KeyPurpose,
   type KeyPurposeDefinition,
+  leadsHybridSet,
 } from './key-purposes';
 import {
   AUTOMATIC_ROTATION_PURPOSES,
@@ -389,8 +390,8 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     algorithm: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): KeyAlgorithm | undefined {
-    if (!hybridSigning || !isLeadAlgorithm(definition, algorithm)) return undefined;
-    return pairCompanionOf(definition, keys);
+    if (!hybridSigning || !leadsHybridSet(definition, algorithm)) return undefined;
+    return pairCompanionOf(definition, keys, algorithm);
   }
 
   /**
@@ -404,20 +405,22 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
     algorithm: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): true | undefined {
-    if (!hybridSigning || !isLeadAlgorithm(definition, algorithm)) return undefined;
-    return pairHasHashBasedKey(definition, keys) ? true : undefined;
+    if (!hybridSigning || !leadsHybridSet(definition, algorithm)) return undefined;
+    return pairHasHashBasedKey(definition, keys, algorithm) ? true : undefined;
   }
 
   /**
-   * The move of the realm's key set of `purpose` to the mode's (#1195,
-   * `keyMoveOf`), unless a key variable holds its key: then the realm stays
-   * as it is, and the key boot step says what to do.
+   * The move of the realm's key set of `purpose` in the key place `place`
+   * names to the mode's (#1195, #1235, `keyMoveOf`), unless a key variable
+   * holds its key: then the realm stays as it is, and the key boot step says
+   * what to do.
    */
   function movableKeyMove(
     purpose: KeyPurpose,
+    place: KeyAlgorithm,
     keys: readonly StoredKeySummary[]
   ): KeyMove | undefined {
-    const move = keyMoveOf({ purpose, keys, enabledSignatureAlgorithms, hybridSigning });
+    const move = keyMoveOf({ purpose, place, keys, enabledSignatureAlgorithms, hybridSigning });
     if (move === undefined || options.heldKids?.().has(move.from.kid) === true) return undefined;
     return move;
   }
@@ -484,7 +487,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       for (const algorithm of places) {
         const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
         const at = now();
-        const move = movableKeyMove(purpose, keys);
+        const move = movableKeyMove(purpose, algorithm, keys);
         const plan = planKeyRotation({
           purpose,
           algorithm,
@@ -530,10 +533,10 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           // otherwise mint such tokens for the whole retention.
           const leavesSetlessKey =
             plan.outgoing.some(
-              (key) => key.pairId === null && isLeadAlgorithm(definition, key.algorithm)
+              (key) => key.pairId === null && leadsHybridSet(definition, key.algorithm)
             ) &&
             plan.incoming.some(
-              (key) => key.pairId !== null && isLeadAlgorithm(definition, key.algorithm)
+              (key) => key.pairId !== null && leadsHybridSet(definition, key.algorithm)
             );
           const retainedUntil =
             lifetimeMs === null
@@ -649,11 +652,15 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       await store.lockRealm(realmId, tx);
       const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
       const at = now();
-      const move = movableKeyMove(purpose, keys);
       // Every key place is planned before anything is written or consumed,
       // so a refusal leaves the approval unused.
-      const plans: { readonly algorithm: KeyAlgorithm; readonly plan: KeyRotationNowPlan }[] = [];
+      const plans: {
+        readonly algorithm: KeyAlgorithm;
+        readonly plan: KeyRotationNowPlan;
+        readonly move: KeyMove | undefined;
+      }[] = [];
       for (const algorithm of places) {
+        const move = movableKeyMove(purpose, algorithm, keys);
         const plan = planKeyRotationNow({
           purpose,
           algorithm,
@@ -664,7 +671,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
           ...(move === undefined ? {} : { move }),
         });
         if (plan.action === 'refuse') throw new KeyChangeRefusedError(plan.reason, plan.message);
-        if (plan.action !== 'none') plans.push({ algorithm, plan });
+        if (plan.action !== 'none') plans.push({ algorithm, plan, move });
       }
       if (plans.length === 0) {
         throw new KeyChangeRefusedError(
@@ -688,7 +695,7 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
       }
 
       const next: RotatedNowKeys[] = [];
-      for (const { algorithm, plan } of plans) {
+      for (const { algorithm, plan, move } of plans) {
         if (plan.action === 'keep') {
           // The waiting key's own algorithm, which may be the other one of
           // its key place (#1245).

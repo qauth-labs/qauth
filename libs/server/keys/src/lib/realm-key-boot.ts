@@ -79,12 +79,21 @@ import type { WrappedSignerKey } from './signer-key-store';
  *    the operator's: its realm does not move, and the step logs what to do,
  *    or, with hybrid signing on and a classical key without a partner,
  *    refuses to boot.
+ * 5a. With hybrid signing on, the realm's other classical keys move to sets
+ *    of their own the same way (#1235, ADR-022 §5, `setMoves`): an RS256
+ *    token key gets a new RS256 key with an ML-DSA key and, where the mode
+ *    names it, an SLH-DSA key, and the event key a new set of the mode's
+ *    classical algorithm. Each set is new, published ahead and switched to
+ *    by the scheduled rotation; no partner is ever paired with a key that
+ *    exists. An RS256 key a variable holds keeps signing classical ID tokens
+ *    alone, and the step logs what to do.
  * 6. `provisionRealmKeys` creates the standard keys still missing:
  *    `event_signing` and `data_at_rest`, and `token_signing` and `cookie_hmac`
  *    on a fresh deployment.
  * 7. A fresh realm, one that had no `token_signing` key and imported none,
  *    also gets an RS256 `token_signing` key: OpenID Connect requires an OP to
- *    sign ID tokens with RS256.
+ *    sign ID tokens with RS256. With hybrid signing on, it is a set of its
+ *    own (#1235).
  *
  * A variable that holds a key the store keeps, but not as its active key (a
  * key a replacement retired), changes nothing: the step reports it in
@@ -235,7 +244,25 @@ export interface RealmKeysBootResult {
   readonly generated: readonly CreatedKey[];
   /** The move of the realm's token key set (#1195), or `undefined` when it need not move. */
   readonly move: RealmKeyMoveOutcome | undefined;
+  /**
+   * The moves of the realm's other key sets to hybrid sets (#1235, ADR-022
+   * §5): its RS256 token key's, and its event key's. Empty when none must
+   * move.
+   */
+  readonly setMoves: readonly RealmKeySetMoveOutcome[];
 }
+
+/**
+ * What the boot step did about moving one of the realm's other key sets, its
+ * RS256 token key's or its event key's, to a hybrid set (#1235): the outcome
+ * of {@link RealmKeyMoveOutcome}, with the purpose and the key place. A key a
+ * variable holds is `held`, and signs classical tokens alone until the
+ * operator removes the variable: unlike the realm's main token key, it does
+ * not stop the boot, since the realm still signs hybrid access tokens.
+ */
+export type RealmKeySetMoveOutcome = RealmKeyMoveOutcome & {
+  readonly purpose: 'token_signing' | 'event_signing';
+};
 
 /**
  * Run the key boot step for one realm. See the module comment for the steps
@@ -349,6 +376,26 @@ export async function bootRealmKeys<Tx>(
         tx
       );
       if (move?.kind === 'planned') generated.push(...move.keys);
+      // The realm's other classical keys move to sets of their own (#1235):
+      // the RS256 token key, and the event key.
+      const setMoves: RealmKeySetMoveOutcome[] = [];
+      for (const [purpose, place] of OTHER_SET_PLACES) {
+        const outcome = await moveKeySet(
+          factory,
+          store,
+          realmId,
+          options,
+          { purpose, place },
+          held,
+          importedNow,
+          at,
+          prepublishMs,
+          tx
+        );
+        if (outcome === undefined) continue;
+        if (outcome.kind === 'planned') generated.push(...outcome.keys);
+        setMoves.push(Object.freeze({ ...outcome, purpose }));
+      }
       generated.push(...(await factory.provisionRealmKeys(realmId, { tx })));
       const fresh =
         tokenKeysBefore.length === 0 && !toImport.some((key) => key.purpose === 'token_signing');
@@ -362,7 +409,7 @@ export async function bootRealmKeys<Tx>(
           }))
         );
       }
-      return { imported, replaced, alreadyStored, inactive, generated, move };
+      return { imported, replaced, alreadyStored, inactive, generated, move, setMoves };
     });
   } finally {
     for (const key of keys) key.material.fill(0);
@@ -370,6 +417,16 @@ export async function bootRealmKeys<Tx>(
 }
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The key places whose sets move after the realm's main token key's (#1235,
+ * ADR-022 §5): the RS256 token key, and the event key's classical place.
+ */
+const OTHER_SET_PLACES: readonly (readonly ['token_signing' | 'event_signing', KeyAlgorithm])[] =
+  Object.freeze([
+    Object.freeze(['token_signing', 'RS256'] as const),
+    Object.freeze(['event_signing', KEY_PURPOSES.event_signing.defaultAlgorithm] as const),
+  ]);
 
 /**
  * Move the realm's token key set to the one the mode gives a new realm, once
@@ -393,10 +450,50 @@ async function moveTokenKeys<Tx>(
   prepublishMs: number,
   tx: Tx
 ): Promise<RealmKeyMoveOutcome | undefined> {
+  return moveKeySet(
+    factory,
+    store,
+    realmId,
+    options,
+    {
+      purpose: 'token_signing',
+      place: KEY_PURPOSES.token_signing.defaultAlgorithm,
+    },
+    held,
+    importedNow,
+    at,
+    prepublishMs,
+    tx
+  );
+}
+
+/**
+ * Move one key set of the realm, the one of `target.place` in
+ * `target.purpose`, to the set the mode gives a new realm (#1195, #1235):
+ * {@link moveTokenKeys} for the realm's main token key; the same for its
+ * RS256 token key and its event key, which move only to a hybrid set. A key a
+ * variable holds stops the boot only when it is the realm's main token key.
+ */
+async function moveKeySet<Tx>(
+  factory: RotationKeyFactory<Tx>,
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms' | 'hybridSigning'>,
+  target: { readonly purpose: 'token_signing' | 'event_signing'; readonly place: KeyAlgorithm },
+  held: ReadonlyMap<string, readonly string[]>,
+  importedNow: ReadonlySet<string>,
+  at: number,
+  prepublishMs: number,
+  tx: Tx
+): Promise<RealmKeyMoveOutcome | undefined> {
   const hybridSigning = options.hybridSigning === true;
-  const keys = await store.listByRealm(realmId, { purpose: 'token_signing', scopeId: null }, tx);
+  const { purpose, place } = target;
+  const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
+  const mainTokenKey = purpose === 'token_signing' && isLeadAlgorithm(definition, place);
+  const keys = await store.listByRealm(realmId, { purpose, scopeId: null }, tx);
   const move = keyMoveOf({
-    purpose: 'token_signing',
+    purpose,
+    place,
     keys,
     enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
     hybridSigning,
@@ -406,9 +503,10 @@ async function moveTokenKeys<Tx>(
   const fromAlgorithm = move.from.algorithm as KeyAlgorithm;
   const { reasons } = move;
 
-  const variables = held.get(fromKid);
+  // Only token keys come from variables.
+  const variables = purpose === 'token_signing' ? held.get(fromKid) : undefined;
   if (variables !== undefined) {
-    if (hybridSigning && reasons.includes('hybrid_set')) {
+    if (mainTokenKey && hybridSigning && reasons.includes('hybrid_set')) {
       const named = variables.join(' and ');
       // A key the store does not hold yet (an upgrade from a release before
       // the key store, #485) would be lost with the variable: the realm
@@ -436,9 +534,8 @@ async function moveTokenKeys<Tx>(
     });
   }
 
-  const definition: KeyPurposeDefinition = KEY_PURPOSES.token_signing;
   const waiting = keys.find(
-    (key) => key.status === 'next' && isLeadAlgorithm(definition, key.algorithm)
+    (key) => key.status === 'next' && shareKeyPlace(definition, key.algorithm, place)
   );
   if (waiting !== undefined || (move.from.activateAt ?? move.from.createdAt) > at) {
     return Object.freeze({
@@ -454,7 +551,7 @@ async function moveTokenKeys<Tx>(
   const created = await factory.createPlannedNextKey(
     {
       realmId,
-      purpose: 'token_signing',
+      purpose,
       algorithm: move.algorithm,
       ...(move.companion === undefined ? {} : { companion: move.companion }),
       ...(move.hashBased === undefined ? {} : { hashBased: move.hashBased }),

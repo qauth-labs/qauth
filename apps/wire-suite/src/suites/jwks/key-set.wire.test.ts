@@ -27,8 +27,11 @@ const ML_DSA_ALGORITHMS = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
  */
 const SLH_DSA_ALGORITHMS = ['SLH-DSA-SHA2-128f'];
 
-/** The classical algorithms of a realm's token key, which name their set. */
-const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384'];
+/**
+ * The classical algorithms of a realm's token keys, which name their set: an
+ * RS256 key leads a set of its own too (ADR-022 §5, #1235).
+ */
+const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384', 'RS256'];
 
 /** `application/jwk-set+json` (RFC 7517 §8.5); plain JSON is accepted too. */
 const JWK_SET_CONTENT_TYPE = /^application\/(jwk-set\+)?json\b/i;

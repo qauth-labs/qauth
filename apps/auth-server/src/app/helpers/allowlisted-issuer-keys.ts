@@ -1,6 +1,10 @@
 import {
   importPublicSigningJwk,
+  type IssuerPqcRequirement,
+  issuerPqcRequirementOf,
   type JwsAlgorithm,
+  PQC_ALGS_JWK_MEMBER,
+  pqcAlgsOf,
   type SigningKey,
 } from '@qauth-labs/core-crypto';
 import { type EgressSource, hostForLog, isEgressError } from '@qauth-labs/fastify-plugin-egress';
@@ -114,6 +118,10 @@ const MAX_JWKS_KEYS = 50;
 const issuerMetadataSchema = z.object({
   issuer: z.string().min(1).max(MAX_ISSUER_LENGTH),
   jwks_uri: z.string().min(1).max(MAX_ISSUER_LENGTH),
+  // Where the issuer hands out its tokens' detached post-quantum signatures
+  // (ADR-022 §2, #1235). One it cannot read is left out, never a refusal of
+  // the document: the fallback below applies then.
+  pqc_signature_endpoint: z.string().min(1).max(MAX_ISSUER_LENGTH).optional().catch(undefined),
 });
 
 type IssuerMetadata = z.infer<typeof issuerMetadataSchema>;
@@ -122,7 +130,7 @@ type IssuerMetadata = z.infer<typeof issuerMetadataSchema>;
  * JWK members that carry PRIVATE key material. Mirrors the list
  * `importPublicSigningJwk` refuses on.
  */
-const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k'] as const;
+const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'priv'] as const;
 
 /**
  * A single published verification key.
@@ -145,6 +153,9 @@ const issuerJwkSchema = z
     y: z.string().min(1).max(2048).optional(),
     n: z.string().min(1).max(8192).optional(),
     e: z.string().min(1).max(64).optional(),
+    // A post-quantum public key (`kty: AKP`, draft-ietf-cose-dilithium):
+    // ML-DSA-87's is 2592 bytes, 3456 characters of base64url.
+    pub: z.string().min(1).max(8192).optional(),
   })
   .refine((jwk) => PRIVATE_JWK_MEMBERS.every((member) => jwk[member] === undefined), {
     message: 'a published verification key must not carry private key material',
@@ -159,6 +170,12 @@ const issuerJwkSchema = z
     ...(jwk.y !== undefined ? { y: jwk.y } : {}),
     ...(jwk.n !== undefined ? { n: jwk.n } : {}),
     ...(jwk.e !== undefined ? { e: jwk.e } : {}),
+    ...(jwk.pub !== undefined ? { pub: jwk.pub } : {}),
+    // Kept only when it reads as a list of algorithms: one that does not
+    // leaves the stricter rule of ADR-022 §4 in force for the key.
+    ...(pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]) === undefined
+      ? {}
+      : { [PQC_ALGS_JWK_MEMBER]: pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]) }),
   }));
 
 const issuerJwksSchema = z.object({
@@ -196,6 +213,21 @@ export interface IssuerKeyRequest {
   readonly forceRefresh?: boolean;
 }
 
+/**
+ * What an issuer's JWKS says of a token's post-quantum half (ADR-022 §4 and
+ * its #1195 amendment, #1235): the signatures a token the resolved key
+ * verified must carry and the keys they verify with
+ * ({@link issuerPqcRequirementOf}), and where to fetch them.
+ */
+export interface IssuerPostQuantum extends IssuerPqcRequirement {
+  /**
+   * The reference endpoint (ADR-022 §2): the discovery document's
+   * `pqc_signature_endpoint`, else `<issuer>/pqc/signature`, where QAuth
+   * serves it.
+   */
+  readonly signatureEndpoint: string;
+}
+
 /** A verification key, plus the issuer identity that obtaining it established. */
 export interface ResolvedIssuerKey {
   /** The public key to verify the token with. */
@@ -205,6 +237,29 @@ export interface ResolvedIssuerKey {
    * token's own text. Callers compare the verified `iss` with this.
    */
   readonly identifier: string;
+  /**
+   * The post-quantum half the issuer's JWKS requires of a token this key
+   * verifies (#1235). Absent from a resolver that does not read it: its
+   * caller then requires none.
+   */
+  readonly postQuantum?: IssuerPostQuantum;
+}
+
+/**
+ * What the issuer's JWKS requires of a token that `jwk` verified, and where
+ * its signatures are fetched: `metadataEndpoint`, the discovery document's,
+ * else `<identifier>/pqc/signature`.
+ */
+export function issuerPostQuantumOf(
+  jwks: { readonly keys: readonly Readonly<Record<string, unknown>>[] },
+  jwk: Readonly<Record<string, unknown>>,
+  identifier: string,
+  metadataEndpoint: string | undefined
+): IssuerPostQuantum {
+  return {
+    ...issuerPqcRequirementOf(jwks.keys, jwk),
+    signatureEndpoint: metadataEndpoint ?? `${identifier}/pqc/signature`,
+  };
 }
 
 /**
@@ -642,7 +697,11 @@ export function createAllowlistedIssuerKeyResolver(
 
     try {
       const key = await importPublicSigningJwk(jwk, request.algorithm);
-      return { key, identifier };
+      return {
+        key,
+        identifier,
+        postQuantum: issuerPostQuantumOf(jwks, jwk, identifier, metadata.pqc_signature_endpoint),
+      };
     } catch {
       // A published key that cannot be imported under the algorithm the token
       // declares is not a match: resolving nothing is the fail-closed answer.

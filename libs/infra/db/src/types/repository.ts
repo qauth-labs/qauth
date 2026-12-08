@@ -1504,8 +1504,10 @@ export interface RealmKeysRepository {
    * rows exist afterwards or neither does.
    *
    * @throws UniqueConstraintError on a `kid` already used in the realm
-   * (`realm_keys_realm_id_kid_unique`) or a second `active` key for the same
-   * realm, purpose, scope and algorithm (`idx_realm_keys_one_active`)
+   * (`realm_keys_realm_id_kid_unique`), a second `active` key for the same
+   * realm, purpose, scope and algorithm (`idx_realm_keys_one_active`), or,
+   * for a hybrid set's ML-DSA or SLH-DSA partner, a second `active` partner
+   * of the same set and algorithm (`idx_realm_keys_one_active_partner`, #1235)
    */
   create(input: NewRealmKeyInput, tx?: DbClient): Promise<RealmKey>;
   /** Find a key by `kid` within a realm, without its wrapped material. */

@@ -389,11 +389,29 @@ describe('the token response carries the access token signature beside it (#1233
       expect(response.headers['cache-control']).toMatch(/no-store/);
     });
 
-    it('puts no signature member beside the ID token, which is classical until #1235', () => {
+    it('puts the ID token’s own signatures beside it, both of them, which the relying party verifies (#1235)', async () => {
       const body = bodyOf(answer('authorization_code'));
-      expect(typeof body['id_token']).toBe('string');
-      expect(decodeProtectedHeader(String(body['id_token']))).not.toHaveProperty('pqc_alg');
-      expect(body).not.toHaveProperty('id_token_pqc_signature');
+      const idToken = String(body['id_token']);
+      expect(decodeProtectedHeader(idToken)).toMatchObject({
+        pqc_alg: PQC_ALG_ML_DSA_87,
+        pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      });
+      const signature = body['id_token_pqc_signature'];
+      expect(typeof signature).toBe('string');
+      expect(await verifies(idToken, String(signature))).toBe(true);
+      expect(await verifies(String(body['access_token']), String(signature))).toBe(false);
+      const reference = await app().inject({
+        method: 'GET',
+        url: `/pqc/signature?digest=${jwsSigningInputDigest(idToken)}`,
+      });
+      expect(reference.statusCode, reference.body).toBe(200);
+      expect(reference.json<Record<string, unknown>>()).toMatchObject({
+        pqc_signature: signature,
+        pqc_hbs_signature: body['id_token_pqc_hbs_signature'],
+      });
+      // The access token's hash-based signature stays at the reference
+      // endpoint: only a body whose receiver verifies the token carries it.
+      expect(body).not.toHaveProperty('access_token_pqc_hbs_signature');
     });
   });
 

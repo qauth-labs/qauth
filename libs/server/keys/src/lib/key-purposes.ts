@@ -226,6 +226,13 @@ export interface KeyPurposeDefinition {
  *   so it is neither published nor rotated automatically.
  * - `agent_wrap` is one AES-256-GCM key per realm. It wraps uploaded upstream
  *   keys and pass-through tokens (ADR-016 §4).
+ * - `token_signing` and `event_signing` keys sign hybrid while hybrid signing
+ *   is on (ADR-022 §5, #1235): every classical key of either purpose, the
+ *   realm's EdDSA or ES384 key and an RS256 key alike, leads a set of its
+ *   own ({@link leadsHybridSet}), with an ML-DSA key and, where the mode names
+ *   it, an SLH-DSA key under its `pair_id`. A set's partners are never shared
+ *   with another set, so a realm with an ES384 and an RS256 token key holds
+ *   two ML-DSA keys of the purpose, one in each set.
  * - `ml_dsa_token_signing` (#1241, ADR-022 as amended 2026-12-06) holds the
  *   keys of plain ML-DSA tokens: an ID token for a client that registered
  *   `id_token_signed_response_alg` with an ML-DSA value, its logout tokens,
@@ -273,12 +280,20 @@ export const KEY_PURPOSES = freezeRegistry({
   event_signing: {
     description: 'Signs Security Event Tokens.',
     kind: 'signing',
-    algorithms: ['EdDSA', 'ES384', 'RS256'],
-    defaultAlgorithm: 'EdDSA',
+    algorithms: ['EdDSA', 'ES384', 'RS256', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
+    // ES384 since #1235, as the token key's since #1195: the event key moves
+    // with its post-quantum partners (ADR-022 §7, step 5).
+    defaultAlgorithm: 'ES384',
     leadAlgorithms: ['EdDSA', 'ES384'],
     scoped: false,
     published: true,
     rotation: AUTOMATIC,
+    // Every Security Event Token is hybrid while hybrid signing is on
+    // (ADR-022 §5, #1235): the event key leads a set of its own, as the
+    // token key does, with the same companions.
+    hybridCompanion: 'ML-DSA-87',
+    hybridCompanions: ['ML-DSA-65', 'ML-DSA-87'],
+    hashBasedCompanion: 'SLH-DSA-SHA2-128f',
   },
   federation_entity: {
     description: "Signs the realm's OpenID Federation entity statements.",
@@ -446,6 +461,23 @@ export function isHashBasedCompanion(definition: KeyPurposeDefinition, algorithm
  */
 export function isSetCompanion(definition: KeyPurposeDefinition, algorithm: string): boolean {
   return isHybridCompanion(definition, algorithm) || isHashBasedCompanion(definition, algorithm);
+}
+
+/**
+ * Whether a key of `algorithm` leads a hybrid set of `definition` (ADR-022
+ * §5, #1235): the purpose pairs its keys, and `algorithm` is one of its
+ * classical algorithms, not a set's partner. For `token_signing` and
+ * `event_signing` that is EdDSA, ES384 and RS256: each classical key gets
+ * partners of its own, and its set is generated, published, rotated and
+ * retired together. The lead algorithms ({@link leadAlgorithmsOf}) are one
+ * key place among them; RS256 is a place of its own, beside it.
+ */
+export function leadsHybridSet(definition: KeyPurposeDefinition, algorithm: string): boolean {
+  return (
+    hybridCompanionsOf(definition).length > 0 &&
+    (definition.algorithms as readonly string[]).includes(algorithm) &&
+    !isSetCompanion(definition, algorithm)
+  );
 }
 
 /** The one hash-based parameter set a hybrid set takes (ADR-022). */

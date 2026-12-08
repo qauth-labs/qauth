@@ -431,7 +431,9 @@ export async function verifyHybrid(
   //    which, since `jose` checks the key's type against the header `alg`.
   const { claims, protectedHeader } = await verifyWithHeader(hybrid.token, keys.ed, {
     ...options,
-    algorithms: [...HYBRID_CLASSICAL_ALGORITHMS],
+    algorithms: (options.classicalAlgorithms ?? HYBRID_CLASSICAL_ALGORITHMS).filter((algorithm) =>
+      HYBRID_VERIFY_CLASSICAL_ALGORITHMS.includes(algorithm)
+    ),
   });
 
   // 2. Read the issuer's PQC assertion from the AUTHENTICATED header only.
@@ -585,7 +587,32 @@ export interface HybridVerifyPolicy {
    * it signs, so its own check accepts no `v1-rc.1` token before #1248.
    */
   pqcVersions?: readonly PqcParallelHybridId[];
+  /**
+   * The classical algorithms the token's `alg` may be (#1235): EdDSA and
+   * ES384 by default ({@link HYBRID_CLASSICAL_ALGORITHMS}), the classical
+   * halves of an access token. The carrier allows any classical algorithm
+   * (ADR-022 §5), so a verifier of an ID token, a logout token or a SET whose
+   * key may be RS256, or of another issuer's token, names it here. Only the
+   * four of {@link HybridVerifyClassicalAlgorithm} are let in, whatever the
+   * list holds; `keys.ed` must still be a key of the token's `alg`.
+   */
+  classicalAlgorithms?: readonly HybridVerifyClassicalAlgorithm[];
 }
+
+/**
+ * A classical algorithm {@link verifyHybrid} may let in (#1235): those of
+ * {@link HYBRID_CLASSICAL_ALGORITHMS}; RS256, which an ID token, a logout
+ * token or a SET of a realm with an RS256 key is signed with; and ES256,
+ * which another issuer's token may be signed with.
+ */
+export type HybridVerifyClassicalAlgorithm = HybridClassicalAlgorithm | 'RS256' | 'ES256';
+
+/** Every algorithm {@link HybridVerifyPolicy.classicalAlgorithms} may name. */
+const HYBRID_VERIFY_CLASSICAL_ALGORITHMS: readonly string[] = [
+  ...HYBRID_CLASSICAL_ALGORITHMS,
+  'RS256',
+  'ES256',
+];
 
 /**
  * Check the hash-based signature of a token whose signed header asserts one,

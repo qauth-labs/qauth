@@ -143,7 +143,9 @@ describe('logout token (OpenID Connect Back-Channel Logout 1.0 §2.4, #624)', ()
 
 describe('logout request body (OpenID Connect Back-Channel Logout 1.0 §2.5, #624)', () => {
   it('is the form-encoded logout_token parameter', () => {
-    expect(logoutRequestBody('a.b-c_d.e')).toBe('logout_token=a.b-c_d.e');
-    expect(new URLSearchParams(logoutRequestBody('x+y/z')).get('logout_token')).toBe('x+y/z');
+    expect(logoutRequestBody({ token: 'a.b-c_d.e' })).toBe('logout_token=a.b-c_d.e');
+    expect(new URLSearchParams(logoutRequestBody({ token: 'x+y/z' })).get('logout_token')).toBe(
+      'x+y/z'
+    );
   });
 });

@@ -34,6 +34,7 @@ import {
   type KeyPurpose,
   type KeyPurposeDefinition,
   leadAlgorithmsOf,
+  leadsHybridSet,
   namesHashBasedSet,
   shareKeyPlace,
   STANDARD_REALM_KEY_PURPOSES,
@@ -68,9 +69,10 @@ export interface KeyFactoryOptions<Tx> {
    */
   readonly enabledSignatureAlgorithms: readonly SignatureAlgorithm[];
   /**
-   * `HYBRID_SIGNING_ENABLED`. When on, a new EdDSA or ES384 `token_signing`
-   * key is created together with an ML-DSA key, and both share one `pair_id`
-   * (ADR-005).
+   * `HYBRID_SIGNING_ENABLED`. When on, a new classical `token_signing` or
+   * `event_signing` key (EdDSA, ES384 or RS256, #1235) is created together
+   * with an ML-DSA key, and an SLH-DSA key where the mode names it, and they
+   * share one `pair_id` (ADR-005, ADR-022 §5).
    */
   readonly hybridSigning: boolean;
   /**
@@ -231,8 +233,9 @@ export interface ActivatedKey {
 export interface KeyFactory<Tx> {
   /**
    * Generate, seal and store one key, in one transaction. With hybrid signing
-   * on, an EdDSA or ES384 `token_signing` key comes with its ML-DSA
-   * companion, and both are stored together.
+   * on, a classical `token_signing` or `event_signing` key (EdDSA, ES384 or
+   * RS256, #1235) comes with its ML-DSA companion, and its SLH-DSA key where
+   * the mode names one, and the set is stored together.
    *
    * @returns the stored keys: the requested key first, then its hybrid
    *   companion if there is one.
@@ -474,7 +477,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
 
     const algorithms: KeyAlgorithm[] = [algorithm];
     const companions = hybridCompanionsOf(definition);
-    const pairs = hybridSigning && companions.length > 0 && isLeadAlgorithm(definition, algorithm);
+    // Every classical key of a purpose that pairs its keys leads a set of its
+    // own (ADR-022 §5, #1235): an RS256 token key as well as the realm's
+    // EdDSA or ES384 key, and the event key.
+    const pairs = hybridSigning && companions.length > 0 && leadsHybridSet(definition, algorithm);
     const { companion, hashBased } = input;
     if (hashBased !== undefined && typeof hashBased !== 'boolean') {
       throw new TypeError('hashBased is true or false');
@@ -664,12 +670,24 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           );
         }
       }
+      // A set's partners take the place of the set's own key (#1235): a
+      // realm with an ES384 and an RS256 token key holds an ML-DSA key in
+      // each set, so a partner is checked through the key it is created
+      // with, which comes first in the same request, never against another
+      // set's partners. A partner is never created alone (`resolveRequest`).
+      if (
+        prepared.length > 1 &&
+        created !== prepared[0]?.created &&
+        isSetCompanion(definition, created.algorithm)
+      ) {
+        continue;
+      }
       // One key of each status signs or waits per realm, purpose, scope and
       // algorithm. The active rule has the one-active index behind it; the
       // next rule is this check alone. The second keys of hybrid pairs count
-      // as one algorithm (#1198): a realm's active pair has one companion,
-      // ML-DSA-65 or ML-DSA-87, never one of each; and so do the lead
-      // algorithms, EdDSA and ES384 (#1245).
+      // as one algorithm (#1198): a set has one companion, ML-DSA-65 or
+      // ML-DSA-87, never one of each; and so do the lead algorithms, EdDSA
+      // and ES384 (#1245).
       const sameStatus = await store.listByRealm(
         created.realmId,
         { purpose: created.purpose, scopeId: created.scopeId, status: created.status },
@@ -821,8 +839,21 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           );
           // The pair's first key may be of any of the purpose's lead
           // algorithms (#1245), and its second of any of its companion
-          // algorithms (#1198): the ones the realm has.
+          // algorithms (#1198): the ones the realm has. The partners of a set
+          // another classical key leads, such as an RS256 token key's
+          // (#1235), belong to that set, not to the one checked here.
+          const otherSets = new Set(
+            active
+              .filter(
+                (key) =>
+                  key.pairId !== null &&
+                  !isLeadAlgorithm(definition, key.algorithm) &&
+                  leadsHybridSet(definition, key.algorithm)
+              )
+              .map((key) => key.pairId)
+          );
           const present = active
+            .filter((key) => key.pairId === null || !otherSets.has(key.pairId))
             .map((key) => key.algorithm)
             .filter(
               (algorithm) =>

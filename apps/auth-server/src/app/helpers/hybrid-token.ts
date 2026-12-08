@@ -1,9 +1,17 @@
 import {
   assertsPqc,
+  isMlDsaAlgorithm,
+  type PqcHbsSignatureMemberOf,
+  pqcHbsSignatureMemberOf,
   type PqcSignatureMemberOf,
   pqcSignatureMemberOf,
 } from '@qauth-labs/core-crypto';
-import type { AccessTokenSigningOptions, HybridSignedToken } from '@qauth-labs/fastify-plugin-jwt';
+import type {
+  AccessTokenSigningOptions,
+  HybridSignedToken,
+  IdTokenPayload,
+  IdTokenSigningOptions,
+} from '@qauth-labs/fastify-plugin-jwt';
 import { PqcSignatureUnavailableError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -56,12 +64,19 @@ export interface IssuedToken {
    * exactly when the token is hybrid.
    */
   readonly pqcSignature?: string;
+  /**
+   * Its hash-based (SLH-DSA) signature, base64url without padding: present
+   * when the token's set has an SLH-DSA key (ADR-022, the 2026-12-05
+   * amendment). Only a body whose receiver verifies the token hands it out
+   * ({@link tokenMembers}).
+   */
+  readonly pqcHbsSignature?: string;
 }
 
 /** The members a body hands a token out in: the token, and its signature when it is hybrid. */
 export type TokenMembers<M extends string> = { [K in M]: string } & {
   [K in PqcSignatureMemberOf<M>]?: string;
-};
+} & { [K in PqcHbsSignatureMemberOf<M>]?: string };
 
 /**
  * Sign an access token, choosing the hybrid or classical signer according to
@@ -79,12 +94,12 @@ export type TokenMembers<M extends string> = { [K in M]: string } & {
  * component is unretrievable would silently downgrade the deployment's posture
  * to classical-only, which is exactly what #248 F1 exists to prevent.
  *
- * A token for a registered resource that asked for another algorithm than
- * the realm's own (#1177, `signing.algorithm`, RS256) is never hybrid: it is
- * a plain JWS of that algorithm, with no detached signature stored or handed
- * out, whether or not hybrid signing is on. The hybrid pair is the realm's
- * classical key and its ML-DSA key, and the resource that asked for RS256
- * verifies RSA signatures only.
+ * A token for a registered resource that asked for RS256 (#1177,
+ * `signing.algorithm`) is signed with the realm's RS256 key, hybrid while
+ * hybrid signing is on (ADR-022 §5, #1235): the RS256 key leads a set of its
+ * own, and a resource that verifies RSA signatures only reads the classical
+ * half and ignores the rest. One that asked for an ML-DSA set (#1241) gets a
+ * plain ML-DSA JWS, which carries no detached signature.
  *
  * @param fastify - Server instance (jwtUtils + redis).
  * @param realm - The realm the token is issued in: its keys sign it, and its
@@ -100,26 +115,74 @@ export async function issueAccessTokenWithSignature(
   payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1],
   signing?: AccessTokenSigningOptions
 ): Promise<IssuedToken> {
-  if (signing?.algorithm !== undefined) {
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
-  }
-  if (!fastify.jwtUtils.isHybridSigningEnabled()) {
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
+  // The signing options only when the resource named an algorithm (#1177),
+  // so every other call is the realm's own, as before.
+  const classical = () =>
+    signing === undefined
+      ? fastify.jwtUtils.signAccessToken(realm, payload)
+      : fastify.jwtUtils.signAccessToken(realm, payload, signing);
+  if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
+    return { token: await classical() };
   }
 
   let hybrid: HybridSignedToken;
   try {
-    hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
+    hybrid =
+      signing === undefined
+        ? await fastify.jwtUtils.signHybridAccessToken(realm, payload)
+        : await fastify.jwtUtils.signHybridAccessToken(realm, payload, signing);
   } catch (error) {
     // The realm's token key has no hybrid set yet: it moves to one (#1195),
     // and signs classical access tokens until the switch. The server's own
     // check and the guard require of a token what its key's set makes, so
     // they accept these, and only these, without a post-quantum signature.
     if (!isNoHybridSetRefusal(error)) throw error;
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
+    return { token: await classical() };
   }
   await storePqcSignature(fastify, realm, hybrid);
   return { token: hybrid.token, pqcSignature: hybrid.pqcSignature };
+}
+
+/**
+ * Sign an OIDC ID token, hybrid while hybrid signing is on (ADR-022 §5,
+ * #1235), and keep its detached signatures under the digest of its signing
+ * input until its `exp`, as {@link issueAccessTokenWithSignature} keeps an
+ * access token's. The ID token is signed with the realm's key of its
+ * algorithm (RS256 when the realm has one, #309), each with its own set.
+ *
+ * Classical, with no signature kept or handed out, when hybrid signing is
+ * off, when the client registered an ML-DSA `id_token_signed_response_alg`
+ * (#1241, a plain ML-DSA token), and while the key has no set yet: it moves
+ * to one (#1195), and signs classical ID tokens until the switch.
+ *
+ * Every ID token carries a random `jti` (ADR-022 §2), so its digest cannot be
+ * computed from guessed claims.
+ *
+ * @returns The compact JWS for `id_token`, with its ML-DSA signature and, for
+ *   a set with an SLH-DSA key, its hash-based one.
+ */
+export async function issueIdTokenWithSignature(
+  fastify: FastifyInstance,
+  realm: { readonly id: string },
+  payload: IdTokenPayload,
+  signing?: IdTokenSigningOptions
+): Promise<IssuedToken> {
+  if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
+    return { token: await fastify.jwtUtils.signIdToken(realm, payload, signing) };
+  }
+  let hybrid: HybridSignedToken;
+  try {
+    hybrid = await fastify.jwtUtils.signHybridIdToken(realm, payload, signing);
+  } catch (error) {
+    if (!isNoHybridSetRefusal(error)) throw error;
+    return { token: await fastify.jwtUtils.signIdToken(realm, payload, signing) };
+  }
+  await storePqcSignature(fastify, realm, hybrid);
+  return {
+    token: hybrid.token,
+    pqcSignature: hybrid.pqcSignature,
+    ...(hybrid.pqcHbsSignature === undefined ? {} : { pqcHbsSignature: hybrid.pqcHbsSignature }),
+  };
 }
 
 /**
@@ -127,7 +190,7 @@ export async function issueAccessTokenWithSignature(
  * token key has no hybrid set yet (`NO_HYBRID_SET`, #1195), from this
  * process's signer or a remote one.
  */
-function isNoHybridSetRefusal(error: unknown): boolean {
+export function isNoHybridSetRefusal(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
   const { code, reason } = error as { readonly code?: unknown; readonly reason?: unknown };
   return code === 'SIGNER_REQUEST_REFUSED' && reason === 'NO_HYBRID_SET';
@@ -162,10 +225,20 @@ export async function issueAccessToken(
  * For a body only: the signature is over 4 KB, so the server never sets it in
  * a cookie, a URL or a response header.
  */
-export function tokenMembers<M extends string>(member: M, issued: IssuedToken): TokenMembers<M> {
+export function tokenMembers<M extends string>(
+  member: M,
+  issued: IssuedToken,
+  options: { readonly hashBased?: boolean } = {}
+): TokenMembers<M> {
   const members: Record<string, string> = { [member]: issued.token };
   if (issued.pqcSignature !== undefined) {
     members[pqcSignatureMemberOf(member)] = issued.pqcSignature;
+  }
+  // The hash-based signature only where the body's receiver verifies the
+  // token, the ID token's and the logout token's (ADR-022, the 2026-12-05
+  // amendment): `id_token_pqc_hbs_signature`, `logout_token_pqc_hbs_signature`.
+  if (options.hashBased === true && issued.pqcHbsSignature !== undefined) {
+    members[pqcHbsSignatureMemberOf(member)] = issued.pqcHbsSignature;
   }
   return members as TokenMembers<M>;
 }
@@ -180,7 +253,7 @@ export function tokenMembers<M extends string>(member: M, issued: IssuedToken): 
  * is no untrusted input to validate. Nothing on the verification path ever
  * decodes unverified.
  */
-async function storePqcSignature(
+export async function storePqcSignature(
   fastify: FastifyInstance,
   realm: { readonly id: string },
   hybrid: HybridSignedToken

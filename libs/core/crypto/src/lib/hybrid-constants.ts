@@ -242,6 +242,33 @@ export function pqcSignatureMemberOf<M extends string>(tokenMember: M): PqcSigna
 }
 
 /**
+ * The suffix of the member that carries a hybrid token's hash-based
+ * (SLH-DSA) signature in the body that hands the token out (ADR-022, the
+ * 2026-12-05 amendment; #1235). Name such a member with
+ * {@link pqcHbsSignatureMemberOf}, never by hand.
+ */
+export const PQC_HBS_SIGNATURE_MEMBER_SUFFIX = '_pqc_hbs_signature' as const;
+
+/** The member that carries the hash-based signature of the token in body member `M`. */
+export type PqcHbsSignatureMemberOf<M extends string> =
+  `${M}${typeof PQC_HBS_SIGNATURE_MEMBER_SUFFIX}`;
+
+/**
+ * The member of a body that carries the hash-based signature of the token the
+ * body hands out in `tokenMember`: `id_token_pqc_hbs_signature` beside a token
+ * response's `id_token`, `logout_token_pqc_hbs_signature` beside a back-channel
+ * logout request's `logout_token` (ADR-022, the 2026-12-05 amendment). Only a
+ * body whose receiver verifies the token carries one: a client does not verify
+ * its access token, so there is no `access_token_pqc_hbs_signature`. The value
+ * is base64url without padding, about 22.8 KB for SLH-DSA-SHA2-128f.
+ */
+export function pqcHbsSignatureMemberOf<M extends string>(
+  tokenMember: M
+): PqcHbsSignatureMemberOf<M> {
+  return `${tokenMember}${PQC_HBS_SIGNATURE_MEMBER_SUFFIX}`;
+}
+
+/**
  * The authorization server metadata member (RFC 8414) that names the
  * reference endpoint of hybrid tokens' detached signatures (ADR-022 §2).
  */

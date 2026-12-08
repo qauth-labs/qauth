@@ -29,6 +29,8 @@ export const UPSTREAM_OIDC_CALL_CAPS = Object.freeze({
   jwks: Object.freeze({ timeoutMs: 5_000, maxBytes: 64 * 1024 }),
   token: Object.freeze({ timeoutMs: 10_000, maxBytes: 64 * 1024 }),
   userinfo: Object.freeze({ timeoutMs: 5_000, maxBytes: 64 * 1024 }),
+  // About 29 KB with a hash-based signature (ADR-022, the 2026-12-05 amendment).
+  pqcSignature: Object.freeze({ timeoutMs: 5_000, maxBytes: 64 * 1024 }),
 } satisfies Record<string, UpstreamCallCaps>);
 
 /** The egress purposes of the client's calls: fixed labels for counts and logs. */
@@ -39,6 +41,8 @@ export const UPSTREAM_OIDC_PURPOSES = Object.freeze({
   jwks: 'upstream-jwks',
   token: 'upstream-token',
   userinfo: 'upstream-userinfo',
+  /** The provider's reference endpoint of detached signatures (ADR-022 §2, #1235). */
+  pqcSignature: 'upstream-pqc-signature',
 });
 
 /** One call. */

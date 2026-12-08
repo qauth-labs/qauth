@@ -58,6 +58,7 @@ export {
   PQC_HBS_HEADER_KID_MEMBER,
   PQC_HBS_HEADER_MEMBERS,
   PQC_HBS_SIGNATURE_MEMBER,
+  PQC_HBS_SIGNATURE_MEMBER_SUFFIX,
   PQC_HEADER_ALG_MEMBER,
   PQC_HEADER_KID_MEMBER,
   PQC_HEADER_MEMBERS,
@@ -74,6 +75,8 @@ export {
   PQC_VERSIONS_METADATA_MEMBER,
   type PqcAlgorithm,
   type PqcHbsAlgorithm,
+  type PqcHbsSignatureMemberOf,
+  pqcHbsSignatureMemberOf,
   type PqcParallelHybridId,
   type PqcSignatureMemberOf,
   pqcSignatureMemberOf,
@@ -83,6 +86,7 @@ export {
   type HybridHbsSigningKey,
   type HybridSignedToken,
   type HybridSigningKey,
+  type HybridVerifyClassicalAlgorithm,
   type HybridVerifyKey,
   type HybridVerifyPolicy,
   isJwsSigningInputDigest,
@@ -94,6 +98,18 @@ export {
   type SlhDsaKeyResolver,
   verifyHybrid,
 } from './lib/hybrid-signing';
+export {
+  ISSUER_PQC_ALGORITHMS,
+  type IssuerPqcRequirement,
+  issuerPqcRequirementOf,
+  type IssuerPqcSignatures,
+  type IssuerPqcVerifyOptions,
+  MAX_PQC_ALGS,
+  PQC_ALGS_JWK_MEMBER,
+  pqcAlgsOf,
+  type PublishedPqcKey,
+  verifyIssuerPqcSignatures,
+} from './lib/issuer-pqc';
 export {
   type DecryptedJwe,
   decryptJwe,

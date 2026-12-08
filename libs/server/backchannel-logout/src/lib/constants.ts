@@ -45,3 +45,17 @@ export const CLIENT_SESSION_ENDED_EVENT = 'urn:qauth:event:user.client_session_e
 
 /** The media type of the POST body (Back-Channel Logout 1.0 §2.5). */
 export const LOGOUT_REQUEST_MEDIA_TYPE = 'application/x-www-form-urlencoded';
+
+/**
+ * The form member that carries a hybrid logout token's detached ML-DSA
+ * signature beside `logout_token` (ADR-022 §3, #1235): the name
+ * `pqcSignatureMemberOf('logout_token')` of `@qauth-labs/core-crypto` gives.
+ */
+export const LOGOUT_TOKEN_PQC_SIGNATURE_MEMBER = 'logout_token_pqc_signature';
+
+/**
+ * The form member that carries its detached SLH-DSA signature, when its set
+ * has an SLH-DSA key (ADR-022, the 2026-12-05 amendment, #1235):
+ * `pqcHbsSignatureMemberOf('logout_token')`.
+ */
+export const LOGOUT_TOKEN_PQC_HBS_SIGNATURE_MEMBER = 'logout_token_pqc_hbs_signature';

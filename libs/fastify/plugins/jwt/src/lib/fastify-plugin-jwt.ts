@@ -17,6 +17,7 @@ import {
   type PqcHbsAlgorithm,
   type SigningKey,
   type SlhDsaKey,
+  verifyHybrid,
 } from '@qauth-labs/core-crypto';
 import {
   ACCESS_TOKEN_TYP,
@@ -56,6 +57,7 @@ import packageJson from '../../package.json';
 import type {
   AccessTokenCheckPolicy,
   IdTokenAlgorithm,
+  IdTokenHint,
   JWTPayload,
   JwtPluginOptions,
   JwtUtils,
@@ -471,36 +473,18 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     }
 
     /**
-     * Verify both halves of a hybrid access token of `realm`: the Ed25519
-     * signature with the key its `kid` names, and the ML-DSA signature with
-     * the key its Ed25519-signed `pqc_kid` names, of the parameter set its
-     * Ed25519-signed `pqc_alg` names (ML-DSA-65 or ML-DSA-87, #1198), both
-     * among the realm's verification keys; its issuer unless `pinIssuer` is
-     * false.
-     *
-     * @throws CryptoVerificationError on a verification failure of either half
+     * The resolvers of a hybrid token's post-quantum keys among a realm's
+     * `verificationKeys`: the ML-DSA key its classically signed `pqc_kid` and
+     * `pqc_alg` name, and the SLH-DSA key its `pqc_hbs_kid` and `pqc_hbs_alg`
+     * name (#248 F5, #1198, #1248).
      */
-    async function verifyRealmHybridToken(
-      realm: TokenRealm,
-      hybrid: HybridSignedToken,
-      verifyOptions: {
-        audience?: string | string[];
-        pinIssuer: boolean;
-        requirePqc: boolean;
-        /** Require the hash-based signature too (#1248): the token's set has an SLH-DSA key. */
-        requirePqcHbs?: boolean;
-        requireTyp: boolean;
-      }
-    ): Promise<JWTPayload> {
-      if (pqcBackend === undefined) {
-        throw new JWTInvalidError('PQC verification is not configured on this server');
-      }
-      // The classical half only: a plain ML-DSA token is no hybrid carrier.
-      const { keys: anyKeys, verificationKeys } = await accessTokenKeys(realm, hybrid.token, false);
-      const keys = anyKeys.filter(
-        (candidate): candidate is VerifyingKey<SigningKey> =>
-          !isMlDsaAlgorithm((candidate.key as { readonly alg?: unknown }).alg)
-      );
+    function pqcKeyResolversOf(
+      verificationKeys: readonly VerificationKey[],
+      pqcBackend: PqcBackendSelection
+    ): {
+      mlDsa: (signedPqcKid: string | undefined, signedPqcAlg: PqcAlgorithm) => MlDsaKey | undefined;
+      slhDsa: (signedHbsKid: string, signedHbsAlg: PqcHbsAlgorithm) => SlhDsaKey | undefined;
+    } {
       // The ML-DSA key is resolved from the Ed25519-SIGNED `pqc_kid` (#248
       // F5) and `pqc_alg` (#1198) by `(pqc_kid, pqc_alg)` among the realm's
       // verification keys, active and retired (#492), so the ML-DSA half of
@@ -549,6 +533,41 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           'public'
         );
       };
+      return { mlDsa, slhDsa };
+    }
+
+    /**
+     * Verify both halves of a hybrid access token of `realm`: the Ed25519
+     * signature with the key its `kid` names, and the ML-DSA signature with
+     * the key its Ed25519-signed `pqc_kid` names, of the parameter set its
+     * Ed25519-signed `pqc_alg` names (ML-DSA-65 or ML-DSA-87, #1198), both
+     * among the realm's verification keys; its issuer unless `pinIssuer` is
+     * false.
+     *
+     * @throws CryptoVerificationError on a verification failure of either half
+     */
+    async function verifyRealmHybridToken(
+      realm: TokenRealm,
+      hybrid: HybridSignedToken,
+      verifyOptions: {
+        audience?: string | string[];
+        pinIssuer: boolean;
+        requirePqc: boolean;
+        /** Require the hash-based signature too (#1248): the token's set has an SLH-DSA key. */
+        requirePqcHbs?: boolean;
+        requireTyp: boolean;
+      }
+    ): Promise<JWTPayload> {
+      if (pqcBackend === undefined) {
+        throw new JWTInvalidError('PQC verification is not configured on this server');
+      }
+      // The classical half only: a plain ML-DSA token is no hybrid carrier.
+      const { keys: anyKeys, verificationKeys } = await accessTokenKeys(realm, hybrid.token, false);
+      const keys = anyKeys.filter(
+        (candidate): candidate is VerifyingKey<SigningKey> =>
+          !isMlDsaAlgorithm((candidate.key as { readonly alg?: unknown }).alg)
+      );
+      const { mlDsa, slhDsa } = pqcKeyResolversOf(verificationKeys, pqcBackend);
       // `requirePqc` is a FLOOR, not the downgrade control: verifyHybrid
       // treats the issuer-signed `pqc_alg` as binding on its own (#248 F1).
       // Both keys of a hybrid pair retire together, so the Ed25519 key's
@@ -673,6 +692,82 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     }
 
     /**
+     * Whether every signature this server makes for an `id_token_hint`
+     * verified (ADR-022 §5, #1235), once its classical signature verified
+     * with `key`. Always `true` while hybrid signing is off, and for a plain
+     * ML-DSA hint (#1241), which is post-quantum signed itself. Otherwise the
+     * hint's post-quantum half must verify: the signature kept under the
+     * digest of its signing input until `exp`, with the ML-DSA key its signed
+     * `pqc_kid` names, and the hash-based one when its set has an SLH-DSA
+     * key. `false` for an expired hint (nothing is kept for it), one signed
+     * before hybrid signing or by a key without a set, one whose signature
+     * does not verify, and when the store cannot be read: such a hint names
+     * its client, and nothing a quantum computer could forge decides more.
+     */
+    async function idTokenHintPqcVerified(
+      realm: TokenRealm,
+      token: string,
+      alg: IdTokenAlgorithm,
+      key: TokenVerificationKey,
+      verificationKeys: readonly VerificationKey[],
+      hint: IdTokenHint
+    ): Promise<boolean> {
+      if (!hybridSigningEnabled || pqcSignatureLookup === undefined || pqcBackend === undefined) {
+        return true;
+      }
+      if (isMlDsaAlgorithm(alg)) return true;
+      if (hint.expired) return false;
+      // The signature verified: the payload is the realm's. Every hybrid ID
+      // token carries a random `jti` (#1235).
+      const jti = decodeJwtUnsafe(token)['jti'];
+      if (typeof jti !== 'string' || jti.length === 0) return false;
+      let stored: StoredPqcSignature | undefined;
+      try {
+        stored = await pqcSignatureLookup({ digest: jwsSigningInputDigest(token), jti });
+      } catch {
+        // Fails closed: the hint names its client only.
+        return false;
+      }
+      if (stored === undefined) return false;
+      const storedAlg = stored.pqcAlg;
+      const storedHbsAlg = stored.pqcHbsAlg;
+      if (
+        !isPqcAlgorithm(storedAlg) ||
+        (storedHbsAlg !== undefined && !isPqcHbsAlgorithm(storedHbsAlg))
+      ) {
+        return false;
+      }
+      const { mlDsa, slhDsa } = pqcKeyResolversOf(verificationKeys, pqcBackend);
+      const requirePqcHbs = await setHasHashBasedKey(realm, token);
+      try {
+        await verifyHybrid(
+          {
+            token,
+            pqcSignature: stored.pqcSignature,
+            pqcAlg: storedAlg,
+            ...(stored.pqcHbsSignature === undefined || storedHbsAlg === undefined
+              ? {}
+              : { pqcHbsSignature: stored.pqcHbsSignature, pqcHbsAlg: storedHbsAlg }),
+          },
+          // Not an ML-DSA key: the hint's alg is classical here.
+          { ed: key as SigningKey, mlDsa, slhDsa },
+          {
+            issuer: realm.issuer,
+            // Overridden by `classicalAlgorithms`: the hint's own alg only.
+            algorithms: [],
+            classicalAlgorithms: [alg],
+            requirePqc: true,
+            requirePqcHbs,
+            ...pqcBackend,
+          }
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    /**
      * Whether the key set whose classical key the token's `kid` names holds
      * an SLH-DSA key (#1248): a key of `token_signing` with the same `pairId`
      * among the realm's verification keys. `false` for a token without a
@@ -779,9 +874,16 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       isHybridSigningEnabled() {
         return hybridSigningEnabled;
       },
-      async signHybridAccessToken(realm, payload) {
+      async signHybridAccessToken(realm, payload, signingOptions = {}) {
         if (!hybridSigningEnabled) {
           throw new Error('Hybrid signing is not enabled on this server.');
+        }
+        // A resource that registered RS256 (#1177) gets a token of the realm's
+        // RS256 key, signed by that key's own set (ADR-022 §5, #1235). A
+        // plain ML-DSA access token (#1241) is never a hybrid carrier.
+        const named = signingOptions.algorithm;
+        if (named !== undefined && named !== 'RS256') {
+          throw new Error(`signHybridAccessToken: ${String(named)} signs no hybrid access token`);
         }
         // Same lifespan semantics as the classical signer: `expiresInOverride`
         // replaces the configured lifespan (the realm's, or an RFC 8693
@@ -792,6 +894,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         return signer.signHybrid(SIGNER_CALLER, {
           realmId: realm.id,
           typ: ACCESS_TOKEN_TYP,
+          ...(named === undefined ? {} : { algorithm: named }),
           claims: withLifetime(
             claims,
             audience,
@@ -843,6 +946,29 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
         });
       },
+      async signHybridIdToken(realm, payload, signingOptions = {}) {
+        if (!hybridSigningEnabled) {
+          throw new Error('Hybrid signing is not enabled on this server.');
+        }
+        // The claims, lifetime and algorithm of signIdToken (#309, #1245),
+        // signed by the set of the realm's key of that algorithm, RS256
+        // included (ADR-022 §5, #1235). A plain ML-DSA ID token (#1241) is
+        // never a hybrid carrier: a client that registered one gets it from
+        // signIdToken.
+        const { expiresInOverride, ...fields } = payload;
+        const { claims, audience } = buildIdTokenClaims(fields);
+        const named = signingOptions.algorithm;
+        if (named !== undefined && (!isIdTokenAlgorithm(named) || isMlDsaAlgorithm(named))) {
+          throw new Error(`signHybridIdToken: ${String(named)} signs no hybrid ID token`);
+        }
+        const algorithm = named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
+        return signer.signHybrid(SIGNER_CALLER, {
+          realmId: realm.id,
+          typ: ID_TOKEN_TYP,
+          algorithm,
+          claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
+        });
+      },
       generateRefreshToken() {
         return generateRefreshToken();
       },
@@ -871,17 +997,27 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         if (kid !== undefined && typeof kid !== 'string') {
           throw new JWTInvalidError('Invalid ID token hint: kid is not a string');
         }
-        const { keys } = await realmKeysFor(realm, alg, kid);
+        const { keys, verificationKeys } = await realmKeysFor(realm, alg, kid);
         if (keys.length === 0) {
           throw new JWTInvalidError('Invalid ID token hint: no key of this realm verifies it');
         }
-        return withEachKey(realm, keys, (key) =>
-          verifyIdTokenHint(token, key, {
+        let verifiedWith: TokenVerificationKey | undefined;
+        const hint = await withEachKey(realm, keys, async (key) => {
+          const verified = await verifyIdTokenHint(token, key, {
             issuer: realm.issuer,
             algorithms: [alg],
             enabledSignatureAlgorithms: plainMlDsaAlgorithms,
-          })
-        );
+          });
+          verifiedWith = key;
+          return verified;
+        });
+        // The classical check is done, and the key passed the denylist: the
+        // post-quantum half decides only what the hint may name (#1235).
+        const fullyVerified =
+          verifiedWith === undefined
+            ? false
+            : await idTokenHintPqcVerified(realm, token, alg, verifiedWith, verificationKeys, hint);
+        return { ...hint, fullyVerified };
       },
       async verifyAccessToken(realm, token, verifyOptions = {}) {
         return verifyRealmAccessToken(realm, token, {

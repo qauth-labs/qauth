@@ -84,6 +84,7 @@ import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
 import { createServerPasswordAttempts } from './helpers/password-attempts';
+import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
 import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
@@ -1416,6 +1417,12 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     await fastify.register(eventDeliveryPlugin, {
       db: fastify.db,
       signer: fastify.signer,
+      // Logout tokens and SETs are hybrid while hybrid signing is on
+      // (ADR-022 §5, #1235): their detached signatures go to the store the
+      // reference endpoint reads, through the cache plugin every role loads.
+      hybridSigning: env.HYBRID_SIGNING_ENABLED,
+      keepSignature: ({ realmId, token, exp, ttlSeconds }) =>
+        keepPqcSignature(fastify, { id: realmId }, token, exp, ttlSeconds),
       routes: deliveryRoutes,
       registry: fastify.metrics.registry,
       settings: {

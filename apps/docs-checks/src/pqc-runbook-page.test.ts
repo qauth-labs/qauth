@@ -60,7 +60,10 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   data_at_rest: 'libs/server/keys/src/lib/key-purposes.ts',
   pair_id: 'libs/infra/db/src/lib/schema/keys.ts',
   // The JWKS member that names a classical token key's set (#1195).
-  pqc_algs: 'libs/server/keys/src/lib/published-keys.ts',
+  pqc_algs: 'libs/core/crypto/src/lib/issuer-pqc.ts',
+  // The body members beside a hybrid ID token and logout token (#1235).
+  id_token_pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
+  logout_token_pqc_signature: 'libs/server/backchannel-logout/src/lib/constants.ts',
   realm_keys: 'libs/infra/db/src/lib/schema/keys.ts',
   // Introspection: its member (a carrier name since #1199), its failure reasons.
   pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',

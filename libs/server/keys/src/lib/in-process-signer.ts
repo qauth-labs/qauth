@@ -65,6 +65,7 @@ import {
   type KeyPurpose,
   type KeyPurposeDefinition,
   leadAlgorithmsOf,
+  leadsHybridSet,
 } from './key-purposes';
 import type { KidDenylistView } from './kid-denylist';
 import {
@@ -356,7 +357,7 @@ interface KeyList extends RevisedTimed<readonly SignerKeyRecord[]> {
 /** The fields each operation's request takes. Any other field is refused. */
 const REQUEST_FIELDS = {
   signJws: ['realmId', 'purpose', 'scopeId', 'typ', 'algorithm', 'claims'],
-  signHybrid: ['realmId', 'typ', 'claims'],
+  signHybrid: ['realmId', 'purpose', 'typ', 'algorithm', 'claims'],
   signWebhook: ['realmId', 'subscriptionId', 'id', 'timestamp', 'body'],
   signClientAssertion: ['realmId', 'providerId', 'audience', 'algorithm', 'claims'],
   signRequestObject: ['realmId', 'certificateChain', 'claims'],
@@ -1100,20 +1101,47 @@ export function createInProcessSignerWithKeyLists(
           'Hybrid signing is off (HYBRID_SIGNING_ENABLED=false)'
         );
       }
-      const realmId = resolveRealmId(fields['realmId']);
-      const typ = resolveTyp('token_signing', fields['typ']);
-      if (typ === 'logout+jwt') {
+      // Every JWS of a `token_signing` or `event_signing` key is hybrid
+      // (ADR-022 §5, #1235): access tokens, ID tokens, logout tokens, ID-JAG
+      // assertions and Security Event Tokens.
+      const purposeField = fields['purpose'] ?? 'token_signing';
+      if (purposeField !== 'token_signing' && purposeField !== 'event_signing') {
         throw new SignerRequestRefusedError(
-          'TYP_NOT_ALLOWED',
-          'A logout token is signed through signJws, as the ID tokens are, never as a hybrid carrier'
+          'PURPOSE_NOT_ALLOWED',
+          `${describePurpose(purposeField)} does not sign through signHybrid`
         );
       }
-      // The hybrid carrier signs with the token key: only a type the role may
-      // have signed through signJws.
+      const purpose: 'token_signing' | 'event_signing' = purposeField;
+      const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
+      const realmId = resolveRealmId(fields['realmId']);
+      const typ = resolveTyp(purpose, fields['typ']);
+      // The hybrid carrier signs with the purpose's keys: only a type the
+      // role may have signed through signJws.
       if (!isSignerCallAllowed(caller, 'signJws', typ)) {
-        throw new SignerAccessDeniedError(caller, 'signHybrid', 'token_signing');
+        throw new SignerAccessDeniedError(caller, 'signHybrid', purpose);
+      }
+      // The classical algorithm: the one a key of the purpose leads a set
+      // with (#1235), such as RS256 for an ID token of a realm that signs
+      // them in RS256, or that a client registered. A plain ML-DSA token
+      // (#1241) is signed through signJws, never as a hybrid carrier.
+      const named = fields['algorithm'];
+      if (
+        named !== undefined &&
+        (!isJwsKeyAlgorithm(named) || !leadsHybridSet(definition, named))
+      ) {
+        throw new SignerRequestRefusedError(
+          'ALGORITHM_NOT_ALLOWED',
+          `Key purpose '${purpose}' signs a hybrid token with one of ` +
+            `${definition.algorithms.filter((algorithm) => leadsHybridSet(definition, algorithm)).join(', ')} ` +
+            'as its classical key'
+        );
       }
       const claims = resolveClaims(fields['claims']);
+      if (isEventTokenTyp(typ)) {
+        // As through signJws: each kind of event token holds to its claims.
+        const problem = eventTokenClaimsProblem(typ, claims, Math.floor(now() / 1000));
+        if (problem !== undefined) throw new SignerRequestRefusedError('INVALID_CLAIMS', problem);
+      }
       // As through signJws: the admin role's one kind of access token (#523).
       assertActChainProfile(caller, claims);
 
@@ -1121,30 +1149,41 @@ export function createInProcessSignerWithKeyLists(
       for (let pick = 1; ; pick += 1) {
         // Every key of a set switches at the same moment, so the keys that
         // sign now are one set, before and after a scheduled switch alike.
-        const records = await listKeys(realmId, 'token_signing', null);
+        const records = await listKeys(realmId, purpose, null);
         const at = now();
-        // The set's first key is the realm's classical key, EdDSA or ES384
-        // (#1245), its second the realm's choice, ML-DSA-65 or ML-DSA-87
-        // (#1198), and its third, where it has one, the hash-based key,
-        // SLH-DSA-SHA2-128f (#1248): found through the set, never by its
-        // algorithm.
-        const edRecord = signingLeadOf(records, KEY_PURPOSES.token_signing, at);
+        // A logout token is signed as its client's ID tokens are (#624): in
+        // the realm's ID-token algorithm when its client named none.
+        const algorithm =
+          named ??
+          (typ === 'logout+jwt'
+            ? idTokenAlgorithm(
+                records.filter((key) => key.status === 'active').map((key) => key.algorithm)
+              )
+            : undefined);
+        // The set's first key is the purpose's classical key, EdDSA or ES384
+        // (#1245) by default, or the one named, such as RS256 (#1235); its
+        // second the realm's choice, ML-DSA-65 or ML-DSA-87 (#1198), and its
+        // third, where it has one, the hash-based key, SLH-DSA-SHA2-128f
+        // (#1248): found through the set, never by their algorithm, so a set
+        // never borrows another set's partner.
+        const edRecord = signingClassicalOf(records, definition, algorithm, at);
         const classical =
           edRecord?.algorithm ??
-          leadAlgorithmOf(records, KEY_PURPOSES.token_signing, enabledSignatureAlgorithms, at);
+          algorithm ??
+          leadAlgorithmOf(records, definition, enabledSignatureAlgorithms, at);
         // A classical key with no set at all is a realm that moves to one
-        // (#1195): its access tokens are classical until the switch, and the
+        // (#1195, #1235): its tokens are classical until the switch, and the
         // caller signs them through signJws. A set that lacks a key is no
         // such case: nothing is signed.
         if (edRecord !== undefined && edRecord.pairId === null) {
           throw new SignerRequestRefusedError(
             'NO_HYBRID_SET',
-            `The realm's ${edRecord.algorithm} token key has no hybrid set yet: it moves to one at its next switch, and signs classical access tokens until then`
+            `The realm's ${edRecord.algorithm} ${purpose === 'event_signing' ? 'event' : 'token'} key has no hybrid set yet: it moves to one at its next switch, and signs classical tokens until then`
           );
         }
         const set = edRecord === undefined ? undefined : hybridSetOf(records, edRecord);
         if (edRecord === undefined || set === undefined || !isJwsKeyAlgorithm(classical)) {
-          throw new SignerKeyNotFoundError(realmId, 'token_signing', {
+          throw new SignerKeyNotFoundError(realmId, purpose, {
             algorithm: `${classical}+ML-DSA`,
             detail: 'no complete hybrid pair',
           });
@@ -1158,15 +1197,15 @@ export function createInProcessSignerWithKeyLists(
         // makes, behind.
         const backend = getSignatureBackend(pqcAlg, enabledSignatureAlgorithms);
         if (pqcHbsAlg !== undefined) getSignatureBackend(pqcHbsAlg, enabledSignatureAlgorithms);
-        const edKey = await jwsKey(realmId, 'token_signing', edRecord);
-        const mlDsa = await loadKey(identityOf(realmId, 'token_signing', mlDsaRecord));
+        const edKey = await jwsKey(realmId, purpose, edRecord);
+        const mlDsa = await loadKey(identityOf(realmId, purpose, mlDsaRecord));
         if (mlDsa.kind !== 'ml-dsa' || mlDsa.key.alg !== pqcAlg) {
           throw new KeyDecryptionError({ detail: `not an ${pqcAlg} key` });
         }
         const slhDsa =
           slhDsaRecord === undefined
             ? undefined
-            : await loadKey(identityOf(realmId, 'token_signing', slhDsaRecord));
+            : await loadKey(identityOf(realmId, purpose, slhDsaRecord));
         if (slhDsa !== undefined && (slhDsa.kind !== 'slh-dsa' || slhDsa.key.alg !== pqcHbsAlg)) {
           throw new KeyDecryptionError({ detail: `not an ${String(pqcHbsAlg)} key` });
         }
@@ -1236,7 +1275,7 @@ export function createInProcessSignerWithKeyLists(
           );
         }
         if (pick === SIGNING_KEY_PICKS) {
-          throw new SignerKeyNotFoundError(realmId, 'token_signing', {
+          throw new SignerKeyNotFoundError(realmId, purpose, {
             algorithm: `${classical}+${pqcAlg}`,
             detail: 'each pair picked was denied before it signed',
           });
@@ -1859,6 +1898,28 @@ function signingLeadOf(
       record.retireAt > at
   );
   return outgoing.length === 1 ? outgoing[0] : key;
+}
+
+/**
+ * The classical key of `definition` that signs a hybrid token at `at`
+ * (#1235): with no `algorithm` named, or one of the purpose's lead
+ * algorithms, the lead key ({@link signingLeadOf}), as `activeKey` finds it;
+ * a caller that names the other lead algorithm during a switch's delay gets
+ * the key of it. Any other algorithm, such as RS256, is a key place of its
+ * own ({@link signingKeyOf}).
+ */
+function signingClassicalOf(
+  records: readonly SignerKeyRecord[],
+  definition: KeyPurposeDefinition,
+  algorithm: string | undefined,
+  at: number
+): SignerKeyRecord | undefined {
+  if (algorithm !== undefined && !isLeadAlgorithm(definition, algorithm)) {
+    return signingKeyOf(records, algorithm, at);
+  }
+  const lead = signingLeadOf(records, definition, at);
+  if (algorithm === undefined || lead === undefined || lead.algorithm === algorithm) return lead;
+  return signingKeyOf(records, algorithm, at);
 }
 
 /**

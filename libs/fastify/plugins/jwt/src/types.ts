@@ -267,6 +267,23 @@ export type { AccessTokenCredential, ActClaim, ConfirmationClaim, HybridSignedTo
 export type { IdTokenHint };
 
 /**
+ * A verified `id_token_hint` (#675), and whether its post-quantum half
+ * verified too (#1235), as {@link JwtUtils.verifyIdTokenHint} returns it.
+ */
+export interface VerifiedIdTokenHint extends IdTokenHint {
+  /**
+   * Every signature this server makes for the hint verified (ADR-022 §5):
+   * with hybrid signing on, its post-quantum half as well, the signature
+   * kept under the digest of its signing input until `exp`; a plain ML-DSA
+   * hint (#1241) is post-quantum signed itself. `false` for a hint that
+   * passed the classical check alone: expired, signed before hybrid signing
+   * or by a key without a set, or forged. Such a hint names its client and
+   * nothing else. Always `true` while hybrid signing is off.
+   */
+  readonly fullyVerified: boolean;
+}
+
+/**
  * The algorithm an access token is signed with in place of the realm's own,
  * for a registered protected resource that asks for it: `RS256`, with the
  * realm's active RS256 `token_signing` key (#1177), or an ML-DSA parameter
@@ -303,6 +320,52 @@ export interface AccessTokenSigningOptions {
    * signed with another key instead.
    */
   readonly algorithm?: AccessTokenSigningAlgorithm;
+}
+
+/** The claims of an ID token, as {@link JwtUtils.signIdToken} takes them. */
+export interface IdTokenPayload {
+  sub: string;
+  audience: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  nonce?: string;
+  /**
+   * OIDC Core §2 `auth_time` — the end-user authentication time in epoch
+   * MILLISECONDS (session establishment). `signIdToken` maps it to the
+   * `auth_time` claim in epoch SECONDS (floored). Omitted when unknown.
+   */
+  authTime?: number;
+  /**
+   * OIDC Core §2 `amr` — the RFC 8176 methods of that authentication (#662).
+   * Omitted, as is an empty list, when none is known.
+   */
+  amr?: readonly string[];
+  /**
+   * OIDC Core §2 `acr` — the authentication event's assurance level, already
+   * mapped to the deployment's vocabulary (#237). Omitted (claim absent)
+   * whenever no assurance above `low` was established, which is every password
+   * login.
+   *
+   * This payload type is structurally duplicated from `SignIdTokenPayload` in
+   * `@qauth-labs/server-jwt` (the decorator surface may not import it), so a
+   * new field must be added in BOTH places or the app cannot pass it.
+   */
+  acr?: string;
+  /**
+   * OIDC `sid` — the browser session behind the authorization code (#549),
+   * as back-channel logout names it. Passed only by the code exchange, and
+   * only when a browser session backs the code; omitted (claim absent)
+   * otherwise.
+   */
+  sid?: string;
+  /**
+   * The ID token's lifespan in seconds, in place of the configured access
+   * token lifespan: the token endpoint passes the access token lifetime
+   * of the token's realm (#527). Not a claim, so not part of
+   * `SignIdTokenPayload` in `@qauth-labs/server-jwt`.
+   */
+  expiresInOverride?: number;
 }
 
 /**
@@ -391,9 +454,13 @@ export interface JwtUtils {
    *
    * The signer signs it with the realm's hybrid pair: the protected header
    * names the classical (EdDSA or ES384) key's `kid` and the ML-DSA key's
-   * `pqc_kid`.
+   * `pqc_kid`. A token for a resource that registered RS256 (#1177) names
+   * `options.algorithm`, and the realm's RS256 key's own set signs it
+   * (ADR-022 §5, #1235); a plain ML-DSA access token is never hybrid, and is
+   * refused here.
    *
-   * @throws Error if hybrid signing is not enabled on this server.
+   * @throws Error if hybrid signing is not enabled on this server, or
+   *   `options.algorithm` is not RS256.
    */
   signHybridAccessToken(
     realm: Pick<TokenRealm, 'id'>,
@@ -415,7 +482,8 @@ export interface JwtUtils {
       expiresInOverride?: number;
       /** The latest `exp`, in epoch seconds, as for {@link signAccessToken}. */
       expiresNotAfter?: number;
-    }
+    },
+    options?: AccessTokenSigningOptions
   ): Promise<HybridSignedToken>;
   /**
    * Verify a hybrid access token: the Ed25519 component always, plus the
@@ -450,52 +518,27 @@ export interface JwtUtils {
    */
   signIdToken(
     realm: Pick<TokenRealm, 'id'>,
-    payload: {
-      sub: string;
-      audience: string;
-      email?: string;
-      email_verified?: boolean;
-      name?: string;
-      nonce?: string;
-      /**
-       * OIDC Core §2 `auth_time` — the end-user authentication time in epoch
-       * MILLISECONDS (session establishment). `signIdToken` maps it to the
-       * `auth_time` claim in epoch SECONDS (floored). Omitted when unknown.
-       */
-      authTime?: number;
-      /**
-       * OIDC Core §2 `amr` — the RFC 8176 methods of that authentication (#662).
-       * Omitted, as is an empty list, when none is known.
-       */
-      amr?: readonly string[];
-      /**
-       * OIDC Core §2 `acr` — the authentication event's assurance level, already
-       * mapped to the deployment's vocabulary (#237). Omitted (claim absent)
-       * whenever no assurance above `low` was established, which is every password
-       * login.
-       *
-       * This payload type is structurally duplicated from `SignIdTokenPayload` in
-       * `@qauth-labs/server-jwt` (the decorator surface may not import it), so a
-       * new field must be added in BOTH places or the app cannot pass it.
-       */
-      acr?: string;
-      /**
-       * OIDC `sid` — the browser session behind the authorization code (#549),
-       * as back-channel logout names it. Passed only by the code exchange, and
-       * only when a browser session backs the code; omitted (claim absent)
-       * otherwise.
-       */
-      sid?: string;
-      /**
-       * The ID token's lifespan in seconds, in place of the configured access
-       * token lifespan: the token endpoint passes the access token lifetime
-       * of the token's realm (#527). Not a claim, so not part of
-       * `SignIdTokenPayload` in `@qauth-labs/server-jwt`.
-       */
-      expiresInOverride?: number;
-    },
+    payload: IdTokenPayload,
     signingOptions?: IdTokenSigningOptions
   ): Promise<string>;
+  /**
+   * Sign an OIDC ID token as a hybrid token (ADR-022 §5, #1235): the classical
+   * JWS {@link signIdToken} would sign, in the same algorithm and with the
+   * same claims, carrying `pqc_ver`, `pqc_alg` and `pqc_kid` (and `pqc_hbs_*`
+   * when the key's set has an SLH-DSA key), with its detached signatures.
+   * The key is the realm's active key of that algorithm, RS256 included,
+   * signing with its own set.
+   *
+   * @throws Error when hybrid signing is off, or the client registered an
+   *   ML-DSA `id_token_signed_response_alg` (#1241): that token is plain
+   * @throws SignerRequestRefusedError (`NO_HYBRID_SET`) when the key belongs
+   *   to no set yet: the caller signs it classical until the realm's move
+   */
+  signHybridIdToken(
+    realm: Pick<TokenRealm, 'id'>,
+    payload: IdTokenPayload,
+    signingOptions?: IdTokenSigningOptions
+  ): Promise<HybridSignedToken>;
   /**
    * Generate a refresh token pair (token and hash)
    */
@@ -567,9 +610,14 @@ export interface JwtUtils {
    * is accepted with `expired: true` once its signature, issuer and `typ`
    * verified (§2: the OP SHOULD accept it).
    *
+   * With hybrid signing on, the hint's post-quantum half is checked too
+   * (#1235), and {@link VerifiedIdTokenHint.fullyVerified} says whether it
+   * verified; a hint whose classical signature verifies is never refused
+   * for it.
+   *
    * @throws JWTInvalidError on every refusal, never JWTExpiredError
    */
-  verifyIdTokenHint(realm: TokenRealm, token: string): Promise<IdTokenHint>;
+  verifyIdTokenHint(realm: TokenRealm, token: string): Promise<VerifiedIdTokenHint>;
   /**
    * Extract JWT token from Authorization header
    * @param authHeader - Authorization header value (e.g., "Bearer <token>")

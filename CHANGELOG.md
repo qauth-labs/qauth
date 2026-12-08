@@ -174,7 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `protected_resources.access_token_signing_alg` (migration 0086), empty for
   the realm's own algorithm. Every grant signs a token whose audience is such
   a resource with the realm's active RS256 `token_signing` key, the one that
-  signs its ID tokens, with `typ: at+jwt`; it is never hybrid. Such a token is
+  signs its ID tokens, with `typ: at+jwt`, hybrid with that key's own set
+  while hybrid signing is on ([#1235]). Such a token is
   issued only to a client whose `audience` lists the resource (the JWT bearer
   grant: its ID-JAG targets), and any other client is refused with
   `invalid_target`. A request whose
@@ -306,8 +307,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only to resource servers that accept the larger header section, about
   4.4 KB more per request for ML-DSA-65 and 6.2 KB for ML-DSA-87. The server
   never sets the signature in a cookie or a URL. A token response grows by
-  about 4.4 KB, or 6.2 KB with an ML-DSA-87 partner. The ID token and an
-  ID-JAG are classical and carry no member until [#1235];
+  about 4.4 KB, or 6.2 KB with an ML-DSA-87 partner. The ID token's
+  signatures and an ID-JAG's come with [#1235];
   `@qauth-labs/resource-guard` reads the header with [#1234].
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#the-pqc-signature-request-header)
   describes it.
@@ -353,6 +354,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the
   [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#5-verifying-with-resource-guard)
   describe it.
+
+- **Every token the server signs is hybrid** ([#1235], ADR-022 §5; only
+  with `HYBRID_SIGNING_ENABLED`, on by default). ID tokens, RS256 ones
+  included, back-channel logout tokens, ID-JAG assertions and Security Event
+  Tokens, the verification event's included, and the RS256 access tokens
+  of a resource that registered RS256 ([#1177]), carry `pqc_ver`, `pqc_alg` and
+  `pqc_kid` (and `pqc_hbs_alg` and `pqc_hbs_kid` for a set with an SLH-DSA
+  key) beside the access tokens. Each token's detached signatures are kept
+  under the digest of its signing input until its `exp`, a SET's for 24
+  hours from each delivery attempt, and the reference endpoint serves them.
+  The token response carries `id_token_pqc_signature` and
+  `id_token_pqc_hbs_signature` beside `id_token`, about 29 KB with the
+  default set; the back-channel logout request
+  `logout_token_pqc_signature` and `logout_token_pqc_hbs_signature` beside
+  `logout_token`; the token exchange that mints an ID-JAG
+  `access_token_pqc_signature`. Every ID token carries a random `jti`. A
+  token signed by a key outside any set, and a client's plain ML-DSA ID
+  token ([#1241]), stay as they were. The SSF configuration names the SETs'
+  versions in `pqc_ver_values_supported`: `v1-rc.0`, and `v1-rc.1` once the
+  SSF JWKS publishes an SLH-DSA key. The size bench measures the realm JWKS
+  with an EdDSA and an RS256 pair (6256 bytes, 12502 through a rotation's
+  retention), the SSF JWKS (2901) and the store per sign-in (9150, with
+  ML-DSA-65 partners).
+  [PQC verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)
+  describes where each token's signatures travel.
 
 - **Discovery names the version of the hybrid carrier** ([#1199], ADR-018
   §3, ADR-005; only with `HYBRID_SIGNING_ENABLED`, which is off by default).
@@ -531,6 +557,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   guard refuses every `v1-rc.1` token.
 
 ### Changed
+
+- **An expired `id_token_hint` no longer skips the logout confirmation while
+  hybrid signing is on** ([#1235], ADR-022 §5). **Breaking.** At the
+  end-session endpoint, a hint ends the session at once only when its
+  post-quantum signatures verify against the ones the server kept for it. A
+  hint that passes the classical check alone, because it expired, was signed
+  before hybrid signing was on or is forged, only names its client, as
+  `client_id` does: the return URI must be one that client registered, the
+  person confirms the logout, and the hint selects no session. With hybrid
+  signing off nothing changes.
+
+- **The RS256 token key and the event keys lead key sets of their own**
+  ([#1235], ADR-022 §5). **Breaking** with hybrid signing on. Each is
+  created with an ML-DSA key, and an SLH-DSA key where the mode names one,
+  and the set is published ahead and rotated together; no ML-DSA key is
+  shared or added to a key that exists. A realm whose RS256 or event key has
+  no set gets a new one once, published ahead for `KEY_PREPUBLISH_DAYS` and
+  switched to by the scheduled rotation, and the event key moves from EdDSA
+  to the mode's classical algorithm, P-384, with it. An RS256 key that
+  `JWT_RS256_PRIVATE_KEY` holds stays classical, with a warning at every
+  boot. The realm JWKS marks the RS256 key's set in `pqc_algs`, and the SSF
+  JWKS the event keys'; the realm JWKS never publishes a SET key. Migration
+  0091 counts a set's ML-DSA and SLH-DSA keys per set, not per realm
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#every-token-is-hybrid-rs256-and-event-keys-included)).
+
+- **QAuth requires the post-quantum half of the tokens it consumes**
+  ([#1235], ADR-022 §4). Once the issuer's JWKS publishes an ML-DSA key, an
+  ID-JAG from a trusted issuer (ADR-011) and an upstream provider's ID token
+  ([#601]) are accepted only with valid post-quantum signatures: those the
+  `pqc_algs` of the verifying key names or, for a key without the member,
+  every post-quantum algorithm the JWKS publishes. The signatures come from
+  `id_token_pqc_signature` in an upstream token response, else from the
+  issuer's `pqc_signature_endpoint`, else `<issuer>/pqc/signature`. An
+  ID-JAG is refused (`invalid_grant`, recorded as `pqc_signature_missing`,
+  `pqc_signature_invalid` or `pqc_signature_unavailable`) before its `jti`
+  is spent. A published key carrying `priv` refuses the issuer's JWKS.
 
 - **Hybrid signing is on by default** ([#1195], ADR-018 §3 as amended by
   [#1191], ADR-005 and ADR-022, the 2026-12-05 amendments). **Breaking.**

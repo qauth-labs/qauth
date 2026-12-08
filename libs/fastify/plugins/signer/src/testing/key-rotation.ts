@@ -4,6 +4,7 @@ import {
   isHybridCompanion,
   isSetCompanion,
   KEY_PURPOSES,
+  shareKeyPlace,
 } from '@qauth-labs/server-keys';
 import type { KeyFactory, RealmKeyBootStore } from '@qauth-labs/server-keys/custody';
 
@@ -287,10 +288,23 @@ export async function rotateTokenKeys<Tx>(
       { purpose: 'token_signing', scopeId: null, status: 'active' },
       tx
     );
+    // Another key place's sets keep their partners (#1235): rotating the
+    // lead's set leaves the RS256 key's set whole, and the other way round.
+    const otherPlaceSets = new Set(
+      allActive
+        .filter(
+          (key) =>
+            key.pairId !== null &&
+            !isSetCompanion(TOKEN_SIGNING, key.algorithm) &&
+            !shareKeyPlace(TOKEN_SIGNING, key.algorithm, algorithm)
+        )
+        .map((key) => key.pairId)
+    );
     const active = allActive.filter(
       (key) =>
-        algorithms.has(key.algorithm) ||
-        (bringsPartner && isSetCompanion(TOKEN_SIGNING, key.algorithm))
+        !(key.pairId !== null && otherPlaceSets.has(key.pairId)) &&
+        (algorithms.has(key.algorithm) ||
+          (bringsPartner && isSetCompanion(TOKEN_SIGNING, key.algorithm)))
     );
     // A hybrid pair retires whole (ADR-005): a pre-published key without the
     // partner the old pair has would leave half of the old pair active.

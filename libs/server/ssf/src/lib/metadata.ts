@@ -26,6 +26,12 @@ export interface TransmitterMetadata {
    * SSF member: a receiver that does not know it ignores it.
    */
   readonly pqc_signature_endpoint?: string;
+  /**
+   * The carrier versions (`pqc_ver`) of the realm's hybrid Security Event
+   * Tokens (QAuth's ADR-018 §3 and ADR-022 §5), named while the issuer signs
+   * them hybrid. Not an SSF member either.
+   */
+  readonly pqc_ver_values_supported?: readonly string[];
 }
 
 /** What the transmitter metadata names beside the SSF members. */
@@ -36,6 +42,12 @@ export interface TransmitterMetadataOptions {
    * while the issuer signs no hybrid token.
    */
   readonly pqcSignatureEndpoint?: string;
+  /**
+   * The `pqc_ver` values of the hybrid SETs the transmitter signs, published
+   * as `pqc_ver_values_supported` (ADR-022 §5, #1235). Absent while it signs
+   * none.
+   */
+  readonly pqcVersionsSupported?: readonly string[];
 }
 
 const SLASH = 0x2f;
@@ -87,5 +99,8 @@ export function buildTransmitterMetadata(
     ...(options.pqcSignatureEndpoint === undefined
       ? {}
       : { pqc_signature_endpoint: options.pqcSignatureEndpoint }),
+    ...(options.pqcVersionsSupported === undefined
+      ? {}
+      : { pqc_ver_values_supported: [...options.pqcVersionsSupported] }),
   };
 }

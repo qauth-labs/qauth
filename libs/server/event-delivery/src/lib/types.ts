@@ -70,6 +70,37 @@ export interface Delivery {
   readonly attempt: number;
 }
 
+/** What {@link DeliverySigner.signEventToken} signs. */
+export interface EventTokenRequest {
+  readonly realmId: string;
+  /** The token type, such as `secevent+jwt` or `logout+jwt`. */
+  readonly typ: string;
+  /** The claims set, without `iss`; the signer adds the realm's issuer. */
+  readonly claims: Readonly<Record<string, unknown>>;
+  /**
+   * A logout token's algorithm (#1241): the client's
+   * `id_token_signed_response_alg`, an ID-token algorithm the signer
+   * checks. Absent: the realm's rule, as for its ID tokens.
+   */
+  readonly algorithm?: string;
+}
+
+/** A Security Event Token or a logout token, as {@link DeliverySigner.signEventToken} answers. */
+export interface SignedEventToken {
+  /** The compact JWS. */
+  readonly token: string;
+  /**
+   * Its detached ML-DSA signature, base64url without padding: present exactly
+   * when the token is hybrid (ADR-022 §5, #1235).
+   */
+  readonly pqcSignature?: string;
+  /**
+   * Its detached SLH-DSA signature, base64url without padding: present when
+   * the token's set has an SLH-DSA key (ADR-022, the 2026-12-05 amendment).
+   */
+  readonly pqcHbsSignature?: string;
+}
+
 /**
  * Signing for the delivery role (ADR-019 Decision 9): it sends what is to be
  * signed and gets the signature back, and never sees a key. The signer role
@@ -100,20 +131,14 @@ export interface DeliverySigner {
    * A Security Event Token or a logout token: a compact JWS signed by the
    * realm's `event_signing` key, or for a logout token by the `token_signing`
    * key that signs its ID tokens (OpenID Connect Back-Channel Logout 1.0 §2.4).
+   *
+   * While hybrid signing is on the token is hybrid (ADR-022 §5, #1235): the
+   * key's set signs it, and the handle keeps its detached signatures for the
+   * reference endpoint, a logout token's until its `exp`, a SET's for 24 hours
+   * from this attempt, before it answers. The answer carries them too, for a
+   * route whose body hands them out beside the token.
    */
-  signEventToken(request: {
-    readonly realmId: string;
-    /** The token type, such as `secevent+jwt` or `logout+jwt`. */
-    readonly typ: string;
-    /** The claims set, without `iss`; the signer adds the realm's issuer. */
-    readonly claims: Readonly<Record<string, unknown>>;
-    /**
-     * A logout token's algorithm (#1241): the client's
-     * `id_token_signed_response_alg`, an ID-token algorithm the signer
-     * checks. Absent: the realm's rule, as for its ID tokens.
-     */
-    readonly algorithm?: string;
-  }): Promise<string>;
+  signEventToken(request: EventTokenRequest): Promise<SignedEventToken>;
 
   /**
    * Decrypt a destination's secret that the realm's `data_at_rest` key

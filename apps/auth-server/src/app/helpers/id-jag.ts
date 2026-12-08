@@ -7,11 +7,17 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { resolveIssuerIdentifier } from './discovery';
+import { isNoHybridSetRefusal, storePqcSignature } from './hybrid-token';
 import {
   createIdJagIssuerKeyResolver,
   type IdJagIssuerKeyResolver,
   isSupportedIdJagAlgorithm,
 } from './id-jag-issuer-keys';
+import {
+  checkIssuerPqcSignature,
+  type IssuerPqcRefusal,
+  IssuerPqcSignatureError,
+} from './issuer-pqc-signature';
 import { realmIssuer, type RealmUrlSource } from './realm-url';
 
 /**
@@ -117,7 +123,8 @@ export type IdJagRejectionReason =
   | 'dpop_missing_proof'
   | 'dpop_key_mismatch'
   | 'replayed'
-  | 'replay_store_unavailable';
+  | 'replay_store_unavailable'
+  | IssuerPqcRefusal;
 
 /**
  * An inbound ID-JAG was refused. Thrown by {@link validateIdJagAssertion} so the
@@ -486,6 +493,35 @@ export async function validateIdJagAssertion(
     throw new IdJagValidationError('unsupported_typ', `assertion typ is not ${ID_JAG_TYP}`);
   }
 
+  // ADR-022 §4 (#1235): once the issuer's JWKS publishes a post-quantum key,
+  // the classical signature alone is not enough. Its detached signatures come
+  // from the issuer's reference endpoint, and verify with the issuer's keys
+  // the signed header names. Before the `jti` burn, like every other check.
+  if (resolved.postQuantum !== undefined) {
+    try {
+      await checkIssuerPqcSignature(fastify, {
+        token: options.assertion,
+        alg,
+        key: resolved.key,
+        postQuantum: resolved.postQuantum,
+        realm: options.realm,
+        purpose: 'id-jag-pqc-signature',
+        // Named by the issuer's own discovery document, or built from the
+        // allowlisted identifier: a remote destination either way, never one
+        // the deployment allowlist opens, as the `jwks_uri` is.
+        source: 'remote_document',
+        timeoutMs: env.ID_JAG_FETCH_TIMEOUT_MS,
+        maxBytes: env.ID_JAG_MAX_DOCUMENT_BYTES,
+        clockTolerance: env.ID_JAG_CLOCK_SKEW_LEEWAY,
+      });
+    } catch (error) {
+      if (error instanceof IssuerPqcSignatureError) {
+        throw new IdJagValidationError(error.reason, error.message);
+      }
+      throw error;
+    }
+  }
+
   // ADR-011 gate 15 — REFUSE an authorization constraint we do not implement;
   // never ignore it. `idJagClaimsSchema` below is deliberately non-strict (a
   // future spec revision may add members we should tolerate), so it would
@@ -674,6 +710,11 @@ export interface MintedIdJag {
   readonly expiresIn: number;
   /** The assertion's `jti`, for the audit log. */
   readonly jti: string;
+  /**
+   * Its detached ML-DSA signature, base64url, when it is hybrid (ADR-022 §5,
+   * #1235): the response hands it out in `access_token_pqc_signature`.
+   */
+  readonly pqcSignature?: string;
 }
 
 /**
@@ -701,7 +742,8 @@ export interface MintedIdJag {
  *    DEPTH bound is still enforced by the caller before minting.
  *
  * Signed through the signer with the realm's active classical `token_signing`
- * key, EdDSA or ES384 (#1245), the key of its access tokens, so the
+ * key, EdDSA or ES384 (#1245), the key of its access tokens, hybrid with its
+ * set while hybrid signing is on (ADR-022 §5, #1235), so the
  * target AS verifies it from the realm's published JWKS with no extra
  * provisioning; the signer sets `iss` to the realm's issuer and names the key
  * in the `kid` header (#491). `iss` is the CANONICAL issuer
@@ -732,6 +774,24 @@ export async function mintIdJag(
     iat: issuedAt,
     exp: issuedAt + expiresIn,
   };
+
+  // Hybrid while hybrid signing is on (ADR-022 §5, #1235): the target AS
+  // fetches its detached signatures from the reference endpoint, which serves
+  // them until its `exp`, or receives the ML-DSA one from the client. A realm
+  // whose token key has no set yet signs it classical until its move (#1195).
+  if (fastify.jwtUtils.isHybridSigningEnabled()) {
+    try {
+      const hybrid = await fastify.signer.signHybrid('local', {
+        realmId: realm.id,
+        typ: ID_JAG_TYP,
+        claims,
+      });
+      await storePqcSignature(fastify, realm, hybrid);
+      return { assertion: hybrid.token, expiresIn, jti, pqcSignature: hybrid.pqcSignature };
+    } catch (error) {
+      if (!isNoHybridSetRefusal(error)) throw error;
+    }
+  }
 
   const assertion = await fastify.signer.signJws('local', {
     realmId: realm.id,

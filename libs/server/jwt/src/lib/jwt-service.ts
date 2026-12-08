@@ -224,6 +224,12 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
     // Consumers that must accept ONLY access tokens (e.g. the token-exchange
     // subject_token) reject this value, closing the token-confusion gap.
     token_use: 'id',
+    // A random `jti` (a version 4 UUID, 122 random bits) on every ID token
+    // (ADR-022 §2, #1235): a hybrid token's detached signature is kept under
+    // the digest of its signing input, and without one a party that can guess
+    // every other claim could compute the digest and learn from the reference
+    // endpoint that a given user signed in to a given client.
+    jti: randomUUID(),
   };
   if (payload.email !== undefined) {
     claims['email'] = payload.email;

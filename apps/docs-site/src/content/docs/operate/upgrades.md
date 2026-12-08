@@ -1834,8 +1834,9 @@ is, token exchange answers `400 invalid_request`, and the other routes answer
   `pqc_signature_unavailable`. Alert on that log line: while it lasts, the
   server refuses all of its own tokens.
 
-ID tokens, logout tokens and Security Event Tokens stay classical. ADR-005
-says why.
+ID tokens, logout tokens and Security Event Tokens stayed classical in this
+step; [Every token is hybrid](#every-token-is-hybrid-rs256-and-event-keys-included)
+makes them hybrid.
 
 ### Suspended clients get the time of migration 0085
 
@@ -2128,6 +2129,82 @@ first.
 key: ES384 once the realm has switched. A client that registered `id_token_signed_response_alg=EdDSA` while
 its realm waited gets `server_error` from the token endpoint after the switch;
 register `ES384`.
+
+### Every token is hybrid, RS256 and event keys included
+
+With hybrid signing on, every token and every Security Event Token the server
+signs is hybrid
+([#1235](https://github.com/qauth-labs/qauth/issues/1235),
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) §5): ID tokens,
+RS256 ones included, back-channel logout tokens, ID-JAG assertions and SETs,
+beside the access tokens. With it off nothing changes.
+
+**Migration 0091** replaces the index that kept one active key per realm,
+purpose and algorithm: the ML-DSA and SLH-DSA keys of a set now count per
+set, since a realm's P-384 and RS256 token sets each hold an active ML-DSA
+key. It runs in the migration run's transaction and holds `realm_keys` for
+the moment it takes to build two indexes on a few rows per realm. It refuses
+nothing the old index let in.
+
+**What the first boot does.** A realm whose RS256 token key or event key has
+no set gets a new set for it, once, the way #1195 moved the token key: the
+set is written as `next`, published at once (the event set in
+`/ssf/jwks.json`), and switched to by the scheduled rotation after
+`KEY_PREPUBLISH_DAYS`. The old key retires like a rotated one. The event key
+moves to the mode's classical algorithm, P-384, with its set. Until the
+switch, the old keys sign classical tokens. Their keys carry
+`"pqc_algs": []`, so a verifier that reads the member, as
+`@qauth-labs/resource-guard` does, requires no post-quantum signature of them. An RS256 key that `JWT_RS256_PRIVATE_KEY` holds is never moved: it
+keeps signing classical ID tokens, with a warning at every boot. Remove the
+variable, and the realm moves to a set it generates.
+
+**Before you upgrade**, check every relying party and SSF receiver:
+
+- A relying party's ID tokens and logout tokens carry `pqc_ver`, `pqc_alg`
+  and `pqc_kid`. A verifier that refuses a JWS whose header has members it
+  does not know refuses them: none of the members is marked critical.
+- The token response grows by the ID token's signatures,
+  `id_token_pqc_signature` and `id_token_pqc_hbs_signature`: about 29 KB
+  with the default set. The back-channel logout request grows by the same,
+  as `logout_token_pqc_signature` and `logout_token_pqc_hbs_signature`. Give
+  the receiving servers room for that body.
+- A receiver that verifies SETs against `/ssf/jwks.json` meets `AKP` keys
+  there. A JOSE library that refuses an unknown key type refuses the whole
+  key set.
+- A resource registered for RS256 access tokens (#1177) gets them hybrid
+  once the RS256 key has its set, with `access_token_pqc_signature` beside
+  them. A guard that reads `pqc_algs`, as `@qauth-labs/resource-guard` does,
+  requires their post-quantum signatures from then on: give it a way to get
+  them, as for the realm's other access tokens.
+
+**Upgrade the signer nodes first.** In a deployment that runs the `signer`
+role on nodes of its own, a signer of the previous release refuses the
+`purpose` and `algorithm` fields that this release's `api` and `delivery`
+nodes send with a hybrid signature request: ID tokens, logout tokens and
+SETs then fail until the signer is upgraded. A signer of this release serves
+nodes of the previous release as before.
+
+**`id_token_hint` at logout. Breaking.** While hybrid signing is on, an
+expired `id_token_hint` no longer skips the logout confirmation. A hint
+counts as fully verified only when its post-quantum signatures verify
+against the ones the server kept until its `exp`. A hint that passes the
+classical check alone (expired, signed before the upgrade, or forged) only
+names its client, as `client_id` would: the return URI must be one that
+client registered, the person confirms, and the hint ends no session by
+itself. A relying party that sends a fresh hint sees no change.
+
+**Tokens QAuth consumes.** An ID-JAG from a trusted issuer (ADR-011), and an
+upstream provider's ID token, now need valid post-quantum signatures once the
+issuer's JWKS publishes an ML-DSA key. The ID-JAG's signatures are fetched
+from the issuer's `pqc_signature_endpoint`, else `<issuer>/pqc/signature`;
+an upstream provider's are read from `id_token_pqc_signature` in its token
+response, else fetched the same way. An issuer that publishes ML-DSA keys
+but cannot serve the signatures has its tokens refused.
+
+**Redis.** Every hybrid token keeps its signatures: an ID token for as long
+as the access token of its sign-in, a logout token until its `exp`, a SET's
+delivery attempt for 24 hours. A sign-in keeps twice what it kept before
+([Sizing](/operate/pqc-runbook/#sizing)).
 
 ## Upgrading within 1.x
 

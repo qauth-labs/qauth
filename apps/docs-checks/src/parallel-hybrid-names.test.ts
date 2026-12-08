@@ -73,7 +73,16 @@ const HBS_SIGNATURE_NAME_CONSTANTS = ['PQC_HBS_SIGNATURE_MEMBER'] as const;
  * server puts its signature on the wire, and its signature member leaves
  * {@link DECIDED_NOT_BUILT}.
  */
-const BODY_TOKEN_MEMBERS = ['access_token'] as const;
+const BODY_TOKEN_MEMBERS = ['access_token', 'id_token', 'logout_token'] as const;
+
+/**
+ * The token members whose hash-based signature a body carries beside them
+ * (ADR-022, the 2026-12-05 amendment): only a body whose receiver verifies
+ * the token, so no `access_token` (#1235). The code names each with
+ * `pqcHbsSignatureMemberOf`: the token's member followed by
+ * `PQC_HBS_SIGNATURE_MEMBER_SUFFIX`.
+ */
+const HBS_BODY_TOKEN_MEMBERS = ['id_token', 'logout_token'] as const;
 
 /**
  * Names a record decides that the server does not put on the wire yet, each
@@ -81,10 +90,7 @@ const BODY_TOKEN_MEMBERS = ['access_token'] as const;
  * (or, for a body's signature member, its token member to
  * {@link BODY_TOKEN_MEMBERS}) and leaves this list.
  */
-const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {
-  id_token_pqc_signature: 'docs/adr/022-pqc-signature-delivery.md',
-  logout_token_pqc_signature: 'docs/adr/022-pqc-signature-delivery.md',
-};
+const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {};
 
 /**
  * Names in inline code that contain `pqc_` but are not carrier members: a
@@ -93,7 +99,7 @@ const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {
  */
 const OPERATIONAL_NAMES: Readonly<Record<string, string>> = {
   pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
-  pqc_algs: 'libs/server/keys/src/lib/published-keys.ts',
+  pqc_algs: 'libs/core/crypto/src/lib/issuer-pqc.ts',
 };
 
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
@@ -117,9 +123,11 @@ const RC_0_WIRE_NAMES = [
   ...BODY_TOKEN_MEMBERS.map((member) => `${member}${SIGNATURE_MEMBER_SUFFIX}`),
 ];
 const HBS_WIRE_NAMES = HBS_WIRE_NAME_CONSTANTS.map((name) => constantValue(constants, name));
-const HBS_SIGNATURE_NAMES = HBS_SIGNATURE_NAME_CONSTANTS.map((name) =>
-  constantValue(constants, name)
-);
+const HBS_SIGNATURE_MEMBER_SUFFIX = constantValue(constants, 'PQC_HBS_SIGNATURE_MEMBER_SUFFIX');
+const HBS_SIGNATURE_NAMES = [
+  ...HBS_SIGNATURE_NAME_CONSTANTS.map((name) => constantValue(constants, name)),
+  ...HBS_BODY_TOKEN_MEMBERS.map((member) => `${member}${HBS_SIGNATURE_MEMBER_SUFFIX}`),
+];
 const WIRE_NAMES = [...RC_0_WIRE_NAMES, ...HBS_WIRE_NAMES, ...HBS_SIGNATURE_NAMES];
 /** The protected-header members, whose presence makes a token hybrid. */
 const HEADER_MEMBERS = [...RC_0_WIRE_NAMES.slice(0, 3), ...HBS_WIRE_NAMES];
@@ -157,9 +165,13 @@ describe('the parallel hybrid carrier names (#1199)', () => {
       'pqc_signature_endpoint',
       'pqc_ver_values_supported',
       'access_token_pqc_signature',
+      'id_token_pqc_signature',
+      'logout_token_pqc_signature',
       'pqc_hbs_alg',
       'pqc_hbs_kid',
       'pqc_hbs_signature',
+      'id_token_pqc_hbs_signature',
+      'logout_token_pqc_hbs_signature',
     ]);
   });
 
@@ -193,8 +205,10 @@ describe('the parallel hybrid carrier names (#1199)', () => {
     });
   });
 
-  it.each(Object.entries(DECIDED_NOT_BUILT))('`%s` is decided in %s', (name, record) => {
-    expect(read(record)).toContain(`\`${name}\``);
+  it('lists only names a record decides', () => {
+    for (const [name, record] of Object.entries(DECIDED_NOT_BUILT)) {
+      expect(read(record), `${name} is not decided in ${record}`).toContain(`\`${name}\``);
+    }
   });
 
   it.each(Object.entries(OPERATIONAL_NAMES))('`%s` is defined in %s', (name, file) => {

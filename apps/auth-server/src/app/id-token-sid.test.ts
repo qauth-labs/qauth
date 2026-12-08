@@ -20,7 +20,9 @@ import type { resolveProfileClaimsForScopes } from './helpers/profile-claims';
  *
  * Every production source file of `apps/` and `libs/` is parsed (syntax only,
  * no type checker), and every mention of an ID-token signer (`signIdToken`,
- * `signHybridIdToken`, `buildIdTokenClaims`) is classified:
+ * `signHybridIdToken`, `buildIdTokenClaims`, and `issueIdTokenWithSignature`,
+ * the auth server's helper that signs one hybrid and keeps its signatures,
+ * #1235) is classified:
  *
  * - a call whose payload is written in place, with or without a `sid` member
  *   anywhere in it (plain, shorthand, quoted or computed keys, and object
@@ -47,7 +49,18 @@ import type { resolveProfileClaimsForScopes } from './helpers/profile-claims';
 const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
 
 /** The functions that sign an ID token or build its claims. */
-const ID_TOKEN_SIGNERS = new Set(['signIdToken', 'signHybridIdToken', 'buildIdTokenClaims']);
+const ID_TOKEN_SIGNERS = new Set([
+  'signIdToken',
+  'signHybridIdToken',
+  'buildIdTokenClaims',
+  'issueIdTokenWithSignature',
+]);
+
+/**
+ * The signers that take the server and the realm first and the payload third:
+ * the auth server's helper (#1235), called as a plain function.
+ */
+const SERVER_AND_REALM_FIRST_SIGNERS = new Set(['issueIdTokenWithSignature']);
 
 /**
  * The receivers whose signers take the realm first and the payload second:
@@ -162,6 +175,8 @@ function receiverName(call: ts.CallExpression): string | undefined {
 
 /** The argument a signer call takes its ID-token payload from. */
 function payloadArgument(call: ts.CallExpression): ts.Expression | undefined {
+  const name = calleeName(call);
+  if (name !== undefined && SERVER_AND_REALM_FIRST_SIGNERS.has(name)) return call.arguments[2];
   const receiver = receiverName(call);
   return call.arguments[receiver !== undefined && REALM_FIRST_RECEIVERS.has(receiver) ? 1 : 0];
 }
@@ -372,6 +387,9 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
           'libs/server/jwt/src/lib/jwt-service.ts#signIdToken',
           'libs/server/jwt/src/lib/hybrid-jwt-service.ts#signHybridIdToken',
           'libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts#signIdToken',
+          'libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts#signHybridIdToken',
+          // It signs the payload its caller wrote, hybrid or classical (#1235).
+          'apps/auth-server/src/app/helpers/hybrid-token.ts#issueIdTokenWithSignature',
         ],
         `${site.file} passes an ID-token payload it did not write in place`
       ).toContain(`${site.file}#${site.within}`);

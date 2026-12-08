@@ -63,7 +63,11 @@ import {
   resolveEnvironmentPolicy,
 } from '../../helpers/environment-policy';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
-import { issueAccessTokenWithSignature, tokenMembers } from '../../helpers/hybrid-token';
+import {
+  issueAccessTokenWithSignature,
+  issueIdTokenWithSignature,
+  tokenMembers,
+} from '../../helpers/hybrid-token';
 import {
   idJagCredentialProviderType,
   IdJagValidationError,
@@ -1451,9 +1455,11 @@ async function handleAuthorizationCode(
   // present (OIDC Core §3.1.3.6). Signed through the signer with the realm's
   // keys (RS256 when the realm has an RS256 key, #309), so the realm's JWKS
   // verifies both; in the client's own algorithm when it registered one
-  // (#1241).
+  // (#1241). Hybrid while hybrid signing is on (ADR-022 §5, #1235), its
+  // detached signatures kept until its `exp` and handed out beside it.
   const signingIdToken = codeScopes.includes('openid')
-    ? fastify.jwtUtils.signIdToken(
+    ? issueIdTokenWithSignature(
+        fastify,
         requestRealm(request),
         {
           sub: user.id,
@@ -1585,7 +1591,9 @@ async function handleAuthorizationCode(
     expires_in: accessTokenExpiresIn,
     token_type: tokenTypeFor(ctx),
     ...(scopeString ? { scope: scopeString } : {}),
-    ...(idToken ? { id_token: idToken } : {}),
+    // The relying party verifies the ID token, so its body carries the
+    // hash-based signature too (ADR-022, the 2026-12-05 amendment).
+    ...(idToken ? tokenMembers('id_token', idToken, { hashBased: true }) : {}),
   };
 }
 
@@ -3335,7 +3343,12 @@ async function mintIdJagForExchange(args: {
   // redeeming access at the target long after the enterprise policy that
   // authorised this exchange stopped applying.
   return {
-    access_token: minted.assertion,
+    // The assertion, and its detached signature when it is hybrid (ADR-022
+    // §3 and §5, #1235), under the member every token exchange answers with.
+    ...tokenMembers('access_token', {
+      token: minted.assertion,
+      ...(minted.pqcSignature === undefined ? {} : { pqcSignature: minted.pqcSignature }),
+    }),
     issued_token_type: TOKEN_TYPE_ID_JAG,
     token_type: 'N_A' as const,
     expires_in: minted.expiresIn,

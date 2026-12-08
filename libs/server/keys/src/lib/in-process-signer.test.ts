@@ -624,18 +624,27 @@ describe('signJws', () => {
       await expect(signer.signJws('api', accessToken())).resolves.toEqual(expect.any(String));
     });
 
-    it('signs no logout token as a hybrid carrier', async () => {
-      const { signer } = await setup({ hybrid: true });
+    it('signs a logout token as a hybrid carrier, with the ID token keys (#1235)', async () => {
+      const { signer, keys } = await setup({ hybrid: true });
 
+      const hybrid = await signer.signHybrid('local', {
+        realmId: REALM_A,
+        typ: 'logout+jwt',
+        claims: eventToken(REALM_A, 'logout+jwt').claims,
+      });
+
+      expect(decodeProtectedHeader(hybrid.token)).toMatchObject({
+        typ: 'logout+jwt',
+        kid: activeKid(keys, REALM_A, 'token_signing'),
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: activeKid(keys, REALM_A, 'token_signing', 'ML-DSA-65'),
+      });
+      // Held to the logout token's claims as signJws holds it.
       expect(
         await refusal(
-          signer.signHybrid('local', {
-            realmId: REALM_A,
-            typ: 'logout+jwt',
-            claims: eventToken(REALM_A, 'logout+jwt').claims,
-          })
+          signer.signHybrid('local', { realmId: REALM_A, typ: 'logout+jwt', claims: CLAIMS })
         )
-      ).toBe('TYP_NOT_ALLOWED');
+      ).toBe('INVALID_CLAIMS');
     });
 
     it.each([
@@ -1310,7 +1319,17 @@ describe('signHybrid', () => {
 
     expect(
       await refusal(
-        signer.signHybrid('local', { realmId: REALM_A, typ: 'logout+jwt', claims: CLAIMS })
+        signer.signHybrid('local', { realmId: REALM_A, typ: 'secevent+jwt', claims: CLAIMS })
+      )
+    ).toBe('TYP_NOT_ALLOWED');
+    expect(
+      await refusal(
+        signer.signHybrid('local', {
+          realmId: REALM_A,
+          purpose: 'event_signing',
+          typ: 'at+jwt',
+          claims: CLAIMS,
+        })
       )
     ).toBe('TYP_NOT_ALLOWED');
     expect(
@@ -1322,6 +1341,149 @@ describe('signHybrid', () => {
         })
       )
     ).toBe('RESERVED_CLAIM');
+  });
+});
+
+describe('signHybrid — every token kind, RS256 included (#1235)', () => {
+  /** The kids of the set the classical key `kid` leads. */
+  function setOf(keys: MemoryKeyStore, kid: string): Record<string, string> {
+    const lead = keys.rows.find(({ key }) => key.kid === kid)?.key;
+    if (lead?.pairId === null || lead === undefined) throw new Error(`no set for ${kid}`);
+    return Object.fromEntries(
+      keys.rows
+        .filter(({ key }) => key.pairId === lead.pairId)
+        .map(({ key }) => [key.algorithm, key.kid])
+    );
+  }
+
+  it("signs a Security Event Token with the event key's own set", async () => {
+    const { signer, keys } = await setup({ hybrid: true });
+    const eventKid = activeKid(keys, REALM_A, 'event_signing');
+
+    const hybrid = await signer.signHybrid('delivery', {
+      realmId: REALM_A,
+      purpose: 'event_signing',
+      typ: 'secevent+jwt',
+      claims: eventToken(REALM_A, 'secevent+jwt').claims,
+    });
+
+    expect(decodeProtectedHeader(hybrid.token)).toMatchObject({
+      alg: 'EdDSA',
+      typ: 'secevent+jwt',
+      kid: eventKid,
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: setOf(keys, eventKid)['ML-DSA-65'],
+    });
+    // Never a token key's partner.
+    expect(decodeProtectedHeader(hybrid.token)['pqc_kid']).not.toBe(
+      activeKid(keys, REALM_A, 'token_signing', 'ML-DSA-65')
+    );
+  });
+
+  it("signs an ID token with the RS256 key's own set, never the realm set's partner", async () => {
+    const { signer, keys, factory } = await setup({ hybrid: true });
+    const tokenKid = keys.rows.find(
+      ({ key }) =>
+        key.realmId === REALM_A &&
+        key.purpose === 'token_signing' &&
+        key.algorithm === 'EdDSA' &&
+        key.status === 'active'
+    )?.key.kid as string;
+    const realmPartner = setOf(keys, tokenKid)['ML-DSA-65'];
+    const [rsa, rsaPartner] = await factory.createKey({
+      realmId: REALM_A,
+      purpose: 'token_signing',
+      algorithm: 'RS256',
+    });
+
+    const hybrid = await signer.signHybrid('local', {
+      realmId: REALM_A,
+      typ: 'JWT',
+      algorithm: 'RS256',
+      claims: CLAIMS,
+    });
+
+    expect(decodeProtectedHeader(hybrid.token)).toMatchObject({
+      alg: 'RS256',
+      kid: rsa.kid,
+      typ: 'JWT',
+      pqc_alg: 'ML-DSA-65',
+      pqc_kid: rsaPartner.kid,
+    });
+    expect(decodeProtectedHeader(hybrid.token)['pqc_kid']).not.toBe(realmPartner);
+    // The lead set still signs what names no algorithm.
+    const lead = await signer.signHybrid('local', { realmId: REALM_A, typ: 'JWT', claims: CLAIMS });
+    expect(decodeProtectedHeader(lead.token)).toMatchObject({
+      alg: 'EdDSA',
+      pqc_kid: realmPartner,
+    });
+  });
+
+  it('refuses an RS256 key outside a set, so that the caller signs it classical', async () => {
+    const { signer, keys } = await setup({ hybrid: true });
+    // A key as hybrid signing off left it.
+    await createKeyFactory({
+      store: keys,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      enabledSignatureAlgorithms: HYBRID,
+      hybridSigning: false,
+      now: () => NOW,
+    }).createKey({ realmId: REALM_A, purpose: 'token_signing', algorithm: 'RS256' });
+
+    expect(
+      await refusal(
+        signer.signHybrid('local', {
+          realmId: REALM_A,
+          typ: 'JWT',
+          algorithm: 'RS256',
+          claims: CLAIMS,
+        })
+      )
+    ).toBe('NO_HYBRID_SET');
+  });
+
+  it('refuses a purpose, or an algorithm, that leads no set', async () => {
+    const { signer } = await setup({ hybrid: true });
+
+    expect(
+      await refusal(
+        signer.signHybrid('local', {
+          realmId: REALM_A,
+          purpose: 'cookie_hmac' as 'token_signing',
+          typ: 'at+jwt',
+          claims: CLAIMS,
+        })
+      )
+    ).toBe('PURPOSE_NOT_ALLOWED');
+    for (const algorithm of ['ML-DSA-65', 'HS256'] as const) {
+      expect(
+        await refusal(
+          signer.signHybrid('local', {
+            realmId: REALM_A,
+            typ: 'at+jwt',
+            algorithm: algorithm as 'RS256',
+            claims: CLAIMS,
+          })
+        )
+      ).toBe('ALGORITHM_NOT_ALLOWED');
+    }
+  });
+
+  it('lets delivery sign hybrid logout tokens and SETs, and nothing else', async () => {
+    const { signer } = await setup({ hybrid: true });
+
+    await expect(
+      signer.signHybrid('delivery', {
+        realmId: REALM_A,
+        typ: 'logout+jwt',
+        claims: eventToken(REALM_A, 'logout+jwt').claims,
+      })
+    ).resolves.toBeDefined();
+    for (const typ of ['at+jwt', 'JWT', 'oauth-id-jag+jwt'] as const) {
+      await expect(
+        signer.signHybrid('delivery', { realmId: REALM_A, typ, claims: CLAIMS })
+      ).rejects.toBeInstanceOf(SignerAccessDeniedError);
+    }
   });
 });
 
@@ -3036,12 +3198,16 @@ describe('caller policy', () => {
     // a list of prefixes (web's encrypt, delivery's and api's decrypt) is
     // refused them; the encrypt and decrypt tests above cover a context inside
     // each list.
+    // The table signs an access token: signHybrid's grant is held to the
+    // types signJws grants (#1235), so delivery is refused it here.
     const allowed =
       operation === 'signJws'
         ? grant.signJws.includes('at+jwt')
-        : operation === 'decrypt' || operation === 'encrypt'
-          ? grant[operation] === true
-          : grant[operation];
+        : operation === 'signHybrid'
+          ? grant.signHybrid && grant.signJws.includes('at+jwt')
+          : operation === 'decrypt' || operation === 'encrypt'
+            ? grant[operation] === true
+            : grant[operation];
 
     const result = CALLS[operation](signer, caller);
 

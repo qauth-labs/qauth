@@ -1,6 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
+  extractJwsSigningInput,
+  getSignatureBackend,
+  jwsSigningInputDigest,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+} from '@qauth-labs/core-crypto';
+import {
   createLocalJWKSet,
   exportJWK,
   generateKeyPair,
@@ -93,6 +99,18 @@ export interface FakeProviderOptions {
   readonly documentIssuer?: string;
   /** The document's `token_endpoint_auth_methods_supported`. Default: every method but the signed secret. */
   readonly tokenEndpointAuthMethods?: readonly string[];
+  /**
+   * Sign ID tokens hybrid (ADR-022, #1235): the key set publishes an
+   * ML-DSA-65 key beside the provider's, which names it in `pqc_algs` unless
+   * `namesSet` is false, and each ID token's detached signature goes in the
+   * token response as `id_token_pqc_signature` (`body`), to the reference
+   * endpoint `<issuer>/pqc/signature` (`reference`), or both.
+   */
+  readonly postQuantum?: {
+    readonly body: boolean;
+    readonly reference: boolean;
+    readonly namesSet?: boolean;
+  };
 }
 
 /** What a test may change about the next answers. */
@@ -105,6 +123,11 @@ export interface FakeProviderTampering {
   idTokenSigner?: (claims: Record<string, unknown>) => Promise<string>;
   /** Answer the next token requests with this. */
   tokenAnswer?: () => FakeAnswer | Promise<FakeAnswer>;
+  /**
+   * The next hybrid ID tokens' signatures: none anywhere (`omit`), or one
+   * over another token's signing input (`forged`).
+   */
+  pqcSignature?: 'omit' | 'forged';
 }
 
 export interface FakeProvider {
@@ -114,6 +137,8 @@ export interface FakeProvider {
   readonly tokenEndpoint: string;
   readonly jwksUri: string;
   readonly userinfoEndpoint: string;
+  /** Where a hybrid provider's reference endpoint answers (#1235). */
+  readonly pqcSignatureEndpoint: string;
   /** The provider's public signing key, with `kid`, `alg` and `use`. */
   readonly publicJwk: JWK;
   /** Sign `claims` with the provider's own key. */
@@ -162,7 +187,28 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
   const algorithm = options.algorithm ?? 'ES256';
   const { privateKey, publicKey } = await generateKeyPair(algorithm, { extractable: true });
   const kid = `fake-${randomBytes(4).toString('hex')}`;
-  const publicJwk: JWK = { ...(await exportJWK(publicKey)), kid, alg: algorithm, use: 'sig' };
+  const postQuantum = options.postQuantum;
+  const mlDsa = getSignatureBackend('ML-DSA-65', ['ML-DSA-65']);
+  const pqcPair = postQuantum === undefined ? undefined : mlDsa.generateKeyPair();
+  const pqcKid = `fake-pqc-${randomBytes(4).toString('hex')}`;
+  const publicJwk: JWK = {
+    ...(await exportJWK(publicKey)),
+    kid,
+    alg: algorithm,
+    use: 'sig',
+    ...(postQuantum === undefined || postQuantum.namesSet === false
+      ? {}
+      : { pqc_algs: ['ML-DSA-65'] }),
+  };
+  const publishedKeys: JWK[] =
+    pqcPair === undefined
+      ? [publicJwk]
+      : [
+          publicJwk,
+          { kty: 'AKP', kid: pqcKid, alg: 'ML-DSA-65', pub: mlDsa.exportKey(pqcPair.publicKey) },
+        ];
+  /** The detached signatures the reference endpoint keeps, by digest. */
+  const keptSignatures = new Map<string, string>();
   const clients = new Map<string, FakeClient>();
   const codes = new Map<string, IssuedCode>();
   const accessTokens = new Map<string, FakeSignIn>();
@@ -177,6 +223,7 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     tokenEndpoint: `${base}/token`,
     jwksUri: `${base}/jwks`,
     userinfoEndpoint: `${base}/userinfo`,
+    pqcSignatureEndpoint: `${base}/pqc/signature`,
   };
 
   const sign = (claims: Record<string, unknown>, header: Record<string, unknown> = {}) =>
@@ -254,13 +301,19 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
       }
       if (request.method === 'GET' && path === endpoints.jwksUri) {
         return {
-          ...json(200, { keys: [publicJwk] } satisfies JSONWebKeySet, request.url),
+          ...json(200, { keys: publishedKeys } satisfies JSONWebKeySet, request.url),
           headers: { 'content-type': 'application/jwk-set+json' },
         };
       }
       if (request.method === 'POST' && path === endpoints.tokenEndpoint) {
         if (provider.tamper.tokenAnswer !== undefined) return provider.tamper.tokenAnswer();
         return tokenAnswer(request);
+      }
+      if (request.method === 'GET' && path === endpoints.pqcSignatureEndpoint) {
+        const signature = keptSignatures.get(url.searchParams.get('digest') ?? '');
+        return signature === undefined
+          ? json(404, { title: 'Not Found' }, request.url)
+          : json(200, { pqc_signature: signature, pqc_alg: 'ML-DSA-65' }, request.url);
       }
       if (request.method === 'GET' && path === endpoints.userinfoEndpoint) {
         const authorization = header(request, 'authorization') ?? '';
@@ -314,6 +367,39 @@ export async function createFakeProvider(options: FakeProviderOptions): Promise<
     }
     const accessToken = randomBytes(24).toString('base64url');
     accessTokens.set(accessToken, issued.person);
+    if (pqcPair !== undefined && postQuantum !== undefined) {
+      const hybridHeader = {
+        // A pair's version, as QAuth's own pairs sign.
+        pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        pqc_alg: 'ML-DSA-65',
+        pqc_kid: pqcKid,
+      };
+      const idToken = await sign(claims, hybridHeader);
+      const tampering = provider.tamper.pqcSignature;
+      const signed =
+        tampering === 'forged'
+          ? await sign({ ...claims, sub: 'someone-else' }, hybridHeader)
+          : idToken;
+      const signature = Buffer.from(
+        mlDsa.sign(pqcPair.privateKey, extractJwsSigningInput(signed))
+      ).toString('base64url');
+      if (tampering !== 'omit' && postQuantum.reference) {
+        keptSignatures.set(jwsSigningInputDigest(idToken), signature);
+      }
+      return json(
+        200,
+        {
+          token_type: 'Bearer',
+          access_token: accessToken,
+          expires_in: 300,
+          id_token: idToken,
+          ...(tampering !== 'omit' && postQuantum.body
+            ? { id_token_pqc_signature: signature }
+            : {}),
+        },
+        request.url
+      );
+    }
     const idToken = await (provider.tamper.idTokenSigner ?? ((c) => sign(c)))(claims);
     return json(
       200,

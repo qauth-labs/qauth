@@ -15,7 +15,10 @@ import {
   PQC_ALG_ML_DSA_65,
   PQC_ALG_ML_DSA_87,
   PQC_ALGORITHMS,
+  PQC_HEADER_ALG_MEMBER,
+  PQC_HEADER_KID_MEMBER,
   PQC_HEADER_MEMBERS,
+  PQC_HEADER_VERSION_MEMBER,
   PQC_JOSE_ALG_POLICY_SPEC,
   PQC_JOSE_MLDSA_SPEC,
   PQC_PARALLEL_HYBRID_ID,
@@ -1024,5 +1027,66 @@ describe('hybrid signing (#1245) — an ES384 classical half', () => {
         signOpts
       )
     ).rejects.toThrow("signHybrid: 'RS256' is not a classical algorithm of a hybrid token");
+  });
+});
+
+describe('an RS256 classical half (ADR-022 §5, #1235)', () => {
+  /** A hybrid token whose classical half is RS256, as the signer makes one for an RS256 set. */
+  async function rs256Hybrid() {
+    const rsa = await generateSigningKeyPair('RS256', { extractable: true });
+    const mlDsa = noble.generateKeyPair({ extractable: true });
+    const token = await sign({ sub: 'user-1' }, rsa.privateKey, 'RS256', {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      expiresIn: 900,
+      header: {
+        [PQC_HEADER_VERSION_MEMBER]: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+        [PQC_HEADER_ALG_MEMBER]: 'ML-DSA-65',
+        [PQC_HEADER_KID_MEMBER]: 'ml-1',
+      },
+    });
+    const pqcSignature = Buffer.from(
+      noble.sign(mlDsa.privateKey, extractJwsSigningInput(token))
+    ).toString('base64url');
+    return { rsa, mlDsa, hybrid: { token, pqcSignature, pqcAlg: 'ML-DSA-65' as const } };
+  }
+
+  it('verifies both halves once the verifier names RS256, and refuses it otherwise', async () => {
+    const { rsa, mlDsa, hybrid } = await rs256Hybrid();
+    const keys = { ed: rsa.publicKey, mlDsa: mlDsa.publicKey };
+    const policy = { requirePqc: true, issuer: ISSUER, enabledSignatureAlgorithms: PQC_ENABLED };
+
+    await expect(
+      verifyHybrid(hybrid, keys, { ...policy, algorithms: [], classicalAlgorithms: ['RS256'] })
+    ).resolves.toMatchObject({ sub: 'user-1' });
+    // The default list is the access tokens': EdDSA and ES384 only.
+    await expect(verifyHybrid(hybrid, keys, { ...policy, algorithms: [] })).rejects.toBeInstanceOf(
+      CryptoVerificationError
+    );
+    // The ML-DSA half is still required: a stripped signature is refused.
+    await expect(
+      verifyHybrid({ ...hybrid, pqcSignature: '' }, keys, {
+        ...policy,
+        algorithms: [],
+        classicalAlgorithms: ['RS256'],
+      })
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
+  });
+
+  it('lets in no algorithm beyond the four, whatever the list names', async () => {
+    const { rsa, mlDsa, hybrid } = await rs256Hybrid();
+
+    await expect(
+      verifyHybrid(
+        hybrid,
+        { ed: rsa.publicKey, mlDsa: mlDsa.publicKey },
+        {
+          requirePqc: true,
+          algorithms: [],
+          enabledSignatureAlgorithms: PQC_ENABLED,
+          classicalAlgorithms: ['none', 'HS256'] as unknown as ['RS256'],
+        }
+      )
+    ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 });

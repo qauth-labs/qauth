@@ -1,4 +1,8 @@
-import { isSlhDsaAlgorithm } from '@qauth-labs/core-crypto';
+import {
+  isSlhDsaAlgorithm,
+  PQC_PARALLEL_HYBRID_ID,
+  PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+} from '@qauth-labs/core-crypto';
 import { buildTransmitterMetadata } from '@qauth-labs/fastify-plugin-ssf';
 import type { FastifyInstance } from 'fastify';
 
@@ -169,7 +173,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Every EdDSA or ES384 token key carries `pqc_algs`, the post-quantum algorithms of its hybrid set, `[]` for a key outside one. Used by clients and resource servers to verify JWT signatures.',
+          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Every EdDSA, ES384 or RS256 token key carries `pqc_algs`, the post-quantum algorithms of its hybrid set, `[]` for a key outside one. Used by clients and resource servers to verify JWT signatures.',
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },
@@ -225,17 +229,24 @@ export default async function (fastify: FastifyInstance) {
         // The realm's issuer from its row (ADR-019 Decision 1, #490), as the
         // other discovery documents build their URLs. While the deployment
         // signs hybrid tokens, the reference endpoint of their post-quantum
-        // signatures too (ADR-022 §2, #1232), on the same issuer.
-        const issuer = realmIssuer(requestRealm(request));
+        // signatures too (ADR-022 §2, #1232), on the same issuer, and the
+        // carrier versions of its SETs, which are hybrid since #1235 (ADR-022
+        // §5): by the rule of the token documents (#1199, #1248), read off
+        // the SSF JWKS, whose event keys sign them.
+        const realm = requestRealm(request);
+        const issuer = realmIssuer(realm);
+        if (!env.HYBRID_SIGNING_ENABLED) return reply.send(buildTransmitterMetadata(issuer));
+        const eventKeys = await fastify.signer.getJwks('api', realm.id, 'event_signing');
+        const hashBasedKeyPublished = eventKeys.keys.some(
+          (key) => typeof key['alg'] === 'string' && isSlhDsaAlgorithm(key['alg'])
+        );
         return reply.send(
-          buildTransmitterMetadata(
-            issuer,
-            env.HYBRID_SIGNING_ENABLED
-              ? {
-                  pqcSignatureEndpoint: `${resolveIssuerIdentifier(issuer)}${PQC_SIGNATURE_ENDPOINT_PATH}`,
-                }
-              : {}
-          )
+          buildTransmitterMetadata(issuer, {
+            pqcSignatureEndpoint: `${resolveIssuerIdentifier(issuer)}${PQC_SIGNATURE_ENDPOINT_PATH}`,
+            pqcVersionsSupported: hashBasedKeyPublished
+              ? [PQC_PARALLEL_HYBRID_ID_V1_RC_0, PQC_PARALLEL_HYBRID_ID]
+              : [PQC_PARALLEL_HYBRID_ID_V1_RC_0],
+          })
         );
       }
     );

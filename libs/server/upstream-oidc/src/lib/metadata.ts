@@ -27,6 +27,13 @@ export interface UpstreamProviderMetadata {
   readonly tokenEndpoint: string;
   readonly jwksUri: string;
   readonly userinfoEndpoint?: string;
+  /**
+   * The provider's reference endpoint of detached signatures (ADR-022 §2,
+   * #1235), when its discovery document names one: `pqc_signature_endpoint`.
+   * Without it, a hybrid ID token's signatures are read from
+   * `<issuer>/pqc/signature`, where QAuth serves them.
+   */
+  readonly pqcSignatureEndpoint?: string;
   /** Whether a response without `iss` is refused (RFC 9207 §2.4). */
   readonly issParameterSupported: boolean;
   /**
@@ -48,7 +55,14 @@ const DISCOVERED_URL_MEMBERS = [
   'token_endpoint',
   'jwks_uri',
   'userinfo_endpoint',
+  'pqc_signature_endpoint',
 ] as const;
+
+/** The URL members a discovery document may leave out. */
+const OPTIONAL_URL_MEMBERS: ReadonlySet<string> = new Set([
+  'userinfo_endpoint',
+  'pqc_signature_endpoint',
+]);
 
 /**
  * The provider's metadata for `config`: from its endpoints when the config
@@ -155,7 +169,7 @@ export function parseDiscoveryDocument(
   }
   for (const name of DISCOVERED_URL_MEMBERS) {
     const value = member(name);
-    if (value === undefined && name === 'userinfo_endpoint') continue;
+    if (value === undefined && OPTIONAL_URL_MEMBERS.has(name)) continue;
     const problem = upstreamUrlProblem(value);
     if (problem !== undefined) {
       throw invalidResponse(`${purpose}: the document's ${name} ${problem}`);
@@ -210,12 +224,14 @@ export function parseDiscoveryDocument(
     );
   }
   const userinfo = member('userinfo_endpoint') as string | undefined;
+  const pqcSignatureEndpoint = member('pqc_signature_endpoint') as string | undefined;
   return Object.freeze({
     issuer: config.issuer,
     authorizationEndpoint: member('authorization_endpoint') as string,
     tokenEndpoint: member('token_endpoint') as string,
     jwksUri: member('jwks_uri') as string,
     ...(userinfo === undefined ? {} : { userinfoEndpoint: userinfo }),
+    ...(pqcSignatureEndpoint === undefined ? {} : { pqcSignatureEndpoint }),
     issParameterSupported: issParameter === true,
     idTokenSigningAlgorithms: Object.freeze(
       signingAlgorithms === undefined

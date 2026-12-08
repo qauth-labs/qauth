@@ -122,6 +122,25 @@ describe('tokens are signed and verified per realm (#491)', () => {
     return key.kid;
   }
 
+  /**
+   * The kid of the active `algorithm` key in the set the realm's active ES384
+   * key leads: its RS256 key leads a set of its own (#1235), with partners of
+   * the same algorithms.
+   */
+  async function setKid(app: FastifyInstance, id: string, algorithm: string): Promise<string> {
+    const { rows } = await app.dbPool.query<{ kid: string }>(
+      `SELECT partner.kid FROM realm_keys partner
+         JOIN realm_keys lead ON lead.pair_id = partner.pair_id
+        WHERE lead.realm_id = $1 AND lead.purpose = 'token_signing'
+          AND lead.status = 'active' AND lead.algorithm = 'ES384'
+          AND partner.realm_id = $1 AND partner.purpose = 'token_signing'
+          AND partner.status = 'active' AND partner.algorithm = $2`,
+      [id, algorithm]
+    );
+    if (rows.length !== 1) throw new Error(`no single ${algorithm} key in the ES384 set`);
+    return rows[0].kid;
+  }
+
   /** The default realm and `beta` on HOST_B, each with its keys and a machine client. */
   async function twoRealms(app: FastifyInstance): Promise<{ a: string; b: string }> {
     await resetE2eState(app);
@@ -385,9 +404,9 @@ describe('tokens are signed and verified per realm (#491)', () => {
         typ: 'at+jwt',
         pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
         pqc_alg: 'ML-DSA-87',
-        pqc_kid: await activeKid(app, a, 'ML-DSA-87'),
+        pqc_kid: await setKid(app, a, 'ML-DSA-87'),
         pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
-        pqc_hbs_kid: await activeKid(app, a, 'SLH-DSA-SHA2-128f'),
+        pqc_hbs_kid: await setKid(app, a, 'SLH-DSA-SHA2-128f'),
       });
       await expect(
         app.jwtUtils.verifyHybridAccessToken({ id: a, issuer: ISSUER_A }, hybrid, {

@@ -298,8 +298,45 @@ describe('the post-quantum algorithms of a classical token key (#1195)', () => {
       ec: ['ML-DSA-87', 'SLH-DSA-SHA2-128f'],
       ml87: undefined,
       slh: undefined,
-      rsa: undefined,
+      // An RS256 key leads a set of its own (#1235): outside one, it asks
+      // for no post-quantum signature.
+      rsa: [],
     });
+  });
+
+  it("names an RS256 key's own set, never the realm set's partners (#1235)", () => {
+    const records = [
+      record({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' }),
+      record({ kid: 'ml87', algorithm: 'ML-DSA-87', pairId: 'p1', publicJwk: { kty: 'AKP' } }),
+      record({ kid: 'rsa', algorithm: 'RS256', pairId: 'p2', publicJwk: { kty: 'RSA' } }),
+      record({ kid: 'ml65', algorithm: 'ML-DSA-65', pairId: 'p2', publicJwk: { kty: 'AKP' } }),
+    ];
+    expect(marker(records)).toEqual({
+      ec: ['ML-DSA-87'],
+      ml87: undefined,
+      rsa: ['ML-DSA-65'],
+      ml65: undefined,
+    });
+  });
+
+  it('names the set of an event key in the SSF JWKS (#1235)', () => {
+    const records = [
+      record({ kid: 'ec', algorithm: 'ES384', pairId: 'p4', purpose: 'event_signing' }),
+      record({
+        kid: 'ml87',
+        algorithm: 'ML-DSA-87',
+        pairId: 'p4',
+        purpose: 'event_signing',
+        publicJwk: { kty: 'AKP' },
+      }),
+      record({ kid: 'token', algorithm: 'ES384', pairId: null }),
+    ];
+    const jwks = realmJwksOf(records, NOW, ['event_signing']);
+    expect(
+      Object.fromEntries(
+        jwks.keys.map((jwk) => [jwk.kid, (jwk as Record<string, unknown>)[PQC_ALGS_JWK_MEMBER]])
+      )
+    ).toEqual({ ec: ['ML-DSA-87'], ml87: undefined });
   });
 
   it('names the keys of an older pair, and still a key the set lost, so that its tokens fail closed', () => {

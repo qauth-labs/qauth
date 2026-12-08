@@ -41,6 +41,7 @@ function bootResult(kid: string, variables: readonly string[]): RealmKeysBootRes
     inactive: [],
     generated: [],
     move: undefined,
+    setMoves: [],
   };
 }
 

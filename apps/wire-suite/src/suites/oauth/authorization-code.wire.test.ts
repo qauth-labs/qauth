@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 import type { ProtectedHeaderParameters } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ import {
 import { basicAuthorization, confidentialClient } from '../../fixtures/clients';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { getJsonObject } from '../../helpers/http';
-import { remoteKeySet, verifyJwt } from '../../helpers/jwt';
+import { peekHeader, remoteKeySet, verifyJwt } from '../../helpers/jwt';
 import { call } from '../../helpers/operations';
 import { createPkcePair } from '../../helpers/pkce';
 
@@ -51,6 +51,17 @@ async function introspect(token: string): Promise<Record<string, unknown>> {
   const text = await response.text();
   expect(response.status, text).toBe(200);
   return JSON.parse(text) as Record<string, unknown>;
+}
+
+/**
+ * The digest the reference endpoint takes (ADR-022 §2): the SHA-256 of the
+ * token's JWS Signing Input, the token up to its last `.`, base64url without
+ * padding.
+ */
+function signingInputDigest(token: string): string {
+  return createHash('sha256')
+    .update(token.slice(0, token.lastIndexOf('.')), 'ascii')
+    .digest('base64url');
 }
 
 /** A refresh request for a refresh token, by the seeded client. */
@@ -161,6 +172,33 @@ describe('OIDC Core 1.0 §3.1 — the authorization code flow end to end, with P
     );
 
     expect(payload['amr']).toEqual(['pwd']);
+  });
+
+  it("[POST /oauth/token] carries a hybrid ID token's detached signatures beside it, the ones the reference endpoint serves; a classical one's response names none (ADR-022 §3, §5)", async () => {
+    const idToken = tokens.id_token as string;
+    const header = peekHeader(idToken);
+    if (header['pqc_alg'] === undefined) {
+      // Hybrid signing is off, or the key has no set yet: no member at all.
+      expect(Object.keys(tokens).filter((name) => name.startsWith('id_token_pqc'))).toEqual([]);
+      return;
+    }
+    expect(header['pqc_kid']).toBeTypeOf('string');
+    const signature = tokens['id_token_pqc_signature'];
+    expect(signature).toMatch(/^[A-Za-z0-9_-]+$/);
+    const response = await call('GET /pqc/signature', {
+      query: { digest: signingInputDigest(idToken) },
+    });
+    const text = await response.text();
+    expect(response.status, text).toBe(200);
+    const reference = JSON.parse(text) as Record<string, unknown>;
+    expect(reference['pqc_signature']).toBe(signature);
+    expect(reference['pqc_alg']).toBe(header['pqc_alg']);
+    // The hash-based signature travels beside it exactly when the header names one.
+    if (header['pqc_hbs_alg'] === undefined) {
+      expect(tokens).not.toHaveProperty('id_token_pqc_hbs_signature');
+    } else {
+      expect(tokens['id_token_pqc_hbs_signature']).toBe(reference['pqc_hbs_signature']);
+    }
   });
 
   it('issues an at+jwt access token for the client and the same user (RFC 9068 §2.1, §2.2)', async () => {

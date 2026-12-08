@@ -148,8 +148,18 @@ const REGISTERED_NAME_GROUPS: Readonly<Record<string, readonly string[]>> = {
   // ADR-022 §3 fixed the name of the member that carries an access token's
   // detached signature beside it in a token response (#1233):
   // `pqcSignatureMemberOf('access_token')`. The `id_token` and `logout_token`
-  // members join when those tokens are hybrid (#1235).
-  'ADR-022 §3': ['access_token_pqc_signature'],
+  // members joined when those tokens became hybrid (§5, #1235).
+  'ADR-022 §3': [
+    'access_token_pqc_signature',
+    'id_token_pqc_signature',
+    'logout_token_pqc_signature',
+  ],
+  // The hash-based signature beside an ID token and a logout token, whose
+  // receivers verify them (ADR-022, the 2026-12-05 amendment, #1235).
+  'ADR-022, the 2026-12-05 amendment, bodies': [
+    'id_token_pqc_hbs_signature',
+    'logout_token_pqc_hbs_signature',
+  ],
 };
 
 /** Every allowed non-camelCase name, mapped to the group it comes from. */

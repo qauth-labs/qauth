@@ -118,7 +118,7 @@ function setup(
   };
   const signer = {
     signWebhook: vi.fn(async () => 'v1,x'),
-    signEventToken: vi.fn<DeliverySigner['signEventToken']>(async () => 'h.p.s'),
+    signEventToken: vi.fn<DeliverySigner['signEventToken']>(async () => ({ token: 'h.p.s' })),
     decrypt: vi.fn<DeliverySigner['decrypt']>(async () => new TextEncoder().encode('Bearer t')),
   };
   const route = createSsfDeliveryRoute({ streams, egress });

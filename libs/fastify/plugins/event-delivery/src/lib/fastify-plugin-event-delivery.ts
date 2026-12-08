@@ -47,6 +47,12 @@ export const eventDeliveryPlugin = fp<EventDeliveryPluginOptions>(
     const clock = options.clock;
     const now = () => (clock ? clock.now() : Date.now());
 
+    // Built at registration, so hybrid signing without a store fails the boot.
+    const signer = deliverySignerHandle(options.signer, {
+      hybridSigning: options.hybridSigning === true,
+      ...(options.keepSignature === undefined ? {} : { keepSignature: options.keepSignature }),
+      now,
+    });
     let role: DeliveryRole | undefined;
     const metrics =
       options.registry === undefined
@@ -63,7 +69,7 @@ export const eventDeliveryPlugin = fp<EventDeliveryPluginOptions>(
       role = startDeliveryRole({
         store,
         routes,
-        signer: deliverySignerHandle(options.signer),
+        signer,
         log: fastify.log,
         ...(metrics === undefined ? {} : { metrics }),
         settings,

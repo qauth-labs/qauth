@@ -18,7 +18,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { supplyRequestRealm, testRealm } from '../testing/request-realm';
 import { REDIS_KEYS } from './constants/redis-keys';
-import { issueAccessToken, lookupPqcSignature } from './helpers/hybrid-token';
+import {
+  issueAccessToken,
+  issueAccessTokenWithSignature,
+  issueIdTokenWithSignature,
+  lookupPqcSignature,
+} from './helpers/hybrid-token';
 
 // The introspection route reads its rate limit from the environment, waits out
 // a minimum response time and records an event per request. None of that
@@ -929,4 +934,128 @@ describe('token sizes and signing throughput of a set of three keys (ADR-005, #1
     // Two threads sign 80 SLH-DSA signatures: seconds, not the default 5.
     60_000
   );
+});
+
+/**
+ * The budgets of #1235's measurement (ADR-022 §5), over the 2026-12-08 one,
+ * for a realm whose EdDSA and RS256 token keys each lead an ML-DSA-65 pair:
+ *
+ * - The JWKS with both pairs (6256 bytes) and with both rotated, four pairs
+ *   through the retention window (12502), and the SSF JWKS with the event
+ *   key's pair (2901): about a quarter of headroom each.
+ * - The hybrid RS256 ID token (1361): about a quarter of headroom.
+ * - The store of one sign-in (9150): an access token's entry and an ID
+ *   token's, 4575 bytes each, nearly all of it the 4412-character ML-DSA-65
+ *   signature, with about 1 KB for a claim or a member added later.
+ */
+const SET_BUDGETS = Object.freeze({
+  jwksEdDsaAndRs256Pairs: 7680,
+  jwksEdDsaAndRs256PairsRotated: 15360,
+  ssfJwksOnePair: 3584,
+  idTokenRs256Hybrid: 1792,
+  storePerSignIn: 10240,
+});
+
+describe('the key sets of every token key, and the store per sign-in (ADR-022 §5, #1235)', () => {
+  it('measures the realm JWKS with an EdDSA and an RS256 pair, active and retired, the SSF JWKS and the store per sign-in, within budget', async () => {
+    const { app, redis, signer } = await buildApp(PQC_ALG_ML_DSA_65);
+    // A realm with an EdDSA and an RS256 token key, each leading an
+    // ML-DSA-65 pair of its own, and an event key with its own pair.
+    const issuer = 'https://gamma.auth.example.com';
+    const realm = {
+      id: await signer.addRealm({ issuer, hybridCompanion: PQC_ALG_ML_DSA_65, rs256: true }),
+      issuer,
+    };
+
+    const twoPairs = await jwksOf(app, realm);
+    const byAlg = (keys: readonly Record<string, unknown>[], alg: string) =>
+      keys.filter((key) => key['alg'] === alg);
+    expect(twoPairs.jwks.keys).toHaveLength(4);
+    expect(byAlg(twoPairs.jwks.keys, PQC_ALG_ML_DSA_65)).toHaveLength(2);
+    for (const alg of ['EdDSA', 'RS256']) {
+      expect(byAlg(twoPairs.jwks.keys, alg)[0]?.['pqc_algs']).toEqual([PQC_ALG_ML_DSA_65]);
+    }
+
+    await signer.rotateTokenKeys(realm.id);
+    await signer.rotateTokenKeys(realm.id, { algorithm: 'RS256' });
+    const fourPairs = await jwksOf(app, realm);
+    expect(fourPairs.jwks.keys).toHaveLength(8);
+    expect(byAlg(fourPairs.jwks.keys, PQC_ALG_ML_DSA_65)).toHaveLength(4);
+
+    // The SSF JWKS: the event key and its partner, which the realm JWKS never
+    // publishes (d-1026-09).
+    const ssf = await signer.signer.getJwks('api', realm.id, 'event_signing');
+    const ssfBytes = utf8(JSON.stringify(ssf));
+    expect(ssf.keys).toHaveLength(2);
+    expect(byAlg(ssf.keys, PQC_ALG_ML_DSA_65)).toHaveLength(1);
+    const tokenKids = new Set(fourPairs.jwks.keys.map((key) => key['kid']));
+    for (const key of ssf.keys) expect(tokenKids.has(key['kid'])).toBe(false);
+
+    // One sign-in: the access token and the ID token, RS256 by the realm's
+    // rule (#309), each kept under its digest until its `exp`.
+    const accessToken = await issueAccessTokenWithSignature(app, realm, USER_TOKEN);
+    const idToken = await issueIdTokenWithSignature(app, realm, ID_TOKEN);
+    expect(protectedHeaderOf(idToken.token)).toEqual({
+      alg: 'RS256',
+      kid: expect.any(String),
+      typ: 'JWT',
+      // A pair's version; a set with an SLH-DSA key names v1-rc.1.
+      pqc_ver: PQC_PARALLEL_HYBRID_ID_V1_RC_0,
+      pqc_alg: PQC_ALG_ML_DSA_65,
+      pqc_kid: expect.any(String),
+    });
+    expect(claimsOf(idToken.token)['jti']).toEqual(expect.any(String));
+    const accessEntry = storeEntryOf(redis, accessToken.token);
+    const idEntry = storeEntryOf(redis, idToken.token);
+
+    const sizes = {
+      jwksEdDsaAndRs256Pairs: twoPairs.bytes,
+      jwksEdDsaAndRs256PairsRotated: fourPairs.bytes,
+      ssfJwksOnePair: ssfBytes,
+      idTokenRs256Hybrid: utf8(idToken.token),
+      storePerSignIn: accessEntry.bytes + idEntry.bytes,
+    };
+
+    console.log(
+      [
+        '',
+        '=== ADR-022 §5 sizes: every token key in a set of its own, ML-DSA-65 partners (bytes) ===',
+        row(
+          'JWKS, an EdDSA and an RS256 pair',
+          sizes.jwksEdDsaAndRs256Pairs,
+          budget(sizes.jwksEdDsaAndRs256Pairs, SET_BUDGETS.jwksEdDsaAndRs256Pairs)
+        ),
+        row(
+          'JWKS, both pairs active + retired',
+          sizes.jwksEdDsaAndRs256PairsRotated,
+          budget(sizes.jwksEdDsaAndRs256PairsRotated, SET_BUDGETS.jwksEdDsaAndRs256PairsRotated)
+        ),
+        row(
+          'SSF JWKS, the event key pair',
+          sizes.ssfJwksOnePair,
+          budget(sizes.ssfJwksOnePair, SET_BUDGETS.ssfJwksOnePair)
+        ),
+        row(
+          'ID token, RS256 hybrid',
+          sizes.idTokenRs256Hybrid,
+          `${budget(sizes.idTokenRs256Hybrid, SET_BUDGETS.idTokenRs256Hybrid)}; ${fits(sizes.idTokenRs256Hybrid)}`
+        ),
+        row(
+          'store per sign-in: access + ID token entries',
+          sizes.storePerSignIn,
+          `${accessEntry.bytes} + ${idEntry.bytes}; ${budget(sizes.storePerSignIn, SET_BUDGETS.storePerSignIn)}`
+        ),
+        row('  10 000 sign-ins live', mib(sizes.storePerSignIn * 10_000), 'entries alone'),
+        '==============================================================================',
+        '',
+      ].join('\n')
+    );
+
+    for (const name of Object.keys(SET_BUDGETS) as (keyof typeof SET_BUDGETS)[]) {
+      expect(sizes[name], `${name} passed its budget`).toBeLessThanOrEqual(SET_BUDGETS[name]);
+    }
+
+    await app.close();
+    // Two 3072-bit RSA keys and two rotations: seconds on a loaded runner.
+  }, 60_000);
 });

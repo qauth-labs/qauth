@@ -136,14 +136,27 @@ export const realmKeys = pgTable(
       t.status
     ),
     // One key signs or encrypts per realm, purpose, scope and algorithm. A
-    // hybrid pair is two algorithms, so both of its keys may be active.
+    // hybrid set is several algorithms, so each of its keys may be active.
     // `scope_id` goes through `coalesce` because a unique index treats NULLs
     // as distinct: without it, any number of unscoped keys could be active.
     // The empty string is free to stand for NULL because the CHECK below
     // refuses it as a real scope.
+    //
+    // A set's post-quantum partner is the exception (#1235): every classical
+    // token or event key leads a set of its own, so a realm's ES384 and RS256
+    // token keys each hold an active ML-DSA key of the same algorithm. A
+    // partner is one per set and algorithm instead, which the next index
+    // holds; an ML-DSA key outside a set (#1241) stays one per realm.
     uniqueIndex('idx_realm_keys_one_active')
       .on(t.realmId, t.purpose, sql`coalesce(${t.scopeId}, '')`, t.algorithm)
-      .where(sql`${t.status} = 'active'`),
+      .where(
+        sql`${t.status} = 'active' and not (${t.pairId} is not null and ${t.algorithm} in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'))`
+      ),
+    uniqueIndex('idx_realm_keys_one_active_partner')
+      .on(t.pairId, t.algorithm)
+      .where(
+        sql`${t.status} = 'active' and ${t.pairId} is not null and ${t.algorithm} in ('ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f')`
+      ),
     check('realm_keys_scope_id_not_empty', sql`${t.scopeId} <> ''`),
     // Both directions: a compromised key always says when, and only a
     // compromised key carries the timestamp.

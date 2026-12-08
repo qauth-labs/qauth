@@ -44,10 +44,14 @@ published at once and signs 7 days later (`KEY_PREPUBLISH_DAYS`). Until then
 an Ed25519 key alone signs classical `EdDSA` access tokens with no
 post-quantum signature
 ([PQC Operator Runbook](/operate/pqc-runbook/#a-deployment-that-already-has-realms)).
-ID tokens are classical (`ES384`, `EdDSA` before a realm moves, or RS256) —
-only access tokens carry the PQC signatures.
-[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) decides that
-every token the server signs becomes hybrid; that is not built yet.
+Every other token the server signs is hybrid too
+([#1235](https://github.com/qauth-labs/qauth/issues/1235),
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/) §5): ID tokens,
+RS256 ones included, back-channel logout tokens, ID-JAG assertions and
+Security Event Tokens. Each classical key that signs them leads a key set of
+its own, so `pqc_kid` is always present; the
+[other tokens](#the-other-tokens-id-tokens-logout-tokens-id-jag-assertions-and-sets)
+below say where each one's signatures travel.
 
 With hybrid signing on, the server checks the post-quantum signatures of its
 own access tokens wherever it checks one: introspection, revocation, logout,
@@ -275,22 +279,69 @@ other source (section 4); a field that does not verify refuses the request,
 with no fallback to another source (ADR-022 §4). `@qauth-labs/resource-guard`
 reads the field first, in `jwt` mode (section 5).
 
-### Decided, planned: the ID token and logout token signatures, every token hybrid (ADR-022)
+### The other tokens: ID tokens, logout tokens, ID-JAG assertions and SETs
 
 Introspection needs client credentials, and an MCP client sends a resource
 server the bearer token and nothing else. So
 [ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (#1192) adds ways
-beside introspection. The reference endpoint and the access token's signature
-in the token response above ship; the rest is planned:
+beside introspection: the reference endpoint and the signature in the body
+that hands out the token. With
+[#1235](https://github.com/qauth-labs/qauth/issues/1235), every token the
+server signs is hybrid, each classical key (P-384, Ed25519 before a realm
+moves, or RS256) in a key set of its own:
 
-- **In bodies, for the other tokens** (planned, in #1235). Once ID tokens and
-  logout tokens are hybrid, the token response carries
-  `id_token_pqc_signature` beside the ID token, and the back-channel logout
-  request `logout_token_pqc_signature` beside the logout token, named by the
-  same rule as `access_token_pqc_signature`.
-- **Every token hybrid.** ID tokens, logout tokens, ID-JAG assertions and
-  Security Event Tokens become hybrid too, each classical key (EdDSA or RS256)
-  with its own ML-DSA-65 key, so `pqc_kid` is always present.
+- **ID tokens.** The token response carries `id_token_pqc_signature` beside
+  `id_token`, and `id_token_pqc_hbs_signature` when the header names
+  `pqc_hbs_alg`, named by the same rule as `access_token_pqc_signature`. An
+  RS256 ID token's set is the realm's RS256 key's, published in the realm
+  JWKS with `pqc_algs` like the other token keys. Every ID token carries a
+  random `jti`, so its digest cannot be computed from claims one could guess.
+- **RS256 access tokens** of a resource that registered RS256 (#1177). They
+  are signed by the RS256 key's set, and the token response carries
+  `access_token_pqc_signature` as for any access token.
+- **Back-channel logout tokens.** The logout request carries
+  `logout_token_pqc_signature`, and `logout_token_pqc_hbs_signature` for a
+  set with an SLH-DSA key, as form parameters beside `logout_token`. The
+  token is signed with the ID token's key set.
+- **ID-JAG assertions** (ADR-011). The token exchange response carries the
+  assertion's signature in `access_token_pqc_signature`, the member every
+  token exchange answers with. The authorization server that receives the
+  assertion fetches it from the reference endpoint.
+- **Security Event Tokens**, the verification event's included. They are
+  signed with the event key's set, which `/ssf/jwks.json` publishes and the
+  realm JWKS never does. A SET's push request carries nothing beside it: the
+  receiver fetches the signatures from the reference endpoint, which keeps
+  them for 24 hours from each delivery attempt. The SSF configuration names
+  `pqc_signature_endpoint` and `pqc_ver_values_supported`.
+
+Each token's signatures are kept under the digest of its signing input until
+its `exp` (a SET's, 24 hours from the attempt), so the reference endpoint
+serves them to any verifier. A relying party verifies a hybrid ID token or
+logout token as a resource server verifies an access token (section 4): the
+key its `pqc_kid` names, from the same JWKS as the classical key, and the
+signature from the body or the endpoint. A token signed by a key outside any
+set, a client's plain ML-DSA ID token (#1241) included, carries no
+`pqc_*` member.
+
+**`id_token_hint` at logout.** While hybrid signing is on, the server reads
+an `id_token_hint` at RP-initiated logout (`/oauth/end-session`) as
+fully verified only when its post-quantum signatures verify against the ones
+it kept. A hint that passes the classical check alone, because it expired and
+its signatures are gone, was signed before hybrid signing was on, or is
+forged, only names its client, as `client_id` would: the return URI must be
+one that client registered, the person confirms the logout, and the hint
+selects no session. So an expired hint no longer skips the confirmation.
+
+**QAuth as a verifier.** QAuth follows the same rule for the tokens it
+consumes: an ID-JAG from a trusted issuer (ADR-011), and an upstream
+provider's ID token (#601). Once the issuer's JWKS publishes an ML-DSA key,
+the token is accepted only with valid post-quantum signatures, those the
+`pqc_algs` of its key names or, for a key without that member, every
+post-quantum algorithm the JWKS publishes. QAuth takes an upstream ID token's
+signatures from `id_token_pqc_signature` in the token response, and fetches
+what it lacks from the issuer's `pqc_signature_endpoint`, else
+`<issuer>/pqc/signature`. An ID-JAG missing a valid signature is refused
+before its `jti` is spent.
 
 A compound token, with the signature inside it, is refused for good: at 5419
 bytes it is over a cookie and a URL, and it breaks every classical verifier.

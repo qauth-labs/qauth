@@ -58,6 +58,51 @@ export interface MemoryKeyStoreOptions {
   readonly everyKidTaken?: boolean;
 }
 
+/**
+ * The algorithms of a hybrid set's partners, which the one-active indexes
+ * count per set rather than per purpose (migration 0091, #1235).
+ */
+const SET_PARTNER_ALGORITHMS: readonly string[] = ['ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'];
+
+/** Whether `key` is a hybrid set's partner: of a partner algorithm, in a set. */
+function isSetPartner(key: {
+  readonly algorithm: string;
+  readonly pairId: string | null;
+}): boolean {
+  return key.pairId !== null && SET_PARTNER_ALGORITHMS.includes(key.algorithm);
+}
+
+/**
+ * Whether `stored`, as an active key, keeps `key` from being active: the
+ * one-active indexes of `realm_keys` (migration 0091, #1235). A key outside
+ * a set's partners is one per realm, purpose, scope and algorithm; a set's
+ * partner is one per set and algorithm, so two sets of a purpose, an ES384
+ * and an RS256 token key's, each hold an ML-DSA key.
+ */
+function activeConflict(
+  stored: {
+    readonly status: string;
+    readonly realmId: string;
+    readonly purpose: string;
+    readonly scopeId: string | null;
+    readonly algorithm: string;
+    readonly pairId: string | null;
+    readonly kid: string;
+  },
+  key: typeof stored
+): boolean {
+  if (stored.status !== 'active' || stored.kid === key.kid) return false;
+  if (stored.algorithm !== key.algorithm) return false;
+  if (isSetPartner(stored) || isSetPartner(key)) {
+    return isSetPartner(stored) && isSetPartner(key) && stored.pairId === key.pairId;
+  }
+  return (
+    stored.realmId === key.realmId &&
+    stored.purpose === key.purpose &&
+    stored.scopeId === key.scopeId
+  );
+}
+
 export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): MemoryKeyStore {
   const rows: MemoryKeyRow[] = [];
   const denied: string[] = [];
@@ -181,17 +226,7 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       if (rows.some((row) => row.key.realmId === key.realmId && row.key.kid === key.kid)) {
         throw new Error('realm_keys_realm_id_kid_unique');
       }
-      if (
-        key.status === 'active' &&
-        rows.some(
-          (row) =>
-            row.key.status === 'active' &&
-            row.key.realmId === key.realmId &&
-            row.key.purpose === key.purpose &&
-            row.key.scopeId === key.scopeId &&
-            row.key.algorithm === key.algorithm
-        )
-      ) {
+      if (key.status === 'active' && rows.some((row) => activeConflict(row.key, key))) {
         throw new Error('idx_realm_keys_one_active');
       }
       rows.push(input.publicJwk === undefined ? { key } : { key, publicJwk: input.publicJwk });
@@ -206,17 +241,7 @@ export function createMemoryKeyStore(options: MemoryKeyStoreOptions = {}): Memor
       );
       if (index === -1) return undefined;
       const { key } = rows[index];
-      if (
-        change.status === 'active' &&
-        rows.some(
-          (row) =>
-            row.key.status === 'active' &&
-            row.key.realmId === key.realmId &&
-            row.key.purpose === key.purpose &&
-            row.key.scopeId === key.scopeId &&
-            row.key.algorithm === key.algorithm
-        )
-      ) {
+      if (change.status === 'active' && rows.some((row) => activeConflict(row.key, key))) {
         throw new Error('idx_realm_keys_one_active');
       }
       const updated: MemoryStoredKey =
