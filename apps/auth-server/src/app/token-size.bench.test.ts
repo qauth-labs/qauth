@@ -1056,5 +1056,6 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
     }
 
     await app.close();
-  });
+    // Two 3072-bit RSA keys and two rotations: seconds on a loaded runner.
+  }, 60_000);
 });
