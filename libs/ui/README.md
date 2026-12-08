@@ -17,16 +17,51 @@ them, and the React primitives styled with them.
   colours and fonts, and `fonts.css` loads the self-hosted fonts.
 - **Brand settings** — `applyBrand(brand)` checks a realm's brand settings and returns the theme
   stylesheet with them applied.
-- **Primitives** — `Button`, the `Card` family, `Input`, `Label` and `FormField`.
+- **Static components** (`@qauth-labs/ui`) — native elements only: `Button`, the `Card` family,
+  `Input`, `Label`, `FormField`, `Alert`, `ErrorPage`, `Link`, `VisuallyHidden`, `Heading`,
+  `Text`, `PageShell` and `CopyField`.
+- **Interactive components** (`@qauth-labs/ui/interactive`) — built on
+  [React Aria Components](https://react-spectrum.adobe.com/react-aria/): `Checkbox`, `Switch`,
+  `Select`, `Dialog` and `SecretReveal`.
+- **Gallery** — `gallery/`, every export in every state, in light and dark (`nx run ui:gallery`).
 
 The visual language is the qauth.dev website's: square corners, flat surfaces with hairline
 edges, DM Sans for text, Instrument Serif for page and section headings, JetBrains Mono for code.
-The interactive components that come next (#556) are built on React Aria Components
-([ADR-020 §6](../../docs/adr/020-ui-surfaces-and-acceptance-criteria.md)) with these tokens.
+
+`libs/ui` imports no app code and no workspace library (the Nx tag `scope:ui` may depend on
+nothing in the workspace).
 
 All components forward standard DOM props and accept a `className` that is merged with the
 component's base styles (via `clsx` + `tailwind-merge`), so callers can override or extend
 styling without fighting specificity. `Card*`, `Input`, and `Label` forward refs.
+
+## Two entry points
+
+[ADR-020 §6](../../docs/adr/020-ui-surfaces-and-acceptance-criteria.md) gives `libs/ui` two entry
+points, so a page that never hydrates still gets controls that work:
+
+| Import                       | What it holds                                                                                        | Who uses it                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `@qauth-labs/ui`             | The tokens and the static components: native elements only. It imports no component library.         | Every app; the ceremony app imports only this one. |
+| `@qauth-labs/ui/interactive` | The components built on React Aria Components. Apps import them from here, never the library itself. | Apps that hydrate: the consoles and the portal.    |
+
+A test (`src/entries.test.ts`) follows the static entry's imports and fails if it reaches
+`react-aria-components` or any other component library.
+
+Every component renders on the server: a form control shows its label, its value and its error
+in the HTML, with no effect running. Validation is the server's: an invalid control is marked
+(`aria-invalid`) and described by its error, and the browser never blocks a submit.
+
+### Hidden inputs and the proxy's policy
+
+React Aria hides the real input of a checkbox or a switch, and the native `<select>` behind a
+select, with an inline `style` attribute. The proxy's policy refuses inline styles (`style-src`
+without `'unsafe-inline'`, ADR-019 Decision 5), so `src/styles/interactive.css` hides them with
+a stylesheet rule instead: Tailwind's `sr-only`, which keeps an input focusable and in the
+accessibility tree, never `display: none`. `styles.css` imports it. The checkbox and the switch
+draw their state from the real input (`has-[:checked]`, `:focus-visible`, `:disabled`,
+`aria-invalid`), never from a data attribute JavaScript sets, so they are right with JavaScript
+off.
 
 ## Using it in an app
 
@@ -40,8 +75,9 @@ A Tailwind v4 app imports the design system right after Tailwind:
 That brings the fonts, the theme, the Tailwind theme, the base rules, the `dark:` variant, and an
 `@source` for the library's components, so the app needs no `@source` line for them.
 
-An app that serves a realm's brand stylesheet imports `fonts.css`, `tailwind.css` and `base.css`
-instead of `styles.css`, and links the output of `applyBrand` where `theme.css` would be.
+An app that serves a realm's brand stylesheet imports `fonts.css`, `tailwind.css`, `base.css` and
+`interactive.css` instead of `styles.css`, and links the output of `applyBrand` where `theme.css`
+would be.
 
 A page with no Tailwind (the auth server's `/ui` pages) uses `theme.css` and `base.css` as they
 are, and styles its own elements with the variables: `var(--background)`,
@@ -130,6 +166,7 @@ other projects within the workspace.
 
 ```tsx
 import { Button, Card, CardHeader, CardTitle, Input, Label, FormField } from '@qauth-labs/ui';
+import { Checkbox, Dialog, Select } from '@qauth-labs/ui/interactive';
 ```
 
 ## Usage
@@ -143,12 +180,15 @@ import { Button } from '@qauth-labs/ui';
 <Button variant="outline" size="sm">Cancel</Button>
 <Button variant="link">Learn more</Button>
 <Button disabled>Submitting…</Button>
+<Button loading>Saving</Button>
 ```
 
 `ButtonProps` extends `React.ButtonHTMLAttributes<HTMLButtonElement>` and adds:
 
 - `variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link'` (default `'default'`)
 - `size?: 'default' | 'sm' | 'lg'` (default `'default'`)
+- `loading?: boolean` — shows a spinner and `aria-busy`; the button stays in the tab order, is
+  `aria-disabled`, and ignores clicks (a submit button does not submit)
 
 ### Card
 
@@ -204,12 +244,184 @@ import { FormField, Input } from '@qauth-labs/ui';
 - `helperText?: string`
 - `children: ReactNode`
 
+### Alert
+
+```tsx
+import { Alert } from '@qauth-labs/ui';
+
+<Alert variant="success" title="Saved">
+  The client's redirect URIs were updated.
+</Alert>;
+```
+
+`variant` is `info` (default), `success`, `warning` or `error`. `info` and `success` are `status`
+regions, `warning` and `error` are `alert` regions; a `role` prop replaces it. Until React Aria's
+toast is stable, `Alert` is the toast too.
+
+### ErrorPage
+
+```tsx
+import { ErrorPage, PageShell } from '@qauth-labs/ui';
+
+<PageShell>
+  <ErrorPage
+    title="This link has expired"
+    description="Sign-in links work for 10 minutes."
+    action="Go back to the app and sign in again."
+    traceId={traceId}
+  />
+</PageShell>;
+```
+
+The one design of an error, info or expired page (ADR-020 §3): what happened, what to do, and the
+trace id. Every prop is a string and is written as text, so a `detail` that holds markup shows as
+characters; never pass anything an attacker could use. `traceIdLabel` translates "Trace ID".
+
+### Link, Heading, Text, VisuallyHidden and PageShell
+
+```tsx
+import { Heading, Link, PageShell, Text, VisuallyHidden } from '@qauth-labs/ui';
+
+<PageShell header={<RealmLogo />} footer={<Link href="/terms">Terms</Link>}>
+  <Heading level={1}>Sign in</Heading>
+  <Text tone="muted" size="sm">
+    New here? <Link href="/register">Create an account</Link>
+  </Text>
+  <button type="button">
+    <CloseIcon aria-hidden="true" />
+    <VisuallyHidden>Close</VisuallyHidden>
+  </button>
+</PageShell>;
+```
+
+`PageShell` is one column, phone first: full width with a margin on a phone, `max-w-md` and
+centred on a larger screen; the content is the `main` landmark. `Heading` takes the rank
+(`level`, 1–6), never a size; 1–3 use the display serif. A `Link` with `target="_blank"` gets
+`rel="noopener noreferrer"`.
+
+### CopyField
+
+```tsx
+<CopyField label="Client ID" value={client.clientId} />
+```
+
+A read-only value with a copy button named "Copy <label>"; a copy is announced. The value renders
+on the server; the button needs JavaScript and a secure context.
+
+### Checkbox and Switch
+
+```tsx
+import { Checkbox, Switch } from '@qauth-labs/ui/interactive';
+
+<Checkbox name="remember" value="yes" defaultChecked description="For 30 days.">
+  Remember this device
+</Checkbox>
+<Switch checked={on} onChange={setOn} error={errors.mfa}>Require a passkey</Switch>
+```
+
+Props: `children` (the label), `name`, `value`, `checked` / `defaultChecked`, `onChange(checked)`,
+`disabled`, `required`, `invalid`, `error`, `description`, `id`, `autoFocus`, `className`.
+
+### Select
+
+```tsx
+import { Select } from '@qauth-labs/ui/interactive';
+
+<Select
+  label="Language"
+  name="locale"
+  defaultValue="en"
+  options={[
+    { value: 'en', label: 'English' },
+    { value: 'ja', label: '日本語' },
+  ]}
+/>;
+```
+
+Props: `label`, `options` (`{ value, label, disabled? }`), `name`, `value` / `defaultValue`,
+`onChange(value)`, `placeholder`, `disabled`, `required`, `invalid`, `error`, `description`,
+`autoFocus`, `className`. The list opens only with JavaScript; a page that never hydrates uses a
+native `<select>`.
+
+### Dialog and SecretReveal
+
+```tsx
+import { Dialog } from '@qauth-labs/ui/interactive';
+
+{
+  confirming ? (
+    <Dialog
+      variant="alertdialog"
+      title="Delete this client?"
+      dismissible={!busy}
+      onClose={() => setConfirming(false)}
+      footer={
+        <Button variant="destructive" loading={busy} onClick={remove}>
+          Delete client
+        </Button>
+      }
+    >
+      <p>This cannot be undone.</p>
+    </Dialog>
+  ) : null;
+}
+```
+
+A dialog is open while it is mounted. It moves focus into itself, cycles Tab inside, hides the
+page behind it from screen readers, and returns focus to the opener when it closes. `dismissible`
+(default true) lets Escape and the backdrop close it; `variant="alertdialog"` is described by its
+body and never closes on the backdrop. `SecretReveal` shows a client's id and its one-time secret
+in a dialog that cannot be dismissed. A dialog renders nothing on the server.
+
+## Keyboard and states
+
+Each component's TSDoc says its role, its keyboard behaviour and its states. In short:
+
+| Component                                                                                | Keyboard                                                              | Focus | Disabled | Invalid | Loading |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----- | -------- | ------- | ------- |
+| `Button`                                                                                 | Tab; Enter and Space activate                                         | yes   | yes      | —       | yes     |
+| `Input` (in a `FormField`)                                                               | Tab; typing                                                           | yes   | yes      | yes     | —       |
+| `Link`                                                                                   | Tab; Enter follows                                                    | yes   | —        | —       | —       |
+| `CopyField`                                                                              | Tab to the button; Enter or Space copies                              | yes   | —        | —       | —       |
+| `Checkbox`, `Switch`                                                                     | Tab; Space turns it on or off                                         | yes   | yes      | yes     | —       |
+| `Select`                                                                                 | Tab; Enter, Space or the arrows open; arrows, a letter, Enter, Escape | yes   | yes      | yes     | —       |
+| `Dialog`, `SecretReveal`                                                                 | Tab and Shift+Tab cycle inside; Escape closes while dismissible       | —     | —        | —       | —       |
+| `Alert`, `ErrorPage`, `Heading`, `Text`, `VisuallyHidden`, `PageShell`, `Card*`, `Label` | none: not focusable                                                   | —     | —        | —       | —       |
+
+## Gallery
+
+`gallery/` is a dev and test page that is never built or shipped. Each route (`/button`,
+`/checkbox`, `/dialog`, …) shows one component in every state it has, in a light and a dark
+panel; `?theme=dark` fixes the whole page, so a dialog or a select's list, which open in a portal
+on `<body>`, show that mode too. The cells named `focus` draw the focus ring from the gallery's
+stylesheet, as a page can focus only one element at a time.
+
+```bash
+pnpm nx run ui:gallery                                   # http://localhost:4400
+pnpm nx run ui:gallery --port 4410 --host <address>     # another port and interface
+```
+
+`gallery/src/registry.tsx` lists the pages, and a test checks that it names every export of both
+entry points, and nothing else: a new export needs a gallery page. The Playwright checks of #557
+(WCAG 2.2 AA, phone layout, visual regression) run against it, and delurio's state gallery (#567)
+will run in the same Playwright project.
+
 ## API
+
+`@qauth-labs/ui`, the static entry:
 
 | Export                                                              | Kind      | Notes                                             |
 | ------------------------------------------------------------------- | --------- | ------------------------------------------------- |
-| `Button`                                                            | component | `variant` / `size` + all button attributes        |
+| `Alert`, `AlertProps`, `AlertVariant`                               | component | Info, success, warning, error; `status` / `alert` |
+| `Button`                                                            | component | `variant` / `size` / `loading` + all attributes   |
 | `ButtonProps`                                                       | type      | Props for `Button`                                |
+| `CopyField`, `CopyFieldProps`                                       | component | A value with a copy button                        |
+| `ErrorPage`, `ErrorPageProps`                                       | component | Error, info or expired page; text only            |
+| `Heading`, `HeadingProps`, `HeadingLevel`                           | component | `h1`…`h6` by `level`                              |
+| `Link`, `LinkProps`                                                 | component | `forwardRef`; a native `<a href>`                 |
+| `PageShell`, `PageShellProps`                                       | component | One column, phone first; `header` / `footer`      |
+| `Text`, `TextProps`                                                 | component | Body text; `as`, `tone`, `size`                   |
+| `VisuallyHidden`, `VisuallyHiddenProps`                             | component | `sr-only` text                                    |
 | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent` | component | `forwardRef` element wrappers                     |
 | `Input`                                                             | component | `forwardRef`; `aria-invalid` drives error styling |
 | `InputProps`                                                        | type      | `= InputHTMLAttributes<HTMLInputElement>`         |
@@ -220,6 +432,20 @@ import { FormField, Input } from '@qauth-labs/ui';
 | `buttonVariants`                                                    | function  | The button's classes, for a link styled as one    |
 | `applyBrand`, `BrandError`, `BRAND_FONTS`                           | function  | A realm's brand stylesheet; see Brand settings    |
 | `COLOR_TOKENS`, `STATIC_TOKENS`, `contrastFailures`                 | data      | The tokens, flattened, and the contrast check     |
+| `contrastRatio`, `oklchToRgb`, `parseHex`                           | function  | The colour maths the contrast check uses          |
+
+`@qauth-labs/ui/interactive`, the React Aria entry:
+
+| Export                                  | Kind      | Notes                                                    |
+| --------------------------------------- | --------- | -------------------------------------------------------- |
+| `Checkbox`, `CheckboxProps`             | component | A real checkbox input; label, help, error                |
+| `Switch`, `SwitchProps`                 | component | A real `role="switch"` input; label, help, error         |
+| `Select`, `SelectProps`, `SelectOption` | component | A button and a list box, with a hidden native `<select>` |
+| `Dialog`, `DialogProps`                 | component | Modal `dialog` or `alertdialog`; open while mounted      |
+| `SecretReveal`, `SecretRevealProps`     | component | A client's id and one-time secret, in a dialog           |
+
+The stylesheets: `styles.css`, which imports `fonts.css`, `theme.css`, `tailwind.css` (with
+`tailwind-theme.css`), `base.css` and `interactive.css`; and `tokens.json`.
 
 ## Development
 
@@ -231,6 +457,12 @@ pnpm nx test ui
 
 `pnpm nx test ui -u` regenerates `src/styles/theme.css` and `src/styles/tailwind-theme.css` from
 the tokens.
+
+The component tests run in jsdom and find each control by its role and accessible name
+(`@testing-library/react`), pressing keys as a browser does (`@testing-library/user-event`).
+`src/form-controls.ssr.test.tsx` renders every form control with `renderToString`, and
+`src/interactive/interactive-css.test.tsx` drops React Aria's inline styles, as the policy does,
+and checks that `interactive.css` hides the inputs and keeps them focusable.
 
 ## License
 

@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The shared component set and gallery of `libs/ui`** ([#556], ADR-020 §5
+  and §6). `libs/ui` has two entry points. `@qauth-labs/ui` renders native
+  elements only and imports no component library, for a page that never
+  hydrates; it adds `Alert` (info, success, warning and error, as a `status`
+  or `alert` region), `ErrorPage` (what happened, what to do and the trace
+  id, as text only), `Link`, `VisuallyHidden`, `Heading`, `Text`, `PageShell`
+  (one column, phone first), `CopyField` and a loading state on `Button`.
+  `@qauth-labs/ui/interactive` wraps React Aria Components: `Checkbox`,
+  `Switch`, `Select`, `Dialog` (with an `alertdialog` variant) and
+  `SecretReveal`. Every form control shows its label, value and error in the
+  server's HTML. React Aria's hidden inputs are hidden by a focusable
+  `sr-only` stylesheet rule, as the proxy's policy refuses inline styles, and
+  the checkbox and switch draw their state from the real input, so they are
+  right with JavaScript off. A gallery (`nx run ui:gallery`, never shipped)
+  shows every export in every state, in light and dark, and a test keeps it
+  in step with the exports. The developer portal's dialog, copy field and
+  one-time secret now come from `libs/ui`, and its delete, regenerate and
+  revoke confirmations are alert dialogs.
 - **`@qauth-labs/node`: redirect login for server-side apps** ([#598],
   ADR-018 §6). A new SDK for server-side apps and backends for frontends.
   `createClient` takes the issuer, the client, its redirect URI, scopes, a
@@ -6535,6 +6553,7 @@ It adds migrations 0068 and 0069.
 [#552]: https://github.com/qauth-labs/qauth/issues/552
 [#553]: https://github.com/qauth-labs/qauth/issues/553
 [#555]: https://github.com/qauth-labs/qauth/issues/555
+[#556]: https://github.com/qauth-labs/qauth/issues/556
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#577]: https://github.com/qauth-labs/qauth/issues/577
