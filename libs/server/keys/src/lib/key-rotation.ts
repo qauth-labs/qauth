@@ -523,10 +523,23 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
             );
           }
           const switchAt = at + settings.activationDelayMs;
+          // A classical key outside any set that a set replaces, the move of
+          // #1195, stays published only as long as the tokens it signed live:
+          // a verifier takes its tokens on the classical signature alone for
+          // as long as it is published, and anyone who holds the key could
+          // otherwise mint such tokens for the whole retention.
+          const leavesSetlessKey =
+            plan.outgoing.some(
+              (key) => key.pairId === null && isLeadAlgorithm(definition, key.algorithm)
+            ) &&
+            plan.incoming.some(
+              (key) => key.pairId !== null && isLeadAlgorithm(definition, key.algorithm)
+            );
           const retainedUntil =
             lifetimeMs === null
               ? null
-              : switchAt + Math.max(settings.retiredRetentionMs, lifetimeMs);
+              : switchAt +
+                (leavesSetlessKey ? lifetimeMs : Math.max(settings.retiredRetentionMs, lifetimeMs));
           // Retire first: the one-active index allows no moment with two.
           for (const key of plan.outgoing) {
             const moved = await store.updateStatus(

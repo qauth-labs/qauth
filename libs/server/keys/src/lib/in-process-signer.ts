@@ -660,10 +660,19 @@ export function createInProcessSignerWithKeyLists(
     // place, so that a switch from one to the other (#1195) leaves the old
     // key signing until it takes effect; it signs only under its own
     // algorithm.
-    const record =
-      leadAlgorithmsOf(definition).length > 1 && isLeadAlgorithm(definition, algorithm)
-        ? signingLeadOf(records, definition, now())
-        : signingKeyOf(records, algorithm, now());
+    const at = now();
+    const byPlace =
+      leadAlgorithmsOf(definition).length > 1 && isLeadAlgorithm(definition, algorithm);
+    let record = byPlace
+      ? signingLeadOf(records, definition, at)
+      : signingKeyOf(records, algorithm, at);
+    // A caller that names the other classical algorithm during that switch's
+    // delay, as the ID token does once the new key is active in the store,
+    // gets the new key, published since the set was planned: as a key alone
+    // signs before its activation (`signingKeyOf`).
+    if (byPlace && record !== undefined && record.algorithm !== algorithm) {
+      record = signingKeyOf(records, algorithm, at);
+    }
     if (record === undefined || record.algorithm !== algorithm) {
       throw new SignerKeyNotFoundError(realmId, purpose, { algorithm });
     }

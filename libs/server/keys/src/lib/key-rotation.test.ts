@@ -851,6 +851,21 @@ describe('the move of an Ed25519 realm to the default key set (#1195)', () => {
     w.clock.now = START + 7 * DAY;
     const switched = await w.run();
     expect(rotatedStep(switched.steps, 'token_signing')).toMatchObject({ realmId: REALM });
+    // During the switch's delay, a token that names ES384, as an ID token
+    // does once the new key is active in the store, is signed by the new
+    // key, published since the set was planned; the default signs EdDSA.
+    w.clock.now += REFRESH_MS;
+    expect(
+      decodeProtectedHeader(
+        await w.signer.signJws('local', {
+          ...accessToken(w.clock.now),
+          typ: 'JWT',
+          algorithm: 'ES384',
+        })
+      )
+    ).toMatchObject({ alg: 'ES384', kid: set[0]?.kid });
+    expect(await kidOf(await w.signer.signJws('local', accessToken(w.clock.now)))).toBe(edKid);
+    w.clock.now = START + 7 * DAY;
     // The old key signs until the switch takes effect, the new set after.
     w.clock.now += KEY_ACTIVATION_DELAY_MS;
     const hybrid = await w.signer.signHybrid('local', {
@@ -871,9 +886,16 @@ describe('the move of an Ed25519 realm to the default key set (#1195)', () => {
     expect(
       decodeProtectedHeader(await w.signer.signJws('local', accessToken(w.clock.now))).alg
     ).toBe('ES384');
-    // A token of the old key verifies until its retention ends.
+    // A token of the old key verifies while the tokens it signed live: the
+    // key carries no post-quantum key, so it leaves the JWKS a token
+    // lifetime after the switch (a day here), not after the 14-day retention.
     expect(await verifies(w.signer, edToken)).toBe(true);
-    w.clock.now += 15 * DAY;
+    const switchAt = START + 7 * DAY + KEY_ACTIVATION_DELAY_MS;
+    w.clock.now = switchAt + DAY / 2;
+    await w.run();
+    w.clock.now += REFRESH_MS;
+    expect(await verifies(w.signer, edToken)).toBe(true);
+    w.clock.now = switchAt + DAY + 1;
     await w.run();
     w.clock.now += REFRESH_MS;
     expect(await verifies(w.signer, edToken)).toBe(false);
