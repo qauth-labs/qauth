@@ -169,7 +169,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Every EdDSA or ES384 token key carries `pqc_algs`, the post-quantum algorithms of its hybrid set, `[]` for a key outside one. Used by clients and resource servers to verify JWT signatures.',
+          'JSON Web Key Set (RFC 7517) of the realm the request host names: its published token signing keys (EdDSA or ES384, RS256 and, with hybrid signing, ML-DSA-65 or ML-DSA-87, and SLH-DSA-SHA2-128f for a realm whose hybrid set has that key), each under its own `kid`. Every EdDSA, ES384 or RS256 token key carries `pqc_algs`, the post-quantum algorithms of its hybrid set, `[]` for a key outside one. Used by clients and resource servers to verify JWT signatures.',
         tags: ['Discovery'],
         'x-qauth-stability': 'stable',
       },

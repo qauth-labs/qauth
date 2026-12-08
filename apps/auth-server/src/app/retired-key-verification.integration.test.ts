@@ -397,10 +397,21 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     await seedMachineClient(before);
     const token = await machineToken(before);
     const oldHeader = decodeProtectedHeader(token);
+    // The set the realm's ES384 key leads: its RS256 key leads another, with
+    // partners of the same algorithms (#1235).
+    const { rows: set } = await before.dbPool.query<{ kid: string; algorithm: string }>(
+      `SELECT partner.kid, partner.algorithm FROM realm_keys partner
+         JOIN realm_keys lead ON lead.pair_id = partner.pair_id
+        WHERE lead.realm_id = $1 AND lead.purpose = 'token_signing'
+          AND lead.status = 'active' AND lead.algorithm = 'ES384'
+          AND partner.status = 'active'`,
+      [await realmId(before)]
+    );
+    const kidOf = (algorithm: string) => set.find((key) => key.algorithm === algorithm)?.kid;
     expect(oldHeader).toMatchObject({
       kid: await activeKid(before, 'ES384'),
-      pqc_kid: await activeKid(before, 'ML-DSA-87'),
-      pqc_hbs_kid: await activeKid(before, 'SLH-DSA-SHA2-128f'),
+      pqc_kid: kidOf('ML-DSA-87'),
+      pqc_hbs_kid: kidOf('SLH-DSA-SHA2-128f'),
     });
 
     const rotation = await rotateRealmKeys(before, E2E_REALM_NAME, { algorithm: 'ES384' });

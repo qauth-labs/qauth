@@ -332,8 +332,12 @@ describe('hybrid signing on by default (#1195)', () => {
   }
 
   /** The warning the key boot step logs when it plans a realm's move (#1195). */
-  function plannedMoves(lines: readonly LogLine[]): LogLine[] {
-    return lines.filter((line) => line['fromKid'] !== undefined && Array.isArray(line['keys']));
+  function plannedMoves(lines: readonly LogLine[], purpose = 'token_signing'): LogLine[] {
+    // The event key moves to a set of its own as well (#1235), logged apart.
+    return lines.filter(
+      (line) =>
+        line['purpose'] === purpose && line['fromKid'] !== undefined && Array.isArray(line['keys'])
+    );
   }
 
   it('signs ES384 hybrid tokens with ML-DSA-87 and SLH-DSA-SHA2-128f signatures on a fresh deployment with no PQC settings', async () => {
@@ -345,7 +349,8 @@ describe('hybrid signing on by default (#1195)', () => {
 
     // One set, made at the first boot: its three keys sign under one pair_id.
     const keys = await storedTokenKeys(app);
-    const set = keys.filter((key) => key.status === 'active' && key.algorithm !== 'RS256');
+    const lead = keyOf(keys, 'ES384', 'active');
+    const set = keys.filter((key) => key.status === 'active' && key.pair_id === lead.pair_id);
     expect(set.map((key) => key.algorithm).sort()).toEqual([...DEFAULT_SET].sort());
     expect(new Set(set.map((key) => key.pair_id)).size).toBe(1);
     expect(set[0]?.pair_id).not.toBeNull();
@@ -354,6 +359,17 @@ describe('hybrid signing on by default (#1195)', () => {
         .map(String)
         .sort()
     );
+    // The RS256 key leads a set of its own, with partners of the same
+    // algorithms (ADR-022 §5, #1235).
+    const rs256 = keyOf(keys, 'RS256', 'active');
+    expect(rs256.pair_id).not.toBeNull();
+    expect(rs256.pair_id).not.toBe(lead.pair_id);
+    expect(
+      keys
+        .filter((key) => key.status === 'active' && key.pair_id === rs256.pair_id)
+        .map((key) => key.algorithm)
+        .sort()
+    ).toEqual(['ML-DSA-87', 'RS256', 'SLH-DSA-SHA2-128f']);
   }, 180_000);
 
   it('moves an upgraded Ed25519-only realm to a pre-published P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, and keeps the old tokens verifying', async () => {

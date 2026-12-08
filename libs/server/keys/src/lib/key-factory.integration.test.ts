@@ -463,17 +463,23 @@ describe('key creation integration (real Postgres)', () => {
       expect(await publicRows(realmId)).toEqual([]);
     });
 
-    it('adds the ML-DSA-65 token key under one pair_id with hybrid signing on', async () => {
+    it('adds the ML-DSA-65 token and event keys, each set under a pair_id of its own, with hybrid signing on', async () => {
       const realmId = await seedRealm();
 
       await factory(hybridOn).provisionRealmKeys(realmId);
 
       const rows = await keyRows(realmId);
-      expect(rows).toHaveLength(5);
+      expect(rows).toHaveLength(6);
       const tokenKeys = rows.filter((row) => row.purpose === 'token_signing');
       expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
       expect(tokenKeys[0].pair_id).not.toBeNull();
       expect(tokenKeys[1].pair_id).toBe(tokenKeys[0].pair_id);
+      // The event key leads a set of its own (ADR-022 §5, #1235).
+      const eventKeys = rows.filter((row) => row.purpose === 'event_signing');
+      expect(eventKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
+      expect(eventKeys[0].pair_id).not.toBeNull();
+      expect(eventKeys[1].pair_id).toBe(eventKeys[0].pair_id);
+      expect(eventKeys[0].pair_id).not.toBe(tokenKeys[0].pair_id);
     });
 
     it('fills only the missing keys when called again', async () => {
