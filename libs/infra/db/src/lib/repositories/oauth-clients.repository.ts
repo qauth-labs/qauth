@@ -89,6 +89,7 @@ const ADMIN_UPDATE_COLUMNS: ReadonlySet<string> = new Set<keyof AdminUpdateOAuth
   'firstPartyReason',
   'accessTokenLifespanSeconds',
   'refreshTokenLifespanSeconds',
+  'introspectionRateLimit',
   'idTokenSignedResponseAlg',
   'enabled',
   'suspended',

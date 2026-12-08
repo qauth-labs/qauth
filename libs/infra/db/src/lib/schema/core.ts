@@ -928,6 +928,19 @@ export const oauthClients = pgTable(
      */
     refreshTokenLifespanSeconds: integer('refresh_token_lifespan_seconds'),
     /**
+     * The client's own introspection budget (#750): the most
+     * `/oauth/introspect` requests it may make per `INTROSPECT_RATE_WINDOW`,
+     * counted for the client once it has authenticated, whatever address it
+     * calls from. NULL (every row until an admin sets one) gives the
+     * deployment's `INTROSPECT_CLIENT_RATE_LIMIT`.
+     *
+     * ADMIN-SET: only `clients.update` and `clients.create` write it; lowering
+     * it is a write, raising or clearing it a security change
+     * (`posture-loosening`). No registration path names it, and
+     * `UpdateOAuthClient` excludes it. At most 1,000,000.
+     */
+    introspectionRateLimit: integer('introspection_rate_limit'),
+    /**
      * OpenID Connect Dynamic Client Registration 1.0 §2
      * `id_token_signed_response_alg` (#1241): the algorithm the client's ID
      * tokens, and the logout tokens QAuth sends it (#624), are signed with.
@@ -1054,6 +1067,11 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_refresh_token_lifespan_bounds',
       sql`${t.refreshTokenLifespanSeconds} IS NULL OR ${t.refreshTokenLifespanSeconds} BETWEEN 1 AND 7776000`
+    ),
+    // #750: a client's own introspection budget, per window.
+    check(
+      'oauth_clients_introspection_rate_limit_bounds',
+      sql`${t.introspectionRateLimit} IS NULL OR ${t.introspectionRateLimit} BETWEEN 1 AND 1000000`
     ),
     // #1241: the ID-token algorithms QAuth signs with (`ID_TOKEN_ALGORITHMS`
     // of server-keys), or NULL for the realm's rule.

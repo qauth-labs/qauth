@@ -87,6 +87,9 @@ export type UpdateOAuthClient = Partial<
     // the admin API's client operations, so no owner can lengthen them.
     | 'accessTokenLifespanSeconds'
     | 'refreshTokenLifespanSeconds'
+    // #750: so is a client's own introspection budget, so no owner can
+    // raise it.
+    | 'introspectionRateLimit'
     // #1241: checked against what the realm signs with only by dynamic
     // registration, the admin API and the realm file, so no owner path
     // writes it unchecked.
@@ -100,9 +103,10 @@ export type UpdateOAuthClient = Partial<
  * The columns the admin API's client operations write (#632, ADR-019
  * Decision 7): a client's settings, its operator-set trust (the first-party
  * profile, its policy and reason, the verified domain, DPoP binding, the
- * `client_credentials` scopes, the agent fields, the environment) and its
- * suspension. Left out: the identity and ownership of the row, its secret
- * (rotated by DEV-04), and what only the seed manifest writes (ID-JAG
+ * `client_credentials` scopes, the agent fields, the environment), its own
+ * token lifetimes and introspection budget (#750), and its suspension.
+ * Left out: the identity and ownership of the row, its secret (rotated by
+ * DEV-04), and what only the seed manifest writes (ID-JAG
  * targets, passkey origins, hosted flows, the registration challenge, the
  * audience) or what records how it was made (`metadata`,
  * `dynamicRegisteredAt`, `provisionedByOperator`). The repository drops any
@@ -136,6 +140,7 @@ export type AdminUpdateOAuthClient = Partial<
     | 'firstPartyReason'
     | 'accessTokenLifespanSeconds'
     | 'refreshTokenLifespanSeconds'
+    | 'introspectionRateLimit'
     | 'idTokenSignedResponseAlg'
     | 'enabled'
     | 'suspended'
@@ -147,8 +152,8 @@ export type AdminUpdateOAuthClient = Partial<
  * The columns a realm-file import writes when it changes a client the
  * operator manages (#531, ADR-019 Decision 11): every member of a realm
  * file's client entry, which is the whole client as the seed manifest writes
- * it. The admin API's columns but the lifetimes and the suspension, which a
- * realm file does not carry, and what only the seed manifest wrote before
+ * it. The admin API's columns but the lifetimes, the introspection budget
+ * and the suspension, which a realm file does not carry, and what only the seed manifest wrote before
  * (the ID-JAG targets, the passkey origins, the hosted flows, the
  * registration challenge, the audience). Left out: the identity and ownership
  * of the row, its secret, its suspension and how it was made. The repository
