@@ -133,7 +133,11 @@ export const PQC_ALGS_JWK_MEMBER = 'pqc_algs';
  * The post-quantum algorithms the set of each classical `token_signing` key
  * of `records` signs with, by `kid` (see {@link PQC_ALGS_JWK_MEMBER}): every
  * key of the set is counted, whatever its status, so a set that lost a key
- * still names it, and a token of it fails closed.
+ * still names it, and a token of it fails closed. `[]`, the one value that
+ * asks a verifier for no post-quantum signature, is given only to a key
+ * outside any set (`pairId` null): a key of a set none of whose other keys
+ * `records` holds, such as one whose partners a denylist took out of the
+ * list, gets no member, and a verifier keeps its whole-JWKS rule.
  */
 function setAlgorithmsByKid(records: readonly PublicKeyRecord[]): Map<string, readonly string[]> {
   const definition = KEY_PURPOSES.token_signing;
@@ -151,11 +155,14 @@ function setAlgorithmsByKid(records: readonly PublicKeyRecord[]): Map<string, re
   const marked = new Map<string, readonly string[]>();
   for (const record of tokenKeys) {
     if (!isLeadAlgorithm(definition, record.algorithm) || record.pairId === undefined) continue;
-    const set = record.pairId === null ? undefined : bySet.get(record.pairId);
-    marked.set(
-      record.kid,
-      set === undefined ? [] : [...new Set([...set.mlDsa.sort(), ...set.hashBased.sort()])]
-    );
+    if (record.pairId === null) {
+      marked.set(record.kid, []);
+      continue;
+    }
+    const set = bySet.get(record.pairId);
+    const algorithms =
+      set === undefined ? [] : [...new Set([...set.mlDsa.sort(), ...set.hashBased.sort()])];
+    if (algorithms.length > 0) marked.set(record.kid, algorithms);
   }
   return marked;
 }

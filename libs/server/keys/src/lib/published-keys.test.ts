@@ -316,6 +316,14 @@ describe('the post-quantum algorithms of a classical token key (#1195)', () => {
     expect(marker(records)).toEqual({ ed: ['ML-DSA-65'] });
   });
 
+  it('marks no key of a set none of whose other keys the list holds, so that it never asks for none', () => {
+    // The set's other keys left the list, as a denylist may take them out:
+    // `[]` would let a guard take its tokens on the classical signature.
+    expect(marker([record({ kid: 'ec', algorithm: 'ES384', pairId: 'p3' })])).toEqual({
+      ec: undefined,
+    });
+  });
+
   it('marks no key whose set the store did not read, and no key of another purpose', () => {
     const records = [
       record({ kid: 'ed', algorithm: 'EdDSA' }),
