@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import { SecretReveal } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 
 import { clientErrorMessage } from '../../components/client-error';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
-import { SecretReveal } from '../../components/secret-reveal';
 import { createClientFn } from '../../server/actions/clients';
 import type { ClientWithSecret } from '../../server/auth-server-client';
 

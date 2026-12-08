@@ -1,13 +1,11 @@
-import { Button, Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import { Button, Card, CardContent, CardHeader, CardTitle, CopyField } from '@qauth-labs/ui';
+import { Dialog, SecretReveal } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
-import { CopyField } from '../../components/copy-field';
-import { Modal } from '../../components/modal';
-import { SecretReveal } from '../../components/secret-reveal';
 import {
   deleteClientFn,
   getClientFn,
@@ -50,7 +48,7 @@ function ClientDetailsPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | undefined>(undefined);
 
-  // Modal state.
+  // Dialog state.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
@@ -277,7 +275,8 @@ function ClientDetailsPage() {
       ) : null}
 
       {confirmDelete ? (
-        <Modal
+        <Dialog
+          variant="alertdialog"
           title="Delete this client?"
           dismissible={!busy}
           onClose={() => setConfirmDelete(false)}
@@ -311,11 +310,12 @@ function ClientDetailsPage() {
               {actionError}
             </p>
           ) : null}
-        </Modal>
+        </Dialog>
       ) : null}
 
       {confirmRegenerate ? (
-        <Modal
+        <Dialog
+          variant="alertdialog"
           title="Regenerate client secret?"
           dismissible={!busy}
           onClose={() => setConfirmRegenerate(false)}
@@ -344,7 +344,7 @@ function ClientDetailsPage() {
               {actionError}
             </p>
           ) : null}
-        </Modal>
+        </Dialog>
       ) : null}
 
       {regenerated ? (

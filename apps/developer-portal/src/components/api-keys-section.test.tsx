@@ -73,8 +73,9 @@ async function render(client: OAuthClient) {
   });
 }
 
+/** Whether the page shows the text. Dialogs render in a portal on `document.body`, outside `container`. */
 function queryByText(text: string): boolean {
-  return (container.textContent ?? '').includes(text);
+  return (document.body.textContent ?? '').includes(text);
 }
 
 describe('ApiKeysSection environment gating', () => {
@@ -160,7 +161,7 @@ describe('ApiKeysSection create flow', () => {
     });
 
     expect(queryByText('client_credentials')).toBe(true);
-    // No reveal modal — nothing was created.
+    // No reveal dialog — nothing was created.
     expect(queryByText('shown again')).toBe(false);
   });
 });
@@ -203,7 +204,7 @@ describe('ApiKeysSection revoke flow', () => {
     // The masked list renders prefix…last4.
     expect(queryByText('qauth_abcd')).toBe(true);
 
-    // Open the confirm modal.
+    // Open the confirm dialog.
     const revokeBtn = Array.from(container.querySelectorAll('button')).find(
       (b) => b.textContent === 'Revoke'
     ) as HTMLButtonElement;
@@ -213,7 +214,7 @@ describe('ApiKeysSection revoke flow', () => {
     expect(queryByText('Revoke this API key?')).toBe(true);
 
     // Confirm.
-    const confirmBtn = Array.from(container.querySelectorAll('button')).find(
+    const confirmBtn = Array.from(document.body.querySelectorAll('button')).find(
       (b) => b.textContent === 'Revoke key'
     ) as HTMLButtonElement;
     await act(async () => {
