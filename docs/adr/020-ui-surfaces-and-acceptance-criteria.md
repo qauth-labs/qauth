@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -33,6 +33,11 @@
 > the realm's window, and the account console shows it to the other sessions with "Not you? Remove
 > it" (§3, "Account console"; the catalogue's passkey and TOTP rows). The first such factor no
 > longer needs a mailed code, which ADR-017 dropped on 2026-11-08.
+>
+> **Amended 2026-12-08** (#471): the stack spike's result (§6, "Spike result"). Start's hydration
+> needs inline script, which the proxy's policy refuses, and React Router's framework mode needs it
+> too, so the ceremony app does not move: it stays on TanStack Start and renders its pages on the
+> server only, without hydration.
 
 ## Context
 
@@ -436,7 +441,9 @@ a regression fails the build.
 - A short spike checks that the ceremony app's forms work without JavaScript (criterion 5), and
   that the app runs with no inline script under the CSP the proxy sets (ADR-019 Decision 5).
 - If the spike fails, only the ceremony app moves to React Router's framework mode. The components
-  stay shared.
+  stay shared. The spike ran (#471, "Spike result" below): Start's hydration failed under the
+  policy, but React Router's needs inline script as well, so the ceremony app stays on Start and
+  renders its pages on the server only.
 - The developer portal is served by a small [srvx](https://srvx.h3.dev/) entry around TanStack
   Start's server handler, with no Nitro. The maintainer chose this on 2026-10-10. The entry is
   built: `apps/developer-portal/src/node-entry.ts`.
@@ -464,10 +471,12 @@ a regression fails the build.
 #### Spike result (#471, 2026-12-08)
 
 The fixture is `apps/ceremony-spike`: TanStack Start 1.169, React 19.3 and Vite 8.3 on the srvx
-entry. It runs behind a proxy that sets the policy of ADR-019 Decision 5 on every `/ui/*` answer:
-`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
-with `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Its forms post to a stub
-Interaction API. Playwright 1.65 drives Chromium. Two copies of the app run: the **server-only**
+entry. It runs behind a proxy that sets ADR-019 Decision 5's rules on every `/ui/*` answer
+(scripts from the origin only, `frame-ancestors 'none'`), with a strict policy around them:
+`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`
+and a `report-uri` that collects the violations. It sends `Referrer-Policy: no-referrer`, and
+`Cache-Control: no-store` except on the hashed files under `/ui/assets/`, as Decision 5 allows.
+Its forms post to a stub Interaction API. Playwright 1.65 drives Chromium. Two copies of the app run: the **server-only**
 copy renders each page on the server and never hydrates; the **hydrating** copy is Start's
 default, with `<Scripts />`.
 
@@ -492,40 +501,50 @@ The hydrating copy's two inline scripts:
 2. `document.currentScript.remove();/*$tsr-stream-boundary*/`: the end of the stream.
 
 Both come from hydration. `<Scripts />` writes them, and Start's server handler writes the first
-into every page through its HTML transform even without `<Scripts />`. No setting removes them:
-`ssr.nonce` needs a nonce per answer, which the proxy's static policy cannot carry, and the
-router's `disableHydration()` does not stop Start's handler from writing the state.
+into every page through its HTML transform even without `<Scripts />`: a third copy of the
+fixture, with no `<Scripts />` but Start's own handler, shows it. No setting removes them.
+`ssr.nonce` needs a nonce per answer, which the proxy's static policy cannot carry. The router
+has a `disableHydration()`, but Start 1.169's handler does not call it.
 
-The server-only copy writes none. Four choices keep them out:
+The server-only copy writes none. Three choices keep them out:
 
-- its server entry (`src/server.tsx`) renders the page without Start's HTML transform;
-- its root renders neither `<Scripts />` nor the `modulepreload` links of the client entry;
+- its server entry (`src/server.tsx`) renders the page without Start's HTML transform, and its
+  root renders no `<Scripts />`;
 - its router leaves `scrollRestoration` off, which writes an inline script;
 - its Vite build sets `assetsInlineLimit` to 0. By default a script under 4 KiB becomes a `data:`
   URL, which the policy refuses.
 
-React Router 8.5's framework mode, on a one-step copy of the fixture under the same policy:
-`<Scripts />` writes four inline scripts (`window.__reactRouterContext`, the module that imports
-the route and hydrates, and the stream's two writes). The browser refuses all four, and the page
-keeps its form but does not hydrate. Without `<Scripts />` it writes none, like Start's
+Its root also leaves out the client entry's `modulepreload` links. They are not script, but a page
+that never hydrates would download the entry for nothing.
+
+React Router 8.5's framework mode was checked by hand, outside the repository: `react-router` and
+`@react-router/dev`, `node` and `serve` 8.5.3, React 19.3.1 and Vite 8.3.8, one route with the
+identifier form, behind the spike's proxy and policy, read with the spike's parser and opened in
+Chromium. `<Scripts />` writes four inline scripts (`window.__reactRouterContext`, the module that
+imports the route and hydrates, and the stream's two writes). The browser refuses all four, and the
+page keeps its form but does not hydrate. Without `<Scripts />` it writes none, like Start's
 server-only copy. Its hydration needs inline script too, so moving would not change the result.
 
 **Decision:** the ceremony app stays on TanStack Start and renders its pages on the server only,
 without hydration, loading the scripts a step needs (passkeys, the proof of work, the wallet
 poller) as module files from the realm origin.
 
-**Size budget** (#572): the password page measured 44.3 KB on a cold cache with JavaScript on,
-compressed as a proxy sends it (gzip; the font as it is). That is 1.2 KB of HTML, 5.4 KB of CSS,
-0.6 KB of script, one 36.9 KB font file and the 0.1 KB read of who is signing in, in 5 requests.
-The budget is **52 KiB, at most 1 KiB of it script, in at most 6 requests**: the measured numbers
-plus 20%, as #572 sets its budgets. Start's hydrating copy measured 167 KB, 123 KB of it script.
+**Size budget** (#572): the password page measured 44.3 KB (KB here are 1,000 bytes) on a cold
+cache with JavaScript on. That counts the bodies of its answers, compressed as a proxy sends them
+(gzip; the font as it is), and leaves out headers and the browser's favicon request, which the
+fixture answers with a 404. It is 1.2 KB of HTML, 5.4 KB of CSS, 0.6 KB of script, one 36.9 KB
+font file and the 0.1 KB read of who is signing in, in 5 requests. The budget is **52 KiB (53,248
+bytes), at most 1 KiB of it script, in at most 6 requests**: the measured numbers plus 20%, as
+#572 sets its budgets. Start's hydrating copy measured 167 KB, 123 KB of it script.
 
 Follow-ups:
 
 - The ceremony app (#571) starts from the fixture's server entry, root and Vite settings.
 - The policy #575 plans adds `form-action 'self'`. Chromium then refuses the `303` to the client
   after the last answer; the fixture shows it. The Interaction API's `formAction` member names the
-  source a page must allow, but the proxy's policy is static and the app cannot loosen it.
+  source a page must allow, but the proxy's policy is static and the app cannot loosen it. #575
+  decides between leaving `form-action` out and ending the last answer on a page of the origin
+  that leads on to the client.
 - Without JavaScript the password page cannot say who is signing in. The step read carries no
   personal data, and the read that does needs the flow cookie, which the proxy strips from
   `/ui/*`. With JavaScript, a script file from the origin reads it.
