@@ -40,6 +40,7 @@ vi.mock('../../../config/env', () => ({
     EMAIL_FROM_ADDRESS: 'noreply@example.com',
     EMAIL_BASE_URL: 'http://localhost:3000',
     INTROSPECT_RATE_LIMIT: 60,
+    INTROSPECT_CLIENT_RATE_LIMIT: 600,
     INTROSPECT_RATE_WINDOW: 60,
   },
 }));
@@ -60,13 +61,16 @@ function createFastifyStub() {
     withTypeProvider: () => ({
       post: (
         _url: string,
-        _opts: unknown,
+        opts: { preHandler?: ((request: any, reply: any) => Promise<void>)[] },
         handler: (request: any, reply: any) => Promise<unknown>
       ) => {
-        ctx.handler = (request, reply) => {
+        ctx.handler = async (request, reply) => {
           // The realm resolver's decoration (#486): a request reaches its
           // handler with the realm of its host.
           request.realm ??= REALM;
+          // The route's own first step, client authentication (#750), as
+          // Fastify runs it before the handler.
+          for (const hook of opts.preHandler ?? []) await hook(request, reply);
           return handler(request, reply);
         };
         return fastify;

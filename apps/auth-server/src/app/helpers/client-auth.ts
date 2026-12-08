@@ -103,6 +103,13 @@ export type OAuthClientLike = {
   accessTokenLifespanSeconds?: number | null;
   refreshTokenLifespanSeconds?: number | null;
   /**
+   * #750 the client's own introspection budget per `INTROSPECT_RATE_WINDOW`,
+   * which an admin sets. NULL, or absent for older callers, ⇒ the
+   * deployment's `INTROSPECT_CLIENT_RATE_LIMIT`. Read through
+   * `introspectionBudgetOf` in `helpers/introspection-budget.ts`.
+   */
+  introspectionRateLimit?: number | null;
+  /**
    * Token endpoint auth method (RFC 7591). `'none'` identifies public
    * clients (PKCE, native/SPA) that present only `client_id` at /token.
    * When absent we conservatively treat the client as confidential.

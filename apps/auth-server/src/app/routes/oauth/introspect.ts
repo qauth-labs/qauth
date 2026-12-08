@@ -9,10 +9,10 @@ import {
   JWTExpiredError,
   JWTInvalidError,
   PqcSignatureUnavailableError,
-  TemporarilyUnavailableError,
+  TooManyRequestsError,
 } from '@qauth-labs/shared-errors';
 import { isReservedAudience } from '@qauth-labs/shared-validation';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
@@ -21,7 +21,13 @@ import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/acc
 import { authenticateClient, extractClientCredentials } from '../../helpers/client-auth';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { getPqcSignature } from '../../helpers/hybrid-token';
-import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
+import {
+  introspectionBudgetOf,
+  introspectionCallerOf,
+  introspectionClientRateLimitKey,
+  introspectionRefusalRateLimitKey,
+  rememberIntrospectionCaller,
+} from '../../helpers/introspection-budget';
 import { tokenRealm } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
@@ -38,7 +44,15 @@ import {
  * RFC 7662 token introspection endpoint.
  *
  * - Accepts access token in application/x-www-form-urlencoded body.
- * - Requires confidential client authentication (client_id + client_secret).
+ * - Requires confidential client authentication (client_id + client_secret),
+ *   checked before the handler, in the route's `preHandler`.
+ * - Counts each authenticated client's requests against its own budget
+ *   (#750): the client's `introspection_rate_limit`, or
+ *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`. Per realm
+ *   and address it counts only the requests whose client authentication
+ *   fails (`INTROSPECT_RATE_LIMIT`), and past that count refuses every
+ *   request from the address before checking its credentials
+ *   (`helpers/introspection-budget.ts`).
  * - Returns token activity and selected claims for valid tokens.
  * - Returns active: false for invalid, expired, or cross-client tokens.
  *
@@ -130,7 +144,71 @@ async function introspectionRecord(
   }
 }
 
+/** Refuse with 429, telling the caller when its count resets. */
+function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): never {
+  reply.header('retry-after', String(count.ttlInSeconds));
+  throw new TooManyRequestsError();
+}
+
 export default async function (fastify: FastifyInstance) {
+  // The count, per realm and client address, of the requests whose client
+  // authentication failed (#750): read before the credentials are checked,
+  // counted after a refusal. A request that authenticates is counted against
+  // its client's budget instead (the route's own limit), so a resource
+  // server's traffic never fills its address's count. None where no rate
+  // limiter is registered (RATE_LIMIT_ENABLED=false).
+  const refusalsByAddress =
+    typeof fastify.createRateLimit === 'function'
+      ? fastify.createRateLimit({
+          max: env.INTROSPECT_RATE_LIMIT,
+          timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
+          keyGenerator: introspectionRefusalRateLimitKey,
+        })
+      : undefined;
+
+  /**
+   * The route's first step: authenticate the calling client (RFC 7662 §2.1),
+   * and remember it for its budget and the handler. An address past its count
+   * of refusals is refused (429) before its credentials are checked, so a
+   * stranger cannot make the server hash secrets without end.
+   */
+  async function authenticateCaller(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const startTime = Date.now();
+    const body = request.body as IntrospectRequest;
+    const realm = requestRealm(request);
+
+    if (refusalsByAddress !== undefined) {
+      const count = await refusalsByAddress(request, { increment: false });
+      if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
+    }
+
+    // Accept both `client_secret_post` (body) and `client_secret_basic`
+    // (Authorization header) per RFC 6749 §2.3.
+    let client;
+    try {
+      const creds = extractClientCredentials(request, body.client_id, body.client_secret);
+      client = await authenticateClient(fastify, realm.id, creds);
+    } catch (err) {
+      // The caller did not authenticate: its claimed `client_id` is not
+      // recorded as the event's client.
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:token.introspection_failed:v1-rc.0',
+        failureData(err, 'client_authentication_failed'),
+        { realmId: realm.id, actor: 'client' }
+      );
+      await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
+      // Only a refusal of the credentials counts: a secret check shed under
+      // load (#751) or an outage says nothing of the caller.
+      if (err instanceof InvalidClientError && refusalsByAddress !== undefined) {
+        const count = await refusalsByAddress(request);
+        if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);
+      }
+      throw err;
+    }
+    rememberIntrospectionCaller(request, { realmId: realm.id, client, startedAt: startTime });
+  }
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/introspect',
     {
@@ -150,44 +228,33 @@ export default async function (fastify: FastifyInstance) {
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
         // (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
+        // The budget of the authenticated client (#750), counted after the
+        // route's first step authenticated it, whatever address it calls
+        // from: one resource server's calls never spend another's budget.
         rateLimit: {
-          max: env.INTROSPECT_RATE_LIMIT,
+          hook: 'preHandler',
+          max: (request: FastifyRequest) =>
+            introspectionBudgetOf(request, env.INTROSPECT_CLIENT_RATE_LIMIT),
           timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
-          keyGenerator: realmRateLimitKey,
+          keyGenerator: introspectionClientRateLimitKey,
         },
       },
+      // Before the route's limit, which @fastify/rate-limit appends to the
+      // route's own preHandler hooks.
+      preHandler: [authenticateCaller],
     },
     async (request, reply) => {
-      const startTime = Date.now();
+      const { client, startedAt: startTime } = introspectionCallerOf(request);
       const body = request.body as IntrospectRequest;
       const { token } = body;
-      // The realm and the authenticated caller, once known, for the
-      // catch-all failure event below.
+      // The realm and the authenticated caller, for the catch-all failure
+      // event below.
       let realmId: string | undefined;
-      let callerClientId: string | undefined;
+      const callerClientId = client.clientId;
 
       try {
         const realm = requestRealm(request);
         realmId = realm.id;
-
-        // Accept both `client_secret_post` (body) and `client_secret_basic`
-        // (Authorization header) per RFC 6749 §2.3.
-        let client;
-        try {
-          const creds = extractClientCredentials(request, body.client_id, body.client_secret);
-          client = await authenticateClient(fastify, realm.id, creds);
-        } catch (err) {
-          // The caller did not authenticate: its claimed `client_id` is not
-          // recorded as the event's client.
-          await emitUserEvent(
-            request,
-            'urn:qauth:event:token.introspection_failed:v1-rc.0',
-            failureData(err, 'client_authentication_failed'),
-            { realmId: realm.id, actor: 'client' }
-          );
-          throw err;
-        }
-        callerClientId = client.clientId;
         // The caller is the authenticated resource server or client.
         const caller = { realmId: realm.id, clientId: client.clientId, actor: 'client' } as const;
 
@@ -405,13 +472,6 @@ export default async function (fastify: FastifyInstance) {
             : { token_type: 'DPoP' as const, cnf: { jkt: payload.cnf.jkt } }),
         });
       } catch (error) {
-        // Both come only from client authentication, whose catch above already
-        // recorded the event; the second is a secret check shed under load (#751).
-        if (error instanceof InvalidClientError || error instanceof TemporarilyUnavailableError) {
-          await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
-          throw error;
-        }
-
         await emitUserEvent(
           request,
           'urn:qauth:event:token.introspection_failed:v1-rc.0',
