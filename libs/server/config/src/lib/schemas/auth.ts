@@ -628,9 +628,11 @@ export const authEnvSchema = z.object({
     .default(5 * 60),
 
   /**
-   * Hard upper bound (seconds) on any cached CIMD document, regardless of
-   * the upstream `max-age`. Prevents a misbehaving client document from
-   * pinning a registration in cache indefinitely.
+   * Hard upper bound (seconds) on how long a CIMD document is served from
+   * the cache, regardless of the upstream `max-age`. Prevents a misbehaving
+   * client document from pinning a registration in cache indefinitely. The
+   * last valid copy is kept this much longer, read only while a refetch
+   * fails transiently (#1178).
    */
   CIMD_CACHE_MAX_TTL: z.coerce
     .number()

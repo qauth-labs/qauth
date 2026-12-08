@@ -392,8 +392,9 @@ CIMD for anything you deploy.
     it, so it refuses one with an upper-case host, the default port `:443`, a
     `.` or `..` segment, userinfo or a `#`. A `client_id` equal to the realm's
     issuer, or to a protected resource registered in the realm, is refused.
-  - **When the document cannot be fetched.** A timeout, a network error, a
-    `429` or a `5xx` is a failure that may pass: QAuth keeps using the last
+  - **When the document cannot be fetched.** A timeout, a network error, an
+    egress client too busy to make the call, a `429` or a `5xx` is a failure
+    that may pass: QAuth keeps using the last
     valid copy it fetched, for up to `CIMD_CACHE_MAX_TTL` past that copy's
     cache lifetime, and with none `/oauth/authorize` and `/oauth/token`
     answer `503` with `Retry-After`. Any other failure (a `404`, a redirect,

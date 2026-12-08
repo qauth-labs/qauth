@@ -1483,11 +1483,14 @@ audience (see
 For MCP clients, **CIMD** (an HTTPS-URL `client_id`) is the recommended
 alternative to DCR — see the [MCP Quickstart](/integrate/mcp-quickstart/#client-registration-cimd-vs-dcr).
 A CIMD document is read by draft `-03` ([#1178](https://github.com/qauth-labs/qauth/issues/1178)),
-which differs from a registration request in two ways. A document with no
-`token_endpoint_auth_method` registers a public client (`none`), not RFC 7591's
-`client_secret_basic`. And it may list `token_endpoint_auth_methods_supported`:
-QAuth picks `private_key_jwt` from it when it is offered, with `jwks` or
-`jwks_uri`, else `none`, and refuses a document that leaves neither.
+which differs from a registration request in two ways. It may list
+`token_endpoint_auth_methods_supported`, which QAuth reads in place of
+`token_endpoint_auth_method` when the document has it. And a document with
+neither registers a public client (`none`), not RFC 7591's
+`client_secret_basic`. When the methods offered include `private_key_jwt`,
+QAuth picks it, and the document must publish `jwks` or an `https` `jwks_uri`:
+one without is refused, even when it offers `none` as well. Otherwise QAuth
+picks `none`, and refuses a document that offers neither.
 
 ---
 
