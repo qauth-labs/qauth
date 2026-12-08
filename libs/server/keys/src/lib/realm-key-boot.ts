@@ -334,12 +334,16 @@ export async function bootRealmKeys<Tx>(
       for (const key of [...imported, ...alreadyStored]) {
         if (key.purpose === 'token_signing') held.set(key.kid, key.variables);
       }
+      const importedNow = new Set(
+        imported.filter((key) => key.purpose === 'token_signing').map((key) => key.kid)
+      );
       const move = await moveTokenKeys(
         factory,
         store,
         realmId,
         options,
         held,
+        importedNow,
         at,
         prepublishMs,
         tx
@@ -384,6 +388,7 @@ async function moveTokenKeys<Tx>(
   realmId: string,
   options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms' | 'hybridSigning'>,
   held: ReadonlyMap<string, readonly string[]>,
+  importedNow: ReadonlySet<string>,
   at: number,
   prepublishMs: number,
   tx: Tx
@@ -404,10 +409,19 @@ async function moveTokenKeys<Tx>(
   const variables = held.get(fromKid);
   if (variables !== undefined) {
     if (hybridSigning && reasons.includes('hybrid_set')) {
+      const named = variables.join(' and ');
+      // A key the store does not hold yet (an upgrade from a release before
+      // the key store, #485) would be lost with the variable: the realm
+      // would start on new keys, and the tokens it signed would stop
+      // verifying at once. The import rolls back with this refusal, so the
+      // way out is a boot that imports it first.
+      const wayOut = importedNow.has(fromKid)
+        ? `The key store does not hold this key yet: boot once with HYBRID_SIGNING_ENABLED=false, which imports it, then remove ${named} and boot again with hybrid signing on, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to (removing ${named} now would start the realm on new keys, and the tokens this key signed would stop verifying); `
+        : `Remove ${named}, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to; `;
       throw new InvalidConfigurationError(
-        `${variables.join(' and ')} holds the realm's ${fromAlgorithm} token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ` +
+        `${named} holds the realm's ${fromAlgorithm} token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ` +
           `QAuth moves a realm to a new hybrid key set only from keys it holds itself, never from a key a variable holds. ` +
-          `Remove ${variables.join(' and ')}, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to; ` +
+          wayOut +
           `or set HYBRID_SIGNING_ENABLED=false to keep signing classical tokens with this key.`,
         { variables, realmId, kid: fromKid }
       );

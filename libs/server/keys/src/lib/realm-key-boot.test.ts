@@ -582,7 +582,28 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
     );
     expect(error.message).toContain('JWT_PRIVATE_KEY holds the realm');
     expect(error.message).toContain('HYBRID_SIGNING_ENABLED=false');
+    expect(error.message).toContain('Remove JWT_PRIVATE_KEY, and the realm moves');
     expect(inventory(store).filter((name) => name.startsWith('token_signing/ES384'))).toEqual([]);
+  });
+
+  it('tells a deployment whose key only the variable holds to import it before removing it', async () => {
+    // An upgrade from a release before the key store: the key is in the
+    // variable alone, and removing it would start the realm on new keys.
+    const store = createMemoryKeyStore();
+    const error = await refusal(
+      boot(store, {
+        enabledSignatureAlgorithms: DEFAULT_MODE,
+        hybridSigning: true,
+        environmentKeys: { ed25519: { privateKey: source(ED25519_PEM, 'JWT_PRIVATE_KEY') } },
+      })
+    );
+    expect(error.message).toContain('The key store does not hold this key yet');
+    expect(error.message).toContain(
+      'boot once with HYBRID_SIGNING_ENABLED=false, which imports it'
+    );
+    expect(error.message).not.toContain('Remove JWT_PRIVATE_KEY, and the realm moves');
+    // The refusal rolls the import back: nothing is stored.
+    expect(inventory(store).filter((name) => name.startsWith('token_signing/'))).toEqual([]);
   });
 
   it('plans nothing for a realm on the default set, or a fresh one', async () => {
