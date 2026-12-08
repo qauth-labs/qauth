@@ -1,0 +1,367 @@
+/**
+ * The vector adapter of `@qauth-labs/node` (#598): one function per vector
+ * family this SDK claims in `claims.json`, each taking a case's `input` and
+ * returning the outcome the SDK computes, in the shape the family's file
+ * describes. The shared runner (`libs/shared/test-vectors`) imports this
+ * module by path and compares every outcome with the case's `expected`;
+ * `test-vectors/SDKS.md` states the contract.
+ *
+ * It drives the package through its public entry point, the way an app
+ * does: a client made with `createClient`, a pending login in the app's
+ * store, and the browser's callback request into `login.callback`. A fake
+ * authorization server answers the client's calls in place of the network:
+ * its metadata, its JWKS and its token endpoint. The clock is the case's
+ * (`vi.setSystemTime`), and a `jti` the case fixes replaces the platform's
+ * random UUID for the call. Test code: nothing here ships.
+ */
+import { createPublicKey, verify, type webcrypto } from 'node:crypto';
+
+import { exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
+import { vi } from 'vitest';
+
+import {
+  type ClientAuthentication,
+  codeChallengeS256,
+  ConfigurationError,
+  createClient,
+  createMemoryPendingLoginStore,
+  type FetchLike,
+  LoginError,
+  type PendingLogin,
+} from '../src/index.js';
+
+type JsonObject = Record<string, unknown>;
+
+/** The client's redirect URI; its host is never reached. */
+const REDIRECT_URI = 'https://client.vectors.invalid/callback';
+/** The key the pending login is stored under, which the login cookie carries. */
+const LOGIN_KEY = 'vector-login-key';
+/** The client of the families whose input names none (the example of RFC 6749 §4.1.2). */
+const EXAMPLE_CLIENT_ID = 's6BhdRkqt3';
+/** A code verifier for the pending logins; no family checks it. */
+const CODE_VERIFIER = 'vector-code-verifier-vector-code-verifier-0001';
+
+/** The fake authorization server: what each of its endpoints answers. */
+interface FakeServer {
+  readonly issuer: string;
+  readonly issParameterSupported?: boolean;
+  readonly tokenEndpoint?: string;
+  readonly jwks?: JsonObject;
+  /** The token endpoint's answer to a request with `body`. */
+  readonly token: (body: URLSearchParams) => JsonObject;
+}
+
+/** The fake server's `fetch`: its metadata, its JWKS, its token endpoint, and nothing else. */
+function fakeFetch(server: FakeServer): FetchLike {
+  const base = server.issuer.replace(/\/+$/, '');
+  const tokenEndpoint = server.tokenEndpoint ?? `${base}/oauth/token`;
+  const jwksUri = `${base}/jwks`;
+  const metadata = {
+    issuer: server.issuer,
+    authorization_endpoint: `${base}/oauth/authorize`,
+    token_endpoint: tokenEndpoint,
+    jwks_uri: jwksUri,
+    authorization_response_iss_parameter_supported: server.issParameterSupported ?? true,
+    code_challenge_methods_supported: ['S256'],
+    id_token_signing_alg_values_supported: ['EdDSA'],
+  };
+  return async (url, init) => {
+    if (url === `${base}/.well-known/openid-configuration`) return Response.json(metadata);
+    if (url === jwksUri && server.jwks !== undefined) return Response.json(server.jwks);
+    if (url === tokenEndpoint && init?.method === 'POST') {
+      return Response.json(server.token(new URLSearchParams(String(init.body))));
+    }
+    throw new Error(`the vector server has no ${url}`);
+  };
+}
+
+/** A pending login as `login.start` would have stored it. */
+function pendingLogin(fields: { state: string; nonce?: string; maxAge?: number }): PendingLogin {
+  return {
+    state: fields.state,
+    ...(fields.nonce === undefined ? {} : { nonce: fields.nonce }),
+    codeVerifier: CODE_VERIFIER,
+    redirectUri: REDIRECT_URI,
+    returnTo: '/',
+    scope: 'openid',
+    ...(fields.maxAge === undefined ? {} : { maxAge: fields.maxAge }),
+    expiresAt: Math.floor(Date.now() / 1000) + 600,
+  };
+}
+
+/** The browser's callback: the redirect URI with `params`, and the login cookie. */
+async function callback(
+  options: {
+    readonly server: FakeServer;
+    readonly clientId: string;
+    readonly scopes: readonly string[];
+    readonly clientAuthentication?: ClientAuthentication;
+    readonly idTokenSigningAlgorithms?: readonly string[];
+    readonly pending?: PendingLogin;
+  },
+  params: Readonly<Record<string, string>>
+) {
+  const store = createMemoryPendingLoginStore();
+  if (options.pending !== undefined) store.set(LOGIN_KEY, options.pending, 600);
+  const client = createClient({
+    issuer: options.server.issuer,
+    clientId: options.clientId,
+    redirectUri: REDIRECT_URI,
+    scopes: options.scopes,
+    clientAuthentication: options.clientAuthentication ?? {
+      method: 'client_secret_basic',
+      clientSecret: 'throwaway test client secret',
+    },
+    ...(options.idTokenSigningAlgorithms === undefined
+      ? {}
+      : { idTokenSigningAlgorithms: options.idTokenSigningAlgorithms }),
+    pendingLogins: store,
+    fetch: fakeFetch(options.server),
+  });
+  const url = new URL(REDIRECT_URI);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  return client.login.callback(
+    new Request(url, { headers: { cookie: `${client.login.cookieName}=${LOGIN_KEY}` } })
+  );
+}
+
+/** Run `body` at `seconds` (Unix time), then restore the clock. */
+async function at<T>(seconds: number, body: () => Promise<T>): Promise<T> {
+  vi.setSystemTime(seconds * 1000);
+  try {
+    return await body();
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+/** pkce/s256: the challenge `codeChallengeS256` computes, and whether it equals the stored one. */
+async function pkceS256(input: JsonObject): Promise<JsonObject> {
+  let computed: string | null;
+  try {
+    computed = await codeChallengeS256(input['code_verifier'] as string);
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    computed = null;
+  }
+  return {
+    computed_challenge: computed,
+    accepted: computed !== null && computed === input['code_challenge'],
+  };
+}
+
+let signingKey: Promise<{ privateKey: CryptoKey; jwks: JsonObject }> | undefined;
+
+/** A key of the fake server's own, to sign the ID tokens of client/redirect-response. */
+function serverKey() {
+  signingKey ??= (async () => {
+    const { privateKey, publicKey } = await generateKeyPair('EdDSA');
+    const jwk: JWK = { ...(await exportJWK(publicKey)), kid: 'vector-server-key', alg: 'EdDSA' };
+    return { privateKey, jwks: { keys: [jwk] } };
+  })();
+  return signingKey;
+}
+
+/** client/redirect-response: the response checks of `login.callback`, and the code it redeems. */
+async function redirectResponse(input: JsonObject): Promise<JsonObject> {
+  const pending = input['pending'] as { state?: string; nonce?: string };
+  const response = input['response'] as Record<string, string>;
+  const claims = input['id_token_claims'] as JsonObject | undefined;
+  const issuer = input['issuer'] as string;
+  const key = await serverKey();
+  const now = claims === undefined ? 1767225600 : (claims['iat'] as number) + 60;
+  const idTokenValue =
+    claims === undefined
+      ? undefined
+      : await new SignJWT(claims)
+          .setProtectedHeader({ alg: 'EdDSA', typ: 'JWT', kid: 'vector-server-key' })
+          .sign(key.privateKey);
+  let redeemed: string | null = null;
+  const server: FakeServer = {
+    issuer,
+    issParameterSupported: input['iss_parameter_supported'] as boolean,
+    jwks: key.jwks,
+    token: (body) => {
+      redeemed = body.get('code');
+      return {
+        access_token: 'vector-access-token',
+        token_type: 'Bearer',
+        expires_in: 900,
+        ...(idTokenValue === undefined ? {} : { id_token: idTokenValue }),
+      };
+    },
+  };
+  return at(now, async () => {
+    try {
+      await callback(
+        {
+          server,
+          clientId: EXAMPLE_CLIENT_ID,
+          // Without an ID token the case ends at the authorization
+          // response, as for a client that asks no openid scope.
+          scopes: claims === undefined ? ['profile'] : ['openid'],
+          ...(pending.state === undefined
+            ? {}
+            : {
+                pending: pendingLogin({
+                  state: pending.state,
+                  ...(pending.nonce === undefined ? {} : { nonce: pending.nonce }),
+                }),
+              }),
+        },
+        response
+      );
+      return { accepted: true, code: redeemed };
+    } catch (error) {
+      if (!(error instanceof LoginError)) throw error;
+      switch (error.code) {
+        case 'login_not_found':
+          // No pending request to match: the state matches nothing.
+          return { accepted: false, error: 'state_mismatch' };
+        case 'state_mismatch':
+        case 'iss_mismatch':
+        case 'iss_missing':
+        case 'code_missing':
+          return { accepted: false, error: error.code };
+        case 'authorization_error':
+          return { accepted: false, error: 'authorization_error', oauth_error: error.oauthError };
+        case 'id_token_invalid':
+          if (error.reason === 'nonce') return { accepted: false, error: 'nonce_mismatch' };
+          throw error;
+        default:
+          throw error;
+      }
+    }
+  });
+}
+
+/** The digest node:crypto signs each assertion algorithm with; EdDSA takes none. */
+const DIGESTS: Record<string, string | null> = {
+  ES256: 'sha256',
+  ES384: 'sha384',
+  ES512: 'sha512',
+  RS256: 'sha256',
+  RS384: 'sha384',
+  RS512: 'sha512',
+  EdDSA: null,
+};
+
+const decodeSegment = (segment: string): JsonObject =>
+  JSON.parse(Buffer.from(segment, 'base64url').toString('utf8')) as JsonObject;
+
+/**
+ * client/private-key-jwt: the assertion `login.callback` sends to the token
+ * endpoint, read back from the request, its signature checked with
+ * node:crypto rather than jose, which signed it.
+ */
+async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
+  const key = input['key'] as { alg: string; jwk?: webcrypto.JsonWebKey & { kid?: string } };
+  const issuer = input['issuer'] as string;
+  let assertion: string | null = null;
+  const server: FakeServer = {
+    issuer,
+    tokenEndpoint: input['token_endpoint'] as string,
+    token: (body) => {
+      assertion = body.get('client_assertion');
+      return { access_token: 'vector-access-token', token_type: 'Bearer' };
+    },
+  };
+  const jti = vi.spyOn(crypto, 'randomUUID').mockReturnValue(input['jti'] as ReturnType<Crypto['randomUUID']>);
+  try {
+    return await at(input['now'] as number, async () => {
+      try {
+        await callback(
+          {
+            server,
+            clientId: input['client_id'] as string,
+            scopes: ['profile'],
+            clientAuthentication: {
+              method: 'private_key_jwt',
+              privateKey: (key.jwk ?? {}) as JWK,
+              algorithm: key.alg,
+            },
+            pending: pendingLogin({ state: 'vector-state' }),
+          },
+          { code: 'vector-code', state: 'vector-state', iss: issuer }
+        );
+      } catch (error) {
+        if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+          return { error: 'unsupported_alg' };
+        }
+        throw error;
+      }
+      if (assertion === null || key.jwk === undefined) throw new Error('no assertion was sent');
+      const [header, claims, signature] = (assertion as string).split('.');
+      const alg = decodeSegment(header ?? '')['alg'] as string;
+      const digest = DIGESTS[alg];
+      if (digest === undefined) throw new Error(`no node:crypto check for ${alg}`);
+      const verifies = verify(
+        digest,
+        Buffer.from(`${header}.${claims}`),
+        {
+          key: createPublicKey({ key: key.jwk, format: 'jwk' }),
+          ...(alg.startsWith('ES') ? { dsaEncoding: 'ieee-p1363' as const } : {}),
+        },
+        Buffer.from(signature ?? '', 'base64url')
+      );
+      return {
+        header: decodeSegment(header ?? ''),
+        claims: decodeSegment(claims ?? ''),
+        signature: verifies ? 'valid' : 'invalid',
+      };
+    });
+  } finally {
+    jti.mockRestore();
+  }
+}
+
+/** client/id-token: the ID token checks of `login.callback`, on the token the endpoint answered. */
+async function idToken(input: JsonObject): Promise<JsonObject> {
+  const issuer = input['issuer'] as string;
+  const maxAge = input['max_age'] as number | undefined;
+  const server: FakeServer = {
+    issuer,
+    jwks: input['jwks'] as JsonObject,
+    token: () => ({
+      access_token: 'vector-access-token',
+      token_type: 'Bearer',
+      id_token: input['id_token'],
+    }),
+  };
+  return at(input['now'] as number, async () => {
+    try {
+      const result = await callback(
+        {
+          server,
+          clientId: input['client_id'] as string,
+          scopes: ['openid'],
+          idTokenSigningAlgorithms: input['algorithms'] as string[],
+          pending: pendingLogin({
+            state: 'vector-state',
+            nonce: input['nonce'] as string,
+            ...(maxAge === undefined ? {} : { maxAge }),
+          }),
+        },
+        { code: 'vector-code', state: 'vector-state', iss: issuer }
+      );
+      return { valid: true, claims: result.claims };
+    } catch (error) {
+      // The SDK refuses a configuration that lists none or an HMAC algorithm.
+      if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+        return { valid: false, reason: 'alg' };
+      }
+      if (error instanceof LoginError && error.code === 'id_token_invalid') {
+        return { valid: false, reason: error.reason };
+      }
+      throw error;
+    }
+  });
+}
+
+/** One function per claimed family, keyed by its id. */
+export const adapters = {
+  'client/id-token': idToken,
+  'client/private-key-jwt': privateKeyJwt,
+  'client/redirect-response': redirectResponse,
+  'pkce/s256': pkceS256,
+};

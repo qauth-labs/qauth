@@ -1,0 +1,13 @@
+{
+  "schema": "qauth-vector-claims/1-rc.0",
+  "sdk": "@qauth-labs/node",
+  "language": "typescript",
+  "adapter": "adapter.ts",
+  "families": [
+    "client/id-token",
+    "client/private-key-jwt",
+    "client/redirect-response",
+    "pkce/s256"
+  ],
+  "notes": "Redirect login (#598): every family runs through createClient and login.callback against a fake authorization server, but pkce/s256, which runs through codeChallengeS256. client/token-exchange-request comes with token exchange (#676)."
+}

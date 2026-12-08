@@ -1,0 +1,13 @@
+{
+  // The vector adapter (vectors/, #597), type-checked with the sources: the
+  // `typecheck` target runs both configs. It is test code and never ships;
+  // the npm build (tsconfig.npm.json) compiles src/ alone.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "composite": false,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts", "vectors/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"]
+}
