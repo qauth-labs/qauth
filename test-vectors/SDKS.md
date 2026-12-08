@@ -215,10 +215,11 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 | `resource/metadata`             | `resource-guard`                                                                             |
 | `resource/scope-check`          | `resource-guard`                                                                             |
 | `resource/jwks-cache`           | `resource-guard`                                                                             |
-| `client/redirect-response`      | a reference reader; the Node SDK, with redirect login (#598)                                 |
-| `client/private-key-jwt`        | a reference reader; the Node SDK, with redirect login (#598)                                 |
-| `client/token-exchange-request` | a reference reader; the Node SDK, with token exchange (#676)                                 |
-| `pkce/s256`                     | the server (`libs/server/pkce`); the Node SDK, with redirect login (#598)                    |
+| `client/redirect-response`      | a reference reader; `node`                                                                   |
+| `client/private-key-jwt`        | a reference reader; `node`                                                                   |
+| `client/id-token`               | `node`                                                                                       |
+| `client/token-exchange-request` | a reference reader; `node`, once it exchanges tokens (#676)                                  |
+| `pkce/s256`                     | the server (`libs/server/pkce`); `node`                                                      |
 | `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)            |
 | `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667) |
 | `pqc/parallel-hybrid-jws`       | the server (`libs/server/jwt`), a reference reader and `resource-guard`                      |

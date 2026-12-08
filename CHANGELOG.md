@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`@qauth-labs/node`: redirect login for server-side apps** ([#598],
+  ADR-018 §6). A new SDK for server-side apps and backends for frontends.
+  `createClient` takes the issuer, the client, its redirect URI, scopes, a
+  client authentication and a store for pending logins, and reads the
+  issuer's metadata, whose `issuer` must equal the configured one, into a
+  bounded cache. `login.start` builds the authorization request with PKCE
+  S256, `state` and `nonce` (and `resource`, `prompt`, `max_age` and
+  `login_hint` when given), keeps the verifier, `state`, `nonce` and a
+  relative `returnTo` in a single-use pending login that expires in minutes,
+  and answers with the redirect and a `__Host-` login cookie that carries the
+  pending login's key. `login.callback` checks the cookie, `state` and the
+  `iss` response parameter against the pinned issuer (a missing `iss` is
+  refused when the issuer advertises it), handles error responses, redeems
+  the code with `client_secret_basic`, `client_secret_post`,
+  `private_key_jwt` (a fresh `jti` and a 60-second life for each assertion)
+  or PKCE alone, and validates the ID token: signature, `iss`, `aud`, `azp`,
+  `exp`, `nonce`, and `auth_time` when `max_age` was sent; it keeps `sid`.
+  An absolute or protocol-relative `returnTo` is refused, and no error or log
+  line carries a secret, a code, a state or a token. The SDK depends on
+  `jose` alone, works on Web `Request` and `Response`, and has a Fastify
+  (`/fastify`) and an Express (`/express`) adapter that import neither
+  framework at run time. It runs `pkce/s256`, `client/redirect-response`,
+  `client/private-key-jwt` and the new `client/id-token` vectors.
+
 - **Realms and the paired sandbox on the admin API** ([#694], ADR-019
   Decisions 1 and 11). Operator-realm admins list, create, disable, enable and
   delete realms, add and remove a realm's endpoint hosts, and create and read a
@@ -6425,6 +6449,7 @@ It adds migrations 0068 and 0069.
 [#595]: https://github.com/qauth-labs/qauth/issues/595
 [#596]: https://github.com/qauth-labs/qauth/issues/596
 [#597]: https://github.com/qauth-labs/qauth/issues/597
+[#598]: https://github.com/qauth-labs/qauth/issues/598
 [#599]: https://github.com/qauth-labs/qauth/issues/599
 [#600]: https://github.com/qauth-labs/qauth/issues/600
 [#601]: https://github.com/qauth-labs/qauth/issues/601
