@@ -513,7 +513,6 @@ export async function validateIdJagAssertion(
         timeoutMs: env.ID_JAG_FETCH_TIMEOUT_MS,
         maxBytes: env.ID_JAG_MAX_DOCUMENT_BYTES,
         clockTolerance: env.ID_JAG_CLOCK_SKEW_LEEWAY,
-        enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
       });
     } catch (error) {
       if (error instanceof IssuerPqcSignatureError) {

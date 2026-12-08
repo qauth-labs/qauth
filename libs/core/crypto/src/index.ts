@@ -99,6 +99,18 @@ export {
   verifyHybrid,
 } from './lib/hybrid-signing';
 export {
+  ISSUER_PQC_ALGORITHMS,
+  type IssuerPqcRequirement,
+  issuerPqcRequirementOf,
+  type IssuerPqcSignatures,
+  type IssuerPqcVerifyOptions,
+  MAX_PQC_ALGS,
+  PQC_ALGS_JWK_MEMBER,
+  pqcAlgsOf,
+  type PublishedPqcKey,
+  verifyIssuerPqcSignatures,
+} from './lib/issuer-pqc';
+export {
   type DecryptedJwe,
   decryptJwe,
   type DecryptJweOptions,

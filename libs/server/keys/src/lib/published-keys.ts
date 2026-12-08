@@ -1,3 +1,4 @@
+import { PQC_ALGS_JWK_MEMBER as CORE_PQC_ALGS_JWK_MEMBER } from '@qauth-labs/core-crypto';
 import type { JWK } from 'jose';
 
 import { BoundedCache } from './bounded-cache';
@@ -127,7 +128,7 @@ export function verificationKeysOf(
  * its post-quantum signatures. A key whose set this reader cannot tell
  * carries no member, and a verifier then keeps its whole-JWKS rule.
  */
-export const PQC_ALGS_JWK_MEMBER = 'pqc_algs';
+export const PQC_ALGS_JWK_MEMBER = CORE_PQC_ALGS_JWK_MEMBER;
 
 /**
  * The post-quantum algorithms the set of each classical key of `records`

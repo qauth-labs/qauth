@@ -28,7 +28,6 @@ const { ENV, egressGet } = vi.hoisted(() => ({
     ID_JAG_MAX_DOCUMENT_BYTES: 65536,
     ID_JAG_CLOCK_SKEW_LEEWAY: 60,
     ID_JAG_MAX_ASSERTION_LIFETIME: 300,
-    enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'SLH-DSA-SHA2-128f'],
   },
   egressGet: vi.fn(),
 }));

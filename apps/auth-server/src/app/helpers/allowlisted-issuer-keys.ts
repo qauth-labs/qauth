@@ -1,6 +1,10 @@
 import {
   importPublicSigningJwk,
+  type IssuerPqcRequirement,
+  issuerPqcRequirementOf,
   type JwsAlgorithm,
+  PQC_ALGS_JWK_MEMBER,
+  pqcAlgsOf,
   type SigningKey,
 } from '@qauth-labs/core-crypto';
 import { type EgressSource, hostForLog, isEgressError } from '@qauth-labs/fastify-plugin-egress';
@@ -129,28 +133,6 @@ type IssuerMetadata = z.infer<typeof issuerMetadataSchema>;
 const PRIVATE_JWK_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'k', 'priv'] as const;
 
 /**
- * The member a QAuth JWKS names a classical key's post-quantum partners in
- * (ADR-022, the #1195 amendment): the algorithms of its set, `[]` for a key
- * outside one.
- */
-const PQC_ALGS_JWK_MEMBER = 'pqc_algs';
-
-/** Bound on the algorithms one `pqc_algs` member may name. */
-const MAX_PQC_ALGS = 8;
-
-/** The `pqc_algs` of a published key, or `undefined` when it has none this server can read. */
-function pqcAlgsOf(value: unknown): readonly string[] | undefined {
-  if (
-    !Array.isArray(value) ||
-    value.length > MAX_PQC_ALGS ||
-    !value.every((entry) => typeof entry === 'string' && entry.length > 0 && entry.length <= 32)
-  ) {
-    return undefined;
-  }
-  return value as string[];
-}
-
-/**
  * A single published verification key.
  *
  *  - a key carrying ANY private member is REFUSED, not repaired. The schema is
@@ -231,31 +213,13 @@ export interface IssuerKeyRequest {
   readonly forceRefresh?: boolean;
 }
 
-/** A post-quantum public key an issuer publishes (`kty: AKP`). */
-export interface IssuerPostQuantumJwk {
-  readonly kid?: string;
-  /** `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` or `SLH-DSA-SHA2-128f`, as published: unchecked. */
-  readonly alg: string;
-  /** The raw public key, base64url. */
-  readonly pub: string;
-}
-
 /**
  * What an issuer's JWKS says of a token's post-quantum half (ADR-022 §4 and
  * its #1195 amendment, #1235): the signatures a token the resolved key
- * verified must carry, the keys they verify with, and where to fetch them.
+ * verified must carry and the keys they verify with
+ * ({@link issuerPqcRequirementOf}), and where to fetch them.
  */
-export interface IssuerPostQuantum {
-  /**
-   * A valid ML-DSA signature is required: the key's `pqc_algs` names an
-   * ML-DSA algorithm, or, without that member, the JWKS publishes an ML-DSA
-   * key.
-   */
-  readonly requiresMlDsa: boolean;
-  /** A valid SLH-DSA signature is required too, by the same rule (ADR-022, the 2026-12-05 amendment). */
-  readonly requiresHashBased: boolean;
-  /** The issuer's `AKP` keys: the ones the signatures verify with. */
-  readonly keys: readonly IssuerPostQuantumJwk[];
+export interface IssuerPostQuantum extends IssuerPqcRequirement {
   /**
    * The reference endpoint (ADR-022 §2): the discovery document's
    * `pqc_signature_endpoint`, else `<issuer>/pqc/signature`, where QAuth
@@ -281,40 +245,19 @@ export interface ResolvedIssuerKey {
   readonly postQuantum?: IssuerPostQuantum;
 }
 
-/** Whether `alg` names an ML-DSA parameter set. */
-function isMlDsaName(alg: string | undefined): boolean {
-  return alg === 'ML-DSA-44' || alg === 'ML-DSA-65' || alg === 'ML-DSA-87';
-}
-
-/** Whether `alg` names the SLH-DSA parameter set of ADR-022. */
-function isSlhDsaName(alg: string | undefined): boolean {
-  return alg === 'SLH-DSA-SHA2-128f';
-}
-
 /**
- * The post-quantum half the issuer's JWKS requires of a token that `jwk`
- * verified (ADR-022 §4 and its #1195 amendment): the algorithms its
- * `pqc_algs` names when it has the member, `[]` naming none; otherwise every
- * post-quantum algorithm the JWKS publishes a key of.
+ * What the issuer's JWKS requires of a token that `jwk` verified, and where
+ * its signatures are fetched: `metadataEndpoint`, the discovery document's,
+ * else `<identifier>/pqc/signature`.
  */
 export function issuerPostQuantumOf(
-  jwks: { readonly keys: readonly Record<string, unknown>[] },
-  jwk: Record<string, unknown>,
+  jwks: { readonly keys: readonly Readonly<Record<string, unknown>>[] },
+  jwk: Readonly<Record<string, unknown>>,
   identifier: string,
   metadataEndpoint: string | undefined
 ): IssuerPostQuantum {
-  const keys = jwks.keys.flatMap((candidate): IssuerPostQuantumJwk[] => {
-    const { kty, kid, alg, pub } = candidate;
-    if (kty !== 'AKP' || typeof alg !== 'string' || typeof pub !== 'string') return [];
-    if (!isMlDsaName(alg) && !isSlhDsaName(alg)) return [];
-    return [{ ...(typeof kid === 'string' ? { kid } : {}), alg, pub }];
-  });
-  const named = pqcAlgsOf(jwk[PQC_ALGS_JWK_MEMBER]);
-  const algorithms = named ?? keys.map((key) => key.alg);
   return {
-    requiresMlDsa: algorithms.some(isMlDsaName),
-    requiresHashBased: algorithms.some(isSlhDsaName),
-    keys,
+    ...issuerPqcRequirementOf(jwks.keys, jwk),
     signatureEndpoint: metadataEndpoint ?? `${identifier}/pqc/signature`,
   };
 }
