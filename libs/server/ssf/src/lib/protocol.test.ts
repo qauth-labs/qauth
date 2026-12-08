@@ -49,6 +49,14 @@ describe('buildTransmitterMetadata (SSF 1.0 §7.1)', () => {
     ).toMatchObject({ pqc_signature_endpoint: `${ISSUER}/pqc/signature` });
   });
 
+  it('names the carrier versions of hybrid SETs only when given (ADR-022 §5, #1235)', () => {
+    expect(buildTransmitterMetadata(ISSUER)).not.toHaveProperty('pqc_ver_values_supported');
+    const versions = ['urn:qauth:jws:parallel-hybrid:v1-rc.0'];
+    expect(buildTransmitterMetadata(ISSUER, { pqcVersionsSupported: versions })).toMatchObject({
+      pqc_ver_values_supported: versions,
+    });
+  });
+
   it('drops every trailing slash of the issuer and nothing else', () => {
     expect(issuerBase(ISSUER)).toBe(ISSUER);
     expect(issuerBase(`${ISSUER}///`)).toBe(ISSUER);

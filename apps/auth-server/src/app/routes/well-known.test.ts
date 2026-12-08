@@ -552,12 +552,18 @@ describe('experimental items in the served discovery documents', () => {
 describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => {
   /** The discovery routes with the SSF transmitter on, for a realm that runs it. */
   async function buildTransmitterApp(
-    jwks: { keys: Array<Record<string, unknown>> } = { keys: [] }
+    jwks: { keys: Array<Record<string, unknown>> } = { keys: [] },
+    /** The SSF JWKS: the event keys (#1235). */
+    eventJwks: { keys: Array<Record<string, unknown>> } = { keys: [] }
   ) {
     const app = Fastify({ logger: false });
     app.decorate('jwtUtils', {
       getJwks: async () => jwks,
       getIdTokenSigningAlgValuesSupported: async () => ['EdDSA'],
+    } as unknown as never);
+    app.decorate('signer', {
+      getJwks: async (_caller: string, _realmId: string, purpose: string) =>
+        purpose === 'event_signing' ? eventJwks : { keys: [] },
     } as unknown as never);
     app.decorate('policyStore', testPolicyStore() as never);
     app.decorate('ssf', {} as never);
@@ -608,8 +614,8 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
   /**
    * ADR-018 §3 (#1199): the AS metadata and the OpenID Connect discovery
    * document list the carrier version every hybrid token carries in `pqc_ver`,
-   * while hybrid signing is on. The SSF configuration does not: the realm's
-   * Security Event Tokens are not hybrid (ADR-022 §5 makes them so later).
+   * while hybrid signing is on; the SSF configuration lists its SETs' since
+   * they are hybrid (ADR-022 §5, #1235).
    */
   const TOKEN_DOCUMENTS = [
     '/.well-known/oauth-authorization-server',
@@ -678,15 +684,40 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
     }
   );
 
-  it('the SSF configuration lists no carrier version, its SETs being classical (#1199)', async () => {
+  it('the SSF configuration lists the carrier version of its hybrid SETs (#1235)', async () => {
     mockEnv['HYBRID_SIGNING_ENABLED'] = true;
     const app = await buildTransmitterApp();
     try {
       const response = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).not.toHaveProperty('pqc_ver_values_supported');
+      expect(response.json()).toMatchObject({
+        pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
+      });
     } finally {
       await app.close();
+    }
+  });
+
+  it('the SSF configuration lists v1-rc.1 too once the SSF JWKS publishes an SLH-DSA key, never for a token key (#1235)', async () => {
+    mockEnv['HYBRID_SIGNING_ENABLED'] = true;
+    const slhDsa = { kty: 'AKP', alg: 'SLH-DSA-SHA2-128f', kid: 'slh-dsa', pub: 'x' };
+    // A token key's SLH-DSA key does not make the SETs v1-rc.1.
+    const tokenOnly = await buildTransmitterApp({ keys: [slhDsa] });
+    const eventSet = await buildTransmitterApp({ keys: [] }, { keys: [slhDsa] });
+    try {
+      const url = '/.well-known/ssf-configuration';
+      expect((await tokenOnly.inject({ method: 'GET', url })).json()).toMatchObject({
+        pqc_ver_values_supported: ['urn:qauth:jws:parallel-hybrid:v1-rc.0'],
+      });
+      expect((await eventSet.inject({ method: 'GET', url })).json()).toMatchObject({
+        pqc_ver_values_supported: [
+          'urn:qauth:jws:parallel-hybrid:v1-rc.0',
+          'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+        ],
+      });
+    } finally {
+      await tokenOnly.close();
+      await eventSet.close();
     }
   });
 });
