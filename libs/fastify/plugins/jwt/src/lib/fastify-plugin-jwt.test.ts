@@ -24,6 +24,7 @@ import Fastify from 'fastify';
 import {
   createLocalJWKSet,
   decodeProtectedHeader,
+  decodeJwt,
   importPKCS8,
   type JSONWebKeySet,
   jwtVerify,
@@ -2470,6 +2471,7 @@ describe('verifyIdTokenHint (RP-Initiated Logout 1.0 §2, #675)', () => {
           iat: claims.iat,
           exp: claims.exp,
           expired: true,
+          fullyVerified: true,
         });
       }
     } finally {
@@ -3187,6 +3189,169 @@ describe('plain ML-DSA tokens (#1241)', () => {
       );
     } finally {
       await classicalOnly.close();
+    }
+  });
+});
+
+/**
+ * AN ID TOKEN HINT'S POST-QUANTUM HALF (ADR-022 §5, #1235). With hybrid
+ * signing on, `verifyIdTokenHint` checks the signature kept under the digest
+ * of the hint's signing input as well, and says whether it verified: a hint
+ * that passes the classical check alone is still accepted, as one that names
+ * its client and nothing else.
+ */
+describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
+  const ENABLED = [...PQC_ENABLED, 'SLH-DSA-SHA2-128f'] as const;
+
+  async function hybridHintApp(
+    options: { rs256?: boolean; lookup?: JwtPluginOptions['pqcSignatureLookup'] } = {}
+  ) {
+    const realms = await createRealms({
+      hybridSigning: true,
+      ...(options.rs256 === true ? { rs256: true } : {}),
+    });
+    const entries = new Map<string, StoredPqcSignature>();
+    const app = await buildTestApp(realms, {
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: ENABLED,
+      pqcSignatureLookup: options.lookup ?? (async ({ digest }) => entries.get(digest)),
+    });
+    return { realms, app, entries };
+  }
+
+  function keep(
+    entries: Map<string, StoredPqcSignature>,
+    token: string,
+    signed: {
+      pqcSignature: string;
+      pqcAlg: string;
+      pqcHbsSignature?: string;
+      pqcHbsAlg?: string;
+    }
+  ): void {
+    entries.set(jwsSigningInputDigest(token), {
+      pqcSignature: signed.pqcSignature,
+      pqcAlg: signed.pqcAlg,
+      ...(signed.pqcHbsSignature === undefined || signed.pqcHbsAlg === undefined
+        ? {}
+        : { pqcHbsSignature: signed.pqcHbsSignature, pqcHbsAlg: signed.pqcHbsAlg }),
+    });
+  }
+
+  it.each([
+    ['EdDSA', false],
+    ['RS256', true],
+  ] as const)(
+    'a hybrid %s hint whose signature is kept is fully verified, and without it names its client only',
+    async (alg, rs256) => {
+      const { realms, app, entries } = await hybridHintApp({ rs256 });
+      try {
+        const signed = await app.jwtUtils.signHybridIdToken(realms.a, {
+          sub: 'user-1',
+          audience: 'client-1',
+          sid: 'session-1',
+        });
+        expect(header(signed.token)).toMatchObject({ alg, pqc_alg: signed.pqcAlg });
+        expect(typeof decodeJwt(signed.token).jti).toBe('string');
+
+        // Nothing kept: the classical check passes, the hint names its client.
+        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject(
+          { sub: 'user-1', aud: ['client-1'], sid: 'session-1', fullyVerified: false }
+        );
+
+        keep(entries, signed.token, signed);
+        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject(
+          { sub: 'user-1', fullyVerified: true }
+        );
+
+        // Another token's signature, kept under this token's digest, does not verify.
+        const other = await app.jwtUtils.signHybridIdToken(realms.a, {
+          sub: 'user-1',
+          audience: 'client-1',
+        });
+        keep(entries, other.token, signed);
+        await expect(app.jwtUtils.verifyIdTokenHint(realms.a, other.token)).resolves.toMatchObject({
+          fullyVerified: false,
+        });
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it('a classical hint, signed before hybrid signing or by a key without a set, names its client only', async () => {
+    const { realms, app } = await hybridHintApp();
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      // What an attacker who can forge the classical signature mints: no
+      // pqc_* member, which the signer of a set never leaves out.
+      const classical = await realms.signer.signer.signJws('local', {
+        realmId: realms.a.id,
+        purpose: 'token_signing',
+        typ: 'JWT',
+        claims: { sub: 'user-1', aud: 'client-1', iat: now, exp: now + 900, jti: 'j-1' },
+      });
+      expect(header(classical)['pqc_alg']).toBeUndefined();
+      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, classical)).resolves.toMatchObject({
+        sub: 'user-1',
+        fullyVerified: false,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('an expired hint is never fully verified, even with its signature kept', async () => {
+    const { realms, app, entries } = await hybridHintApp();
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const signed = await realms.signer.signer.signHybrid('local', {
+        realmId: realms.a.id,
+        typ: 'JWT',
+        claims: { sub: 'user-1', aud: 'client-1', iat: now - 3600, exp: now - 1800, jti: 'j-2' },
+      });
+      keep(entries, signed.token, signed);
+      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject({
+        expired: true,
+        fullyVerified: false,
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('fails closed when the store cannot be read: the hint names its client only', async () => {
+    const lookup = vi.fn(async () => {
+      throw new Error('the store is down');
+    });
+    const { realms, app } = await hybridHintApp({ lookup });
+    try {
+      const signed = await app.jwtUtils.signHybridIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+      });
+      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, signed.token)).resolves.toMatchObject({
+        fullyVerified: false,
+      });
+      expect(lookup).toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('is always fully verified while hybrid signing is off', async () => {
+    const realms = await createRealms();
+    const app = await buildTestApp(realms);
+    try {
+      const idToken = await app.jwtUtils.signIdToken(realms.a, {
+        sub: 'user-1',
+        audience: 'client-1',
+      });
+      await expect(app.jwtUtils.verifyIdTokenHint(realms.a, idToken)).resolves.toMatchObject({
+        fullyVerified: true,
+      });
+    } finally {
+      await app.close();
     }
   });
 });

@@ -163,6 +163,23 @@ const HINTS: Record<string, IdTokenHint> = {
   // The ID token a registration's code gave the app (#1144): it names a
   // logout-only session, which no browser holds.
   'hint.alice.sign-up': { sub: USER_ID, aud: ['notes-app'], sid: LOGOUT_ONLY_SID, expired: false },
+  // Hints whose classical signature verifies but whose post-quantum half
+  // does not (#1235): expired, signed before hybrid signing, or forged. The
+  // stub answers `fullyVerified: false` for a token ending in `.classical`.
+  'hint.alice.classical': { sub: USER_ID, aud: ['notes-app'], sid: SID, expired: false },
+  'hint.alice.expired.classical': {
+    sub: USER_ID,
+    aud: ['notes-app'],
+    sid: SID,
+    exp: 1_700_000_000,
+    expired: true,
+  },
+  'hint.alice.sign-up.classical': {
+    sub: USER_ID,
+    aud: ['notes-app'],
+    sid: LOGOUT_ONLY_SID,
+    expired: false,
+  },
 };
 
 /** The `sessions` rows the repository holds beside the fixture's browser sessions (#1144). */
@@ -208,7 +225,7 @@ async function buildApp(): Promise<FastifyInstance> {
   verifyIdTokenHint = vi.fn(async (_realm: unknown, token: string) => {
     const hint = HINTS[token];
     if (hint === undefined) throw new JWTInvalidError('the hint does not verify');
-    return hint;
+    return { ...hint, fullyVerified: !token.endsWith('.classical') };
   });
   instance.decorate('jwtUtils', { verifyIdTokenHint } as unknown as FastifyInstance['jwtUtils']);
   instance.decorate('repositories', {
@@ -526,6 +543,106 @@ describe('a hint that does not verify (RP-Initiated Logout 1.0 §4, #675)', () =
     expect(asked.statusCode).toBe(200);
     expect(asked.body).toContain('Sign out?');
     expect(sessions.service.revoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', () => {
+  /** The interaction a confirm page posts to, read back from the store. */
+  async function confirmRecord(response: LightMyRequestResponse) {
+    const action = /action="([^"]+)"/.exec(response.body)?.[1] as string;
+    const raw = await app.redis.get(
+      REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(action.split('/').at(-2) as string))
+    );
+    expect(raw).not.toBeNull();
+    return interactionRecordSchema.parse(JSON.parse(raw as string));
+  }
+
+  it.each(['hint.alice.classical', 'hint.alice.expired.classical'])(
+    'names its client, whose registered return URI it keeps, and the person confirms (%s)',
+    async (token) => {
+      const cookie = await signedIn();
+      const response = await endSession(
+        { id_token_hint: token, post_logout_redirect_uri: RETURN_URI, state: STATE },
+        cookie
+      );
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.body).toContain('Sign out?');
+      expect(response.body).toContain('Notes');
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(clearsSessionCookie(response)).toBe(false);
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
+      await expect(confirmRecord(response)).resolves.toMatchObject({
+        request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
+        carriedSession: { userId: USER_ID, sid: SID },
+      });
+    }
+  );
+
+  it('keeps the return URI to the ones its client registered, and client_id to its audience', async () => {
+    const cookie = await signedIn();
+    expectRefused(
+      await endSession(
+        {
+          id_token_hint: 'hint.alice.classical',
+          post_logout_redirect_uri: 'https://evil.example/after',
+        },
+        cookie
+      ),
+      'post_logout_redirect_uri_not_registered'
+    );
+    vi.mocked(emitUserEvent).mockClear();
+    expectRefused(
+      await endSession({ id_token_hint: 'hint.alice.classical', client_id: 'dcr-app' }, cookie),
+      'client_id_mismatch'
+    );
+  });
+
+  it('selects no session: the confirm step is for the browser’s active account, not the hint’s', async () => {
+    await signedIn();
+    const { session } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: OTHER_USER_ID,
+      side: { identifier: 'bob@example.com' },
+    });
+    // Bob is the browser's active account; the hint names Alice.
+    const cookie = await browserSessionsCookie(app, REALM.id, [session.sid, SID], session.sid);
+
+    const response = await endSession({ id_token_hint: 'hint.alice.classical' }, cookie);
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    const record = await confirmRecord(response);
+    expect(record).toMatchObject({ carriedSession: { userId: OTHER_USER_ID, sid: session.sid } });
+    expect(record.personal).toEqual({
+      accounts: [
+        { identifier: 'bob@example.com', current: true },
+        { identifier: 'alice@example.com', current: false },
+      ],
+    });
+  });
+
+  it('ends no logout-only session it names (#1144)', async () => {
+    sessionRows.set(LOGOUT_ONLY_SID, {
+      id: LOGOUT_ONLY_SID,
+      realmId: REALM.id,
+      userId: USER_ID,
+      kind: 'registration',
+      revokedAt: null,
+    });
+    sessions.service.seed({ sid: LOGOUT_ONLY_SID, realmId: REALM.id, userId: USER_ID });
+
+    const response = await endSession({
+      id_token_hint: 'hint.alice.sign-up.classical',
+      post_logout_redirect_uri: RETURN_URI,
+    });
+
+    expect(response.statusCode).toBe(303);
+    expect(revokeFamiliesOfSession).not.toHaveBeenCalled();
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    expect(eventOf('urn:qauth:event:user.sign_out_failed:v1-rc.0').data).toEqual({
+      reason: 'no_session',
+    });
   });
 });
 

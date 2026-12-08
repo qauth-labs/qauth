@@ -87,6 +87,7 @@ export {
   type HybridSignedToken,
   type HybridSigningKey,
   type HybridVerifyKey,
+  type HybridVerifyClassicalAlgorithm,
   type HybridVerifyPolicy,
   isJwsSigningInputDigest,
   JWS_SIGNING_INPUT_DIGEST_PATTERN,

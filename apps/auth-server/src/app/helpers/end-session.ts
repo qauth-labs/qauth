@@ -1,4 +1,4 @@
-import type { IdTokenHint } from '@qauth-labs/fastify-plugin-jwt';
+import type { IdTokenHint, VerifiedIdTokenHint } from '@qauth-labs/fastify-plugin-jwt';
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
 import { interactionPersonalView } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { JWTInvalidError } from '@qauth-labs/shared-errors';
@@ -53,7 +53,12 @@ import { emitUserEvent } from './user-events';
  * - **The hint.** An `id_token_hint` must be an ID token of this realm: its
  *   signature, its issuer and its `typ` verify; an expired one is accepted
  *   (§2). One that does not verify counts as no hint: it names no client and
- *   no account.
+ *   no account. With hybrid signing on, only a hint whose post-quantum half
+ *   verifies as well (ADR-022 §5, #1235) names an account or a session; one
+ *   that passes the classical check alone (expired, so its signature is no
+ *   longer kept, signed before hybrid signing, or forged) names its client,
+ *   as `client_id` would, and nothing else: the person confirms, and the
+ *   account is the browser's active one.
  * - **The client.** `client_id`, or the hint's audience. With both, they must
  *   match (§2), or the request is refused.
  * - **The return URI.** `post_logout_redirect_uri` must be, exactly, one of the
@@ -120,8 +125,11 @@ export type LogoutDecision = 'logout' | 'logout_all' | 'stay';
 export type EndSessionCheck =
   | {
       readonly kind: 'checked';
-      /** The hint, once it verified; `null` without one. */
-      readonly hint: IdTokenHint | null;
+      /**
+       * The hint, once its classical signature verified; `null` without one.
+       * It names an account only when it is fully verified (#1235).
+       */
+      readonly hint: VerifiedIdTokenHint | null;
       /** The client the request named, when it resolved and may be used. */
       readonly client: ResolvedClient | null;
       /** What a confirm step holds: the client, the registered return URI and `state`. */
@@ -144,7 +152,7 @@ async function verifiedHint(
   request: FastifyRequest,
   realm: RealmRow,
   token: string | undefined
-): Promise<IdTokenHint | null> {
+): Promise<VerifiedIdTokenHint | null> {
   if (token === undefined) return null;
   try {
     return await fastify.jwtUtils.verifyIdTokenHint(tokenRealm(realm), token);
@@ -498,7 +506,16 @@ export async function answerEndSession(
     }
     return sendEndSessionPage(reply, 400, { kind: 'refused', traceId: request.id });
   }
-  const { hint, client, logout } = checked;
+  const { client, logout } = checked;
+  // Only a hint whose every signature verified names an account or a
+  // session (#1235): one that passed the classical check alone named its
+  // client above, and nothing here.
+  const hint = checked.hint !== null && checked.hint.fullyVerified ? checked.hint : null;
+  if (checked.hint !== null && hint === null) {
+    request.log.info(
+      'id_token_hint has no verified post-quantum signature; it names its client and no session'
+    );
+  }
   const clientId = eventClientIdOf({ request: logout });
   const back =
     logout.post_logout_redirect_uri === undefined

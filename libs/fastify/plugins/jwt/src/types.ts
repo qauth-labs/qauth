@@ -267,6 +267,23 @@ export type { AccessTokenCredential, ActClaim, ConfirmationClaim, HybridSignedTo
 export type { IdTokenHint };
 
 /**
+ * A verified `id_token_hint` (#675), and whether its post-quantum half
+ * verified too (#1235), as {@link JwtUtils.verifyIdTokenHint} returns it.
+ */
+export interface VerifiedIdTokenHint extends IdTokenHint {
+  /**
+   * Every signature this server makes for the hint verified (ADR-022 §5):
+   * with hybrid signing on, its post-quantum half as well, the signature
+   * kept under the digest of its signing input until `exp`; a plain ML-DSA
+   * hint (#1241) is post-quantum signed itself. `false` for a hint that
+   * passed the classical check alone: expired, signed before hybrid signing
+   * or by a key without a set, or forged. Such a hint names its client and
+   * nothing else. Always `true` while hybrid signing is off.
+   */
+  readonly fullyVerified: boolean;
+}
+
+/**
  * The algorithm an access token is signed with in place of the realm's own,
  * for a registered protected resource that asks for it: `RS256`, with the
  * realm's active RS256 `token_signing` key (#1177), or an ML-DSA parameter
@@ -588,9 +605,14 @@ export interface JwtUtils {
    * is accepted with `expired: true` once its signature, issuer and `typ`
    * verified (§2: the OP SHOULD accept it).
    *
+   * With hybrid signing on, the hint's post-quantum half is checked too
+   * (#1235), and {@link VerifiedIdTokenHint.fullyVerified} says whether it
+   * verified; a hint whose classical signature verifies is never refused
+   * for it.
+   *
    * @throws JWTInvalidError on every refusal, never JWTExpiredError
    */
-  verifyIdTokenHint(realm: TokenRealm, token: string): Promise<IdTokenHint>;
+  verifyIdTokenHint(realm: TokenRealm, token: string): Promise<VerifiedIdTokenHint>;
   /**
    * Extract JWT token from Authorization header
    * @param authHeader - Authorization header value (e.g., "Bearer <token>")
