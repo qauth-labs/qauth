@@ -57,6 +57,26 @@ describe('parseMetadata', () => {
     );
   });
 
+  it('takes plain http endpoints only on this machine, for an http issuer on localhost', () => {
+    const local = 'http://localhost:3000';
+    const metadata = {
+      issuer: local,
+      authorization_endpoint: `${local}/oauth/authorize`,
+      token_endpoint: 'http://127.0.0.1:3000/oauth/token',
+      jwks_uri: `${local}/.well-known/jwks.json`,
+    };
+    expect(parseMetadata(metadata, local, true).token_endpoint).toBe(metadata.token_endpoint);
+    expect(
+      codeOf(() =>
+        parseMetadata(
+          { ...metadata, token_endpoint: 'http://tokens.example.net/token' },
+          local,
+          true
+        )
+      )
+    ).toBe('discovery_failed');
+  });
+
   it('refuses a body that is not an object', () => {
     expect(codeOf(() => parseMetadata([GOOD], ISSUER, true))).toBe('discovery_failed');
   });

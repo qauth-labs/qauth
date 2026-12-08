@@ -8,11 +8,15 @@
 /** Node's incoming headers: a value, a list of values, or nothing. */
 export type IncomingHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
 
-/** `headers` as Web `Headers`; a list joins as one value, `Cookie` with `; `. */
+/**
+ * `headers` as Web `Headers`; a list joins as one value, `Cookie` with `; `.
+ * HTTP/2's pseudo-headers (`:method`, `:path`, …) are no header names a
+ * `Headers` takes, and the SDK reads none of them: they are left out.
+ */
 export function webHeaders(headers: IncomingHeaders): Headers {
   const result = new Headers();
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined) continue;
+    if (value === undefined || name.startsWith(':')) continue;
     if (typeof value === 'string') {
       result.append(name, value);
       continue;

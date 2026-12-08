@@ -36,8 +36,11 @@ export interface QAuthLoginOptions {
   ) => LoginStartOptions | Promise<LoginStartOptions>;
   /**
    * A sign-in finished: start the app's session. The reply already removes
-   * the login cookie; unless this sends a reply itself, the route then
-   * redirects to `result.returnTo`.
+   * the login cookie, and the route then redirects to `result.returnTo`.
+   * To answer otherwise, send the reply here and return it, as in a Fastify
+   * async handler (`return reply.redirect('/welcome')`): the route waits for
+   * a returned reply to be sent. A reply sent and not returned may still be
+   * in an async `onSend` hook, unsent, and the route would answer as well.
    */
   readonly onLogin: (
     result: LoginCallbackResult,
@@ -92,6 +95,7 @@ export async function qauthLogin(
       return refuse(error, request, reply);
     }
     reply.header('set-cookie', result.clearCookie).header('cache-control', 'no-store');
+    // A reply is thenable: awaiting one onLogin returned waits until it is sent.
     await options.onLogin(result, request, reply);
     if (reply.sent) return reply;
     return reply.redirect(result.returnTo, 302);

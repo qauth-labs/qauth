@@ -86,7 +86,10 @@ await app.register(qauthLogin, {
 ```
 
 It serves `GET /login` and the path of the redirect URI, and redirects to
-`returnTo` after `onLogin`. Fastify is an optional peer dependency.
+`returnTo` after `onLogin`. To answer otherwise, send the reply in `onLogin`
+and return it, as in any async Fastify handler
+(`return reply.redirect('/welcome')`). Fastify is an optional peer
+dependency.
 
 ### Express
 
@@ -135,8 +138,15 @@ cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). A pending login is taken from
 the store on the first callback, whatever the outcome, and expires after
 `pendingLoginTtlSeconds` (default 600).
 
-The default store is this process's memory, bounded in size. Behind a load
-balancer, give every instance the same store:
+One browser holds one login cookie, so a second sign-in started in another
+tab replaces the first, and only the later one can finish. A request to the
+callback with the cookie but without the matching `state` also uses the
+pending login up: the user starts again.
+
+The default store is this process's memory, bounded in size (10 000 pending
+logins by default). Starting a sign-in needs no credentials, so more starts
+than that within a pending login's lifetime push the oldest out: rate-limit
+the login route. Behind a load balancer, give every instance the same store:
 
 ```ts
 const pendingLogins: PendingLoginStore = {
@@ -167,7 +177,8 @@ const pendingLogins: PendingLoginStore = {
 | `fetch`                    | the platform's                                 | The `fetch` to call the server with                                                      |
 | `logger`                   | none                                           | `warn(message, fields)` for each refusal; the fields hold codes, never secrets or tokens |
 
-The issuer must use `https` (`http` only on `localhost`). Its metadata is read
+The issuer must use `https` (`http` only on `localhost`, and then its
+endpoints only on this machine too). Its metadata is read
 from `<issuer>/.well-known/openid-configuration`, and its `issuer` must equal
 the configured one. Every call to the server is bounded in time and size and
 follows no redirect.

@@ -1,5 +1,5 @@
 import { LoginError } from './errors.js';
-import { type HttpLimits, requestJson } from './http.js';
+import { type HttpLimits, isPlainLoopback, requestJson } from './http.js';
 
 /**
  * The authorization server's metadata, read from its OpenID Connect
@@ -48,7 +48,8 @@ function isEndpoint(value: unknown, issuer: URL): value is string {
     return false;
   }
   if (url.hash !== '' || url.username !== '' || url.password !== '') return false;
-  return url.protocol === 'https:' || (url.protocol === 'http:' && issuer.protocol === 'http:');
+  // Plain http only for a development issuer on this machine, and only to this machine.
+  return url.protocol === 'https:' || (issuer.protocol === 'http:' && isPlainLoopback(url));
 }
 
 const isStringList = (value: unknown): value is string[] =>

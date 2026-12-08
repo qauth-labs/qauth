@@ -54,6 +54,10 @@ export interface MemoryPendingLoginStoreOptions {
  * A pending-login store in this process's memory, bounded in size and age.
  * It fits a single instance; behind a load balancer a callback may reach an
  * instance that never saw the start, so give such deployments a shared store.
+ *
+ * Starting a sign-in needs no credentials, so more than `maxEntries` starts
+ * within a pending login's lifetime push the oldest out, and their callbacks
+ * fail with `login_not_found`. Rate-limit the login route.
  */
 export function createMemoryPendingLoginStore(
   options: MemoryPendingLoginStoreOptions = {}
@@ -63,9 +67,13 @@ export function createMemoryPendingLoginStore(
     throw new RangeError('maxEntries must be a positive integer');
   }
   const entries = new Map<string, { login: PendingLogin; until: number }>();
+  // Entries are kept in the order they were set. With one lifetime per
+  // client, the expired ones are at the front: drop them until the first
+  // live one, so a set costs as many steps as entries it removes.
   const sweep = (now: number) => {
     for (const [key, entry] of entries) {
-      if (entry.until <= now) entries.delete(key);
+      if (entry.until > now) break;
+      entries.delete(key);
     }
   };
   return {

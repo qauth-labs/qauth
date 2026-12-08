@@ -325,6 +325,19 @@ describe('login.callback', () => {
     expect(result.tokens.idToken).toBeUndefined();
   });
 
+  it('hands out no ID token it did not check, when the scopes lack openid', async () => {
+    const server = await createFakeServer();
+    server.failNextToken(200, {
+      access_token: 'access-token',
+      token_type: 'Bearer',
+      id_token: 'an.unchecked.token',
+    });
+    const result = await signIn(clientFor(server, { scopes: ['notes:read'] }), server);
+    expect(result.tokens.accessToken).toBe('access-token');
+    expect(result.tokens.idToken).toBeUndefined();
+    expect(result.claims).toBeUndefined();
+  });
+
   describe('refuses', () => {
     it('a wrong state', async () => {
       const server = await createFakeServer();

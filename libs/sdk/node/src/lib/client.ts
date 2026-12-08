@@ -16,7 +16,13 @@ import {
 } from './discovery.js';
 import { randomToken, timingSafeEqual } from './encoding.js';
 import { ConfigurationError, LoginError, oauthErrorCode } from './errors.js';
-import { boundedFetch, type FetchLike, type HttpLimits, requestJson } from './http.js';
+import {
+  boundedFetch,
+  type FetchLike,
+  type HttpLimits,
+  isPlainLoopback,
+  requestJson,
+} from './http.js';
 import {
   DEFAULT_ID_TOKEN_ALGORITHMS,
   ID_TOKEN_ALGORITHMS,
@@ -115,6 +121,10 @@ export interface TokenSet {
   /** When the access token expires, in Unix seconds, if the server said. */
   readonly expiresAt?: number;
   readonly refreshToken?: string;
+  /**
+   * The ID token, validated: present only when the scopes include `openid`.
+   * Without `openid` the client checks no ID token, so it hands none out.
+   */
   readonly idToken?: string;
   readonly scope?: string;
   /** Every member of the answer, as the server sent it. */
@@ -163,8 +173,6 @@ function redirectResponse(location: string, setCookie: string): Response {
   });
 }
 
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-
 /** `value` as an absolute https URL (or http on a loopback host), with no fragment. */
 function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
   let url: URL;
@@ -173,8 +181,7 @@ function configUrl(value: unknown, name: string, allowQuery: boolean): URL {
   } catch {
     throw new ConfigurationError('invalid_config', `${name} must be an absolute URL`);
   }
-  const plainLoopback = url.protocol === 'http:' && LOOPBACK.has(url.hostname);
-  if (url.protocol !== 'https:' && !plainLoopback) {
+  if (url.protocol !== 'https:' && !isPlainLoopback(url)) {
     throw new ConfigurationError(
       'invalid_config',
       `${name} must use https (http only on localhost)`
@@ -492,7 +499,7 @@ export function createClient(config: ClientConfig): QAuthClient {
             expiresAt: Math.floor(Date.now() / 1000) + Math.max(0, Math.floor(expiresIn as number)),
           }),
       ...(refreshToken === undefined ? {} : { refreshToken: refreshToken as string }),
-      ...(idToken === undefined ? {} : { idToken: idToken as string }),
+      ...(idToken === undefined || !openid ? {} : { idToken: idToken as string }),
       ...(granted === undefined ? {} : { scope: granted as string }),
       raw: answer,
     };

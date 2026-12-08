@@ -22,7 +22,8 @@ afterEach(async () => {
 
 async function boot(
   server: FakeServer,
-  options: Partial<QAuthLoginOptions> = {}
+  options: Partial<QAuthLoginOptions> = {},
+  before?: (fastify: FastifyInstance) => void
 ): Promise<{ app: FastifyInstance; logins: LoginCallbackResult[] }> {
   const client = createClient({
     issuer: server.issuer,
@@ -33,6 +34,7 @@ async function boot(
   });
   const logins: LoginCallbackResult[] = [];
   app = Fastify();
+  before?.(app);
   await app.register(qauthLogin, {
     client,
     onLogin: (result, _request, reply) => {
@@ -105,6 +107,44 @@ describe('qauthLogin (Fastify)', () => {
     });
     expect(login.statusCode).toBe(400);
     expect(login.json()).toEqual({ error: 'invalid_return_to' });
+  });
+
+  it('keeps the reply onLogin sends and returns, while an async onSend hook still runs', async () => {
+    const server = await createFakeServer();
+    const { app: fastify } = await boot(
+      server,
+      { onLogin: (_result, _request, reply) => reply.redirect('/welcome', 302) },
+      (instance) =>
+        // As a session plugin's hook does: the reply is not sent until it settles.
+        instance.addHook('onSend', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        })
+    );
+    const login = await fastify.inject({ method: 'GET', url: '/login?returnTo=%2Fdashboard' });
+    const [loginCookie] = setCookies(login.headers['set-cookie']);
+    const callback = await fastify.inject({
+      method: 'GET',
+      url: pathOf(await server.authorize(String(login.headers['location']))),
+      headers: { cookie: loginCookie?.split(';')[0] ?? '' },
+    });
+    expect(callback.statusCode).toBe(302);
+    expect(callback.headers['location']).toBe('/welcome');
+  });
+
+  it('reads a request whose headers hold HTTP/2 pseudo-headers', async () => {
+    const server = await createFakeServer();
+    const { app: fastify } = await boot(server, {}, (instance) =>
+      // Fastify over HTTP/2 hands these on in request.headers.
+      instance.addHook('onRequest', async (request) => {
+        Object.assign(request.headers, {
+          ':method': 'GET',
+          ':path': request.url,
+          ':scheme': 'https',
+        });
+      })
+    );
+    const login = await fastify.inject({ method: 'GET', url: '/login' });
+    expect(login.statusCode).toBe(302);
   });
 
   it('hands refusals to onError, and takes routes and start options', async () => {

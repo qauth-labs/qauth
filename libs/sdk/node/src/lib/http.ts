@@ -104,3 +104,11 @@ export function boundedFetch(limits: HttpLimits): FetchLike {
     return new Response(text, { status: response.status, headers: response.headers });
   };
 }
+
+/** The hosts on which plain `http` is allowed: this machine's loopback names. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Whether `url` is plain `http` on a loopback host, the only `http` the client accepts. */
+export function isPlainLoopback(url: URL): boolean {
+  return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
+}

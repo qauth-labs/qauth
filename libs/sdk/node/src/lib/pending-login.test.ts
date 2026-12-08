@@ -50,6 +50,16 @@ describe('the memory store', () => {
     expect(store.take('c')).toEqual(LOGIN);
   });
 
+  it('drops expired pending logins before it pushes a live one out', () => {
+    const store = createMemoryPendingLoginStore({ maxEntries: 2 });
+    store.set('a', LOGIN, 60);
+    store.set('b', LOGIN, 600);
+    vi.setSystemTime(Date.now() + 61_000);
+    store.set('c', LOGIN, 600);
+    expect(store.take('b')).toEqual(LOGIN);
+    expect(store.take('c')).toEqual(LOGIN);
+  });
+
   it('refuses a size that is not a positive integer', () => {
     expect(() => createMemoryPendingLoginStore({ maxEntries: 0 })).toThrow(RangeError);
   });
