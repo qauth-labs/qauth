@@ -279,12 +279,27 @@ export const authEnvSchema = z.object({
   TOKEN_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
 
   /**
-   * Maximum token introspection attempts per window
+   * Per client address and realm, the most introspection requests per window
+   * whose client authentication fails (#750): an address past it has every
+   * introspection request refused (429) before its credentials are checked.
+   * A request that authenticates counts against its client's budget
+   * ({@link INTROSPECT_CLIENT_RATE_LIMIT}) instead. Also the limit of every
+   * revocation request per client address and realm.
    */
   INTROSPECT_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
 
   /**
-   * Introspect rate limit window in seconds (default: 60 = 1 minute)
+   * The introspection budget of one authenticated client per window (#750):
+   * a resource server's calls count against its own client, never against
+   * another's or its address. Sized for a resource server that introspects
+   * each distinct token once a minute. A client's own `introspection_rate_limit`
+   * (the admin API's `introspectionRateLimit`) replaces it for that client.
+   */
+  INTROSPECT_CLIENT_RATE_LIMIT: z.coerce.number().int().min(1).default(600),
+
+  /**
+   * The window, in seconds, of both introspection limits and of the
+   * revocation limit (default: 60 = 1 minute).
    */
   INTROSPECT_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
   /**

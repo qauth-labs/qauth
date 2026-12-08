@@ -480,6 +480,7 @@ services:
       LOGOUT_RATE_LIMIT: ${LOGOUT_RATE_LIMIT:-20}
       LOGOUT_RATE_WINDOW: ${LOGOUT_RATE_WINDOW:-60}
       INTROSPECT_RATE_LIMIT: ${INTROSPECT_RATE_LIMIT:-30}
+      INTROSPECT_CLIENT_RATE_LIMIT: ${INTROSPECT_CLIENT_RATE_LIMIT:-600}
       INTROSPECT_RATE_WINDOW: ${INTROSPECT_RATE_WINDOW:-60}
     # Bounded memory, and back up after a crash or an out-of-memory kill. 1 GiB
     # holds the Node heap plus the concurrent Argon2id hashes (half of
