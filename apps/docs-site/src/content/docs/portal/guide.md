@@ -144,10 +144,10 @@ All of `/clients` sits under the `_authed` layout.
   `getClientFn` and is also where edit, delete, secret regeneration, and API-key management all
   live.
 - **Edit** is the same detail page in an editing state, submitting to `updateClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:72`, the `handleSave`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:77`, the `handleSave`
   function).
 - **Delete** is a confirmation modal calling `deleteClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:102`, the `handleDelete`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:107`, the `handleDelete`
   function); the modal's own copy says the deletion "cannot be undone."
 
 Every client-management server function (`apps/developer-portal/src/server/actions/clients.server.ts`)
@@ -160,22 +160,22 @@ token is attached server-side on every request; the browser never sees it.
 ### The one-time secret reveal and regeneration
 
 A confidential client's secret is shown exactly once — at creation
-(`apps/developer-portal/src/routes/_authed/clients.new.tsx:83`, the `SecretReveal` render) or
-after a regeneration (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:327`) —
+(`apps/developer-portal/src/routes/_authed/clients.new.tsx:86`, the `SecretReveal` render) or
+after a regeneration (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:351`) —
 through the shared
-`SecretReveal` component (`apps/developer-portal/src/components/secret-reveal.tsx`). Its own
-doc comment states the mechanism plainly:
+`SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its
+own doc comment states the mechanism plainly:
 
-> Renders inside a non-dismissible modal so the developer cannot lose the secret by clicking the
-> backdrop. The secret is passed in as a prop and never written to any store — when the parent
-> removes this component the value is gone.
-> — `apps/developer-portal/src/components/secret-reveal.tsx:21`
+> A client's credentials, its secret shown once, in a dialog that Escape and the backdrop cannot
+> close, so the secret is not lost by a stray click. The secret is a prop and is never written to
+> any store: when the parent removes this component, the value is gone.
+> — `libs/ui/src/interactive/secret-reveal.tsx:22`
 
 There is no "view secret again" affordance anywhere in the client-detail page: once the reveal
 modal closes, the detail view only ever shows "Hidden. Secrets are shown only once, at creation
-or regeneration." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:205`). A public
+or regeneration." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:227`). A public
 client (`tokenEndpointAuthMethod === 'none'`) has no secret to show at all
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:204`).
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:225`).
 **Regenerating** a secret (behind a confirmation modal warning that existing integrations break
 immediately) invalidates the old one and re-triggers the same one-time reveal.
 
@@ -223,7 +223,7 @@ the tree today: `apps/developer-portal/src/components/api-keys-section.tsx`.
 
 The management UI is **not** a standalone page — it is a section embedded in the client-detail
 page, rendered under the client's own fields
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:225`). Its own doc comment
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:247`). Its own doc comment
 describes the gate:
 
 > Environment gating: the create form renders ONLY when `client.staticApiKeysAllowed` is true (a
@@ -231,12 +231,12 @@ describes the gate:
 > to use the OAuth `client_credentials` grant. As defense-in-depth, a `403` from the mint endpoint
 > is still handled gracefully (it surfaces the same guidance), so the UI stays correct even if the
 > gate flag is stale.
-> — `apps/developer-portal/src/components/api-keys-section.tsx:30`
+> — `apps/developer-portal/src/components/api-keys-section.tsx:39`
 
 A newly created key's plaintext is shown once, in the same non-dismissible-modal pattern as the
-client secret (`apps/developer-portal/src/components/api-keys-section.tsx:263`); the list
+client secret (`apps/developer-portal/src/components/api-keys-section.tsx:281`); the list
 view afterwards only ever shows the masked `prefix…last4` form. Revoking a key
-(`apps/developer-portal/src/components/api-keys-section.tsx:99`, the `handleRevoke` function) is
+(`apps/developer-portal/src/components/api-keys-section.tsx:108`, the `handleRevoke` function) is
 an idempotent soft-delete — a revoked key is still listed, marked "Revoked," and cannot
 authenticate again.
 

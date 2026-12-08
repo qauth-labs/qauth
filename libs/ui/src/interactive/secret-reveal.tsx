@@ -19,9 +19,9 @@ export interface SecretRevealProps {
 }
 
 /**
- * A client's credentials, its secret shown once, in a {@link Dialog} that Escape and the backdrop
- * cannot close, so the secret is not lost by a stray click. The secret is a prop and is never
- * written to any store: when the parent removes this component, the value is gone.
+ * A client's credentials, its secret shown once, in a dialog that Escape and the backdrop cannot
+ * close, so the secret is not lost by a stray click. The secret is a prop and is never written to
+ * any store: when the parent removes this component, the value is gone.
  *
  * **Role:** `dialog`, named by the title; the warning is an `alert`.
  *

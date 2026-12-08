@@ -148,7 +148,7 @@ the first page.
 (`apps/auth-server/src/app/routes/clients/api-keys.ts:206`), and the portal has a full
 create/list/revoke UI in
 `apps/developer-portal/src/components/api-keys-section.tsx`, rendered inside the client-detail page
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:222`). The delivery record agrees:
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:247`). The delivery record agrees:
 `apps/docs-site/src/lib/status.ts:162` carries API keys as `shipped`. The dashboard card that says
 otherwise (`apps/developer-portal/src/routes/_authed/dashboard.tsx:42`) is simply stale.
 
@@ -169,7 +169,7 @@ clients. Do not: a client whose environment was tightened after a key was issued
 that key, and hiding the section would strand a live credential with no revocation path in the UI.
 The create form still renders only where `staticApiKeysAllowed` is true — that gate is already
 implemented and documented in the component's own contract
-(`apps/developer-portal/src/components/api-keys-section.tsx:31`) — and clients that cannot mint show
+(`apps/developer-portal/src/components/api-keys-section.tsx:40`) — and clients that cannot mint show
 the existing `client_credentials` guidance instead.
 
 **Decision — the embedded section on the client-detail page stays.** `/api-keys` is an additional
@@ -340,7 +340,7 @@ reviewer should be told about rather than discover.
 
 **Decision — keep the existing top-level `environment` and `staticApiKeysAllowed`, duplicated.**
 The shipped portal reads `client.staticApiKeysAllowed` to gate the API-key create form
-(`apps/developer-portal/src/components/api-keys-section.tsx:31`). Removing the top-level fields
+(`apps/developer-portal/src/components/api-keys-section.tsx:40`). Removing the top-level fields
 would break it for no gain. The duplication is deliberate and should be commented as such at the
 schema.
 
