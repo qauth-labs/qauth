@@ -98,7 +98,7 @@ export const REGISTRATION_KEYS = defineKeys([
     owner: 'client-registration',
     default: '3600',
     since: '0.1.0',
-    docs: 'The longest time, in seconds, a fetched metadata document is cached, whatever its response states.',
+    docs: 'The longest time, in seconds, a fetched metadata document is served from the cache, whatever its response states; its last valid copy is kept that much longer, for a refetch that fails transiently.',
   },
   {
     name: 'CIMD_MAX_DOCUMENT_BYTES',

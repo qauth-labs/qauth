@@ -199,11 +199,14 @@ describe('fetchAndValidateCimdDocument', () => {
       timeoutMs: 5000,
       maxBytes: 65536,
     });
-    // Cached with the clamped max-age (600 < max 3600), and kept as the last
-    // valid copy for CIMD_CACHE_MAX_TTL longer (CIMD -03 §6.1, #1178).
-    expect((fastify.redis.set as Mock).mock.calls[0][3]).toBe(600);
-    expect((fastify.redis.set as Mock).mock.calls[1][0]).toMatch(/^cimd:last:/);
-    expect((fastify.redis.set as Mock).mock.calls[1][3]).toBe(600 + 3600);
+    // Kept as the last valid copy for CIMD_CACHE_MAX_TTL longer (CIMD -03
+    // §6.1, #1178), written first, then cached with the clamped max-age
+    // (600 < max 3600) under the namespace of draft -03's reading.
+    const sets = (fastify.redis.set as Mock).mock.calls;
+    expect(sets[0][0]).toMatch(/^cimd:last:/);
+    expect(sets[0][3]).toBe(600 + 3600);
+    expect(sets[1][0]).toMatch(/^cimd:doc:03:[0-9a-f]{64}$/);
+    expect(sets[1][3]).toBe(600);
   });
 
   it('rejects when the document client_id does not equal the URL (impersonation)', async () => {
@@ -629,7 +632,8 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
     );
     expect(() => toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL)).toThrow(
       expect.objectContaining({
-        errorDescription: 'CIMD document refused: private_key_jwt without jwks or jwks_uri',
+        errorDescription:
+          'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
       })
     );
   });
@@ -955,7 +959,7 @@ describe('cimdTokenEndpointAuthMethod (CIMD -03 §5, #1178)', () => {
     [
       'private_key_jwt is offered without jwks or jwks_uri',
       { token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'] },
-      'CIMD document refused: private_key_jwt without jwks or jwks_uri',
+      'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
     ],
     [
       'only methods QAuth does not support are declared',
@@ -975,6 +979,25 @@ describe('cimdTokenEndpointAuthMethod (CIMD -03 §5, #1178)', () => {
     expect(thrown).toBeInstanceOf(InvalidClientError);
     expect((thrown as InvalidClientError).errorDescription).toBe(description);
   });
+
+  // Review of #1279: the egress client fetches https only, so such a
+  // jwks_uri could never verify an assertion.
+  it.each([['keys.json'], ['/jwks.json'], ['http://app.example.com/jwks.json'], ['not a url']])(
+    'refuses a document that offers private_key_jwt with the jwks_uri %s',
+    (jwksUri) => {
+      expect(() =>
+        method({
+          token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'],
+          jwks_uri: jwksUri,
+        })
+      ).toThrow(
+        expect.objectContaining({
+          errorDescription:
+            'CIMD document refused: private_key_jwt without jwks or an https jwks_uri',
+        })
+      );
+    }
+  );
 
   it.each([['private_key_jwt'], [[]], [[42]], [['']], [Array.from({ length: 17 }, () => 'none')]])(
     'refuses a document whose list is malformed (%j), a terminal failure (-03 §6.1)',
@@ -1125,5 +1148,52 @@ describe('fetchAndValidateCimdDocument — transient and terminal failures (CIMD
       CimdClientIdMismatchError
     );
     expect(fastify.redis.del).toHaveBeenCalledOnce();
+  });
+
+  // Review of #1279: the schema refused the document first, and the
+  // mismatch, the one failure that revokes refresh tokens, went unnoticed.
+  it('marks a client_id mismatch in a document the schema refuses', async () => {
+    const fastify = await cachedOnce();
+    egressGet.mockResolvedValue(
+      ok(
+        validDoc({
+          client_id: 'https://app.example.com/other.json',
+          token_endpoint_auth_methods_supported: [],
+        })
+      )
+    );
+
+    await expect(fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).rejects.toBeInstanceOf(
+      CimdClientIdMismatchError
+    );
+    expect(fastify.redis.del).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the generic refusal for a document the schema refuses that names no other client_id', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(ok(validDoc({ client_name: '' })));
+
+    const err = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY).catch((e) => e);
+    expect(err).toBeInstanceOf(InvalidClientError);
+    expect(err).not.toBeInstanceOf(CimdClientIdMismatchError);
+  });
+
+  // Review of #1279: with the fresh copy written first, a failed write of the
+  // last valid one left it holding the document the fresh copy replaced.
+  it('writes no fresh copy when the last valid copy could not be written', async () => {
+    const fastify = await cachedOnce();
+    (fastify.redis.set as Mock).mockImplementation(async (key: string, value: string) => {
+      if (key.startsWith('cimd:last:')) throw new Error('connection lost');
+      fastify.store.set(key, value);
+      return 'OK';
+    });
+    egressGet.mockResolvedValue(
+      ok(validDoc({ client_name: 'Replaced' }), { 'cache-control': 'max-age=600' })
+    );
+
+    expect((await fetchAndValidateCimdDocument(fastify, CLIENT_ID, POLICY)).client_name).toBe(
+      'Replaced'
+    );
+    expect([...fastify.store.keys()].some((key) => key.startsWith('cimd:doc:'))).toBe(false);
   });
 });

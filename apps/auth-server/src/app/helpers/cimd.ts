@@ -64,8 +64,15 @@ import { egressGet } from './egress-get';
  * (ADR-007 §1 / spec tracking).
  */
 
-/** Cache key namespace for stored CIMD documents in Redis. */
-const CIMD_CACHE_PREFIX = 'cimd:doc:';
+/**
+ * Cache key namespace for stored CIMD documents in Redis. A cached document
+ * is the schema's output, so a copy written before the schema read a field
+ * lacks it. `03` names the reading of draft -03 (#1178): a copy cached before
+ * it has no `token_endpoint_auth_methods_supported`, and read back it would
+ * make a client that offers `private_key_jwt` only in that list a public one
+ * until it expired. Copies under the old namespace are never read again.
+ */
+const CIMD_CACHE_PREFIX = 'cimd:doc:03:';
 
 /**
  * Cache key namespace for the last valid copy of a document, which outlives
@@ -462,6 +469,11 @@ export function isCimdClientId(clientId: string): boolean {
  */
 export type CimdAuthMethod = 'none' | 'private_key_jwt';
 
+/** Whether `value` is an absolute `https` URL, the only kind the egress client fetches. */
+function isHttpsUrl(value: string): boolean {
+  return URL.canParse(value) && new URL(value).protocol === 'https:';
+}
+
 /**
  * The token endpoint authentication method of the client a document
  * describes (CIMD -03 §5, #1178).
@@ -497,9 +509,12 @@ export function cimdTokenEndpointAuthMethod(
   const declared: readonly string[] = supported ?? (single === undefined ? ['none'] : [single]);
   if (declared.includes('private_key_jwt')) {
     // -03 §5: the key the assertion is verified with comes from the document.
-    if (doc.jwks === undefined && doc.jwks_uri === undefined) {
+    // A `jwks_uri` that is not an absolute https URL is no key source: the
+    // egress client fetches https only, so the token endpoint could never
+    // read it.
+    if (doc.jwks === undefined && (doc.jwks_uri === undefined || !isHttpsUrl(doc.jwks_uri))) {
       throw new InvalidClientError(
-        'CIMD document refused: private_key_jwt without jwks or jwks_uri'
+        'CIMD document refused: private_key_jwt without jwks or an https jwks_uri'
       );
     }
     return 'private_key_jwt';
@@ -787,13 +802,18 @@ async function writeCache(
   }
   const value = JSON.stringify(doc);
   try {
-    await fastify.redis.set(cacheKey(clientId), value, 'EX', ttlSeconds);
+    // The last valid copy first: when its write fails, the fresh copy is not
+    // written either, and the next request fetches the document again. The
+    // other order could leave a fresh copy of this document beside a last
+    // valid copy of the one it replaced, which a transient failure after the
+    // fresh copy expired would bring back.
     await fastify.redis.set(
       cacheKey(clientId, CIMD_LAST_VALID_PREFIX),
       value,
       'EX',
       ttlSeconds + env.CIMD_CACHE_MAX_TTL
     );
+    await fastify.redis.set(cacheKey(clientId), value, 'EX', ttlSeconds);
   } catch {
     // Best-effort cache; ignore write failures.
   }
@@ -938,6 +958,13 @@ export async function fetchAndValidateCimdDocument(
 
   const parsed = cimdDocumentSchema.safeParse(json);
   if (!parsed.success) {
+    // A document that names another `client_id` is a mismatch, whatever else
+    // is wrong with it: the client's refresh tokens are revoked for it
+    // (-03 §6.1), so a malformed field must not hide it.
+    const named = (json as { client_id?: unknown } | null)?.client_id;
+    if (typeof named === 'string' && named !== clientId) {
+      return terminal(new CimdClientIdMismatchError());
+    }
     return terminal(new InvalidClientError('CIMD document is missing required fields'));
   }
 
