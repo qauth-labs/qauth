@@ -294,8 +294,10 @@ per `INTROSPECT_RATE_WINDOW`), which an admin can set for one client
 (`introspectionRateLimit` in the admin API). This resource server's calls count
 against its own client's budget alone, so another resource server's traffic
 never spends it. With the cache, the budget is spent per distinct token a
-minute, not per request: size it for the distinct tokens this resource sees
-in a minute. Past it, QAuth answers `429` until the window ends, and the guard
+minute and guard process, not per request: size it for the distinct tokens
+each process sees in a minute, summed over every process that introspects as
+the client, plus the tokens a process asks about again after dropping their
+answers to stay within 1,000. Past it, QAuth answers `429` until the window ends, and the guard
 fails those requests with `IntrospectionError`.
 
 ## The JWKS cache rule

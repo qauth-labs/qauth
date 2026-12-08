@@ -94,10 +94,15 @@ Past that count, every introspection call from the address is refused with
 server whose credentials are right is never counted there, but it shares the
 refusal with the callers that fail behind the same address.
 
-Size a resource server's budget for the distinct tokens it sees in a window,
-with headroom: with the cache below, a server makes one call per token per
-minute at most, so a budget of 600 covers 600 distinct tokens a minute. The
-budget is the server's own, so the tokens its callers present still spend
+Size a resource server's budget for the calls its guards make in a window,
+with headroom. With the cache below, each guard process asks about a token
+at most once a minute, but every process that introspects as the client
+spends the same budget: two processes that each see the same 300 tokens make
+600 calls. A process asks again about a token whose answer it dropped to stay
+within its 1,000 answers, and every time with `introspectionCacheTtlMs: 0`.
+So a budget of 600 covers 600 distinct tokens a minute for one process that
+sees at most 1,000 at a time; multiply by the processes. The budget is the
+server's own, so the tokens its callers present still spend
 it: a caller holding more distinct real tokens for the server than its budget
 in a window can make its introspection refuse, which the guard answers with
 `503`, failing closed.

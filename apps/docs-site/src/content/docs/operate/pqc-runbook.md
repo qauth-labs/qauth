@@ -551,10 +551,13 @@ The numbers to plan for:
   Resource servers behind one outbound address do not share it. At the
   default, a resource server in `jwt` mode can verify about 9,000 distinct
   900-second tokens before it meets its budget, which refuses the excess with
-  `429`. That holds only while its first sightings spread evenly: the budget
-  counts calls in each window, so 601 new tokens within one minute meet it.
-  Raise the client's budget to its peak of new tokens per window, with
-  headroom. Per address, the server counts only the calls whose client
+  `429`. That holds only while its first sightings spread evenly and one
+  guard process makes them: the budget counts calls in each window, so 601
+  new tokens within one minute meet it; every guard process that introspects
+  as the client spends the same budget; and a process that sees more than
+  1,000 live tokens asks again about those it dropped. Raise the client's
+  budget to its peak of calls per window, summed over its guard processes,
+  with headroom. Per address, the server counts only the calls whose client
   authentication fails (`INTROSPECT_RATE_LIMIT`, 30 per window).
 - **Latency.** An introspection call answers no sooner than 300 milliseconds,
   a floor the server keeps against timing attacks. In `jwt` mode that delays
