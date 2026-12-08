@@ -1,0 +1,28 @@
+/*
+ * The hidden form inputs of the interactive entry (`@qauth-labs/ui/interactive`, ADR-020 §6).
+ *
+ * React Aria Components hide a checkbox's and a switch's real input, and a select's native
+ * <select>, with an inline `style` attribute. The proxy's policy has no 'unsafe-inline' in
+ * `style-src` (ADR-019 Decision 5), so the browser drops that attribute. These rules hide the same
+ * elements from the stylesheet instead: Tailwind's `sr-only`, which keeps an input focusable and
+ * in the accessibility tree. Never `display: none` or `visibility: hidden`, which would take the
+ * real input out of the focus order.
+ *
+ * Plain CSS outside any layer, so a Tailwind app and a plain stylesheet share it, and no utility
+ * class can show the inputs again. `styles.css` imports it; an app that imports the parts
+ * (fonts.css, tailwind.css, base.css) imports `interactive.css` too.
+ */
+[data-qauth-control='checkbox'] input,
+[data-qauth-control='switch'] input,
+[data-qauth-control='select'] [data-react-aria-prevent-focus] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
+}

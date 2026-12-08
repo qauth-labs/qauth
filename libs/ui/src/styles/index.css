@@ -4,10 +4,11 @@
  *   @import 'tailwindcss';
  *   @import '@qauth-labs/ui/styles.css';
  *
- * An app that serves a realm's brand stylesheet (applyBrand) imports fonts.css, tailwind.css and
- * base.css instead, and links the brand stylesheet in place of theme.css.
+ * An app that serves a realm's brand stylesheet (applyBrand) imports fonts.css, tailwind.css,
+ * base.css and interactive.css instead, and links the brand stylesheet in place of theme.css.
  */
 @import './fonts.css';
 @import './theme.css';
 @import './tailwind.css';
 @import './base.css';
+@import './interactive.css';
