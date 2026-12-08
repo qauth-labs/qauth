@@ -1,5 +1,5 @@
 import { Heading, Link, Text } from '../../src/index';
-import { type GalleryEntry, REGISTRY } from './registry';
+import { type GalleryEntry, type GalleryState, REGISTRY, stateSlug } from './registry';
 
 const MODES = ['light', 'dark'] as const;
 
@@ -8,11 +8,41 @@ const ENTRY_POINTS = {
   interactive: '@qauth-labs/ui/interactive',
 } as const;
 
-/** The gallery: `/` lists the pages, `/<id>` shows one, every state in light and dark. */
+/**
+ * The gallery: `/` lists the pages, `/<id>` shows one, every state in light and dark, and
+ * `/<id>/<state>` shows an overlay state (a dialog) open.
+ */
 export function App({ path }: { path: string }) {
-  const id = path.replace(/^\/+|\/+$/g, '');
+  const [id, slug] = path.replace(/^\/+|\/+$/g, '').split('/');
   const entry = REGISTRY.find((candidate) => candidate.id === id);
-  return entry ? <EntryPage entry={entry} /> : <Index />;
+  if (!entry) return <Index />;
+  const state = entry.states.find(
+    (candidate) => candidate.overlay !== undefined && stateSlug(candidate) === slug
+  );
+  return state ? <OverlayPage entry={entry} state={state} /> : <EntryPage entry={entry} />;
+}
+
+/** One overlay state, open; `?theme=` sets its mode. Closing it goes back to the entry's page. */
+function OverlayPage({ entry, state }: { entry: GalleryEntry; state: GalleryState }) {
+  return (
+    <div className="bg-background text-foreground flex min-h-dvh flex-col gap-2 p-6">
+      <Link href={`/${entry.id}`}>{entry.title}</Link>
+      <Heading level={1}>
+        {entry.title}: {state.name}
+      </Heading>
+      {state.overlay?.(() => window.location.assign(`/${entry.id}${window.location.search}`))}
+    </div>
+  );
+}
+
+function OverlayLinks({ entry, state }: { entry: GalleryEntry; state: GalleryState }) {
+  const path = `/${entry.id}/${stateSlug(state)}`;
+  return (
+    <Text as="span" tone="muted" size="sm">
+      Open on its own page: <Link href={`${path}?theme=light`}>light</Link> ·{' '}
+      <Link href={`${path}?theme=dark`}>dark</Link>
+    </Text>
+  );
 }
 
 function ThemeLinks({ path }: { path: string }) {
@@ -84,6 +114,7 @@ function EntryPage({ entry }: { entry: GalleryEntry }) {
                   {state.name}
                 </Heading>
                 <div>{state.render()}</div>
+                {state.overlay ? <OverlayLinks entry={entry} state={state} /> : null}
               </div>
             ))}
           </section>

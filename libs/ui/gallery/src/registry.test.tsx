@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import * as staticEntry from '../../src/index';
 import * as interactiveEntry from '../../src/interactive/index';
 import { App } from './app';
-import { type EntryPoint, REGISTRY } from './registry';
+import { type EntryPoint, REGISTRY, stateSlug } from './registry';
 
 const ENTRIES: Record<EntryPoint, Record<string, unknown>> = {
   static: staticEntry,
@@ -67,6 +67,36 @@ describe('the gallery pages', () => {
       }
     }
   );
+
+  const OVERLAYS = REGISTRY.flatMap((entry) =>
+    entry.states
+      .filter((state) => state.overlay !== undefined)
+      .map((state) => [`/${entry.id}/${stateSlug(state)}`, entry.id] as const)
+  );
+
+  it('gives every dialog page its open states, each on a page of its own', () => {
+    expect(OVERLAYS.map(([, id]) => id)).toEqual(
+      expect.arrayContaining(['dialog', 'secret-reveal'])
+    );
+    expect(new Set(OVERLAYS.map(([path]) => path)).size).toBe(OVERLAYS.length);
+  });
+
+  it.each(OVERLAYS)('%s shows the state open, with no click', (path) => {
+    render(<App path={path} />);
+    const open = document.querySelectorAll('[role="dialog"], [role="alertdialog"]');
+    expect(open).toHaveLength(1);
+  });
+
+  it('links each open state from the light and the dark panel', () => {
+    render(<App path="/dialog" />);
+    for (const mode of ['light', 'dark']) {
+      const panel = screen.getByRole('region', { name: `Dialog, ${mode}` });
+      const links = within(panel)
+        .getAllByRole('link', { name: mode })
+        .map((link) => link.getAttribute('href'));
+      expect(links).toContain(`/dialog/not-dismissible?theme=${mode}`);
+    }
+  });
 
   it('opens a dialog from its page', async () => {
     const user = userEvent.setup();

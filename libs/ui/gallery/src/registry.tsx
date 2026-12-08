@@ -46,6 +46,12 @@ export type EntryPoint = 'static' | 'interactive';
 export interface GalleryState {
   name: string;
   render: () => ReactNode;
+  /**
+   * For a component that opens in a portal on `<body>` (a dialog): the component open. Its cell
+   * holds a trigger, as a portal cannot open inside a panel, and `/<id>/<state>` shows it open,
+   * in the page's theme (`?theme=light` or `?theme=dark`), with no click.
+   */
+  overlay?: (close: () => void) => ReactNode;
 }
 
 export interface GalleryEntry {
@@ -122,6 +128,20 @@ function OpenOnClick({
       {open ? children(() => setOpen(false)) : null}
     </>
   );
+}
+
+/** The path segment of a state's own page: its name in kebab-case. */
+export function stateSlug(state: GalleryState): string {
+  return state.name.replaceAll(' ', '-');
+}
+
+/** A state shown by an overlay: its cell holds the trigger; its own page shows it open. */
+function overlayState(
+  name: string,
+  label: string,
+  overlay: (close: () => void) => ReactNode
+): GalleryState {
+  return { name, overlay, render: () => <OpenOnClick label={label}>{overlay}</OpenOnClick> };
 }
 
 function TokenSwatches() {
@@ -674,81 +694,60 @@ export const REGISTRY: readonly GalleryEntry[] = [
     entry: 'interactive',
     exports: ['Dialog'],
     notes:
-      "Open a dialog to see it; it follows the page's theme (?theme=dark). Focus, disabled, invalid and loading belong to the controls inside it.",
+      'Each state has a page of its own that shows it open, in light or dark (the links under it). Focus, disabled, invalid and loading belong to the controls inside it.',
     states: [
-      {
-        name: 'dialog',
-        render: () => (
-          <OpenOnClick label="Open a dialog">
-            {(close) => (
-              <Dialog
-                title="Edit the client"
-                onClose={close}
-                footer={
-                  <>
-                    <Button variant="outline" onClick={close}>
-                      Cancel
-                    </Button>
-                    <Button onClick={close}>Save</Button>
-                  </>
-                }
-              >
-                <p>Escape or a click on the backdrop closes it.</p>
-              </Dialog>
-            )}
-          </OpenOnClick>
-        ),
-      },
-      {
-        name: 'alertdialog',
-        render: () => (
-          <OpenOnClick label="Open an alert dialog">
-            {(close) => (
-              <Dialog
-                variant="alertdialog"
-                title="Delete this client?"
-                onClose={close}
-                footer={
-                  <>
-                    <Button variant="outline" onClick={close}>
-                      Cancel
-                    </Button>
-                    <Button variant="destructive" onClick={close}>
-                      Delete client
-                    </Button>
-                  </>
-                }
-              >
-                <p>This cannot be undone. Escape cancels; the backdrop does nothing.</p>
-              </Dialog>
-            )}
-          </OpenOnClick>
-        ),
-      },
-      {
-        name: 'not dismissible',
-        render: () => (
-          <OpenOnClick label="Open, busy">
-            {(close) => (
-              <Dialog
-                title="Deleting the client"
-                dismissible={false}
-                onClose={close}
-                footer={
-                  <Button loading onClick={close}>
-                    Deleting
-                  </Button>
-                }
-              >
-                <p>Neither Escape nor the backdrop closes it while the action runs.</p>
-                <Button variant="outline" onClick={close}>
-                  Close the example
-                </Button>
-              </Dialog>
-            )}
-          </OpenOnClick>
-        ),
-      },
+      overlayState('dialog', 'Open a dialog', (close) => (
+        <Dialog
+          title="Edit the client"
+          onClose={close}
+          footer={
+            <>
+              <Button variant="outline" onClick={close}>
+                Cancel
+              </Button>
+              <Button onClick={close}>Save</Button>
+            </>
+          }
+        >
+          <p>Escape or a click on the backdrop closes it.</p>
+        </Dialog>
+      )),
+      overlayState('alertdialog', 'Open an alert dialog', (close) => (
+        <Dialog
+          variant="alertdialog"
+          title="Delete this client?"
+          onClose={close}
+          footer={
+            <>
+              <Button variant="outline" onClick={close}>
+                Cancel
+              </Button>
+              <Button variant="destructive" onClick={close}>
+                Delete client
+              </Button>
+            </>
+          }
+        >
+          <p>This cannot be undone. Escape cancels; the backdrop does nothing.</p>
+        </Dialog>
+      )),
+      overlayState('not dismissible', 'Open, busy', (close) => (
+        <Dialog
+          title="Deleting the client"
+          dismissible={false}
+          onClose={close}
+          footer={
+            <Button loading onClick={close}>
+              Deleting
+            </Button>
+          }
+        >
+          <p>Neither Escape nor the backdrop closes it while the action runs.</p>
+          <Button variant="outline" onClick={close}>
+            Close the example
+          </Button>
+        </Dialog>
+      )),
     ],
   },
   {
@@ -756,33 +755,20 @@ export const REGISTRY: readonly GalleryEntry[] = [
     title: 'SecretReveal',
     entry: 'interactive',
     exports: ['SecretReveal'],
-    notes: "Open it to see it; it follows the page's theme (?theme=dark).",
+    notes:
+      'Each state has a page of its own that shows it open, in light or dark (the links under it).',
     states: [
-      {
-        name: 'with a secret',
-        render: () => (
-          <OpenOnClick label="Show a new secret">
-            {(close) => (
-              <SecretReveal
-                title="Client created"
-                clientId="app-7d1f0c"
-                clientSecret="qs_9b2e4c1d7a5f3e8b0c6d2a4f1e7b9c3d"
-                onDone={close}
-              />
-            )}
-          </OpenOnClick>
-        ),
-      },
-      {
-        name: 'public client',
-        render: () => (
-          <OpenOnClick label="Show a public client">
-            {(close) => (
-              <SecretReveal title="Client created" clientId="app-7d1f0c" onDone={close} />
-            )}
-          </OpenOnClick>
-        ),
-      },
+      overlayState('with a secret', 'Show a new secret', (close) => (
+        <SecretReveal
+          title="Client created"
+          clientId="app-7d1f0c"
+          clientSecret="qs_9b2e4c1d7a5f3e8b0c6d2a4f1e7b9c3d"
+          onDone={close}
+        />
+      )),
+      overlayState('public client', 'Show a public client', (close) => (
+        <SecretReveal title="Client created" clientId="app-7d1f0c" onDone={close} />
+      )),
     ],
   },
 ];

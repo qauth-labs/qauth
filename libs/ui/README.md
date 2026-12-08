@@ -393,7 +393,8 @@ Each component's TSDoc says its role, its keyboard behaviour and its states. In 
 `gallery/` is a dev and test page that is never built or shipped. Each route (`/button`,
 `/checkbox`, `/dialog`, …) shows one component in every state it has, in a light and a dark
 panel; `?theme=dark` fixes the whole page, so a dialog or a select's list, which open in a portal
-on `<body>`, show that mode too. The cells named `focus` draw the focus ring from the gallery's
+on `<body>`, show that mode too. Each state of a dialog also has a page of its own that shows it
+open, with no click (`/dialog/alertdialog?theme=dark`); the links under its cell lead there. The cells named `focus` draw the focus ring from the gallery's
 stylesheet, as a page can focus only one element at a time.
 
 ```bash
