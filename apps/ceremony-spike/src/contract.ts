@@ -15,6 +15,13 @@ export const CEREMONY_PAGE_PREFIX = '/ui/interaction/';
 /** `FLOW_COOKIE_NAME`: the cookie that binds an interaction to its browser. */
 export const FLOW_COOKIE_NAME = '__Host-qauth_flow';
 
+/**
+ * What every QAuth cookie's name starts with (`__Host-qauth_flow`,
+ * `__Host-qauth_session`, …): the proxy strips them from `/ui/*`, and the app
+ * refuses a request that still carries one (ADR-019 Decision 5).
+ */
+export const QAUTH_COOKIE_PREFIX = '__Host-qauth_';
+
 /** An interaction id: 43 base64url characters (`ceremonyPagePath`'s check). */
 export const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 

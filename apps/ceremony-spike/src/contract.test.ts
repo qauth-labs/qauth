@@ -8,6 +8,7 @@ import {
   INTERACTION_API_PREFIX,
   INTERACTION_ID_PATTERN,
   PASSWORD_STEP,
+  QAUTH_COOKIE_PREFIX,
   stepUrn,
 } from './contract';
 
@@ -16,6 +17,7 @@ describe('the spike names the contract as it is', () => {
     expect(INTERACTION_API_PREFIX).toBe(contract.INTERACTION_API_PREFIX);
     expect(CEREMONY_PAGE_PREFIX).toBe(contract.CEREMONY_PAGE_PREFIX);
     expect(FLOW_COOKIE_NAME).toBe(contract.FLOW_COOKIE_NAME);
+    expect(contract.FLOW_COOKIE_NAME.startsWith(QAUTH_COOKIE_PREFIX)).toBe(true);
   });
 
   it('writes step names as the contract does', () => {

@@ -154,3 +154,16 @@ test.describe("the policy with form-action 'self' (#575)", () => {
     expect(seen.some((v) => v.directive === 'form-action')).toBe(true);
   });
 });
+
+test('the app refuses a request that carries a QAuth cookie, and only that', async ({
+  request,
+}) => {
+  // Straight to the app, past the proxy that strips them.
+  const page = `http://127.0.0.1:${PORTS.staticApp}/ui/aria`;
+  const other = await request.get(page, { headers: { cookie: '_ga=GA1.1.1; theme=dark' } });
+  expect(other.status()).toBe(200);
+  const qauth = await request.get(page, {
+    headers: { cookie: 'theme=dark; __Host-qauth_session=x' },
+  });
+  expect(qauth.status()).toBe(400);
+});

@@ -48,10 +48,12 @@ test('static: no page carries an inline script or a script that is not a file', 
     expect(code.scripts, name).toEqual([]);
     for (const file of code.scriptFiles) expect(file, name).toMatch(/^\/ui\/assets\//);
   }
-  // The only inline style is React Aria's, on its page (aria.e2e.ts).
+  // The only inline styles are React Aria's two, on its page: the checkbox's
+  // input and the select's hidden container (aria.e2e.ts).
   for (const [name, code] of Object.entries(pages)) {
     if (name !== 'aria') expect(code.styles, name).toEqual([]);
   }
+  expect(pages['aria']?.styles.map((s) => s.kind)).toEqual(['style-attribute', 'style-attribute']);
 });
 
 test("hydrate: Start's two inline scripts, on every page", async ({ page }, testInfo) => {

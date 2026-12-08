@@ -48,13 +48,6 @@ const NON_SHIPPED_FILES = [
   // .astro pages reach src/lib/ and src/plugins/ only, never src/invariants/.
   // Its imports (github-slugger) are test-scope.
   '{projectRoot}/src/invariants/**',
-  // Browser checks and what they run against (#471's ceremony-spike): a
-  // Playwright config and suite, and the stub servers and proxy it starts.
-  // Nothing here is part of an app's build, so their imports
-  // (@playwright/test, parse5) are test-scope.
-  '{projectRoot}/playwright.config.ts',
-  '{projectRoot}/e2e/**',
-  '{projectRoot}/harness/**',
 ];
 
 /**
@@ -138,6 +131,14 @@ function dependencyChecksConfigs() {
       // @qauth-labs/ui is the design system: astro.config.mjs names its stylesheets in
       // Starlight's `customCss`, as strings the rule does not read as imports.
       ignoredDependencies: ['@astrojs/markdown-remark', '@qauth-labs/ui'],
+    },
+    {
+      files: ['apps/ceremony-spike/package.json'],
+      // The stack spike's browser checks (#471): its Playwright config and
+      // e2e/ suite import @playwright/test, and harness/ (the stub servers
+      // and proxy they start) imports parse5. Neither is part of the app's
+      // build; both are devDependencies.
+      ignoredDependencies: ['@playwright/test', 'parse5'],
     },
     {
       files: ['apps/auth-server/package.json'],

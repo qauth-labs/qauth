@@ -17,13 +17,10 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
-import { FLOW_COOKIE_NAME } from './contract';
+import { QAUTH_COOKIE_PREFIX } from './contract';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const assets = staticMiddleware({ dir: publicDir, maxAge: 31_536_000, immutable: true });
-
-/** QAuth's cookies all start so (`__Host-qauth_flow`, `__Host-qauth_session`, …). */
-const QAUTH_COOKIE_PREFIX = FLOW_COOKIE_NAME.slice(0, FLOW_COOKIE_NAME.indexOf('_') + 1);
 
 function carriesQauthCookie(request: Request): boolean {
   const header = request.headers.get('cookie') ?? '';
