@@ -13,6 +13,11 @@ import {
   type IdJagIssuerKeyResolver,
   isSupportedIdJagAlgorithm,
 } from './id-jag-issuer-keys';
+import {
+  checkIssuerPqcSignature,
+  type IssuerPqcRefusal,
+  IssuerPqcSignatureError,
+} from './issuer-pqc-signature';
 import { realmIssuer, type RealmUrlSource } from './realm-url';
 
 /**
@@ -118,7 +123,8 @@ export type IdJagRejectionReason =
   | 'dpop_missing_proof'
   | 'dpop_key_mismatch'
   | 'replayed'
-  | 'replay_store_unavailable';
+  | 'replay_store_unavailable'
+  | IssuerPqcRefusal;
 
 /**
  * An inbound ID-JAG was refused. Thrown by {@link validateIdJagAssertion} so the
@@ -485,6 +491,36 @@ export async function validateIdJagAssertion(
   // rewritten header cannot get past it.
   if (verified.protectedHeader['typ'] !== ID_JAG_TYP) {
     throw new IdJagValidationError('unsupported_typ', `assertion typ is not ${ID_JAG_TYP}`);
+  }
+
+  // ADR-022 §4 (#1235): once the issuer's JWKS publishes a post-quantum key,
+  // the classical signature alone is not enough. Its detached signatures come
+  // from the issuer's reference endpoint, and verify with the issuer's keys
+  // the signed header names. Before the `jti` burn, like every other check.
+  if (resolved.postQuantum !== undefined) {
+    try {
+      await checkIssuerPqcSignature(fastify, {
+        token: options.assertion,
+        alg,
+        key: resolved.key,
+        postQuantum: resolved.postQuantum,
+        realm: options.realm,
+        purpose: 'id-jag-pqc-signature',
+        // Named by the issuer's own discovery document, or built from the
+        // allowlisted identifier: a remote destination either way, never one
+        // the deployment allowlist opens, as the `jwks_uri` is.
+        source: 'remote_document',
+        timeoutMs: env.ID_JAG_FETCH_TIMEOUT_MS,
+        maxBytes: env.ID_JAG_MAX_DOCUMENT_BYTES,
+        clockTolerance: env.ID_JAG_CLOCK_SKEW_LEEWAY,
+        enabledSignatureAlgorithms: env.enabledSignatureAlgorithms,
+      });
+    } catch (error) {
+      if (error instanceof IssuerPqcSignatureError) {
+        throw new IdJagValidationError(error.reason, error.message);
+      }
+      throw error;
+    }
   }
 
   // ADR-011 gate 15 — REFUSE an authorization constraint we do not implement;

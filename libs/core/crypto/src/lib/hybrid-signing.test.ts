@@ -1073,7 +1073,7 @@ describe('an RS256 classical half (ADR-022 §5, #1235)', () => {
     ).rejects.toBeInstanceOf(CryptoVerificationError);
   });
 
-  it('lets in no algorithm beyond the three, whatever the list names', async () => {
+  it('lets in no algorithm beyond the four, whatever the list names', async () => {
     const { rsa, mlDsa, hybrid } = await rs256Hybrid();
 
     await expect(

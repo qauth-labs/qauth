@@ -592,7 +592,8 @@ export interface HybridVerifyPolicy {
    * ES384 by default ({@link HYBRID_CLASSICAL_ALGORITHMS}), the classical
    * halves of an access token. The carrier allows any classical algorithm
    * (ADR-022 §5), so a verifier of an ID token, a logout token or a SET whose
-   * key may be RS256 names it here. Only these three are let in, whatever the
+   * key may be RS256, or of another issuer's token, names it here. Only the
+   * four of {@link HybridVerifyClassicalAlgorithm} are let in, whatever the
    * list holds; `keys.ed` must still be a key of the token's `alg`.
    */
   classicalAlgorithms?: readonly HybridVerifyClassicalAlgorithm[];
@@ -600,15 +601,17 @@ export interface HybridVerifyPolicy {
 
 /**
  * A classical algorithm {@link verifyHybrid} may let in (#1235): those of
- * {@link HYBRID_CLASSICAL_ALGORITHMS}, and RS256, which an ID token, a logout
- * token or a SET of a realm with an RS256 key is signed with.
+ * {@link HYBRID_CLASSICAL_ALGORITHMS}; RS256, which an ID token, a logout
+ * token or a SET of a realm with an RS256 key is signed with; and ES256,
+ * which another issuer's token may be signed with.
  */
-export type HybridVerifyClassicalAlgorithm = HybridClassicalAlgorithm | 'RS256';
+export type HybridVerifyClassicalAlgorithm = HybridClassicalAlgorithm | 'RS256' | 'ES256';
 
 /** Every algorithm {@link HybridVerifyPolicy.classicalAlgorithms} may name. */
 const HYBRID_VERIFY_CLASSICAL_ALGORITHMS: readonly string[] = [
   ...HYBRID_CLASSICAL_ALGORITHMS,
   'RS256',
+  'ES256',
 ];
 
 /**
