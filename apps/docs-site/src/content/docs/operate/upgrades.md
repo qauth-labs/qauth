@@ -2171,6 +2171,18 @@ variable, and the realm moves to a set it generates.
 - A receiver that verifies SETs against `/ssf/jwks.json` meets `AKP` keys
   there. A JOSE library that refuses an unknown key type refuses the whole
   key set.
+- A resource registered for RS256 access tokens (#1177) gets them hybrid
+  once the RS256 key has its set, with `access_token_pqc_signature` beside
+  them. A guard that reads `pqc_algs`, as `@qauth-labs/resource-guard` does,
+  requires their post-quantum signatures from then on: give it a way to get
+  them, as for the realm's other access tokens.
+
+**Upgrade the signer nodes first.** In a deployment that runs the `signer`
+role on nodes of its own, a signer of the previous release refuses the
+`purpose` and `algorithm` fields that this release's `api` and `delivery`
+nodes send with a hybrid signature request: ID tokens, logout tokens and
+SETs then fail until the signer is upgraded. A signer of this release serves
+nodes of the previous release as before.
 
 **`id_token_hint` at logout. Breaking.** While hybrid signing is on, an
 expired `id_token_hint` no longer skips the logout confirmation. A hint

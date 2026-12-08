@@ -296,6 +296,9 @@ moves, or RS256) in a key set of its own:
   RS256 ID token's set is the realm's RS256 key's, published in the realm
   JWKS with `pqc_algs` like the other token keys. Every ID token carries a
   random `jti`, so its digest cannot be computed from claims one could guess.
+- **RS256 access tokens** of a resource that registered RS256 (#1177). They
+  are signed by the RS256 key's set, and the token response carries
+  `access_token_pqc_signature` as for any access token.
 - **Back-channel logout tokens.** The logout request carries
   `logout_token_pqc_signature`, and `logout_token_pqc_hbs_signature` for a
   set with an SLH-DSA key, as form parameters beside `logout_token`. The

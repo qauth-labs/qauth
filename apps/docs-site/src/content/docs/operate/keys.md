@@ -1112,8 +1112,12 @@ shows the client's side.
   `access_token_signing_key_missing`): it never signs one with another key,
   which the resource would refuse. Rotate the RS256 key like any other: the
   next key is published before it signs.
-- An RS256 access token is never hybrid, with hybrid signing on too: it has no
-  ML-DSA-65 signature, and none is stored.
+- With hybrid signing on, an RS256 access token is hybrid once the RS256 key
+  has its set (#1235): its header names the set's ML-DSA key, its signatures
+  are stored, and the token response carries `access_token_pqc_signature`.
+  A resource server that verifies RSA signatures only reads the classical
+  half and ignores the rest. An RS256 key that `JWT_RS256_PRIVATE_KEY` holds
+  has no set, and its access tokens stay classical.
 - A token for the resource is issued only to a client whose `audience` lists
   it (for the JWT bearer grant, its ID-JAG targets), on every grant: any
   other client is refused with `invalid_target`, at `/oauth/authorize` before
