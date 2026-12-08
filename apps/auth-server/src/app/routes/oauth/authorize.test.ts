@@ -1,7 +1,6 @@
 import type { SessionAssuranceLevel } from '@qauth-labs/fastify-plugin-sessions';
 import {
   InvalidRequestError,
-  JWTExpiredError,
   JWTInvalidError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';

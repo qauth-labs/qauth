@@ -321,6 +321,19 @@ export function cimdUnavailableError(): TemporarilyUnavailableError {
 export const CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON = 'cimd_client_id_mismatch';
 
 /**
+ * Redis key namespace, per materialised client row, of a refresh-token
+ * revocation a `client_id` mismatch owes (CIMD -03 §6.1, #1178): set before
+ * the revocation, deleted once it went through. It lives outside the
+ * database the revocation writes to, so a write that failed is still owed
+ * when the document is right again, and the client resolves only once it is
+ * settled ({@link settleOwedRevocation}).
+ */
+const CIMD_REVOCATION_OWED_PREFIX = 'cimd:revoke-owed:';
+
+/** The value of an owed-revocation key; anything else under it reads as nothing owed. */
+const CIMD_REVOCATION_OWED = 'owed';
+
+/**
  * Resolve a client_id to a client record of `realm`, the realm the request
  * resolved to (ADR-019 Decision 1), honouring the pre-registered → CIMD
  * priority. Returns `{ client: null, reason }` when no client can be
@@ -338,8 +351,9 @@ export const CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON = 'cimd_client_id_mismatch';
  * to a protected resource registered in the realm, is refused before any
  * fetch (-03 §10.1). A document whose own `client_id`
  * is not its URL revokes the outstanding refresh tokens of the client
- * materialised under that `client_id` (-03 §6.1). A transient failure keeps
- * them, and the row.
+ * materialised under that `client_id` (-03 §6.1); when that revocation
+ * fails, the client resolves again only once a later one went through. A
+ * transient failure keeps them, and the row.
  *
  * @throws PolicyValidationError when the CIMD branch runs and the realm's
  *   stored policies are not a valid policy document: a server error, as for
@@ -385,6 +399,9 @@ export async function resolveClient(
     }
     try {
       const doc = await fetchAndValidateCimdDocument(fastify, clientId, policy);
+      // A revocation an earlier mismatch could not complete is completed
+      // before the client is served again; a failure refuses it.
+      if (persisted) await settleOwedRevocation(fastify, persisted);
 
       // Public client → no usable secret. Store a non-verifiable sentinel
       // shaped like a real argon2id hash so the NOT-NULL column is satisfied
@@ -454,20 +471,52 @@ async function namesRegisteredResource(
  * another `client_id`, so the client materialised under it lost the binding
  * its refresh tokens rest on, and they are revoked at once. Its access tokens
  * expire on their own. The row stays, refused until the document is right
- * again.
+ * again. The revocation is marked owed in Redis until it went through, so a
+ * failed write is completed before the client is served again.
  */
 async function revokeMismatchedClientTokens(
   fastify: FastifyInstance,
   client: { id: string; clientId: string }
 ): Promise<void> {
+  const owed = CIMD_REVOCATION_OWED_PREFIX + client.id;
+  try {
+    await fastify.redis.set(owed, CIMD_REVOCATION_OWED);
+  } catch {
+    // Best effort: the revocation still runs, and its failure fails the request.
+  }
   const revoked = await fastify.repositories.refreshTokens.revokeAllForClient(
     client.id,
     CIMD_CLIENT_ID_MISMATCH_REVOKE_REASON
   );
+  try {
+    await fastify.redis.del(owed);
+  } catch {
+    // Still marked: the next resolution revokes again, which changes nothing.
+  }
   if (revoked > 0) {
     fastify.log.warn(
       { clientId: client.clientId, revokedRefreshTokens: revoked },
       'CIMD document names another client_id: the client refresh tokens were revoked'
     );
   }
+}
+
+/**
+ * Complete a revocation a `client_id` mismatch owes `client` (CIMD -03 §6.1,
+ * #1178): one whose database write failed. Throws when it fails again, so the
+ * client is refused until it goes through. Redis unreachable reads as nothing
+ * owed, as the document cache does: the mark covers a failed database write,
+ * not a failure of both stores.
+ */
+async function settleOwedRevocation(
+  fastify: FastifyInstance,
+  client: { id: string; clientId: string }
+): Promise<void> {
+  let owed: string | null;
+  try {
+    owed = await fastify.redis.get(CIMD_REVOCATION_OWED_PREFIX + client.id);
+  } catch {
+    return;
+  }
+  if (owed === CIMD_REVOCATION_OWED) await revokeMismatchedClientTokens(fastify, client);
 }

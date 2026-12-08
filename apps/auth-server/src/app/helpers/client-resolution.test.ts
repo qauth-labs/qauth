@@ -471,6 +471,62 @@ describe('resolveClient — CIMD -03 failures (#1178)', () => {
     expect((await resolveClient(fastify, REALM, CIMD_ID)).failure).toBe('transient');
   });
 
+  // Review of #1279: a failed revocation write was forgotten, and a document
+  // fixed before a retry brought the client back with its refresh tokens.
+  describe('when the revocation a mismatch owes fails', () => {
+    async function mismatchWithFailedRevocation() {
+      const stub = await materialised();
+      expireFreshCopy(stub.store);
+      egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://app.example.com/other.json' }));
+      const revoke = stub.fastify.repositories.refreshTokens.revokeAllForClient;
+      revoke.mockRejectedValueOnce(new Error('connection terminated'));
+      await expect(resolveClient(stub.fastify, REALM, CIMD_ID)).rejects.toThrow(
+        'connection terminated'
+      );
+      // The document is right again.
+      egressGet.mockReset();
+      egressGet.mockResolvedValue(ok(DOC, { 'cache-control': 'max-age=60' }));
+      return stub;
+    }
+
+    it('revokes before the client resolves again from its fixed document', async () => {
+      const { fastify, store, upserted } = await mismatchWithFailedRevocation();
+      const revoke = fastify.repositories.refreshTokens.revokeAllForClient;
+
+      const { client } = await resolveClient(fastify, REALM, CIMD_ID);
+
+      expect(client).toBe(upserted[0]);
+      expect(revoke).toHaveBeenCalledTimes(2);
+      expect(revoke).toHaveBeenLastCalledWith(upserted[0].id, 'cimd_client_id_mismatch');
+      expect([...store.keys()].some((key) => key.startsWith('cimd:revoke-owed:'))).toBe(false);
+      // Settled: the next resolution revokes nothing.
+      await resolveClient(fastify, REALM, CIMD_ID);
+      expect(revoke).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses the client while the revocation keeps failing', async () => {
+      const { fastify } = await mismatchWithFailedRevocation();
+      fastify.repositories.refreshTokens.revokeAllForClient.mockRejectedValueOnce(
+        new Error('connection terminated')
+      );
+
+      const { client, failure } = await resolveClient(fastify, REALM, CIMD_ID);
+
+      expect(client).toBeNull();
+      expect(failure).toBe('refused');
+    });
+  });
+
+  it('leaves no revocation owed once a mismatch revocation went through', async () => {
+    const { fastify, store } = await materialised();
+    expireFreshCopy(store);
+    egressGet.mockResolvedValue(ok({ ...DOC, client_id: 'https://app.example.com/other.json' }));
+
+    await resolveClient(fastify, REALM, CIMD_ID);
+
+    expect([...store.keys()].some((key) => key.startsWith('cimd:revoke-owed:'))).toBe(false);
+  });
+
   it("refuses the realm's own issuer identifier as a client_id, before any fetch (-03 §10.1)", async () => {
     const { fastify } = fastifyStub();
     fastify.repositories.oauthClients.findByClientId.mockResolvedValue(undefined);
