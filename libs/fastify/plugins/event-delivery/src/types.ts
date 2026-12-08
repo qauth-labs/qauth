@@ -8,6 +8,8 @@ import type { Signer } from '@qauth-labs/server-keys';
 import type { FastifyPluginOptions } from 'fastify';
 import type { Registry } from 'prom-client';
 
+import type { KeepEventTokenSignature } from './lib/signer-handle';
+
 /** Options of the delivery role's plugin (issue #460). */
 export interface EventDeliveryPluginOptions extends FastifyPluginOptions {
   /**
@@ -18,6 +20,14 @@ export interface EventDeliveryPluginOptions extends FastifyPluginOptions {
   db: Database;
   /** The signer role's signer. The role only ever gets a `delivery` handle of it. */
   signer: Signer;
+  /**
+   * `HYBRID_SIGNING_ENABLED`: logout tokens and Security Event Tokens are
+   * hybrid while it is on (ADR-022 §5, #1235), and `keepSignature` keeps
+   * their detached signatures for the reference endpoint.
+   */
+  hybridSigning?: boolean;
+  /** Where a hybrid token's detached signatures go. Required with `hybridSigning`. */
+  keepSignature?: KeepEventTokenSignature;
   /** The delivery routes. None: the role does nothing. */
   routes?: readonly DeliveryRoute[];
   /** Where the role's metrics go: the `/metrics` registry. None: no metrics. */

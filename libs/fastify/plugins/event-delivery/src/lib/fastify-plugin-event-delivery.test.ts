@@ -11,9 +11,125 @@ describe('deliverySignerHandle', () => {
     return {
       signWebhook: vi.fn(async () => 'v1,c2ln'),
       signJws: vi.fn(async () => 'h.p.s'),
+      signHybrid: vi.fn(async () => ({
+        token: 'hy.p.s',
+        pqcSignature: 'ml',
+        pqcAlg: 'ML-DSA-87',
+        pqcHbsSignature: 'slh',
+        pqcHbsAlg: 'SLH-DSA-SHA2-128f',
+      })),
       decrypt: vi.fn(async () => Buffer.from('Bearer t')),
     };
   }
+
+  describe('with hybrid signing on (ADR-022 §5, #1235)', () => {
+    const NOW = 1_800_000_000_000;
+    const NOW_S = NOW / 1000;
+
+    function hybridHandle(fake = signer()) {
+      const keepSignature = vi.fn(async () => undefined);
+      const handle = deliverySignerHandle(fake as unknown as Signer, {
+        hybridSigning: true,
+        keepSignature,
+        now: () => NOW,
+      });
+      return { fake, handle, keepSignature };
+    }
+
+    it('signs a SET with the event key set, and keeps its signatures 24 hours from the attempt', async () => {
+      const { fake, handle, keepSignature } = hybridHandle();
+
+      const signed = await handle.signEventToken({
+        realmId: 'r',
+        typ: 'secevent+jwt',
+        claims: { jti: 'j' },
+      });
+
+      expect(fake.signHybrid).toHaveBeenCalledWith('delivery', {
+        realmId: 'r',
+        purpose: 'event_signing',
+        typ: 'secevent+jwt',
+        claims: { jti: 'j' },
+      });
+      expect(fake.signJws).not.toHaveBeenCalled();
+      expect(signed).toEqual({ token: 'hy.p.s', pqcSignature: 'ml', pqcHbsSignature: 'slh' });
+      expect(keepSignature).toHaveBeenCalledWith({
+        realmId: 'r',
+        token: expect.objectContaining({ token: 'hy.p.s' }),
+        exp: NOW_S + 86_400,
+        ttlSeconds: 86_400,
+      });
+    });
+
+    it("keeps a logout token's signatures until its exp, in the client's algorithm", async () => {
+      const { fake, handle, keepSignature } = hybridHandle();
+
+      await handle.signEventToken({
+        realmId: 'r',
+        typ: 'logout+jwt',
+        algorithm: 'RS256',
+        claims: { jti: 'l', exp: NOW_S + 120 },
+      });
+
+      expect(fake.signHybrid).toHaveBeenCalledWith('delivery', {
+        realmId: 'r',
+        purpose: 'token_signing',
+        typ: 'logout+jwt',
+        algorithm: 'RS256',
+        claims: { jti: 'l', exp: NOW_S + 120 },
+      });
+      expect(keepSignature).toHaveBeenCalledWith(
+        expect.objectContaining({ exp: NOW_S + 120, ttlSeconds: 120 })
+      );
+    });
+
+    it('signs classical for a key with no set yet, and for a plain ML-DSA client', async () => {
+      const fake = signer();
+      fake.signHybrid.mockRejectedValueOnce(
+        Object.assign(new Error('no set'), {
+          code: 'SIGNER_REQUEST_REFUSED',
+          reason: 'NO_HYBRID_SET',
+        })
+      );
+      const { handle, keepSignature } = hybridHandle(fake);
+
+      expect(
+        await handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+      ).toEqual({ token: 'h.p.s' });
+      expect(
+        await handle.signEventToken({
+          realmId: 'r',
+          typ: 'logout+jwt',
+          algorithm: 'ML-DSA-65',
+          claims: { jti: 'l', exp: NOW_S + 120 },
+        })
+      ).toEqual({ token: 'h.p.s' });
+      expect(fake.signHybrid).toHaveBeenCalledTimes(1);
+      expect(keepSignature).not.toHaveBeenCalled();
+    });
+
+    it('hands out no token whose signatures were not kept, nor one a refusal stopped', async () => {
+      const { fake, handle, keepSignature } = hybridHandle();
+      keepSignature.mockRejectedValueOnce(new Error('store down'));
+      await expect(
+        handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+      ).rejects.toThrow('store down');
+
+      fake.signHybrid.mockRejectedValueOnce(
+        Object.assign(new Error('denied'), { code: 'SIGNER_ACCESS_DENIED' })
+      );
+      await expect(
+        handle.signEventToken({ realmId: 'r', typ: 'secevent+jwt', claims: { jti: 'j' } })
+      ).rejects.toThrow('denied');
+      expect(fake.signJws).not.toHaveBeenCalled();
+    });
+
+    it('refuses hybrid signing with nowhere to keep the signatures', () => {
+      expect(() =>
+        deliverySignerHandle(signer() as unknown as Signer, { hybridSigning: true })
+      ).toThrow(/keep the signatures/);
+    });
+  });
 
   it('signs a webhook message as the delivery caller', async () => {
     const fake = signer();

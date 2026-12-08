@@ -371,7 +371,11 @@ export function createSsfDeliveryRoute(options: SsfDeliveryRouteOptions): Delive
         });
         headers['authorization'] = new TextDecoder().decode(plaintext);
       }
-      const token = await context.signer.signEventToken({
+      // Hybrid while hybrid signing is on (ADR-022 §5, #1235): RFC 8935 push
+      // sends the SET itself as the body, so a receiver fetches its detached
+      // signatures from the reference endpoint, which serves them for 24
+      // hours from this attempt.
+      const { token } = await context.signer.signEventToken({
         realmId: stream.realmId,
         typ: SECEVENT_TYP,
         claims,

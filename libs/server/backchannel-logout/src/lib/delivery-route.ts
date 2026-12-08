@@ -179,7 +179,9 @@ export function createBackchannelLogoutRoute(
       // when it registered one; the signer refuses one the realm holds no
       // key of, and nothing signs with another key instead.
       const algorithm = client.idTokenSignedResponseAlg ?? undefined;
-      const token = await context.signer.signEventToken({
+      // Hybrid while hybrid signing is on (ADR-022 §5, #1235): the request
+      // body carries its detached signatures beside it.
+      const signed = await context.signer.signEventToken({
         realmId: client.realmId,
         typ: LOGOUT_TOKEN_TYP,
         ...(algorithm === undefined ? {} : { algorithm }),
@@ -198,7 +200,7 @@ export function createBackchannelLogoutRoute(
           method: 'POST',
           url: client.uri,
           headers: { 'content-type': LOGOUT_REQUEST_MEDIA_TYPE },
-          body: logoutRequestBody(token),
+          body: logoutRequestBody(signed),
           purpose: BACKCHANNEL_LOGOUT_EGRESS_PURPOSE,
           // A URI the client registered never uses the allowlist (ADR-019
           // Decision 8); only one an admin set may, for the realm it names.
