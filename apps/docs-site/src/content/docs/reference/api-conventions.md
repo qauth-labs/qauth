@@ -287,8 +287,10 @@ Scheme (RFC 8785). `op_hash` is its SHA-256 with a nonce the server draws when t
 filed. The gate computes the `op_hash` of the retried call with the approval's nonce and refuses
 the call when it differs, so a changed body, path parameter, query, realm or requester finds no
 approval, and neither does a call after that state moved: one whose `If-Match` names the version
-filed against is answered 412, and one that names the version standing now, or `*`, is a changed
-request (403 `approval_required`); the client reads the state again and files again. An
+filed against is answered 412, and one that names the version standing now, or `*`, is classified
+against that state. Still a security change, it is a changed request (403 `approval_required`),
+and the client reads the state again and files again; a call the moved state makes a write needs
+no approval, and runs as any write. An
 operation that names the version it acts on in its body, such as `plugins.update`, binds it as
 part of the body, and its handler answers a call after the state moved with 412. The challenge an
 approver's factor signs is derived from `op_hash`, so an approval given for one filing approves
