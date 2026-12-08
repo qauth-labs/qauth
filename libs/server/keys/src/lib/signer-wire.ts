@@ -518,15 +518,18 @@ export function decodeSignerResult<O extends SignerOperation>(
         }
         const jwk = publicJwk(entry['publicJwk']);
         if (jwk === undefined) return fail();
-        // The key's hybrid set (#1248), a UUID, when it is in one.
+        // The key's hybrid set (#1248), a UUID, when it is in one; `null`
+        // for a key outside a set (#1195).
         const pairId = entry['pairId'];
-        if (pairId !== undefined && !isRealmId(pairId)) return fail();
+        if (pairId !== undefined && pairId !== null && !isRealmId(pairId)) return fail();
         return Object.freeze({
           kid: entry['kid'],
           algorithm: entry['algorithm'],
           status: entry['status'],
           publicJwk: jwk,
-          ...(pairId === undefined ? {} : { pairId: pairId.toLowerCase() }),
+          ...(pairId === undefined
+            ? {}
+            : { pairId: pairId === null ? null : pairId.toLowerCase() }),
         });
       });
       return Object.freeze(keys) as SignerOperationResult<O>;

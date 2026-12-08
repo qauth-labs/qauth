@@ -51,7 +51,7 @@ const AGENT_ID = 'rotation-agent';
 const AGENT_SECRET = 'rotation-agent-secret-of-sufficient-length-42';
 const AGENT_REDIRECT_URI = 'https://agent.example.com/callback';
 const AGENT_SCOPES = ['openid', 'notes:read'];
-const HYBRID = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+const HYBRID = { HYBRID_SIGNING_ENABLED: 'true' };
 
 /** A `token_signing` key as the realm's key store holds it. */
 interface StoredTokenKey {
@@ -110,9 +110,13 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     await Promise.all(booted.splice(0).map(async (server) => server.close()));
   }
 
-  /** Empty the database through a throwaway server, so the next boot is a first one. */
+  /**
+   * Empty the database through a throwaway server, so the next boot is a first
+   * one. It holds no key variable: the harness's Ed25519 key would be refused
+   * beside a realm's waiting ES384 key (#1195).
+   */
   async function emptyDatabase(): Promise<void> {
-    const server = await bootAuthServer(variables());
+    const server = await bootAuthServer(noKeyVariables());
     await server.app.dbPool.query(truncateDomainTablesStatement());
     await server.close();
   }
@@ -385,56 +389,68 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
     expect(await jwksKids(after)).toEqual(expect.arrayContaining([oldKid, newKid]));
   }, 120_000);
 
-  it('verifies both halves of a hybrid token signed before a rotation of the pair', async () => {
+  it('verifies every signature of a hybrid token signed before a rotation of its set', async () => {
     await emptyDatabase();
-    // A fresh hybrid deployment: the key boot step generates the pair.
+    // A fresh hybrid deployment: the key boot step generates the default set,
+    // a P-384 key with ML-DSA-87 and SLH-DSA-SHA2-128f keys (#1195).
     const before = await boot(noKeyVariables(HYBRID));
     await seedMachineClient(before);
     const token = await machineToken(before);
     const oldHeader = decodeProtectedHeader(token);
     expect(oldHeader).toMatchObject({
-      kid: await activeKid(before, 'EdDSA'),
-      pqc_kid: await activeKid(before, 'ML-DSA-65'),
+      kid: await activeKid(before, 'ES384'),
+      pqc_kid: await activeKid(before, 'ML-DSA-87'),
+      pqc_hbs_kid: await activeKid(before, 'SLH-DSA-SHA2-128f'),
     });
 
-    const rotation = await rotateRealmKeys(before, E2E_REALM_NAME);
+    const rotation = await rotateRealmKeys(before, E2E_REALM_NAME, { algorithm: 'ES384' });
     expect(rotation.retired.map((key) => key.kid).sort()).toEqual(
-      [oldHeader['kid'], oldHeader['pqc_kid']].sort()
+      [oldHeader['kid'], oldHeader['pqc_kid'], oldHeader['pqc_hbs_kid']].sort()
     );
     await closeAll();
 
     const after = await boot(noKeyVariables(HYBRID));
-    // Introspection hands out the detached ML-DSA-65 signature it stored.
+    // Introspection hands out the detached signatures it stored.
     const introspection = await introspect(after, token);
-    expect(introspection).toMatchObject({ active: true, pqc_alg: 'ML-DSA-65' });
+    expect(introspection).toMatchObject({
+      active: true,
+      pqc_alg: 'ML-DSA-87',
+      pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+    });
     expect(typeof introspection['pqc_signature']).toBe('string');
+    expect(typeof introspection['pqc_hbs_signature']).toBe('string');
 
-    // Both signatures verify, the ML-DSA-65 one with the retired key its
-    // signed pqc_kid names.
+    // Every signature verifies, the post-quantum ones with the retired keys
+    // its signed pqc_kid and pqc_hbs_kid name.
     await expect(
       after.jwtUtils.verifyHybridAccessToken(
         { id: await realmId(after), issuer: ISSUER },
         {
           token,
           pqcSignature: introspection['pqc_signature'] as string,
-          pqcAlg: 'ML-DSA-65',
+          pqcAlg: 'ML-DSA-87',
+          pqcHbsSignature: introspection['pqc_hbs_signature'] as string,
+          pqcHbsAlg: 'SLH-DSA-SHA2-128f',
         },
         { requirePqc: true }
       )
     ).resolves.toMatchObject({ client_id: MACHINE_ID });
 
-    // New tokens name the new pair, and the JWKS lists all four keys.
+    // New tokens name the new set, and the JWKS lists all six keys.
     const newHeader = decodeProtectedHeader(await machineToken(after));
     expect(newHeader).toMatchObject({
       kid: rotation.activated[0].kid,
       pqc_kid: rotation.activated[1].kid,
+      pqc_hbs_kid: rotation.activated[2].kid,
     });
     expect(await jwksKids(after)).toEqual(
       expect.arrayContaining([
         oldHeader['kid'],
         oldHeader['pqc_kid'],
+        oldHeader['pqc_hbs_kid'],
         newHeader['kid'],
         newHeader['pqc_kid'],
+        newHeader['pqc_hbs_kid'],
       ])
     );
   }, 120_000);
@@ -483,12 +499,17 @@ describe('tokens of a retired key verify until its retention ends (#492)', () =>
   it.each(['next', 'compromised'] as const)(
     'refuses a token whose kid names a %s key',
     async (status) => {
-      const before = await boot(variables());
+      // A first boot with no key variable: the realm generates its classical
+      // key, P-384 since #1195. The boot after the change below generates a
+      // new active key of the same algorithm; an Ed25519 key waiting as
+      // `next` would refuse an active ES384 one beside it.
+      await emptyDatabase();
+      const before = await boot(noKeyVariables());
       await resetE2eState(before);
       await seedMachineClient(before);
       const { accessToken } = await userTokens(before);
       const machine = await machineToken(before);
-      const kid = await activeKid(before, 'EdDSA');
+      const kid = await activeKid(before, 'ES384');
 
       // The key that signed the tokens moves to `status` in the table. No
       // signer signs with a `next` key, so a token naming one exists only this

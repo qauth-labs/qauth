@@ -17,8 +17,13 @@ import {
   KeyIdConflictError,
   NextKeyConflictError,
 } from './key-creation-errors';
-import { createKeyFactory, type KeyFactoryOptions, MAX_SCOPE_ID_LENGTH } from './key-factory';
-import { KEY_PURPOSES, type KeyPurpose } from './key-purposes';
+import {
+  createKeyFactory,
+  createRotationKeyFactory,
+  type KeyFactoryOptions,
+  MAX_SCOPE_ID_LENGTH,
+} from './key-factory';
+import { defaultAlgorithmOf, KEY_PURPOSES, type KeyPurpose } from './key-purposes';
 
 const REALM = '0190d7a2-6f4e-7c1a-9b3e-5a8d2c4f6e01';
 const NOW = 1_800_000_000_000;
@@ -176,7 +181,8 @@ describe('createKey', () => {
     });
 
     const definition = KEY_PURPOSES[purpose];
-    expect(key.algorithm).toBe(definition.defaultAlgorithm);
+    // The lead the enabled list names first, for a purpose with two (#1245).
+    expect(key.algorithm).toBe(defaultAlgorithmOf(definition, ED25519_ONLY));
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0].publicJwk !== undefined).toBe(definition.published);
   });
@@ -784,7 +790,9 @@ describe('provisionRealmKeys', () => {
     ).toEqual(['EdDSA', 'ML-DSA-87']);
   });
 
-  it('refuses a realm whose token key has no ML-DSA-65 half once hybrid signing is on', async () => {
+  // #1195: a classical key without its partner is not filled in; the realm
+  // moves to a new set, which the boot step and the rotation create.
+  it('keeps a realm whose token key has no ML-DSA half once hybrid signing is on', async () => {
     const store = createMemoryKeyStore();
     await setup({ store }).factory.provisionRealmKeys(REALM);
     const { factory, wrap } = setup({
@@ -793,9 +801,7 @@ describe('provisionRealmKeys', () => {
       hybridSigning: true,
     });
 
-    await expect(factory.provisionRealmKeys(REALM)).rejects.toMatchObject({
-      reason: 'HYBRID_PAIR_INCOMPLETE',
-    });
+    await expect(factory.provisionRealmKeys(REALM)).resolves.toEqual([]);
     expect(wrap).not.toHaveBeenCalled();
     expect(store.rows).toHaveLength(4);
   });
@@ -1498,9 +1504,12 @@ describe('ES384 token and event keys (#1245)', () => {
     expect(store.rows.map((row) => row.key.algorithm)).not.toContain('EdDSA');
   });
 
-  it('refuses a realm whose ES384 token key has no ML-DSA half once hybrid signing is on', async () => {
+  it('keeps an ES384 token key without its ML-DSA half once hybrid signing is on (#1195)', async () => {
     const store = createMemoryKeyStore();
-    await setup({ store, enabledSignatureAlgorithms: MODES['ecdsa-p384'] }).factory.createKey({
+    const [es384] = await setup({
+      store,
+      enabledSignatureAlgorithms: MODES['ecdsa-p384'],
+    }).factory.createKey({
       realmId: REALM,
       purpose: 'token_signing',
     });
@@ -1510,10 +1519,42 @@ describe('ES384 token and event keys (#1245)', () => {
       hybridSigning: true,
     });
 
-    await expect(factory.provisionRealmKeys(REALM)).rejects.toMatchObject({
-      reason: 'HYBRID_PAIR_INCOMPLETE',
-      message: expect.stringContaining('a pair is EdDSA or ES384 and one of ML-DSA-65, ML-DSA-87'),
+    const created = await factory.provisionRealmKeys(REALM);
+    expect(created.filter((key) => key.purpose === 'token_signing')).toEqual([]);
+    expect(
+      store.rows.filter(({ key }) => key.purpose === 'token_signing').map(({ key }) => key.kid)
+    ).toEqual([es384.kid]);
+  });
+
+  it('creates the planned next ES384 set beside an active EdDSA key, and nothing else (#1195)', async () => {
+    const store = createMemoryKeyStore();
+    const [ed25519] = await setup({
+      store,
+      enabledSignatureAlgorithms: MODES.ed25519,
+    }).factory.createKey({
+      realmId: REALM,
+      purpose: 'token_signing',
     });
+    const rotation = createRotationKeyFactory({
+      store,
+      kekProvider: localProvider({ KEK: KEK_A }),
+      enabledSignatureAlgorithms: MODES['ecdsa-p384+ml-dsa-87'],
+      hybridSigning: true,
+      now: () => NOW,
+    });
+    const created = await rotation.createPlannedNextKey(
+      { realmId: REALM, purpose: 'token_signing', algorithm: 'ES384' },
+      NOW + 7 * 86_400_000
+    );
+    expect(created.map((key) => [key.algorithm, key.status, key.activateAt])).toEqual([
+      ['ES384', 'next', NOW + 7 * 86_400_000],
+      ['ML-DSA-87', 'next', NOW + 7 * 86_400_000],
+    ]);
+    expect(store.rows.find(({ key }) => key.kid === ed25519.kid)?.key.status).toBe('active');
+    // Anything but a planned switch is still refused.
+    await expect(
+      rotation.createKey({ realmId: REALM, purpose: 'token_signing', algorithm: 'ES384' })
+    ).rejects.toMatchObject({ reason: 'CLASSICAL_ALGORITHM_CONFLICT' });
   });
 
   it.each(['active', 'next'] as const)(
@@ -1577,7 +1618,7 @@ describe('ES384 token and event keys (#1245)', () => {
     expect(() =>
       setup({ enabledSignatureAlgorithms: MODES['ecdsa-p384'], hybridSigning: true })
     ).toThrow(
-      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ed25519+ml-dsa-65', 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' or 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'."
+      "HYBRID_SIGNING_ENABLED=true requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f' (the default), 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-87' or 'ecdsa-p384+ml-dsa-65'."
     );
   });
 });
@@ -1668,17 +1709,16 @@ describe('hash-based keys of a hybrid set (#1248)', () => {
     ).rejects.toMatchObject({ reason: 'NO_HYBRID_PAIR' });
   });
 
-  it('provisions the three keys for a new realm, and refuses a set without its SLH-DSA key', async () => {
+  it('provisions the three keys for a new realm, and never fills in a set without its SLH-DSA key', async () => {
     const store = createMemoryKeyStore();
     const before = setup({ store, enabledSignatureAlgorithms: ML_DSA_87, hybridSigning: true });
     await before.factory.provisionRealmKeys(REALM);
     const after = setup({ store, enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
 
-    // A key never joins a set that exists: the realm moves to a new set.
-    await expect(after.factory.provisionRealmKeys(REALM)).rejects.toMatchObject({
-      reason: 'HYBRID_PAIR_INCOMPLETE',
-    });
-    await expect(after.factory.provisionRealmKeys(REALM)).rejects.toThrow('SLH-DSA');
+    // A key never joins a set that exists: the realm moves to a new set
+    // (#1195), which the boot step and the rotation create.
+    const added = await after.factory.provisionRealmKeys(REALM);
+    expect(added.filter((key) => key.purpose === 'token_signing')).toEqual([]);
 
     const fresh = setup({ enabledSignatureAlgorithms: SLH_87, hybridSigning: true });
     const created = await fresh.factory.provisionRealmKeys(REALM);

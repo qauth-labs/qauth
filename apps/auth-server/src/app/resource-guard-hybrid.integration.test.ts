@@ -28,11 +28,12 @@ import {
  * Postgres and Redis.
  *
  * A Fastify route behind the guard's plugin accepts a token the token
- * endpoint issued, in `pqc: 'required'` mode: the guard verifies its Ed25519
- * signature against the realm JWKS, fetches its detached ML-DSA-65 signature
- * over introspection, takes the ML-DSA key from the same JWKS by the signed
- * `pqc_kid`, and verifies it. With `pqc` left unset, the guard sees the AKP
- * key in the realm JWKS and refuses a token signed with Ed25519 alone.
+ * endpoint issued, in `pqc: 'required'` mode: the guard verifies its classical
+ * signature against the realm JWKS, fetches its detached ML-DSA-87 and
+ * SLH-DSA-SHA2-128f signatures over introspection, takes the post-quantum
+ * keys from the same JWKS by the signed `pqc_kid` and `pqc_hbs_kid`, and
+ * verifies them. With `pqc` left unset, the guard sees the AKP key in the
+ * realm JWKS and refuses a token signed with its classical key alone.
  *
  * Without introspection credentials (ADR-022 §4, #1234), the guard takes the
  * signature from the reference endpoint the realm's metadata names, once per
@@ -48,7 +49,9 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-const HYBRID = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+// The default (#1195): a P-384 key with ML-DSA-87 and SLH-DSA-SHA2-128f, so a
+// token carries two detached signatures, and the guard checks both.
+const HYBRID = { HYBRID_SIGNING_ENABLED: 'true' };
 /** The harness realm's issuer (`JWT_ISSUER` of `baseEnvironment`). */
 const ISSUER = 'https://auth.example.com';
 /** The resource server the guard protects: the machine client's tokens name it in `aud`. */
@@ -231,7 +234,10 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     "accepts a real hybrid token in pqc: 'required' mode (%s validation)",
     async (validationMode) => {
       const token = await machineToken();
-      expect(decodeProtectedHeader(token)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+      expect(decodeProtectedHeader(token)).toMatchObject({
+        pqc_alg: 'ML-DSA-87',
+        pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+      });
       const { fetch, requests } = fetchThrough(app());
       const rs = await resourceServer({ pqc: 'required', validationMode, fetch });
       try {
@@ -275,7 +281,7 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
     }
   }, 60_000);
 
-  it('accepts a real hybrid token whose signature the client passes in the PQC-Signature header (#1234)', async () => {
+  it('accepts a real hybrid token whose ML-DSA signature the client passes in the PQC-Signature header (#1234)', async () => {
     const { access_token: token, access_token_pqc_signature: signature } =
       await machineTokenResponse();
     expect(signature).toEqual(expect.any(String));
@@ -290,14 +296,17 @@ describe('resource-guard verifies a real hybrid token (#741)', () => {
       });
       expect(response.statusCode, response.body).toBe(200);
       expect(response.json()).toEqual({ pqcVerified: true });
-      expect(requests.get('/pqc/signature')).toBeUndefined();
+      // The field carries the ML-DSA signature only. The token's set has an
+      // SLH-DSA key too (#1195), and the guard asks the reference endpoint,
+      // once, for the hash-based one.
+      expect(requests.get('/pqc/signature')).toBe(1);
       expect(requests.get('/oauth/introspect')).toBeUndefined();
     } finally {
       await rs.close();
     }
   }, 60_000);
 
-  it('refuses a token signed with Ed25519 alone with pqc unset, as the realm JWKS publishes an AKP key', async () => {
+  it('refuses a token signed with its classical key alone with pqc unset, as the realm JWKS publishes an AKP key', async () => {
     const jwks = await app().inject({ method: 'GET', url: '/.well-known/jwks.json' });
     expect(jwks.json<{ keys: { kty: string }[] }>().keys.map((key) => key.kty)).toContain('AKP');
     const classical = await app().jwtUtils.signAccessToken(await realm(app()), {

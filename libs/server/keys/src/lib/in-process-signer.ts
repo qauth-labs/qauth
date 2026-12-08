@@ -60,6 +60,7 @@ import { isScopeId, MAX_SCOPE_ID_LENGTH } from './key-factory';
 import { HYBRID_MODE_REQUIRED } from './key-generation';
 import {
   defaultAlgorithmOf,
+  isLeadAlgorithm,
   KEY_PURPOSES,
   type KeyPurpose,
   type KeyPurposeDefinition,
@@ -653,8 +654,26 @@ export function createInProcessSignerWithKeyLists(
     algorithm: string,
     scopeId: string | null = null
   ): Promise<SignerKeyRecord> {
-    const record = signingKeyOf(await listKeys(realmId, purpose, scopeId), algorithm, now());
-    if (record === undefined) {
+    const records = await listKeys(realmId, purpose, scopeId);
+    const definition: KeyPurposeDefinition = KEY_PURPOSES[purpose];
+    // A classical key of a purpose with two (#1245) is found by its key
+    // place, so that a switch from one to the other (#1195) leaves the old
+    // key signing until it takes effect; it signs only under its own
+    // algorithm.
+    const at = now();
+    const byPlace =
+      leadAlgorithmsOf(definition).length > 1 && isLeadAlgorithm(definition, algorithm);
+    let record = byPlace
+      ? signingLeadOf(records, definition, at)
+      : signingKeyOf(records, algorithm, at);
+    // A caller that names the other classical algorithm during that switch's
+    // delay, as the ID token does once the new key is active in the store,
+    // gets the new key, published since the set was planned: as a key alone
+    // signs before its activation (`signingKeyOf`).
+    if (byPlace && record !== undefined && record.algorithm !== algorithm) {
+      record = signingKeyOf(records, algorithm, at);
+    }
+    if (record === undefined || record.algorithm !== algorithm) {
       throw new SignerKeyNotFoundError(realmId, purpose, { algorithm });
     }
     return record;
@@ -1109,13 +1128,20 @@ export function createInProcessSignerWithKeyLists(
         // (#1198), and its third, where it has one, the hash-based key,
         // SLH-DSA-SHA2-128f (#1248): found through the set, never by its
         // algorithm.
-        const classical = leadAlgorithmOf(
-          records,
-          KEY_PURPOSES.token_signing,
-          enabledSignatureAlgorithms,
-          at
-        );
-        const edRecord = signingKeyOf(records, classical, at);
+        const edRecord = signingLeadOf(records, KEY_PURPOSES.token_signing, at);
+        const classical =
+          edRecord?.algorithm ??
+          leadAlgorithmOf(records, KEY_PURPOSES.token_signing, enabledSignatureAlgorithms, at);
+        // A classical key with no set at all is a realm that moves to one
+        // (#1195): its access tokens are classical until the switch, and the
+        // caller signs them through signJws. A set that lacks a key is no
+        // such case: nothing is signed.
+        if (edRecord !== undefined && edRecord.pairId === null) {
+          throw new SignerRequestRefusedError(
+            'NO_HYBRID_SET',
+            `The realm's ${edRecord.algorithm} token key has no hybrid set yet: it moves to one at its next switch, and signs classical access tokens until then`
+          );
+        }
         const set = edRecord === undefined ? undefined : hybridSetOf(records, edRecord);
         if (edRecord === undefined || set === undefined || !isJwsKeyAlgorithm(classical)) {
           throw new SignerKeyNotFoundError(realmId, 'token_signing', {
@@ -1803,18 +1829,36 @@ function leadAlgorithmOf(
   at: number
 ): string {
   const fallback = defaultAlgorithmOf(definition, enabledSignatureAlgorithms);
-  const leads = leadAlgorithmsOf(definition);
-  if (leads.length < 2) return fallback;
-  // Never reached while the key factory holds a realm to one; ranked so that
-  // the choice is still the same on every node.
-  const rank = (algorithm: string) => {
-    const index = enabledSignatureAlgorithms.indexOf(algorithm);
-    return index === -1 ? Number.MAX_SAFE_INTEGER : index;
-  };
-  const signing = [...leads]
-    .sort((a, b) => rank(a) - rank(b))
-    .find((algorithm) => signingKeyOf(records, algorithm, at) !== undefined);
-  return signing ?? fallback;
+  if (leadAlgorithmsOf(definition).length < 2) return fallback;
+  return signingLeadOf(records, definition, at)?.algorithm ?? fallback;
+}
+
+/**
+ * The classical key of a purpose whose keys may be EdDSA or ES384 (#1245)
+ * that signs at `at`: {@link signingKeyOf} over the two as one key place. A
+ * realm holds one active key of either, so a switch from one to the other
+ * (#1195) leaves the retired key signing until the switch takes effect, as a
+ * switch within one algorithm does. `undefined` with no active key, or two.
+ */
+function signingLeadOf(
+  records: readonly SignerKeyRecord[],
+  definition: KeyPurposeDefinition,
+  at: number
+): SignerKeyRecord | undefined {
+  const active = records.filter(
+    (key) => key.status === 'active' && isLeadAlgorithm(definition, key.algorithm)
+  );
+  if (active.length !== 1) return undefined;
+  const [key] = active;
+  if (key.activateAt === null || key.activateAt <= at) return key;
+  const outgoing = records.filter(
+    (record) =>
+      record.status === 'retired' &&
+      isLeadAlgorithm(definition, record.algorithm) &&
+      record.retireAt !== null &&
+      record.retireAt > at
+  );
+  return outgoing.length === 1 ? outgoing[0] : key;
 }
 
 /**

@@ -12,7 +12,11 @@
  */
 import { createPrivateKey } from 'node:crypto';
 
-import { deriveMlDsaPublicKey, getSignatureBackend } from '@qauth-labs/core-crypto';
+import {
+  deriveMlDsaPublicKey,
+  getSignatureBackend,
+  type SignatureAlgorithm,
+} from '@qauth-labs/core-crypto';
 import {
   requireDockerOrSkip,
   type StartedPostgres,
@@ -27,6 +31,7 @@ import { createPgKeyStore } from '../testing/pg-key-store';
 import { openKeyMaterial } from './envelope';
 import { createKeyFactory, type KeyFactoryOptions } from './key-factory';
 import {
+  defaultAlgorithmOf,
   isHashBasedCompanion,
   isHybridCompanion,
   isLeadAlgorithm,
@@ -71,6 +76,8 @@ interface PublicKeyRow {
 }
 
 const NOW = 1_800_000_000_000;
+/** What SIGNING_ALGORITHM_MODE=ecdsa-p384 enables, the mode of a deployment with hybrid signing off (#1195). */
+const CLASSICAL_MODE: readonly SignatureAlgorithm[] = ['ES384', 'EdDSA'];
 const PKCS8_ALGORITHMS: readonly KeyAlgorithm[] = ['EdDSA', 'ES384', 'RS256', 'ES256', 'ECDH-ES'];
 
 /**
@@ -128,16 +135,24 @@ describe('key creation integration (real Postgres)', () => {
     return createKeyFactory<PoolClient>({
       store: createPgKeyStore(db()),
       kekProvider,
-      enabledSignatureAlgorithms: ['EdDSA'],
+      enabledSignatureAlgorithms: CLASSICAL_MODE,
       hybridSigning: false,
       now: () => NOW,
       ...overrides,
     });
   }
 
-  // What SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 enables (#1198, #1241).
+  // What SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-65 enables (#1198, #1241,
+  // #1195): the mode names no SLH-DSA key, so a set is a pair.
   const hybridOn = {
-    enabledSignatureAlgorithms: ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44'],
+    enabledSignatureAlgorithms: [
+      'ES384',
+      'ML-DSA-65',
+      'ML-DSA-87',
+      'ML-DSA-44',
+      'EdDSA',
+      'SLH-DSA-SHA2-128f',
+    ],
     hybridSigning: true,
   } as const;
 
@@ -258,7 +273,7 @@ describe('key creation integration (real Postgres)', () => {
       expect(row).toMatchObject({
         purpose,
         scope_id: scopeFor(purpose) ?? null,
-        algorithm: definition.defaultAlgorithm,
+        algorithm: defaultAlgorithmOf(definition, CLASSICAL_MODE),
         kid: created.kid,
         status: 'active',
         pair_id: null,
@@ -278,7 +293,7 @@ describe('key creation integration (real Postgres)', () => {
       expect(published[0]).toMatchObject({
         kid: created.kid,
         purpose,
-        algorithm: definition.defaultAlgorithm,
+        algorithm: defaultAlgorithmOf(definition, CLASSICAL_MODE),
         status: 'active',
         publish_at: String(NOW),
       });
@@ -311,7 +326,7 @@ describe('key creation integration (real Postgres)', () => {
         companion: 'ML-DSA-87',
         status: 'next',
       });
-      // ES384 keys come in a realm of their own, which signs with them (#1245).
+      // A realm whose mode lists ES384 and ML-DSA-87 beside ML-DSA-65, for its token and event keys (#1245).
       const p384RealmId = await seedRealm();
       const p384 = factory({
         enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
@@ -381,13 +396,13 @@ describe('key creation integration (real Postgres)', () => {
       const created = await factory(hybridOn).createKey({ realmId, purpose: 'token_signing' });
 
       const rows = await keyRows(realmId);
-      expect(rows.map((row) => row.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
+      expect(rows.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
       expect(rows[0].pair_id).not.toBeNull();
       expect(rows[1].pair_id).toBe(rows[0].pair_id);
       expect(created[0].pairId).toBe(rows[0].pair_id);
 
       const published = await publicRows(realmId);
-      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'OKP']);
+      expect(published.map((row) => row.public_jwk['kty']).sort()).toEqual(['AKP', 'EC']);
       for (const row of rows) {
         const material = await open(row);
         const publicRow = published.find((candidate) => candidate.kid === row.kid);
@@ -401,7 +416,7 @@ describe('key creation integration (real Postgres)', () => {
       await factory().createKey({ realmId, purpose: 'token_signing' });
 
       const rows = await keyRows(realmId);
-      expect(rows.map((row) => [row.algorithm, row.pair_id])).toEqual([['EdDSA', null]]);
+      expect(rows.map((row) => [row.algorithm, row.pair_id])).toEqual([['ES384', null]]);
     });
   });
 
@@ -414,8 +429,8 @@ describe('key creation integration (real Postgres)', () => {
       expect(created).toHaveLength(4);
       const rows = await keyRows(realmId);
       expect(rows.map((row) => [row.purpose, row.algorithm, row.status])).toEqual([
-        ['token_signing', 'EdDSA', 'active'],
-        ['event_signing', 'EdDSA', 'active'],
+        ['token_signing', 'ES384', 'active'],
+        ['event_signing', 'ES384', 'active'],
         ['cookie_hmac', 'HS256', 'active'],
         ['data_at_rest', 'A256GCM', 'active'],
       ]);
@@ -456,7 +471,7 @@ describe('key creation integration (real Postgres)', () => {
       const rows = await keyRows(realmId);
       expect(rows).toHaveLength(5);
       const tokenKeys = rows.filter((row) => row.purpose === 'token_signing');
-      expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
+      expect(tokenKeys.map((row) => row.algorithm).sort()).toEqual(['ES384', 'ML-DSA-65']);
       expect(tokenKeys[0].pair_id).not.toBeNull();
       expect(tokenKeys[1].pair_id).toBe(tokenKeys[0].pair_id);
     });

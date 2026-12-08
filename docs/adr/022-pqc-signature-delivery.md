@@ -167,6 +167,8 @@
 > - **Positive.** A relying party or a resource server that verifies RFC 9964 moves to post-quantum tokens when it is ready, one at a time, without the carrier. ML-DSA-44 suits a verifier with tight size limits.
 > - **Negative.** A classical verifier cannot verify a plain ML-DSA token, and the token holds only while ML-DSA holds. Its signature is 3.2 KB in base64url for ML-DSA-44, 4.4 KB for ML-DSA-65 and 6.2 KB for ML-DSA-87. A realm may hold three more keys, each 1.8 to 3.5 KB in the JWKS.
 > - **Neutral.** Every `SIGNING_ALGORITHM_MODE` that names an ML-DSA set enables ML-DSA-44 as well, which signs only plain tokens.
+>
+> **Amendment (2026-12-08, #1195): a verifier requires the signatures of the set of the token's own key.** This record's rule, that a verifier requires the post-quantum signatures once the issuer publishes their keys, refuses the classical tokens a realm signs while it waits for its first set. #1195 pre-publishes that set ([ADR-005](./005-pqc-hybrid-signing.md), its 2026-12-08 amendment). The realm JWKS therefore names the set of each classical token key in a `pqc_algs` member, and `@qauth-labs/resource-guard`, with its `pqc` policy unset, requires the signatures that member names for the key that verified the token. It requires the hash-based signature when the member names an SLH-DSA algorithm. A key outside any set carries `[]`, and its tokens need no post-quantum signature. A JWKS without the member keeps this record's rule. A token of a set is held to every signature of its set, as before.
 
 ## Context
 

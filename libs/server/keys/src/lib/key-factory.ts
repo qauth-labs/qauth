@@ -26,8 +26,6 @@ import {
   defaultAlgorithmOf,
   defaultCompanionOf,
   hybridCompanionsOf,
-  isHashBasedCompanion,
-  isHybridCompanion,
   isKeyPurpose,
   isLeadAlgorithm,
   isSetCompanion,
@@ -298,12 +296,15 @@ export interface KeyFactory<Tx> {
    * @returns the keys it created; empty when the realm lacked none.
    * @throws KeyCreationRefusedError (`INVALID_REALM_ID`) when the realm id is
    *   not a UUID, before the store is read.
+   * A realm whose active classical key is not the set the mode gives a new
+   * realm, such as an Ed25519 key alone with hybrid signing on, keeps it
+   * here: creating the missing keys beside it would leave keys that do not
+   * rotate together. It moves to a new set instead (#1195), which the key
+   * boot step and the scheduled rotation create.
+   *
    * @throws KeyCreationRefusedError (`HYBRID_PAIR_INCOMPLETE`) when hybrid
-   *   signing is on and the realm holds only one active key of the
-   *   `token_signing` pair, or, under a `SIGNING_ALGORITHM_MODE` that names
-   *   the hash-based set, a set without its SLH-DSA key (#1248). Creating the
-   *   missing key alone would leave keys that do not rotate together; a
-   *   rotation to a new set fixes it (#542).
+   *   signing is on and the realm holds an active key of a set's second or
+   *   third algorithm without an active classical key.
    */
   provisionRealmKeys(
     realmId: string,
@@ -354,6 +355,11 @@ export interface RotationKeyFactory<Tx> extends KeyFactory<Tx> {
    * written as its `activateAt`. The scheduled rotation switches to such a
    * key once its pre-publication window has run, and to any other `next` key
    * once the active key's period has run as well.
+   *
+   * The key may be of the other classical algorithm of the purpose than its
+   * active key (EdDSA and ES384, #1245): the switch moves the realm from one
+   * to the other (#1195), and the realm still signs with one classical key at
+   * a time. `createKey` refuses that.
    *
    * @throws TypeError when `activatesAt` is not a whole, non-negative number
    */
@@ -609,8 +615,17 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
    * Check every new key against the realm, then store the keys, inside `tx`:
    * its `kid` must be new, and an `active` key must be the only active key of
    * its realm, purpose, scope and algorithm.
+   *
+   * `plannedSwitch` marks the `next` keys of a planned switch
+   * (`createPlannedNextKey`): such a key may be of the other classical
+   * algorithm than the realm's active key, which it replaces at the switch
+   * (#1195).
    */
-  async function writeKeys(prepared: readonly PreparedKey[], tx: Tx): Promise<CreatedKey[]> {
+  async function writeKeys(
+    prepared: readonly PreparedKey[],
+    tx: Tx,
+    plannedSwitch = false
+  ): Promise<CreatedKey[]> {
     const seen = new Set<string>();
     for (const { created } of prepared) {
       if (seen.has(created.kid)) throw new KeyIdConflictError(created.kid);
@@ -621,8 +636,10 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       const definition: KeyPurposeDefinition = KEY_PURPOSES[created.purpose];
       // A realm signs with one classical algorithm (#1245): no active or next
       // ES384 key beside an active or next EdDSA one, nor the reverse. Moving
-      // a realm to another is a planned switch (#1195), never a key created
-      // beside the old one, so the signer never has two to choose from.
+      // a realm to another is a planned switch (#1195): its `next` key waits
+      // beside the active key of the other algorithm, and the switch retires
+      // that key as it activates the new one, so the signer never has two
+      // keys that sign to choose from.
       if ((definition.leadAlgorithms?.length ?? 0) > 1) {
         const other = (
           await store.listByRealm(
@@ -632,7 +649,8 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
           )
         ).find(
           (key) =>
-            (key.status === 'active' || key.status === 'next') &&
+            (key.status === 'next' ||
+              (key.status === 'active' && !(plannedSwitch && created.status === 'next'))) &&
             key.algorithm !== created.algorithm &&
             isLeadAlgorithm(definition, key.algorithm) &&
             isLeadAlgorithm(definition, created.algorithm)
@@ -677,7 +695,7 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
       throw new TypeError('A planned activation is a whole, non-negative number of epoch ms');
     }
     const prepared = await prepareKeys(resolveRequest({ ...input, status: 'next' }), activatesAt);
-    return store.transaction((tx) => writeKeys(prepared, tx), input.tx);
+    return store.transaction((tx) => writeKeys(prepared, tx, true), input.tx);
   }
 
   const factory: KeyFactory<Tx> = Object.freeze({
@@ -812,11 +830,12 @@ function keyFactoryParts<Tx>(options: KeyFactoryOptions<Tx>): {
                 (pairs && isSetCompanion(definition, algorithm))
             );
           const lead = present.some((algorithm) => isLeadAlgorithm(definition, algorithm));
-          const second = present.some((algorithm) => isHybridCompanion(definition, algorithm));
-          const hashBased =
-            third === undefined ||
-            present.some((algorithm) => isHashBasedCompanion(definition, algorithm));
-          if (lead && (!pairs || (second && hashBased))) continue;
+          // A classical key whose set is not complete for the mode, or not
+          // of the mode's algorithm, is not filled in: the realm moves to a
+          // new set (#1195, `keyMoveOf`), which the key boot step and the
+          // scheduled rotation create, and its classical key signs alone
+          // until the switch.
+          if (lead) continue;
           if (present.length > 0) {
             throw new KeyCreationRefusedError(
               'HYBRID_PAIR_INCOMPLETE',

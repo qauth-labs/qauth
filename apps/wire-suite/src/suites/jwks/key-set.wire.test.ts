@@ -20,6 +20,16 @@ const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'] as const;
  */
 const ML_DSA_ALGORITHMS = ['ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87'];
 
+/**
+ * The hash-based set a published key may be of: the third key of a hybrid
+ * set (ADR-022, the 2026-12-05 amendment), which signs only beside a
+ * classical and an ML-DSA signature, so no ID token's algorithm.
+ */
+const SLH_DSA_ALGORITHMS = ['SLH-DSA-SHA2-128f'];
+
+/** The classical algorithms of a realm's token key, which name their set. */
+const CLASSICAL_TOKEN_ALGORITHMS = ['EdDSA', 'ES384'];
+
 /** `application/jwk-set+json` (RFC 7517 §8.5); plain JSON is accepted too. */
 const JWK_SET_CONTENT_TYPE = /^application\/(jwk-set\+)?json\b/i;
 
@@ -79,9 +89,11 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
     for (const key of keys) {
       if (key['use'] !== undefined) expect(key['use'], JSON.stringify(key)).toBe('sig');
       expect(key['alg'], JSON.stringify(key)).toBeTypeOf('string');
-      // A hybrid pair's ML-DSA key signs beside a classical signature; it is
-      // never an ID token's only algorithm, so discovery does not list it.
-      if (!ML_DSA_ALGORITHMS.includes(key['alg'] as string)) {
+      // A hybrid set's ML-DSA and SLH-DSA keys sign beside a classical
+      // signature; neither is an ID token's only algorithm, so discovery
+      // does not list them.
+      const algorithm = key['alg'] as string;
+      if (!ML_DSA_ALGORITHMS.includes(algorithm) && !SLH_DSA_ALGORITHMS.includes(algorithm)) {
         expect(advertised, JSON.stringify(key)).toContain(key['alg']);
       }
     }
@@ -91,6 +103,32 @@ describe('[GET /.well-known/jwks.json] RFC 7517 §5 — the JWK Set at the disco
         keys.some((key) => key['alg'] === algorithm),
         `no published key for ${algorithm}`
       ).toBe(true);
+    }
+  });
+
+  it('names the post-quantum algorithms of each classical token key\'s set in "pqc_algs", each with a published key (ADR-022, the 2026-12-08 amendment)', async () => {
+    const keys = await discoveredKeySet();
+    const postQuantum = new Set(
+      keys.filter((key) => key['kty'] === 'AKP').map((key) => key['alg'] as string)
+    );
+
+    for (const key of keys) {
+      if (key['kty'] === 'AKP' || !CLASSICAL_TOKEN_ALGORITHMS.includes(key['alg'] as string)) {
+        expect(key, JSON.stringify(key)).not.toHaveProperty('pqc_algs');
+        continue;
+      }
+      // `[]` for a key outside any set, whose tokens carry no post-quantum
+      // signature; otherwise the algorithms a token of it carries beside its
+      // classical signature, each the `alg` of a key a verifier finds here.
+      const algorithms = key['pqc_algs'];
+      expect(Array.isArray(algorithms), JSON.stringify(key)).toBe(true);
+      for (const algorithm of algorithms as unknown[]) {
+        expect(algorithm, JSON.stringify(key)).toBeTypeOf('string');
+        expect(
+          postQuantum.has(algorithm as string),
+          `no published key for ${String(algorithm)}`
+        ).toBe(true);
+      }
     }
   });
 });

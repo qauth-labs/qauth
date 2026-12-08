@@ -320,6 +320,13 @@ export const REQUIRED_TEST_ENVIRONMENT: Record<string, string> = Object.freeze({
   DEFAULT_REALM_NAME: E2E_REALM_NAME,
   ENABLE_SWAGGER: 'false',
   LOG_LEVEL: 'fatal',
+  // Hybrid signing is on by default since 0.3.0 (#1195). With it on, a key
+  // variable holding a lone Ed25519 key, as the suites pass, stops the boot,
+  // and a spawned src/main.ts that signs ML-DSA refuses to start without the
+  // native binding. The suites sign classical tokens with that key, as
+  // before; a suite about hybrid signing turns it on, and a suite about the
+  // default deployment leaves both out.
+  HYBRID_SIGNING_ENABLED: 'false',
 });
 
 /** The environment every booted deployment starts from. */

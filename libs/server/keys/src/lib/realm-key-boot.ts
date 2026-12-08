@@ -16,15 +16,23 @@ import {
   KeyCreationRefusedError,
   KeyIdConflictError,
 } from './key-creation-errors';
-import { type CreatedKey, createKeyFactory, type KeyFactoryOptions } from './key-factory';
+import {
+  type CreatedKey,
+  createRotationKeyFactory,
+  type KeyFactoryOptions,
+  type RotationKeyFactory,
+} from './key-factory';
 import { generateKeyMaterial, jwkThumbprintKid } from './key-generation';
 import {
+  DEFAULT_KEY_PREPUBLISH_DAYS,
   isLeadAlgorithm,
   KEY_PURPOSES,
+  type KeyAlgorithm,
   type KeyPurposeDefinition,
   namesHashBasedSet,
   shareKeyPlace,
 } from './key-purposes';
+import { keyMoveOf, type KeyMoveReason } from './key-rotation-plan';
 import type { RealmKeyStore, StoredKeyStatus, StoredKeySummary } from './key-store';
 import { publicKeyIdentity } from './published-keys';
 import { isRealmId } from './realm-id';
@@ -59,10 +67,22 @@ import type { WrappedSignerKey } from './signer-key-store';
  *    an imported hybrid pair gets a new SLH-DSA-SHA2-128f key under its
  *    `pair_id`, generated in the same transaction: no variable holds one, and
  *    the three keys are one new set, so no key joins a set that existed.
- * 5. `provisionRealmKeys` creates the standard keys still missing:
+ * 5. A realm whose token key set is not the one `SIGNING_ALGORITHM_MODE`
+ *    gives a new realm, such as an Ed25519 key alone or in an Ed25519 and
+ *    ML-DSA-65 pair, moves to it once (#1195, `keyMoveOf`): a new set, a P-384
+ *    key with an ML-DSA-87 and an SLH-DSA-SHA2-128f key by default, or a
+ *    P-384 key alone with hybrid signing off, is created as `next` keys,
+ *    published at once and planned to sign once the pre-publication window
+ *    has run (`createPlannedNextKey`); the scheduled rotation writes the
+ *    switch, and the old keys retire like rotated keys. A realm with a `next`
+ *    key waiting moves after that key's switch. A key a variable holds is
+ *    the operator's: its realm does not move, and the step logs what to do,
+ *    or, with hybrid signing on and a classical key without a partner,
+ *    refuses to boot.
+ * 6. `provisionRealmKeys` creates the standard keys still missing:
  *    `event_signing` and `data_at_rest`, and `token_signing` and `cookie_hmac`
  *    on a fresh deployment.
- * 6. A fresh realm, one that had no `token_signing` key and imported none,
+ * 7. A fresh realm, one that had no `token_signing` key and imported none,
  *    also gets an RS256 `token_signing` key: OpenID Connect requires an OP to
  *    sign ID tokens with RS256.
  *
@@ -159,6 +179,45 @@ export interface InactiveKeyOutcome extends EnvironmentKeyOutcome {
   readonly activeKid: string | null;
 }
 
+/**
+ * What the boot step did about moving the realm's token key set to the one
+ * the mode gives a new realm (#1195).
+ *
+ * - `planned`: it created the new set as `next` keys, which sign from
+ *   `activatesAt`, once the scheduled rotation writes the switch.
+ * - `waiting`: a `next` key waits already, or a switch is still ahead; the
+ *   realm moves after it, at a later boot or rotation run.
+ * - `held`: a key variable holds the realm's classical key, so the realm
+ *   keeps it.
+ */
+export type RealmKeyMoveOutcome =
+  | {
+      readonly kind: 'planned';
+      readonly fromKid: string;
+      readonly fromAlgorithm: KeyAlgorithm;
+      readonly reasons: readonly KeyMoveReason[];
+      readonly keys: readonly CreatedKey[];
+      readonly activatesAt: number;
+    }
+  | {
+      readonly kind: 'waiting';
+      readonly fromKid: string;
+      readonly fromAlgorithm: KeyAlgorithm;
+      readonly reasons: readonly KeyMoveReason[];
+      /** The `next` key that waits, or `null` when a switch to the active key is still ahead. */
+      readonly nextKid: string | null;
+    }
+  | {
+      readonly kind: 'held';
+      readonly fromKid: string;
+      readonly fromAlgorithm: KeyAlgorithm;
+      readonly reasons: readonly KeyMoveReason[];
+      /** The algorithm of the classical key the realm would move to. */
+      readonly algorithm: KeyAlgorithm;
+      /** The variables that hold the key. */
+      readonly variables: readonly string[];
+    };
+
 /** What {@link bootRealmKeys} did. */
 export interface RealmKeysBootResult {
   /** The configured keys this boot imported, replacements included. */
@@ -169,8 +228,13 @@ export interface RealmKeysBootResult {
   readonly alreadyStored: readonly EnvironmentKeyOutcome[];
   /** The configured keys the store holds, but not as its active key. Nothing changed for them. */
   readonly inactive: readonly InactiveKeyOutcome[];
-  /** The keys this boot generated: the missing standard keys, and RS256 on a fresh realm. */
+  /**
+   * The keys this boot generated: the missing standard keys, RS256 on a
+   * fresh realm, and the set a realm moves to (#1195).
+   */
   readonly generated: readonly CreatedKey[];
+  /** The move of the realm's token key set (#1195), or `undefined` when it need not move. */
+  readonly move: RealmKeyMoveOutcome | undefined;
 }
 
 /**
@@ -205,7 +269,8 @@ export async function bootRealmKeys<Tx>(
       'The ML-DSA-65 key is imported only with HYBRID_SIGNING_ENABLED on: it is stored as the second key of a hybrid pair.'
     );
   }
-  const factory = createKeyFactory({
+  const prepublishMs = options.prepublishMs ?? DEFAULT_KEY_PREPUBLISH_DAYS * DAY_MS;
+  const factory = createRotationKeyFactory({
     store,
     kekProvider,
     enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
@@ -213,6 +278,10 @@ export async function bootRealmKeys<Tx>(
     ...(options.federationOperator === undefined
       ? {}
       : { federationOperator: options.federationOperator }),
+    prepublishMs,
+    ...(options.retiredRetentionMs === undefined
+      ? {}
+      : { retiredRetentionMs: options.retiredRetentionMs }),
     now,
   });
 
@@ -259,6 +328,27 @@ export async function bootRealmKeys<Tx>(
           await completeImportedSet(store, kekProvider, realmId, pairId, options, at, tx)
         );
       }
+      // The token keys the variables hold, imported now or before: the
+      // operator's, which never move.
+      const held = new Map<string, readonly string[]>();
+      for (const key of [...imported, ...alreadyStored]) {
+        if (key.purpose === 'token_signing') held.set(key.kid, key.variables);
+      }
+      const importedNow = new Set(
+        imported.filter((key) => key.purpose === 'token_signing').map((key) => key.kid)
+      );
+      const move = await moveTokenKeys(
+        factory,
+        store,
+        realmId,
+        options,
+        held,
+        importedNow,
+        at,
+        prepublishMs,
+        tx
+      );
+      if (move?.kind === 'planned') generated.push(...move.keys);
       generated.push(...(await factory.provisionRealmKeys(realmId, { tx })));
       const fresh =
         tokenKeysBefore.length === 0 && !toImport.some((key) => key.purpose === 'token_signing');
@@ -272,11 +362,114 @@ export async function bootRealmKeys<Tx>(
           }))
         );
       }
-      return { imported, replaced, alreadyStored, inactive, generated };
+      return { imported, replaced, alreadyStored, inactive, generated, move };
     });
   } finally {
     for (const key of keys) key.material.fill(0);
   }
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Move the realm's token key set to the one the mode gives a new realm, once
+ * (#1195; ADR-005 and ADR-022, the 2026-12-05 amendments): create the new
+ * set as planned `next` keys, published now and signing once the
+ * pre-publication window has run. See {@link RealmKeyMoveOutcome}.
+ *
+ * @throws InvalidConfigurationError when a variable holds the realm's
+ *   classical key, hybrid signing is on and the key has no ML-DSA partner:
+ *   the realm could sign no hybrid token, and QAuth never moves a key the
+ *   operator holds
+ */
+async function moveTokenKeys<Tx>(
+  factory: RotationKeyFactory<Tx>,
+  store: RealmKeyBootStore<Tx>,
+  realmId: string,
+  options: Pick<BootRealmKeysOptions<Tx>, 'enabledSignatureAlgorithms' | 'hybridSigning'>,
+  held: ReadonlyMap<string, readonly string[]>,
+  importedNow: ReadonlySet<string>,
+  at: number,
+  prepublishMs: number,
+  tx: Tx
+): Promise<RealmKeyMoveOutcome | undefined> {
+  const hybridSigning = options.hybridSigning === true;
+  const keys = await store.listByRealm(realmId, { purpose: 'token_signing', scopeId: null }, tx);
+  const move = keyMoveOf({
+    purpose: 'token_signing',
+    keys,
+    enabledSignatureAlgorithms: options.enabledSignatureAlgorithms,
+    hybridSigning,
+  });
+  if (move === undefined) return undefined;
+  const fromKid = move.from.kid;
+  const fromAlgorithm = move.from.algorithm as KeyAlgorithm;
+  const { reasons } = move;
+
+  const variables = held.get(fromKid);
+  if (variables !== undefined) {
+    if (hybridSigning && reasons.includes('hybrid_set')) {
+      const named = variables.join(' and ');
+      // A key the store does not hold yet (an upgrade from a release before
+      // the key store, #485) would be lost with the variable: the realm
+      // would start on new keys, and the tokens it signed would stop
+      // verifying at once. The import rolls back with this refusal, so the
+      // way out is a boot that imports it first.
+      const wayOut = importedNow.has(fromKid)
+        ? `The key store does not hold this key yet: boot once with HYBRID_SIGNING_ENABLED=false, which imports it, then remove ${named} and boot again with hybrid signing on, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to (removing ${named} now would start the realm on new keys, and the tokens this key signed would stop verifying); `
+        : `Remove ${named}, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to; `;
+      throw new InvalidConfigurationError(
+        `${named} holds the realm's ${fromAlgorithm} token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ` +
+          `QAuth moves a realm to a new hybrid key set only from keys it holds itself, never from a key a variable holds. ` +
+          wayOut +
+          `or set HYBRID_SIGNING_ENABLED=false to keep signing classical tokens with this key.`,
+        { variables, realmId, kid: fromKid }
+      );
+    }
+    return Object.freeze({
+      kind: 'held',
+      fromKid,
+      fromAlgorithm,
+      reasons,
+      algorithm: move.algorithm,
+      variables,
+    });
+  }
+
+  const definition: KeyPurposeDefinition = KEY_PURPOSES.token_signing;
+  const waiting = keys.find(
+    (key) => key.status === 'next' && isLeadAlgorithm(definition, key.algorithm)
+  );
+  if (waiting !== undefined || (move.from.activateAt ?? move.from.createdAt) > at) {
+    return Object.freeze({
+      kind: 'waiting',
+      fromKid,
+      fromAlgorithm,
+      reasons,
+      nextKid: waiting?.kid ?? null,
+    });
+  }
+
+  const activatesAt = at + prepublishMs;
+  const created = await factory.createPlannedNextKey(
+    {
+      realmId,
+      purpose: 'token_signing',
+      algorithm: move.algorithm,
+      ...(move.companion === undefined ? {} : { companion: move.companion }),
+      ...(move.hashBased === undefined ? {} : { hashBased: move.hashBased }),
+      tx,
+    },
+    activatesAt
+  );
+  return Object.freeze({
+    kind: 'planned',
+    fromKid,
+    fromAlgorithm,
+    reasons,
+    keys: created,
+    activatesAt,
+  });
 }
 
 /**

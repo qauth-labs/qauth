@@ -242,9 +242,10 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     // No key is shared: each realm publishes its own.
     expect(kidsOf(a.jwks).filter((kid) => kidsOf(b.jwks).includes(kid))).toEqual([]);
     // The ID-token algorithms are the realm's, not the process's: the default
-    // realm imported only an Ed25519 key, while `beta` also has an RS256 key.
+    // realm imported only an Ed25519 key, while `beta` has generated keys: an
+    // RS256 key and, since #1195, a P-384 token key.
     expect(a.algorithms).toEqual(['EdDSA']);
-    expect(b.algorithms).toEqual(['RS256', 'EdDSA']);
+    expect(b.algorithms).toEqual(['RS256', 'ES384']);
 
     const tokenA = await accessToken(app, HOST_A);
     const tokenB = await accessToken(app, HOST_B);
@@ -372,7 +373,7 @@ describe('discovery and the JWKS are served per realm (#494)', () => {
     // The other realm's document never moved.
     expect(
       (await documentAt(third, OIDC_CONFIGURATION, HOST_B))['id_token_signing_alg_values_supported']
-    ).toEqual(['RS256', 'EdDSA']);
+    ).toEqual(['RS256', 'ES384']);
   }, 180_000);
 
   it('answers a host that names no realm with 421 on all three documents, on every node', async () => {

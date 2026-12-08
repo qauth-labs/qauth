@@ -528,7 +528,7 @@ Key contract facts:
 ```
 
 `access_token_pqc_signature` is present exactly when the access token is
-hybrid (`HYBRID_SIGNING_ENABLED`, off by default), on every grant: the access
+hybrid (`HYBRID_SIGNING_ENABLED`, on by default since 0.3.0), on every grant: the access
 token's detached ML-DSA signature over its JWS Signing Input, base64url without
 padding, the same one the [reference endpoint](#get-pqcsignature) serves. A
 client that does not know it ignores it (RFC 6749 §5.1), and may pass it to a

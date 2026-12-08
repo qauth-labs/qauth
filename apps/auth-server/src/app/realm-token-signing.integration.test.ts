@@ -209,10 +209,11 @@ describe('tokens are signed and verified per realm (#491)', () => {
       typ: 'at+jwt',
       kid: await activeKid(app, a, 'EdDSA'),
     });
+    // `beta` has no key variable: its key is generated, P-384 since #1195.
     expect(decodeProtectedHeader(tokenB)).toMatchObject({
-      alg: 'EdDSA',
+      alg: 'ES384',
       typ: 'at+jwt',
-      kid: await activeKid(app, b, 'EdDSA'),
+      kid: await activeKid(app, b, 'ES384'),
     });
 
     const jwksA = createLocalJWKSet(await jwksAt(app, HOST_A));
@@ -240,7 +241,8 @@ describe('tokens are signed and verified per realm (#491)', () => {
     const { a, b } = await twoRealms(app);
 
     // The default realm imported JWT_PRIVATE_KEY and no RS256 key: EdDSA ID
-    // tokens. `beta` is fresh, so it got an RS256 key too: RS256 ID tokens.
+    // tokens. `beta` is fresh, so it got an RS256 key too: RS256 ID tokens,
+    // and its access tokens are signed with its P-384 key.
     const idTokenA = await app.jwtUtils.signIdToken({ id: a }, { sub: 'user-a', audience: 'rp' });
     const idTokenB = await app.jwtUtils.signIdToken({ id: b }, { sub: 'user-b', audience: 'rp' });
     expect(decodeProtectedHeader(idTokenA)).toEqual({
@@ -271,7 +273,7 @@ describe('tokens are signed and verified per realm (#491)', () => {
       ).json<{ id_token_signing_alg_values_supported: string[] }>()
         .id_token_signing_alg_values_supported;
     expect(await algorithms(HOST_A)).toEqual(['EdDSA']);
-    expect(await algorithms(HOST_B)).toEqual(['RS256', 'EdDSA']);
+    expect(await algorithms(HOST_B)).toEqual(['RS256', 'ES384']);
   });
 
   it('runs no database query to sign once the key cache is warm', async () => {
@@ -355,7 +357,7 @@ describe('tokens are signed and verified per realm (#491)', () => {
     await emptyDatabase();
     const app = await boot(noKeyVariables());
     const a = await realmId(app, E2E_REALM_NAME);
-    expect((await storedTokenKeys(app, a)).map((key) => key.algorithm)).toEqual(['EdDSA', 'RS256']);
+    expect((await storedTokenKeys(app, a)).map((key) => key.algorithm)).toEqual(['ES384', 'RS256']);
     const token = await app.jwtUtils.signAccessToken({ id: a }, { sub: 'user-1', clientId: 'c' });
     await expect(
       jwtVerify(token, createLocalJWKSet(await jwksAt(app, HOST_A)), { issuer: ISSUER_A })
@@ -363,14 +365,12 @@ describe('tokens are signed and verified per realm (#491)', () => {
   });
 
   describe('hybrid signing', () => {
-    const HYBRID = {
-      HYBRID_SIGNING_ENABLED: 'true',
-      SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
-    };
+    // The default mode (#1195): P-384, ML-DSA-87 and SLH-DSA-SHA2-128f.
+    const HYBRID = { HYBRID_SIGNING_ENABLED: 'true' };
 
-    it('signs hybrid tokens with the kid and pqc_kid of the realm pair', async () => {
+    it('signs hybrid tokens with the kid, pqc_kid and pqc_hbs_kid of the realm set', async () => {
       await emptyDatabase();
-      // A fresh hybrid deployment: the key boot step generates the pair.
+      // A fresh hybrid deployment: the key boot step generates the set.
       const app = await boot(noKeyVariables(HYBRID));
       const a = await realmId(app, E2E_REALM_NAME);
       expect(app.jwtUtils.isHybridSigningEnabled()).toBe(true);
@@ -380,12 +380,14 @@ describe('tokens are signed and verified per realm (#491)', () => {
         { sub: 'user-1', clientId: CLIENT_ID }
       );
       expect(decodeProtectedHeader(hybrid.token)).toEqual({
-        alg: 'EdDSA',
-        kid: await activeKid(app, a, 'EdDSA'),
+        alg: 'ES384',
+        kid: await activeKid(app, a, 'ES384'),
         typ: 'at+jwt',
-        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.0',
-        pqc_alg: 'ML-DSA-65',
-        pqc_kid: await activeKid(app, a, 'ML-DSA-65'),
+        pqc_ver: 'urn:qauth:jws:parallel-hybrid:v1-rc.1',
+        pqc_alg: 'ML-DSA-87',
+        pqc_kid: await activeKid(app, a, 'ML-DSA-87'),
+        pqc_hbs_alg: 'SLH-DSA-SHA2-128f',
+        pqc_hbs_kid: await activeKid(app, a, 'SLH-DSA-SHA2-128f'),
       });
       await expect(
         app.jwtUtils.verifyHybridAccessToken({ id: a, issuer: ISSUER_A }, hybrid, {
@@ -394,11 +396,12 @@ describe('tokens are signed and verified per realm (#491)', () => {
       ).resolves.toMatchObject({ sub: 'user-1' });
     });
 
-    it('refuses to boot with hybrid signing on and no ML-DSA-65 key for the realm', async () => {
+    it('refuses to boot with hybrid signing on and a key variable that holds no ML-DSA partner', async () => {
       await emptyDatabase();
-      // JWT_PRIVATE_KEY is imported as an EdDSA key without its ML-DSA-65 half.
+      // JWT_PRIVATE_KEY is imported as an EdDSA key without an ML-DSA half, and
+      // QAuth moves no key a variable holds (#1195).
       await expect(bootAuthServer(variables(HYBRID))).rejects.toThrow(
-        /HYBRID_SIGNING_ENABLED=true needs the realm's token keys as a hybrid pair/
+        /holds the realm's EdDSA token key, which has no ML-DSA partner, and hybrid signing is on/
       );
     });
   });

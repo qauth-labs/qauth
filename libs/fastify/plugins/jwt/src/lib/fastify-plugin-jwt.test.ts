@@ -1578,6 +1578,47 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     }
   });
 
+  // #1195: a realm whose classical token key has no set yet, as one is while
+  // it moves to the set the mode names, signs classical access tokens. The
+  // set of that key makes no other signature (ADR-022), so none is required.
+  it('accepts a token of a classical key that belongs to no set, without reading the store', async () => {
+    const realms = await createRealms();
+    const store = signatureStore();
+    const app = await buildTestApp(realms, {
+      hybridSigningEnabled: true,
+      enabledSignatureAlgorithms: PQC_ENABLED,
+      pqcSignatureLookup: store.lookup,
+    });
+    try {
+      const token = await app.jwtUtils.signAccessToken(realms.a, {
+        sub: 'user-1',
+        clientId: 'client-1',
+      });
+      expect(decodeProtectedHeader(token).kid).toBe(realms.realmAKeyKid);
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).resolves.toMatchObject({
+        sub: 'user-1',
+      });
+      expect((await callProtected(app, token)).statusCode).toBe(200);
+      expect(store.lookup).not.toHaveBeenCalled();
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('still requires the stored signature of a token whose classical key is in a set', async () => {
+    const store = signatureStore();
+    const { realms, app } = await hybridApp(store);
+    try {
+      const token = await ed25519Only(realms, { jti: 'forged-1' });
+      await expect(app.jwtUtils.verifyOwnAccessToken(realms.a, token)).rejects.toThrow(
+        'no ML-DSA signature is stored'
+      );
+      expect(store.lookup).toHaveBeenCalledTimes(1);
+    } finally {
+      await app.close();
+    }
+  });
+
   it('answers an expired token as expired, from its Ed25519 half, without reading the store', async () => {
     const store = signatureStore();
     const { realms, app } = await hybridApp(store);
@@ -1825,7 +1866,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
       const keys = await signer.getVerificationKeys('local', realms.a.id, 'token_signing');
       const pairId = keys.find((key) => key.kid === header(token)['kid'])?.pairId;
-      if (pairId === undefined) throw new Error('the token key has no set');
+      if (pairId === undefined || pairId === null) throw new Error('the token key has no set');
       const slhKey = (set: string): VerificationKey => ({
         kid: 'slh-of-the-set',
         algorithm: 'SLH-DSA-SHA2-128f',

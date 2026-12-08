@@ -51,6 +51,7 @@ import {
   resolveStatusListTrustAnchorPems,
   resolveVerifierCertificateChainPems,
   SERVER_CONFIG_KEYS,
+  signingModeWarnings,
 } from '@qauth-labs/server-config';
 import type { FastifyInstance, RouteOptions } from 'fastify';
 
@@ -766,6 +767,11 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   }
   // Passkeys on with no hosted page to offer them (#655): logged, not refused.
   for (const warning of passkeyPostureWarnings(env)) {
+    fastify.log.warn({ variable: warning.variable }, warning.message);
+  }
+  // A SIGNING_ALGORITHM_MODE of before #1195 (ed25519, ed25519+ml-dsa-65),
+  // or a hybrid mode without the hash-based set: accepted, and logged.
+  for (const warning of signingModeWarnings(env)) {
     fastify.log.warn({ variable: warning.variable }, warning.message);
   }
   const plugins = pluginsFor(roles);

@@ -60,7 +60,12 @@ import {
 } from './ml-dsa.js';
 import { PQC_SIGNATURE_FIELD_REFUSAL } from './pqc-signature-field.js';
 import { signingInputDigest } from './pqc-signature-reference.js';
-import { isSlhDsaAlgorithm, SLH_DSA_PARAMETER_SETS, verifySlhDsa } from './slh-dsa.js';
+import {
+  isSlhDsaAlgorithm,
+  namesSlhDsaAlgorithm,
+  SLH_DSA_PARAMETER_SETS,
+  verifySlhDsa,
+} from './slh-dsa.js';
 
 /** The carrier without the hash-based signature, which the guard keeps accepting (ADR-022). */
 const PQC_PARALLEL_HYBRID_ID_V1_RC_0 = 'urn:qauth:jws:parallel-hybrid:v1-rc.0';
@@ -124,6 +129,12 @@ export interface PqcAssertion {
    * asserts no hash-based signature.
    */
   readonly hbs: { readonly alg: unknown; readonly kid: unknown } | undefined;
+  /**
+   * Whether the token must carry the hash-based signature (step 9), as the
+   * policy read it for the key that signed it; `undefined` for the policy's
+   * whole-set rule ({@link PqcPolicy.requiresHashBasedSignature}).
+   */
+  readonly hbsRequired?: boolean;
 }
 
 /** The key a signature verified with: enough to find it again in the JWKS, and to tell it from another key of the same `kid`. */
@@ -209,15 +220,35 @@ export class PqcPolicy {
 
   /**
    * The mode for the token at hand: the configured one, or else the issuer's,
-   * read from the JWKS the classical check just used: `required` while it
-   * publishes an `AKP` key, `off` only while it publishes none. Before any
-   * set was fetched the issuer is unknown, and that counts as `required`.
+   * read from the JWKS the classical check just used.
+   *
+   * When the issuer names, on the classical key that signed the token, the
+   * post-quantum algorithms of its set (`pqc_algs`, #1195), the token is held
+   * to that set: `required` when it names any, `off` for a key outside a set,
+   * which signs only while its realm moves to a set and stays published only
+   * as long as its tokens live after the switch. The server holds its own tokens to the same rule (ADR-022).
+   * Otherwise, the whole set decides: `required` while it publishes an `AKP`
+   * key, `off` only while it publishes none. Before any set was fetched the
+   * issuer is unknown, and that counts as `required`.
+   *
+   * @param keyAlgorithms the `pqc_algs` of the token's classical key, when
+   *   its issuer names them
    */
-  mode(): PqcMode {
+  mode(keyAlgorithms?: readonly string[]): PqcMode {
     if (this.#configured !== undefined) {
       return this.#configured;
     }
+    if (keyAlgorithms !== undefined) {
+      return keyAlgorithms.length > 0 ? 'required' : 'off';
+    }
     return this.#jwks.publishesAkpKey() === false ? 'off' : 'required';
+  }
+
+  /** The `pqc_algs` of the classical key the protected header names, when its issuer names them. */
+  #keyAlgorithmsOf(
+    protectedHeader: Readonly<Record<string, unknown>>
+  ): readonly string[] | undefined {
+    return this.#jwks.pqcAlgorithmsOf(protectedHeader['alg'], protectedHeader['kid']);
   }
 
   /**
@@ -227,9 +258,14 @@ export class PqcPolicy {
    * signature and so without this one. Before any set was fetched the issuer
    * is unknown, and that counts as required.
    */
-  requiresHashBasedSignature(): boolean {
+  requiresHashBasedSignature(keyAlgorithms?: readonly string[]): boolean {
     if (this.#configured === 'accept' || this.#configured === 'off') {
       return false;
+    }
+    // The set of the key that signed the token (#1195): only one with an
+    // SLH-DSA key makes the hash-based signature.
+    if (keyAlgorithms !== undefined) {
+      return keyAlgorithms.some((algorithm) => namesSlhDsaAlgorithm(algorithm));
     }
     return this.#jwks.publishesSlhDsaKey() !== false;
   }
@@ -262,7 +298,8 @@ export class PqcPolicy {
    * @throws {InvalidTokenError} when the token is refused.
    */
   assess(protectedHeader: Readonly<Record<string, unknown>>): PqcAssertion | null {
-    const mode = this.mode();
+    const keyAlgorithms = this.#keyAlgorithmsOf(protectedHeader);
+    const mode = this.mode(keyAlgorithms);
     if (mode === 'off') {
       return null;
     }
@@ -292,6 +329,7 @@ export class PqcPolicy {
       hbs: assertsHashBased
         ? { alg: protectedHeader['pqc_hbs_alg'], kid: protectedHeader['pqc_hbs_kid'] }
         : undefined,
+      hbsRequired: this.requiresHashBasedSignature(keyAlgorithms),
     };
   }
 
@@ -365,7 +403,7 @@ export class PqcPolicy {
     if (assertion.hbs !== undefined) {
       return true;
     }
-    if (this.requiresHashBasedSignature()) {
+    if (assertion.hbsRequired ?? this.requiresHashBasedSignature()) {
       throw new InvalidTokenError(PQC_REFUSAL.hbsRequired);
     }
     return false;

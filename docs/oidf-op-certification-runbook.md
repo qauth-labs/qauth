@@ -54,6 +54,8 @@ Therefore:
 
 ### (a) EdDSA (Ed25519) — optional; generated when unset; signs access tokens (and ID tokens when RS256 absent)
 
+Since 0.3.0 hybrid signing is on by default (#1195), and a lone Ed25519 key in `JWT_PRIVATE_KEY` then stops the boot. Leave it unset, and the first boot generates a P-384 key with its ML-DSA-87 and SLH-DSA-SHA2-128f keys; or set `HYBRID_SIGNING_ENABLED=false` to sign with this key.
+
 ```bash
 openssl genpkey -algorithm ed25519 -out jwt-ed25519-private.pem
 # optional matching public key (derived if omitted):

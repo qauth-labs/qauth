@@ -9,6 +9,7 @@ import {
   AUTH_SERVER_KEYS,
   configurationDigest,
   cryptoEnvSchema,
+  differingKeys,
   jwtEnvSchema,
   SERVER_CONFIG_KEYS,
   SERVICE_ROLE_NAMES,
@@ -435,13 +436,46 @@ describe("the auth server's configuration digest", () => {
     const unset = configurationDigest(KEYS, parsed(), SERVICE_ROLE_NAMES);
     const explicit = configurationDigest(
       KEYS,
-      parsed({ HYBRID_SIGNING_ENABLED: 'false', DEFAULT_REALM_NAME: 'master', PORT: '4000' }),
+      parsed({
+        HYBRID_SIGNING_ENABLED: 'true',
+        SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
+        DEFAULT_REALM_NAME: 'master',
+        PORT: '4000',
+      }),
       SERVICE_ROLE_NAMES
     );
     expect(explicit).toEqual(unset);
     expect(unset.keys).toHaveProperty('JWT_ISSUER');
     expect(unset.keys).toHaveProperty('TRUST_PROXY');
     expect(unset.keys).not.toHaveProperty('DATABASE_URL');
+  });
+
+  // #1195: hybrid signing is on by default, and the mode follows the switch,
+  // so a node that opts out differs from one left at the default in both, and
+  // a value of before #1195 compares as the mode it is read as.
+  it('covers the default-on switch and the mode that follows it (#1195)', () => {
+    const unset = configurationDigest(KEYS, parsed(), SERVICE_ROLE_NAMES);
+    const optedOut = configurationDigest(
+      KEYS,
+      parsed({ HYBRID_SIGNING_ENABLED: 'false' }),
+      SERVICE_ROLE_NAMES
+    );
+    expect(differingKeys(optedOut.keys, unset.keys)).toEqual([
+      'HYBRID_SIGNING_ENABLED',
+      'SIGNING_ALGORITHM_MODE',
+    ]);
+    const legacy = configurationDigest(
+      KEYS,
+      parsed({ HYBRID_SIGNING_ENABLED: 'false', SIGNING_ALGORITHM_MODE: 'ed25519' }),
+      SERVICE_ROLE_NAMES
+    );
+    expect(legacy).toEqual(optedOut);
+    const legacyHybrid = configurationDigest(
+      KEYS,
+      parsed({ SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' }),
+      SERVICE_ROLE_NAMES
+    );
+    expect(legacyHybrid).toEqual(unset);
   });
 
   it('changes with a deployment-wide setting', () => {

@@ -85,12 +85,12 @@ Other untrusted input:
 Some surfaces are off by default. Review them as if the operator turned them
 on, and name the switch in the report.
 
-| Switch                                      | Default | Surface                                                                    |
-| ------------------------------------------- | ------- | -------------------------------------------------------------------------- |
-| `WALLET_FEDERATION_ENABLED`                 | `false` | Wallet sign-in over OID4VP 1.0: `/ui/wallet-*`, `/oid4vp/*`, account links |
-| `HYBRID_SIGNING_ENABLED`                    | `false` | ML-DSA-65 + Ed25519 hybrid signing (`SIGNING_ALGORITHM_MODE`)              |
-| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS` | `false` | Enterprise-managed authorization: consuming and minting ID-JAG             |
-| `CIMD_ENABLED`                              | `true`  | Client ID Metadata Documents. On by default; per realm since #534          |
+| Switch                                      | Default | Surface                                                                                                                        |
+| ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `WALLET_FEDERATION_ENABLED`                 | `false` | Wallet sign-in over OID4VP 1.0: `/ui/wallet-*`, `/oid4vp/*`, account links                                                     |
+| `HYBRID_SIGNING_ENABLED`                    | `true`  | Hybrid signing, P-384 + ML-DSA-87 + SLH-DSA-SHA2-128f by default (`SIGNING_ALGORITHM_MODE`). On by default since 0.3.0 (#1195) |
+| `ID_JAG_ENABLED` + `ID_JAG_TRUSTED_ISSUERS` | `false` | Enterprise-managed authorization: consuming and minting ID-JAG                                                                 |
+| `CIMD_ENABLED`                              | `true`  | Client ID Metadata Documents. On by default; per realm since #534                                                              |
 
 ## What matters most and least
 

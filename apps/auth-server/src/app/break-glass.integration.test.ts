@@ -172,10 +172,10 @@ describe('the break-glass CLI (#602)', () => {
   async function activeKid(app: FastifyInstance): Promise<string> {
     const { rows } = await app.dbPool.query<{ kid: string }>(
       `SELECT kid FROM realm_keys
-        WHERE realm_id = $1 AND purpose = 'token_signing' AND status = 'active' AND algorithm = 'EdDSA'`,
+        WHERE realm_id = $1 AND purpose = 'token_signing' AND status = 'active' AND algorithm = 'ES384'`,
       [(await realmOf(app)).id]
     );
-    if (rows[0] === undefined) throw new Error('no active EdDSA key');
+    if (rows[0] === undefined) throw new Error('no active ES384 key');
     return rows[0].kid;
   }
 
@@ -357,7 +357,7 @@ describe('the break-glass CLI (#602)', () => {
       }
     );
     expect(err).toEqual([]);
-    expect(out).toContain(`Retired ${kid} (EdDSA, was active): compromised.`);
+    expect(out).toContain(`Retired ${kid} (ES384, was active): compromised.`);
 
     // The rows: the break-glass operator, the user and uid, the host, the
     // command and its arguments; the retirement's own row after its run's.
@@ -534,7 +534,7 @@ describe('the break-glass CLI (#602)', () => {
     ]);
     expect(retire.err).toEqual([]);
     expect(retire.code).toBe(0);
-    expect(retire.out).toContain(`Retired ${kid} (EdDSA, was active): compromised.`);
+    expect(retire.out).toContain(`Retired ${kid} (ES384, was active): compromised.`);
 
     for (const run of [enrol, retire]) {
       expect(run.during.length).toBeGreaterThan(0);

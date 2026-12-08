@@ -46,9 +46,11 @@ is "deferred":
 - The ADR-002 identifier-abstraction migration is **complete** (epic #224;
   migrations 0010–0012). `users` is a pure identity anchor; credential data lives
   in `user_credentials`.
-- Post-quantum hybrid signing is **implemented and default-off** (epic #241).
-  `SIGNING_ALGORITHM_MODE=ed25519` and `HYBRID_SIGNING_ENABLED=false` are the
-  defaults; the crypto layer stays crypto-agile via `@qauth-labs/core-crypto`.
+- Post-quantum hybrid signing is **implemented and default-on** (epic #241,
+  #1195). `HYBRID_SIGNING_ENABLED=true` and
+  `SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` are the
+  defaults; a realm on Ed25519 moves to that key set once. The crypto layer
+  stays crypto-agile via `@qauth-labs/core-crypto`.
 - Wallet federation **works end-to-end behind `WALLET_FEDERATION_ENABLED`**
   (default off): the OID4VP verifier, SD-JWT VC validation, key attestations,
   status-list revocation, the claims pipeline and the browser sign-in flow are

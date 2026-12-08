@@ -107,9 +107,30 @@ export async function issueAccessTokenWithSignature(
     return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
   }
 
-  const hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
+  let hybrid: HybridSignedToken;
+  try {
+    hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload);
+  } catch (error) {
+    // The realm's token key has no hybrid set yet: it moves to one (#1195),
+    // and signs classical access tokens until the switch. The server's own
+    // check and the guard require of a token what its key's set makes, so
+    // they accept these, and only these, without a post-quantum signature.
+    if (!isNoHybridSetRefusal(error)) throw error;
+    return { token: await fastify.jwtUtils.signAccessToken(realm, payload) };
+  }
   await storePqcSignature(fastify, realm, hybrid);
   return { token: hybrid.token, pqcSignature: hybrid.pqcSignature };
+}
+
+/**
+ * Whether `error` is the signer's refusal of a hybrid token for a realm whose
+ * token key has no hybrid set yet (`NO_HYBRID_SET`, #1195), from this
+ * process's signer or a remote one.
+ */
+function isNoHybridSetRefusal(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, reason } = error as { readonly code?: unknown; readonly reason?: unknown };
+  return code === 'SIGNER_REQUEST_REFUSED' && reason === 'NO_HYBRID_SET';
 }
 
 /**

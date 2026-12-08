@@ -58,8 +58,12 @@ x-qauth-shared-environment: &qauth-shared-environment
   # Seeds of the realm the first boot creates; the realm's row owns them after.
   ALLOW_SIGN_UP: ${ALLOW_SIGN_UP:-false}
   # The signing mode describes what the signer issues, so every node sets it.
-  SIGNING_ALGORITHM_MODE: ${SIGNING_ALGORITHM_MODE:-ed25519}
-  HYBRID_SIGNING_ENABLED: ${HYBRID_SIGNING_ENABLED:-false}
+  # Hybrid signing is on by default since 0.3.0 (#1195): the signer generates a
+  # P-384, ML-DSA-87 and SLH-DSA-SHA2-128f key set for the realm, and its access
+  # tokens carry all three signatures. To sign classical tokens only, set
+  # HYBRID_SIGNING_ENABLED=false and SIGNING_ALGORITHM_MODE=ecdsa-p384.
+  SIGNING_ALGORITHM_MODE: ${SIGNING_ALGORITHM_MODE:-ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f}
+  HYBRID_SIGNING_ENABLED: ${HYBRID_SIGNING_ENABLED:-true}
 
 # What every QAuth process has: the image, the networks, the public port, and a
 # readiness check that holds the next service back until this one is ready.

@@ -15,8 +15,8 @@ if [ ! -f .env ]; then
     echo -e "${YELLOW}⚠️  .env file not found. Creating from .env.docker.example...${NC}"
     if [ -f .env.docker.example ]; then
         cp .env.docker.example .env
-        echo -e "${YELLOW}⚠️  Please edit .env and add your JWT keys before continuing!${NC}"
-        echo -e "${YELLOW}   Generate keys with: openssl genpkey -algorithm Ed25519 -out private.pem${NC}"
+        echo -e "${YELLOW}⚠️  Please edit .env and set DB_PASSWORD and KEK before continuing!${NC}"
+        echo -e "${YELLOW}   Generate a KEK with: openssl rand -base64 32${NC}"
         exit 1
     else
         echo -e "${RED}❌ .env.docker.example not found!${NC}"
@@ -24,15 +24,8 @@ if [ ! -f .env ]; then
     fi
 fi
 
-# Check if JWT keys are set
-if ! grep -q "JWT_PRIVATE_KEY" .env || grep -q "JWT_PRIVATE_KEY=\"\"" .env; then
-    echo -e "${RED}❌ JWT_PRIVATE_KEY not set in .env file!${NC}"
-    echo -e "${YELLOW}   Generate keys with:${NC}"
-    echo -e "   openssl genpkey -algorithm Ed25519 -out private.pem"
-    echo -e "   openssl pkey -in private.pem -pubout -out public.pem"
-    echo -e "   Then add them to .env file"
-    exit 1
-fi
+# No JWT key is needed: the first boot generates the realm's keys in the
+# key store (#485), a hybrid set by default (#1195).
 
 # The value Compose would pass for a variable: the shell's when it is set,
 # otherwise the last assignment in .env, without surrounding quotes.

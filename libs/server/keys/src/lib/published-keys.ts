@@ -1,7 +1,12 @@
 import type { JWK } from 'jose';
 
 import { BoundedCache } from './bounded-cache';
-import { KEY_PURPOSES } from './key-purposes';
+import {
+  isHashBasedCompanion,
+  isHybridCompanion,
+  isLeadAlgorithm,
+  KEY_PURPOSES,
+} from './key-purposes';
 import type { KidDenylistView } from './kid-denylist';
 import { isRealmId } from './realm-id';
 import type { RealmJwks, Signer, VerificationKey } from './signer';
@@ -104,7 +109,7 @@ export function verificationKeysOf(
         algorithm: record.algorithm,
         status: record.status,
         publicJwk: publicJwkOf(record),
-        ...(typeof record.pairId === 'string' ? { pairId: record.pairId } : {}),
+        ...(record.pairId === undefined ? {} : { pairId: record.pairId }),
       })
     );
   }
@@ -112,9 +117,62 @@ export function verificationKeysOf(
 }
 
 /**
+ * The JWK member that names, on a classical `token_signing` key (EdDSA or
+ * ES384), the post-quantum algorithms its hybrid set signs with beside it
+ * (#1195): its ML-DSA key's, then its SLH-DSA key's when the set has one, and
+ * none for a key outside a set. A verifier requires of a token exactly the
+ * signatures the set of the key that signed it makes (ADR-022), so a realm
+ * that moves to a set keeps its older tokens verifiable, and a token of a set
+ * is never accepted without its post-quantum signatures. A key whose set
+ * this reader cannot tell carries no member, and a verifier then keeps its
+ * whole-JWKS rule.
+ */
+export const PQC_ALGS_JWK_MEMBER = 'pqc_algs';
+
+/**
+ * The post-quantum algorithms the set of each classical `token_signing` key
+ * of `records` signs with, by `kid` (see {@link PQC_ALGS_JWK_MEMBER}): every
+ * key of the set is counted, whatever its status, so a set that lost a key
+ * still names it, and a token of it fails closed. `[]`, the one value that
+ * asks a verifier for no post-quantum signature, is given only to a key
+ * outside any set (`pairId` null): a key of a set none of whose other keys
+ * `records` holds, such as one whose partners a denylist took out of the
+ * list, gets no member, and a verifier keeps its whole-JWKS rule.
+ */
+function setAlgorithmsByKid(records: readonly PublicKeyRecord[]): Map<string, readonly string[]> {
+  const definition = KEY_PURPOSES.token_signing;
+  const tokenKeys = records.filter((record) => record.purpose === 'token_signing');
+  const bySet = new Map<string, { mlDsa: string[]; hashBased: string[] }>();
+  for (const record of tokenKeys) {
+    if (typeof record.pairId !== 'string') continue;
+    const set = bySet.get(record.pairId) ?? { mlDsa: [], hashBased: [] };
+    if (isHybridCompanion(definition, record.algorithm)) set.mlDsa.push(record.algorithm);
+    else if (isHashBasedCompanion(definition, record.algorithm)) {
+      set.hashBased.push(record.algorithm);
+    }
+    bySet.set(record.pairId, set);
+  }
+  const marked = new Map<string, readonly string[]>();
+  for (const record of tokenKeys) {
+    if (!isLeadAlgorithm(definition, record.algorithm) || record.pairId === undefined) continue;
+    if (record.pairId === null) {
+      marked.set(record.kid, []);
+      continue;
+    }
+    const set = bySet.get(record.pairId);
+    const algorithms =
+      set === undefined ? [] : [...new Set([...set.mlDsa.sort(), ...set.hashBased.sort()])];
+    if (algorithms.length > 0) marked.set(record.kid, algorithms);
+  }
+  return marked;
+}
+
+/**
  * The realm's JWKS at `at`: its published token keys inside their window, none
  * compromised, `next` keys included. The window is {@link isPublishedAt}'s, as
- * for the verification set, so a retired key leaves both together.
+ * for the verification set, so a retired key leaves both together. A
+ * classical token key names the post-quantum algorithms of its set
+ * ({@link PQC_ALGS_JWK_MEMBER}).
  *
  * @param purposes - the purposes of the set: the realm JWKS's by default,
  *   or one of `JWKS_PURPOSES` ({@link jwksPurposesOf})
@@ -124,6 +182,7 @@ export function realmJwksOf(
   at: number,
   purposes: readonly string[] = REALM_JWKS_PURPOSES
 ): RealmJwks {
+  const marked = setAlgorithmsByKid(records);
   const keys = sortForPublication(records)
     .filter(
       (record) =>
@@ -131,7 +190,14 @@ export function realmJwksOf(
         record.status !== 'compromised' &&
         isPublishedAt(record, at)
     )
-    .map(publicJwkOf);
+    .map((record) => {
+      const algorithms = marked.get(record.kid);
+      if (algorithms === undefined) return publicJwkOf(record);
+      return deepFreeze({
+        ...structuredClone(publicJwkOf(record)),
+        [PQC_ALGS_JWK_MEMBER]: [...algorithms],
+      } as JWK);
+    });
   return Object.freeze({ keys: Object.freeze(keys) });
 }
 

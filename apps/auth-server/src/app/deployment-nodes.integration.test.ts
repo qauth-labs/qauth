@@ -15,9 +15,11 @@
  * - a node last seen more than two minutes ago no longer blocks a boot, and
  *   the boot removes its row; one seen a minute ago still does.
  *
- * Every node runs `ed25519+ml-dsa-65` and generates the realm's keys, so the
- * hybrid switch is the one setting a node changes: the deployment signs
- * hybrid tokens, and the node that turns it off differs in that key alone.
+ * Every node names the default hybrid mode (#1195) and generates the realm's
+ * keys, so the hybrid switch is the one setting a node changes: the
+ * deployment signs hybrid tokens, and the node that turns it off differs in
+ * that key alone. The mode is named on every node: left unset it would follow
+ * the switch, and the node that turns it off would differ in both.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -57,7 +59,10 @@ interface Node {
 const WARN = 40;
 
 /** The deployment's signing settings: hybrid signing on. */
-const HYBRID = { SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65', HYBRID_SIGNING_ENABLED: 'true' };
+const HYBRID = {
+  SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
+  HYBRID_SIGNING_ENABLED: 'true',
+};
 
 /** The one setting a node changes: hybrid signing off, on the same algorithm mode. */
 const HYBRID_OFF = { HYBRID_SIGNING_ENABLED: 'false' };

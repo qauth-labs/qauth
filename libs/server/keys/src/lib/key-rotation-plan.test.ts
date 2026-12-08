@@ -12,6 +12,8 @@ import {
   AUTOMATIC_ROTATION_PURPOSES,
   DEFAULT_KEY_ROTATION_SETTINGS,
   KEY_ACTIVATION_DELAY_MS,
+  keyMoveOf,
+  keyPlacesOf,
   keyRotationSettingsFromDays,
   keySignedSince,
   planKeyRotation,
@@ -138,7 +140,12 @@ describe('planKeyRotation', () => {
   });
 
   it('creates the next key once the active key has served its period less the window', () => {
-    expect(plan({ now: T0 + 83 * DAY })).toEqual({ action: 'create', activatesAt: T0 + 90 * DAY });
+    expect(plan({ now: T0 + 83 * DAY })).toEqual({
+      action: 'create',
+      activatesAt: T0 + 90 * DAY,
+      algorithm: 'EdDSA',
+      move: false,
+    });
   });
 
   it('counts the period from the activation, not the creation', () => {
@@ -150,6 +157,8 @@ describe('planKeyRotation', () => {
     expect(plan({ now: T0 + 100 * DAY })).toEqual({
       action: 'create',
       activatesAt: T0 + 107 * DAY,
+      algorithm: 'EdDSA',
+      move: false,
     });
   });
 
@@ -266,10 +275,26 @@ describe('planKeyRotation', () => {
   });
 
   it('refuses a next key that would split a hybrid pair', () => {
-    const keys = [key({ kid: 'old' }), key({ kid: 'new', status: 'next', activateAt: null })];
+    const keys = [
+      key({ kid: 'old', pairId: 'p1' }),
+      key({ kid: 'old-ml', algorithm: 'ML-DSA-65', pairId: 'p1' }),
+      key({ kid: 'new', status: 'next', activateAt: null }),
+    ];
     expect(plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })).toMatchObject({
       action: 'refuse',
       reason: 'SPLIT_HYBRID_PAIR',
+    });
+  });
+
+  // #1195: a realm whose classical key has no partner yet, such as one hybrid
+  // signing was just turned on for, loses nothing by a switch to another
+  // lone key, and moves to a set after it.
+  it('switches a lone classical key to a lone next key while hybrid signing is on', () => {
+    const keys = [key({ kid: 'old' }), key({ kid: 'new', status: 'next', activateAt: null })];
+    expect(plan({ keys, hybridSigning: true, now: T0 + 90 * DAY })).toMatchObject({
+      action: 'activate',
+      incoming: [keys[1]],
+      outgoing: [keys[0]],
     });
   });
 
@@ -327,6 +352,8 @@ describe('planKeyRotation', () => {
     expect(plan({ ...cookie, keys: keys.slice(0, 2), now: T0 + 83 * DAY })).toEqual({
       action: 'create',
       activatesAt: T0 + 120 * DAY,
+      algorithm: 'HS256',
+      move: false,
     });
     // A data-at-rest key decrypts with any retired key it keeps: no hold.
     const data = keys.map((stored) => ({ ...stored, algorithm: 'A256GCM' }));
@@ -349,7 +376,12 @@ describe('planKeyRotationNow', () => {
   }
 
   it('creates the next key at once, long before the rotation is due, to sign a window later', () => {
-    expect(now({ now: T0 + DAY })).toEqual({ action: 'create', activatesAt: T0 + 8 * DAY });
+    expect(now({ now: T0 + DAY })).toEqual({
+      action: 'create',
+      activatesAt: T0 + 8 * DAY,
+      algorithm: 'EdDSA',
+      move: false,
+    });
   });
 
   it('keeps the next key that waits already, and names when it may sign', () => {
@@ -408,6 +440,8 @@ describe('planKeyRotationNow', () => {
     expect(now({ keys: switching, now: T0 + 25 * DAY })).toEqual({
       action: 'create',
       activatesAt: T0 + 32 * DAY,
+      algorithm: 'EdDSA',
+      move: false,
     });
     const cookies = [
       key({
@@ -422,7 +456,7 @@ describe('planKeyRotationNow', () => {
     ];
     expect(
       now({ purpose: 'cookie_hmac', algorithm: 'HS256', keys: cookies, now: T0 + DAY })
-    ).toEqual({ action: 'create', activatesAt: T0 + 30 * DAY });
+    ).toEqual({ action: 'create', activatesAt: T0 + 30 * DAY, algorithm: 'HS256', move: false });
   });
 
   it.each([
@@ -438,7 +472,11 @@ describe('planKeyRotationNow', () => {
     ],
     [
       'a next key that would split a hybrid pair',
-      [key({ kid: 'old' }), key({ kid: 'new', status: 'next', activateAt: null })],
+      [
+        key({ kid: 'old', pairId: 'p1' }),
+        key({ kid: 'old-ml', algorithm: 'ML-DSA-87', pairId: 'p1' }),
+        key({ kid: 'new', status: 'next', activateAt: null }),
+      ],
       'SPLIT_HYBRID_PAIR',
     ],
   ])('refuses %s', (_name, keys, reason) => {
@@ -463,5 +501,187 @@ describe('keySignedSince (#551)', () => {
 
   it('is the moment the key was made for a key with no activation time', () => {
     expect(keySignedSince({ activateAt: null, createdAt: CREATED })).toBe(CREATED);
+  });
+});
+
+// #1195: a realm whose token key set is not the one the mode gives a new
+// realm moves to it once (ADR-005 and ADR-022, the 2026-12-05 amendments).
+describe('keyMoveOf and the move it plans (#1195)', () => {
+  /** The enabled lists of the default modes (`SIGNING_ALGORITHM_MODES`). */
+  const HYBRID = ['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f', 'ML-DSA-65', 'ML-DSA-44', 'EdDSA'];
+  const HYBRID_NO_HBS = [
+    'ES384',
+    'ML-DSA-87',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+    'SLH-DSA-SHA2-128f',
+  ];
+  const CLASSICAL = ['ES384', 'EdDSA'];
+  const move = (
+    keys: readonly StoredKeySummary[],
+    enabledSignatureAlgorithms: readonly string[] = HYBRID,
+    hybridSigning = true
+  ) => keyMoveOf({ purpose: 'token_signing', keys, enabledSignatureAlgorithms, hybridSigning });
+
+  it('moves an Ed25519 key alone to a P-384, ML-DSA-87 and SLH-DSA set', () => {
+    const from = key({ kid: 'ed' });
+    expect(move([from])).toEqual({
+      from,
+      algorithm: 'ES384',
+      companion: 'ML-DSA-87',
+      hashBased: true,
+      reasons: ['classical_algorithm', 'hybrid_set'],
+    });
+  });
+
+  it('moves an Ed25519 and ML-DSA-65 pair to the default set, never keeping a key', () => {
+    const from = key({ kid: 'ed', pairId: 'p1' });
+    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    expect(move(keys)).toEqual({
+      from,
+      algorithm: 'ES384',
+      companion: 'ML-DSA-87',
+      hashBased: true,
+      reasons: ['classical_algorithm', 'hash_based_key'],
+    });
+  });
+
+  it('moves an Ed25519 key to a P-384 key alone with hybrid signing off', () => {
+    const from = key({ kid: 'ed', pairId: 'p1' });
+    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    expect(move(keys, CLASSICAL, false)).toEqual({
+      from,
+      algorithm: 'ES384',
+      companion: undefined,
+      hashBased: undefined,
+      reasons: ['classical_algorithm'],
+    });
+  });
+
+  it("keeps a P-384 realm's own ML-DSA set when only its SLH-DSA key is missing", () => {
+    const from = key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' });
+    const keys = [from, key({ kid: 'ml', algorithm: 'ML-DSA-65', pairId: 'p1' })];
+    expect(move(keys)).toMatchObject({
+      algorithm: 'ES384',
+      companion: 'ML-DSA-65',
+      hashBased: true,
+      reasons: ['hash_based_key'],
+    });
+  });
+
+  it('leaves a realm on the set the mode gives a new realm, and every purpose but the token key', () => {
+    const set = [
+      key({ kid: 'ec', algorithm: 'ES384', pairId: 'p1' }),
+      key({ kid: 'ml', algorithm: 'ML-DSA-87', pairId: 'p1' }),
+      key({ kid: 'slh', algorithm: 'SLH-DSA-SHA2-128f', pairId: 'p1' }),
+    ];
+    expect(move(set)).toBeUndefined();
+    // A mode without the hash-based set asks for none.
+    expect(move(set.slice(0, 2), HYBRID_NO_HBS)).toBeUndefined();
+    // A P-384 key alone with hybrid signing off.
+    expect(move([key({ kid: 'ec', algorithm: 'ES384' })], CLASSICAL, false)).toBeUndefined();
+    // A fresh realm, and two active classical keys, are not the move's.
+    expect(move([])).toBeUndefined();
+    expect(move([key({ kid: 'a' }), key({ kid: 'b', algorithm: 'ES384' })])).toBeUndefined();
+    // The event key moves with its post-quantum partner (ADR-022 §7, step 5).
+    expect(
+      keyMoveOf({
+        purpose: 'event_signing',
+        keys: [key({ kid: 'ed' })],
+        enabledSignatureAlgorithms: HYBRID,
+        hybridSigning: true,
+      })
+    ).toBeUndefined();
+  });
+
+  it('plans EdDSA and ES384 as one key place', () => {
+    expect(keyPlacesOf(KEY_PURPOSES.token_signing)).toEqual(['EdDSA', 'RS256']);
+    expect(keyPlacesOf(KEY_PURPOSES.event_signing)).toEqual(['EdDSA', 'RS256']);
+    expect(keyPlacesOf(KEY_PURPOSES.cookie_hmac)).toEqual(['HS256']);
+  });
+
+  it('creates the set a realm moves to at once, published for the whole window', () => {
+    const keys = [key({ kid: 'ed' })];
+    const moving = move(keys);
+    expect(moving).toBeDefined();
+    // Long before the period ends, whichever lead names the place.
+    for (const algorithm of ['EdDSA', 'ES384'] as const) {
+      expect(plan({ keys, algorithm, hybridSigning: true, now: T0 + DAY, move: moving })).toEqual({
+        action: 'create',
+        activatesAt: T0 + 8 * DAY,
+        algorithm: 'ES384',
+        move: true,
+      });
+    }
+    // A manual rotation rotates to it too.
+    expect(
+      planKeyRotationNow({
+        purpose: 'token_signing',
+        algorithm: 'EdDSA',
+        keys,
+        settings: SETTINGS,
+        hybridSigning: true,
+        now: T0 + DAY,
+        ...(moving === undefined ? {} : { move: moving }),
+      })
+    ).toEqual({ action: 'create', activatesAt: T0 + 8 * DAY, algorithm: 'ES384', move: true });
+  });
+
+  it('switches from the Ed25519 pair to the planned set once its window has run, retiring the pair', () => {
+    const keys = [
+      key({ kid: 'ed', pairId: 'p1' }),
+      key({ kid: 'ml65', algorithm: 'ML-DSA-65', pairId: 'p1' }),
+      key({
+        kid: 'ec',
+        algorithm: 'ES384',
+        status: 'next',
+        pairId: 'p2',
+        publishAt: T0 + DAY,
+        activateAt: T0 + 8 * DAY,
+      }),
+      key({
+        kid: 'ml87',
+        algorithm: 'ML-DSA-87',
+        status: 'next',
+        pairId: 'p2',
+        publishAt: T0 + DAY,
+        activateAt: T0 + 8 * DAY,
+      }),
+      key({
+        kid: 'slh',
+        algorithm: 'SLH-DSA-SHA2-128f',
+        status: 'next',
+        pairId: 'p2',
+        publishAt: T0 + DAY,
+        activateAt: T0 + 8 * DAY,
+      }),
+    ];
+    // The move's set waits for its window, not the active key's period.
+    expect(plan({ keys, hybridSigning: true, now: T0 + 8 * DAY - 1 })).toEqual({ action: 'none' });
+    const result = plan({ keys, hybridSigning: true, now: T0 + 8 * DAY });
+    expect(result).toEqual({
+      action: 'activate',
+      incoming: keys.slice(2),
+      outgoing: keys.slice(0, 2),
+    });
+  });
+
+  it('switches from an Ed25519 key alone to a P-384 key, retiring the old key', () => {
+    const keys = [
+      key({ kid: 'ed' }),
+      key({
+        kid: 'ec',
+        algorithm: 'ES384',
+        status: 'next',
+        publishAt: T0 + DAY,
+        activateAt: T0 + 8 * DAY,
+      }),
+    ];
+    expect(plan({ keys, now: T0 + 8 * DAY })).toEqual({
+      action: 'activate',
+      incoming: [keys[1]],
+      outgoing: [keys[0]],
+    });
   });
 });

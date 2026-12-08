@@ -2014,6 +2014,121 @@ redeemed on a node of the previous release still gets a refresh token under a
 consent stored before, as it did before this release. The rule holds once no
 node of the previous release serves `/oauth/token`.
 
+### Hybrid signing is on by default
+
+This release turns hybrid signing on for every deployment that does not set
+`HYBRID_SIGNING_ENABLED`
+([#1195](https://github.com/qauth-labs/qauth/issues/1195),
+[ADR-005](/reference/records/adr/005-pqc-hybrid-signing/),
+[ADR-022](/reference/records/adr/022-pqc-signature-delivery/)). A realm's
+token keys become a set of three under one `pair_id`: a P-384 key, an
+ML-DSA-87 key and an SLH-DSA-SHA2-128f key. Its access tokens are ES384 JWSs
+with `pqc_ver` `urn:qauth:jws:parallel-hybrid:v1-rc.1`, and their two
+post-quantum signatures travel beside them. `SIGNING_ALGORITHM_MODE`, unset,
+follows the switch: `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` while hybrid
+signing is on, `ecdsa-p384` with it off. Every node of a deployment needs the
+same values: the node list refuses one whose configuration differs.
+
+**Before you upgrade the server**, update every resource server:
+
+- Update `@qauth-labs/resource-guard`, and every verifier of your own, to a
+  release that verifies ES384, ML-DSA-87 and SLH-DSA-SHA2-128f. The first boot
+  publishes the new keys, and a guard of an earlier release then finds an
+  ML-DSA key in the JWKS and requires a post-quantum signature from every
+  token, which the classical tokens of the wait below do not carry.
+- A host that sets `allowedAlgorithms` adds `ES384`.
+- Test each classical-only verifier against a JWKS with `AKP` keys. Most JOSE
+  libraries skip a key type they do not know, but some refuse the whole JWKS,
+  and from the first boot every realm JWKS holds the set's ML-DSA and SLH-DSA
+  keys.
+- A guard set to `pqc: 'required'` refuses the classical tokens of the wait.
+  Leave `pqc` unset until every realm it trusts has switched, then set
+  `'required'`, the target. Unset, the guard reads the key that verified the
+  token: it requires no post-quantum signature for a key that belongs to no
+  set, and every signature of its set for a key that does.
+- Give each verifier a way to get the signatures: the
+  [PQC verifier guide](/operate/pqc-verifier-guide/) says how. The guard needs
+  no credentials: it takes the ML-DSA signature from the `PQC-Signature`
+  request header, and fetches what it lacks from the reference endpoint
+  `GET /pqc/signature`.
+
+**What the first boot does.** A realm whose token key is not the mode's set,
+an Ed25519 key alone or an Ed25519 + ML-DSA-65 pair, moves to a new set once.
+The key boot step plans it for the default realm, and the hourly key rotation
+for every realm:
+
+1. The new set is written as `next` and published at once. The boot logs a
+   warning that names its keys and the time it signs from: the end of
+   `KEY_PREPUBLISH_DAYS`, 7 days by default.
+2. Until then a realm on an Ed25519 key alone signs classical access tokens
+   with it, EdDSA, with no post-quantum signature. The server accepts them,
+   because their key belongs to no set; its JWKS marks that key with
+   `"pqc_algs": []`, and the guard of this release requires nothing more of
+   its tokens. A realm on an Ed25519 + ML-DSA-65 pair keeps signing hybrid
+   `v1-rc.0` tokens with it until the switch.
+3. Once the wait has run, the scheduled rotation switches the realm to the
+   new set. The old keys retire like rotated keys, and the tokens they
+   signed keep verifying. An old key outside any set stays in the JWKS only
+   as long as the tokens it signed live, a day, not for the 14-day
+   retention: its tokens carry no post-quantum signature, and whoever holds
+   the key could mint them for as long as it is published.
+
+No new key is ever paired with a key that exists. A later boot plans nothing
+more. To end the wait at once, retire the old key through the admin API
+(`keys.retire`): the new set signs from that moment.
+
+**A key variable stops the boot.** The key store holds the key of
+`JWT_PRIVATE_KEY` since 0.2, and QAuth never moves a key a variable holds.
+With hybrid signing on, a `JWT_PRIVATE_KEY` that holds the realm's lone
+Ed25519 or P-384 key stops the boot:
+
+```text
+JWT_PRIVATE_KEY holds the realm's EdDSA token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ...
+```
+
+Remove the variable, with `JWT_PUBLIC_KEY`, and the realm moves to a set it
+generates, as above; or set `HYBRID_SIGNING_ENABLED=false`. A deployment that
+upgrades from 0.1 holds its key in the variable alone: the message then says
+so. Boot once with `HYBRID_SIGNING_ENABLED=false`, which imports the key, then
+remove the variable and boot with the defaults. Removing it first would start
+the realm on new keys, and every token the old key signed would stop
+verifying at once. A pair imported
+through `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` is kept as it is, with a
+warning at every boot, until you remove both.
+
+**The values of before.** `SIGNING_ALGORITHM_MODE=ed25519` and
+`ed25519+ml-dsa-65` are accepted with a warning, and read as `ecdsa-p384` and
+the default hybrid mode: QAuth keeps no realm on Ed25519. With
+`HYBRID_SIGNING_ENABLED` unset, `SIGNING_ALGORITHM_MODE=ed25519` stops the
+boot, as any mode that names no ML-DSA set does while hybrid signing is on.
+Remove the mode to take the default, or set `HYBRID_SIGNING_ENABLED=false`. A
+hybrid mode without `+slh-dsa-sha2-128f` is accepted with a warning: its
+tokens carry no hash-based signature.
+
+**The native ML-DSA binding.** Every process that signs, the `signer` role
+or a node without roles, now signs ML-DSA by default, and refuses to start
+without the native binding, which the published image ships. A build from
+source, or a platform the binding is not built for, sets
+`ML_DSA_BACKEND=typescript`, the weaker backend, or turns hybrid signing off.
+
+**Redis.** Every live hybrid access token keeps its signatures in Redis: about
+29 KB with an SLH-DSA key, 278 MiB for 10 000 live tokens and 2.7 GiB for
+100 000, against about 4.5 KB with an ML-DSA pair. The
+[PQC operator runbook](/operate/pqc-runbook/#sizing) has the numbers.
+
+**To keep classical tokens**, set `HYBRID_SIGNING_ENABLED=false` on every
+node. A realm on Ed25519 then moves to a P-384 key alone, the same way, and its
+tokens are ES384. A realm that already holds a hybrid set, active or still
+waiting for its switch, keeps it, and its JWKS keeps naming the set, so a guard
+with `pqc` unset refuses the classical tokens that follow: turn it off as
+[Turning it off](/operate/pqc-runbook/#turning-it-off) says, resource servers
+first.
+
+**ID tokens** of a realm without an active RS256 key follow its classical
+key: ES384 once the realm has switched. A client that registered `id_token_signed_response_alg=EdDSA` while
+its realm waited gets `server_error` from the token endpoint after the switch;
+register `ES384`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

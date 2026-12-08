@@ -54,7 +54,10 @@ const AGENT_ID = 'retirement-agent';
 const AGENT_SECRET = 'retirement-agent-secret-of-sufficient-length-42';
 const AGENT_REDIRECT_URI = 'https://agent.example.com/callback';
 const AGENT_SCOPES = ['openid', 'notes:read'];
-const HYBRID = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+// The default (#1195): the realm's generated set is P-384, ML-DSA-87 and
+// SLH-DSA-SHA2-128f. With hybrid signing off, as the harness has it, a fresh
+// realm's token key is P-384 alone.
+const HYBRID = { HYBRID_SIGNING_ENABLED: 'true' };
 const OPERATOR = 'retirement-operator';
 const EMERGENCY_RETIRED = 'urn:qauth:event:key.emergency_retired:v1-rc.0';
 /** How long another node may take to refuse a retired key's tokens (#551). */
@@ -332,7 +335,7 @@ describe('emergency key retirement (#551)', () => {
     await seedMachineClient(a);
     const accessToken = await userAccessToken(a);
     const machine = await machineToken(a);
-    const kid = await activeKid(a, 'EdDSA');
+    const kid = await activeKid(a, 'ES384');
     expect(decodeProtectedHeader(machine)['kid']).toBe(kid);
 
     // A second node, running before the retirement: it verifies the key's
@@ -348,7 +351,7 @@ describe('emergency key retirement (#551)', () => {
     const { record } = await retireOnNode(a, kid);
     expect(record.retired).toEqual([expect.objectContaining({ kid, previousStatus: 'active' })]);
     const [replacement] = record.replacements;
-    expect(replacement).toMatchObject({ algorithm: 'EdDSA' });
+    expect(replacement).toMatchObject({ algorithm: 'ES384' });
 
     // The node that retired it: at once.
     expect(await introspect(a, machine)).toEqual({ active: false });
@@ -374,8 +377,8 @@ describe('emergency key retirement (#551)', () => {
     const realm = await realmId(a);
     expect(await storedTokenKeys(a)).toEqual(
       expect.arrayContaining([
-        { kid, algorithm: 'EdDSA', status: 'compromised' },
-        { kid: replacement?.kid, algorithm: 'EdDSA', status: 'active' },
+        { kid, algorithm: 'ES384', status: 'compromised' },
+        { kid: replacement?.kid, algorithm: 'ES384', status: 'active' },
       ])
     );
     const { rows: denied } = await a.dbPool.query(
@@ -388,7 +391,7 @@ describe('emergency key retirement (#551)', () => {
   it('revokes the families and sessions of the realm used while the key was active, not those from before', async () => {
     const app = await boot();
     const realm = await realmId(app);
-    const kid = await activeKid(app, 'EdDSA');
+    const kid = await activeKid(app, 'ES384');
     const now = Date.now();
     const activeFrom = now - 10 * MINUTE;
     // A switch is written the activation delay ahead: the key may sign from then.
@@ -477,31 +480,36 @@ describe('emergency key retirement (#551)', () => {
     expect(revokedOf.get(families.createdSince)).toBe('key_retired');
   }, 180_000);
 
-  it('retires both keys of a hybrid pair together, and the new pair signs', async () => {
+  it('retires every key of a hybrid set together, and the new set signs', async () => {
     const app = await boot(variables(HYBRID));
     await seedMachineClient(app);
     const token = await machineToken(app);
     const header = decodeProtectedHeader(token);
-    const pair = [String(header['kid']), String(header['pqc_kid'])];
+    const set = [String(header['kid']), String(header['pqc_kid']), String(header['pqc_hbs_kid'])];
 
-    // Named by its ML-DSA-65 half: its Ed25519 partner goes with it.
-    const { record } = await retireOnNode(app, pair[1] as string);
+    // Named by its ML-DSA-87 key: its P-384 and SLH-DSA-SHA2-128f partners go with it.
+    const { record } = await retireOnNode(app, set[1] as string);
 
-    expect(record.retired.map((key) => key.kid).sort()).toEqual([...pair].sort());
-    expect(record.replacements.map((key) => key.algorithm)).toEqual(['EdDSA', 'ML-DSA-65']);
+    expect(record.retired.map((key) => key.kid).sort()).toEqual([...set].sort());
+    expect(record.replacements.map((key) => key.algorithm)).toEqual([
+      'ES384',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ]);
     expect(await storedTokenKeys(app)).toEqual(
       expect.arrayContaining([
-        { kid: pair[0], algorithm: 'EdDSA', status: 'compromised' },
-        { kid: pair[1], algorithm: 'ML-DSA-65', status: 'compromised' },
+        { kid: set[0], algorithm: 'ES384', status: 'compromised' },
+        { kid: set[1], algorithm: 'ML-DSA-87', status: 'compromised' },
+        { kid: set[2], algorithm: 'SLH-DSA-SHA2-128f', status: 'compromised' },
       ])
     );
     expect(await introspect(app, token)).toEqual({ active: false });
     const kids = await jwksKids(app);
-    expect(kids).not.toContain(pair[0]);
-    expect(kids).not.toContain(pair[1]);
+    for (const kid of set) expect(kids).not.toContain(kid);
     expect(decodeProtectedHeader(await machineToken(app))).toMatchObject({
       kid: record.replacements[0]?.kid,
       pqc_kid: record.replacements[1]?.kid,
+      pqc_hbs_kid: record.replacements[2]?.kid,
     });
   }, 180_000);
 
@@ -509,7 +517,7 @@ describe('emergency key retirement (#551)', () => {
     const app = await boot();
     await seedMachineClient(app);
     const machine = await machineToken(app);
-    const kid = await activeKid(app, 'EdDSA');
+    const kid = await activeKid(app, 'ES384');
     const realm = await realmId(app);
     expect(await jwksKids(app)).toContain(kid);
 
@@ -529,7 +537,7 @@ describe('emergency key retirement (#551)', () => {
     const ranAt = Date.now();
     expect(await runKeysRetire(['--kid', kid, '--yes'], E2E_REALM_NAME, deps)).toBe(0);
     expect(err).toEqual([]);
-    expect(out).toContain(`Retired ${kid} (EdDSA, was active): compromised.`);
+    expect(out).toContain(`Retired ${kid} (ES384, was active): compromised.`);
 
     // The command told no node: the server's own copy reads the change.
     // Both within the bound of the run's start.
@@ -587,7 +595,7 @@ describe('emergency key retirement (#551)', () => {
     const app = await boot();
     await seedMachineClient(app);
     const machine = await machineToken(app);
-    const kid = await activeKid(app, 'EdDSA');
+    const kid = await activeKid(app, 'ES384');
     const realm = await realmId(app);
     await retireOnNode(app, kid);
     await closeAll();

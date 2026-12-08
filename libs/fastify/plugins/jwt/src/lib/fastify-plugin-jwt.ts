@@ -597,6 +597,11 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // ML-DSA key, which just verified it under the alg its signed header
       // names: no detached signature applies to it.
       if (isMlDsaAlgorithm(decodeProtectedHeaderUnsafe(token)['alg'])) return claims;
+      // Every signature the key set that signed the token makes is required
+      // (ADR-022): a classical token key with no set makes none beside its
+      // own. Such a key signs while its realm moves to a set (#1195), and
+      // stays published only as long as its tokens live after the switch.
+      if (await signedByKeyWithoutSet(realm, token)) return claims;
 
       // Every hybrid token of this server carries a random `jti` (ADR-022
       // §2), and a token signed before #1232 has its signature under it.
@@ -684,8 +689,27 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
       const classical = verificationKeyFor(keys, { kid, alg });
       const pairId = classical?.pairId;
-      if (pairId === undefined) return false;
+      if (pairId === undefined || pairId === null) return false;
       return keys.some((key) => key.pairId === pairId && isPqcHbsAlgorithm(key.algorithm));
+    }
+
+    /**
+     * Whether the token's `kid` names one of the realm's classical
+     * `token_signing` keys, EdDSA or ES384, that belongs to no hybrid set
+     * (#1195). The signature that key made has verified already, so the key
+     * is the realm's. `false` for an RS256 key, which a hybrid token never
+     * leads, for a key of a set, for a key this node cannot find, and for one
+     * whose set the store did not read: only a known `null` set counts.
+     */
+    async function signedByKeyWithoutSet(
+      realm: Pick<TokenRealm, 'id'>,
+      token: string
+    ): Promise<boolean> {
+      const { kid, alg } = decodeProtectedHeaderUnsafe(token);
+      if (typeof kid !== 'string' || (alg !== 'EdDSA' && alg !== 'ES384')) return false;
+      const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
+      const key = verificationKeyFor(keys, { kid, alg });
+      return key !== undefined && key.pairId === null;
     }
 
     /** The algorithms of the realm's active `token_signing` keys. */

@@ -17,17 +17,22 @@ published keys. What QAuth imports is verified against
 
 QAuth signs tokens with these key types:
 
-| Key             | Variable needed?                                                                         | Signs                                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| EdDSA (Ed25519) | No — generated for a fresh realm                                                         | Access tokens; ID tokens when the realm has no RS256 key                                               |
-| ES384 (P-384)   | No — generated for a fresh realm in place of the Ed25519 key, under an `ecdsa-p384` mode | What the Ed25519 key signs, for a realm that signs with P-384 (#1245)                                  |
-| RS256           | No — generated for a fresh realm; import one to keep yours                               | ID tokens, when the realm has one; access tokens for a registered resource that asks for RS256 (#1177) |
-| ML-DSA-65 seed  | No — generated with the classical key when hybrid signing is on                          | The post-quantum half of a hybrid access token                                                         |
+| Key                          | Variable needed?                                                                    | Signs                                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Key                          | Variable needed?                                                                    | Signs                                                                                                  |
+| ---------------------------  | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| ES384 (P-384)                | No — generated for a fresh realm                                                    | Access tokens; ID tokens when the realm has no RS256 key                                               |
+| EdDSA (Ed25519)              | Only to keep a key you hold: no realm gets a new one since 0.3.0 (#1195)            | What the P-384 key signs, for a realm of an earlier release until it moves                             |
+| RS256                        | No — generated for a fresh realm; import one to keep yours                          | ID tokens, when the realm has one; access tokens for a registered resource that asks for RS256 (#1177) |
+| ML-DSA-87, SLH-DSA-SHA2-128f | No — generated with the classical key while hybrid signing is on, as by default     | The post-quantum signatures of a hybrid access token; an ML-DSA-65 seed may be imported instead        |
 
-A realm signs with one classical algorithm, EdDSA or ES384, which
-`SIGNING_ALGORITHM_MODE` names for its first keys. Every mode lets the server
-verify both, so a realm keeps signing with the keys it has when the mode
-changes; moving a realm from one to the other is #1195.
+A realm signs with one classical algorithm, ES384 or EdDSA. Every mode lets
+the server verify both, and names ES384 for a realm's new keys. A realm whose
+token key is Ed25519, alone or in an Ed25519 and ML-DSA-65 pair, moves once to
+a new P-384 key set, published ahead for `KEY_PREPUBLISH_DAYS` and then
+switched to by the scheduled rotation, unless a key variable holds its key
+(#1195;
+[PQC Operator Runbook](/operate/pqc-runbook/#a-deployment-that-already-has-realms)).
 
 ## The key store
 
@@ -148,9 +153,12 @@ advisory lock, so nodes that start together do it once:
    [Replacing the cookie key](#replacing-the-cookie-key)).
 2. It creates the keys the realm still lacks: the event-signing and
    data-at-rest keys, and the cookie key when `SESSION_COOKIE_SECRET` is unset.
-   A realm that neither holds nor imports a signing key gets an Ed25519 and an
-   RS256 signing key (and, with hybrid signing on, the ML-DSA-65 key of the
-   pair), so a fresh deployment needs no key variable at all.
+   A realm that neither holds nor imports a signing key gets a P-384 and an
+   RS256 signing key (and, with hybrid signing on, as by default, the
+   ML-DSA-87 and SLH-DSA-SHA2-128f keys of its set), so a fresh deployment
+   needs no key variable at all. A realm whose token key is not the set the
+   mode gives a new realm gets that set as `next` keys, once, and signs with
+   its old key until the scheduled rotation switches (#1195).
 3. It logs `realm keys ready`, naming each key it imported or created by
    purpose, algorithm and `kid`.
 4. It warns once for each key variable that is still set, naming it.
@@ -171,11 +179,16 @@ The boot stops, and names the variable, when:
 - with hybrid signing on, only one of `JWT_PRIVATE_KEY` and
   `JWT_MLDSA_PRIVATE_KEY` holds a new key: the two keys of a pair are stored,
   and replaced, together;
-- with hybrid signing on, the realm's active classical (Ed25519 or P-384)
-  signing key has no ML-DSA key beside it: tokens would be signed
-  classical-only. Set
-  `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` to a new pair, or turn hybrid
-  signing off.
+- with hybrid signing on, `JWT_PRIVATE_KEY` holds the realm's lone classical
+  (Ed25519 or P-384) signing key, with no ML-DSA key beside it: QAuth moves a
+  realm to a new set only from keys it holds itself. Remove the variable, and
+  the realm moves to a set it generates, or set
+  `HYBRID_SIGNING_ENABLED=false` (#1195). A key the store does not hold yet,
+  as after an upgrade from 0.1, is imported first: boot once with
+  `HYBRID_SIGNING_ENABLED=false`, then remove the variable, or the realm
+  starts on new keys and the old key's tokens stop verifying;
+- with hybrid signing on, the realm holds an active post-quantum key without
+  the classical key of its set (`HYBRID_PAIR_INCOMPLETE`).
 
 A key variable never holds a key another realm stores: the step refuses to
 import one, naming the variable, so a token signed by one realm's key never
@@ -583,8 +596,10 @@ signature is 4627 bytes against 3309, and its public key 2592 bytes against
 1952: every introspection response and signature store entry grows by about
 1.7 KB, and the JWKS by about 0.9 KB per pair
 ([ADR-005](/reference/records/adr/005-pqc-hybrid-signing/),
-the #1245/#1198 amendment). The setting that enables hybrid signing,
-`SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65`, enables both.
+the #1245/#1198 amendment). Every `SIGNING_ALGORITHM_MODE` that names an
+ML-DSA set enables both. Since 0.3.0 the default mode gives a new set an
+ML-DSA-87 key (#1195); a realm with an ML-DSA-65 key keeps that parameter set
+at its rotations.
 
 A realm changes its partner only by a new pair, never by editing one key.
 Create the next pair with the partner, and the scheduled rotation switches to
@@ -618,9 +633,9 @@ pnpm nx run auth-server:keys:create --realm=<realm> --purpose=ml_dsa_token_signi
 ```
 
 - **The setting.** `SIGNING_ALGORITHM_MODE` must name an ML-DSA set
-  (`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`);
-  each of those enables all three sets for plain tokens, ML-DSA-44 included,
-  with hybrid signing on or off. Under `ed25519` or `ecdsa-p384` the command
+  (the default, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`, or another
+  `+ml-dsa-` value); each of those enables all three sets for plain tokens,
+  ML-DSA-44 included, with hybrid signing on or off. Under `ecdsa-p384` the command
   refuses the key, and the realm signs no plain token.
 - **Discovery and the JWKS.** Once each process reads the realm's key list
   again, within a minute, the JWKS publishes the key as an `AKP` entry with
@@ -957,10 +972,12 @@ writes this format.
 
 ### EdDSA (Ed25519)
 
-Signs access tokens, except those for a registered resource that asks for
-RS256 ([below](#access-tokens-for-a-resource-that-verifies-rsa-only)), and ID
-tokens whenever the realm has no RS256 key. A fresh realm gets one generated; set a variable only to bring the
-key a deployment already signs with, or to replace the stored key.
+Signed access tokens, and ID tokens whenever the realm has no RS256 key,
+before 0.3.0. No realm gets a new Ed25519 key since then (#1195): a realm that
+holds one moves to a P-384 key set, and signs with its Ed25519 key until the
+switch. Set a variable only to bring the key a deployment already signs with:
+with hybrid signing on, a lone Ed25519 key in `JWT_PRIVATE_KEY` stops the
+boot.
 
 ```bash
 openssl genpkey -algorithm Ed25519 -out jwt-ed25519-private.pem
@@ -979,11 +996,12 @@ The plugin no longer holds a key, so that failure no longer happens.
 
 ### ES384 (P-384)
 
-Signs what the Ed25519 key signs, for a realm that signs with P-384 (#1245).
-A fresh realm gets one generated in place of the Ed25519 key when
-`SIGNING_ALGORITHM_MODE` is `ecdsa-p384`, `ecdsa-p384+ml-dsa-65` or
-`ecdsa-p384+ml-dsa-87`. The JWKS publishes it as `kty: "EC"`, `crv: "P-384"`,
-`alg: "ES384"`.
+Signs access tokens, except those for a registered resource that asks for
+RS256 ([below](#access-tokens-for-a-resource-that-verifies-rsa-only)), and ID
+tokens whenever the realm has no RS256 key (#1245). A fresh realm gets one
+generated under every mode since 0.3.0 (#1195). The JWKS publishes it as
+`kty: "EC"`, `crv: "P-384"`, `alg: "ES384"`, with `pqc_algs`, the
+post-quantum algorithms of its set.
 
 ```bash
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out jwt-p384-private.pem
@@ -997,10 +1015,8 @@ whether that key is Ed25519 or P-384: the replaced key is retired and leaves
 the JWKS at once, so the tokens it signed stop verifying. The boot refuses the
 switch while a rotation has a `next` key of the other algorithm waiting: let
 the rotation make it active first, or take it out with an emergency
-retirement. This release has no
-gentler way to move a realm that already signs with Ed25519: the key factory
-refuses a `next` P-384 key beside an active Ed25519 one. #1195 moves each
-realm with a pair published ahead.
+retirement. Without a variable, a realm that signs with Ed25519 moves to
+P-384 by itself, with a set published ahead (#1195).
 
 With wallet federation on (`WALLET_FEDERATION_ENABLED`), a default realm that
 signs with P-384 needs the OID4VP verifier certificate chain and its ES256
@@ -1098,10 +1114,11 @@ the realm's key of that set, and introspection reports them active. See
 
 ### ML-DSA-65 seed — only with hybrid signing
 
-Only used when `HYBRID_SIGNING_ENABLED=true` (default `false` — post-quantum
-hybrid signing is opt-in). A fresh realm with hybrid signing on gets the pair
-generated; set the variable to import a seed you already have, together with
-`JWT_PRIVATE_KEY`. Unlike EdDSA/RS256, this is not a PEM key: QAuth's
+Only used when `HYBRID_SIGNING_ENABLED=true`, the default since 0.3.0
+(#1195). A fresh realm gets its set generated; set the variable to import a
+seed you already have, together with `JWT_PRIVATE_KEY`. An imported pair is
+kept as it is, with a warning at every boot, and never moves to the mode's
+set. Unlike EdDSA/RS256, this is not a PEM key: QAuth's
 canonical private form is the raw **32-byte seed**, base64url-encoded,
 unpadded (`libs/server/config/src/lib/schemas/crypto.ts` validates exactly
 this shape at startup — wrong length or alphabet fails fast with a clear
@@ -1115,17 +1132,15 @@ openssl rand 32 | base64 | tr '+/' '-_' | tr -d '=\n'
 
 Set the result as `JWT_MLDSA_PRIVATE_KEY` (or point
 `JWT_MLDSA_PRIVATE_KEY_PATH` at a file containing it). Hybrid signing also
-needs a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set
-(`ed25519+ml-dsa-65`, `ecdsa-p384+ml-dsa-65` or `ecdsa-p384+ml-dsa-87`), or the
-boot fails fast, and a realm whose active classical key has no ML-DSA key
-beside it refuses to boot.
+needs a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set, as the default
+does, or the boot fails fast.
 An optional `JWT_MLDSA_KID` names the key in the published JWKS.
 
 **Treat the seed like a private key** — anyone with it can forge the
 post-quantum component of a hybrid token.
 
-See the [PQC Operator Runbook](/operate/pqc-runbook/) for turning hybrid
-signing on and off, the [PQC Verifier Guide](/operate/pqc-verifier-guide/) for
+See the [PQC Operator Runbook](/operate/pqc-runbook/) for hybrid signing and
+turning it off, the [PQC Verifier Guide](/operate/pqc-verifier-guide/) for
 what changes for token verifiers once this is on, and the
 [Security Gate Review](/reference/records/security/005-pqc-hybrid-signing-review/) for
 the reviewed behavior and the pre-default-on checklist.
@@ -1137,34 +1152,34 @@ Verified against `libs/server/config/src/lib/schemas/jwt.ts`,
 `libs/server/config/src/lib/schemas/key-rotation.ts`, the KEK keys of the
 configuration registry and the two adapters' settings.
 
-| Variable                          | Default                                               | What it is                                                                       |
-| --------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `KEK_PROVIDER`                    | `local`                                               | Where the KEK lives: `local`, or an adapter's name, such as `aws-kms` or `vault` |
-| `KEK` / `KEK_PATH`                | none; outside production, a published development KEK | The KEK of the `local` provider, as base64 of 32 bytes; the file wins            |
-| `KEK_PREVIOUS` / `_PATH`          | none                                                  | The KEK in use before a change of KEK; only opens keys                           |
-| `KEK_AWS_KMS_KEY_ID`              | none; required with `aws-kms`                         | The key ARN of a symmetric KMS key                                               |
-| `KEK_AWS_REGION`                  | the region the ARN names                              | The key's region; must agree with the ARN                                        |
-| `KEK_VAULT_ADDR`                  | none; required with `vault`                           | The `https://` origin of the Vault server                                        |
-| `KEK_VAULT_TRANSIT_KEY`           | none; required with `vault`                           | The name of the Transit key that is the KEK                                      |
-| `KEK_VAULT_TRANSIT_MOUNT`         | `transit`                                             | The path the Transit engine is mounted at                                        |
-| `KEK_VAULT_NAMESPACE`             | none                                                  | The Vault namespace, sent as `X-Vault-Namespace`                                 |
-| `KEK_VAULT_CA_CERT_FILE`          | none; Node's own CA certificates                      | A PEM file of the CAs that sign Vault's certificate                              |
-| `KEK_VAULT_TOKEN_FILE`            | none                                                  | Token login: a file holding a Vault token                                        |
-| `KEK_VAULT_ROLE_ID`               | none                                                  | AppRole login: the role ID                                                       |
-| `KEK_VAULT_SECRET_ID_FILE`        | none                                                  | AppRole login: a file holding a secret ID                                        |
-| `KEK_VAULT_APPROLE_MOUNT`         | `approle`                                             | The path the AppRole auth method is mounted at                                   |
-| `JWT_PRIVATE_KEY` / `_PATH`       | none                                                  | EdDSA: imported into the key store when set                                      |
-| `JWT_PUBLIC_KEY` / `_PATH`        | derived from the private key                          | EdDSA: checked when set; verifies tokens without a `kid`                         |
-| `JWT_RS256_PRIVATE_KEY` / `_PATH` | none                                                  | RS256: imported when set                                                         |
-| `JWT_RS256_PUBLIC_KEY` / `_PATH`  | derived from the private key                          | RS256: checked when set                                                          |
-| `JWT_RS256_KID`                   | the key's thumbprint                                  | RS256: the imported key's `kid`                                                  |
-| `JWT_MLDSA_PRIVATE_KEY` / `_PATH` | none                                                  | ML-DSA: imported with `JWT_PRIVATE_KEY` as a hybrid pair when set                |
-| `JWT_MLDSA_KID`                   | the key's thumbprint                                  | ML-DSA: the imported key's `kid`                                                 |
-| `HYBRID_SIGNING_ENABLED`          | `false`                                               | Signs hybrid access tokens                                                       |
-| `SIGNING_ALGORITHM_MODE`          | `ed25519`                                             | Must be `ed25519+ml-dsa-65` for hybrid signing                                   |
-| `KEY_ROTATION_PERIOD_DAYS`        | `90`                                                  | The days a key serves before the scheduled rotation replaces it                  |
-| `KEY_PREPUBLISH_DAYS`             | `7`                                                   | The days a `next` key is published before it signs; at most the period           |
-| `KEY_RETIRED_RETENTION_DAYS`      | `14`                                                  | The days a retired key is kept at least                                          |
+| Variable                          | Default                                                                        | What it is                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `KEK_PROVIDER`                    | `local`                                                                        | Where the KEK lives: `local`, or an adapter's name, such as `aws-kms` or `vault` |
+| `KEK` / `KEK_PATH`                | none; outside production, a published development KEK                          | The KEK of the `local` provider, as base64 of 32 bytes; the file wins            |
+| `KEK_PREVIOUS` / `_PATH`          | none                                                                           | The KEK in use before a change of KEK; only opens keys                           |
+| `KEK_AWS_KMS_KEY_ID`              | none; required with `aws-kms`                                                  | The key ARN of a symmetric KMS key                                               |
+| `KEK_AWS_REGION`                  | the region the ARN names                                                       | The key's region; must agree with the ARN                                        |
+| `KEK_VAULT_ADDR`                  | none; required with `vault`                                                    | The `https://` origin of the Vault server                                        |
+| `KEK_VAULT_TRANSIT_KEY`           | none; required with `vault`                                                    | The name of the Transit key that is the KEK                                      |
+| `KEK_VAULT_TRANSIT_MOUNT`         | `transit`                                                                      | The path the Transit engine is mounted at                                        |
+| `KEK_VAULT_NAMESPACE`             | none                                                                           | The Vault namespace, sent as `X-Vault-Namespace`                                 |
+| `KEK_VAULT_CA_CERT_FILE`          | none; Node's own CA certificates                                               | A PEM file of the CAs that sign Vault's certificate                              |
+| `KEK_VAULT_TOKEN_FILE`            | none                                                                           | Token login: a file holding a Vault token                                        |
+| `KEK_VAULT_ROLE_ID`               | none                                                                           | AppRole login: the role ID                                                       |
+| `KEK_VAULT_SECRET_ID_FILE`        | none                                                                           | AppRole login: a file holding a secret ID                                        |
+| `KEK_VAULT_APPROLE_MOUNT`         | `approle`                                                                      | The path the AppRole auth method is mounted at                                   |
+| `JWT_PRIVATE_KEY` / `_PATH`       | none                                                                           | EdDSA or ES384: imported into the key store when set                             |
+| `JWT_PUBLIC_KEY` / `_PATH`        | derived from the private key                                                   | EdDSA or ES384: checked when set; verifies tokens without a `kid`                |
+| `JWT_RS256_PRIVATE_KEY` / `_PATH` | none                                                                           | RS256: imported when set                                                         |
+| `JWT_RS256_PUBLIC_KEY` / `_PATH`  | derived from the private key                                                   | RS256: checked when set                                                          |
+| `JWT_RS256_KID`                   | the key's thumbprint                                                           | RS256: the imported key's `kid`                                                  |
+| `JWT_MLDSA_PRIVATE_KEY` / `_PATH` | none                                                                           | ML-DSA: imported with `JWT_PRIVATE_KEY` as a hybrid pair when set                |
+| `JWT_MLDSA_KID`                   | the key's thumbprint                                                           | ML-DSA: the imported key's `kid`                                                 |
+| `HYBRID_SIGNING_ENABLED`          | `true` (since 0.3.0)                                                           | Signs hybrid access tokens                                                       |
+| `SIGNING_ALGORITHM_MODE`          | `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`; `ecdsa-p384` with hybrid signing off | Must name an ML-DSA set for hybrid signing                                       |
+| `KEY_ROTATION_PERIOD_DAYS`        | `90`                                                                           | The days a key serves before the scheduled rotation replaces it                  |
+| `KEY_PREPUBLISH_DAYS`             | `7`                                                                            | The days a `next` key is published before it signs; at most the period           |
+| `KEY_RETIRED_RETENTION_DAYS`      | `14`                                                                           | The days a retired key is kept at least                                          |
 
 ## See also
 

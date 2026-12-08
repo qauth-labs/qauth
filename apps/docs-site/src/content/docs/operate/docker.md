@@ -40,24 +40,17 @@ Both `auth-server` and `developer-portal` follow this convention: a multi-stage
 - Docker **23.0+** (BuildKit on by default) or earlier Docker with `DOCKER_BUILDKIT=1` set. The auth-server and migration-runner Dockerfiles use `# syntax=docker/dockerfile:1.7` and a `--mount=type=cache` pnpm-store mount, both of which require BuildKit.
 - Docker Compose 2.0+
 - Docker Compose **2.24.4+** for development (`docker-compose.dev.yml` uses the `!reset` merge tag; `--watch` needs 2.22+)
-- OpenSSL (for generating JWT keys)
+- OpenSSL (for generating the KEK)
 
 ## Quick Start
 
-### 1. Generate JWT Keys
+### 1. Signing keys
 
-QAuth uses EdDSA (Ed25519) for JWT signing. Generate a key pair:
-
-```bash
-# Generate private key
-openssl genpkey -algorithm Ed25519 -out private.pem
-
-# Extract public key
-openssl pkey -in private.pem -pubout -out public.pem
-```
-
-See the [Keys guide](/operate/keys/) for RS256 and ML-DSA key generation, and
-why to generate PKCS#8 keys with `openssl genpkey`.
+You generate none. The first boot generates each realm's key set in the
+encrypted key store: a P-384 key, with an ML-DSA-87 and an SLH-DSA-SHA2-128f
+key beside it while hybrid signing is on, its default (#1195). See the
+[Keys guide](/operate/keys/) to keep a key a deployment already signs with,
+and for RS256 keys.
 
 ### 2. Configure Environment
 
@@ -65,22 +58,13 @@ why to generate PKCS#8 keys with `openssl genpkey`.
 # Copy the example environment file
 cp .env.docker.example .env
 
-# Edit .env and add your JWT keys
-# The keys should include the BEGIN/END lines
+# Edit .env: set DB_PASSWORD, JWT_ISSUER and KEK
 ```
 
 Example `.env` content:
 
 ```bash
 DB_PASSWORD=your_secure_password
-
-JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIKx...
------END PRIVATE KEY-----"
-
-JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA...
------END PUBLIC KEY-----"
 
 JWT_ISSUER=http://localhost:3000
 
@@ -101,8 +85,10 @@ KEK=...
 > **The JWT keys are optional.** Tokens are signed with the realm's keys in
 > the key store. Set `JWT_PRIVATE_KEY` to keep the key a deployment already
 > signs with; leave it unset and the first boot generates the keys.
-> `JWT_PUBLIC_KEY` is derived from the private key when unset. See
-> [the key store](/operate/keys/#the-key-store).
+> `JWT_PUBLIC_KEY` is derived from the private key when unset. While hybrid
+> signing is on, a lone Ed25519 or P-384 key in `JWT_PRIVATE_KEY` stops the
+> boot: boot once with `HYBRID_SIGNING_ENABLED=false`, which imports it, then
+> remove it. See [the key store](/operate/keys/#the-key-store).
 
 ### 3. Start Services
 
@@ -1027,27 +1013,29 @@ for the resolution model.
 
 ### Post-quantum hybrid signing (ADR-005)
 
-Also **off by default** — tokens are Ed25519-only and the JWKS is EdDSA-only
-unless configured. See the [verifier guide](/operate/pqc-verifier-guide/).
+**On by default** since 0.3.0 (#1195): each realm's token keys are a P-384,
+an ML-DSA-87 and an SLH-DSA-SHA2-128f key, generated in the key store, and its
+access tokens are `ES384` JWSs with two detached post-quantum signatures. A
+realm of an earlier release moves to such a set once. See the
+[PQC Operator Runbook](/operate/pqc-runbook/) and the
+[verifier guide](/operate/pqc-verifier-guide/).
 
-| Variable                 | Required               | Default   | Description                                                                                                                                                                     |
-| ------------------------ | ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SIGNING_ALGORITHM_MODE` | No                     | `ed25519` | `ed25519` or `ed25519+ml-dsa-65`. Must be the latter for hybrid.                                                                                                                |
-| `HYBRID_SIGNING_ENABLED` | No                     | `false`   | Turns on live hybrid token issuance. Enabling it without an ML-DSA key **throws at startup** — a half-configured deployment fails fast rather than degrading to classical-only. |
-| `JWT_MLDSA_PRIVATE_KEY`  | Yes, when hybrid is on | _(unset)_ | ML-DSA-65 private key as a base64url 32-byte seed (or `JWT_MLDSA_PRIVATE_KEY_PATH`).                                                                                            |
-| `JWT_MLDSA_KID`          | No                     | _(unset)_ | Stable `kid` for the ML-DSA key published in the `AKP` JWK.                                                                                                                     |
+| Variable                 | Required | Default                                  | Description                                                                                                                                                                     |
+| ------------------------ | -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SIGNING_ALGORITHM_MODE` | No       | `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` | Unset, follows `HYBRID_SIGNING_ENABLED`: `ecdsa-p384` with it off. A mode that names no ML-DSA set with hybrid signing on **stops the boot**.                                   |
+| `HYBRID_SIGNING_ENABLED` | No       | `true`                                   | Hybrid token issuance. Set `false` to sign classical tokens only.                                                                                                               |
+| `JWT_MLDSA_PRIVATE_KEY`  | No       | _(unset)_                                | Imports an ML-DSA-65 seed (base64url, 32 bytes) with `JWT_PRIVATE_KEY` as a pair the realm keeps, or `JWT_MLDSA_PRIVATE_KEY_PATH`. Not needed: the key store generates the set. |
+| `JWT_MLDSA_KID`          | No       | _(unset)_                                | Stable `kid` for the imported ML-DSA key published in the `AKP` JWK.                                                                                                            |
 
-The bearer stays a small Ed25519 JWS: a verifier gets the ML-DSA-65 signature
-from introspection or from `GET /pqc/signature`, and no setting chooses how.
-`PQC_TOKEN_DELIVERY` was removed in 0.3.0 and stops the boot when set.
-
-> Setting `JWT_MLDSA_PRIVATE_KEY` alone publishes the ML-DSA public key in the
-> JWKS without issuing any hybrid token — deliberate, so verifiers can fetch the
-> key before issuance is switched on.
+The bearer stays a small classical JWS: a verifier gets the post-quantum
+signatures from introspection or from `GET /pqc/signature`, and no setting
+chooses how. `PQC_TOKEN_DELIVERY` was removed in 0.3.0 and stops the boot when
+set. With hybrid signing on, a `JWT_PRIVATE_KEY` that holds a lone classical
+key stops the boot: remove it, or set `HYBRID_SIGNING_ENABLED=false`.
 
 > **Note:** `.env.docker.example` does not list the wallet-federation or
-> post-quantum variables. Both features are off by default, so the stack runs
-> without them. The `auth-server` `environment:` map does list them — every
+> post-quantum variables. Wallet federation is off by default, and hybrid
+> signing needs none of them, so the stack runs without them. The `auth-server` `environment:` map does list them — every
 > wallet variable above including the four `OID4VP_SUBJECT_*`, and every
 > post-quantum one (`SIGNING_ALGORITHM_MODE`, `HYBRID_SIGNING_ENABLED`,
 > `JWT_MLDSA_*`, `PQC_*`) — so all of them can be set from `.env`. Note that

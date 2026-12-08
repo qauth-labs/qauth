@@ -222,11 +222,18 @@ start_server() {
   # earlier release ignores both keys. Sign-up is open (ALLOW_SIGN_UP): the
   # scenario makes its accounts through POST /auth/register, which a realm's
   # closed sign-up refuses from 0.2.1; an earlier release ignores the key.
+  # Hybrid signing is off (HYBRID_SIGNING_ENABLED, on by default from 0.3.0,
+  # #1195): every server signs with the Ed25519 key of JWT_PRIVATE_KEY, which
+  # a baseline from before the key store (#485) holds only there, and a key a
+  # variable holds is never moved to a hybrid set: with hybrid signing on, a
+  # lone Ed25519 key there stops the boot. This is the opt-out the upgrade
+  # note gives a deployment that keeps its key variable.
   run docker run -d --name "$container" --network "$NETWORK" -p "127.0.0.1:$HTTP_PORT:3000" \
     -e NODE_ENV=production -e HOST=0.0.0.0 -e PORT=3000 -e LOG_LEVEL=info \
     -e DATABASE_URL="$NETWORK_DATABASE_URL" \
     -e REDIS_URL="redis://redis:6379/$redis_db" -e REDIS_HOST=redis -e REDIS_PORT=6379 -e REDIS_DB="$redis_db" \
     -e JWT_PRIVATE_KEY -e JWT_PUBLIC_KEY -e JWT_ISSUER="$BASE_URL" \
+    -e HYBRID_SIGNING_ENABLED=false \
     -e KEK -e SESSION_COOKIE_SECRET -e SESSION_COOKIE_SECURE=false \
     -e EMAIL_PROVIDER=smtp -e SMTP_HOST=mail -e SMTP_PORT=1025 -e SMTP_SECURE=false \
     -e SMTP_USER=upgrade-test -e SMTP_PASSWORD=upgrade-test \

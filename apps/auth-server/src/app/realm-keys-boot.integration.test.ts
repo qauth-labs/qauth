@@ -121,7 +121,9 @@ describe('key import at first boot, through the real auth-server', () => {
       expect(stored.map((key) => `${key.purpose}/${key.algorithm}`)).toEqual([
         'cookie_hmac/HS256',
         'data_at_rest/A256GCM',
-        'event_signing/EdDSA',
+        // The event key is generated, P-384 since #1195, while the token key is
+        // the one JWT_PRIVATE_KEY holds.
+        'event_signing/ES384',
         'token_signing/EdDSA',
         'token_signing/RS256',
       ]);

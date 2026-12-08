@@ -84,13 +84,13 @@ describe('KEY_PURPOSES', () => {
       if (definition.kind === 'symmetric') expect(definition.published).toBe(false);
     });
 
-    it('names a hybrid companion only among its own algorithms, beside an EdDSA default', () => {
+    it('names a hybrid companion only among its own algorithms, beside an ES384 default (#1195)', () => {
       if (definition.hybridCompanion === undefined) {
         expect(definition.hybridCompanions).toBeUndefined();
         return;
       }
       expect(definition.algorithms).toContain(definition.hybridCompanion);
-      expect(definition.defaultAlgorithm).toBe('EdDSA');
+      expect(definition.defaultAlgorithm).toBe('ES384');
       expect(definition.hybridCompanion).not.toBe(definition.defaultAlgorithm);
       // The default companion is one of the companions a realm may choose.
       expect(hybridCompanionsOf(definition)).toContain(definition.hybridCompanion);
@@ -119,9 +119,9 @@ describe('KEY_PURPOSES', () => {
       }
     });
 
-    it('leads with its default algorithm, among its own signing algorithms (#1245)', () => {
+    it('counts its default algorithm among its leads, its own signing algorithms (#1245)', () => {
       const leads = leadAlgorithmsOf(definition);
-      expect(leads[0]).toBe(definition.defaultAlgorithm);
+      expect(leads).toContain(definition.defaultAlgorithm);
       for (const lead of leads) {
         expect(definition.algorithms).toContain(lead);
         expect(isHybridCompanion(definition, lead)).toBe(false);
@@ -142,10 +142,10 @@ describe('KEY_PURPOSES', () => {
     ]);
   });
 
-  it('pairs only token signing for hybrid signing, with ML-DSA-65 by default (ADR-005)', () => {
+  it('pairs only token signing for hybrid signing, with ML-DSA-87 by default (ADR-005, #1195)', () => {
     const hybrid = entries.filter(([, definition]) => definition.hybridCompanion !== undefined);
     expect(hybrid.map(([name, definition]) => [name, definition.hybridCompanion])).toEqual([
-      ['token_signing', 'ML-DSA-65'],
+      ['token_signing', 'ML-DSA-87'],
     ]);
   });
 
@@ -162,9 +162,12 @@ describe('KEY_PURPOSES', () => {
   });
 
   it('signs tokens and events with EdDSA or ES384, one at a time (#1245)', () => {
+    // ES384 is the token key's default since #1195; the event key moves with
+    // its post-quantum partner (ADR-022 §7, step 5).
+    expect(KEY_PURPOSES.token_signing.defaultAlgorithm).toBe('ES384');
+    expect(KEY_PURPOSES.event_signing.defaultAlgorithm).toBe('EdDSA');
     for (const purpose of ['token_signing', 'event_signing'] as const) {
       const definition = KEY_PURPOSES[purpose];
-      expect(definition.defaultAlgorithm).toBe('EdDSA');
       expect(definition.algorithms).toContain('ES384');
       expect(leadAlgorithmsOf(definition)).toEqual(['EdDSA', 'ES384']);
       expect(isLeadAlgorithm(definition, 'ES384')).toBe(true);
@@ -186,12 +189,13 @@ describe('KEY_PURPOSES', () => {
   });
 
   it.each([
-    [['EdDSA', 'ES384'], 'EdDSA', 'ML-DSA-65'],
-    [['ES384', 'EdDSA'], 'ES384', 'ML-DSA-65'],
+    // A list without an ML-DSA set falls back to the default, ML-DSA-87 (#1195).
+    [['EdDSA', 'ES384'], 'EdDSA', 'ML-DSA-87'],
+    [['ES384', 'EdDSA'], 'ES384', 'ML-DSA-87'],
     [['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ES384'], 'EdDSA', 'ML-DSA-65'],
     [['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'], 'ES384', 'ML-DSA-65'],
     [['ES384', 'ML-DSA-87', 'ML-DSA-65', 'EdDSA'], 'ES384', 'ML-DSA-87'],
-    [['EdDSA'], 'EdDSA', 'ML-DSA-65'],
+    [['EdDSA'], 'EdDSA', 'ML-DSA-87'],
   ])(
     'takes the default key and companion from the mode %j (#1245)',
     (enabled, algorithm, companion) => {
@@ -263,7 +267,8 @@ describe('KEY_PURPOSES', () => {
   it('pins the algorithms the wire depends on', () => {
     expect(KEY_PURPOSES.oid4vp_request_signing.algorithms).toEqual(['ES256']);
     expect(KEY_PURPOSES.oid4vp_response_encryption.algorithms).toEqual(['ECDH-ES']);
-    expect(KEY_PURPOSES.token_signing.defaultAlgorithm).toBe('EdDSA');
+    expect(KEY_PURPOSES.token_signing.defaultAlgorithm).toBe('ES384');
+    expect(KEY_PURPOSES.token_signing.algorithms).toContain('EdDSA');
     expect(KEY_PURPOSES.token_signing.algorithms).toContain('RS256');
   });
 });

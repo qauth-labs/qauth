@@ -397,7 +397,7 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
     expect(store.rows.filter(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toHaveLength(1);
   });
 
-  it('refuses a stored pair without an SLH-DSA key: no key joins a set that exists', async () => {
+  it('keeps a pair the variables hold, without an SLH-DSA key: no key joins a set that exists', async () => {
     const store = createMemoryKeyStore();
     await boot(store, {
       enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
@@ -405,15 +405,231 @@ describe('bootRealmKeys — a mode that names the hash-based set (#1248)', () =>
       environmentKeys: PAIR,
     });
 
-    await expect(
+    const again = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: SLH_65,
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    });
+    expect(again.move).toMatchObject({
+      kind: 'held',
+      reasons: ['hash_based_key'],
+      variables: ['JWT_PRIVATE_KEY'],
+    });
+    expect(store.rows.some(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toBe(false);
+  });
+
+  it('moves a stored pair without an SLH-DSA key to a new three-key set (#1195)', async () => {
+    const store = createMemoryKeyStore();
+    const first = await boot(store, {
+      enabledSignatureAlgorithms: ['ES384', 'ML-DSA-65', 'ML-DSA-87', 'EdDSA'],
+      hybridSigning: true,
+      environmentKeys: PAIR,
+    });
+    const oldPair = storedKey(store, first.imported[0].kid).pairId;
+
+    // The variables are removed: the realm holds the pair itself now.
+    const again = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: SLH_65,
+      hybridSigning: true,
+      prepublishMs: 7 * 86_400_000,
+    });
+    expect(again.move).toMatchObject({ kind: 'planned', activatesAt: LATER + 7 * 86_400_000 });
+    const set = again.move?.kind === 'planned' ? again.move.keys : [];
+    expect(set.map((key) => [key.algorithm, key.status])).toEqual([
+      ['ES384', 'next'],
+      ['ML-DSA-65', 'next'],
+      ['SLH-DSA-SHA2-128f', 'next'],
+    ]);
+    // One new pair_id, never the old one.
+    const pairIds = new Set(set.map((key) => storedKey(store, key.kid).pairId));
+    expect(pairIds.size).toBe(1);
+    expect(pairIds.has(oldPair)).toBe(false);
+    // The stored pair still signs until the switch.
+    expect(storedKey(store, first.imported[0].kid).status).toBe('active');
+  });
+});
+
+describe('bootRealmKeys — the move to the default key set (#1195)', () => {
+  const DEFAULT_MODE: readonly SignatureAlgorithm[] = [
+    'ES384',
+    'ML-DSA-87',
+    'SLH-DSA-SHA2-128f',
+    'ML-DSA-65',
+    'ML-DSA-44',
+    'EdDSA',
+  ];
+  const WEEK = 7 * 86_400_000;
+
+  /** A realm as a release before 0.3.0 left it: an Ed25519 token key it generated. */
+  async function ed25519Realm(store: MemoryKeyStore, hybrid = false) {
+    await boot(store, {
+      enabledSignatureAlgorithms: hybrid ? HYBRID_CAPABLE : ED25519_ONLY,
+      hybridSigning: hybrid,
+    });
+    return store.rows
+      .map(({ key }) => key)
+      .filter(
+        (key) =>
+          key.purpose === 'token_signing' && key.status === 'active' && key.algorithm !== 'RS256'
+      );
+  }
+
+  it('pre-publishes a P-384, ML-DSA-87 and SLH-DSA set for an Ed25519 realm, once', async () => {
+    const store = createMemoryKeyStore();
+    const [ed25519] = await ed25519Realm(store);
+
+    const result = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: DEFAULT_MODE,
+      hybridSigning: true,
+      prepublishMs: WEEK,
+    });
+
+    expect(result.move).toMatchObject({
+      kind: 'planned',
+      fromKid: ed25519.kid,
+      fromAlgorithm: 'EdDSA',
+      reasons: ['classical_algorithm', 'hybrid_set'],
+      activatesAt: LATER + WEEK,
+    });
+    const keys = result.move?.kind === 'planned' ? result.move.keys : [];
+    expect(keys.map((key) => [key.algorithm, key.status, key.publishAt, key.activateAt])).toEqual([
+      ['ES384', 'next', LATER, LATER + WEEK],
+      ['ML-DSA-87', 'next', LATER, LATER + WEEK],
+      ['SLH-DSA-SHA2-128f', 'next', LATER, LATER + WEEK],
+    ]);
+    expect(new Set(keys.map((key) => key.pairId)).size).toBe(1);
+    expect(result.generated).toEqual(expect.arrayContaining([...keys]));
+    expect(storedKey(store, ed25519.kid).status).toBe('active');
+
+    // A later boot waits for the switch, and creates nothing.
+    const again = await boot(store, {
+      now: () => LATER + 60_000,
+      enabledSignatureAlgorithms: DEFAULT_MODE,
+      hybridSigning: true,
+      prepublishMs: WEEK,
+    });
+    expect(again.move).toMatchObject({ kind: 'waiting', nextKid: keys[0].kid });
+    expect(again.generated).toEqual([]);
+  });
+
+  it('moves an Ed25519 and ML-DSA-65 pair the same way, never pairing a new key with an old one', async () => {
+    const store = createMemoryKeyStore();
+    const pair = await ed25519Realm(store, true);
+    expect(pair.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
+
+    const result = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: DEFAULT_MODE,
+      hybridSigning: true,
+      prepublishMs: WEEK,
+    });
+    const keys = result.move?.kind === 'planned' ? result.move.keys : [];
+    expect(keys.map((key) => key.algorithm)).toEqual(['ES384', 'ML-DSA-87', 'SLH-DSA-SHA2-128f']);
+    expect(keys.some((key) => key.pairId === pair[0].pairId)).toBe(false);
+  });
+
+  it('moves an Ed25519 realm to a P-384 key alone with hybrid signing off', async () => {
+    const store = createMemoryKeyStore();
+    await ed25519Realm(store);
+
+    const result = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: ['ES384', 'EdDSA'],
+      hybridSigning: false,
+      prepublishMs: WEEK,
+    });
+    const keys = result.move?.kind === 'planned' ? result.move.keys : [];
+    expect(keys.map((key) => [key.algorithm, key.status, key.pairId])).toEqual([
+      ['ES384', 'next', null],
+    ]);
+  });
+
+  it('keeps an Ed25519 key a variable holds with hybrid signing off, and says so', async () => {
+    const store = createMemoryKeyStore();
+    const environmentKeys = { ed25519: { privateKey: source(ED25519_PEM, 'JWT_PRIVATE_KEY') } };
+    await boot(store, { environmentKeys });
+
+    const result = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: ['ES384', 'EdDSA'],
+      hybridSigning: false,
+      environmentKeys,
+    });
+    expect(result.move).toMatchObject({
+      kind: 'held',
+      fromAlgorithm: 'EdDSA',
+      algorithm: 'ES384',
+      variables: ['JWT_PRIVATE_KEY'],
+    });
+    expect(inventory(store).filter((name) => name.startsWith('token_signing/ES384'))).toEqual([]);
+  });
+
+  it('refuses the boot when a variable holds a lone Ed25519 key and hybrid signing is on', async () => {
+    const store = createMemoryKeyStore();
+    const environmentKeys = { ed25519: { privateKey: source(ED25519_PEM, 'JWT_PRIVATE_KEY') } };
+    await boot(store, { environmentKeys });
+
+    const error = await refusal(
       boot(store, {
         now: () => LATER,
-        enabledSignatureAlgorithms: SLH_65,
+        enabledSignatureAlgorithms: DEFAULT_MODE,
         hybridSigning: true,
-        environmentKeys: PAIR,
+        environmentKeys,
       })
-    ).rejects.toMatchObject({ reason: 'HYBRID_PAIR_INCOMPLETE' });
-    expect(store.rows.some(({ key }) => key.algorithm === 'SLH-DSA-SHA2-128f')).toBe(false);
+    );
+    expect(error.message).toContain('JWT_PRIVATE_KEY holds the realm');
+    expect(error.message).toContain('HYBRID_SIGNING_ENABLED=false');
+    expect(error.message).toContain('Remove JWT_PRIVATE_KEY, and the realm moves');
+    expect(inventory(store).filter((name) => name.startsWith('token_signing/ES384'))).toEqual([]);
+  });
+
+  it('tells a deployment whose key only the variable holds to import it before removing it', async () => {
+    // An upgrade from a release before the key store: the key is in the
+    // variable alone, and removing it would start the realm on new keys.
+    const store = createMemoryKeyStore();
+    const error = await refusal(
+      boot(store, {
+        enabledSignatureAlgorithms: DEFAULT_MODE,
+        hybridSigning: true,
+        environmentKeys: { ed25519: { privateKey: source(ED25519_PEM, 'JWT_PRIVATE_KEY') } },
+      })
+    );
+    expect(error.message).toContain('The key store does not hold this key yet');
+    expect(error.message).toContain(
+      'boot once with HYBRID_SIGNING_ENABLED=false, which imports it'
+    );
+    expect(error.message).not.toContain('Remove JWT_PRIVATE_KEY, and the realm moves');
+    // The refusal rolls the import back: nothing is stored.
+    expect(inventory(store).filter((name) => name.startsWith('token_signing/'))).toEqual([]);
+  });
+
+  it('plans nothing for a realm on the default set, or a fresh one', async () => {
+    const store = createMemoryKeyStore();
+    const fresh = await boot(store, {
+      enabledSignatureAlgorithms: DEFAULT_MODE,
+      hybridSigning: true,
+    });
+    expect(fresh.move).toBeUndefined();
+    expect(
+      fresh.generated
+        .filter((key) => key.purpose === 'token_signing')
+        .map((key) => [key.algorithm, key.status])
+    ).toEqual([
+      ['ES384', 'active'],
+      ['ML-DSA-87', 'active'],
+      ['SLH-DSA-SHA2-128f', 'active'],
+      ['RS256', 'active'],
+    ]);
+    const again = await boot(store, {
+      now: () => LATER,
+      enabledSignatureAlgorithms: DEFAULT_MODE,
+      hybridSigning: true,
+    });
+    expect(again.move).toBeUndefined();
+    expect(again.generated).toEqual([]);
   });
 });
 
@@ -838,7 +1054,10 @@ describe('bootRealmKeys — later boots', () => {
     ]);
     const active = store.rows
       .map(({ key }) => key)
-      .filter((key) => key.purpose === 'token_signing' && key.status === 'active');
+      .filter(
+        (key) =>
+          key.purpose === 'token_signing' && key.status === 'active' && key.algorithm !== 'RS256'
+      );
     expect(active.map((key) => key.algorithm).sort()).toEqual(['EdDSA', 'ML-DSA-65']);
     expect(storedKey(store, partner.kid).status).toBe('retired');
   });
