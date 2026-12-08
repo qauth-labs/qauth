@@ -32,9 +32,11 @@ It is built for three jobs:
 - **Federation.** Identity sources plug in behind one interface. Apps
   integrate once, whatever the user signs in with
   ([ADR-003](./docs/adr/003-credential-provider-interface.md)).
-- **Post-quantum.** Signing sits behind algorithm-agnostic interfaces. A
-  hybrid ML-DSA-65 + Ed25519 mode already ships
-  ([ADR-005](./docs/adr/005-pqc-hybrid-signing.md)).
+- **Post-quantum.** Signing sits behind algorithm-agnostic interfaces, and
+  hybrid signing is on by default: every access token carries a P-384
+  signature, with an ML-DSA-87 and an SLH-DSA-SHA2-128f signature beside it
+  ([ADR-005](./docs/adr/005-pqc-hybrid-signing.md),
+  [ADR-022](./docs/adr/022-pqc-signature-delivery.md)).
 
 ## Status
 
@@ -104,13 +106,16 @@ the open work.
   Prometheus metrics on an internal listener. Events can also go out as
   OpenTelemetry logs, once `OTEL_EVENTS_ENABLED` is set.
 - Signing keys stored encrypted under a key-encryption key (KEK).
+- Hybrid post-quantum access tokens: a P-384 signature in the token, and its
+  ML-DSA-87 and SLH-DSA-SHA2-128f signatures beside it, which verifiers get
+  without credentials. `HYBRID_SIGNING_ENABLED=false` turns it off. See the
+  [verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/).
 
 **Behind switches that are off by default**
 
 | Switch                      | What it turns on                                                                                                                                                          |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WALLET_FEDERATION_ENABLED` | Linking a wallet to an account and signing in with it, over OID4VP 1.0 with SD-JWT VC. Tested against a mock wallet so far; the pass against a real wallet is still open. |
-| `HYBRID_SIGNING_ENABLED`    | Hybrid ML-DSA-65 + Ed25519 token signatures and a mixed JWKS. See the [verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/).                               |
 | `ID_JAG_ENABLED`            | Enterprise-managed authorization: accepting and minting ID-JAG assertions ([ADR-011](./docs/adr/011-enterprise-managed-authorization.md)).                                |
 | `DPOP_ENABLED`              | DPoP-bound tokens (RFC 9449): the token endpoint binds tokens to the client's key, and `userinfo` accepts them.                                                           |
 

@@ -88,10 +88,12 @@ const DECIDED_NOT_BUILT: Readonly<Record<string, string>> = {
 
 /**
  * Names in inline code that contain `pqc_` but are not carrier members: a
- * reason, a log event. Each with the file that defines it.
+ * reason, a log event, a member of a published key (#1195). Each with the
+ * file that defines it.
  */
 const OPERATIONAL_NAMES: Readonly<Record<string, string>> = {
   pqc_signature_unavailable: 'apps/auth-server/src/app/routes/oauth/introspect.ts',
+  pqc_algs: 'libs/server/keys/src/lib/published-keys.ts',
 };
 
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
