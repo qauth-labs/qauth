@@ -48,6 +48,13 @@ const NON_SHIPPED_FILES = [
   // .astro pages reach src/lib/ and src/plugins/ only, never src/invariants/.
   // Its imports (github-slugger) are test-scope.
   '{projectRoot}/src/invariants/**',
+  // Browser checks and what they run against (#471's ceremony-spike): a
+  // Playwright config and suite, and the stub servers and proxy it starts.
+  // Nothing here is part of an app's build, so their imports
+  // (@playwright/test, parse5) are test-scope.
+  '{projectRoot}/playwright.config.ts',
+  '{projectRoot}/e2e/**',
+  '{projectRoot}/harness/**',
 ];
 
 /**

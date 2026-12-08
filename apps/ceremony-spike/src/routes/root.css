@@ -1,0 +1,27 @@
+@import 'tailwindcss';
+/* The QAuth design system: tokens, fonts and base rules (libs/ui). It also scans libs/ui. */
+@import '@qauth-labs/ui/styles.css';
+
+/*
+ * React Aria Components hide a checkbox's real input, and a select's native
+ * <select>, with an inline `style` attribute. The proxy's policy has no
+ * 'unsafe-inline' in `style-src`, so the browser drops that attribute. These
+ * rules hide the same elements from a stylesheet instead, and keep them
+ * focusable: `sr-only`, never `display: none` (ADR-020 §6, decided 2026-10-19).
+ */
+@layer components {
+  .spike-checkbox input,
+  .spike-select [data-react-aria-prevent-focus] {
+    @apply sr-only;
+  }
+
+  /* The box shows the real input's state, so it is right with JavaScript off. */
+  .spike-checkbox:has(input:checked) .spike-checkbox-box {
+    @apply bg-primary border-primary;
+  }
+
+  .spike-checkbox:has(input:focus-visible) .spike-checkbox-box {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: 2px;
+  }
+}
