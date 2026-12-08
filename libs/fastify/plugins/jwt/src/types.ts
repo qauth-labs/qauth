@@ -305,6 +305,52 @@ export interface AccessTokenSigningOptions {
   readonly algorithm?: AccessTokenSigningAlgorithm;
 }
 
+/** The claims of an ID token, as {@link JwtUtils.signIdToken} takes them. */
+export interface IdTokenPayload {
+  sub: string;
+  audience: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  nonce?: string;
+  /**
+   * OIDC Core §2 `auth_time` — the end-user authentication time in epoch
+   * MILLISECONDS (session establishment). `signIdToken` maps it to the
+   * `auth_time` claim in epoch SECONDS (floored). Omitted when unknown.
+   */
+  authTime?: number;
+  /**
+   * OIDC Core §2 `amr` — the RFC 8176 methods of that authentication (#662).
+   * Omitted, as is an empty list, when none is known.
+   */
+  amr?: readonly string[];
+  /**
+   * OIDC Core §2 `acr` — the authentication event's assurance level, already
+   * mapped to the deployment's vocabulary (#237). Omitted (claim absent)
+   * whenever no assurance above `low` was established, which is every password
+   * login.
+   *
+   * This payload type is structurally duplicated from `SignIdTokenPayload` in
+   * `@qauth-labs/server-jwt` (the decorator surface may not import it), so a
+   * new field must be added in BOTH places or the app cannot pass it.
+   */
+  acr?: string;
+  /**
+   * OIDC `sid` — the browser session behind the authorization code (#549),
+   * as back-channel logout names it. Passed only by the code exchange, and
+   * only when a browser session backs the code; omitted (claim absent)
+   * otherwise.
+   */
+  sid?: string;
+  /**
+   * The ID token's lifespan in seconds, in place of the configured access
+   * token lifespan: the token endpoint passes the access token lifetime
+   * of the token's realm (#527). Not a claim, so not part of
+   * `SignIdTokenPayload` in `@qauth-labs/server-jwt`.
+   */
+  expiresInOverride?: number;
+}
+
 /**
  * JWT utilities interface
  * Provides JWT token generation and refresh token utilities
@@ -450,52 +496,27 @@ export interface JwtUtils {
    */
   signIdToken(
     realm: Pick<TokenRealm, 'id'>,
-    payload: {
-      sub: string;
-      audience: string;
-      email?: string;
-      email_verified?: boolean;
-      name?: string;
-      nonce?: string;
-      /**
-       * OIDC Core §2 `auth_time` — the end-user authentication time in epoch
-       * MILLISECONDS (session establishment). `signIdToken` maps it to the
-       * `auth_time` claim in epoch SECONDS (floored). Omitted when unknown.
-       */
-      authTime?: number;
-      /**
-       * OIDC Core §2 `amr` — the RFC 8176 methods of that authentication (#662).
-       * Omitted, as is an empty list, when none is known.
-       */
-      amr?: readonly string[];
-      /**
-       * OIDC Core §2 `acr` — the authentication event's assurance level, already
-       * mapped to the deployment's vocabulary (#237). Omitted (claim absent)
-       * whenever no assurance above `low` was established, which is every password
-       * login.
-       *
-       * This payload type is structurally duplicated from `SignIdTokenPayload` in
-       * `@qauth-labs/server-jwt` (the decorator surface may not import it), so a
-       * new field must be added in BOTH places or the app cannot pass it.
-       */
-      acr?: string;
-      /**
-       * OIDC `sid` — the browser session behind the authorization code (#549),
-       * as back-channel logout names it. Passed only by the code exchange, and
-       * only when a browser session backs the code; omitted (claim absent)
-       * otherwise.
-       */
-      sid?: string;
-      /**
-       * The ID token's lifespan in seconds, in place of the configured access
-       * token lifespan: the token endpoint passes the access token lifetime
-       * of the token's realm (#527). Not a claim, so not part of
-       * `SignIdTokenPayload` in `@qauth-labs/server-jwt`.
-       */
-      expiresInOverride?: number;
-    },
+    payload: IdTokenPayload,
     signingOptions?: IdTokenSigningOptions
   ): Promise<string>;
+  /**
+   * Sign an OIDC ID token as a hybrid token (ADR-022 §5, #1235): the classical
+   * JWS {@link signIdToken} would sign, in the same algorithm and with the
+   * same claims, carrying `pqc_ver`, `pqc_alg` and `pqc_kid` (and `pqc_hbs_*`
+   * when the key's set has an SLH-DSA key), with its detached signatures.
+   * The key is the realm's active key of that algorithm, RS256 included,
+   * signing with its own set.
+   *
+   * @throws Error when hybrid signing is off, or the client registered an
+   *   ML-DSA `id_token_signed_response_alg` (#1241): that token is plain
+   * @throws SignerRequestRefusedError (`NO_HYBRID_SET`) when the key belongs
+   *   to no set yet: the caller signs it classical until the realm's move
+   */
+  signHybridIdToken(
+    realm: Pick<TokenRealm, 'id'>,
+    payload: IdTokenPayload,
+    signingOptions?: IdTokenSigningOptions
+  ): Promise<HybridSignedToken>;
   /**
    * Generate a refresh token pair (token and hash)
    */

@@ -843,6 +843,29 @@ export const jwtPlugin = fp<JwtPluginOptions>(
           claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
         });
       },
+      async signHybridIdToken(realm, payload, signingOptions = {}) {
+        if (!hybridSigningEnabled) {
+          throw new Error('Hybrid signing is not enabled on this server.');
+        }
+        // The claims, lifetime and algorithm of signIdToken (#309, #1245),
+        // signed by the set of the realm's key of that algorithm, RS256
+        // included (ADR-022 §5, #1235). A plain ML-DSA ID token (#1241) is
+        // never a hybrid carrier: a client that registered one gets it from
+        // signIdToken.
+        const { expiresInOverride, ...fields } = payload;
+        const { claims, audience } = buildIdTokenClaims(fields);
+        const named = signingOptions.algorithm;
+        if (named !== undefined && (!isIdTokenAlgorithm(named) || isMlDsaAlgorithm(named))) {
+          throw new Error(`signHybridIdToken: ${String(named)} signs no hybrid ID token`);
+        }
+        const algorithm = named ?? idTokenAlgorithm(await activeTokenAlgorithms(realm));
+        return signer.signHybrid(SIGNER_CALLER, {
+          realmId: realm.id,
+          typ: ID_TOKEN_TYP,
+          algorithm,
+          claims: withLifetime(claims, audience, expiresInOverride ?? options.accessTokenLifespan),
+        });
+      },
       generateRefreshToken() {
         return generateRefreshToken();
       },

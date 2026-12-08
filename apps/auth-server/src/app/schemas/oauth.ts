@@ -18,6 +18,7 @@ import {
   boundedArray,
   clientIdParamSchema,
   exactUrl,
+  idTokenPqcSignatureMembers,
 } from './common';
 import { ID_TOKEN_HINT_MAX_LENGTH } from './end-session';
 
@@ -640,6 +641,7 @@ export const tokenExchangeResponseSchema = z.object({
   scope: z.string().optional(),
   issued_token_type: z.string().optional(),
   id_token: z.string().optional(),
+  ...idTokenPqcSignatureMembers,
 });
 
 export type TokenExchangeResponse = z.infer<typeof tokenExchangeResponseSchema>;
@@ -668,6 +670,9 @@ export type TokenExchangeResponse = z.infer<typeof tokenExchangeResponseSchema>;
 export const idJagTokenResponseSchema = z.object({
   /** The minted ID-JAG (compact JWS). Named `access_token` per RFC 8693 §2.2.1. */
   access_token: z.string(),
+  // The ID-JAG's detached signature when it is hybrid (ADR-022 §3 and §5,
+  // #1235), under the member every token-exchange response uses.
+  ...accessTokenPqcSignatureMember,
   issued_token_type: z.literal(TOKEN_TYPE_ID_JAG),
   token_type: z.literal('N_A'),
   expires_in: z.number(),

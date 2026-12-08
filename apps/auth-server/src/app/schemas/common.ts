@@ -1,4 +1,4 @@
-import { pqcSignatureMemberOf } from '@qauth-labs/core-crypto';
+import { pqcHbsSignatureMemberOf, pqcSignatureMemberOf } from '@qauth-labs/core-crypto';
 import { z } from 'zod';
 
 import {
@@ -150,5 +150,27 @@ export const accessTokenPqcSignatureMember = {
     .optional()
     .describe(
       "The access token's detached post-quantum signature over its JWS Signing Input, base64url without padding (ADR-022 §3). Present exactly when `access_token` is hybrid, absent otherwise. The client may pass it to a resource server in the `PQC-Signature` request header, as a Structured Field Byte Sequence (RFC 9651); a client that does not know the member ignores it (RFC 6749 §5.1)."
+    ),
+};
+
+/**
+ * The members that carry a hybrid ID token's detached signatures beside
+ * `id_token` in a token response (ADR-022 §3 and §5, #1235): the ML-DSA
+ * signature, and the hash-based one when the token's set has an SLH-DSA key
+ * (the 2026-12-05 amendment). The relying party verifies the ID token, so its
+ * body carries both. Optional: present exactly when the ID token is hybrid.
+ */
+export const idTokenPqcSignatureMembers = {
+  [pqcSignatureMemberOf('id_token')]: z
+    .string()
+    .optional()
+    .describe(
+      "The ID token's detached ML-DSA signature over its JWS Signing Input, base64url without padding (ADR-022 §3). Present exactly when `id_token` is hybrid: its protected header carries `pqc_ver`, `pqc_alg` and `pqc_kid`. A relying party that does not know the member ignores it (RFC 6749 §5.1)."
+    ),
+  [pqcHbsSignatureMemberOf('id_token')]: z
+    .string()
+    .optional()
+    .describe(
+      "The ID token's detached SLH-DSA signature over the same JWS Signing Input, base64url without padding (ADR-022, the 2026-12-05 amendment). Present exactly when `id_token` is hybrid and its header names `pqc_hbs_alg` and `pqc_hbs_kid`."
     ),
 };

@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { REDIS_KEYS } from '../constants/redis-keys';
 import { resolveIssuerIdentifier } from './discovery';
+import { isNoHybridSetRefusal, storePqcSignature } from './hybrid-token';
 import {
   createIdJagIssuerKeyResolver,
   type IdJagIssuerKeyResolver,
@@ -674,6 +675,11 @@ export interface MintedIdJag {
   readonly expiresIn: number;
   /** The assertion's `jti`, for the audit log. */
   readonly jti: string;
+  /**
+   * Its detached ML-DSA signature, base64url, when it is hybrid (ADR-022 §5,
+   * #1235): the response hands it out in `access_token_pqc_signature`.
+   */
+  readonly pqcSignature?: string;
 }
 
 /**
@@ -701,7 +707,8 @@ export interface MintedIdJag {
  *    DEPTH bound is still enforced by the caller before minting.
  *
  * Signed through the signer with the realm's active classical `token_signing`
- * key, EdDSA or ES384 (#1245), the key of its access tokens, so the
+ * key, EdDSA or ES384 (#1245), the key of its access tokens, hybrid with its
+ * set while hybrid signing is on (ADR-022 §5, #1235), so the
  * target AS verifies it from the realm's published JWKS with no extra
  * provisioning; the signer sets `iss` to the realm's issuer and names the key
  * in the `kid` header (#491). `iss` is the CANONICAL issuer
@@ -732,6 +739,24 @@ export async function mintIdJag(
     iat: issuedAt,
     exp: issuedAt + expiresIn,
   };
+
+  // Hybrid while hybrid signing is on (ADR-022 §5, #1235): the target AS
+  // fetches its detached signatures from the reference endpoint, which serves
+  // them until its `exp`, or receives the ML-DSA one from the client. A realm
+  // whose token key has no set yet signs it classical until its move (#1195).
+  if (fastify.jwtUtils.isHybridSigningEnabled()) {
+    try {
+      const hybrid = await fastify.signer.signHybrid('local', {
+        realmId: realm.id,
+        typ: ID_JAG_TYP,
+        claims,
+      });
+      await storePqcSignature(fastify, realm, hybrid);
+      return { assertion: hybrid.token, expiresIn, jti, pqcSignature: hybrid.pqcSignature };
+    } catch (error) {
+      if (!isNoHybridSetRefusal(error)) throw error;
+    }
+  }
 
   const assertion = await fastify.signer.signJws('local', {
     realmId: realm.id,
