@@ -281,16 +281,18 @@ approval engine lives in `apps/auth-server/src/app/admin/approvals/`.
 
 **What an approval binds.** The canonical request is the operation id, the method, every path
 parameter, the query and the body, each as the operation's route parses it, the realm and the
-requester, and, for an operation that reads state (one whose route takes `If-Match`), the version
-of that state when the approval is filed, serialized with the JSON Canonicalization Scheme
-(RFC 8785). `op_hash` is its SHA-256 with a nonce the server draws when the approval is filed. The
-gate computes the `op_hash` of the retried call with the approval's nonce and refuses the call
-when it differs, so a changed body, path parameter, query, realm or requester finds no approval,
-and neither does a call after the state moved: one whose `If-Match` names the version filed
-against is answered 412, and one that names the version standing now, or `*`, is a changed
-request (403 `approval_required`); the client reads the state again and files again. The challenge an
-approver's factor signs is derived from it, so an approval given for one filing approves nothing
-else.
+requester, and, for an operation that reads state (one whose route requires `If-Match`), the
+version of that state when the approval is filed, serialized with the JSON Canonicalization
+Scheme (RFC 8785). `op_hash` is its SHA-256 with a nonce the server draws when the approval is
+filed. The gate computes the `op_hash` of the retried call with the approval's nonce and refuses
+the call when it differs, so a changed body, path parameter, query, realm or requester finds no
+approval, and neither does a call after that state moved: one whose `If-Match` names the version
+filed against is answered 412, and one that names the version standing now, or `*`, is a changed
+request (403 `approval_required`); the client reads the state again and files again. An
+operation that names the version it acts on in its body, such as `plugins.update`, binds it as
+part of the body, and its handler answers a call after the state moved with 412. The challenge an
+approver's factor signs is derived from `op_hash`, so an approval given for one filing approves
+nothing else.
 
 **What an approval keeps.** The operation's method, path parameters and query, what its approver
 is shown (below), `op_hash` and the nonce, never the body, and no hash of the request without the
@@ -392,9 +394,10 @@ No job removes approvals.
 filed, never from text the requester wrote: every security operation registers a renderer, which
 returns typed display data, never HTML, and the admin listener refuses to boot a security
 operation without one. For an operation that reads state, the renderer also gets the state read
-at filing, whose version the approval binds: a field's `before`, the value a change replaces, is
-that stored value, never one the request names. An operation that reads no state shows no
-`before`, and an approval whose renderer shows one is never filed. The approval stores what it rendered, and that is what every reader is
+at filing, whose version the approval binds, and takes a field's `before`, the value a change
+replaces, from that state, never from the request. The engine refuses the case it can tell: an
+operation that reads no state shows no `before`, and an approval whose renderer shows one is
+never filed. The approval stores what it rendered, and that is what every reader is
 shown, the approval page included; an operation whose renderer fails on a request files nothing. The
 requester's reason is shown apart, as quoted text. Every string is length-capped, and a control,
 bidirectional, format or other default-ignorable character in it is shown escaped (`\u{202E}`), as

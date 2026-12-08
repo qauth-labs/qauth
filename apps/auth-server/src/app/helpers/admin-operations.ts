@@ -173,10 +173,10 @@ export interface RenderedField {
   readonly value: string;
   /**
    * The value the operation replaces, for a change shown side by side
-   * (ADR-020 §5): read from the state the approval is filed against
-   * (`RenderInput.state`), never from the request (#902). Only an operation
-   * that reads state shows one; the approval engine files nothing for any
-   * other operation whose renderer sets it.
+   * (ADR-020 §5). A renderer reads it from the state the approval is filed
+   * against (`RenderInput.state`), never from the request (#902). Only an
+   * operation that reads state shows one; the approval engine files nothing
+   * for any other operation whose renderer sets it.
    */
   readonly before?: string;
 }
@@ -249,9 +249,9 @@ export interface AdminOperationDefinition<State = unknown> {
    * What an approver is shown of one request (#512), once, when the approval
    * is filed: pure and synchronous. It reads the filed request and, with
    * `loadState`, the state read at filing (`RenderInput.state`), whose
-   * version the approval binds; a value the change replaces (`before`) comes
-   * from that state, never from the request, and an operation without
-   * `loadState` shows none (#902). Required
+   * version the approval binds; it takes a value the change replaces
+   * (`before`) from that state, never from the request, and an operation
+   * without `loadState` shows none (#902). Required
    * on every security operation an admin route performs: the admin pipeline
    * refuses to boot such a route without it. Only a security operation
    * renders. The approval stores what it returns, and every reader of the

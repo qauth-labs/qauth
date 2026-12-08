@@ -83,9 +83,9 @@ operation of the OpenAPI document as `x-qauth-effects`
   ([API conventions](/reference/api-conventions/#approvals)). So each one an admin route performs
   registers a renderer (`render`): what its approver is shown of one request, typed display data
   built when the approval is filed from the filed request and, for an operation that reads state,
-  the state read then, whose version the approval binds. The value a change replaces (`before`)
-  comes from that state, never from the request: an approval whose renderer shows a `before`
-  without a state to read it from is never filed. The approval stores the display data, and never
+  the state read then, whose version the approval binds. The renderer takes the value a change
+  replaces (`before`) from that state, never from the request; an approval whose renderer shows a
+  `before` without a state to read it from is never filed. The approval stores the display data, and never
   the body. The admin listener refuses to boot such a route without
   one. Filing an approval (`approvals.create`) and withdrawing one (`approvals.cancel`) need
   what the operation it is for needs, so they declare every effect and permission and decide per
