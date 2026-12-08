@@ -84,7 +84,8 @@ resource server's calls never spend another's. The budget is
 `introspectionRateLimit`, which an operator sets through the
 [admin API](/operate/clients/#the-introspection-budget)
 ([Configuration](/operate/configuration/)). A call past it is refused with
-`429` and a `Retry-After` header, for that client only.
+`429` and a `Retry-After` header, for that client only, before its secret is
+checked. Only a call that authenticates as the client spends its budget.
 
 Per realm and client address, QAuth counts only the calls whose client
 authentication fails: `INTROSPECT_RATE_LIMIT` (30 by default) per window.
@@ -95,7 +96,11 @@ refusal with the callers that fail behind the same address.
 
 Size a resource server's budget for the distinct tokens it sees in a window,
 with headroom: with the cache below, a server makes one call per token per
-minute at most, so a budget of 600 covers 600 distinct tokens a minute.
+minute at most, so a budget of 600 covers 600 distinct tokens a minute. The
+budget is the server's own, so the tokens its callers present still spend
+it: a caller holding more distinct real tokens for the server than its budget
+in a window can make its introspection refuse, which the guard answers with
+`503`, failing closed.
 
 `@qauth-labs/resource-guard` runs either check: `validationMode: 'jwt'` for
 reads and `validationMode: 'introspection'` for writes. In `introspection`
