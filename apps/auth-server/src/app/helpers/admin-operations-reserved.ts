@@ -235,6 +235,7 @@ const CLIENT_STATE = {
   firstPartyReason: null,
   accessTokenLifespanSeconds: 300,
   refreshTokenLifespanSeconds: 86400,
+  introspectionRateLimit: 600,
   createdAt: '2026-11-01T00:00:00.000Z',
   updatedAt: '2026-11-01T00:00:00.000Z',
   lastUsedAt: null,
@@ -672,6 +673,14 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       clientCase(
         "gives the refresh-token lifetime back to the realm's",
         { refreshTokenLifespanSeconds: null },
+        ['posture-loosening']
+      ),
+      clientCase('raises the introspection budget', { introspectionRateLimit: 6000 }, [
+        'posture-loosening',
+      ]),
+      clientCase(
+        "gives the introspection budget back to the deployment's",
+        { introspectionRateLimit: null },
         ['posture-loosening']
       ),
       // A client_credentials client with no list of its own is issued any

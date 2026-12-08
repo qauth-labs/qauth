@@ -101,6 +101,18 @@ function lifetimeDirection(before: unknown, after: unknown): ChangeDirection {
   return now > was ? 'loosening' : 'tightening';
 }
 
+/**
+ * Which way a client's introspection budget moves (#750): a lower budget is
+ * the stricter. `null` gives the deployment's `INTROSPECT_CLIENT_RATE_LIMIT`,
+ * which this module does not read, so a change to or from `null` cannot be
+ * told apart from a raise and is counted as one.
+ */
+function budgetDirection(before: unknown, after: unknown): ChangeDirection {
+  if (before === after) return 'neutral';
+  if (typeof before !== 'number' || typeof after !== 'number') return 'loosening';
+  return after > before ? 'loosening' : 'tightening';
+}
+
 /** How strict an environment is (ADR-008): `development` the laxest. */
 const environmentRank = (value: unknown): number =>
   ENVIRONMENTS.indexOf(value as (typeof ENVIRONMENTS)[number]);
@@ -277,6 +289,11 @@ export const CLIENT_FIELDS = Object.freeze({
     'The client’s own refresh token lifetime, at most the realm’s: shortening it is a write, lengthening it or giving it back to the realm’s a security change.',
     lifetimeDirection
   ),
+  introspectionRateLimit: SECURITY_WHEN(
+    ['posture-loosening'],
+    'The client’s own introspection budget per window (#750): lowering it is a write, raising it, setting it or giving it back to the deployment’s a security change.',
+    budgetDirection
+  ),
   idTokenSignedResponseAlg: WRITE_FIELD(
     'The algorithm of the client’s ID tokens and logout tokens (#1241): client metadata it may register itself, one the realm signs with.'
   ),
@@ -341,6 +358,7 @@ export const CLIENT_FIELD_DEFAULTS: Readonly<Partial<Record<PatchableClientField
     firstPartyReason: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     idTokenSignedResponseAlg: null,
   });
 

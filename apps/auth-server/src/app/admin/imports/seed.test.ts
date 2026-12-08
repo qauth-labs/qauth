@@ -397,6 +397,7 @@ function storedRow(data: Record<string, unknown>): OAuthClientRecord {
     suspendedAt: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     createdAt: 0,
     updatedAt: 0,
     lastUsedAt: null,
