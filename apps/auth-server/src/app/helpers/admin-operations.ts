@@ -146,10 +146,10 @@ export interface ClassifyInput {
 
 /**
  * What `render` sees of a request an approval is filed for: the canonical
- * request's operation id, method, path parameters, query and body, frozen.
- * Nothing the requester wrote about it (the reason) is in it. It runs once,
- * when the approval is filed; the approval stores what it returns, and never
- * the body.
+ * request's operation id, method, path parameters, query and body, and for
+ * an operation that reads state the state read at filing, frozen. Nothing
+ * the requester wrote about it (the reason) is in it. It runs once, when the
+ * approval is filed; the approval stores what it returns, and never the body.
  */
 export interface RenderInput {
   readonly operationId: string;
@@ -159,9 +159,10 @@ export interface RenderInput {
   readonly body: unknown;
   /**
    * For an operation that reads state (`loadState`), the state it read when
-   * the approval was filed, which the approval is bound to (#517): what a
-   * renderer shows as the value a change replaces (`RenderedField.before`).
-   * Absent for any other operation.
+   * the approval was filed, which the approval is bound to by its version
+   * (#517): what a renderer shows as the value a change replaces
+   * (`RenderedField.before`), never a value of the request (#902). Absent
+   * for any other operation.
    */
   readonly state?: unknown;
 }
@@ -170,7 +171,13 @@ export interface RenderInput {
 export interface RenderedField {
   readonly label: string;
   readonly value: string;
-  /** The value the operation replaces, for a change shown side by side (ADR-020 §5). */
+  /**
+   * The value the operation replaces, for a change shown side by side
+   * (ADR-020 §5): read from the state the approval is filed against
+   * (`RenderInput.state`), never from the request (#902). Only an operation
+   * that reads state shows one; the approval engine files nothing for any
+   * other operation whose renderer sets it.
+   */
   readonly before?: string;
 }
 
@@ -239,8 +246,12 @@ export interface AdminOperationDefinition<State = unknown> {
    */
   stateVersion?(state: State): string;
   /**
-   * What an approver is shown of one request (#512), from the filed request
-   * alone, once, when the approval is filed: pure and synchronous. Required
+   * What an approver is shown of one request (#512), once, when the approval
+   * is filed: pure and synchronous. It reads the filed request and, with
+   * `loadState`, the state read at filing (`RenderInput.state`), whose
+   * version the approval binds; a value the change replaces (`before`) comes
+   * from that state, never from the request, and an operation without
+   * `loadState` shows none (#902). Required
    * on every security operation an admin route performs: the admin pipeline
    * refuses to boot such a route without it. Only a security operation
    * renders. The approval stores what it returns, and every reader of the

@@ -13,6 +13,12 @@ import { sealedMembersOf } from '../secrets/secret-members';
  * never from text the requester wrote. Every security operation registers a
  * renderer (`render` in its definition), and {@link renderOperation} turns
  * its output into typed display data, never HTML, when the approval is filed.
+ * An operation that reads state (`loadState`) is rendered against the state
+ * read at filing, which the approval is bound to by its version (#517): the
+ * value a change replaces (`before`, shown beside the new one, ADR-020 §5)
+ * comes from that state, never from the request (#902). A renderer of any
+ * other operation has no such state, so one that shows a `before` files
+ * nothing: it could only repeat what the requester sent.
  * The approval stores that display data and never the request's body, which
  * may hold a secret (#901): every later reader is shown what was stored, read
  * back through {@link storedDisplay}. The requester's reason comes apart, as
@@ -185,7 +191,8 @@ export interface RenderableApproval {
   readonly reason: string | null;
   /**
    * For an operation that reads state, the state it read when the approval
-   * was filed (`RenderInput.state`); absent otherwise.
+   * was filed, whose version the approval binds (`RenderInput.state`): the
+   * only source of a `before`. Absent otherwise.
    */
   readonly state?: unknown;
 }
@@ -222,9 +229,14 @@ function displayField(field: unknown, index: number): DisplayField {
  * `registry`, run on a frozen copy of the filed request. Every string follows
  * the display rules ({@link displayText}); the reason is quoted.
  *
+ * An operation that reads state (`loadState`) gets the state of `approval`,
+ * the one read when it is filed; any other gets none, and its renderer shows
+ * no `before` (#902).
+ *
  * @throws {ApprovalRenderError} when the operation has no renderer, or its
- *   renderer throws, returns anything but a title and fields of strings, or
- *   shows the sealed value of a secret member (#984)
+ *   renderer throws, returns anything but a title and fields of strings,
+ *   shows the sealed value of a secret member (#984), or shows a `before`
+ *   without a state to read it from (#902)
  */
 export function renderOperation(
   approval: RenderableApproval,
@@ -236,6 +248,10 @@ export function renderOperation(
     throw new ApprovalRenderError(`the operation ${approval.operationId} has no renderer`);
   }
   const { request } = approval;
+  // Only an operation that reads state binds its approval to the version it
+  // read (`stateVersion`, in the canonical request): only its renderer gets
+  // that state, and only it may show a `before`.
+  const rendersFromState = operation?.loadState !== undefined && approval.state !== undefined;
   const input: RenderInput = deepFreeze(
     structuredClone({
       operationId: approval.operationId,
@@ -243,7 +259,7 @@ export function renderOperation(
       params: request.params,
       query: request.query,
       body: request.body,
-      ...(approval.state === undefined ? {} : { state: approval.state }),
+      ...(rendersFromState ? { state: approval.state } : {}),
     })
   ) as RenderInput;
 
@@ -267,6 +283,20 @@ export function renderOperation(
   if (fields.length > DISPLAY_LIMITS.fields) {
     throw new ApprovalRenderError(
       `the renderer of ${approval.operationId} returned more than ${DISPLAY_LIMITS.fields} fields`
+    );
+  }
+  // The value a change replaces comes from the state the approval is bound
+  // to (#902). A renderer given no such state could only repeat what the
+  // requester sent, and show it to the approver as the stored value.
+  if (
+    !rendersFromState &&
+    fields.some(
+      (field: unknown) =>
+        typeof field === 'object' && field !== null && Object.hasOwn(field, 'before')
+    )
+  ) {
+    throw new ApprovalRenderError(
+      `the renderer of ${approval.operationId} shows a value the request replaces, but the operation reads no state it is bound to; only the state read at filing gives a before`
     );
   }
   // A secret member is shown by name only (#984): not its value, which the
