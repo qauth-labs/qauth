@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+/* The design system, as an app imports it; it scans libs/ui/src. */
+@import '../../src/styles/index.css';
+/* The gallery's own classes. */
+@source '.';
+
+/*
+ * The focus state. A page focuses one element at a time, and each state shows in two panels, so
+ * the cells named "focus" draw base.css's focus ring here: on the native controls, and on the box
+ * or track of a checkbox or switch, whose real input is hidden. A browser test checks real focus.
+ */
+[data-gallery-state='focus']
+  :is(a[href], button, select, textarea, input:not([data-qauth-control] input)),
+[data-gallery-state='focus'] [data-slot='indicator'] {
+  outline: var(--focus-ring-width) solid var(--ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+[data-gallery-state='focus'] input:not([data-qauth-control] input) {
+  border-color: var(--ring);
+}

@@ -29,6 +29,10 @@ const NON_SHIPPED_FILES = [
   // runner in libs/shared/test-vectors, never shipped (the npm build compiles
   // src/ alone), so its imports (vitest) are test-scope.
   '{projectRoot}/vectors/**',
+  // libs/ui's component gallery (#556): a Vite dev page beside src/, run by
+  // `nx run ui:gallery` and never built or shipped, so its imports (vite and
+  // its plugins) are dev-scope.
+  '{projectRoot}/gallery/**',
   '{projectRoot}/**/*.test.ts',
   '{projectRoot}/**/*.test.tsx',
   '{projectRoot}/**/*.spec.ts',

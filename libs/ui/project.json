@@ -5,5 +5,25 @@
   "projectType": "library",
   "tags": ["scope:ui", "type:ui"],
   "// targets": "to see all targets run: nx show project ui --web",
-  "targets": {}
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p gallery/tsconfig.json --noEmit"
+      },
+      "metadata": {
+        "description": "The inferred typecheck, with the gallery (gallery/tsconfig.json) checked too: it is not part of the library's build."
+      }
+    },
+    "gallery": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "metadata": {
+        "description": "The component gallery (libs/ui/gallery, #556): every export of libs/ui in every state, in light and dark, one route per component. A dev and test page for the visual and accessibility checks; it is never built or shipped. Vite dev server on port 4400; pass --host and --port through."
+      },
+      "options": {
+        "command": "vite --config gallery/vite.config.mts",
+        "cwd": "libs/ui"
+      }
+    }
+  }
 }
