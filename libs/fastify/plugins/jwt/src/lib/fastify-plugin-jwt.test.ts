@@ -23,8 +23,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import Fastify from 'fastify';
 import {
   createLocalJWKSet,
-  decodeProtectedHeader,
   decodeJwt,
+  decodeProtectedHeader,
   importPKCS8,
   type JSONWebKeySet,
   jwtVerify,
