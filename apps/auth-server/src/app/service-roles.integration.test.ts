@@ -493,9 +493,13 @@ describe('service roles (#495)', () => {
 
   // Last: it gives the realm a new hybrid pair.
   it("boots a process without the signer with hybrid signing on, verifying the signer's hybrid tokens and refusing to sign one (#491)", async () => {
+    // The mode names ML-DSA-65 and no SLH-DSA key, so the imported pair stays
+    // the Ed25519 and ML-DSA-65 pair it is: a key variable's keys are never
+    // moved (#1195), and under the default mode the pair would get a hash-based
+    // key beside it.
     const HYBRID = {
       HYBRID_SIGNING_ENABLED: 'true',
-      SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+      SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-65',
     };
     // The signer imports a new pair: an Ed25519 key and an ML-DSA-65 seed.
     const pair = await generateJwtPem();

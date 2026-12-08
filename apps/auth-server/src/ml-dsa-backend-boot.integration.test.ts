@@ -38,8 +38,12 @@ const TSX_CLI = createRequire(path.join(APP_ROOT, 'package.json')).resolve('tsx/
 /** A loopback port nothing listens on: the server never reaches it here. */
 const UNREACHABLE = '127.0.0.1:9';
 
+// The default hybrid mode, named: it enables ML-DSA-65 beside ML-DSA-87 (#1195).
+// The process stops at the backend step, before any key variable is read, so
+// the lone Ed25519 key below, which the key boot step would refuse with hybrid
+// signing on, is never looked at.
 const HYBRID = {
-  SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65',
+  SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f',
   HYBRID_SIGNING_ENABLED: 'true',
 };
 

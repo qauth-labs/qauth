@@ -53,8 +53,12 @@ import {
  * (`requireDockerOrSkip`).
  */
 
-/** Enables every ML-DSA set for plain tokens; hybrid signing stays off. */
-const MODE = { SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+/**
+ * Enables every ML-DSA set for plain tokens; hybrid signing stays off (the
+ * harness sets it off). The mode is named, not the `ed25519+ml-dsa-65` of
+ * before 0.3.0, which is read as another mode and warns (#1195).
+ */
+const MODE = { SIGNING_ALGORITHM_MODE: 'ecdsa-p384+ml-dsa-87' };
 const ENABLED = ['EdDSA', 'ML-DSA-65', 'ML-DSA-87', 'ML-DSA-44', 'ES384'] as const;
 const ISSUER = 'https://auth.example.com';
 const REDIRECT_URI = 'https://rp.example.com/callback';

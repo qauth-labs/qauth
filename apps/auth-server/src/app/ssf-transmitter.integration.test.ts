@@ -466,7 +466,8 @@ describe('the SSF transmitter (real containers)', () => {
       expect(push.headers['authorization']).toBe('Bearer push-me');
 
       const token = push.body.toString('utf8');
-      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'EdDSA', typ: 'secevent+jwt' });
+      // The realm's event key is generated: P-384 since #1195.
+      expect(decodeProtectedHeader(token)).toMatchObject({ alg: 'ES384', typ: 'secevent+jwt' });
       // A receiver finds the SET keys as SSF 1.0 §7.1 says: the metadata's
       // jwks_uri, the transmitter's own JWKS.
       const metadata = await app.inject({ method: 'GET', url: '/.well-known/ssf-configuration' });
@@ -552,8 +553,10 @@ describe('the SSF transmitter (real containers)', () => {
         (token) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')).jti
       );
       expect(jtis).toEqual([eventId, eventId, eventId]);
-      // The same claims on every attempt, and EdDSA signs them the same way.
-      expect(new Set(tokens).size).toBe(1);
+      // The same header and claims on every attempt. Not the same bytes: an
+      // ECDSA signature differs from one signing to the next (#1195, the
+      // event key is P-384).
+      expect(new Set(tokens.map((token) => token.split('.').slice(0, 2).join('.'))).size).toBe(1);
 
       // The delivery role records the third attempt after the receiver has
       // answered it, so the row may still read `pending` for a moment.

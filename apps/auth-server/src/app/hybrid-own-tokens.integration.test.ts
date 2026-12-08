@@ -29,16 +29,17 @@ import { REDIS_KEYS } from './constants/redis-keys';
 import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 
 /**
- * THE SERVER CHECKS THE ML-DSA-65 HALF OF ITS OWN TOKENS (ADR-005, issue
+ * THE SERVER CHECKS THE ML-DSA-87 HALF OF ITS OWN TOKENS (ADR-005, issue
  * #1187), against a real Postgres and Redis.
  *
  * With HYBRID_SIGNING_ENABLED on, every place where the server checks an
- * access token it issued requires the token's ML-DSA-65 half: introspection,
+ * access token it issued requires the token's ML-DSA-87 half: introspection,
  * revocation, logout, token exchange (`subject_token` and `actor_token`) and
- * the admin API's authority check. A token that verifies under Ed25519 alone
- * is refused on each of them, in each of the four forms a downgrade takes:
+ * the admin API's authority check. A token that verifies under its classical
+ * key alone is refused on each of them, in each of the four forms a downgrade
+ * takes:
  *
- * - minted with the realm's Ed25519 key alone: no `pqc_alg`, no stored
+ * - minted with the realm's classical key alone: no `pqc_alg`, no stored
  *   signature. A token issued while the realm was classical, before the
  *   switch, looks exactly like this one;
  * - a real hybrid token whose stored signature is gone;
@@ -47,7 +48,7 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * - a real hybrid token whose stored signature was tampered with.
  *
  * A real hybrid token, as the token endpoint issues it, works on every one of
- * them. With hybrid signing off, the same Ed25519-only token is accepted
+ * them. With hybrid signing off, the same classical-only token is accepted
  * everywhere, as before.
  *
  * No admin operation is needed to reach the authority check, so the suite
@@ -59,7 +60,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  */
 
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
-const HYBRID = { HYBRID_SIGNING_ENABLED: 'true', SIGNING_ALGORITHM_MODE: 'ed25519+ml-dsa-65' };
+// The default (#1195): the realm's generated set is P-384, ML-DSA-87 and
+// SLH-DSA-SHA2-128f.
+const HYBRID = { HYBRID_SIGNING_ENABLED: 'true' };
 const TOKEN_EXCHANGE = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const MACHINE_ID = 'own-token-machine';
@@ -74,7 +77,7 @@ const PROBE_PATH = '/admin/v1-rc.0/realms/:realmId/probe';
 /** The claims an access token is minted with, as `signAccessToken` takes them. */
 type AccessTokenClaims = Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1];
 
-/** A token that verifies under Ed25519, and the downgrade it stands for. */
+/** A token that verifies under its classical key, and the downgrade it stands for. */
 interface Downgrade {
   readonly name: string;
   readonly token: string;
@@ -95,12 +98,12 @@ function jtiOf(token: string): string {
   return String(decodeJwtClaims(token)['jti']);
 }
 
-/** Where issuance keeps `token`'s ML-DSA-65 signature: under its digest (ADR-022 §2, #1232). */
+/** Where issuance keeps `token`'s ML-DSA-87 signature: under its digest (ADR-022 §2, #1232). */
 function pqcSignatureKey(token: string): string {
   return REDIS_KEYS.PQC_SIGNATURE(jwsSigningInputDigest(token));
 }
 
-describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () => {
+describe('the server checks the ML-DSA-87 half of its own tokens (#1187)', () => {
   let infra: E2eInfrastructure | undefined;
   let jwt: PemKeyPair | undefined;
   let booted: BootedAuthServer | undefined;
@@ -325,7 +328,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     return issueAccessToken(app(), await realm(), claims);
   }
 
-  /** A token with `claims`, signed with the realm's Ed25519 key alone. */
+  /** A token with `claims`, signed with the realm's classical key alone. */
   async function ed25519Only(claims: AccessTokenClaims): Promise<string> {
     const token = await app().jwtUtils.signAccessToken(await realm(), claims);
     expect(decodeProtectedHeader(token)).not.toHaveProperty('pqc_alg');
@@ -333,7 +336,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     return token;
   }
 
-  /** The four downgrades of a token with `claims`, each valid under Ed25519. */
+  /** The four downgrades of a token with `claims`, each valid under its classical key. */
   async function downgradesOf(claims: AccessTokenClaims): Promise<Downgrade[]> {
     const unstored = await issued(claims);
     await app().redis.del(pqcSignatureKey(unstored));
@@ -341,23 +344,24 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
     const borrower = await issued(claims);
     const lender = await issued(claims);
     const lent = await app().redis.get(pqcSignatureKey(lender));
-    if (lent === null) throw new Error('no ML-DSA-65 signature stored for a hybrid token');
+    if (lent === null) throw new Error('no ML-DSA-87 signature stored for a hybrid token');
     await app().redis.setex(pqcSignatureKey(borrower), 600, lent);
 
     const tampered = await issued(claims);
     const stored = await app().redis.get(pqcSignatureKey(tampered));
-    if (stored === null) throw new Error('no ML-DSA-65 signature stored for a hybrid token');
-    const { pqcSignature, pqcAlg } = JSON.parse(stored) as { pqcSignature: string; pqcAlg: string };
-    const flipped = `${pqcSignature.startsWith('A') ? 'B' : 'A'}${pqcSignature.slice(1)}`;
+    if (stored === null) throw new Error('no ML-DSA-87 signature stored for a hybrid token');
+    // The record keeps its hash-based signature (#1195): only the ML-DSA one changes.
+    const record = JSON.parse(stored) as { pqcSignature: string };
+    const flipped = `${record.pqcSignature.startsWith('A') ? 'B' : 'A'}${record.pqcSignature.slice(1)}`;
     await app().redis.setex(
       pqcSignatureKey(tampered),
       600,
-      JSON.stringify({ pqcSignature: flipped, pqcAlg })
+      JSON.stringify({ ...record, pqcSignature: flipped })
     );
 
     return [
       {
-        name: 'Ed25519 alone, no pqc_alg and no stored signature',
+        name: 'classical key alone, no pqc_alg and no stored signature',
         token: await ed25519Only(claims),
       },
       { name: 'no stored signature', token: unstored },
@@ -445,13 +449,13 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
     it('introspection answers active: false for each downgrade, and active: true for a real hybrid token', async () => {
       const real = await machineToken();
-      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+      expect(decodeProtectedHeader(real)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
 
       for (const { name, token } of await downgradesOf(claimsOf(real))) {
         expect(await introspect(token), name).toEqual({ active: false });
       }
       const answer = await introspect(real);
-      expect(answer).toMatchObject({ active: true, client_id: MACHINE_ID, pqc_alg: 'ML-DSA-65' });
+      expect(answer).toMatchObject({ active: true, client_id: MACHINE_ID, pqc_alg: 'ML-DSA-87' });
       expect(typeof answer['pqc_signature']).toBe('string');
     }, 60_000);
 
@@ -466,7 +470,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
     it('logout refuses each downgrade, and signs out with a real hybrid token', async () => {
       const { loginToken } = await signedInUser('own-token-logout@example.test');
-      expect(decodeProtectedHeader(loginToken)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+      expect(decodeProtectedHeader(loginToken)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
 
       for (const { name, token } of await downgradesOf(claimsOf(loginToken))) {
         const refused = await logout(token);
@@ -496,7 +500,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       // The delegated token is a hybrid token of the server's own, in turn,
       // issued to the agent, which introspects it.
       const token = delegated.json<{ access_token: string }>().access_token;
-      expect(decodeProtectedHeader(token)).toMatchObject({ pqc_alg: 'ML-DSA-65' });
+      expect(decodeProtectedHeader(token)).toMatchObject({ pqc_alg: 'ML-DSA-87' });
       expect(await introspect(token, { id: AGENT_ID, secret: AGENT_SECRET })).toMatchObject({
         active: true,
       });
@@ -521,7 +525,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
       expect(app().jwtUtils.isHybridSigningEnabled()).toBe(false);
     }, 120_000);
 
-    it('accepts a token signed with the realm Ed25519 key at every route, as before', async () => {
+    it('accepts a token signed with the realm classical key at every route, as before', async () => {
       const machine = await ed25519Only(claimsOf(await machineToken()));
       expect(await introspect(machine)).toMatchObject({ active: true, client_id: MACHINE_ID });
       expect(await revoke(machine)).toBe(true);
