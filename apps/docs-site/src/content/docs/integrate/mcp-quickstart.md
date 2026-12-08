@@ -57,7 +57,7 @@ PKCE, and calls the resource with a token QAuth minted and `resource-guard` vali
 ## Prerequisites
 
 - **Docker** 23.0+ and **Docker Compose** 2.0+ (BuildKit on by default)
-- **OpenSSL** (to generate the JWT signing key)
+- **OpenSSL** (to generate the key-encryption key)
 - **Node.js 20+** with `pnpm` and `tsx` (to run the example resource server)
 - `curl` and `jq` for the walkthrough
 
@@ -65,34 +65,29 @@ PKCE, and calls the resource with a token QAuth minted and `resource-guard` vali
 
 ## Step 1 — Run QAuth (the authorization server)
 
-QAuth signs tokens with **EdDSA (Ed25519)**. Generate a key pair and point the
-stack at it.
+QAuth generates its signing keys at the first boot: a P-384 key, with an
+ML-DSA-87 and an SLH-DSA-SHA2-128f key beside it, as hybrid signing is on by
+default. Its access tokens are ES384, with their post-quantum signatures
+beside them.
 
 ```bash
 git clone https://github.com/qauth-labs/qauth.git
 cd qauth
 
-# 1. Generate the EdDSA signing key pair
-openssl genpkey -algorithm Ed25519 -out private.pem
-openssl pkey -in private.pem -pubout -out public.pem
-
-# 2. Create your .env from the example
+# Create your .env from the example
 cp .env.docker.example .env
+
+# The key-encryption key, which wraps the stored keys
+openssl rand -base64 32
 ```
 
-Edit `.env` and set the keys (include the `BEGIN/END` lines, wrapped in double
-quotes) and the issuer:
+Edit `.env` and set the database password, the KEK (the output above; keep a
+copy with your backups) and the issuer:
 
 ```dotenv
 DB_PASSWORD=change_me
 
-JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
-...contents of private.pem...
------END PRIVATE KEY-----"
-
-JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----
-...contents of public.pem...
------END PUBLIC KEY-----"
+KEK=...output of openssl rand -base64 32...
 
 JWT_ISSUER=http://localhost:3000
 ```

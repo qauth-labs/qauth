@@ -131,11 +131,16 @@ cp .env.docker.example .env
 
 Fill in these values in `.env`:
 
-| Variable                            | How to make it                                                                                                                                                      |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | `openssl genpkey -algorithm Ed25519 -out private.pem`, then `openssl pkey -in private.pem -pubout -out public.pem`. Paste both files, BEGIN and END lines included. |
-| `KEK`                               | `openssl rand -base64 32`. Keep a copy with your backups: without it, the stored keys cannot be read.                                                               |
-| `DB_PASSWORD`                       | Any strong password.                                                                                                                                                |
+| Variable      | How to make it                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------- |
+| `KEK`         | `openssl rand -base64 32`. Keep a copy with your backups: without it, the stored keys cannot be read. |
+| `DB_PASSWORD` | Any strong password.                                                                                  |
+
+The signing keys are not set here: the first boot generates each realm's key
+set in the encrypted key store, a P-384 key with an ML-DSA-87 and an
+SLH-DSA-SHA2-128f key beside it. Leave `JWT_PRIVATE_KEY` unset unless you
+keep a key a deployment already signs with
+([keys](https://docs.qauth.dev/operate/keys/)).
 
 Then start the stack and check it:
 

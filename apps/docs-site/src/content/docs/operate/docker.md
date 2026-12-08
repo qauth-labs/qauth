@@ -40,24 +40,17 @@ Both `auth-server` and `developer-portal` follow this convention: a multi-stage
 - Docker **23.0+** (BuildKit on by default) or earlier Docker with `DOCKER_BUILDKIT=1` set. The auth-server and migration-runner Dockerfiles use `# syntax=docker/dockerfile:1.7` and a `--mount=type=cache` pnpm-store mount, both of which require BuildKit.
 - Docker Compose 2.0+
 - Docker Compose **2.24.4+** for development (`docker-compose.dev.yml` uses the `!reset` merge tag; `--watch` needs 2.22+)
-- OpenSSL (for generating JWT keys)
+- OpenSSL (for generating the KEK)
 
 ## Quick Start
 
-### 1. Generate JWT Keys
+### 1. Signing keys
 
-QAuth uses EdDSA (Ed25519) for JWT signing. Generate a key pair:
-
-```bash
-# Generate private key
-openssl genpkey -algorithm Ed25519 -out private.pem
-
-# Extract public key
-openssl pkey -in private.pem -pubout -out public.pem
-```
-
-See the [Keys guide](/operate/keys/) for RS256 and ML-DSA key generation, and
-why to generate PKCS#8 keys with `openssl genpkey`.
+You generate none. The first boot generates each realm's key set in the
+encrypted key store: a P-384 key, with an ML-DSA-87 and an SLH-DSA-SHA2-128f
+key beside it while hybrid signing is on, its default (#1195). See the
+[Keys guide](/operate/keys/) to keep a key a deployment already signs with,
+and for RS256 keys.
 
 ### 2. Configure Environment
 
@@ -65,22 +58,13 @@ why to generate PKCS#8 keys with `openssl genpkey`.
 # Copy the example environment file
 cp .env.docker.example .env
 
-# Edit .env and add your JWT keys
-# The keys should include the BEGIN/END lines
+# Edit .env: set DB_PASSWORD, JWT_ISSUER and KEK
 ```
 
 Example `.env` content:
 
 ```bash
 DB_PASSWORD=your_secure_password
-
-JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
-MC4CAQAwBQYDK2VwBCIEIKx...
------END PRIVATE KEY-----"
-
-JWT_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA...
------END PUBLIC KEY-----"
 
 JWT_ISSUER=http://localhost:3000
 
@@ -101,8 +85,10 @@ KEK=...
 > **The JWT keys are optional.** Tokens are signed with the realm's keys in
 > the key store. Set `JWT_PRIVATE_KEY` to keep the key a deployment already
 > signs with; leave it unset and the first boot generates the keys.
-> `JWT_PUBLIC_KEY` is derived from the private key when unset. See
-> [the key store](/operate/keys/#the-key-store).
+> `JWT_PUBLIC_KEY` is derived from the private key when unset. While hybrid
+> signing is on, a lone Ed25519 or P-384 key in `JWT_PRIVATE_KEY` stops the
+> boot: boot once with `HYBRID_SIGNING_ENABLED=false`, which imports it, then
+> remove it. See [the key store](/operate/keys/#the-key-store).
 
 ### 3. Start Services
 
