@@ -540,11 +540,13 @@ bytes), at most 1 KiB of it script, in at most 6 requests**: the measured number
 Follow-ups:
 
 - The ceremony app (#571) starts from the fixture's server entry, root and Vite settings.
-- The policy #575 plans adds `form-action 'self'`. Chromium then refuses the `303` to the client
-  after the last answer; the fixture shows it. The Interaction API's `formAction` member names the
-  source a page must allow, but the proxy's policy is static and the app cannot loosen it. #575
-  decides between leaving `form-action` out and ending the last answer on a page of the origin
-  that leads on to the client.
+- The reference proxy already sets `form-action 'self'` on every `/ui/*` answer
+  (`deploy/reference/proxy/qauth/realm.conf`), and #575's policy lists it too. Chromium then
+  refuses the `303` to the client after the last answer; the fixture shows it. The Interaction
+  API's `formAction` member names the source a page must allow, but the proxy's policy is static
+  and the app cannot loosen it. This is settled before the ceremony app answers a last step behind
+  that proxy: #575 decides between leaving `form-action` out and ending the last answer on a page
+  of the origin that leads on to the client.
 - Without JavaScript the password page cannot say who is signing in. The step read carries no
   personal data, and the read that does needs the flow cookie, which the proxy strips from
   `/ui/*`. With JavaScript, a script file from the origin reads it.
