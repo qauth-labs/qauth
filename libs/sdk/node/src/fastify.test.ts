@@ -147,6 +147,22 @@ describe('qauthLogin (Fastify)', () => {
     expect(login.statusCode).toBe(302);
   });
 
+  it('gives its route config to both routes, for a rate limiter to read', async () => {
+    const server = await createFakeServer();
+    const configs = new Map<string, unknown>();
+    await boot(
+      server,
+      { routeConfig: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+      (instance) =>
+        instance.addHook('onRoute', (route) => {
+          configs.set(route.url, route.config);
+        })
+    );
+    for (const path of ['/login', '/callback']) {
+      expect(configs.get(path)).toMatchObject({ rateLimit: { max: 10, timeWindow: '1 minute' } });
+    }
+  });
+
   it('hands refusals to onError, and takes routes and start options', async () => {
     const server = await createFakeServer();
     const { app: fastify } = await boot(server, {

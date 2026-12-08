@@ -31,7 +31,11 @@ export const DISCOVERY_CACHE_MAX_SECONDS = 86_400;
 
 /** Where the issuer's configuration document is. */
 export function configurationUrl(issuer: string): string {
-  return `${issuer.replace(/\/+$/, '')}${CONFIGURATION_PATH}`;
+  // Trailing slashes dropped by a scan from the end, not a `/\/+$/` regex,
+  // whose backtracking grows with the number of slashes.
+  let end = issuer.length;
+  while (end > 0 && issuer.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return `${issuer.slice(0, end)}${CONFIGURATION_PATH}`;
 }
 
 /**

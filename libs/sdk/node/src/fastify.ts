@@ -47,6 +47,13 @@ export interface QAuthLoginOptions {
     request: FastifyRequest,
     reply: FastifyReply
   ) => unknown;
+  /**
+   * Route config given to both routes, such as `{ rateLimit: { max: 10,
+   * timeWindow: '1 minute' } }` for `@fastify/rate-limit`. Starting a
+   * sign-in needs no credentials: rate-limit these routes, with the app's
+   * global limiter or a tighter one here.
+   */
+  readonly routeConfig?: Readonly<Record<string, unknown>>;
   /** A sign-in failed. Default: `error.status` with `{ "error": error.code }`. */
   readonly onError?: (error: LoginError, request: FastifyRequest, reply: FastifyReply) => unknown;
 }
@@ -71,7 +78,9 @@ export async function qauthLogin(
     return reply.code(error.status).header('cache-control', 'no-store').send({ error: error.code });
   };
 
-  fastify.get(loginPath, async (request, reply) => {
+  const routeOptions = { config: { ...options.routeConfig } };
+
+  fastify.get(loginPath, routeOptions, async (request, reply) => {
     try {
       const started = await client.login.start(
         toWebRequest(request, origin),
@@ -86,7 +95,7 @@ export async function qauthLogin(
     }
   });
 
-  fastify.get(callbackPath, async (request, reply) => {
+  fastify.get(callbackPath, routeOptions, async (request, reply) => {
     let result: LoginCallbackResult;
     try {
       result = await client.login.callback(toWebRequest(request, origin));

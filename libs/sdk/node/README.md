@@ -86,7 +86,10 @@ await app.register(qauthLogin, {
 ```
 
 It serves `GET /login` and the path of the redirect URI, and redirects to
-`returnTo` after `onLogin`. To answer otherwise, send the reply in `onLogin`
+`returnTo` after `onLogin`. Rate-limit both routes: the app's global
+`@fastify/rate-limit` covers them, and `routeConfig` (for example
+`{ rateLimit: { max: 10, timeWindow: '1 minute' } }`) sets a tighter limit on
+them alone. To answer otherwise, send the reply in `onLogin`
 and return it, as in any async Fastify handler
 (`return reply.redirect('/welcome')`). Fastify is an optional peer
 dependency.
