@@ -330,6 +330,12 @@ export function baseEnvironment(infra: E2eInfrastructure, jwt: PemKeyPair): Reco
     REDIS_URL: infra.redis.connectionUrl,
     JWT_PRIVATE_KEY: jwt.privateKey,
     JWT_PUBLIC_KEY: jwt.publicKey,
+    // Hybrid signing is on by default since 0.3.0 (#1195), and a key variable
+    // holding a lone Ed25519 key, as JWT_PRIVATE_KEY above does, then stops
+    // the boot. The suites sign classical tokens with that key, as before;
+    // a suite about hybrid signing turns it on, and a suite about the default
+    // deployment leaves both out.
+    HYBRID_SIGNING_ENABLED: 'false',
     // The rate limits are sized for humans; an E2E drives dozens of requests a
     // second from one IP, and a 429 would look like a security refusal.
     LOGIN_RATE_LIMIT: '10000',
