@@ -21,7 +21,8 @@ What it holds:
 
 Two copies of the app run behind the proxy. `static` renders on the server only and never
 hydrates; `hydrate` is Start's default, with `<Scripts />`. A third proxy adds `form-action 'self'`
-to the policy, as #575 plans it.
+to the policy, as #575 plans it. A third copy, `transform`, renders no `<Scripts />` but answers
+through Start's own handler, to show the inline script that handler writes by itself.
 
 ## Run it
 

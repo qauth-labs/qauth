@@ -29,7 +29,7 @@ function listen(port: number, handler: RequestListener): Promise<void> {
   });
 }
 
-function startApp(port: number, hydration: 'on' | 'off'): void {
+function startApp(port: number, hydration: 'on' | 'off' | 'transform'): void {
   const child = spawn(process.execPath, [serverEntry], {
     env: {
       PATH: process.env['PATH'] ?? '',
@@ -57,6 +57,7 @@ await listen(PORTS.stub, stub.handler);
 await listen(PORTS.client, clientHandler);
 startApp(PORTS.staticApp, 'off');
 startApp(PORTS.hydrateApp, 'on');
+startApp(PORTS.transformApp, 'transform');
 await startProxy({
   port: PORTS.staticProxy,
   appPort: PORTS.staticApp,

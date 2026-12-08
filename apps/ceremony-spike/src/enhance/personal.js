@@ -17,7 +17,8 @@ if (line instanceof HTMLElement && line.dataset['personalRead']) {
   })
     .then((response) => (response.ok ? response.json() : null))
     .then((body) => {
-      const identifier = body?.data?.identifier;
+      // The current step's personal data sits under its step name.
+      const identifier = body?.data?.[body?.step]?.identifier;
       if (typeof identifier !== 'string') return;
       line.textContent = `Signing in as ${identifier}`;
       line.hidden = false;

@@ -7,7 +7,8 @@
  * writes the router's dehydrated state as an inline `<script>` (`$_TSR`) even
  * when the document renders no `<Scripts />`: the proxy's policy refuses that
  * script. Skipping the transform leaves a page with no framework script at
- * all. Start 1.169 has no option for it; router-core 1.171 carries a
+ * all (the `transform` set-up shows the script written without `<Scripts />`).
+ * Start 1.169 has no option for it; router-core 1.171 carries a
  * `disableHydration()` that Start's handler does not call yet.
  */
 import { getSsrStatus } from '@tanstack/react-router/ssr/server';
@@ -35,8 +36,11 @@ const serverOnlyRender = defineHandlerCallback(({ router, responseHeaders }) => 
   }
 });
 
+/** Start's own handler: when the page hydrates, and in the `transform` set-up. */
+const startHandles = () => hydrates() || process.env['SPIKE_HYDRATION'] === 'transform';
+
 const fetch = createStartHandler((context) =>
-  hydrates() ? defaultStreamHandler(context) : serverOnlyRender(context)
+  startHandles() ? defaultStreamHandler(context) : serverOnlyRender(context)
 );
 
 export default createServerEntry({ fetch });

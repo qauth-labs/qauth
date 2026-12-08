@@ -243,7 +243,11 @@ export function createInteractionStub(options: StubOptions) {
       }
       json(response, 200, {
         step: interaction.step,
-        data: interaction.loginHint === undefined ? {} : { identifier: interaction.loginHint },
+        // StepPersonalData: the current step's data under its step name.
+        data:
+          interaction.loginHint === undefined
+            ? {}
+            : { [interaction.step]: { identifier: interaction.loginHint } },
       });
       return;
     }

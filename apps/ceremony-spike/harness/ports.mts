@@ -6,6 +6,9 @@
  * - `static`: the app renders no framework script, under the spike's policy;
  * - `hydrate`: the app renders TanStack Start's `<Scripts />`, same policy;
  * - `formAction`: the `static` app under the policy with `form-action 'self'`.
+ *
+ * A fourth app, `transformApp`, renders no `<Scripts />` but answers through
+ * Start's own handler; the checks read its HTML directly, with no proxy.
  */
 const base = Number(process.env['SPIKE_PORT_BASE'] ?? 4710);
 
@@ -17,6 +20,7 @@ export const PORTS = {
   hydrateProxy: base + 10,
   hydrateApp: base + 11,
   formActionProxy: base + 20,
+  transformApp: base + 31,
 } as const;
 
 /** The realm origin of a proxy: `localhost`, so a `__Host-` cookie is kept over http. */

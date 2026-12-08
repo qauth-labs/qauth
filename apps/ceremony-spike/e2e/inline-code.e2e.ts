@@ -6,14 +6,17 @@
 import { expect, type Page, type Response, test } from '@playwright/test';
 
 import { listInlineCode, type PageCode } from '../harness/inline-code.mts';
-import { ORIGINS, record, type Setup, startSignIn } from './support';
+import { ORIGINS, PORTS, record, type Setup, startSignIn } from './support';
 
 test.use({ javaScriptEnabled: false });
 
 /** The HTML of the next ceremony page the browser loads after `act`. */
 async function nextPage(page: Page, act: () => Promise<unknown>): Promise<string> {
   const loaded = page.waitForResponse(
-    (r: Response) => r.request().method() === 'GET' && /\/ui\//.test(new URL(r.url()).pathname)
+    (r: Response) =>
+      r.request().isNavigationRequest() &&
+      r.request().method() === 'GET' &&
+      /\/ui\//.test(new URL(r.url()).pathname)
   );
   await act();
   return (await loaded).text();
@@ -75,4 +78,23 @@ test("hydrate: Start's two inline scripts, on every page", async ({ page }, test
       name
     ).toBe(true);
   }
+});
+
+test("transform: Start's handler writes the state script without `<Scripts />`", async ({
+  request,
+}, testInfo) => {
+  // The app that renders no `<Scripts />` but answers through Start's own
+  // handler; straight to it, as the proxy does not change the HTML.
+  const url = `http://127.0.0.1:${PORTS.transformApp}/ui/aria`;
+  let html = '';
+  await expect(async () => {
+    const response = await request.get(url);
+    expect(response.status()).toBe(200);
+    html = await response.text();
+  }).toPass({ timeout: 10_000 });
+  const code = listInlineCode(html);
+  await record(testInfo, 'page', code);
+  expect(code.scriptFiles).toEqual([]);
+  expect(code.scripts.length).toBeGreaterThan(0);
+  expect(code.scripts[0]?.snippet).toMatch(/^\(self\.\$R=self\.\$R\|\|\{\}\)\["tsr"\]/);
 });
