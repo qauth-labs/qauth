@@ -128,6 +128,15 @@ export interface JwksCacheOptions {
 
 type LocalKeySet = ReturnType<typeof createLocalJWKSet>;
 
+/**
+ * The member of a classical key that names the post-quantum algorithms its
+ * hybrid set signs with (#1195), as a QAuth issuer publishes it.
+ */
+export const PQC_ALGS_JWK_MEMBER = 'pqc_algs';
+
+/** More algorithms than a set ever names: such a member is malformed. */
+const MAX_PQC_ALGS = 8;
+
 /** A JWKS fetched over HTTP, kept by the rule above. */
 export class JwksCache {
   readonly #url: string;
@@ -205,6 +214,32 @@ export class JwksCache {
     return this.#keys === undefined
       ? undefined
       : this.#keys.keys.some((key) => key.kty === 'AKP' && namesSlhDsaAlgorithm(key.alg));
+  }
+
+  /**
+   * The post-quantum algorithms the issuer names on the classical key of
+   * `alg` and `kid` (its `pqc_algs` member, #1195): the signatures the hybrid
+   * set of that key makes beside it, and none for a key outside a set. Read
+   * from the set last fetched, which the classical check that just verified
+   * with this key used. `undefined` without a `kid`, for a key that is not
+   * there, and for one without the member or with a malformed one: the
+   * whole-set rule then applies.
+   */
+  pqcAlgorithmsOf(alg: unknown, kid: unknown): readonly string[] | undefined {
+    if (typeof alg !== 'string' || typeof kid !== 'string') return undefined;
+    const matches = (this.#keys?.keys ?? []).filter(
+      (key) => key.kty !== 'AKP' && key.kid === kid && key.alg === alg
+    );
+    if (matches.length !== 1) return undefined;
+    const algorithms = (matches[0] as Record<string, unknown>)[PQC_ALGS_JWK_MEMBER];
+    if (
+      !Array.isArray(algorithms) ||
+      algorithms.length > MAX_PQC_ALGS ||
+      !algorithms.every((algorithm) => typeof algorithm === 'string')
+    ) {
+      return undefined;
+    }
+    return Object.freeze([...(algorithms as string[])]);
   }
 
   /** Look a key up by `lookup`, fetching the set as the rule allows. */

@@ -1866,7 +1866,7 @@ describe('the server checks the ML-DSA-65 half of its own tokens (#1187)', () =>
 
       const keys = await signer.getVerificationKeys('local', realms.a.id, 'token_signing');
       const pairId = keys.find((key) => key.kid === header(token)['kid'])?.pairId;
-      if (pairId === undefined) throw new Error('the token key has no set');
+      if (pairId === undefined || pairId === null) throw new Error('the token key has no set');
       const slhKey = (set: string): VerificationKey => ({
         kid: 'slh-of-the-set',
         algorithm: 'SLH-DSA-SHA2-128f',

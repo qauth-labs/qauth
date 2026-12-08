@@ -445,9 +445,11 @@ export interface VerificationKey {
   /**
    * The hybrid set the key belongs to (#1248): the same id on each key of a
    * set, so a verifier finds the set of a token's `kid` and the signatures
-   * it makes. Absent for a key outside a set.
+   * it makes. `null` for a key outside a set (#1195), whose set makes no
+   * other signature; absent where the store did not read it, which tells
+   * nothing, so a reader then fails closed.
    */
-  readonly pairId?: string;
+  readonly pairId?: string | null;
 }
 
 /** A JWK Set (RFC 7517 §5). */

@@ -9,6 +9,7 @@ import { createKeyFactory } from './key-factory';
 import {
   createPublishedKeyReader,
   isPublishedAt,
+  PQC_ALGS_JWK_MEMBER,
   publicKeyIdentity,
   realmJwksOf,
   verificationKeysOf,
@@ -247,5 +248,88 @@ describe('publicKeyIdentity', () => {
   it('names nothing for a key type it does not know or a missing public value', () => {
     expect(publicKeyIdentity({ kty: 'oct', k: 'secret' })).toBeUndefined();
     expect(publicKeyIdentity({ kty: 'OKP', crv: 'Ed25519' })).toBeUndefined();
+  });
+});
+
+// #1195: a verifier requires of a token the signatures the set of the key
+// that signed it makes (ADR-022). The JWKS names them on each classical
+// token key, so a realm that moves to a set keeps its older tokens, and a
+// token of a set never goes without its post-quantum signatures.
+describe('the post-quantum algorithms of a classical token key (#1195)', () => {
+  const record = (
+    overrides: Partial<PublicKeyRecord> & Pick<PublicKeyRecord, 'kid' | 'algorithm'>
+  ): PublicKeyRecord => ({
+    purpose: 'token_signing',
+    status: 'active',
+    publicJwk: { kty: 'OKP', crv: 'Ed25519', x: overrides.kid },
+    publishAt: NOW - 1,
+    unpublishAt: null,
+    ...overrides,
+  });
+  const marker = (records: readonly PublicKeyRecord[]) =>
+    Object.fromEntries(
+      realmJwksOf(records, NOW).keys.map((jwk) => [
+        jwk.kid,
+        (jwk as Record<string, unknown>)[PQC_ALGS_JWK_MEMBER],
+      ])
+    );
+
+  it('names the ML-DSA and SLH-DSA keys of the set, and none for a key outside a set', () => {
+    const records = [
+      record({
+        kid: 'ed',
+        algorithm: 'EdDSA',
+        pairId: null,
+        status: 'retired',
+        unpublishAt: NOW + 1,
+      }),
+      record({ kid: 'ec', algorithm: 'ES384', pairId: 'p2' }),
+      record({ kid: 'ml87', algorithm: 'ML-DSA-87', pairId: 'p2', publicJwk: { kty: 'AKP' } }),
+      record({
+        kid: 'slh',
+        algorithm: 'SLH-DSA-SHA2-128f',
+        pairId: 'p2',
+        publicJwk: { kty: 'AKP' },
+      }),
+      record({ kid: 'rsa', algorithm: 'RS256', pairId: null, publicJwk: { kty: 'RSA' } }),
+    ];
+    expect(marker(records)).toEqual({
+      ed: [],
+      ec: ['ML-DSA-87', 'SLH-DSA-SHA2-128f'],
+      ml87: undefined,
+      slh: undefined,
+      rsa: undefined,
+    });
+  });
+
+  it('names the keys of an older pair, and still a key the set lost, so that its tokens fail closed', () => {
+    const records = [
+      record({ kid: 'ed', algorithm: 'EdDSA', pairId: 'p1' }),
+      record({
+        kid: 'ml65',
+        algorithm: 'ML-DSA-65',
+        pairId: 'p1',
+        status: 'compromised',
+        publicJwk: { kty: 'AKP' },
+      }),
+    ];
+    expect(marker(records)).toEqual({ ed: ['ML-DSA-65'] });
+  });
+
+  it('marks no key whose set the store did not read, and no key of another purpose', () => {
+    const records = [
+      record({ kid: 'ed', algorithm: 'EdDSA' }),
+      record({ kid: 'ev', algorithm: 'EdDSA', purpose: 'event_signing', pairId: null }),
+    ];
+    expect(marker(records)).toEqual({ ed: undefined, ev: undefined });
+    // The verification set tells a key outside a set from one it cannot tell.
+    expect(verificationKeysOf(records, 'token_signing', NOW)[0]).not.toHaveProperty('pairId');
+    expect(
+      verificationKeysOf(
+        [record({ kid: 'ed', algorithm: 'EdDSA', pairId: null })],
+        'token_signing',
+        NOW
+      )[0]
+    ).toMatchObject({ pairId: null });
   });
 });

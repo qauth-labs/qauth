@@ -236,7 +236,11 @@ describe('the signer wire format (#497)', () => {
       { ...entry, pairId: pairId.toLowerCase() },
     ]);
     expect(decodeSignerResult('getVerificationKeys', [entry])).toEqual([entry]);
-    for (const bad of ['pair', '', null, 7]) {
+    // A key outside a set (#1195).
+    expect(decodeSignerResult('getVerificationKeys', [{ ...entry, pairId: null }])).toEqual([
+      { ...entry, pairId: null },
+    ]);
+    for (const bad of ['pair', '', 7, false]) {
       expect(() => decodeSignerResult('getVerificationKeys', [{ ...entry, pairId: bad }])).toThrow(
         SignerWireFormatError
       );

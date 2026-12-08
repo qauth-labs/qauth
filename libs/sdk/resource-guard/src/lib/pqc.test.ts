@@ -2107,3 +2107,72 @@ describe('the hash-based signature (#1249, ADR-022, the 2026-12-05 amendment)', 
     });
   });
 });
+
+// #1195: an issuer names, on each classical key, the post-quantum algorithms
+// its hybrid set signs with (`pqc_algs`). A guard left unset holds a token to
+// the set of the key that signed it, as the server holds its own (ADR-022):
+// a realm that moves to a new set keeps its older tokens, and a token of a
+// set never goes without its post-quantum signatures.
+describe('the signatures of the set of the token’s key (#1195)', () => {
+  const marked = (algorithms: unknown): JWK => ({ ...edJwk, pqc_algs: algorithms }) as JWK;
+  const slhJwk = (): JWK => akpJwk(new Uint8Array(32).fill(3), 'slh-other', 'SLH-DSA-SHA2-128f');
+
+  it('accepts a classical token of a key outside a set while the issuer publishes post-quantum keys', async () => {
+    const jwks = () => ({ keys: [marked([]), akpJwk(mlDsa87.publicKey, ML87_KID, 'ML-DSA-87')] });
+    const token = await classicalToken();
+    expect(await refusalReason(guardFor(authorizationServer({ jwks })), token)).toBeUndefined();
+    // Without the member, the whole set decides, as before.
+    const unmarked = () => ({ keys: [edJwk, akpJwk(mlDsa87.publicKey, ML87_KID, 'ML-DSA-87')] });
+    expect(await refusalReason(guardFor(authorizationServer({ jwks: unmarked })), token)).toBe(
+      'token carries no post-quantum signature, which this resource requires'
+    );
+  });
+
+  it("refuses a token of a set's key without its post-quantum signature, and accepts it with it", async () => {
+    const jwks = () => ({ keys: [marked(['ML-DSA-65']), akpJwk(mlDsa.publicKey, ML_KID)] });
+    const { token, signature } = await hybridToken();
+    const as = authorizationServer({ jwks, signatures: new Map([[token, signature]]) });
+    expect(await refusalReason(guardFor(as), await classicalToken())).toBe(
+      'token carries no post-quantum signature, which this resource requires'
+    );
+    expect(await refusalReason(guardFor(as), token)).toBeUndefined();
+  });
+
+  it('asks the hash-based signature only of a token whose set has an SLH-DSA key', async () => {
+    const { token, signature } = await hybridToken();
+    const signatures = new Map([[token, signature]]);
+    // An older pair, while the new set's SLH-DSA key is already published.
+    const older = () => ({
+      keys: [marked(['ML-DSA-65']), akpJwk(mlDsa.publicKey, ML_KID), slhJwk()],
+    });
+    expect(
+      await refusalReason(guardFor(authorizationServer({ jwks: older, signatures })), token)
+    ).toBeUndefined();
+    // The whole-set rule refuses it.
+    const unmarked = () => ({ keys: [edJwk, akpJwk(mlDsa.publicKey, ML_KID), slhJwk()] });
+    expect(
+      await refusalReason(guardFor(authorizationServer({ jwks: unmarked, signatures })), token)
+    ).not.toBeUndefined();
+    // A set with an SLH-DSA key requires its signature, wherever the key is.
+    const withHbs = () => ({
+      keys: [marked(['ML-DSA-65', 'SLH-DSA-SHA2-128f']), akpJwk(mlDsa.publicKey, ML_KID)],
+    });
+    expect(
+      await refusalReason(guardFor(authorizationServer({ jwks: withHbs, signatures })), token)
+    ).not.toBeUndefined();
+  });
+
+  it("keeps an explicit 'required' strict, and reads a malformed member as no member", async () => {
+    const lone = () => ({ keys: [marked([]), akpJwk(mlDsa.publicKey, ML_KID)] });
+    const token = await classicalToken();
+    expect(
+      await refusalReason(guardFor(authorizationServer({ jwks: lone }), { pqc: 'required' }), token)
+    ).toBe('token carries no post-quantum signature, which this resource requires');
+    for (const malformed of ['ML-DSA-65', [7], { 0: 'x' }, Array.from({ length: 9 }, () => 'x')]) {
+      const jwks = () => ({ keys: [marked(malformed), akpJwk(mlDsa.publicKey, ML_KID)] });
+      expect(await refusalReason(guardFor(authorizationServer({ jwks })), token)).toBe(
+        'token carries no post-quantum signature, which this resource requires'
+      );
+    }
+  });
+});

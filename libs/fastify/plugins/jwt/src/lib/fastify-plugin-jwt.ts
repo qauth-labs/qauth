@@ -689,7 +689,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
       const classical = verificationKeyFor(keys, { kid, alg });
       const pairId = classical?.pairId;
-      if (pairId === undefined) return false;
+      if (pairId === undefined || pairId === null) return false;
       return keys.some((key) => key.pairId === pairId && isPqcHbsAlgorithm(key.algorithm));
     }
 
@@ -698,7 +698,8 @@ export const jwtPlugin = fp<JwtPluginOptions>(
      * `token_signing` keys, EdDSA or ES384, that belongs to no hybrid set
      * (#1195). The signature that key made has verified already, so the key
      * is the realm's. `false` for an RS256 key, which a hybrid token never
-     * leads, for a key of a set, and for a key this node cannot find.
+     * leads, for a key of a set, for a key this node cannot find, and for one
+     * whose set the store did not read: only a known `null` set counts.
      */
     async function signedByKeyWithoutSet(
       realm: Pick<TokenRealm, 'id'>,
@@ -708,7 +709,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       if (typeof kid !== 'string' || (alg !== 'EdDSA' && alg !== 'ES384')) return false;
       const keys = await signer.getVerificationKeys(SIGNER_CALLER, realm.id, 'token_signing');
       const key = verificationKeyFor(keys, { kid, alg });
-      return key !== undefined && key.pairId === undefined;
+      return key !== undefined && key.pairId === null;
     }
 
     /** The algorithms of the realm's active `token_signing` keys. */
