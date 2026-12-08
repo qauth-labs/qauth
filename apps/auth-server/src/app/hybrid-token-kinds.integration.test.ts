@@ -226,10 +226,14 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
    * partners (the default mode).
    */
   async function bootFresh(hybrid: boolean): Promise<void> {
-    if (!infra || !jwt) throw new Error('infrastructure not started');
     await booted?.close();
     booted = undefined;
-    const throwaway = await bootAuthServer(baseEnvironment(infra, jwt));
+    // The throwaway boot that empties the databases has no key variable
+    // either, and hybrid signing on: the realm may hold whatever keys the
+    // last boot left, a published-ahead ES384 set beside an active EdDSA
+    // key included, and an EdDSA key variable would be refused beside that
+    // next key. Hybrid signing on accepts every state a boot here leaves.
+    const throwaway = await bootAuthServer(keylessEnvironment(true));
     await throwaway.app.dbPool.query(truncateDomainTablesStatement());
     await throwaway.app.redis.flushdb();
     await throwaway.close();
@@ -238,9 +242,14 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
 
   /** Boot again on the same databases, with no key variable. */
   async function bootAgain(hybrid: boolean): Promise<void> {
-    if (!infra || !jwt) throw new Error('infrastructure not started');
     await booted?.close();
     booted = undefined;
+    booted = await bootAuthServer(keylessEnvironment(hybrid));
+  }
+
+  /** The suite's settings, with no key variable, and hybrid signing on or off. */
+  function keylessEnvironment(hybrid: boolean): Record<string, string> {
+    if (!infra || !jwt) throw new Error('infrastructure not started');
     const environment: Record<string, string> = {
       ...baseEnvironment(infra, jwt),
       ...SETTINGS,
@@ -248,7 +257,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     };
     delete environment['JWT_PRIVATE_KEY'];
     delete environment['JWT_PUBLIC_KEY'];
-    booted = await bootAuthServer(environment);
+    return environment;
   }
 
   function app(): FastifyInstance {
