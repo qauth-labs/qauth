@@ -211,17 +211,18 @@ realm's own policies from the realm row (#528).
 
 ### cryptoEnvSchema
 
-Post-quantum hybrid signing ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md)).
-**Off by default** — `SIGNING_ALGORITHM_MODE` is `ed25519` and
-`HYBRID_SIGNING_ENABLED` is `false`.
+Post-quantum hybrid signing ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md),
+[ADR-022](../../../docs/adr/022-pqc-signature-delivery.md)). **On by default**
+since 0.3.0 (#1195): `HYBRID_SIGNING_ENABLED` is `true`, and
+`SIGNING_ALGORITHM_MODE`, unset, follows it.
 
-| Variable                 | Type    | Default   | Description                                                                     |
-| ------------------------ | ------- | --------- | ------------------------------------------------------------------------------- |
-| `SIGNING_ALGORITHM_MODE` | enum    | `ed25519` | `ed25519` or `ed25519+ml-dsa-65`                                                |
-| `HYBRID_SIGNING_ENABLED` | boolean | `false`   | Live hybrid issuance. The realm's key store must hold the pair, or boot refuses |
-| `JWT_MLDSA_PRIVATE_KEY`  | string  | —         | Optional base64url 32-byte ML-DSA-65 seed to import (or `_PATH`)                |
-| `JWT_MLDSA_KID`          | string  | —         | `kid` for the ML-DSA key published in JWKS                                      |
-| `ML_DSA_BACKEND`         | enum    | `native`  | `native`, or `typescript` to let a signer start without the native binding      |
+| Variable                 | Type    | Default                                                                   | Description                                                                                                                                         |
+| ------------------------ | ------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SIGNING_ALGORITHM_MODE` | enum    | `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` with hybrid on, `ecdsa-p384` off | The algorithms a realm's new keys take. `ed25519` and `ed25519+ml-dsa-65` are read as `ecdsa-p384` and the default hybrid mode, with a boot warning |
+| `HYBRID_SIGNING_ENABLED` | boolean | `true`                                                                    | Live hybrid issuance. With it on, a mode that names no ML-DSA set stops the boot                                                                    |
+| `JWT_MLDSA_PRIVATE_KEY`  | string  | —                                                                         | Optional base64url 32-byte ML-DSA-65 seed to import (or `_PATH`)                                                                                    |
+| `JWT_MLDSA_KID`          | string  | —                                                                         | `kid` for the ML-DSA key published in JWKS                                                                                                          |
+| `ML_DSA_BACKEND`         | enum    | `native`                                                                  | `native`, or `typescript` to let a signer start without the native binding                                                                          |
 
 `PQC_TOKEN_DELIVERY` (removed in 0.3.0) and `PQC_SELF_CONTAINED_ACK` (removed
 in 0.2.4) are removed keys: set, they stop the boot (`registry/removed.ts`).

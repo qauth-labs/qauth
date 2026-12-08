@@ -531,8 +531,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     from the key boot step (the default realm) and the hourly key rotation
     (every realm). The set is published at once as `next` and signs
     `KEY_PREPUBLISH_DAYS` (7 days) later; the old keys then retire like
-    rotated keys and stay published until their retention ends, so the
-    tokens they signed keep verifying. The boot logs a warning that names the
+    rotated keys, and the tokens they signed keep verifying. An old key
+    outside any set stays published only as long as the tokens it signed
+    live (a day), not for the retention: its tokens carry no post-quantum
+    signature, and whoever holds the key could mint them as long as it is
+    published. The boot logs a warning that names the
     new keys and the time they sign from. No new key is ever paired with a
     key that exists. Until the switch, a realm whose key has no set signs
     classical access tokens with it, and the server's own check accepts
@@ -545,7 +548,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `JWT_PRIVATE_KEY` that holds the realm's lone Ed25519 or P-384 key stops
     the boot, and the message says what to do: remove the variable, whose
     key the key store holds since 0.2 ([#485]), and the realm moves to a set
-    it generates; or set `HYBRID_SIGNING_ENABLED=false`. A pair imported
+    it generates; or set `HYBRID_SIGNING_ENABLED=false`. A deployment whose
+    key only the variable holds, an upgrade from 0.1, is told to boot once
+    with `HYBRID_SIGNING_ENABLED=false`, which imports it, before it removes
+    the variable. A pair imported
     through `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` is kept, with a
     warning at every boot.
   - **The JWKS names each classical token key's set.** Every EdDSA and ES384
@@ -569,10 +575,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
        `pqc` unset until the realm has switched.
     2. Remove `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` once the key
        store holds their keys, or set `HYBRID_SIGNING_ENABLED=false`.
-    3. Size Redis for the signature store: about 29 KB per live access token
+    3. Every process that signs now signs ML-DSA and refuses to start
+       without the native binding ([#1197]), which the published image
+       ships. A build from source, or a platform the binding is not built
+       for, sets `ML_DSA_BACKEND=typescript` or turns hybrid signing off.
+    4. Size Redis for the signature store: about 29 KB per live access token
        with an SLH-DSA key, 278 MiB for 10 000 live tokens, against about
        4.5 KB with a pair ([#1194], [#1248]).
-    4. Each verifier gets the post-quantum signatures without credentials
+    5. Each verifier gets the post-quantum signatures without credentials
        (ADR-022, [#1192]): the ML-DSA one from the token response's
        `access_token_pqc_signature`, which a client passes in the
        `PQC-Signature` request header, and both from introspection or the
@@ -585,7 +595,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     Ed25519 key then moves to a P-384 key alone. A client that registers
     `id_token_signed_response_alg=EdDSA` while its realm waits for the switch
     gets `server_error` at the token endpoint once the realm has switched:
-    register `ES384`.
+    register `ES384`. A realm without an active RS256 key signs its ID tokens
+    with its classical key, ES384 once it has switched.
 
 - **CIMD clients are read by draft `-03` of the Client ID Metadata Document
   specification** ([#1178]). The citation stays at `-00`, which MCP

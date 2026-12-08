@@ -225,8 +225,8 @@ export class PqcPolicy {
    * When the issuer names, on the classical key that signed the token, the
    * post-quantum algorithms of its set (`pqc_algs`, #1195), the token is held
    * to that set: `required` when it names any, `off` for a key outside a set,
-   * which signs only while its realm moves to a set and until its retention
-   * ends. The server holds its own tokens to the same rule (ADR-022).
+   * which signs only while its realm moves to a set and stays published only
+   * as long as its tokens live after the switch. The server holds its own tokens to the same rule (ADR-022).
    * Otherwise, the whole set decides: `required` while it publishes an `AKP`
    * key, `off` only while it publishes none. Before any set was fetched the
    * issuer is unknown, and that counts as `required`.

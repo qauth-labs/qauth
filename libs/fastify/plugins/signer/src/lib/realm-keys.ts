@@ -247,7 +247,7 @@ export function keyMovePlannedMessage(
   algorithms: readonly string[],
   activatesAt: number
 ): string {
-  return `The realm "${realmName}" moves from its ${from} token key to a new ${setName(algorithms)} key set: the new keys are published now and sign from ${new Date(activatesAt).toISOString()}, once the scheduled key rotation switches to them; the old keys then retire like rotated keys and stay published until their retention ends. Update every @qauth-labs/resource-guard to a release that verifies ES384, ML-DSA-87 and SLH-DSA-SHA2-128f before then, and add ES384 to allowedAlgorithms where you set it.`;
+  return `The realm "${realmName}" moves from its ${from} token key to a new ${setName(algorithms)} key set: the new keys are published now and sign from ${new Date(activatesAt).toISOString()}, once the scheduled key rotation switches to them; the old keys then retire like rotated keys, and the tokens they signed keep verifying until they expire. Update every @qauth-labs/resource-guard to a release that verifies ES384, ML-DSA-87 and SLH-DSA-SHA2-128f before then, and add ES384 to allowedAlgorithms where you set it.`;
 }
 
 /**

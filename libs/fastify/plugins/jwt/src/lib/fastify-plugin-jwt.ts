@@ -600,7 +600,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
       // Every signature the key set that signed the token makes is required
       // (ADR-022): a classical token key with no set makes none beside its
       // own. Such a key signs while its realm moves to a set (#1195), and
-      // until its retention ends after the switch.
+      // stays published only as long as its tokens live after the switch.
       if (await signedByKeyWithoutSet(realm, token)) return claims;
 
       // Every hybrid token of this server carries a random `jti` (ADR-022

@@ -2056,14 +2056,18 @@ for every realm:
 1. The new set is written as `next` and published at once. The boot logs a
    warning that names its keys and the time it signs from: the end of
    `KEY_PREPUBLISH_DAYS`, 7 days by default.
-2. Until then the realm signs classical access tokens with its old key,
-   EdDSA, with no post-quantum signature. The server accepts them, because
-   their key belongs to no set; its JWKS marks that key with
+2. Until then a realm on an Ed25519 key alone signs classical access tokens
+   with it, EdDSA, with no post-quantum signature. The server accepts them,
+   because their key belongs to no set; its JWKS marks that key with
    `"pqc_algs": []`, and the guard of this release requires nothing more of
-   its tokens.
+   its tokens. A realm on an Ed25519 + ML-DSA-65 pair keeps signing hybrid
+   `v1-rc.0` tokens with it until the switch.
 3. Once the wait has run, the scheduled rotation switches the realm to the
-   new set. The old keys retire like rotated keys: they stay in the JWKS until
-   their retention ends, so the tokens they signed keep verifying.
+   new set. The old keys retire like rotated keys, and the tokens they
+   signed keep verifying. An old key outside any set stays in the JWKS only
+   as long as the tokens it signed live, a day, not for the 14-day
+   retention: its tokens carry no post-quantum signature, and whoever holds
+   the key could mint them for as long as it is published.
 
 No new key is ever paired with a key that exists. A later boot plans nothing
 more. To end the wait at once, retire the old key through the admin API
@@ -2079,7 +2083,12 @@ JWT_PRIVATE_KEY holds the realm's EdDSA token key, which has no ML-DSA partner, 
 ```
 
 Remove the variable, with `JWT_PUBLIC_KEY`, and the realm moves to a set it
-generates, as above; or set `HYBRID_SIGNING_ENABLED=false`. A pair imported
+generates, as above; or set `HYBRID_SIGNING_ENABLED=false`. A deployment that
+upgrades from 0.1 holds its key in the variable alone: the message then says
+so. Boot once with `HYBRID_SIGNING_ENABLED=false`, which imports the key, then
+remove the variable and boot with the defaults. Removing it first would start
+the realm on new keys, and every token the old key signed would stop
+verifying at once. A pair imported
 through `JWT_PRIVATE_KEY` and `JWT_MLDSA_PRIVATE_KEY` is kept as it is, with a
 warning at every boot, until you remove both.
 
@@ -2092,6 +2101,12 @@ Remove the mode to take the default, or set `HYBRID_SIGNING_ENABLED=false`. A
 hybrid mode without `+slh-dsa-sha2-128f` is accepted with a warning: its
 tokens carry no hash-based signature.
 
+**The native ML-DSA binding.** Every process that signs, the `signer` role
+or a node without roles, now signs ML-DSA by default, and refuses to start
+without the native binding, which the published image ships. A build from
+source, or a platform the binding is not built for, sets
+`ML_DSA_BACKEND=typescript`, the weaker backend, or turns hybrid signing off.
+
 **Redis.** Every live hybrid access token keeps its signatures in Redis: about
 29 KB with an SLH-DSA key, 278 MiB for 10 000 live tokens and 2.7 GiB for
 100 000, against about 4.5 KB with an ML-DSA pair. The
@@ -2101,8 +2116,8 @@ tokens carry no hash-based signature.
 node. A realm on Ed25519 then moves to a P-384 key alone, the same way, and its
 tokens are ES384.
 
-**ID tokens** follow the realm's classical key: ES384 once a realm has
-switched. A client that registered `id_token_signed_response_alg=EdDSA` while
+**ID tokens** of a realm without an active RS256 key follow its classical
+key: ES384 once the realm has switched. A client that registered `id_token_signed_response_alg=EdDSA` while
 its realm waited gets `server_error` from the token endpoint after the switch;
 register `ES384`.
 

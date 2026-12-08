@@ -423,7 +423,8 @@ from the key that verified the token, matched by `kid` and `alg`:
 - a non-empty list requires the ML-DSA signature, and the hash-based one too
   when it names an SLH-DSA algorithm;
 - `[]` requires none. Such a key signs classical tokens while its realm waits
-  for its move to a key set, and until its retention ends; a token of a set
+  for its move to a key set, and stays published only as long as those
+  tokens live after the switch; a token of a set
   is never accepted without its signatures;
 - no `pqc_algs` on the key, or a malformed one (not an array of strings, or
   more than 8 entries), keeps the whole-JWKS rule: `'required'` while the AS

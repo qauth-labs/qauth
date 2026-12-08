@@ -150,8 +150,8 @@ private material (no `priv`, no `d`).
 > of a realm JWKS. It lists the post-quantum algorithms of the key's set: the
 > ML-DSA key's, then the SLH-DSA key's when the set has one. It is `[]` for a
 > key outside any set, such as a realm's Ed25519 key that signs classical
-> tokens until the realm moves to its new set, and keeps verifying them until
-> its retention ends. A verifier may hold a token to exactly the signatures
+> tokens until the realm moves to its new set, and keeps verifying them for
+> as long as they live, a day after the switch. A verifier may hold a token to exactly the signatures
 > the set of its key makes: `@qauth-labs/resource-guard` does
 > ([section 5](#5-verifying-with-resource-guard)). The member is QAuth's own,
 > and unregistered.

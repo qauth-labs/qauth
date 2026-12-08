@@ -449,7 +449,8 @@ describe('hybrid signing on by default (#1195)', () => {
     expect(header[PQC_HBS_HEADER_KID_MEMBER]).toBe(set.get(PQC_HBS_ALG_SLH_DSA_SHA2_128F));
 
     // The old key retired like a rotated key: published, and its tokens
-    // verifying, until its retention ends.
+    // verifying, for as long as its tokens live (a day: it is outside any
+    // set, so it does not stay for the 14-day retention).
     const switchedKeys = await storedTokenKeys(after);
     expect(keyOf(switchedKeys, 'EdDSA', 'retired').kid).toBe(edKid);
     for (const key of next) {

@@ -251,9 +251,12 @@ that exists. Instead, each such realm moves to a new set once (#1195):
    ML-DSA-65 pair keeps signing hybrid tokens with it until the switch.
 3. **The switch.** Once the wait has run, the
    [scheduled rotation](/operate/keys/#the-scheduled-rotation) switches the
-   realm to the new set. The old keys retire like rotated keys: they stay
-   published and verifying for the retention (`KEY_RETIRED_RETENTION_DAYS`,
-   14 days), so the tokens they signed keep working.
+   realm to the new set. The old keys retire like rotated keys, and the
+   tokens they signed keep working. A pair stays published for the retention
+   (`KEY_RETIRED_RETENTION_DAYS`, 14 days). An old key outside any set stays
+   published only as long as the tokens it signed live, a day: its tokens
+   carry no post-quantum signature, and whoever holds the key could mint
+   them for as long as it is published.
 
 A later boot plans nothing more. To end the wait at once, retire the old key
 in an emergency (`keys.retire` in the admin API, or `auth-server:keys:retire`,

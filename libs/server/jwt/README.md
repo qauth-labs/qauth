@@ -427,18 +427,16 @@ isValidRefreshTokenFormat('invalid'); // false
 
 ### Hybrid post-quantum signing (ADR-005)
 
-Alongside the classical API above, this library exposes a hybrid surface used
-only when an operator sets `HYBRID_SIGNING_ENABLED=true`. A hybrid token **is**
-an ordinary Ed25519 compact JWS — the ML-DSA-65 signature is detached and carried
-alongside it, never inside the compact string — so classical verifiers are
-unaffected. See the
+Alongside the classical API above, this library exposes a hybrid surface,
+used while `HYBRID_SIGNING_ENABLED` is on, its default since 0.3.0 (#1195). A
+hybrid token **is** an ordinary classical compact JWS — the post-quantum
+signatures are detached and carried alongside it, never inside the compact
+string — so classical verifiers are unaffected. See the
 [verifier guide](https://docs.qauth.dev/operate/pqc-verifier-guide/).
 
-Hybrid signing also needs `SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65` and an
-ML-DSA-65 seed in `JWT_MLDSA_PRIVATE_KEY`. Without both, the configuration
-refuses to start. See
-[the ML-DSA-65 seed](https://docs.qauth.dev/operate/keys/#ml-dsa-65-seed--only-with-hybrid-signing).
-Each hybrid function takes `backend` or `options` with
+The server signs with the realm's key set from its key store, not with these
+helpers' keys: `SIGNING_ALGORITHM_MODE` names the set's algorithms, and no
+seed variable is needed. Each hybrid function takes `backend` or `options` with
 `enabledSignatureAlgorithms`. It refuses to sign or verify ML-DSA-65 when that
 list lacks it.
 
