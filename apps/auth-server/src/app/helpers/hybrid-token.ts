@@ -115,20 +115,29 @@ export async function issueAccessTokenWithSignature(
   payload: Parameters<FastifyInstance['jwtUtils']['signAccessToken']>[1],
   signing?: AccessTokenSigningOptions
 ): Promise<IssuedToken> {
+  // The signing options only when the resource named an algorithm (#1177),
+  // so every other call is the realm's own, as before.
+  const classical = () =>
+    signing === undefined
+      ? fastify.jwtUtils.signAccessToken(realm, payload)
+      : fastify.jwtUtils.signAccessToken(realm, payload, signing);
   if (!fastify.jwtUtils.isHybridSigningEnabled() || isMlDsaAlgorithm(signing?.algorithm)) {
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
+    return { token: await classical() };
   }
 
   let hybrid: HybridSignedToken;
   try {
-    hybrid = await fastify.jwtUtils.signHybridAccessToken(realm, payload, signing);
+    hybrid =
+      signing === undefined
+        ? await fastify.jwtUtils.signHybridAccessToken(realm, payload)
+        : await fastify.jwtUtils.signHybridAccessToken(realm, payload, signing);
   } catch (error) {
     // The realm's token key has no hybrid set yet: it moves to one (#1195),
     // and signs classical access tokens until the switch. The server's own
     // check and the guard require of a token what its key's set makes, so
     // they accept these, and only these, without a post-quantum signature.
     if (!isNoHybridSetRefusal(error)) throw error;
-    return { token: await fastify.jwtUtils.signAccessToken(realm, payload, signing) };
+    return { token: await classical() };
   }
   await storePqcSignature(fastify, realm, hybrid);
   return { token: hybrid.token, pqcSignature: hybrid.pqcSignature };

@@ -1909,11 +1909,11 @@ describe('POST /oauth/token route — client_credentials grant', () => {
       ]);
     });
 
-    it('signs it plain RS256 with hybrid signing on', async () => {
+    it("signs it hybrid with the RS256 key's own set while hybrid signing is on (#1235)", async () => {
       const { fastify, ctx } = createFastifyStub();
       withRsaResource(fastify);
       rsaClient(fastify);
-      signHybrid(fastify, 'hybrid.jwt');
+      const pqcSignature = signHybrid(fastify, 'hybrid.rsa.jwt');
       await tokenRoute(fastify);
       if (!ctx.handler) throw new Error('Handler missing');
 
@@ -1921,10 +1921,15 @@ describe('POST /oauth/token route — client_credentials grant', () => {
         string,
         unknown
       >;
-      expect(result['access_token']).toBe('cc.rsa.jwt');
-      expect(result).not.toHaveProperty('access_token_pqc_signature');
-      expect(fastify.jwtUtils.signHybridAccessToken).not.toHaveBeenCalled();
-      expect(fastify.redis.setex).not.toHaveBeenCalled();
+      expect(result['access_token']).toBe('hybrid.rsa.jwt');
+      expect(result['access_token_pqc_signature']).toBe(pqcSignature);
+      expect(fastify.jwtUtils.signHybridAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ aud: RSA_RESOURCE }),
+        { algorithm: 'RS256' }
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.redis.setex).toHaveBeenCalledTimes(1);
     });
 
     it('refuses audiences of different algorithms with invalid_target, signing nothing', async () => {
