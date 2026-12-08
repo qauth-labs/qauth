@@ -757,63 +757,68 @@ describe('verifiers learn of a new key before it signs (the review of #899)', ()
   });
 });
 
+/** The enabled list of `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`. */
+const DEFAULT_MODE: readonly SignatureAlgorithm[] = [
+  'ES384',
+  'ML-DSA-87',
+  'SLH-DSA-SHA2-128f',
+  'ML-DSA-65',
+  'ML-DSA-44',
+  'EdDSA',
+];
+/** When the moving realms' scheduled rotation first runs. */
+const START = T0 + DAY;
+
+/**
+ * A realm as a release before 0.3.0 made it (an Ed25519 token key alone), and
+ * the rotation and signer of the default mode. `hold`: the realm's Ed25519
+ * token key is one a key variable holds.
+ */
+async function movingWorld(hold = false) {
+  const keys = createMemoryKeyStore();
+  const kekProvider = localProvider({ KEK: KEK_A });
+  const clock = { now: T0 };
+  // The realm as a release before 0.3.0 made it.
+  await createKeyFactory({
+    store: keys,
+    kekProvider,
+    enabledSignatureAlgorithms: ED25519_ONLY,
+    hybridSigning: false,
+    now: () => clock.now,
+  }).provisionRealmKeys(REALM);
+  const store = createMemorySignerStore(keys, { [REALM]: ISSUER });
+  const heldKids = new Set(
+    keys.rows
+      .filter(({ key }) => hold && key.purpose === 'token_signing' && key.algorithm === 'EdDSA')
+      .map(({ key }) => key.kid)
+  );
+  const rotation = createKeyRotation({
+    store: keys,
+    kekProvider,
+    enabledSignatureAlgorithms: DEFAULT_MODE,
+    hybridSigning: true,
+    heldKids: () => heldKids,
+  });
+  const signer = createInProcessSigner({
+    store,
+    kekProvider,
+    enabledSignatureAlgorithms: DEFAULT_MODE,
+    hybridSigning: true,
+    refreshIntervalMs: REFRESH_MS,
+    now: () => clock.now,
+  });
+  const run = () =>
+    rotation.rotateAll({
+      now: () => clock.now,
+      lifetimeOf: async (_realmId, purpose) => defaultLifetime(purpose),
+    });
+  return { keys, clock, rotation, signer, run };
+}
+
 // #1195: hybrid signing on by default, and the token key set the mode gives
 // a new realm is P-384, ML-DSA-87 and SLH-DSA-SHA2-128f. A realm made before
 // moves to it once, through the scheduled rotation.
 describe('the move of an Ed25519 realm to the default key set (#1195)', () => {
-  /** The enabled list of `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`. */
-  const DEFAULT_MODE: readonly SignatureAlgorithm[] = [
-    'ES384',
-    'ML-DSA-87',
-    'SLH-DSA-SHA2-128f',
-    'ML-DSA-65',
-    'ML-DSA-44',
-    'EdDSA',
-  ];
-  const START = T0 + DAY;
-
-  /** `hold`: the realm's Ed25519 token key is one a key variable holds. */
-  async function movingWorld(hold = false) {
-    const keys = createMemoryKeyStore();
-    const kekProvider = localProvider({ KEK: KEK_A });
-    const clock = { now: T0 };
-    // The realm as a release before 0.3.0 made it.
-    await createKeyFactory({
-      store: keys,
-      kekProvider,
-      enabledSignatureAlgorithms: ED25519_ONLY,
-      hybridSigning: false,
-      now: () => clock.now,
-    }).provisionRealmKeys(REALM);
-    const store = createMemorySignerStore(keys, { [REALM]: ISSUER });
-    const heldKids = new Set(
-      keys.rows
-        .filter(({ key }) => hold && key.purpose === 'token_signing' && key.algorithm === 'EdDSA')
-        .map(({ key }) => key.kid)
-    );
-    const rotation = createKeyRotation({
-      store: keys,
-      kekProvider,
-      enabledSignatureAlgorithms: DEFAULT_MODE,
-      hybridSigning: true,
-      heldKids: () => heldKids,
-    });
-    const signer = createInProcessSigner({
-      store,
-      kekProvider,
-      enabledSignatureAlgorithms: DEFAULT_MODE,
-      hybridSigning: true,
-      refreshIntervalMs: REFRESH_MS,
-      now: () => clock.now,
-    });
-    const run = () =>
-      rotation.rotateAll({
-        now: () => clock.now,
-        lifetimeOf: async (_realmId, purpose) => defaultLifetime(purpose),
-      });
-    return { keys, clock, rotation, signer, run };
-  }
-
   it('pre-publishes the set at once, signs classical until the switch, then ES384 hybrid tokens', async () => {
     const w = await movingWorld();
     const edToken = await w.signer.signJws('local', accessToken(T0));
@@ -1822,6 +1827,58 @@ describe('retireNow: an emergency retirement under an approval (#551)', () => {
     // A signer with no outgoing key, or a clock ahead, signs with it already.
     expect(record.signedSince).toBe(step.switchAt - w.rotation.settings.activationDelayMs);
     expect(record.signedSince).toBeLessThanOrEqual(record.retiredAt);
+  });
+
+  // #1195: an emergency retirement of the key a realm moves away from ends
+  // the move at once: the planned set signs, the old key is compromised and
+  // denied, and no key of the old algorithm is made beside the set.
+  it('hands signing to the set a realm moves to at once, ending the move (#1195)', async () => {
+    const w = await movingWorld();
+    w.clock.now = START;
+    await w.run();
+    const [edKey] = w.keys.rows
+      .map((row) => row.key)
+      .filter((key) => key.purpose === 'token_signing' && key.algorithm === 'EdDSA');
+    const planned = w.keys.rows
+      .map((row) => row.key)
+      .filter((key) => key.purpose === 'token_signing' && key.status === 'next');
+    expect(planned.map((key) => key.algorithm)).toEqual([
+      'ES384',
+      'ML-DSA-87',
+      'SLH-DSA-SHA2-128f',
+    ]);
+
+    w.clock.now += DAY;
+    const record = await w.rotation.retireNow({
+      realmId: REALM,
+      kid: edKey?.kid ?? '',
+      now: () => w.clock.now,
+      onRetired: async () => undefined,
+      approval: approvalOf({ realmId: REALM, kid: edKey?.kid ?? '' }),
+    });
+    expect(record.retired.map((key) => key.kid)).toEqual([edKey?.kid]);
+    expect(record.replacements.map((key) => key.kid)).toEqual(planned.map((key) => key.kid));
+    const statuses = Object.fromEntries(
+      w.keys.rows
+        .filter((row) => row.key.purpose === 'token_signing')
+        .map((row) => [row.key.algorithm, [row.key.status, row.key.activateAt]])
+    );
+    expect(statuses).toEqual({
+      EdDSA: ['compromised', T0],
+      ES384: ['active', w.clock.now],
+      'ML-DSA-87': ['active', w.clock.now],
+      'SLH-DSA-SHA2-128f': ['active', w.clock.now],
+    });
+    // The set signs hybrid tokens at once.
+    const hybrid = await w.signer.signHybrid('local', {
+      realmId: REALM,
+      typ: 'at+jwt',
+      claims: accessToken(w.clock.now).claims,
+    });
+    expect(decodeProtectedHeader(hybrid.token)).toMatchObject({
+      alg: 'ES384',
+      kid: planned[0]?.kid,
+    });
   });
 
   it('leaves a waiting next key to the scheduled rotation, which goes on', async () => {

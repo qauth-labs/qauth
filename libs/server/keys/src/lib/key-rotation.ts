@@ -819,7 +819,42 @@ export function createKeyRotation<Tx>(options: KeyRotationOptions<Tx>): KeyRotat
         if (moved === undefined) throw keyChanged(purpose);
       }
       const replacements: RotatedKey[] = [];
-      for (const algorithm of replaced) {
+      // A realm that moves to the other classical algorithm (#1195) holds
+      // that set as `next` already: it signs at once in place of the retired
+      // key, and the move ends now. No key of the retired algorithm is made
+      // beside it, which the one-classical-algorithm rule would refuse.
+      const moving = keys.filter(
+        (key) =>
+          key.status === 'next' &&
+          isLeadAlgorithm(definition, key.algorithm) &&
+          !retiring.some((retired) => retired.kid === key.kid) &&
+          replaced.some(
+            (algorithm) => isLeadAlgorithm(definition, algorithm) && algorithm !== key.algorithm
+          )
+      );
+      if (moving.length === 1) {
+        const [lead] = moving;
+        const set = keys.filter(
+          (key) =>
+            key.kid === lead.kid ||
+            (lead.pairId !== null && key.pairId === lead.pairId && key.status === 'next')
+        );
+        for (const key of set) {
+          const moved = await store.updateStatus(
+            realmId,
+            key.kid,
+            { status: 'active', activateAt: at },
+            tx
+          );
+          if (moved === undefined) throw keyChanged(purpose);
+          replacements.push(
+            Object.freeze({ kid: key.kid, algorithm: key.algorithm as KeyAlgorithm })
+          );
+        }
+      }
+      for (const algorithm of moving.length === 1
+        ? replaced.filter((algorithm) => !isLeadAlgorithm(definition, algorithm))
+        : replaced) {
         const created = await factory.createKey({
           realmId,
           purpose,
