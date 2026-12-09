@@ -1,5 +1,6 @@
 import type { EventEnvelope } from '@qauth-labs/shared-events';
 
+import { responseExcerptOf } from './response-excerpt';
 import {
   checkRetrySchedule,
   DEFAULT_RETRY_SCHEDULE,
@@ -13,6 +14,7 @@ import type {
   DeliveryAttemptResult,
   DeliveryClock,
   DeliveryDestination,
+  DeliveryFinish,
   DeliveryLogger,
   DeliveryMetrics,
   DeliveryOutcome,
@@ -306,6 +308,8 @@ export function resolveDeliverySettings(input: DeliverySettingsInput = {}): Deli
 interface InFlight {
   readonly claim: ClaimedDelivery;
   readonly controller: AbortController;
+  /** When the role handed the attempt to its route, by the role's clock. */
+  readonly startedAt: number;
   /**
    * `attempting` while the route runs, `recording` once the outcome is being
    * written: shutdown gives up on and releases only an attempt whose route
@@ -337,6 +341,25 @@ function statusCodeOf(value: unknown): { statusCode?: number } {
   return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
     ? { statusCode: value }
     : {};
+}
+
+/** A route's response excerpt as the history keeps it: cleaned and cut again, whatever the route did. */
+function excerptOf(value: unknown): { responseExcerpt?: string } {
+  if (typeof value !== 'string') return {};
+  const responseExcerpt = responseExcerptOf(value);
+  return responseExcerpt === undefined ? {} : { responseExcerpt };
+}
+
+/** The delivery a claim made, as a route sees it. */
+function deliveryOf(claim: ClaimedDelivery): Delivery {
+  return Object.freeze({
+    id: claim.id,
+    destinationKind: claim.destinationKind,
+    destinationId: claim.destinationId,
+    realmId: claim.realmId,
+    eventId: claim.eventId,
+    attempt: claim.attempt,
+  });
 }
 
 class Runner implements DeliveryRole {
@@ -644,6 +667,7 @@ class Runner implements DeliveryRole {
     const entry: InFlight = {
       claim,
       controller: new AbortController(),
+      startedAt: this.clock.now(),
       stage: 'attempting',
       done: Promise.resolve(),
     };
@@ -662,7 +686,7 @@ class Runner implements DeliveryRole {
     const end = await this.attempt(entry);
     if (end === 'abandoned') return;
     entry.stage = 'recording';
-    await this.record(entry.claim, end);
+    await this.record(entry.claim, end, entry.startedAt);
   }
 
   private async attempt({ claim, controller }: InFlight): Promise<AttemptEnd> {
@@ -672,14 +696,7 @@ class Runner implements DeliveryRole {
     const route = this.routes.get(claim.destinationKind);
     if (!route) return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
     const event: EventEnvelope = claim.event;
-    const delivery: Delivery = Object.freeze({
-      id: claim.id,
-      destinationKind: claim.destinationKind,
-      destinationId: claim.destinationId,
-      realmId: claim.realmId,
-      eventId: claim.eventId,
-      attempt: claim.attempt,
-    });
+    const delivery = deliveryOf(claim);
 
     let timedOut = false;
     let signerHeld = false;
@@ -766,10 +783,17 @@ class Runner implements DeliveryRole {
       ok: unknown;
       errorClass: unknown;
       statusCode: unknown;
+      responseExcerpt: unknown;
       retry: unknown;
       hold: unknown;
     }> | null;
-    if (value?.ok === true) return { ok: true, ...statusCodeOf(value.statusCode) };
+    if (value?.ok === true) {
+      return {
+        ok: true,
+        ...statusCodeOf(value.statusCode),
+        ...excerptOf(value.responseExcerpt),
+      };
+    }
     if (value?.ok === false && value.hold === true) return { ok: false, hold: true };
     if (value?.ok === false) {
       const known =
@@ -781,6 +805,7 @@ class Runner implements DeliveryRole {
         ok: false,
         errorClass: known ? (value.errorClass as string) : DELIVERY_ERROR_CLASSES.routeError,
         ...statusCodeOf(value.statusCode),
+        ...excerptOf(value.responseExcerpt),
         retry: value.retry !== false,
       };
     }
@@ -788,13 +813,22 @@ class Runner implements DeliveryRole {
     return { ok: false, errorClass: DELIVERY_ERROR_CLASSES.routeError };
   }
 
-  private async record(claim: ClaimedDelivery, outcome: DeliveryOutcome): Promise<void> {
+  private async record(
+    claim: ClaimedDelivery,
+    outcome: DeliveryOutcome,
+    startedAt: number
+  ): Promise<void> {
     const now = this.clock.now();
     let record: DeliveryAttemptRecord;
     // A held delivery made no attempt, so none is counted.
     let result: DeliveryAttemptResult | undefined;
+    // What the delivery history keeps of an attempt beside its outcome.
+    const details = (answer: { readonly responseExcerpt?: string }) => ({
+      startedAt,
+      ...(answer.responseExcerpt === undefined ? {} : { responseExcerpt: answer.responseExcerpt }),
+    });
     if (outcome.ok) {
-      record = { result: 'delivered', ...statusCodeOf(outcome.statusCode) };
+      record = { result: 'delivered', ...statusCodeOf(outcome.statusCode), ...details(outcome) };
       result = 'delivered';
     } else if ('hold' in outcome) {
       record = { result: 'hold', nextAttemptAt: now + DELIVERY_HOLD_INTERVAL_MS };
@@ -804,6 +838,7 @@ class Runner implements DeliveryRole {
         nextAttemptAt: now + retryDelayMs(claim.attempt, this.settings.retry, this.random),
         errorClass: outcome.errorClass,
         ...statusCodeOf(outcome.statusCode),
+        ...details(outcome),
       };
       result = 'retry';
     } else {
@@ -811,6 +846,7 @@ class Runner implements DeliveryRole {
         result: 'failed',
         errorClass: outcome.errorClass,
         ...statusCodeOf(outcome.statusCode),
+        ...details(outcome),
       };
       result = 'failed';
       this.log.warn(
@@ -825,8 +861,9 @@ class Runner implements DeliveryRole {
       );
     }
     if (result !== undefined) this.metrics?.attempt(claim.destinationKind, result);
+    let held: boolean;
     try {
-      const held = await this.store.record(claim, record, now);
+      held = await this.store.record(claim, record, now);
       if (!held) {
         this.log.warn(
           { deliveryId: claim.id, attempt: claim.attempt },
@@ -837,6 +874,40 @@ class Runner implements DeliveryRole {
       this.log.error(
         { err: error, deliveryId: claim.id, attempt: claim.attempt },
         'event delivery outcome could not be recorded; the delivery comes due again when its lease runs out'
+      );
+      return;
+    }
+    if (!held) return;
+    if (record.result === 'delivered') {
+      await this.finish(claim, {
+        result: 'delivered',
+        ...statusCodeOf(record.statusCode),
+        at: now,
+      });
+    } else if (record.result === 'failed') {
+      await this.finish(claim, {
+        result: 'failed',
+        errorClass: record.errorClass,
+        ...statusCodeOf(record.statusCode),
+        at: now,
+      });
+    }
+  }
+
+  /**
+   * Tell the delivery's route that it finished for good, once the store has
+   * recorded it (`DeliveryRoute.finished`). A route that fails to take it is
+   * logged; the outcome stays recorded.
+   */
+  private async finish(claim: ClaimedDelivery, finish: DeliveryFinish): Promise<void> {
+    const route = this.routes.get(claim.destinationKind);
+    if (route?.finished === undefined) return;
+    try {
+      await route.finished(deliveryOf(claim), finish);
+    } catch (error) {
+      this.log.warn(
+        { err: error, kind: route.kind, deliveryId: claim.id, attempt: claim.attempt },
+        'a delivery route could not take a finished delivery'
       );
     }
   }

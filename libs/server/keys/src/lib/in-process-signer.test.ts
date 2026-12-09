@@ -5,6 +5,8 @@ import {
   KeyObject,
   timingSafeEqual,
 } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
 
 import {
   getSignatureBackend,
@@ -334,14 +336,33 @@ function verifiesWebhook(
   });
 }
 
+/** One case of `test-vectors/webhooks/signature.json`. */
+interface WebhookVector {
+  readonly id: string;
+  readonly input: { secret: string; id: string; timestamp: number; body: string };
+  readonly expected: { signature: string };
+}
+
+/**
+ * The shared Standard Webhooks vectors (#538), read by path: the file every
+ * webhook receiver is checked against, generated with the reference library.
+ */
+const WEBHOOK_VECTORS = JSON.parse(
+  readFileSync(
+    resolvePath(__dirname, '../../../../../test-vectors/webhooks/signature.json'),
+    'utf8'
+  )
+) as { readonly cases: readonly WebhookVector[] };
+
 /** Store `secret` as a webhook secret, sealed as the factory seals one. */
 async function storeWebhookSecret(
   context: Setup,
   realmId: string,
   subscriptionId: string,
-  secret: Buffer
+  secret: Buffer,
+  status: 'active' | 'next' = 'active'
 ): Promise<string> {
-  const kid = `vector-${subscriptionId}`;
+  const kid = status === 'active' ? `vector-${subscriptionId}` : `vector-${subscriptionId}-next`;
   const identity = {
     realmId,
     purpose: 'webhook_signing',
@@ -354,7 +375,7 @@ async function storeWebhookSecret(
     {
       key: {
         ...identity,
-        status: 'active',
+        status,
         pairId: null,
         ...sealed,
         publishAt: null,
@@ -2607,6 +2628,56 @@ describe('signWebhook', () => {
     });
 
     expect(header).toBe('v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=');
+  });
+
+  it.each(WEBHOOK_VECTORS.cases)(
+    'signs the shared vector $id as the reference library does (#538)',
+    async ({ input, expected }) => {
+      // test-vectors/webhooks/signature.json, read by path: the vectors every
+      // receiver library is checked against, generated with standardwebhooks.
+      const context = await setup();
+      await storeWebhookSecret(
+        context,
+        REALM_A,
+        'vector',
+        Buffer.from(input.secret.slice('whsec_'.length), 'base64')
+      );
+      const header = await context.signer.signWebhook('delivery', {
+        realmId: REALM_A,
+        subscriptionId: 'vector',
+        id: input.id,
+        timestamp: input.timestamp,
+        body: input.body,
+      });
+      expect(header).toBe(expected.signature);
+    }
+  );
+
+  it('puts both secrets of a rotation in one header, active first, each its own signature (#538)', async () => {
+    const context = await setup();
+    const vector = WEBHOOK_VECTORS.cases.find((candidate) => candidate.id === 'qauth-event');
+    const other = WEBHOOK_VECTORS.cases.find(
+      (candidate) => candidate.input.secret !== vector?.input.secret
+    );
+    if (vector === undefined || other === undefined) throw new Error('missing webhook vectors');
+    const secretOf = (whsec: string) => Buffer.from(whsec.slice('whsec_'.length), 'base64');
+    // The active secret, and the next one of a rotation's overlap.
+    await storeWebhookSecret(context, REALM_A, 'vector', secretOf(other.input.secret));
+    await storeWebhookSecret(context, REALM_A, 'vector', secretOf(vector.input.secret), 'next');
+    const message = vector.input;
+
+    const header = await context.signer.signWebhook('delivery', {
+      realmId: REALM_A,
+      subscriptionId: 'vector',
+      id: message.id,
+      timestamp: message.timestamp,
+      body: message.body,
+    });
+
+    const [active, next, ...rest] = header.split(' ');
+    expect(rest).toEqual([]);
+    expect(verifiesWebhook(active, other.input.secret, message)).toBe(true);
+    expect(next).toBe(vector.expected.signature);
   });
 
   it('signs with the secret createKey showed, which a receiver verifies', async () => {

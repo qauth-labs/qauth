@@ -1,8 +1,13 @@
-import { and, asc, desc, eq, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
-import { eventDeliveries } from '../schema/event-deliveries';
+import {
+  eventDeliveries,
+  type EventDeliveryAttemptResult,
+  eventDeliveryAttempts,
+  type EventDeliveryStatus,
+} from '../schema/event-deliveries';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 import { type WebhookEventCategory, webhookSubscriptions } from '../schema/webhook-subscriptions';
 
@@ -44,6 +49,46 @@ export interface WebhookSubscription {
   readonly version: number;
   readonly createdAt: number;
   readonly updatedAt: number;
+}
+
+/**
+ * The most attempts {@link WebhookSubscriptionsRepository.pageDeliveries}
+ * gives of one delivery: its latest. A delivery makes at most
+ * EVENT_DELIVERY_MAX_ATTEMPTS a run, and each redelivery starts a run.
+ */
+export const WEBHOOK_DELIVERY_ATTEMPTS_SHOWN = 50;
+
+/** One attempt of a webhook delivery, as the delivery history keeps it (#538). */
+export interface WebhookDeliveryAttempt {
+  readonly id: string;
+  /** The delivery's attempt count when it ran; a redelivery counts from 1 again. */
+  readonly attempt: number;
+  readonly result: EventDeliveryAttemptResult;
+  readonly statusCode: number | null;
+  readonly errorClass: string | null;
+  /** At most 256 characters of the answer, cleaned; never the whole answer. */
+  readonly responseExcerpt: string | null;
+  /** Epoch ms. */
+  readonly startedAt: number;
+  /** Epoch ms. */
+  readonly finishedAt: number;
+}
+
+/** One delivery of an event to a subscription, with its latest attempts, oldest first. */
+export interface WebhookDelivery {
+  readonly id: string;
+  /** The event, and the `webhook-id` of every attempt. */
+  readonly eventId: string;
+  readonly status: EventDeliveryStatus;
+  readonly attemptCount: number;
+  /** Epoch ms. When the next attempt is due, while it is pending. */
+  readonly nextAttemptAt: number;
+  readonly lastStatusCode: number | null;
+  readonly lastErrorClass: string | null;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+  readonly finishedAt: number | null;
+  readonly attempts: readonly WebhookDeliveryAttempt[];
 }
 
 /** What an admin sets on a subscription. */
@@ -162,6 +207,112 @@ export interface WebhookSubscriptionsRepository {
     tx: DbClient,
     request: { readonly subscriptionId: string; readonly eventId: string; readonly now: number }
   ): Promise<boolean>;
+  /**
+   * One page of the subscription's deliveries (#538), newest first, each with
+   * its latest {@link WEBHOOK_DELIVERY_ATTEMPTS_SHOWN} attempts; `page.after`
+   * is the created time and id of the previous page's last delivery.
+   */
+  pageDeliveries(
+    realmId: string,
+    subscriptionId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<WebhookDelivery[]>;
+  /** One delivery of the subscription, with its latest attempts, or `undefined`. */
+  findDelivery(
+    realmId: string,
+    subscriptionId: string,
+    deliveryId: string,
+    tx?: DbClient
+  ): Promise<WebhookDelivery | undefined>;
+  /**
+   * Send a finished delivery of the subscription again (#538,
+   * `webhooks.deliveries.redeliver`): pending, due at `now`, its attempts
+   * counted from 1 again, through `event_deliveries_redeliver` (migration
+   * 0094). `undefined` when the subscription has no such delivery, or it is
+   * still pending.
+   */
+  redeliver(
+    tx: DbClient,
+    request: {
+      readonly realmId: string;
+      readonly subscriptionId: string;
+      readonly deliveryId: string;
+      readonly now: number;
+    }
+  ): Promise<{ readonly id: string; readonly nextAttemptAt: number } | undefined>;
+}
+
+/**
+ * The deliveries of one subscription: the `webhook` route's rows for its id, in its realm.
+ * `destination_id` holds the id as Postgres prints a UUID, in lowercase, whatever case
+ * the caller spelled it in.
+ */
+function ofSubscription(realmId: string, subscriptionId: string) {
+  return and(
+    eq(eventDeliveries.destinationKind, WEBHOOK_DELIVERY_KIND),
+    eq(eventDeliveries.destinationId, subscriptionId.toLowerCase()),
+    eq(eventDeliveries.realmId, realmId)
+  );
+}
+
+const DELIVERY_COLUMNS = {
+  id: eventDeliveries.id,
+  eventId: eventDeliveries.eventId,
+  status: eventDeliveries.status,
+  attemptCount: eventDeliveries.attemptCount,
+  nextAttemptAt: eventDeliveries.nextAttemptAt,
+  lastStatusCode: eventDeliveries.lastStatusCode,
+  lastErrorClass: eventDeliveries.lastErrorClass,
+  createdAt: eventDeliveries.createdAt,
+  updatedAt: eventDeliveries.updatedAt,
+  finishedAt: eventDeliveries.finishedAt,
+};
+
+type DeliveryRow = Omit<WebhookDelivery, 'attempts'>;
+
+/** The deliveries' latest attempts, oldest first, each delivery's in order. */
+async function withAttempts(db: DbClient, rows: DeliveryRow[]): Promise<WebhookDelivery[]> {
+  if (rows.length === 0) return [];
+  const ranked = db
+    .select({
+      id: eventDeliveryAttempts.id,
+      deliveryId: eventDeliveryAttempts.deliveryId,
+      attempt: eventDeliveryAttempts.attempt,
+      result: eventDeliveryAttempts.result,
+      statusCode: eventDeliveryAttempts.statusCode,
+      errorClass: eventDeliveryAttempts.errorClass,
+      responseExcerpt: eventDeliveryAttempts.responseExcerpt,
+      startedAt: eventDeliveryAttempts.startedAt,
+      finishedAt: eventDeliveryAttempts.finishedAt,
+      rank: sql<number>`row_number() over (partition by ${eventDeliveryAttempts.deliveryId} order by ${eventDeliveryAttempts.id} desc)`.as(
+        'rank'
+      ),
+    })
+    .from(eventDeliveryAttempts)
+    .where(
+      inArray(
+        eventDeliveryAttempts.deliveryId,
+        rows.map((row) => row.id)
+      )
+    )
+    .as('ranked');
+  const attempts = await db
+    .select()
+    .from(ranked)
+    .where(lte(ranked.rank, WEBHOOK_DELIVERY_ATTEMPTS_SHOWN))
+    .orderBy(asc(ranked.deliveryId), asc(ranked.id));
+  const byDelivery = new Map<string, WebhookDeliveryAttempt[]>();
+  for (const { deliveryId, rank: _rank, ...attempt } of attempts) {
+    const list = byDelivery.get(deliveryId) ?? [];
+    list.push({
+      ...attempt,
+      startedAt: Number(attempt.startedAt),
+      finishedAt: Number(attempt.finishedAt),
+    });
+    byDelivery.set(deliveryId, list);
+  }
+  return rows.map((row) => ({ ...row, attempts: byDelivery.get(row.id) ?? [] }));
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -368,6 +519,64 @@ export function createWebhookSubscriptionsRepository(
         on conflict on constraint event_deliveries_event_destination_unique do nothing
       `);
       return (result.rowCount ?? 0) > 0;
+    },
+
+    async pageDeliveries(realmId, subscriptionId, page, tx) {
+      if (!isUuid(realmId) || !isUuid(subscriptionId)) return [];
+      const db = tx ?? defaultDb;
+      const after = page.after;
+      const rows = await db
+        .select(DELIVERY_COLUMNS)
+        .from(eventDeliveries)
+        .where(
+          and(
+            ofSubscription(realmId, subscriptionId),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(eventDeliveries.createdAt, after.at),
+                  and(eq(eventDeliveries.createdAt, after.at), lt(eventDeliveries.id, after.id))
+                )
+          )
+        )
+        // idx_event_deliveries_destination_history, read backwards.
+        .orderBy(desc(eventDeliveries.createdAt), desc(eventDeliveries.id))
+        .limit(page.limit);
+      return withAttempts(db, rows);
+    },
+
+    async findDelivery(realmId, subscriptionId, deliveryId, tx) {
+      if (!isUuid(realmId) || !isUuid(subscriptionId) || !isUuid(deliveryId)) return undefined;
+      const db = tx ?? defaultDb;
+      const rows = await db
+        .select(DELIVERY_COLUMNS)
+        .from(eventDeliveries)
+        .where(and(ofSubscription(realmId, subscriptionId), eq(eventDeliveries.id, deliveryId)))
+        .limit(1);
+      const [delivery] = await withAttempts(db, rows);
+      return delivery;
+    },
+
+    async redeliver(tx, request) {
+      if (
+        !isUuid(request.realmId) ||
+        !isUuid(request.subscriptionId) ||
+        !isUuid(request.deliveryId)
+      ) {
+        return undefined;
+      }
+      if (!Number.isSafeInteger(request.now) || request.now < 0) {
+        throw new TypeError('webhookSubscriptions.redeliver: now must be epoch milliseconds');
+      }
+      const result = await tx.execute<{ id: string; next_attempt_at: string | number }>(sql`
+        select "id", "next_attempt_at"
+        from "event_deliveries_redeliver"(${request.realmId}::uuid,
+          ${request.subscriptionId}::uuid, ${request.deliveryId}::uuid, ${request.now}::bigint)
+      `);
+      const [row] = result.rows;
+      return row === undefined
+        ? undefined
+        : { id: row.id, nextAttemptAt: Number(row.next_attempt_at) };
     },
   };
 }

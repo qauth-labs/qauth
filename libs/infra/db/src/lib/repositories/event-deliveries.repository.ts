@@ -18,7 +18,12 @@ import {
   type EventPosition,
   type EventPositionParts,
 } from '../events/position';
-import { eventDeliveries, eventDeliveryPositions } from '../schema/event-deliveries';
+import {
+  EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH,
+  eventDeliveries,
+  eventDeliveryAttempts,
+  eventDeliveryPositions,
+} from '../schema/event-deliveries';
 import { events } from '../schema/events';
 import {
   ENVELOPE_COLUMNS,
@@ -169,6 +174,19 @@ function checkOutcome(outcome: EventDeliveryAttemptRecord): void {
     );
   }
   if (outcome.result === 'retry') checkTime(outcome.nextAttemptAt, 'nextAttemptAt');
+  if (outcome.startedAt !== undefined) checkTime(outcome.startedAt, 'startedAt');
+  const excerpt = outcome.responseExcerpt;
+  if (
+    excerpt !== undefined &&
+    (typeof excerpt !== 'string' ||
+      excerpt.length === 0 ||
+      excerpt.length > EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH ||
+      excerpt.includes('\u0000'))
+  ) {
+    throw new TypeError(
+      `eventDeliveries.record: a response excerpt must be 1 to ${EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH} characters, without NUL`
+    );
+  }
 }
 
 /** A subject as one string, for a set lookup: its type and id joined by a NUL. */
@@ -711,18 +729,37 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         return (held.rowCount ?? 0) > 0;
       }
       const done = outcome.result !== 'retry';
-      const result = await db
-        .update(eventDeliveries)
-        .set({
-          status: outcome.result === 'retry' ? 'pending' : outcome.result,
-          lockedUntil: null,
-          ...(outcome.result === 'retry' ? { nextAttemptAt: outcome.nextAttemptAt } : {}),
-          lastStatusCode: outcome.statusCode ?? null,
-          lastErrorClass: outcome.result === 'delivered' ? null : outcome.errorClass,
-          finishedAt: done ? now : null,
-          updatedAt: now,
-        })
-        .where(claimed(claim));
+      const statusCode = outcome.statusCode ?? null;
+      const errorClass = outcome.result === 'delivered' ? null : outcome.errorClass;
+      // The outcome and its row of the delivery history, in one statement:
+      // the history row is written exactly when the claim still held the
+      // delivery and the outcome was stored (#538).
+      const result = await db.execute(sql`
+        with "recorded" as (
+          update ${eventDeliveries} set
+            status = ${outcome.result === 'retry' ? 'pending' : outcome.result},
+            locked_until = null,
+            next_attempt_at = ${outcome.result === 'retry' ? outcome.nextAttemptAt : sql`${eventDeliveries.nextAttemptAt}`},
+            last_status_code = ${statusCode},
+            last_error_class = ${errorClass},
+            finished_at = ${done ? now : null}::bigint,
+            updated_at = ${now}
+          where ${eventDeliveries.id} = ${claim.id}
+            and ${eventDeliveries.attemptCount} = ${claim.attempt}
+            and ${eventDeliveries.status} = 'pending'
+            and ${eventDeliveries.lockedUntil} is not null
+            and (${claim.lockedUntil ?? null}::bigint is null
+              or ${eventDeliveries.lockedUntil} = ${claim.lockedUntil ?? null}::bigint)
+          returning ${eventDeliveries.id} as "id"
+        )
+        insert into ${eventDeliveryAttempts} (delivery_id, attempt, result, status_code,
+          error_class, response_excerpt, started_at, finished_at)
+        select "recorded"."id", ${claim.attempt}::int, ${outcome.result}::varchar,
+          ${statusCode}::smallint, ${errorClass}::varchar,
+          ${outcome.responseExcerpt ?? null}::varchar, ${outcome.startedAt ?? now}::bigint,
+          ${now}::bigint
+        from "recorded"
+      `);
       return (result.rowCount ?? 0) > 0;
     },
 
@@ -733,11 +770,15 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         update ${eventDeliveries} set locked_until = null, next_attempt_at = ${now},
           last_error_class = ${ATTEMPT_INTERRUPTED}, updated_at = ${now}
         from unnest(${sql.param(claims.map((claim) => claim.id))}::uuid[],
-          ${sql.param(claims.map((claim) => claim.attempt))}::int[]) as "claim"("id", "attempt")
+          ${sql.param(claims.map((claim) => claim.attempt))}::int[],
+          ${sql.param(claims.map((claim) => claim.lockedUntil ?? null))}::bigint[])
+          as "claim"("id", "attempt", "locked_until")
         where ${eventDeliveries.id} = "claim"."id"
           and ${eventDeliveries.attemptCount} = "claim"."attempt"
           and ${eventDeliveries.status} = 'pending'
           and ${eventDeliveries.lockedUntil} is not null
+          and ("claim"."locked_until" is null
+            or ${eventDeliveries.lockedUntil} = "claim"."locked_until")
       `);
       return result.rowCount ?? 0;
     },
@@ -793,13 +834,15 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
 
 /**
  * The row a claim still holds: the attempt it made is the row's latest, the
- * row is not finished, and its lease was not given back.
+ * row is not finished, and its lease was not given back, nor taken by a
+ * later claim (the lease end, when the claim names it).
  */
 function claimed(claim: EventDeliveryClaimRef) {
   return and(
     eq(eventDeliveries.id, claim.id),
     eq(eventDeliveries.attemptCount, claim.attempt),
     eq(eventDeliveries.status, 'pending'),
-    isNotNull(eventDeliveries.lockedUntil)
+    isNotNull(eventDeliveries.lockedUntil),
+    claim.lockedUntil === undefined ? undefined : eq(eventDeliveries.lockedUntil, claim.lockedUntil)
   );
 }

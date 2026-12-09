@@ -149,6 +149,93 @@ export const eventDeliveries = pgTable(
     index('idx_event_deliveries_last_error')
       .on(t.destinationKind, t.destinationId, t.updatedAt)
       .where(sql`${t.lastErrorClass} is not null`),
+    // A destination's delivery history, newest first (a webhook
+    // subscription's, #538), whatever each delivery's status.
+    index('idx_event_deliveries_destination_history').on(
+      t.destinationKind,
+      t.destinationId,
+      t.createdAt,
+      t.id
+    ),
+  ]
+);
+
+/**
+ * How an attempt ended, as `event_delivery_attempts.result` stores it
+ * (#538): `delivered`; `retry`, failed and tried again later; `failed`,
+ * failed for good. A hold is no attempt and is not stored.
+ */
+export const EVENT_DELIVERY_ATTEMPT_RESULTS = ['delivered', 'retry', 'failed'] as const;
+
+export type EventDeliveryAttemptResult = (typeof EVENT_DELIVERY_ATTEMPT_RESULTS)[number];
+
+/** The longest response excerpt an attempt keeps, in characters (#538). */
+export const EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH = 256;
+
+/**
+ * The delivery history (ADR-020 §4, issue #538): one row per attempt of a
+ * delivery, written by the delivery role with the attempt's outcome, in the
+ * statement that records it. A hold, which is no attempt, writes none.
+ *
+ * It keeps what an admin needs to see why a destination fails: when the
+ * attempt ran, the HTTP status it got, its error class (a short word, never a
+ * message) and at most {@link EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH}
+ * characters of the answer. Never the request, a signature, a header or a
+ * whole answer.
+ *
+ * `attempt` is the delivery's attempt count when it ran: a redelivery
+ * (`webhooks.deliveries.redeliver`) starts the count again, so the history
+ * orders attempts by `id`, a UUIDv7.
+ *
+ * A row lives as long as its delivery, which lives as long as its event: the
+ * retention job's deletion removes all three.
+ */
+export const eventDeliveryAttempts = pgTable(
+  'event_delivery_attempts',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    deliveryId: uuid('delivery_id')
+      .notNull()
+      .references(() => eventDeliveries.id, { onDelete: 'cascade' }),
+    /** The delivery's attempt count when this attempt ran, 1 for the first. */
+    attempt: integer('attempt').notNull(),
+    result: varchar('result', { length: 16 }).$type<EventDeliveryAttemptResult>().notNull(),
+    /** The HTTP status the destination answered, when it answered. */
+    statusCode: smallint('status_code'),
+    /** Why the attempt failed, as a short class; `null` when it delivered. */
+    errorClass: varchar('error_class', { length: 64 }),
+    /** The start of the answer, cleaned and cut. */
+    responseExcerpt: varchar('response_excerpt', {
+      length: EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH,
+    }),
+    /** When the attempt started, in epoch milliseconds of the role's clock. */
+    startedAt: bigint('started_at', { mode: 'number' }).notNull(),
+    /** When its outcome was recorded, in epoch milliseconds of the role's clock. */
+    finishedAt: bigint('finished_at', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    check(
+      'event_delivery_attempts_result_known',
+      sql`${t.result} in (${sql.raw(EVENT_DELIVERY_ATTEMPT_RESULTS.map((r) => `'${r}'`).join(', '))})`
+    ),
+    check('event_delivery_attempts_attempt_valid', sql`${t.attempt} >= 1`),
+    check(
+      'event_delivery_attempts_status_code_valid',
+      sql`${t.statusCode} is null or ${t.statusCode} between 100 and 599`
+    ),
+    // A delivered attempt has no error class; a failed one has one.
+    check(
+      'event_delivery_attempts_error_class',
+      sql`(${t.result} = 'delivered') = (${t.errorClass} is null)`
+    ),
+    check(
+      'event_delivery_attempts_excerpt_not_empty',
+      sql`${t.responseExcerpt} is null or ${t.responseExcerpt} <> ''`
+    ),
+    // A delivery's attempts, in order.
+    index('idx_event_delivery_attempts_delivery').on(t.deliveryId, t.id),
   ]
 );
 

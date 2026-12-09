@@ -21,6 +21,7 @@ import type {
   DeliveryStore,
   RouteDestination,
 } from './types';
+import { RESPONSE_EXCERPT_MAX_LENGTH } from './types';
 
 /**
  * The delivery role's own logic (issue #460) against a store in memory: what
@@ -613,6 +614,7 @@ describe('startDeliveryRole', () => {
       lockedUntil: null,
       lastStatusCode: null,
       lastErrorClass: null,
+      history: [],
     });
     await clock.advanceBy(POLL);
     await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
@@ -662,6 +664,131 @@ describe('startDeliveryRole', () => {
       })
     );
     expect(fanOut).toHaveBeenCalledWith({ backchannel_logout: 86_400_000 });
+  });
+
+  describe('the delivery history and finished deliveries (#538)', () => {
+    it('keeps each attempt with its start and the start of the answer, cleaned and cut', async () => {
+      let answering!: ReturnType<typeof route>;
+      const { clock, store } = await setup(
+        (clock) => {
+          answering = route(clock, [{ id: 'answering', realmId: REALM }], (_delivery, call) =>
+            call === 1
+              ? {
+                  ok: false,
+                  errorClass: 'http_status',
+                  statusCode: 502,
+                  responseExcerpt: `bad\u0000gateway\u202e${'x'.repeat(400)}`,
+                }
+              : { ok: true, statusCode: 204, responseExcerpt: '   ' }
+          );
+          return [answering];
+        },
+        { settings: { retry: { initialDelayMs: 1_000, maxDelayMs: 1_000 } } }
+      );
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() => expect(answering.calls).toHaveLength(1));
+      await clock.advanceBy(1_000);
+      await vi.waitFor(() => expect(store.rows[0].status).toBe('delivered'));
+
+      const [first, second] = store.rows[0].history;
+      expect(first).toMatchObject({
+        result: 'retry',
+        attempt: 1,
+        statusCode: 502,
+        errorClass: 'http_status',
+        startedAt: answering.calls[0].at,
+      });
+      expect(first.responseExcerpt).toHaveLength(RESPONSE_EXCERPT_MAX_LENGTH);
+      expect(first.responseExcerpt?.startsWith('bad gateway x')).toBe(true);
+      // Nothing but blanks is no excerpt.
+      expect(second).toEqual({
+        result: 'delivered',
+        attempt: 2,
+        statusCode: 204,
+        startedAt: answering.calls[1].at,
+      });
+    });
+
+    it('tells the route once a delivery failed for good, and not on a retry', async () => {
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      let mixed!: ReturnType<typeof route>;
+      const { clock, store } = await setup(
+        (clock) => {
+          mixed = route(clock, [{ id: 'mixed', realmId: REALM }], (_delivery, call) =>
+            call === 1
+              ? { ok: false, errorClass: 'http_status', statusCode: 500 }
+              : { ok: false, errorClass: 'destination_gone', statusCode: 410, retry: false }
+          );
+          return [Object.assign(mixed, { finished })];
+        },
+        { settings: { retry: { initialDelayMs: 1_000, maxDelayMs: 1_000 } } }
+      );
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() => expect(mixed.calls).toHaveLength(1));
+      expect(finished).not.toHaveBeenCalled();
+      await clock.advanceBy(1_000);
+      await vi.waitFor(() => expect(store.rows[0].status).toBe('failed'));
+      await vi.waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
+      expect(finished).toHaveBeenCalledWith(
+        expect.objectContaining({ id: store.rows[0].id, destinationId: 'mixed', attempt: 2 }),
+        { result: 'failed', errorClass: 'destination_gone', statusCode: 410, at: clock.now() }
+      );
+    });
+
+    it('tells the route of a delivered one, with its status', async () => {
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      const { clock, store } = await setup((clock) => [
+        Object.assign(route(clock, [{ id: 'fine', realmId: REALM }]), { finished }),
+      ]);
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() => expect(finished).toHaveBeenCalledTimes(1));
+      expect(finished.mock.calls[0][1]).toEqual({
+        result: 'delivered',
+        statusCode: 200,
+        at: clock.now(),
+      });
+    });
+
+    it('does not tell the route of an outcome the store did not record: the claim had lost its lease', async () => {
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => undefined);
+      const { clock, store, log } = await setup(
+        (clock) => [Object.assign(route(clock, [{ id: 'lost', realmId: REALM }]), { finished })],
+        {},
+        true,
+        (store) => ({ ...store, record: async () => false })
+      );
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() =>
+        expect(log.warn).toHaveBeenCalledWith(
+          expect.any(Object),
+          'event delivery outcome not recorded: the claim had lost its lease'
+        )
+      );
+      await clock.advanceBy(0);
+      expect(finished).not.toHaveBeenCalled();
+    });
+
+    it('logs a route that cannot take a finished delivery, and keeps the outcome', async () => {
+      const finished = vi.fn<NonNullable<DeliveryRoute['finished']>>(async () => {
+        throw new Error('the subscription store is down');
+      });
+      const { clock, store, log } = await setup((clock) => [
+        Object.assign(route(clock, [{ id: 'counted', realmId: REALM }]), { finished }),
+      ]);
+      store.append(envelope());
+      await clock.advanceBy(POLL);
+      await vi.waitFor(() =>
+        expect(log.warn).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: 'test', deliveryId: store.rows[0].id }),
+          'a delivery route could not take a finished delivery'
+        )
+      );
+      expect(store.rows[0].status).toBe('delivered');
+    });
   });
 
   describe('stop', () => {

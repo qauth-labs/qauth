@@ -181,7 +181,7 @@ describe('what each role loads (the boot-time list)', () => {
     expect([...pluginsFor(['admin'])]).toEqual(['dpop', 'jwt', 'password', 'egress']);
   });
 
-  it('gives delivery the event store, the SSF streams and the back-channel logout clients, and no identity data', () => {
+  it('gives delivery the event store, the SSF streams, the back-channel logout clients and the webhook destinations, and no identity data', () => {
     expect(repositoriesFor(['delivery'])).toEqual([
       'realms',
       'events',
@@ -189,6 +189,7 @@ describe('what each role loads (the boot-time list)', () => {
       'eventRetention',
       'ssfStreams',
       'backchannelLogoutClients',
+      'webhookDestinations',
       'realmPublicKeys',
       'deploymentNodes',
     ]);

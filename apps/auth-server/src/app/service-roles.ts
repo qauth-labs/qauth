@@ -187,10 +187,18 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // POSTs through the egress client, whose allowlist an admin-set URI may
     // use; the event store's lag and age gauges in the metrics read `events`
     // and `eventRetention`, and the delivery history reads the role's own
-    // queue through `eventDeliveries`.
+    // queue through `eventDeliveries`. The webhook route (#538) reads the
+    // enabled subscriptions through `webhookDestinations`, which also counts
+    // their failed events and disables one, and signs through the signer.
     summary: 'the event delivery reader and event retention',
     plugins: ['eventDelivery', 'ssf', 'egress'],
-    repositories: ['events', 'eventDeliveries', 'eventRetention', 'backchannelLogoutClients'],
+    repositories: [
+      'events',
+      'eventDeliveries',
+      'eventRetention',
+      'backchannelLogoutClients',
+      'webhookDestinations',
+    ],
   },
 };
 

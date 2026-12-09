@@ -715,6 +715,11 @@ catalog:
   react: '^19.3.1'
   react-dom: '^19.3.1'
   resend: '^6.34.1'
+  # The Standard Webhooks reference library (#538), a test dependency only:
+  # the auth server's webhook suite verifies a delivery the way a receiver
+  # would. Pinned to the version test-vectors/webhooks/signature.json was
+  # generated with; resend already brings this version in.
+  standardwebhooks: '1.1.1'
   # Raised from '^4.4.3' only so auth-server and the libs it injects share one
   # zod. The TanStack build plugins pulled in by react-start 1.168.60
   # (router-generator, router-plugin, start-plugin-core) ask for '^4.5.4'.

@@ -15,6 +15,10 @@ import { rfc3339 } from '../../api-conventions/time';
  * shows a signing secret: the answers of `webhooks.create` and
  * `webhooks.rotateSecret` carry the new one, once, beside it.
  *
+ * It also shows a subscription's delivery history (#538): each delivery of an
+ * event and its attempts, with their status codes, error classes and the
+ * start of each answer. Never a signature, a header or a whole answer.
+ *
  * Kept apart from the definitions (`./operations.ts`), which the operation
  * registry imports, and from the routes: it imports no environment.
  */
@@ -54,7 +58,7 @@ export const adminWebhookSubscriptionSchema = z
     }),
     disabledReason: z.string().nullable().meta({
       description:
-        'Why the subscription is disabled, as a snake_case code: disabled_by_admin, or the sender’s own when it disables one whose deliveries keep failing. null while it is enabled.',
+        'Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled.',
     }),
     previousSecretExpiresAt: isoTime.nullable().meta({
       description:
@@ -63,21 +67,25 @@ export const adminWebhookSubscriptionSchema = z
     failures: z
       .object({
         consecutive: z.int().min(0).meta({
-          description: 'The deliveries that failed since the last one that succeeded.',
+          description:
+            'The events whose delivery failed for good, after every attempt, since the last one that was delivered.',
         }),
-        total: z.int().min(0).meta({ description: 'Every delivery that failed.' }),
+        total: z.int().min(0).meta({ description: 'Every event whose delivery failed for good.' }),
         lastFailureAt: isoTime.nullable().meta({
-          description: 'When the last delivery failed; null when none has.',
+          description: 'When the last delivery failed for good; null when none has.',
         }),
       })
-      .meta({ description: 'The delivery failures the sender counted.' }),
+      .meta({
+        description:
+          'The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own.',
+      }),
     createdBy: z.uuid().nullable().meta({
       description:
         'The admin account that created the subscription; null once that account is deleted.',
     }),
     version: z.int().min(1).meta({
       description:
-        'Raised by one with every admin change, a rotation included: the subscription’s ETag.',
+        'Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag.',
     }),
     createdAt: isoTime,
     updatedAt: isoTime,
@@ -141,3 +149,92 @@ export const adminWebhookSubscriptionWithSecretSchema = adminWebhookSubscription
     }),
   })
   .meta({ id: 'AdminWebhookSubscriptionWithSecret' });
+
+/** One attempt of a delivery, as the delivery history keeps it (#538). */
+export const adminWebhookDeliveryAttemptSchema = z
+  .object({
+    attempt: z.int().min(1).meta({
+      description:
+        'The attempt’s number in its run: 1 for the first. A redelivery starts a new run at 1; the list keeps the order the attempts ran in.',
+    }),
+    result: z.enum(['delivered', 'retry', 'failed']).meta({
+      description:
+        'delivered; retry, failed and tried again later; or failed, failed for good, after the last attempt or on a refusal no retry changes.',
+    }),
+    statusCode: z.int().min(100).max(599).nullable().meta({
+      description: 'The HTTP status the destination answered; null when it did not answer.',
+    }),
+    errorClass: z.string().nullable().meta({
+      description:
+        'Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, destination_timeout or network; null when it was delivered. The set may grow.',
+    }),
+    responseExcerpt: z.string().nullable().meta({
+      description:
+        'At most the first 256 characters of the destination’s answer, its control characters turned into spaces; never the whole answer. null when it answered nothing.',
+    }),
+    startedAt: isoTime,
+    finishedAt: isoTime,
+  })
+  .meta({ id: 'AdminWebhookDeliveryAttempt' });
+
+/** One delivery of an event to a subscription, with its latest attempts (#538). */
+export const adminWebhookDeliverySchema = z
+  .object({
+    id: z.uuid().meta({ description: 'The delivery: what a redelivery names.' }),
+    eventId: z.uuid().meta({
+      description:
+        'The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it.',
+    }),
+    status: z.enum(['pending', 'delivered', 'failed']).meta({
+      description:
+        'pending while attempts remain, delivered, or failed for good. Only a finished delivery is sent again.',
+    }),
+    attemptCount: z.int().min(0).meta({
+      description: 'The attempts of its current run, the one in progress included.',
+    }),
+    nextAttemptAt: isoTime.nullable().meta({
+      description: 'While it is pending, when its next attempt is due; null once it finished.',
+    }),
+    finishedAt: isoTime.nullable().meta({
+      description: 'When it was delivered or failed for good; null while it is pending.',
+    }),
+    createdAt: isoTime,
+    updatedAt: isoTime,
+    attempts: z.array(adminWebhookDeliveryAttemptSchema).meta({
+      description:
+        'Its latest 50 attempts, oldest first: each with its time, result, status code, error class and the start of the answer.',
+    }),
+  })
+  .meta({ id: 'AdminWebhookDelivery' });
+
+/** A delivery, as the admin API shows it. */
+export type AdminWebhookDelivery = z.infer<typeof adminWebhookDeliverySchema>;
+
+/** One delivery, as the repository returns it. */
+export type WebhookDeliveryRecord = NonNullable<
+  Awaited<ReturnType<FastifyInstance['repositories']['webhookSubscriptions']['findDelivery']>>
+>;
+
+/** The representation of a stored delivery: plain copies, never the row's own objects. */
+export function adminWebhookDeliveryOf(row: WebhookDeliveryRecord): AdminWebhookDelivery {
+  const pending = row.status === 'pending';
+  return {
+    id: row.id,
+    eventId: row.eventId,
+    status: row.status,
+    attemptCount: row.attemptCount,
+    nextAttemptAt: pending ? rfc3339(row.nextAttemptAt) : null,
+    finishedAt: row.finishedAt === null ? null : rfc3339(row.finishedAt),
+    createdAt: rfc3339(row.createdAt),
+    updatedAt: rfc3339(row.updatedAt),
+    attempts: row.attempts.map((attempt) => ({
+      attempt: attempt.attempt,
+      result: attempt.result,
+      statusCode: attempt.statusCode,
+      errorClass: attempt.errorClass,
+      responseExcerpt: attempt.responseExcerpt,
+      startedAt: rfc3339(attempt.startedAt),
+      finishedAt: rfc3339(attempt.finishedAt),
+    })),
+  };
+}

@@ -1,10 +1,12 @@
 import { z } from 'zod';
 
 import { defineEventType } from '../definition';
+import { extensibleEnum } from '../envelope';
 
 /**
  * The webhook subscriptions of the admin API (issue #537). A subscription is
- * the subject, by its id; the admin that asked is the actor.
+ * the subject, by its id; the admin that asked is the actor, or QAuth itself
+ * (actor `system`) for what the sender does on its own (#538).
  */
 
 export const webhookTest = defineEventType({
@@ -20,4 +22,29 @@ export const webhookTest = defineEventType({
   data: z.strictObject({}),
 });
 
-export const WEBHOOK_EVENT_TYPES = [webhookTest] as const;
+/** Why the sender disabled a subscription on its own: the set may grow in a minor release. */
+export const WEBHOOK_SENDER_DISABLED_REASONS = ['consecutive_failures'] as const;
+
+export const webhookSubscriptionDisabled = defineEventType({
+  name: 'webhook.subscription_disabled',
+  version: 1,
+  rc: 0,
+  description:
+    "QAuth disabled one of the realm's webhook subscriptions on its own: its last `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row each failed for good, after every retry. It sends the subscription nothing more until an admin enables it again (`webhooks.update`); its delivery history (`webhooks.deliveries.list`) says why each attempt failed. The actor is `system`.",
+  category: 'admin',
+  severity: 'warning',
+  since: 'v0.2.11',
+  subject: 'webhook_subscription',
+  data: z.strictObject({
+    reason: extensibleEnum(WEBHOOK_SENDER_DISABLED_REASONS).describe(
+      "Why QAuth disabled it, the subscription's `disabledReason`: `consecutive_failures`. The set may grow in a minor release."
+    ),
+    consecutiveFailures: z
+      .number()
+      .int()
+      .min(1)
+      .describe('How many events in a row failed for good, the last of them included.'),
+  }),
+});
+
+export const WEBHOOK_EVENT_TYPES = [webhookTest, webhookSubscriptionDisabled] as const;

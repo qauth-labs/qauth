@@ -534,6 +534,8 @@ export async function bootAuthServer(
       key.startsWith('SSF_') ||
       key.startsWith('EGRESS_') ||
       key.startsWith('EVENT_DELIVERY_') ||
+      // The failed events in a row that disable a webhook subscription (#538).
+      key.startsWith('WEBHOOK_') ||
       key.startsWith('INTERACTION_') ||
       // The ceremony app server's addresses and their cap (#982): set
       // together, so a boot that leaves them out must not inherit one.

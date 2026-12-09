@@ -128,6 +128,10 @@ describe('the webhook operations in the registry (#537)', () => {
       ['webhooks.delete', 'security', ['token-content'], ['webhooks.security']],
       ['webhooks.rotateSecret', 'security', ['token-content'], ['webhooks.security']],
       ['webhooks.test', 'security', ['token-content'], ['webhooks.security']],
+      // The delivery history (#538): its read, and a redelivery, which sends
+      // an event to the destination as a test event does.
+      ['webhooks.deliveries.list', 'read', [], ['webhooks.read']],
+      ['webhooks.deliveries.redeliver', 'security', ['token-content'], ['webhooks.security']],
     ]);
     expect(OPERATION_REGISTRY.permissions.get('webhooks.read')?.class).toBe('read');
     expect(OPERATION_REGISTRY.permissions.get('webhooks.security')?.class).toBe('security');
@@ -146,6 +150,12 @@ describe('the webhook operations in the registry (#537)', () => {
       expect(entry?.requestDependent, id).toBeUndefined();
       expect(entry?.source, id).toContain('#537');
     }
+    const redeliver = RESERVED_OPERATIONS.find(
+      (candidate) => candidate.id === 'webhooks.deliveries.redeliver'
+    );
+    expect(redeliver).toMatchObject({ effects: ['token-content'] });
+    expect(redeliver?.requestDependent).toBeUndefined();
+    expect(redeliver?.source).toContain('#538');
     const classifying = Object.values(WEBHOOK_OPERATION_IDS).filter(
       (id) => operation(id).classify !== undefined
     );
@@ -584,6 +594,8 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}',
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret',
         '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test',
+        '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries',
+        '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver',
       ]);
       const one = document.paths['/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}'];
       expect(one['patch']).toMatchObject({
@@ -597,7 +609,26 @@ describe('the webhook routes in the admin OpenAPI document (#537)', () => {
       expect(JSON.stringify(one['get']['responses'])).not.toContain('WithSecret');
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(7);
+      expect(report.checkedOperations).toBe(9);
+      // The history shows an excerpt of each answer, never a signature, a
+      // header or a whole answer (#538).
+      const schemas = (
+        document as unknown as {
+          components: { schemas: Record<string, { properties?: Record<string, unknown> }> };
+        }
+      ).components.schemas;
+      expect(Object.keys(schemas['AdminWebhookDeliveryAttempt']?.properties ?? {})).toEqual([
+        'attempt',
+        'result',
+        'statusCode',
+        'errorClass',
+        'responseExcerpt',
+        'startedAt',
+        'finishedAt',
+      ]);
+      expect(Object.keys(schemas['AdminWebhookDelivery']?.properties ?? {})).not.toContain(
+        'secret'
+      );
     } finally {
       await app.close();
     }

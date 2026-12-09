@@ -165,7 +165,44 @@ describe('the grants map (#498)', () => {
         expect(FUNCTION_GRANTS[signature], signature).toContain(role);
       }
     }
+    // `delivery` writes one event, of a webhook subscription it disabled
+    // (#538), through a function alone, and reads the stream whole, as it
+    // always did.
     expect(privilegesOf('delivery', 'events')).not.toContain('INSERT');
+    expect(
+      FUNCTION_GRANTS[
+        '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)'
+      ]
+    ).toEqual(['delivery']);
+    for (const signature of EVENTS_WRITER_FUNCTIONS) {
+      expect(FUNCTION_GRANTS[signature], signature).toContain('delivery');
+    }
+  });
+
+  it("lets delivery count a webhook subscription's failures and admin redeliver, through functions alone (#538)", () => {
+    expect(privilegesOf('delivery', 'webhook_subscriptions')).toEqual([]);
+    expect(COLUMN_GRANTS['webhook_subscriptions']?.delivery).toEqual([
+      'id',
+      'realm_id',
+      'url',
+      'event_types',
+      'categories',
+      'enabled',
+    ]);
+    expect(
+      FUNCTION_GRANTS[
+        '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)'
+      ]
+    ).toEqual(['delivery']);
+    expect(privilegesOf('admin', 'event_deliveries')).not.toContain('UPDATE');
+    expect(FUNCTION_GRANTS['"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)']).toEqual([
+      'admin',
+    ]);
+    expect(privilegesOf('admin', 'event_delivery_attempts')).toEqual(['SELECT']);
+    expect(privilegesOf('delivery', 'event_delivery_attempts')).toEqual(['INSERT']);
+    for (const role of ['web', 'api', 'signer'] as const) {
+      expect(privilegesOf(role, 'event_delivery_attempts'), role).toEqual([]);
+    }
   });
 
   it('lets admin read pages of events through the functions of 0084 alone, and the retention marks (#539)', () => {

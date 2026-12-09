@@ -47,6 +47,11 @@ import {
  *   approval approves the request against that version only.
  * - `webhooks.test` queues a `webhook.test` event for that subscription and
  *   no other.
+ * - `webhooks.deliveries.list` reads the subscription's delivery history
+ *   (#538): each delivery and its attempts, their statuses, error classes and
+ *   a short excerpt of each answer, never a signature or a whole answer.
+ *   `webhooks.deliveries.redeliver` sends a finished delivery again, with the
+ *   same `webhook-id`: like a test event, a security operation.
  *
  * A subscription of another realm is 404, as one that does not exist.
  */
@@ -60,9 +65,11 @@ export const WEBHOOK_OPERATION_IDS = Object.freeze({
   delete: 'webhooks.delete',
   rotateSecret: 'webhooks.rotateSecret',
   test: 'webhooks.test',
+  deliveriesList: 'webhooks.deliveries.list',
+  deliveriesRedeliver: 'webhooks.deliveries.redeliver',
 } as const);
 
-/** The egress purpose of a webhook destination: its checks and, later, its deliveries. */
+/** The egress purpose of a webhook destination: its checks and its deliveries. */
 export const WEBHOOK_EGRESS_PURPOSE = 'webhook';
 
 /** The entity a missing subscription is named as. */
@@ -522,6 +529,28 @@ function renderWebhookTest(input: RenderInput): RenderedOperation {
   };
 }
 
+/** The delivery a redelivery names: the request's path parameter. */
+function deliveryIdOf(input: RenderInput): string {
+  const { deliveryId } = (input.params ?? {}) as { deliveryId?: unknown };
+  return String(deliveryId);
+}
+
+/** What an approver is shown of a redelivery. */
+function renderWebhookRedeliver(input: RenderInput): RenderedOperation {
+  return {
+    title: 'Send a webhook delivery again',
+    fields: [
+      { label: 'subscription', value: subscriptionIdOf(input) },
+      { label: 'delivery', value: deliveryIdOf(input) },
+      {
+        label: 'effect',
+        value:
+          "The delivery's event is sent to this subscription again, with the same webhook-id, on the whole retry schedule.",
+      },
+    ],
+  };
+}
+
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
 export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
   {
@@ -587,5 +616,22 @@ export const WEBHOOK_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     description:
       'Queue a webhook.test event for a webhook subscription, and for no other, so its receiver can check that it gets and verifies the realm’s webhooks.',
     render: renderWebhookTest,
+  },
+  {
+    id: WEBHOOK_OPERATION_IDS.deliveriesList,
+    class: 'read',
+    effects: [],
+    permissions: ['webhooks.read'],
+    description:
+      "List a webhook subscription's deliveries, newest first, one page at a time: each event, whether it was delivered, and each attempt's time, status code, error class and the start of the answer; never a signature, a secret or a whole answer.",
+  },
+  {
+    id: WEBHOOK_OPERATION_IDS.deliveriesRedeliver,
+    class: 'security',
+    effects: ['token-content'],
+    permissions: ['webhooks.security'],
+    description:
+      "Send a finished delivery of a webhook subscription again, delivered or failed: its event goes to the subscription's destination with the same webhook-id, on the whole retry schedule.",
+    render: renderWebhookRedeliver,
   },
 ]);

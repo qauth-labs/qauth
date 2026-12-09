@@ -1,8 +1,13 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
+import {
+  createFixtureNetwork,
+  type EgressTransport,
+  type FixtureNetwork,
+} from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -34,9 +39,32 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * creating; a subscription of another realm out of reach; and every change
  * applied only once approved, each with its audit row and diff.
  *
+ * The delivery role sends the subscriptions' events (#538): the egress
+ * client's network edges are a fixture network with no server on it, so an
+ * attempt fails at once and stays pending, and nothing leaves the machine.
+ * `webhook-delivery.integration.test.ts` covers the deliveries.
+ *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
+
+const network = vi.hoisted(() => ({ current: undefined as EgressTransport | undefined }));
+
+vi.mock('../../../../libs/server/egress/src/lib/transport', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  const current = (): EgressTransport => {
+    if (network.current === undefined) throw new Error('no fixture network');
+    return network.current;
+  };
+  return {
+    ...actual,
+    NODE_TRANSPORT: {
+      resolveHost: (...args: Parameters<EgressTransport['resolveHost']>) =>
+        current().resolveHost(...args),
+      exchange: (...args: Parameters<EgressTransport['exchange']>) => current().exchange(...args),
+    },
+  };
+});
 
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
@@ -62,6 +90,7 @@ function signatureBy(secret: string): string {
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
+let net: FixtureNetwork | undefined;
 let dockerUp = false;
 
 beforeAll(async () => {
@@ -69,9 +98,12 @@ beforeAll(async () => {
   if (!dockerUp) return;
   infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
+  net = await createFixtureNetwork();
+  network.current = net.transport;
 }, 240_000);
 
 afterAll(async () => {
+  await net?.close();
   await infra?.teardown();
 });
 

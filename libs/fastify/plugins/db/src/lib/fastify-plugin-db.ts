@@ -43,6 +43,7 @@ import {
   createUserRequiredActionsRepository,
   createUserSessionEpochsRepository,
   createUsersRepository,
+  createWebhookDestinationsRepository,
   createWebhookSubscriptionsRepository,
   type Database,
   type DatabasePool,
@@ -70,6 +71,7 @@ import {
   type UserRequiredActionsRepository,
   type UserSessionEpochsRepository,
   type UsersRepository,
+  type WebhookDestinationsRepository,
   type WebhookSubscriptionsRepository,
 } from '@qauth-labs/infra-db';
 import type { FastifyInstance } from 'fastify';
@@ -155,6 +157,13 @@ declare module 'fastify' {
        * #624), as the delivery role's database user.
        */
       backchannelLogoutClients: BackchannelLogoutClientsRepository;
+      /**
+       * The webhook route's reads of the enabled webhook subscriptions, and
+       * its count of their finished deliveries, which disables one after too
+       * many failed events in a row (#538), as the delivery role's database
+       * user.
+       */
+      webhookDestinations: WebhookDestinationsRepository;
       /**
        * Custom admin roles (ADR-019 Decision 7, #510). Built-in roles are
        * defined in the auth server's code, not stored.
@@ -282,6 +291,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   sessions: true,
   ssfStreams: true,
   backchannelLogoutClients: true,
+  webhookDestinations: true,
   adminRoles: true,
   adminGrants: true,
   adminAuditLog: true,
@@ -394,6 +404,8 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       sessions: () => createSessionsRepository(database.db, { events: sharedEvents() }),
       ssfStreams: () => createSsfStreamsRepository(database.db),
       backchannelLogoutClients: () => createBackchannelLogoutClientsRepository(database.db),
+      webhookDestinations: () =>
+        createWebhookDestinationsRepository(database.db, { events: sharedEvents() }),
       adminRoles: () =>
         createAdminRolesRepository(database.db, { catalog: options.adminRoleCatalog }),
       adminGrants: () =>
