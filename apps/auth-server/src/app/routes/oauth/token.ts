@@ -2008,9 +2008,10 @@ async function administrativeFamilyStarts(
  * (`administrativeConsentStands`: the client's first-party profile no longer
  * resolves, it became an agent, or a scope became dangerous), or the session
  * its code was issued under has ended, been purged, or passed its absolute
- * end (`session_refresh_families`, written at the code exchange). The
- * session's idle timeout is not read: the client refreshes from its server
- * while the browser is idle, and the session's absolute end caps the family.
+ * end (`session_refresh_families`, written at the code exchange). The realm's
+ * idle timeout and a lowered `sso_max_lifespan` are not computed here: the
+ * `session-expiry` job marks a session they end as revoked within its
+ * five-minute run, and the next refresh reads that mark.
  *
  * `reason` is the `token.request_failed` event's, `revoked` the family's
  * `revoked_reason`.
