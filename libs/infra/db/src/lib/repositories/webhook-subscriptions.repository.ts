@@ -243,11 +243,15 @@ export interface WebhookSubscriptionsRepository {
   ): Promise<{ readonly id: string; readonly nextAttemptAt: number } | undefined>;
 }
 
-/** The deliveries of one subscription: the `webhook` route's rows for its id, in its realm. */
+/**
+ * The deliveries of one subscription: the `webhook` route's rows for its id, in its realm.
+ * `destination_id` holds the id as Postgres prints a UUID, in lowercase, whatever case
+ * the caller spelled it in.
+ */
 function ofSubscription(realmId: string, subscriptionId: string) {
   return and(
     eq(eventDeliveries.destinationKind, WEBHOOK_DELIVERY_KIND),
-    eq(eventDeliveries.destinationId, subscriptionId),
+    eq(eventDeliveries.destinationId, subscriptionId.toLowerCase()),
     eq(eventDeliveries.realmId, realmId)
   );
 }

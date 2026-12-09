@@ -332,6 +332,16 @@ describe('the delivery history of a webhook subscription (#538, real containers)
     const page = listed.json<{ items: Delivery[]; nextCursor: string | null }>();
     expect(page.nextCursor).toBeNull();
     expect(page.items).toHaveLength(1);
+    // A UUID in capitals names the same subscription, and the same deliveries.
+    const shouted = await send(
+      'GET',
+      deliveriesPath(realm.id, hook.id.toUpperCase()),
+      viewer.token
+    );
+    expect(shouted.statusCode, shouted.body).toBe(200);
+    expect(shouted.json<{ items: Delivery[] }>().items.map((item) => item.id)).toEqual(
+      page.items.map((item) => item.id)
+    );
     const [failed] = page.items;
     expect(failed).toMatchObject({ eventId, status: 'failed', attemptCount: 2 });
     expect(
