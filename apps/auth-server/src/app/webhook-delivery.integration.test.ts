@@ -291,6 +291,16 @@ describe.each<Deployment>(['one process', 'split roles'])(
         'SELECT id::text AS id FROM realms WHERE name = $1',
         [E2E_REALM_NAME]
       );
+      // An earlier test's fan-out position would let fanOutStarted return
+      // before this boot's delivery role has seen the new subscription: a
+      // cycle that listed no webhook destination drops the position, and the
+      // next one starts a new position at the horizon, past an event written
+      // in between. With none left, only a cycle that lists the new
+      // subscription makes one. A role's cycles run one at a time.
+      await ownerPool().query(
+        `DELETE FROM event_delivery_positions WHERE realm_id = $1 AND destination_kind = 'webhook'`,
+        [rows[0].id]
+      );
       return { app, realmId: rows[0].id };
     }
 
@@ -325,7 +335,8 @@ describe.each<Deployment>(['one process', 'split roles'])(
     /**
      * Wait until the fan-out has a webhook position in the realm: the first
      * fan-out that sees a destination of a kind starts at the horizon, so a
-     * test writes its events only once the position exists.
+     * test writes its events only once the position exists. `boot` removed
+     * any earlier one, so the position is one made with the new subscription.
      */
     async function fanOutStarted(realmId: string): Promise<void> {
       await vi.waitFor(
