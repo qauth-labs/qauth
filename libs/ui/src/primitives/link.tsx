@@ -20,7 +20,7 @@ export interface LinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
  * loading state: remove it, or use a button.
  */
 export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
-  ({ className, target, rel, ...props }, ref) => {
+  ({ className, target, rel, children, ...props }, ref) => {
     return (
       <a
         ref={ref}
@@ -32,7 +32,9 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
           className
         )}
         {...props}
-      />
+      >
+        {children}
+      </a>
     );
   }
 );

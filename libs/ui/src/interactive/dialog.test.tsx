@@ -62,6 +62,7 @@ describe('Dialog', () => {
       children: (
         <>
           <button type="button">First</button>
+          {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the behaviour under test */}
           <button type="button" autoFocus>
             Second
           </button>
