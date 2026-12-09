@@ -6,8 +6,14 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *
  * The delivery role reads the event store and keeps its own queue:
  *
- * - `events`: `SELECT` only, to read each realm's stream and the event a
- *   delivery sends. It writes no event and deletes none.
+ * - `events`: `SELECT`, to read each realm's stream and the event a delivery
+ *   sends, and `INSERT`, for the one event it writes: a webhook subscription
+ *   it disabled after too many failed events (`webhook.subscription_disabled`,
+ *   #538), an admin event, whose chain it reads through the writer functions
+ *   of migration 0033 (`EVENT_DELIVERY_FUNCTIONS`). It deletes no event here:
+ *   only the retention job's grants delete (#536).
+ * - `event_delivery_attempts`: `INSERT` only, the delivery history's row of
+ *   each attempt, written in the statement that records the attempt (#538).
  * - `event_deliveries`: `SELECT`, `INSERT` and `UPDATE`, to write the
  *   fan-out's rows and claim and finish them. A row is deleted only with its
  *   event, by the retention job (#536), through the foreign key.
@@ -30,6 +36,12 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *   `client_id`), its back-channel logout metadata, the algorithm its logout
  *   tokens are signed with (`id_token_signed_response_alg`, #1241), and its
  *   realm's name, which the egress allowlist's entries name.
+ * - `webhook_subscriptions`: `SELECT` on the columns the webhook route
+ *   (#538) lists and delivers to (`EVENT_DELIVERY_COLUMNS`): where, which
+ *   events, and whether it is enabled. Not its secret reference, its
+ *   description or who created it. It changes a subscription only through
+ *   `webhook_subscriptions_record_delivery` (migration 0094), which counts
+ *   its failed events and disables it.
  *
  * Nothing else: no key table, no session or token table. The role holds no
  * private key (ADR-019 Decision 9); it asks the signer to sign.
@@ -40,9 +52,10 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  */
 export const EVENT_DELIVERY_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
   Object.freeze({
-    events: Object.freeze(['SELECT'] as const),
+    events: Object.freeze(['SELECT', 'INSERT'] as const),
     event_deliveries: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
     event_delivery_positions: Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const),
+    event_delivery_attempts: Object.freeze(['INSERT'] as const),
     ssf_streams: Object.freeze(['SELECT'] as const),
   });
 
@@ -62,11 +75,33 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<Record<string, readonly string[]>>
     'id_token_signed_response_alg',
   ]),
   ssf_stream_subjects: Object.freeze(['stream_id', 'event_subject_type', 'event_subject_id']),
+  webhook_subscriptions: Object.freeze([
+    'id',
+    'realm_id',
+    'url',
+    'event_types',
+    'categories',
+    'enabled',
+  ]),
 });
 
 /**
+ * The functions the delivery role executes, by the signature `GRANT` spells:
+ * an admin event's chain head and the row its own transaction wrote
+ * (migration 0033), for the event of a subscription it disabled, and the
+ * webhook route's count of a subscription's finished events (migration 0094,
+ * #538).
+ */
+export const EVENT_DELIVERY_FUNCTIONS: readonly string[] = Object.freeze([
+  '"events_admin_chain_head"(uuid)',
+  '"events_own_row"(uuid)',
+  '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)',
+]);
+
+/**
  * The statements that give `role` exactly {@link EVENT_DELIVERY_GRANTS} on
- * those tables and `SELECT` on {@link EVENT_DELIVERY_COLUMNS}: they first
+ * those tables, `SELECT` on {@link EVENT_DELIVERY_COLUMNS} and `EXECUTE` on
+ * {@link EVENT_DELIVERY_FUNCTIONS}: they first
  * revoke whatever else the role held on them (a table's `REVOKE ALL` takes
  * its column privileges too), so running them again gives the same grants.
  *
@@ -85,5 +120,6 @@ export function eventDeliveryGrantStatements(role: string): string[] {
       ([table, names]) =>
         `GRANT SELECT (${names.map((name) => `"${name}"`).join(', ')}) ON TABLE "${table}" TO ${grantee}`
     ),
+    `GRANT EXECUTE ON FUNCTION ${EVENT_DELIVERY_FUNCTIONS.join(', ')} TO ${grantee}`,
   ];
 }

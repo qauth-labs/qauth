@@ -160,20 +160,39 @@ export interface ClaimedEventDelivery extends EventDeliveryClaimRef {
 }
 
 /**
+ * What an attempt's row of the delivery history keeps beside its result
+ * (#538, `event_delivery_attempts`).
+ */
+export interface EventDeliveryAttemptDetails {
+  /** When the attempt started, in epoch milliseconds; the record's time when absent. */
+  readonly startedAt?: number;
+  /**
+   * The start of the destination's answer, cleaned and cut: 1 to
+   * `EVENT_DELIVERY_RESPONSE_EXCERPT_MAX_LENGTH` characters, without NUL.
+   */
+  readonly responseExcerpt?: string;
+}
+
+/**
  * How an attempt ended, as {@link EventDeliveriesRepository.record} stores it.
  * `hold` is no attempt: the destination holds its events for now, such as a
- * paused SSF stream.
+ * paused SSF stream. Every other result also writes the attempt's row of the
+ * delivery history (#538).
  */
 export type EventDeliveryAttemptRecord =
-  | { readonly result: 'delivered'; readonly statusCode?: number }
-  | {
+  | ({ readonly result: 'delivered'; readonly statusCode?: number } & EventDeliveryAttemptDetails)
+  | ({
       readonly result: 'retry';
       /** When the next attempt is due, in epoch milliseconds. */
       readonly nextAttemptAt: number;
       readonly statusCode?: number;
       readonly errorClass: string;
-    }
-  | { readonly result: 'failed'; readonly statusCode?: number; readonly errorClass: string }
+    } & EventDeliveryAttemptDetails)
+  | ({
+      readonly result: 'failed';
+      readonly statusCode?: number;
+      readonly errorClass: string;
+    } & EventDeliveryAttemptDetails)
   | {
       readonly result: 'hold';
       /** When the row is due again, in epoch milliseconds. */

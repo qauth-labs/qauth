@@ -144,7 +144,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The delivery queue (#460). `api` enqueues the SSF verification event for
   // a stream and reads a stream's delivery status; `admin` enqueues a
   // webhook subscription's test event (`webhooks.test`, #537).
+  // `admin` also reads a webhook subscription's deliveries and their
+  // attempts (`webhooks.deliveries.list`, #538) and sends a finished one
+  // again through migration 0094's function alone (FUNCTION_GRANTS below);
+  // `delivery` writes each attempt's row as it records the attempt.
   event_deliveries: { api: SI, admin: SI, delivery: SIU },
+  event_delivery_attempts: { admin: S, delivery: I },
   event_delivery_positions: { delivery: SIUD },
   // Per realm and category, the newest event deleted (#539): moved by a
   // trigger on `events` in every deleting statement, as the table's owner,
@@ -154,8 +159,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The event store (#457): written by `web` and `api`, by `admin` for the
   // events its operations record (`user.verified`, #1052), and by `signer`
   // for the steps of the key rotation job (`key.rotated`, #542); read and
-  // pruned by `delivery` alone.
-  events: { web: I, api: I, admin: I, signer: I, delivery: SD },
+  // pruned by `delivery` alone, which also writes the event of a webhook
+  // subscription it disabled (`webhook.subscription_disabled`, #538).
+  events: { web: I, api: I, admin: I, signer: I, delivery: SID },
   // `web` stores CIMD clients as it fetches their documents; `api` also
   // registers, updates and deletes clients, and so does `admin` for any
   // client of a realm it administers (#632). `delivery` reads columns only.
@@ -254,7 +260,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   users: { web: SIU, api: SIU, admin: S },
   // The webhook subscriptions (#537): `admin` creates, changes, rotates and
   // deletes them; the signer role's job ends a rotation's overlap, which
-  // reads them and clears `previous_secret_expires_at`.
+  // reads them and clears `previous_secret_expires_at`. The webhook route,
+  // on `delivery` (#538), reads the columns it delivers by (COLUMN_GRANTS
+  // below) and counts failures and disables through migration 0094's
+  // function alone.
   webhook_subscriptions: { admin: SIUD, signer: SU },
 });
 
@@ -314,6 +323,11 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
   },
   realm_upstream_providers: { signer: ['realm_id', 'type', 'enabled', 'config'] },
   ssf_stream_subjects: { delivery: ['stream_id', 'event_subject_type', 'event_subject_id'] },
+  // Where the webhook route sends (#538), never a subscription's secret
+  // reference: the signer alone resolves it.
+  webhook_subscriptions: {
+    delivery: ['id', 'realm_id', 'url', 'event_types', 'categories', 'enabled'],
+  },
 });
 
 /**
@@ -330,9 +344,10 @@ export const DEPLOYMENT_NODE_FUNCTIONS = Object.freeze([
 /** The functions a migration took from PUBLIC, and the roles that execute them. */
 export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // An admin event's chain head and the row the writer's own transaction
-  // wrote (migration 0033): the event writers.
-  '"events_admin_chain_head"(uuid)': ['web', 'api', 'admin', 'signer'],
-  '"events_own_row"(uuid)': ['web', 'api', 'admin', 'signer'],
+  // wrote (migration 0033): the event writers, `delivery` among them for the
+  // event of a webhook subscription it disabled (#538).
+  '"events_admin_chain_head"(uuid)': ['web', 'api', 'admin', 'signer', 'delivery'],
+  '"events_own_row"(uuid)': ['web', 'api', 'admin', 'signer', 'delivery'],
   // The event store's lag, which every process that builds the events
   // repository reports on its metrics: `admin` builds it too since it writes
   // the events of its operations (#1052), and `signer` since its key
@@ -408,6 +423,14 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"admin_approval_deny"(uuid, uuid, integer, bigint)': ['web'],
   '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)':
     ['web'],
+  // A webhook subscription's count of its finished events, which disables it
+  // after WEBHOOK_DISABLE_AFTER_FAILURES failed ones in a row (migration
+  // 0094, #538): the webhook route, on `delivery`, which holds no UPDATE on
+  // `webhook_subscriptions`. An admin's redelivery of a finished webhook
+  // delivery (`webhooks.deliveries.redeliver`): `admin`, which holds no
+  // UPDATE on `event_deliveries`.
+  '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)': ['delivery'],
+  '"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });
