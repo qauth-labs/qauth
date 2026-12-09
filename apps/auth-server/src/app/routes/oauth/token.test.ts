@@ -321,6 +321,14 @@ function createFastifyStub() {
         revokeFamilyByAuthorizationCode: vi
           .fn()
           .mockResolvedValue({ familyId: null, revokedCount: 0 }),
+        // An administrative family's session (#958). Deny-by-default: no
+        // link, so such a family is refused unless a test says otherwise.
+        findFamilySession: vi.fn().mockResolvedValue(undefined),
+      },
+      // The session behind a waived code (#958). Deny-by-default: none, so
+      // such a code starts no family unless a test says otherwise.
+      sessions: {
+        findById: vi.fn().mockResolvedValue(undefined),
       },
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
@@ -2705,11 +2713,217 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     });
   });
 
+  // #958 (ADR-017 Decision 9): a code the administrative consent let through
+  // starts a refresh family under that consent's own rule, never a stored
+  // consent's: the client's first-party profile still resolves, no scope is
+  // dangerous, and the browser session behind the code is live.
+  describe('a refresh family for a code under administrative consent (#958)', () => {
+    const SESSION_ID = '0199f9a1-0000-7000-8000-0000000000aa';
+
+    /**
+     * The stub of a waived code: its client the operator's `web_redirect`
+     * first-party client, which authenticates with `private_key_jwt` as the
+     * profile requires; its code minted under administrative consent from a
+     * live browser session; and no stored consent.
+     */
+    function waivedStub(code: Record<string, unknown> = {}) {
+      const stub = setupAuthCodeStub();
+      const { fastify, client, authCode } = stub;
+      Object.assign(client, keyedClient({}), {
+        firstPartyProfile: 'web_redirect',
+        firstPartyPolicy: null,
+        developerId: null,
+        dynamicRegisteredAt: null,
+        metadata: null,
+        isAgent: false,
+      });
+      const sessionExpiresAt = Date.now() + 3_600_000;
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({
+        ...authCode,
+        consentBasis: 'administrative',
+        remembered: true,
+        agentClient: false,
+        sessionId: SESSION_ID,
+        sessionExpiresAt,
+        ...code,
+      });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue(
+        undefined
+      );
+      (fastify.repositories.sessions.findById as unknown as Mock).mockResolvedValue({
+        id: SESSION_ID,
+        revokedAt: null,
+        expiresAt: sessionExpiresAt,
+      });
+      return { ...stub, sessionExpiresAt };
+    }
+
+    async function waivedRequest() {
+      return baseRequest(await assertionOf('test-client-1'));
+    }
+
+    it('starts an administrative family with no stored consent, ending with the session', async () => {
+      const { fastify, ctx, sessionExpiresAt } = waivedStub();
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).toMatchObject({
+        access_token: 'signed.jwt.token',
+        refresh_token: 'refresh-token-plain',
+      });
+      // The code's basis decides: no stored consent is read for it.
+      expect(fastify.repositories.oauthConsents.findActive).not.toHaveBeenCalled();
+      expect(fastify.repositories.sessions.findById).toHaveBeenCalledWith(REALM.id, SESSION_ID);
+      // The realm sets no sso_max_lifespan, and the session's end caps the
+      // family all the same, ahead of the week-long refresh lifetime.
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consentBasis: 'administrative',
+          familySessionExpiresAt: sessionExpiresAt,
+          expiresAt: sessionExpiresAt,
+          authorizationCodeId: 'authcode-uuid-1',
+        }),
+        expect.anything()
+      );
+    });
+
+    it('starts none once the profile is removed between authorize and token, whatever is stored', async () => {
+      const { fastify, ctx, client } = waivedStub();
+      Object.assign(client, { firstPartyProfile: null });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+        id: 'consent-uuid-1',
+        scopes: ['read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).toMatchObject({ access_token: 'signed.jwt.token', scope: 'read:foo' });
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.oauthConsents.findActive).not.toHaveBeenCalled();
+      expect(fastify.jwtUtils.generateRefreshToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('starts none for a profile that no longer resolves', async () => {
+      const { fastify, ctx, client } = waivedStub();
+      // A web_redirect row that carries a policy breaks the profile's rules.
+      Object.assign(client, { firstPartyPolicy: { flows: ['login'] } });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('never starts one for a dangerous scope', async () => {
+      const { fastify, ctx } = waivedStub({ scopes: ['read:foo', 'write:foo'] });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).toMatchObject({ access_token: 'signed.jwt.token' });
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.oauthConsents.findActive).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['has been ended', { revokedAt: Date.now() - 1_000 }],
+      ['has passed its end', { expiresAt: Date.now() - 1_000 }],
+    ])('starts none when the session behind the code %s', async (_label, session) => {
+      const { fastify, ctx } = waivedStub();
+      (fastify.repositories.sessions.findById as unknown as Mock).mockResolvedValue({
+        id: SESSION_ID,
+        revokedAt: null,
+        expiresAt: Date.now() + 3_600_000,
+        ...session,
+      });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['names no session', { sessionId: null }],
+      ['records no session end', { sessionExpiresAt: null }],
+    ])('starts none for a code that %s', async (_label, code) => {
+      const { fastify, ctx } = waivedStub(code);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('starts none for a code approved for an agent', async () => {
+      const { fastify, ctx } = waivedStub({ agentClient: true });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it('starts none for a client whose grant_types leave out refresh_token (#1078)', async () => {
+      const { fastify, ctx, client } = waivedStub();
+      client.grantTypes = ['authorization_code'];
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).not.toHaveProperty('refresh_token');
+      expect(fastify.repositories.sessions.findById).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+    });
+
+    it("leaves a first-party client's code the user approved to the stored consent", async () => {
+      const { fastify, ctx } = waivedStub({ consentBasis: 'user' });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+        id: 'consent-uuid-1',
+        scopes: ['read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await waivedRequest(), createReply());
+
+      expect(result).toMatchObject({ refresh_token: 'refresh-token-plain' });
+      expect(fastify.repositories.sessions.findById).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ consentBasis: 'user' }),
+        expect.anything()
+      );
+    });
+  });
+
   // #633: a consent stored for one resource server says nothing about
   // another (RFC 8707), so the refresh family a code starts is bound to
   // resources the stored consent covers, as the consent skip requires. A code
-  // approved for a second resource without "Remember this decision", or under
-  // an administrative consent, gets the access token alone.
+  // approved for a second resource without "Remember this decision" gets the
+  // access token alone. (A code under an administrative consent has its own
+  // rule, #958, above.)
   describe('the stored consent covers the resources the refresh family is bound to (#633)', () => {
     const API_A = 'https://api-a.example.com/v1';
     const API_B = 'https://api-b.example.com/v1';
@@ -4830,6 +5044,218 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       headers: { 'user-agent': 'vitest', ...headers },
     };
   }
+
+  // #958 (ADR-017 Decision 9): a family the administrative consent started has
+  // no consent row the user could revoke, so it refreshes only while the
+  // client's first-party profile resolves and the browser session behind its
+  // code is live, and never past that session's end.
+  describe('a family the administrative consent started (#958)', () => {
+    const SESSION_ID = '0199f9a1-0000-7000-8000-0000000000bb';
+
+    /** The stub of such a family, its client the operator's `web_redirect` client. */
+    function administrativeStub(
+      session: Record<string, unknown> = {},
+      clientOverrides: Record<string, unknown> = {}
+    ) {
+      const stub = setupRefreshStub();
+      const { fastify, confidentialClient, storedToken } = stub;
+      const client = {
+        ...keyedClient(confidentialClient),
+        firstPartyProfile: 'web_redirect',
+        firstPartyPolicy: null,
+        developerId: null,
+        dynamicRegisteredAt: null,
+        metadata: null,
+        isAgent: false,
+        ...clientOverrides,
+      };
+      const familySessionExpiresAt = Date.now() + 3_600_000;
+      const token = {
+        ...storedToken,
+        scopes: ['read:foo'],
+        consentBasis: 'administrative',
+        familySessionExpiresAt,
+      };
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        client
+      );
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue(token);
+      (fastify.repositories.refreshTokens.findFamilySession as unknown as Mock).mockResolvedValue({
+        id: SESSION_ID,
+        revokedAt: null,
+        expiresAt: familySessionExpiresAt,
+        ...session,
+      });
+      return { ...stub, client, token };
+    }
+
+    async function administrativeRequest() {
+      return refreshRequest(await assertionOf('confidential-client'));
+    }
+
+    it('rotates while the profile resolves and the session is live, keeping the basis and the session cap', async () => {
+      const { fastify, ctx, token } = administrativeStub();
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await administrativeRequest(), createReply());
+
+      expect(result).toMatchObject({ refresh_token: 'new-refresh-token' });
+      expect(fastify.repositories.refreshTokens.findFamilySession).toHaveBeenCalledWith(
+        REALM.id,
+        REFRESH_FAMILY_ID
+      );
+      // The realm sets no sso_max_lifespan; the session's end caps the token.
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          consentBasis: 'administrative',
+          familySessionExpiresAt: token.familySessionExpiresAt,
+          expiresAt: token.familySessionExpiresAt,
+        }),
+        expect.anything()
+      );
+      expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['removed', { firstPartyProfile: null }],
+      ['no longer resolving', { developerId: '0199f9a1-0000-7000-8000-0000000000dd' }],
+      ['on a client now an agent', { isAgent: true }],
+    ])('refuses the family and revokes it whole with the profile %s', async (_label, overrides) => {
+      const { fastify, ctx } = administrativeStub({}, overrides);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refused = await ctx
+        .handler(await administrativeRequest(), createReply())
+        .catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(InvalidGrantError);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+        REFRESH_FAMILY_ID,
+        'administrative_consent_lapsed'
+      );
+      expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        {
+          grantType: 'refresh_token',
+          error: 'invalid_grant',
+          reason: 'administrative_consent_lapsed',
+        },
+      ]);
+    });
+
+    it('refuses a family that holds a dangerous scope, which the administrative consent never covers', async () => {
+      const { fastify, ctx, token } = administrativeStub();
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({ ...token, scopes: ['read:foo', 'write:foo'] });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refused = await ctx
+        .handler(await administrativeRequest(), createReply())
+        .catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(InvalidGrantError);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+        REFRESH_FAMILY_ID,
+        'administrative_consent_lapsed'
+      );
+    });
+
+    it.each([
+      ['has been ended', { revokedAt: Date.now() - 1_000 }],
+      ['is past its end', { expiresAt: Date.now() - 1_000 }],
+    ])(
+      'refuses the family and revokes it whole once the session behind it %s',
+      async (_label, session) => {
+        const { fastify, ctx } = administrativeStub(session);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = await ctx
+          .handler(await administrativeRequest(), createReply())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(InvalidGrantError);
+        expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+          REFRESH_FAMILY_ID,
+          'session_ended'
+        );
+        expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: 'refresh_token',
+            error: 'invalid_grant',
+            reason: 'refresh_family_session_ended',
+          },
+        ]);
+      }
+    );
+
+    it('refuses the family once its session is gone, purged with its link', async () => {
+      const { fastify, ctx } = administrativeStub();
+      (fastify.repositories.refreshTokens.findFamilySession as unknown as Mock).mockResolvedValue(
+        undefined
+      );
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refused = await ctx
+        .handler(await administrativeRequest(), createReply())
+        .catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(InvalidGrantError);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+        REFRESH_FAMILY_ID,
+        'session_ended'
+      );
+    });
+
+    it("ends the family at its session's end whatever the realm sets", async () => {
+      const { fastify, ctx, token } = administrativeStub();
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({ ...token, familySessionExpiresAt: Date.now() - 1_000 });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refused = await ctx
+        .handler(await administrativeRequest(), createReply())
+        .catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(InvalidGrantError);
+      expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+        REFRESH_FAMILY_ID,
+        'family_expired'
+      );
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        { grantType: 'refresh_token', error: 'invalid_grant', reason: 'refresh_family_expired' },
+      ]);
+    });
+
+    it('reads no session for a family a stored consent started', async () => {
+      const { fastify, ctx, token } = administrativeStub({}, { firstPartyProfile: null });
+      (
+        fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+      ).mockResolvedValue({ ...token, consentBasis: 'user', familySessionExpiresAt: null });
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await administrativeRequest(), createReply());
+
+      expect(result).toMatchObject({ refresh_token: 'new-refresh-token' });
+      expect(fastify.repositories.refreshTokens.findFamilySession).not.toHaveBeenCalled();
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ consentBasis: 'user' }),
+        expect.anything()
+      );
+    });
+  });
 
   it('answers invalid_grant, not a 404, when the refresh token of a disabled user was revoked meanwhile', async () => {
     // The revocation is a compare-and-set: a concurrent request that revoked

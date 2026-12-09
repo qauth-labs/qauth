@@ -134,6 +134,16 @@ export type OAuthClientLike = {
    */
   jwksUri?: string | null;
   /**
+   * ADR-017 Decision 2 (#631): the operator-set first-party profile and its
+   * policy, and the developer that owns the client, which
+   * `resolveFirstPartyProfile` reads. The token endpoint reads them for the
+   * administrative consent's refresh rule (#958). Optional for older
+   * callers; a client view without them is not first party (fail-closed).
+   */
+  firstPartyProfile?: string | null;
+  firstPartyPolicy?: unknown;
+  developerId?: string | null;
+  /**
    * ADR-007 §2 (#182) self-asserted agent classification. Optional here so
    * the structural type stays a superset of older callers; absent ⇒ NOT an
    * agent (fail-closed via {@link isAgentClient}). Read by the token-exchange

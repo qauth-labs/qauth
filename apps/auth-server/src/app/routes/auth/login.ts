@@ -306,6 +306,8 @@ export default async function (fastify: FastifyInstance) {
           familyId: randomUUID(),
           familyCreatedAt,
           familySessionExpiresAt: null,
+          // The user's own sign-in, not an administrative consent (#958).
+          consentBasis: 'user',
           // No `auth_time` or `amr` on this route's tokens: #662 puts them
           // on the tokens of browser sign-ins.
           authTime: null,

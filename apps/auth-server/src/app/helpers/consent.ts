@@ -172,6 +172,40 @@ export function administrativeConsentFor(
 }
 
 /**
+ * What authorized an authorization code, and the refresh-token family its
+ * exchange starts (#958): `user` for the user's own decision (the consent
+ * screen, or a stored consent the consent skip re-checked), `administrative`
+ * for an administrative consent ({@link administrativeConsentFor}). Stored on
+ * the code and on every token of the family (`consent_basis`), so
+ * `/oauth/token` reads it rather than re-deriving it from the client row.
+ */
+export type ConsentBasis = 'user' | 'administrative';
+
+/**
+ * Whether an administrative consent still stands behind a refresh-token
+ * family of this client over `scopes` (#958, ADR-017 Decision 9): the client
+ * is not an AI agent (fail-closed `isAgentClient`), its first-party profile
+ * resolves now (fail-closed `resolveFirstPartyProfile`), and no scope is
+ * dangerous (`isDangerousScope`).
+ *
+ * `/oauth/token` asks it of a code minted under an administrative consent
+ * before it starts a family without a stored consent, and the refresh grant
+ * asks it of such a family at every use. The answer is read from the client
+ * as it is now, not as it was at `/oauth/authorize`: a profile removed in
+ * between, or a scope that has become dangerous since, starts or keeps no
+ * family. A dangerous scope never gets one: the administrative consent never
+ * covers it, and only a stored consent gives a family for it.
+ */
+export function administrativeConsentStands(
+  client: FirstPartyClientFields,
+  scopes: readonly string[]
+): boolean {
+  if (isAgentClient(client)) return false;
+  if (resolveFirstPartyProfile(client) === null) return false;
+  return !scopes.some(isDangerousScope);
+}
+
+/**
  * Whether every `/oauth/authorize` request of this client asks for a fresh
  * login as `prompt=login` does (ADR-017 Decision 9): its first-party profile
  * resolves to `native_backend`. Passed to `evaluateStepUp` as

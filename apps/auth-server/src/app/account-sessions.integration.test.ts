@@ -308,6 +308,7 @@ describe('the account API’s sessions (#1110, real containers)', () => {
       oauthClientId: client.id,
       familyCreatedAt: Date.now(),
       familySessionExpiresAt: null,
+      consentBasis: 'user' as const,
       authTime,
       amr: ['pwd'],
       scopes: ['openid'],

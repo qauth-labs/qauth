@@ -305,6 +305,7 @@ describe('job runner on a real Postgres', () => {
           familyId,
           familyCreatedAt: past - 120_000,
           familySessionExpiresAt: null,
+          consentBasis: 'user' as const,
           authTime: null,
           amr: null,
           userId: user.id,

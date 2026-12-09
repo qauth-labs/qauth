@@ -4,6 +4,7 @@ import { isUniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
 import { AUTHORIZATION_CODE_TTL_MS, MINT_TRANSACTION } from '../constants';
+import type { ConsentBasis } from './consent';
 
 /**
  * A transaction the code is written in: the caller's, when the mint is one
@@ -118,6 +119,14 @@ export interface AuthorizationCodeGrant {
    * the rule. Required, so no mint site can leave it out.
    */
   readonly agentClient: boolean;
+  /**
+   * What authorized the code (#958): `administrative` when the operator's
+   * administrative consent let it through without the consent screen
+   * (ADR-017 Decision 9, `administrativeConsentFor`), `user` for the user's
+   * own decision. `/oauth/token` reads it to choose the rule a refresh token
+   * is minted under. Required, so no mint site can leave it out.
+   */
+  readonly consentBasis: ConsentBasis;
   /**
    * ADR-019 Decisions 3 and 4 (#549): the browser session the code is issued
    * under. Its `sid` is stored on the code, and the code exchange puts it in
@@ -265,6 +274,7 @@ async function mintIn(
       dpopJkt: grant.dpopJkt,
       remembered: grant.remembered,
       agentClient: grant.agentClient,
+      consentBasis: grant.consentBasis,
       expiresAt,
     };
     try {

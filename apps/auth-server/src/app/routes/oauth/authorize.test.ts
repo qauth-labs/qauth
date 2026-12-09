@@ -529,6 +529,8 @@ describeModes('GET /oauth/authorize — session-cookie integration', () => {
     expect(code).toMatchObject({ sessionId: 'sid-549', userId: 'user-1' });
     // #916: the skip rests on a standing approval, and never serves an agent.
     expect(code).toMatchObject({ remembered: true, agentClient: false });
+    // #958: the skip rests on the user's stored consent, not an administrative one.
+    expect(code).toMatchObject({ consentBasis: 'user' });
     expect(recordClient).toHaveBeenCalledExactlyOnceWith(REALM.id, 'sid-549', CLIENT.id, tx);
     // READ COMMITTED, so the share locks see a revocation that made them wait.
     expect(fastify.db.transaction).toHaveBeenCalledWith(expect.any(Function), {
@@ -2536,8 +2538,11 @@ describeModes('GET /oauth/authorize — step-up authentication (ADR-007 §2, #18
       });
       expect(state.redirected).toContain('https://example.com/cb?code=');
       expect(fastify.repositories.authorizationCodes.create).toHaveBeenCalledOnce();
-      const [, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
+      const [code, tx] = (fastify.repositories.authorizationCodes.create as unknown as Mock).mock
         .calls[0];
+      // #958: the code records that the administrative consent let it through,
+      // which the token endpoint reads to decide on a refresh family.
+      expect(code).toMatchObject({ consentBasis: 'administrative' });
       expect(administrativeEvents()).toEqual([
         [
           expect.anything(),

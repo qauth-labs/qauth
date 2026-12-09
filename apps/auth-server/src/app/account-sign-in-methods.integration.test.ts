@@ -255,6 +255,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       oauthClientId: client?.id as string,
       familyCreatedAt: Date.now(),
       familySessionExpiresAt: null,
+      consentBasis: 'user' as const,
       authTime: Date.now() - 1_000,
       amr: ['pwd'],
       scopes: ['openid'],
