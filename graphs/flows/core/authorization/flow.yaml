@@ -719,7 +719,7 @@ states:
         - guard: silent and operatorClient
           target: consent_required.consent_withdrawn
           say: 'the consent was revoked under the request, under prompt=none, for a client an operator provisioned'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:741
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:746
         - guard: silent
           target: consent_required.consent_withdrawn_shown
           say: 'the consent was revoked under the request, under prompt=none, for a client no operator provisioned'
@@ -727,7 +727,7 @@ states:
         - target: consentNeeded
           effect: [forWithdrawnConsent]
           say: 'the consent was revoked under the request: the person is asked again'
-          source: apps/auth-server/src/app/helpers/authorization-request.ts:752
+          source: apps/auth-server/src/app/helpers/authorization-request.ts:757
       FAIL.server:
         - guard: finishing
           target: server_error.store_after_sign_in
@@ -1615,7 +1615,7 @@ states:
     title: Tell the client under prompt=none that the consent was revoked under the request
     redirect: error
     code: consent_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:741
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:746
     response:
       status: 302
       headers:
