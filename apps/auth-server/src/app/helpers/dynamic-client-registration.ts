@@ -1,5 +1,6 @@
 import { InvalidClientMetadataError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
 import {
+  authorizationResponseParameterIn,
   backchannelLogoutUriProblem,
   type IdTokenSignedResponseAlg,
   isReservedQauthScope,
@@ -85,6 +86,12 @@ export function registrationSchemaError(
  * a private-use scheme of at most 64 characters (`redirectTarget` in
  * shared-validation). Otherwise the screen would have to refuse the client
  * after the user signed in, since it shows where the code goes.
+ *
+ * Its query must not carry a parameter of the authorization response (`code`,
+ * `state`, `iss`, `error`, `error_description`, `error_uri`), which OAuth 2.1
+ * forbids (draft-ietf-oauth-v2-1@17 §2.3, #929): the response would hold the
+ * parameter twice, or a registered `error` beside its `code`
+ * (`authorizationResponseParameterIn` in shared-validation).
  */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', '::1', 'localhost']);
 
@@ -114,6 +121,17 @@ export function validateRedirectUri(uri: string, customSchemes: readonly string[
   // Reject fragments per RFC 6749 §3.1.2
   if (parsed.hash && parsed.hash.length > 0) {
     rejectRegistration('invalid_redirect_uri', 'redirect_uri must not include a fragment');
+  }
+
+  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the server adds the
+  // response's parameters to this query, so one already in it makes the
+  // response ambiguous.
+  const responseParameter = authorizationResponseParameterIn(uri);
+  if (responseParameter !== undefined) {
+    rejectRegistration(
+      'invalid_redirect_uri',
+      `redirect_uri must not carry the authorization response parameter "${responseParameter}" in its query`
+    );
   }
 
   if (redirectTarget(uri) === undefined) {
