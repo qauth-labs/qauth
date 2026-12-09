@@ -1451,7 +1451,10 @@ app: a reverse domain name you control, such as `com.example.app:/callback`. A
 scheme without a period (`myapp:`) is accepted only when the server's operator
 lists it in `REDIRECT_URI_CUSTOM_SCHEMES`, as for the Cursor desktop app's
 `cursor:`. Any other scheme, `javascript:`, `data:` and `file:` included, is
-refused with `invalid_redirect_uri`, and a URI with a fragment is refused too. The same rule applies to `POST /api/clients` and to a
+refused with `invalid_redirect_uri`, and a URI with a fragment is refused too. So is a URI whose query carries a parameter of the
+authorization response (`code`, `state`, `iss`, `error`, `error_description`
+or `error_uri`), which the server adds to the query itself: a query of other
+parameters, such as `?tab=1`, is kept as registered. The same rule applies to `POST /api/clients` and to a
 CIMD document, and `/oauth/authorize` refuses any other scheme still stored on a
 client.
 
