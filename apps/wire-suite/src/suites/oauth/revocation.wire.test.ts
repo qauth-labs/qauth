@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { wireConfig } from '../../config';
 import {
   type ClientAuthentication,
   consentedBrowser,
@@ -13,9 +14,12 @@ import {
   basicAuthorization,
   confidentialClient,
   SEEDED_CLIENT_SCOPE,
+  unregisteredClientAssertion,
 } from '../../fixtures/clients';
 import { expectOAuthError } from '../../helpers/error-shape';
 import { call } from '../../helpers/operations';
+
+const { baseUrl } = wireConfig();
 
 /** Revoke `token` as the seeded client. */
 function revoke(
@@ -96,5 +100,49 @@ describe('[POST /oauth/revoke] RFC 7009 §2 — token revocation answers 200', (
         { status: 400, error: 'invalid_grant' }
       );
     });
+  });
+});
+
+/**
+ * The revocation endpoint authenticates a client as the token endpoint does
+ * (#626): a secret or a `private_key_jwt` assertion, one per request, each only
+ * for a client registered for it. The seeded client is registered for a
+ * secret.
+ */
+describe('[POST /oauth/revoke] RFC 7009 §2.1 — the client authenticates by the token endpoint’s rules', () => {
+  async function clientToken(): Promise<string> {
+    const { access_token: token } = await readTokenResponse(
+      await tokenRequest({ grant_type: 'client_credentials', scope: SEEDED_CLIENT_SCOPE })
+    );
+    return token;
+  }
+
+  it('refuses the secret and a client assertion in one request with 401 invalid_client, and revokes nothing (RFC 6749 §2.3)', async () => {
+    const client = confidentialClient();
+    const token = await clientToken();
+
+    await expectOAuthError(
+      await call('POST /oauth/revoke', {
+        headers: { authorization: basicAuthorization(client) },
+        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+      }),
+      { status: 401, error: 'invalid_client' }
+    );
+
+    expect(await introspectionActive(token)).toBe(true);
+  });
+
+  it('refuses a client assertion from a client registered for a secret with 401 invalid_client, and revokes nothing (RFC 7523 §3.2)', async () => {
+    const client = confidentialClient();
+    const token = await clientToken();
+
+    await expectOAuthError(
+      await call('POST /oauth/revoke', {
+        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+      }),
+      { status: 401, error: 'invalid_client' }
+    );
+
+    expect(await introspectionActive(token)).toBe(true);
   });
 });
