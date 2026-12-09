@@ -44,8 +44,8 @@ The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in 
 `interaction/proof-of-work` in `libs/server/sign-in-engine` and `agent/act-chain` in
 `apps/auth-server`. The reference ceremony app's proof-of-work solver runs `interaction/proof-of-work`
 too, in `libs/shared/interaction-client`.
-`libs/shared/test-vectors` checks `webhooks/signature` against `node:crypto`. The webhook signer in
-`libs/server/keys` does not run these vectors yet.
+`libs/shared/test-vectors` checks `webhooks/signature` against `node:crypto`, and the webhook signer
+in `libs/server/keys` signs every case of it (#538).
 
 Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
 through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and

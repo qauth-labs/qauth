@@ -24,10 +24,11 @@
           "transitive": true
         },
         "{workspaceRoot}/.oxlintrc.json",
-        "{workspaceRoot}/tools/oxlint/qauth-plugin.mjs"
+        "{workspaceRoot}/tools/oxlint/qauth-plugin.mjs",
+        "{workspaceRoot}/test-vectors/webhooks/signature.json"
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `custody-import-rule.test.ts` lints sample imports with the key custody block of the workspace Oxlint configuration and the local plugin it uses, so a change to `.oxlintrc.json`, to `tools/oxlint/qauth-plugin.mjs` or to Oxlint itself must re-run it (TypeScript reads the configuration's comments). Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared, with `oxlint` and `typescript` added to the external dependencies."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `custody-import-rule.test.ts` lints sample imports with the key custody block of the workspace Oxlint configuration and the local plugin it uses, so a change to `.oxlintrc.json`, to `tools/oxlint/qauth-plugin.mjs` or to Oxlint itself must re-run it (TypeScript reads the configuration's comments). Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared, with `oxlint` and `typescript` added to the external dependencies. `in-process-signer.test.ts` reads the shared Standard Webhooks vectors by path (#538), so `test-vectors/webhooks/signature.json` is an input too."
       }
     },
     "test-integration": {
