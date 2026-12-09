@@ -14,15 +14,18 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  cpSync,
   createWriteStream,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -130,22 +133,50 @@ const docker = spawn(
   { stdio: ['pipe', 'pipe', 'inherit'] }
 );
 tar.stdout.pipe(docker.stdin);
-docker.stdout.pipe(createWriteStream(archive));
 
-const [tarCode, dockerCode] = await Promise.all([
+const [tarCode, dockerCode, written] = await Promise.all([
   new Promise((resolve) => tar.on('close', resolve)),
   new Promise((resolve) => docker.on('close', resolve)),
+  // The archive is complete only once the file has taken every byte, which can be after Docker
+  // has exited.
+  pipeline(docker.stdout, createWriteStream(archive)).then(
+    () => true,
+    () => false
+  ),
 ]);
-if (tarCode !== 0 || dockerCode !== 0) {
+const keep = (message) => {
   rmSync(scratch, { recursive: true, force: true });
-  fail(`the container run failed (tar ${tarCode}, docker ${dockerCode}); snapshots/ is unchanged`);
+  fail(`${message}; snapshots/ is unchanged`);
+};
+if (tarCode !== 0 || dockerCode !== 0 || !written) {
+  keep(
+    `the container run failed (tar ${tarCode}, docker ${dockerCode}, archive written ${written})`
+  );
 }
 
-for (const app of apps) rmSync(join(SNAPSHOTS, app), { recursive: true, force: true });
+// Unpack beside snapshots/ first, and take only each app's PNG files, so a broken archive or a
+// stray file leaves the baselines as they were.
+const staged = join(scratch, 'out');
+mkdirSync(staged);
+const extracted = spawnSync('tar', ['-x', '--no-same-owner', '-f', archive, '-C', staged], {
+  stdio: 'inherit',
+});
+if (extracted.status !== 0) keep('could not unpack the new baselines');
+for (const app of apps) {
+  const dir = join(staged, app);
+  if (!existsSync(dir)) keep(`the container sent no baselines for ${app}`);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^[a-z0-9-]+\.png$/.test(entry.name)) {
+      keep(`the container sent ${app}/${entry.name}, which is not a baseline`);
+    }
+  }
+}
 mkdirSync(SNAPSHOTS, { recursive: true });
-const extracted = spawnSync('tar', ['-x', '-f', archive, '-C', SNAPSHOTS], { stdio: 'inherit' });
+for (const app of apps) {
+  rmSync(join(SNAPSHOTS, app), { recursive: true, force: true });
+  cpSync(join(staged, app), join(SNAPSHOTS, app), { recursive: true });
+}
 rmSync(scratch, { recursive: true, force: true });
-if (extracted.status !== 0) fail('could not unpack the new baselines');
 console.log(
   `update-snapshots: rewrote the baselines of ${apps.join(', ')}; review them with git diff`
 );
