@@ -87,6 +87,21 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it('lets web reach approvals and the admin audit log through the approval functions alone (#617)', () => {
+    for (const table of ['admin_approvals', 'admin_audit_log', 'admin_audit_log_checkpoints']) {
+      expect(TABLE_GRANTS[table], table).not.toHaveProperty('web');
+    }
+    for (const signature of [
+      '"admin_approval_for_approver"(uuid, uuid)',
+      '"admin_approval_add_approval"(uuid, uuid, integer, uuid, uuid, text, text, bigint, uuid, bigint)',
+      '"admin_approval_deny"(uuid, uuid, integer, bigint)',
+      '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)',
+    ]) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['web']);
+    }
+    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['web', 'api']);
+  });
+
   it('lets web alone read and advance the session epochs (#642)', () => {
     expect(TABLE_GRANTS['user_session_epochs']).toEqual({
       web: ['SELECT', 'INSERT', 'UPDATE'],

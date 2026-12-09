@@ -139,7 +139,8 @@ describe('migration 0082 (the act-chain tokens issued to admins)', () => {
   it('lets api reach the admin audit log through the two functions alone', () => {
     expect(TABLE_GRANTS['admin_audit_log']).not.toHaveProperty('api');
     expect(TABLE_GRANTS['admin_audit_log_checkpoints']).not.toHaveProperty('api');
-    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['api']);
+    // The approval page's role reads the head too, for its decisions' rows (#617).
+    expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['web', 'api']);
     expect(
       FUNCTION_GRANTS[
         '"admin_audit_append_act_chain_call"(uuid, text, bigint, bytea, bytea, text, text, text, jsonb, text, bigint)'

@@ -15,6 +15,13 @@ import { isAdminRecordId } from './admin-roles.repository';
 /** A stored approval request (issue #512). */
 export type AdminApproval = InferSelectModel<typeof adminApprovals>;
 
+/**
+ * An approval as an approver reads it on the approval page (#617): without
+ * the request it binds (`method`, `params` and `query`, which may hold a
+ * sealed secret) or its nonce, which the page never needs.
+ */
+export type AdminApprovalForApprover = Omit<AdminApproval, 'method' | 'params' | 'query' | 'nonce'>;
+
 /** A new approval request, as the approval engine files it. */
 export interface NewAdminApproval {
   readonly realmId: string;
@@ -102,6 +109,46 @@ export interface AdminApprovalsRepository {
     change: { readonly expectedCount: number; readonly now: number },
     tx?: DbClient
   ): Promise<AdminApproval | undefined>;
+
+  /**
+   * The approval with this id in the realm as an approver reads it on the
+   * approval page (#617), through migration 0093's function, so the web role
+   * reads it with no grant on the table: an {@link AdminApprovalForApprover}.
+   * `undefined` where {@link findById} gives it.
+   */
+  findForApprover(
+    realmId: string,
+    id: string,
+    tx?: DbClient
+  ): Promise<AdminApprovalForApprover | undefined>;
+
+  /**
+   * {@link addApproval}, through migration 0093's function, which takes the
+   * row lock and makes the same conditional `UPDATE`: the approval page's
+   * write (#617), as the web role, which holds no grant on the table.
+   */
+  addApprovalAsApprover(
+    realmId: string,
+    id: string,
+    change: {
+      readonly expectedCount: number;
+      readonly entry: AdminApprovalEntry;
+      readonly now: number;
+    },
+    tx?: DbClient
+  ): Promise<AdminApprovalForApprover | undefined>;
+
+  /**
+   * {@link deny}, through migration 0093's function, which takes the row lock
+   * and makes the same conditional `UPDATE`, retiring the nonce: the approval
+   * page's write (#617), as the web role, which holds no grant on the table.
+   */
+  denyAsApprover(
+    realmId: string,
+    id: string,
+    change: { readonly expectedCount: number; readonly now: number },
+    tx?: DbClient
+  ): Promise<AdminApprovalForApprover | undefined>;
 
   /**
    * Cancel an unexpired approval of this requester that is still in the
@@ -196,6 +243,52 @@ const holds = (count: number) => sql`jsonb_array_length(${adminApprovals.approva
  * anything.
  */
 const retiredNonce = sql`sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8'))`;
+
+/** A row of migration 0093's functions, as Postgres returns it. */
+type ApproverRow = {
+  id: string;
+  realm_id: string;
+  requester_kind: AdminApprovalForApprover['requesterKind'];
+  requester_realm_id: string;
+  requester_id: string;
+  operation_id: string;
+  display: AdminApprovalForApprover['display'];
+  op_hash: Buffer;
+  reason: string | null;
+  classification: AdminApprovalForApprover['classification'];
+  approvals_required: number | string;
+  approvals: AdminApprovalForApprover['approvals'];
+  status: AdminApprovalForApprover['status'];
+  created_at: number | string;
+  expires_at: number | string;
+  used_at: number | string | null;
+};
+
+/** The approval one of migration 0093's functions returned, or `undefined` for no row. */
+function approvalOfApproverRows(
+  rows: readonly ApproverRow[]
+): AdminApprovalForApprover | undefined {
+  const [row] = rows;
+  if (row === undefined) return undefined;
+  return {
+    id: row.id,
+    realmId: row.realm_id,
+    requesterKind: row.requester_kind,
+    requesterRealmId: row.requester_realm_id,
+    requesterId: row.requester_id,
+    operationId: row.operation_id,
+    display: row.display,
+    opHash: row.op_hash,
+    reason: row.reason,
+    classification: row.classification,
+    approvalsRequired: Number(row.approvals_required),
+    approvals: row.approvals,
+    status: row.status,
+    createdAt: Number(row.created_at),
+    expiresAt: Number(row.expires_at),
+    usedAt: row.used_at === null ? null : Number(row.used_at),
+  };
+}
 
 /**
  * Factory for the approval request repository (issue #512).
@@ -310,6 +403,46 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
           .returning();
         return record;
       });
+    },
+
+    async findForApprover(realmId, id, tx) {
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(id)) return undefined;
+      const { rows } = await (tx ?? defaultDb).execute<ApproverRow>(
+        sql`select * from admin_approval_for_approver(${realmId}::uuid, ${id}::uuid)`
+      );
+      return approvalOfApproverRows(rows);
+    },
+
+    async addApprovalAsApprover(realmId, id, { expectedCount, entry, now }, tx) {
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(id)) return undefined;
+      const { rows } = await (tx ?? defaultDb).execute<ApproverRow>(
+        sql`select * from admin_approval_add_approval(
+          ${realmId}::uuid,
+          ${id}::uuid,
+          ${expectedCount}::integer,
+          ${entry.approverRealmId}::uuid,
+          ${entry.approverId}::uuid,
+          ${entry.credentialId},
+          ${entry.factor},
+          ${entry.approvedAt}::bigint,
+          ${entry.approverCreatedBy ?? null}::uuid,
+          ${now}::bigint
+        )`
+      );
+      return approvalOfApproverRows(rows);
+    },
+
+    async denyAsApprover(realmId, id, { expectedCount, now }, tx) {
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(id)) return undefined;
+      const { rows } = await (tx ?? defaultDb).execute<ApproverRow>(
+        sql`select * from admin_approval_deny(
+          ${realmId}::uuid,
+          ${id}::uuid,
+          ${expectedCount}::integer,
+          ${now}::bigint
+        )`
+      );
+      return approvalOfApproverRows(rows);
     },
 
     async cancel(realmId, id, { requesterRealmId, requesterId, expected, now }, tx) {

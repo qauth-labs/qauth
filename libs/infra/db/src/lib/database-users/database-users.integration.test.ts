@@ -14,7 +14,7 @@
  *
  * Requires Docker; self-skips without it, same as the sibling suites.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Database, NewRealmKey } from '../../types';
 import { createAdminActSessionsRepository } from '../repositories/admin-act-sessions.repository';
+import { createAdminApprovalsRepository } from '../repositories/admin-approvals.repository';
 import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.repository';
 import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
@@ -500,11 +501,171 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         )
       )
     ).toBe(DENIED);
-    // And no other role runs the functions.
-    for (const role of DATABASE_ROLES.filter((role) => role !== 'api')) {
+    // And no other role runs the functions, but the approval page's (#617),
+    // which reads the head for its decisions' rows.
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'api' && role !== 'web')) {
       expect(
         await sqlState(
           roleUser(role).query('SELECT * FROM admin_audit_act_chain_head($1::uuid)', [realm.id])
+        ),
+        role
+      ).toBe(DENIED);
+    }
+  });
+
+  it('lets web decide an approval and append its audit row through the approval functions alone (#617)', async () => {
+    if (!ctx) throw new Error('no ctx');
+    const ownerDb = ctx.database.db;
+    const name = `realm-${randomUUID()}`;
+    const realm = await createRealmsRepository(ownerDb).create({
+      name,
+      issuer: `https://${name}.example.test`,
+    });
+    const users = createUsersRepository(ownerDb);
+    const requester = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+    const now = Date.now();
+    const file = () =>
+      createAdminApprovalsRepository(ownerDb).create({
+        realmId: realm.id,
+        requesterKind: 'human',
+        requesterRealmId: realm.id,
+        requesterId: requester.id,
+        operationId: 'keys.rotate',
+        method: 'POST',
+        params: { realmId: realm.id, secret: 'sealed' },
+        query: {},
+        display: { operation: 'keys.rotate', title: 'Rotate', fields: [], reason: null },
+        opHash: createHash('sha256').update(randomUUID()).digest(),
+        nonce: randomBytes(32),
+        reason: null,
+        classification: {
+          class: 'security',
+          effects: ['key-custody'],
+          permissions: ['keys.rotate'],
+        },
+        approvalsRequired: 1,
+        createdAt: now - 1_000,
+        expiresAt: now + 300_000,
+      });
+    const given = await file();
+    const declined = await file();
+
+    const webDb = drizzle(roleUser('web')) as unknown as Database;
+    const approvals = createAdminApprovalsRepository(webDb);
+    const audit = createAdminAuditLogRepository(webDb);
+
+    // An approver reads the approval without the request it binds or its nonce.
+    const read = await approvals.findForApprover(realm.id, given.id);
+    expect(read).toMatchObject({ id: given.id, status: 'pending', opHash: given.opHash });
+    for (const member of ['method', 'params', 'query', 'nonce']) {
+      expect(read).not.toHaveProperty(member);
+    }
+
+    // An approval, and its audit row, in one transaction.
+    const approvedAt = Date.now();
+    const appended = await webDb.transaction(async (tx) => {
+      const updated = await approvals.addApprovalAsApprover(
+        realm.id,
+        given.id,
+        {
+          expectedCount: 0,
+          entry: {
+            approverRealmId: realm.id,
+            approverId: approver.id,
+            credentialId: 'credential-1',
+            factor: 'test',
+            approvedAt,
+            approverCreatedBy: null,
+          },
+          now: approvedAt,
+        },
+        tx
+      );
+      expect(updated).toMatchObject({ status: 'approved' });
+      return audit.appendApprovalDecision(tx, {
+        realmId: realm.id,
+        approvalId: given.id,
+        actorId: approver.id,
+        actorRealmId: realm.id,
+        operationId: 'approvals.approve',
+        outcome: 'succeeded',
+        effects: ['key-custody'],
+        requestDigest: given.opHash,
+        diff: {
+          change: {
+            before: { id: given.id, status: 'pending', approvals: 0 },
+            after: { id: given.id, status: 'approved', approvals: 1 },
+          },
+          annotations: {},
+        },
+        approvals: [
+          {
+            approverId: approver.id,
+            credentialId: 'credential-1',
+            approverCreatedBy: null,
+            approvedAt,
+          },
+        ],
+      });
+    });
+    expect(appended).toMatchObject({ realmId: realm.id, seq: 1, actorId: approver.id });
+    expect(appended.requestDigest).toEqual(given.opHash);
+
+    // A row that does not match the approval is not written: a decline of an
+    // approval still pending.
+    await expect(
+      webDb.transaction((tx) =>
+        audit.appendApprovalDecision(tx, {
+          realmId: realm.id,
+          approvalId: declined.id,
+          actorId: approver.id,
+          actorRealmId: realm.id,
+          operationId: 'approvals.deny',
+          outcome: 'succeeded',
+          effects: ['key-custody'],
+          requestDigest: declined.opHash,
+        })
+      )
+    ).rejects.toThrow(/wrote no row/);
+    await webDb.transaction(async (tx) => {
+      expect(
+        await approvals.denyAsApprover(
+          realm.id,
+          declined.id,
+          { expectedCount: 0, now: Date.now() },
+          tx
+        )
+      ).toMatchObject({ status: 'denied' });
+      await audit.appendApprovalDecision(tx, {
+        realmId: realm.id,
+        approvalId: declined.id,
+        actorId: approver.id,
+        actorRealmId: realm.id,
+        operationId: 'approvals.deny',
+        outcome: 'succeeded',
+        effects: ['key-custody'],
+        requestDigest: declined.opHash,
+      });
+    });
+
+    // It neither reads nor writes the approvals or the log itself.
+    for (const statement of [
+      'SELECT 1 FROM admin_approvals',
+      `UPDATE admin_approvals SET status = 'denied'`,
+      'SELECT 1 FROM admin_audit_log',
+      'SELECT 1 FROM admin_audit_log_checkpoints',
+    ]) {
+      expect(await sqlState(roleUser('web').query(statement)), statement).toBe(DENIED);
+    }
+    // And no other role runs the approval functions.
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'web')) {
+      expect(
+        await sqlState(
+          roleUser(role).query('SELECT * FROM admin_approval_for_approver($1::uuid, $2::uuid)', [
+            realm.id,
+            given.id,
+          ])
         ),
         role
       ).toBe(DENIED);
