@@ -25,7 +25,7 @@ directory runs its checks. The job uploads `dist/ui-checks/` as the artifact `ui
 report, and for each failed comparison the expected, actual and diff images.
 
 ```bash
-pnpm exec playwright install chromium-headless-shell   # once: the browser @playwright/test pins
+pnpm --dir apps/ui-checks exec playwright install chromium-headless-shell   # once: the browser it pins
 pnpm nx run ui:ui-checks                                # the gallery's pages, every suite
 pnpm nx run ui:ui-checks -- --project=a11y --project=phone
 pnpm nx run ui-checks:ui-checks                         # the checks' own tests
