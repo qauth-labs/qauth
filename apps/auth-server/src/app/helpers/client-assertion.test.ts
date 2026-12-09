@@ -315,7 +315,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects a wrong audience', async () => {
+  it('rejects a wrong audience (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ aud: 'https://evil.example.com/oauth/token' });
 
@@ -333,7 +333,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects an expired assertion', async () => {
+  it('rejects an expired assertion (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     // Beyond `exp` plus the clock-skew leeway.
     const assertion = await makeAssertion({ expOffset: -600, iat: null });
@@ -374,7 +374,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
   });
 
-  it('rejects an assertion whose iss and sub disagree', async () => {
+  it('rejects an assertion whose iss and sub disagree (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ iss: CLIENT_ID, sub: 'someone-else' });
 
@@ -439,7 +439,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects a signature made with a key that is not in the client JWKS', async () => {
+  it('rejects a signature made with a key that is not in the client JWKS (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ key: otherKeys.privateKey });
 
@@ -530,7 +530,7 @@ describe('authenticateClientAssertion — rejected', () => {
     });
   });
 
-  it('rejects a replayed jti', async () => {
+  it('rejects a replayed jti (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ jti: 'replay-me' });
 

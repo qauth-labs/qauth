@@ -1,0 +1,60 @@
+{
+  "specId": "rfc7523",
+  "note": "Hand-authored, partial. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc7523 with line wrapping removed and nothing else changed. The rows cover client authentication with a JWT (§3, §3.2), which one verifier performs at the token, revocation and introspection endpoints (#384, #626). The authorization grant of §3.1 is not served.",
+  "requirements": [
+    {
+      "id": "rfc7523-3-sub-is-client-id",
+      "section": "3",
+      "level": "MUST",
+      "quote": "For client authentication, the subject MUST be the \"client_id\" of the OAuth client.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts — iss and sub must be equal, and name the client the assertion authenticates.",
+      "status": "covered",
+      "evidenceMatch": "iss and sub disagree"
+    },
+    {
+      "id": "rfc7523-3-aud-own-identity",
+      "section": "3",
+      "level": "MUST",
+      "quote": "The authorization server MUST reject any JWT that does not contain its own identity as the intended audience.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts — aud must be the realm's issuer, as its only value (RFC 10070, ADR-017); the token endpoint URL is refused too.",
+      "status": "covered",
+      "evidenceMatch": "wrong audience|aud is the token endpoint URL"
+    },
+    {
+      "id": "rfc7523-3-exp",
+      "section": "3",
+      "level": "MUST",
+      "quote": "The authorization server MUST reject any JWT with an expiration time that has passed, subject to allowable clock skew between systems.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts — jose's exp check, with the verifier's clock tolerance.",
+      "status": "covered",
+      "evidenceMatch": "expired assertion"
+    },
+    {
+      "id": "rfc7523-3-jti-replay",
+      "section": "3",
+      "level": "MAY",
+      "quote": "The authorization server MAY ensure that JWTs are not replayed by maintaining the set of used \"jti\" values for the length of time for which the JWT would be considered valid based on the applicable \"exp\" instant.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts — every assertion's jti is burned in Redis until the assertion expires, in one store the three endpoints share.",
+      "status": "covered",
+      "evidenceMatch": "replayed jti"
+    },
+    {
+      "id": "rfc7523-3-signature",
+      "section": "3",
+      "level": "MUST",
+      "quote": "The authorization server MUST reject JWTs with an invalid signature or MAC.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts — the signature is verified against the client's registered key set; a MAC is never accepted.",
+      "status": "covered",
+      "evidenceMatch": "key that is not in the client JWKS|key the client did not register"
+    },
+    {
+      "id": "rfc7523-3_2-invalid-client",
+      "section": "3.2",
+      "level": "MUST",
+      "quote": "The value of the \"error\" parameter MUST be the \"invalid_client\" error code.",
+      "applies": "apps/auth-server/src/app/helpers/client-assertion.ts, apps/auth-server/src/app/routes/oauth/revoke.ts, apps/auth-server/src/app/routes/oauth/introspect.ts — every refused assertion answers invalid_client, with no error_description.",
+      "status": "covered",
+      "evidenceMatch": "invalid_client|refuses an assertion"
+    }
+  ]
+}
