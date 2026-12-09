@@ -41,7 +41,16 @@ export default defineConfig({
   timeout: 90_000,
   reporter: [['list'], ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }]],
   expect: {
-    toHaveScreenshot: { animations: 'disabled', caret: 'hide', scale: 'css' },
+    // Any changed pixel fails, by any amount: Playwright's default tolerance (0.2 per pixel)
+    // lets a colour token move a step or two unseen. The baselines come from the same image and
+    // browser build as the run, so an unchanged page draws the same pixels.
+    toHaveScreenshot: {
+      animations: 'disabled',
+      caret: 'hide',
+      scale: 'css',
+      threshold: 0,
+      maxDiffPixels: 0,
+    },
   },
   use: {
     browserName: 'chromium',
