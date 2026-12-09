@@ -186,7 +186,10 @@ export type ConsentBasis = 'user' | 'administrative';
  * family of this client over `scopes` (#958, ADR-017 Decision 9): the client
  * is not an AI agent (fail-closed `isAgentClient`), its first-party profile
  * resolves now (fail-closed `resolveFirstPartyProfile`), and no scope is
- * dangerous (`isDangerousScope`).
+ * dangerous (`isDangerousScope`) or a reserved admin scope (`qauth:admin:*`).
+ * The maintainer's decision on #959 classes every reserved admin scope as
+ * dangerous; this check refuses them itself, whatever `isDangerousScope` says,
+ * so an admin token never gets a family without a stored consent.
  *
  * `/oauth/token` asks it of a code minted under an administrative consent
  * before it starts a family without a stored consent, and the refresh grant
@@ -202,7 +205,12 @@ export function administrativeConsentStands(
 ): boolean {
   if (isAgentClient(client)) return false;
   if (resolveFirstPartyProfile(client) === null) return false;
-  return !scopes.some(isDangerousScope);
+  return !scopes.some((scope) => isDangerousScope(scope) || isReservedAdminScope(scope));
+}
+
+/** Whether `scope` is in the reserved admin namespace, `qauth:admin:*` (#959). */
+function isReservedAdminScope(scope: string): boolean {
+  return scope.startsWith('qauth:admin:');
 }
 
 /**

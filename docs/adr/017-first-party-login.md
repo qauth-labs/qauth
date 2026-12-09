@@ -1419,7 +1419,8 @@ every other path requires consent.**
   holds it to the waiver's rule, never to a stored consent (amended 2026-12-09, #958). It starts a
   refresh family, for a client whose `grant_types` list `refresh_token`, only when, at the exchange,
   the client's profile still resolves, it is no agent, none of the code's scopes is dangerous
-  (`isDangerousScope`), and the browser session behind the code is live. The family carries the
+  (`isDangerousScope`) or a reserved admin scope (`qauth:admin:*`, dangerous by the decision on
+  #959), and the browser session behind the code is live. The family carries the
   same basis through every rotation. It ends at the earliest of: the end of that browser session,
   whatever the realm's `sso_max_lifespan` (which caps it too when set); the session's revocation
   (sign-out, the account pages, a password reset, a new sign-in of the account in the same

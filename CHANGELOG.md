@@ -684,8 +684,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`authorization_codes.consent_basis`, `user` or `administrative`), and an
   administrative code starts a refresh family, for a client whose
   `grant_types` list `refresh_token`, only while the client's first-party
-  profile still resolves, none of its scopes is dangerous and the browser
-  session behind the code is live. A stored consent never stands in for it:
+  profile still resolves, none of its scopes is dangerous or a reserved
+  `qauth:admin:*` scope, and the browser session behind the code is live. A stored consent never stands in for it:
   a user who remembered a consent for such a client used to get a family
   bound by that consent alone, and now gets the session-bound family below,
   or none when the profile or the session has gone by the exchange.

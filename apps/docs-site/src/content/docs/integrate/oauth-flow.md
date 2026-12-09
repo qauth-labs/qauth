@@ -655,7 +655,7 @@ curl -s -X POST http://localhost:3000/oauth/token \
   profile no longer holds; a silent `prompt=none` authorization then starts a
   new one. Its code gets no refresh token
   at all when the profile was removed before the exchange, the session has
-  ended, or a scope is dangerous
+  ended, or a scope is dangerous or a reserved admin scope (`qauth:admin:*`)
   ([A first-party client](/integrate/hosted-ui/#a-first-party-client)).
 - A **browser-based client** gets no more time on a refresh, whatever the realm
   sets (RFC 10017 §6.3.2.3, OAuth 2.1 §9.3.2): for a public client with an

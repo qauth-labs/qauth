@@ -184,7 +184,8 @@ consent, an administrative consent:
   (#958). It returns a `refresh_token` for such a code, to a client whose
   `grant_types` list `refresh_token`, only when three things hold at the
   exchange: the client's profile still holds, none of the code's scopes is
-  dangerous, and the browser session the code was issued in is still live.
+  dangerous or a reserved admin scope (`qauth:admin:*`), and the browser
+  session the code was issued in is still live.
   Otherwise it returns the access token (and ID token) alone, even when the
   user once remembered a consent that covers the request: for a waived code
   that consent decides nothing. A code the user approved on this screen is

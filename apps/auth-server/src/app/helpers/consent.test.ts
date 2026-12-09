@@ -299,6 +299,15 @@ describe('administrativeConsentStands', () => {
     expect(administrativeConsentStands(webRedirect(), ['agent:exec'])).toBe(false);
   });
 
+  it("never stands for a reserved admin scope (#959), while the API families' scopes do", () => {
+    expect(administrativeConsentStands(webRedirect(), ['qauth:admin:security'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect(), ['email', 'qauth:admin:read'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect(), ['qauth:admin:unknown'])).toBe(false);
+    expect(
+      administrativeConsentStands(webRedirect(), ['qauth:developer:read', 'qauth:account:read'])
+    ).toBe(true);
+  });
+
   it('does not stand once the profile is removed or no longer resolves', () => {
     expect(administrativeConsentStands(client(), ['email'])).toBe(false);
     expect(administrativeConsentStands(webRedirect({ firstPartyProfile: null }), ['email'])).toBe(
