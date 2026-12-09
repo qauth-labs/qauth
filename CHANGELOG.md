@@ -31,8 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Interaction events gain the `approval` purpose. The `web` role reads and
   decides approvals through four `SECURITY DEFINER` functions of migration
   0093, and holds no grant on `admin_approvals` or `admin_audit_log`: a
-  read that leaves out the approved request and its nonce, an approval, a
-  decline, and an audit append that takes only a row matching the approval.
+  read that leaves out the approved request and its nonce, an approval that
+  the database itself checks against the requester and two-admin rules the
+  rows decide, a decline, and an audit append that takes only a row matching
+  the approval. The passkey assertion and the approve permission remain the
+  `web` process's word.
   A deployment that applies grants by hand needs the new `EXECUTE` grants
   (see _Upgrades_). Until the passkey factor (#623) ships, a production
   server has no factor and refuses every approval link; tests boot with the
