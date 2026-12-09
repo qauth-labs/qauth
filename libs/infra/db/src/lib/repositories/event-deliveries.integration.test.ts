@@ -450,6 +450,51 @@ describe('event deliveries integration (real Postgres)', () => {
       });
     });
 
+    it('refuses a claim of the run before a redelivery, whose attempt number the new run reuses (#538)', async () => {
+      await queued(['a'], 1);
+      const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };
+      // Attempt 1 stalls past its lease; attempt 2 delivers.
+      const [stalled] = await queue.claim({ ...pick, now: NOW });
+      const [second] = await queue.claim({ ...pick, now: NOW + LEASE });
+      expect(
+        await queue.record(second, { result: 'delivered', statusCode: 204 }, NOW + LEASE)
+      ).toBe(true);
+      // Sent again as `event_deliveries_redeliver` does: its attempts start at 1.
+      await pool().query(
+        `UPDATE event_deliveries
+            SET status = 'pending', attempt_count = 0, next_attempt_at = $2,
+                locked_until = NULL, finished_at = NULL, updated_at = $2
+          WHERE id = $1`,
+        [stalled.id, NOW + LEASE + 1]
+      );
+      const [fresh] = await queue.claim({ ...pick, now: NOW + LEASE + 1 });
+      expect(fresh).toMatchObject({ id: stalled.id, attempt: 1 });
+      expect(fresh.lockedUntil).not.toBe(stalled.lockedUntil);
+
+      // The stalled claim names attempt 1 too, but not the new lease.
+      expect(
+        await queue.record(
+          stalled,
+          { result: 'failed', errorClass: 'http_status' },
+          NOW + LEASE + 2
+        )
+      ).toBe(false);
+      expect(await queue.release([stalled], NOW + LEASE + 2)).toBe(0);
+      expect(
+        await queue.record(fresh, { result: 'delivered', statusCode: 200 }, NOW + LEASE + 2)
+      ).toBe(true);
+      const [row] = await queue.listForEvent(stalled.eventId);
+      expect(row).toMatchObject({ status: 'delivered', attemptCount: 1, lastStatusCode: 200 });
+      const { rows: history } = await pool().query(
+        `SELECT attempt, result FROM event_delivery_attempts WHERE delivery_id = $1 ORDER BY id`,
+        [stalled.id]
+      );
+      expect(history).toEqual([
+        { attempt: 2, result: 'delivered' },
+        { attempt: 1, result: 'delivered' },
+      ]);
+    });
+
     it('schedules a retry, and ends failed with the error class', async () => {
       await queued(['a'], 1);
       const pick = { picks: [{ kind: 'test', id: 'a', limit: 5 }], leaseMs: LEASE, maxAttempts: 5 };

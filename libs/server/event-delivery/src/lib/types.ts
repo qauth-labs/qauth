@@ -350,15 +350,21 @@ export interface DeliveryStore {
     readonly leaseMs: number;
     readonly maxAttempts: number;
   }): Promise<readonly ClaimedDelivery[]>;
-  record(
-    claim: { readonly id: string; readonly attempt: number },
-    outcome: DeliveryAttemptRecord,
-    now: number
-  ): Promise<boolean>;
-  release(
-    claims: ReadonlyArray<{ readonly id: string; readonly attempt: number }>,
-    now: number
-  ): Promise<number>;
+  /**
+   * Store an attempt's outcome while the claim still holds its row. The role
+   * hands back the claim as `claim` returned it, its lease end included: a
+   * redelivery (#538) numbers attempts from 1 again, so only the lease tells
+   * a claim of the run before it, stalled past its lease, from the new one's.
+   */
+  record(claim: DeliveryClaimRef, outcome: DeliveryAttemptRecord, now: number): Promise<boolean>;
+  release(claims: ReadonlyArray<DeliveryClaimRef>, now: number): Promise<number>;
+}
+
+/** What names a claim to the store: its row, its attempt and, when known, its lease end. */
+export interface DeliveryClaimRef {
+  readonly id: string;
+  readonly attempt: number;
+  readonly lockedUntil?: number;
 }
 
 /**

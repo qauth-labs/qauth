@@ -30,6 +30,7 @@ export {
   type DeliveryAttemptDetails,
   type DeliveryAttemptRecord,
   type DeliveryAttemptResult,
+  type DeliveryClaimRef,
   type DeliveryClock,
   type DeliveryContext,
   type DeliveryDestination,

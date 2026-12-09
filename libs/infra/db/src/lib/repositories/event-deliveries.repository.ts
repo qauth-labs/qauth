@@ -748,6 +748,8 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
             and ${eventDeliveries.attemptCount} = ${claim.attempt}
             and ${eventDeliveries.status} = 'pending'
             and ${eventDeliveries.lockedUntil} is not null
+            and (${claim.lockedUntil ?? null}::bigint is null
+              or ${eventDeliveries.lockedUntil} = ${claim.lockedUntil ?? null}::bigint)
           returning ${eventDeliveries.id} as "id"
         )
         insert into ${eventDeliveryAttempts} (delivery_id, attempt, result, status_code,
@@ -768,11 +770,15 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
         update ${eventDeliveries} set locked_until = null, next_attempt_at = ${now},
           last_error_class = ${ATTEMPT_INTERRUPTED}, updated_at = ${now}
         from unnest(${sql.param(claims.map((claim) => claim.id))}::uuid[],
-          ${sql.param(claims.map((claim) => claim.attempt))}::int[]) as "claim"("id", "attempt")
+          ${sql.param(claims.map((claim) => claim.attempt))}::int[],
+          ${sql.param(claims.map((claim) => claim.lockedUntil ?? null))}::bigint[])
+          as "claim"("id", "attempt", "locked_until")
         where ${eventDeliveries.id} = "claim"."id"
           and ${eventDeliveries.attemptCount} = "claim"."attempt"
           and ${eventDeliveries.status} = 'pending'
           and ${eventDeliveries.lockedUntil} is not null
+          and ("claim"."locked_until" is null
+            or ${eventDeliveries.lockedUntil} = "claim"."locked_until")
       `);
       return result.rowCount ?? 0;
     },
@@ -828,13 +834,15 @@ export function createEventDeliveriesRepository(db: Database): EventDeliveriesRe
 
 /**
  * The row a claim still holds: the attempt it made is the row's latest, the
- * row is not finished, and its lease was not given back.
+ * row is not finished, and its lease was not given back, nor taken by a
+ * later claim (the lease end, when the claim names it).
  */
 function claimed(claim: EventDeliveryClaimRef) {
   return and(
     eq(eventDeliveries.id, claim.id),
     eq(eventDeliveries.attemptCount, claim.attempt),
     eq(eventDeliveries.status, 'pending'),
-    isNotNull(eventDeliveries.lockedUntil)
+    isNotNull(eventDeliveries.lockedUntil),
+    claim.lockedUntil === undefined ? undefined : eq(eventDeliveries.lockedUntil, claim.lockedUntil)
   );
 }
