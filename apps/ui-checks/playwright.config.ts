@@ -36,7 +36,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: CI,
   retries: 0,
-  workers: CI ? 2 : undefined,
+  // CI's runner has four cores, and runs one project's checks at a time.
+  workers: CI ? 4 : undefined,
   timeout: 90_000,
   reporter: [['list'], ['html', { outputFolder: join(OUTPUT, 'report'), open: 'never' }]],
   expect: {
