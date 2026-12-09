@@ -838,6 +838,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **An approver sees the value a change replaces only as it is stored**
+  ([#902], ADR-020 §5). Where an approval shows, beside a changed value, the
+  value it replaces (`before`), the renderer takes it from the state the
+  operation reads (`loadState`), read when the approval is filed, whose
+  version the approval binds. The approval engine now files nothing for an
+  operation that reads no state whose renderer shows a `before`: such a value
+  could only repeat what the requester sent. No shipped renderer does, so no
+  filing changes. For an operation that reads state, a retry with an approval
+  after the state moved runs on no approval: `412` when its `If-Match` names
+  the version filed against. When it names the version standing now or `*`,
+  it is classified against that state: still a security change, it is
+  refused with `403 approval_required`; one the moved state makes a write
+  needs no approval and runs as any write. The API conventions and the
+  security operations page now say so.
 - **Each resource server has its own introspection budget, and the resource
   guard caches introspection answers** ([#750], GHSA-6qmv-hg2c-5gwc).
   `POST /oauth/introspect` allowed 30 requests a minute per realm and client
@@ -6595,6 +6609,7 @@ It adds migrations 0068 and 0069.
 [#893]: https://github.com/qauth-labs/qauth/issues/893
 [#896]: https://github.com/qauth-labs/qauth/issues/896
 [#901]: https://github.com/qauth-labs/qauth/issues/901
+[#902]: https://github.com/qauth-labs/qauth/issues/902
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#916]: https://github.com/qauth-labs/qauth/issues/916

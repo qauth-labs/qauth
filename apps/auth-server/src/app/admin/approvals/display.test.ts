@@ -25,11 +25,22 @@ const RLO = '\u202e';
 const LRI = '\u2066';
 const ZWSP = '\u200b';
 
-/** A registry of one operation whose renderer is `render`. */
-function registryOf(render: AdminOperation['render'] | undefined) {
-  const operation = { id: 'keys.rotate', render } as unknown as AdminOperation;
+/**
+ * A registry of one operation whose renderer is `render`. It reads state
+ * (`loadState`), as an operation that shows a `before` must (#902), unless
+ * `readsState` is false.
+ */
+function registryOf(render: AdminOperation['render'] | undefined, readsState = true) {
+  const operation = {
+    id: 'keys.rotate',
+    render,
+    ...(readsState ? { loadState: async () => STATE, stateVersion: () => '7' } : {}),
+  } as unknown as AdminOperation;
   return { get: (id: string) => (id === operation.id ? operation : undefined) };
 }
+
+/** The state the approval of {@link APPROVAL} was filed against. */
+const STATE = { comment: `old${ZWSP}` };
 
 const APPROVAL: RenderableApproval = {
   operationId: 'keys.rotate',
@@ -40,16 +51,18 @@ const APPROVAL: RenderableApproval = {
     body: { comment: `rotate${LRI}now` },
   },
   reason: `Please approve <b>now</b>${RLO}gnp.exe\n`,
+  state: STATE,
 };
 
 const rotate = (request: RenderInput) => {
   const params = request.params as { keyId: string };
   const body = request.body as { comment: string };
+  const state = request.state as { comment: string };
   return {
     title: `Rotate the signing key ${params.keyId}`,
     fields: [
       { label: 'Key', value: params.keyId },
-      { label: 'Comment', value: body.comment, before: `old${ZWSP}` },
+      { label: 'Comment', value: body.comment, before: state.comment },
     ],
   };
 };
@@ -178,8 +191,11 @@ describe('the display rules (#512, ADR-019 Decision 6)', () => {
       params: { realmId: 'r', keyId: `signing${RLO}1` },
       query: {},
       body: { comment: `rotate${LRI}now` },
+      state: STATE,
     });
     expect(Object.isFrozen(seen?.params)).toBe(true);
+    expect(Object.isFrozen(seen?.state)).toBe(true);
+    expect(seen?.state).not.toBe(STATE);
     expect(JSON.stringify(seen)).not.toContain('Please approve');
   });
 
@@ -207,6 +223,105 @@ describe('the display rules (#512, ADR-019 Decision 6)', () => {
         renderOperation(APPROVAL, registryOf(render as unknown as AdminOperation['render']))
       ).toThrow(ApprovalRenderError);
     }
+  });
+});
+
+// Issue #902: a value a change replaces (`before`, ADR-020 §5) is shown from
+// the state the approval is filed against, whose version it binds, never
+// from the request.
+describe('the value a change replaces (#902)', () => {
+  /** A request whose body claims what the stored value is. */
+  const CLAIMING: RenderableApproval = {
+    ...APPROVAL,
+    request: {
+      ...APPROVAL.request,
+      body: { comment: 'new', before: 'forged by the requester' },
+    },
+    reason: 'the stored comment is forged by the requester',
+    state: { comment: 'stored' },
+  };
+
+  /** A renderer that shows the comment beside the value it replaces, from `from`. */
+  const comparing = (from: 'state' | 'body') => (request: RenderInput) => {
+    const body = request.body as { comment: string; before?: string };
+    const state = request.state as { comment: string } | undefined;
+    return {
+      title: 'Change the comment',
+      fields: [
+        {
+          label: 'Comment',
+          value: body.comment,
+          before: from === 'state' ? (state?.comment ?? '(no state)') : String(body.before),
+        },
+      ],
+    };
+  };
+
+  // Acceptance criterion: a renderer that sets `before` gets the loaded
+  // state, and a requester-supplied value cannot appear as `before`.
+  it('gives the renderer of an operation that reads state the state it was filed against, and shows its value as before', () => {
+    const display = renderOperation(CLAIMING, registryOf(comparing('state')));
+    expect(display.fields).toEqual([{ label: 'Comment', value: 'new', before: 'stored' }]);
+    expect(display.fields.map((field) => field.before).join(' ')).not.toContain('forged');
+  });
+
+  it('files nothing for an operation that reads no state whose renderer shows a before', () => {
+    // Without a state, a `before` could only repeat the request: here, the
+    // value its body claims is stored.
+    for (const from of ['body', 'state'] as const) {
+      expect(() => renderOperation(CLAIMING, registryOf(comparing(from), false)), from).toThrow(
+        /reads no state/
+      );
+    }
+    // A state handed in beside such an operation is not one its approval
+    // binds: the renderer never gets it.
+    let seen: RenderInput | undefined;
+    renderOperation(
+      CLAIMING,
+      registryOf((request) => {
+        seen = request;
+        return { title: 'Change the comment' };
+      }, false)
+    );
+    expect(seen !== undefined && 'state' in seen).toBe(false);
+  });
+
+  it('counts a before the field inherits, and not one left undefined', () => {
+    const inherited = () => ({
+      title: 'Change the comment',
+      fields: [
+        Object.assign(Object.create({ before: 'stored' }), { label: 'Comment', value: 'new' }),
+      ],
+    });
+    expect(() => renderOperation(CLAIMING, registryOf(inherited, false))).toThrow(/reads no state/);
+    const unset = () => ({
+      title: 'Change the comment',
+      fields: [{ label: 'Comment', value: 'new', before: undefined }],
+    });
+    expect(renderOperation(CLAIMING, registryOf(unset, false)).fields).toEqual([
+      { label: 'Comment', value: 'new' },
+    ]);
+  });
+
+  it('files nothing for an operation that reads state when no state was read', () => {
+    const unread: RenderableApproval = { ...CLAIMING, state: undefined };
+    expect(() => renderOperation(unread, registryOf(comparing('body')))).toThrow(
+      ApprovalRenderError
+    );
+  });
+
+  it('shows the fields of an operation that reads no state when none has a before', () => {
+    const display = renderOperation(
+      CLAIMING,
+      registryOf(
+        (request) => ({
+          title: 'Change the comment',
+          fields: [{ label: 'Comment', value: (request.body as { comment: string }).comment }],
+        }),
+        false
+      )
+    );
+    expect(display.fields).toEqual([{ label: 'Comment', value: 'new' }]);
   });
 });
 

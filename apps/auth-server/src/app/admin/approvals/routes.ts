@@ -139,7 +139,7 @@ const approvalSchema = z
       .nullable()
       .meta({
         description:
-          'The operation as an approver sees it, rendered from the request when the approval was filed and stored then: typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead.',
+          "The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead.",
       }),
   })
   .meta({ description: 'An approval request for one request of a security operation.' });
@@ -341,9 +341,10 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       };
 
       // An operation that reads state is filed against the state it meets
-      // now (#517): its renderer shows the values the request replaces, and
-      // the approval approves the request against that version only. A
-      // request the state makes invalid is refused here, never filed.
+      // now (#517): its renderer shows the values the request replaces from
+      // that state, never from the request (#902), and the approval approves
+      // the request against that version only. A request the state makes
+      // invalid is refused here, never filed.
       let state: unknown;
       let stateVersion: string | null = null;
       if (operation.loadState !== undefined) {

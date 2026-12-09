@@ -444,6 +444,112 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     expect((await read(realm.id, editor.token)).etag).toBe(moved.headers['etag']);
   });
 
+  // #902: the approver is shown, as the value a change replaces, the value
+  // stored when the approval is filed: the requester can name neither it nor
+  // the state it comes from.
+  it('shows the approver the stored value as before, never one the requester supplies (#902)', async () => {
+    const realm = await tenant('alpha');
+    const requester = await adminWith(realm.id, 'security-admin');
+    const editor = await adminWith(realm.id, 'editor', 'qauth:admin:read qauth:admin:write');
+    const { etag, body } = await read(realm.id, requester.token);
+    const readScore = body.policies.password.minScore;
+    const lowered = { password: { minScore: readScore - 1 } };
+    const approvalsUrl = `${realmPath(realm.id)}/approvals`;
+
+    // A filing names only the request: not the state, not what is shown,
+    // and not a value its patch would replace.
+    for (const claim of [
+      { state: { password: { minScore: readScore + 2 } } },
+      { display: { title: 'Nothing changes', fields: [] } },
+      { body: { password: { minScore: readScore - 1, before: readScore + 2 } } },
+    ]) {
+      const refused = await send('POST', approvalsUrl, requester.token, {
+        operation: 'realms.policies.update',
+        body: lowered,
+        ...claim,
+      });
+      expect(refused.statusCode, JSON.stringify(claim)).toBe(400);
+    }
+
+    // The score moves after the requester read it.
+    const raised = await patch(
+      realm.id,
+      editor.token,
+      { password: { minScore: readScore + 1 } },
+      etag
+    );
+    expect(raised.statusCode, raised.body).toBe(200);
+
+    const filed = await send('POST', approvalsUrl, requester.token, {
+      operation: 'realms.policies.update',
+      body: lowered,
+      reason: `Lower the score from ${readScore + 2}`,
+    });
+    expect(filed.statusCode, filed.body).toBe(201);
+    const { display } = filed.json<{
+      display: { fields: { label: string; value: string; before?: string }[] };
+    }>();
+    expect(display.fields).toContainEqual({
+      label: 'password.minScore',
+      before: String(readScore + 1),
+      value: String(readScore - 1),
+    });
+    expect(display.fields.map((field) => field.before)).not.toContain(String(readScore));
+    expect(display.fields.map((field) => field.before)).not.toContain(String(readScore + 2));
+  });
+
+  // #902: an approval binds the version of the policies its approver was
+  // shown. Once they moved, a retry with it finds no approval, whichever
+  // version its If-Match names; filed again, the change runs.
+  it('refuses an approved patch once the policies moved, as a changed request (#902)', async () => {
+    const realm = await tenant('alpha');
+    const requester = await adminWith(realm.id, 'security-admin');
+    const editor = await adminWith(realm.id, 'editor', 'qauth:admin:read qauth:admin:write');
+    const { etag: filedAgainst, body } = await read(realm.id, requester.token);
+    const lowered = { password: { minScore: body.policies.password.minScore - 1 } };
+    const { approvalId } = await fileAndApprove(realm.id, requester, lowered);
+
+    // Another admin changes a policy the patch does not name.
+    const moved = await patch(
+      realm.id,
+      editor.token,
+      { tokens: { accessTokenLifespanSeconds: 300 } },
+      filedAgainst
+    );
+    expect(moved.statusCode, moved.body).toBe(200);
+    const current = moved.headers['etag'] as string;
+    expect(current).not.toBe(filedAgainst);
+
+    // Against the version it was filed for, the call meets another one: 412.
+    const stale = await patch(realm.id, requester.token, lowered, filedAgainst, {
+      'qauth-approval': approvalId,
+    });
+    expect(stale.statusCode, stale.body).toBe(412);
+    // Against the version that stands now, it is not the request approved.
+    for (const ifMatch of [current, '*']) {
+      const retried = await patch(realm.id, requester.token, lowered, ifMatch, {
+        'qauth-approval': approvalId,
+      });
+      expect(retried.statusCode, `${ifMatch}: ${retried.body}`).toBe(403);
+      expect(retried.json()).toMatchObject({ code: 'approval_required' });
+    }
+
+    // Nothing ran, and the approval was not used.
+    const unchanged = await read(realm.id, requester.token);
+    expect(unchanged.etag).toBe(current);
+    expect(unchanged.body.policies.password.minScore).toBe(body.policies.password.minScore);
+    const { rows } = await app().dbPool.query<{ status: string }>(
+      'SELECT status FROM admin_approvals WHERE id = $1',
+      [approvalId]
+    );
+    expect(rows).toEqual([{ status: 'approved' }]);
+
+    // Filed against the policies as they stand, it runs.
+    const { done } = await approvedPatch(realm.id, requester, lowered);
+    expect(done.statusCode, done.body).toBe(200);
+    expect(done.json<RealmBody>().policies.password.minScore).toBe(lowered.password.minScore);
+  });
+
   // Scenario 7, and the bound of d-1102-02.
   it('answers 400 validation_error for a field the policies do not have, and 422 for a value out of bounds', async () => {
     const realm = await tenant('alpha');

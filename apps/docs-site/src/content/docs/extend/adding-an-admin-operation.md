@@ -146,7 +146,9 @@ A security operation runs only with an approval, and the approver decides from w
 shows: a title and a list of fields, each a `label` and a `value`, with the `before` it replaces
 for a change. It gets the filed request and, for an operation with `loadState`, the state the
 approval was filed against, which the approval is bound to: a call after the state moved does not
-run on it. Never show a secret: `realms.policies.update` shows a secret field only as whether it
+run on it. Take `before` from that state, never from the request: an operation without
+`loadState` shows no `before`, and an approval whose renderer shows one is never filed. Never
+show a secret: `realms.policies.update` shows a secret field only as whether it
 was set and whether the patch sets or clears it. The display caps the number and the length of
 the fields (`apps/auth-server/src/app/admin/approvals/display.ts`), and shows the requester's
 reason beside them as quoted text, never as part of the rendering.

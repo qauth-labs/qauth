@@ -878,7 +878,12 @@ function refusedApproval(
  * `QAuth-Approval` header names, in the realm it acts on, whose `op_hash`
  * is the one this call's canonical request hashes to with the approval's
  * nonce (the same operation, method, path parameters, query, body, realm and
- * requester), approved and unexpired. Any other answers `approval_required`.
+ * requester, and for an operation that reads state the same version of it),
+ * approved and unexpired. Any other answers `approval_required`. For an
+ * operation that reads state, a call after the state moved runs on no
+ * approval filed before (#902): one whose `If-Match` names the version filed
+ * against is answered 412 before this stage, and one that names the new
+ * version, or `*`, is a changed request.
  * The operation's transaction then consumes it ({@link inTransaction}).
  *
  * `approvals.create` and `approvals.cancel` are classified `security` by the
