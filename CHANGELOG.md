@@ -910,8 +910,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does not send stays, such as a registered `error` beside the `code` of a
   success. Dynamic registration, `/api/clients`, the admin API, CIMD
   documents, the seed manifest and `SYSTEM_CLIENT_REDIRECT_URI` now refuse a
-  redirect URI (or post-logout redirect URI) whose query carries `code`,
-  `state`, `iss`, `error`, `error_description` or `error_uri`, with
+  redirect URI whose query carries `code`, `state`, `iss`, `error`,
+  `error_description` or `error_uri`, with
   `invalid_redirect_uri` where the path answers RFC 7591 codes. A query of
   other parameters, such as `?tab=1`, still registers. A CIMD client whose
   document lists such a URI no longer resolves at its next fetch.

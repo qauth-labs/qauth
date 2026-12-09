@@ -451,7 +451,12 @@ describe('isCimdClientIdShape', () => {
     });
 
     it('accepts URIs a redirect URI may be, and leaves the list out when omitted', () => {
-      const uris = ['https://notes.example.com/bye', 'com.example.notes:/bye'];
+      // The query rule of #929 is the redirect URI's alone.
+      const uris = [
+        'https://notes.example.com/bye',
+        'com.example.notes:/bye',
+        'https://notes.example.com/bye?state=a',
+      ];
       expect(
         manifestSchema.parse(logoutClient(uris)).clients?.[0].post_logout_redirect_uris
       ).toEqual(uris);
@@ -462,10 +467,6 @@ describe('isCimdClientIdShape', () => {
 
     it.each([
       ['a URI the consent screen cannot show', 'https://notes_app.example.com/bye'],
-      [
-        'a query carrying an authorization response parameter (#929)',
-        'https://notes.example.com/bye?state=a',
-      ],
       ['a relative reference', '/bye'],
     ])('refuses %s, naming it', (_label, uri) => {
       const result = manifestSchema.safeParse(logoutClient(['https://notes.example.com/bye', uri]));

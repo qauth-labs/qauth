@@ -90,21 +90,27 @@ const verifiedDomainZ = z.string().transform((value, ctx) => {
 });
 
 /**
- * One redirect URI: a URL the consent screen can show where the code goes to
- * (ADR-019 Decision 6, #593), whose query carries no parameter of the
- * authorization response (OAuth 2.1, draft-ietf-oauth-v2-1@17 §2.3, #929). A
- * post-logout redirect URI (#675) passes the same rule.
+ * A URL the consent screen can show where the code goes to (ADR-019 Decision
+ * 6, #593). A post-logout redirect URI (#675) passes this rule.
  */
-const redirectUriZ = z
-  .url()
-  .refine((uri) => redirectTarget(uri) !== undefined, {
-    error: (issue) =>
-      `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
-  })
-  .refine((uri) => authorizationResponseParameterIn(uri) === undefined, {
+const showableUriZ = z.url().refine((uri) => redirectTarget(uri) !== undefined, {
+  error: (issue) =>
+    `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
+});
+
+/**
+ * One redirect URI: a {@link showableUriZ} whose query carries no parameter of
+ * the authorization response (OAuth 2.1, draft-ietf-oauth-v2-1@17 §2.3, #929).
+ * The rule is the redirect URI's alone: a logout's answer is no authorization
+ * response.
+ */
+const redirectUriZ = showableUriZ.refine(
+  (uri) => authorizationResponseParameterIn(uri) === undefined,
+  {
     error: (issue) =>
       `"${String(issue.input)}": the query carries "${authorizationResponseParameterIn(String(issue.input))}", a parameter of the authorization response, which a redirect URI must not carry`,
-  });
+  }
+);
 
 export const clientSpecSchema = z
   .object({
@@ -136,7 +142,7 @@ export const clientSpecSchema = z
     // end-session route may send the browser after a logout, matched exactly.
     // Each entry passes the redirect URI rule. Omitted ⇒ `[]` ⇒ never
     // redirect.
-    post_logout_redirect_uris: z.array(redirectUriZ).optional(),
+    post_logout_redirect_uris: z.array(showableUriZ).optional(),
     // OpenID Connect Back-Channel Logout 1.0 §2.2 (#624): where QAuth POSTs a
     // logout token when a session that signed a user in to this client ends.
     // An https URI with no credentials and no fragment. The operator sets it

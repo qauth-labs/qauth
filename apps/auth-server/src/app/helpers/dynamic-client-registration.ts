@@ -96,6 +96,24 @@ export function registrationSchemaError(
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', '::1', 'localhost']);
 
 export function validateRedirectUri(uri: string, customSchemes: readonly string[]): void {
+  validateRedirectUriForm(uri, customSchemes);
+  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the server adds the
+  // response's parameters to this query, so one already in it makes the
+  // response ambiguous.
+  const responseParameter = authorizationResponseParameterIn(uri);
+  if (responseParameter !== undefined) {
+    rejectRegistration(
+      'invalid_redirect_uri',
+      `redirect_uri must not carry the authorization response parameter "${responseParameter}" in its query`
+    );
+  }
+}
+
+/**
+ * The form a redirect URI and a post-logout redirect URI both take: every rule
+ * of {@link validateRedirectUri} but the query rule of #929.
+ */
+function validateRedirectUriForm(uri: string, customSchemes: readonly string[]): void {
   // `new URL()` silently deletes an ASCII tab, LF or CR, so it would accept a
   // URI carrying one, and the value is stored as sent. The authorization
   // endpoint trims the requested redirect_uri and refuses one with such a
@@ -121,17 +139,6 @@ export function validateRedirectUri(uri: string, customSchemes: readonly string[
   // Reject fragments per RFC 6749 §3.1.2
   if (parsed.hash && parsed.hash.length > 0) {
     rejectRegistration('invalid_redirect_uri', 'redirect_uri must not include a fragment');
-  }
-
-  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the server adds the
-  // response's parameters to this query, so one already in it makes the
-  // response ambiguous.
-  const responseParameter = authorizationResponseParameterIn(uri);
-  if (responseParameter !== undefined) {
-    rejectRegistration(
-      'invalid_redirect_uri',
-      `redirect_uri must not carry the authorization response parameter "${responseParameter}" in its query`
-    );
   }
 
   if (redirectTarget(uri) === undefined) {
@@ -174,14 +181,15 @@ export function validateRedirectUri(uri: string, customSchemes: readonly string[
  * OpenID Connect RP-Initiated Logout 1.0 §3.1 (#675): a
  * `post_logout_redirect_uris` entry passes the same rule as a redirect URI
  * ({@link validateRedirectUri}): the end-session route sends the browser
- * there, so it clears the bar a redirect URI clears. A refusal is
- * `invalid_client_metadata`, since `invalid_redirect_uri` names the
- * `redirect_uris` field (RFC 7591 §3.2.2), and its description names the
- * field.
+ * there, so it clears the bar a redirect URI clears. The query rule of #929
+ * is the authorization response's (OAuth 2.1 §2.3) and is left out: a
+ * logout's answer is not one. A refusal is `invalid_client_metadata`, since
+ * `invalid_redirect_uri` names the `redirect_uris` field (RFC 7591 §3.2.2),
+ * and its description names the field.
  */
 export function validatePostLogoutRedirectUri(uri: string, customSchemes: readonly string[]): void {
   try {
-    validateRedirectUri(uri, customSchemes);
+    validateRedirectUriForm(uri, customSchemes);
   } catch (err) {
     if (!(err instanceof InvalidRedirectUriError)) throw err;
     rejectRegistration(

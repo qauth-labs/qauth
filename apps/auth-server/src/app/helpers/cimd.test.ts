@@ -763,7 +763,12 @@ describe('toCimdClientInsert — post_logout_redirect_uris (OpenID Connect RP-In
   });
 
   it('materialises the URIs a redirect URI may be, verbatim', () => {
-    const uris = ['https://app.example.com/signed-out', 'http://127.0.0.1/signed-out'];
+    const uris = [
+      'https://app.example.com/signed-out',
+      'http://127.0.0.1/signed-out',
+      // The query rule of #929 is a redirect URI's alone.
+      'https://app.example.com/signed-out?state=a',
+    ];
     const doc = cimdDocumentSchema.parse(validDoc({ post_logout_redirect_uris: uris }));
     expect(toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL).postLogoutRedirectUris).toEqual(
       uris

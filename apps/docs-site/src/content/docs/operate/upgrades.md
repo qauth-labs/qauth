@@ -1092,11 +1092,9 @@ query carries a parameter of the authorization response: `code`, `state`,
 it: the server adds those parameters to the redirect URI's query, so the
 response would carry one twice, or a registered `error` beside its `code`, and
 the client could read either. Dynamic registration and `/api/clients` answer
-such a URI with `invalid_redirect_uri`, and the admin API refuses it too. A
-post-logout redirect URI passes the same rule: a CIMD document that lists such
-a URI among its `post_logout_redirect_uris` registers none, so the end-session
-route stops redirecting for that client. A client stored before the upgrade
-with such a redirect URI:
+such a URI with `invalid_redirect_uri`, and the admin API refuses it too. The
+rule is a redirect URI's only: a post-logout redirect URI may still carry such
+a parameter. A client stored before the upgrade with such a redirect URI:
 
 - **A CIMD client** whose document lists one no longer resolves once the
   server fetches its document again, as for a URI the consent screen cannot

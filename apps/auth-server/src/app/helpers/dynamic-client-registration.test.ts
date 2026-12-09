@@ -451,6 +451,12 @@ describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.
     expect(register(uris).postLogoutRedirectUris).toEqual(uris);
   });
 
+  it("registers a URI whose query carries an authorization response parameter: that rule (#929) is the redirect URI's", () => {
+    expect(register(['https://app.example/bye?state=a']).postLogoutRedirectUris).toEqual([
+      'https://app.example/bye?state=a',
+    ]);
+  });
+
   it('carries the deployment custom schemes through (#774)', () => {
     expect(register(['myapp:/bye'], ['myapp']).postLogoutRedirectUris).toEqual(['myapp:/bye']);
     expect(() => register(['myapp:/bye'])).toThrow(InvalidClientMetadataError);
@@ -460,10 +466,6 @@ describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.
     ['plain http to a non-loopback host', 'http://app.example/bye'],
     ['a fragment', 'https://app.example/bye#x'],
     ['a URI the consent screen cannot show', 'https://app_x.example/bye'],
-    [
-      'a query carrying an authorization response parameter (#929)',
-      'https://app.example/bye?state=a',
-    ],
     ['javascript:', 'javascript:alert(1)'],
     ['a relative reference', '/bye'],
     ['a line break', 'https://app.example/b\nye'],
