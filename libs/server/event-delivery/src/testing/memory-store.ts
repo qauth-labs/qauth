@@ -27,6 +27,8 @@ export interface MemoryRow {
   lockedUntil: number | null;
   lastStatusCode: number | null;
   lastErrorClass: string | null;
+  /** Every attempt recorded, oldest first: the delivery history. */
+  readonly history: Array<Exclude<DeliveryAttemptRecord, { result: 'hold' }> & { attempt: number }>;
 }
 
 export interface MemoryStore extends DeliveryStore {
@@ -129,6 +131,7 @@ export function createMemoryStore(): MemoryStore {
               lockedUntil: null,
               lastStatusCode: null,
               lastErrorClass: null,
+              history: [],
             });
             deliveries += 1;
           }
@@ -197,6 +200,7 @@ export function createMemoryStore(): MemoryStore {
         row.nextAttemptAt = outcome.nextAttemptAt;
         return true;
       }
+      row.history.push({ ...outcome, attempt: claim.attempt });
       row.status = outcome.result === 'retry' ? 'pending' : outcome.result;
       row.lockedUntil = null;
       if (outcome.result === 'retry') row.nextAttemptAt = outcome.nextAttemptAt;

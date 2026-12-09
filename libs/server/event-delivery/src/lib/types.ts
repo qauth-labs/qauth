@@ -167,23 +167,36 @@ export interface DeliveryContext {
 }
 
 /**
+ * The longest response excerpt an attempt keeps in the delivery history, in
+ * characters (#538). The role cuts a longer one to this length.
+ */
+export const RESPONSE_EXCERPT_MAX_LENGTH = 256;
+
+/**
  * How one attempt ended.
  *
  * `errorClass` is a short lower-case word such as `timeout`, `http_status`
  * or `destination_blocked`, never a message: it is stored and shown in the
  * delivery history. A route never puts a secret, a token or a response body
  * in it.
+ *
+ * `responseExcerpt` is the start of what the destination answered, at most
+ * {@link RESPONSE_EXCERPT_MAX_LENGTH} characters, kept in the delivery
+ * history beside the attempt (#538): a route that keeps one makes it with
+ * {@link responseExcerptOf}, and never from anything but the response.
  */
 export type DeliveryOutcome =
   | {
       readonly ok: true;
       /** The status the destination answered, when it answered over HTTP. */
       readonly statusCode?: number;
+      readonly responseExcerpt?: string;
     }
   | {
       readonly ok: false;
       readonly errorClass: string;
       readonly statusCode?: number;
+      readonly responseExcerpt?: string;
       /**
        * `false` for a refusal no retry can change, such as a destination that
        * no longer exists: the delivery ends `failed` at once. Retried by default.
@@ -237,7 +250,32 @@ export interface DeliveryRoute {
     event: EventEnvelope,
     context: DeliveryContext
   ): Promise<DeliveryOutcome>;
+
+  /**
+   * Called once a delivery has finished for good and the store recorded it:
+   * delivered, or failed after its last attempt or on a final refusal (#538).
+   * Not called for a retry or a hold, nor when the claim had lost its lease,
+   * so a delivery another worker took over is not reported twice. The webhook
+   * route counts a subscription's failed events with it. A throw is logged;
+   * the delivery stays recorded as it is.
+   */
+  finished?(delivery: Delivery, finish: DeliveryFinish): Promise<void>;
 }
+
+/** How a delivery finished, as {@link DeliveryRoute.finished} hears it. */
+export type DeliveryFinish =
+  | {
+      readonly result: 'delivered';
+      readonly statusCode?: number;
+      /** When the outcome was recorded, in epoch milliseconds of the role's clock. */
+      readonly at: number;
+    }
+  | {
+      readonly result: 'failed';
+      readonly errorClass: string;
+      readonly statusCode?: number;
+      readonly at: number;
+    };
 
 /** The longest {@link DeliveryRoute.backfillMs}: 30 days. */
 export const ROUTE_BACKFILL_MAX_MS = 30 * 24 * 60 * 60 * 1000;
@@ -251,19 +289,36 @@ export interface ClaimedDelivery extends Delivery {
 }
 
 /**
+ * What the delivery history keeps of an attempt beside its outcome (#538):
+ * when the role handed it to the route, and the start of the destination's
+ * answer, when the route kept one.
+ */
+export interface DeliveryAttemptDetails {
+  /** When the attempt started, in epoch milliseconds of the role's clock. */
+  readonly startedAt?: number;
+  /** At most {@link RESPONSE_EXCERPT_MAX_LENGTH} characters of the answer. */
+  readonly responseExcerpt?: string;
+}
+
+/**
  * How an attempt ended, as the store records it. `hold` is no attempt: the
  * store gives back the attempt the claim counted, keeps the last failure as
- * it was, and makes the delivery due again at `nextAttemptAt`.
+ * it was, and makes the delivery due again at `nextAttemptAt`. Every other
+ * outcome is an attempt, and the store keeps it in the delivery history.
  */
 export type DeliveryAttemptRecord =
-  | { readonly result: 'delivered'; readonly statusCode?: number }
-  | {
+  | ({ readonly result: 'delivered'; readonly statusCode?: number } & DeliveryAttemptDetails)
+  | ({
       readonly result: 'retry';
       readonly nextAttemptAt: number;
       readonly statusCode?: number;
       readonly errorClass: string;
-    }
-  | { readonly result: 'failed'; readonly statusCode?: number; readonly errorClass: string }
+    } & DeliveryAttemptDetails)
+  | ({
+      readonly result: 'failed';
+      readonly statusCode?: number;
+      readonly errorClass: string;
+    } & DeliveryAttemptDetails)
   | { readonly result: 'hold'; readonly nextAttemptAt: number };
 
 /**

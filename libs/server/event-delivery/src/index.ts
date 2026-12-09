@@ -16,6 +16,7 @@ export {
   type SignerHeldDeliveries,
   startDeliveryRole,
 } from './lib/delivery-role';
+export { responseExcerptOf } from './lib/response-excerpt';
 export {
   checkRetrySchedule,
   DEFAULT_RETRY_SCHEDULE,
@@ -26,11 +27,13 @@ export {
 export {
   type ClaimedDelivery,
   type Delivery,
+  type DeliveryAttemptDetails,
   type DeliveryAttemptRecord,
   type DeliveryAttemptResult,
   type DeliveryClock,
   type DeliveryContext,
   type DeliveryDestination,
+  type DeliveryFinish,
   type DeliveryLogger,
   type DeliveryMetrics,
   type DeliveryOutcome,
@@ -40,6 +43,7 @@ export {
   type DestinationTypeRule,
   type EventSubjectRef,
   type EventTokenRequest,
+  RESPONSE_EXCERPT_MAX_LENGTH,
   ROUTE_BACKFILL_MAX_MS,
   type RouteDestination,
   type SignedEventToken,
