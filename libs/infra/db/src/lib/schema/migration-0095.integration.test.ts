@@ -5,9 +5,9 @@
  * Every code and refresh token stored before the migration reads `user`. From
  * then on a code inserted without the column, as the previous release inserts
  * it during a rolling upgrade, reads `user`; a refresh token inserted without
- * it takes the basis of the family it joins, so a rotation that release serves
- * keeps an administrative family administrative, and a token that starts a
- * family reads `user`. A token inserted with the column keeps it.
+ * it that starts a family, or joins a user family, reads `user`, and one that
+ * joins an administrative family is refused, since that release checks none
+ * of that family's bounds. A token inserted with the column keeps it.
  *
  * Requires Docker; self-skips without it. The schema is rebuilt from scratch
  * and upgraded through 0094, then 0095, so a later migration cannot change
@@ -184,25 +184,30 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
     expect(rows).toEqual([{ consent_basis: 'user' }]);
   });
 
-  it('gives a refresh token inserted without the column the basis of its family', async () => {
+  it('gives a refresh token inserted without the column the basis user, in a new or a user family', async () => {
     await migrate();
     const owner = await seedOwner();
-    // An administrative family and a user family, as the current release
-    // starts them; then a rotation of each as the previous release inserts
-    // it, and a family that release starts.
-    await seedToken(owner, 'a', FAMILY_A, 'administrative');
+    // A user family as the current release starts it; then a rotation of it
+    // as the previous release inserts it, and a family that release starts.
     await seedToken(owner, 'b', FAMILY_B, 'user');
-    await seedToken(owner, 'c', FAMILY_A);
     await seedToken(owner, 'd', FAMILY_B);
     await seedToken(owner, 'e', FAMILY_C);
 
-    expect(await tokenBases()).toEqual({
-      a: 'administrative',
-      b: 'user',
-      c: 'administrative',
-      d: 'user',
-      e: 'user',
+    expect(await tokenBases()).toEqual({ b: 'user', d: 'user', e: 'user' });
+  });
+
+  it('refuses a refresh token inserted without the column into an administrative family', async () => {
+    await migrate();
+    const owner = await seedOwner();
+    await seedToken(owner, 'a', FAMILY_A, 'administrative');
+
+    // The previous release rotating it: it would check neither the session
+    // nor the profile the family is bound to.
+    await expect(seedToken(owner, 'c', FAMILY_A)).rejects.toMatchObject({
+      code: '55000',
+      message: expect.stringMatching(/cannot rotate it \(#958\)/),
     });
+    expect(await tokenBases()).toEqual({ a: 'administrative' });
   });
 
   it('keeps the basis a writer gives', async () => {

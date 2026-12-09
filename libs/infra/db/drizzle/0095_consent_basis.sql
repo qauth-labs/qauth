@@ -35,13 +35,17 @@ ALTER TABLE "refresh_tokens" ALTER COLUMN "consent_basis" DROP DEFAULT;
 --> statement-breakpoint
 -- A writer that predates the column inserts no value: the previous release,
 -- which keeps serving on this schema during a rolling upgrade
--- (operate/upgrades). Its insert takes the basis of the family the token
--- joins, so a rotation it serves keeps an administrative family
--- administrative; a token that starts a family gets 'user', since that release
--- starts a family only under a stored consent or at /auth/login. Every token
--- of a family has the same basis. The current release always sets the
--- column, so the trigger never fires for it. NOT NULL is checked after BEFORE
--- triggers.
+-- (operate/upgrades), or after the application is rolled back with this
+-- migration left in place. A token that starts a family gets 'user', since
+-- that release starts a family only under a stored consent or at /auth/login,
+-- and so does its rotation of a user family. Its rotation of an
+-- administrative family is refused: that release checks neither the session
+-- nor the profile such a family is bound to, and would give it a token that
+-- outlives the session, so the family stops refreshing there instead (the
+-- request fails, the rotated token stays live for a current release, and the
+-- family still ends with its session). Every token of a family has the same
+-- basis. The current release always sets the column, so the trigger never
+-- fires for it. NOT NULL is checked after BEFORE triggers.
 --
 -- The function pins its search_path and names the table and the type with
 -- their schema, so no caller can swap in its own operators, tables or types.
@@ -55,6 +59,10 @@ BEGIN
     FROM public."refresh_tokens" t
     WHERE t."family_id" = NEW."family_id"
     LIMIT 1;
+  IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN
+    RAISE EXCEPTION 'refresh family % was started under administrative consent; a release that does not write consent_basis cannot rotate it (#958)', NEW."family_id"
+      USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
   NEW."consent_basis" := COALESCE(NEW."consent_basis", 'user'::public."consent_basis");
   RETURN NEW;
 END;

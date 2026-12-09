@@ -4,8 +4,9 @@
  * `consent_basis`, `user` or `administrative`. Both columns come with a
  * constant default, so no row is rewritten and every row already stored reads
  * `user`. On `refresh_tokens` the default is dropped at once and a trigger
- * fills the column for the previous release instead, so a rotation that
- * omits it keeps its family's basis.
+ * fills the column for the previous release instead: a rotation that omits it
+ * keeps a user family's basis, and is refused for an administrative family,
+ * whose bounds that release does not check.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -74,12 +75,16 @@ describe('migration 0095 (consent_basis on codes and refresh tokens)', () => {
     ]);
   });
 
-  it('fills a refresh token inserted without a basis from its family, only then', () => {
+  it('fills a refresh token inserted without a basis from its family, and refuses one for an administrative family', () => {
     const fill = statements.find((statement) =>
       statement.startsWith('CREATE FUNCTION "refresh_tokens_consent_basis_fill"()')
     );
     expect(fill).toContain('SET search_path = pg_catalog, pg_temp');
     expect(fill).toContain('FROM public."refresh_tokens" t WHERE t."family_id" = NEW."family_id"');
+    expect(fill).toContain(
+      `IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN RAISE EXCEPTION`
+    );
+    expect(fill).toContain("USING ERRCODE = 'object_not_in_prerequisite_state'");
     expect(fill).toContain(
       `NEW."consent_basis" := COALESCE(NEW."consent_basis", 'user'::public."consent_basis");`
     );
