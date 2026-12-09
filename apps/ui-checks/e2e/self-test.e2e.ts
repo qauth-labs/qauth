@@ -139,4 +139,14 @@ test.describe('the keyboard check', () => {
   test('passes a modal dialog that keeps focus inside it', async ({ page }) => {
     await checkKeyboard(page, url('modal'));
   });
+
+  test('judges the control a page focuses first against how it looks without focus', async ({
+    page,
+  }) => {
+    // Focus starts on Cancel and comes round to it again: its ring is not mistaken for its look.
+    await checkKeyboard(page, url('focus-wrap'));
+    // Focus starts on Cancel and never comes back to it: its focus is judged all the same.
+    const message = await failureOf(checkKeyboard(page, url('focus-start-hidden')));
+    expect(message).toContain('focus is not visible on <button> "Cancel"');
+  });
 });

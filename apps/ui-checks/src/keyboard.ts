@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { type ColorScheme, fail, openPage } from './page.js';
+import { type ColorScheme, fail, openPage, settle } from './page.js';
 
 /** A rectangle in document coordinates. */
 interface Region {
@@ -204,6 +204,21 @@ export async function checkKeyboard(
   const shot = (region: Region) =>
     page.screenshot({ clip: region, fullPage: true, animations: 'disabled', caret: 'hide' });
 
+  // An element the page focused itself (a dialog's first control) would show its focus in the
+  // shots below. Blur it first, so every element is judged against how it looks without focus;
+  // it gets focus back before the first Tab, so the walk starts where a user starts. A focus
+  // scope that puts focus straight back on a blur (React Aria's contained dialogs) keeps it: that
+  // element then counts as reached, and its focus is not judged.
+  const initial = await page.evaluate(focusedStop);
+  const startsOnCandidate = !initial.left && initial.index !== -1;
+  let refocus = false;
+  if (startsOnCandidate) {
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await settle(page);
+    const afterBlur = await page.evaluate(focusedStop);
+    refocus = afterBlur.left || afterBlur.index !== initial.index;
+  }
+
   // What each candidate looks like before any element has focus.
   const before = new Map<number, Buffer>();
   for (const candidate of candidates) {
@@ -213,10 +228,27 @@ export async function checkKeyboard(
   const problems: string[] = [];
   const reached = new Set<string>();
   const visited = new Set<number>();
-  // An element the page focused itself (a dialog's first control) counts as reached; Tab can
-  // leave it and come round to it again.
-  const initial = await page.evaluate(focusedStop);
-  if (!initial.left && initial.index !== -1) reached.add(candidates[initial.index].group);
+  if (startsOnCandidate) {
+    const candidate = candidates[initial.index];
+    reached.add(candidate.group);
+    visited.add(candidate.index);
+    if (refocus) {
+      await page.evaluate((index) => {
+        const elements = (window as unknown as { __uiChecksCandidates: HTMLElement[] })
+          .__uiChecksCandidates;
+        elements[index]?.focus();
+      }, initial.index);
+      await settle(page);
+      if (
+        !candidate.staticRing &&
+        (await shot(candidate.region)).equals(before.get(candidate.index) as Buffer)
+      ) {
+        problems.push(
+          `focus is not visible on ${candidate.description}: nothing changes when it has focus`
+        );
+      }
+    }
+  }
   const maxTabs = candidates.length * 2 + 10;
   let previous: Stop | undefined;
   let ended = false;
