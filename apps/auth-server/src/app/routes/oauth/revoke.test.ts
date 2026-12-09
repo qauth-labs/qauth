@@ -4,9 +4,18 @@ import {
   PqcSignatureUnavailableError,
 } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import {
+  CLIENT_ASSERTION_TYPE,
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientAssertionKey,
+  clientJwks,
+  signClientAssertion,
+} from '../../../testing/client-assertion';
 import { testRealm } from '../../../testing/request-realm';
+import { realmIssuer } from '../../helpers/realm-url';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
@@ -100,9 +109,17 @@ function createFastifyStub() {
     redis: {
       setex: vi.fn().mockResolvedValue('OK'),
       exists: vi.fn().mockResolvedValue(0),
+      // `SET … NX` as Redis answers it: the burn of a client assertion's
+      // `jti` (RFC 7523 §3) fails for a key already written.
+      set: vi.fn(async (key: string, value: string, ...options: unknown[]) => {
+        if (options.includes('NX') && written.has(key)) return null;
+        written.set(key, value);
+        return 'OK';
+      }),
     },
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
+  const written = new Map<string, string>();
 
   return { fastify: fastify as FastifyInstance, ctx, committed };
 }
@@ -649,5 +666,289 @@ describe('POST /oauth/revoke route (RFC 7009)', () => {
       { error: 'invalid_client', reason: 'client_authentication_failed' },
       { realmId: 'realm-1', actor: 'client' }
     );
+  });
+});
+
+/**
+ * `private_key_jwt` at the revocation endpoint (#626): a client registered for
+ * it authenticates with an RFC 7523 §2.2 assertion, under the token
+ * endpoint's rules, and revokes only its own tokens.
+ */
+describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009 §2.1, RFC 7523 §2.2, #626)', () => {
+  const BACKEND_ID = 'pkjwt-backend';
+  const ISSUER_ID = realmIssuer(REALM);
+  let key: ClientAssertionKey;
+  let unregisteredKey: ClientAssertionKey;
+
+  beforeAll(async () => {
+    key = await clientAssertionKey();
+    unregisteredKey = await clientAssertionKey();
+  });
+
+  /** The backend: registered for `private_key_jwt`, with `key`'s public half. */
+  function backend() {
+    return {
+      id: 'client-row-backend',
+      clientId: BACKEND_ID,
+      clientSecretHash: 'hashed-secret',
+      enabled: true,
+      audience: null,
+      grantTypes: ['authorization_code', 'refresh_token'],
+      scopes: [],
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwks: clientJwks(key),
+    };
+  }
+
+  /** A stub that knows the backend and the secret client {@link client}. */
+  async function setUp() {
+    const stub = createFastifyStub();
+    await revokeRoute(stub.fastify);
+    (stub.fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+      async (_realmId: string, clientId: string) => {
+        if (clientId === BACKEND_ID) return backend();
+        if (clientId === client.clientId) {
+          return { ...client, tokenEndpointAuthMethod: 'client_secret_basic' };
+        }
+        return undefined;
+      }
+    );
+    return stub;
+  }
+
+  /** The backend's refresh token, `rt-backend`, whose family is `fam-backend`. */
+  function storeBackendRefreshToken(fastify: FastifyInstance) {
+    (
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+    ).mockImplementation(async (_realmId: string, hash: string) =>
+      hash === 'hash:rt-backend'
+        ? {
+            id: 'rt-1',
+            oauthClientId: 'client-row-backend',
+            familyId: 'fam-backend',
+            userId: 'user-1',
+          }
+        : undefined
+    );
+  }
+
+  function revokeAs(
+    ctx: TestContext,
+    body: Record<string, string>,
+    headers: Record<string, string> = {}
+  ) {
+    const { reply } = makeReply();
+    const pending = ctx.handler!(
+      { id: 'req-1', body, ip: '127.0.0.1', headers: { 'user-agent': 'vitest', ...headers } },
+      reply
+    );
+    return { pending, reply };
+  }
+
+  /** The refusal every failure answers: the bare `invalid_client`, no reason on the wire. */
+  async function expectBareInvalidClient(pending: Promise<unknown>): Promise<void> {
+    const error = await pending.then(
+      () => undefined,
+      (caught: unknown) => caught
+    );
+    expect(error).toBeInstanceOf(InvalidClientError);
+    expect((error as InvalidClientError).errorDescription).toBeUndefined();
+  }
+
+  it('a private_key_jwt client revokes its own refresh token, authenticated by an assertion', async () => {
+    const { fastify, ctx, committed } = await setUp();
+    storeBackendRefreshToken(fastify);
+
+    const { pending, reply } = revokeAs(ctx, {
+      token: 'rt-backend',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID)),
+    });
+    await pending;
+
+    expect(reply.statusCode).toBe(200);
+    expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+      'fam-backend',
+      'client_revocation',
+      TX
+    );
+    expect(committed).toEqual([TX]);
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:token.revoked:v1-rc.0',
+      {},
+      expect.objectContaining({ userId: 'user-1', clientId: BACKEND_ID, actor: 'client' })
+    );
+    // No secret was checked: the assertion is the client's only credential.
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it('a private_key_jwt client revokes its own access token, and may leave client_id out (RFC 7521 §4.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    (
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+    ).mockResolvedValue(undefined);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
+      sub: BACKEND_ID,
+      clientId: BACKEND_ID,
+      jti: 'jti-backend',
+      exp: Math.floor(Date.now() / 1000) + 600,
+    });
+
+    const { pending, reply } = revokeAs(ctx, {
+      token: 'access-token',
+      token_type_hint: 'access_token',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID)),
+    });
+    await pending;
+
+    expect(reply.statusCode).toBe(200);
+    expect(fastify.redis.setex).toHaveBeenCalledTimes(1);
+  });
+
+  it('revokes nothing of another client: a refresh token of the secret client is a no-op that still answers 200', async () => {
+    const { fastify, ctx } = await setUp();
+    (
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
+    ).mockResolvedValue({
+      id: 'rt-2',
+      oauthClientId: client.id,
+      familyId: 'fam-secret-client',
+      userId: 'user-1',
+    });
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockRejectedValue(
+      new JWTInvalidError('not a JWT')
+    );
+
+    const { pending, reply } = revokeAs(ctx, {
+      token: 'rt-of-the-secret-client',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID)),
+    });
+    await pending;
+
+    expect(reply.statusCode).toBe(200);
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses an assertion whose aud is the token endpoint URL (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    storeBackendRefreshToken(fastify);
+
+    const { pending } = revokeAs(ctx, {
+      token: 'rt-backend',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID, {
+        audience: `${ISSUER_ID}/oauth/token`,
+      })),
+    });
+
+    await expectBareInvalidClient(pending);
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+    // The reason goes to the operator's log, never to the caller.
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: '/oauth/revoke',
+        reason: 'client_assertion signature or claims are invalid',
+      }),
+      'client authentication refused'
+    );
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:token.revocation_failed:v1-rc.0',
+      { error: 'invalid_client', reason: 'client_authentication_failed' },
+      { realmId: 'realm-1', actor: 'client' }
+    );
+  });
+
+  it('refuses an assertion whose aud holds the issuer next to another value (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    storeBackendRefreshToken(fastify);
+
+    const { pending } = revokeAs(ctx, {
+      token: 'rt-backend',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID, {
+        audience: [ISSUER_ID, 'https://rs.example.com'],
+      })),
+    });
+
+    await expectBareInvalidClient(pending);
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses a replayed jti: the second presentation of one assertion (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    storeBackendRefreshToken(fastify);
+    const fields = await clientAssertionFields(key, BACKEND_ID, ISSUER_ID);
+
+    await revokeAs(ctx, { token: 'rt-backend', ...fields }).pending;
+    const { pending } = revokeAs(ctx, { token: 'rt-backend', ...fields });
+
+    await expectBareInvalidClient(pending);
+    expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an assertion signed with a key the client did not register (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    storeBackendRefreshToken(fastify);
+
+    const { pending } = revokeAs(ctx, {
+      token: 'rt-backend',
+      client_assertion_type: CLIENT_ASSERTION_TYPE,
+      client_assertion: await signClientAssertion(unregisteredKey, BACKEND_ID, ISSUER_ID),
+    });
+
+    await expectBareInvalidClient(pending);
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses an assertion from a client registered for a secret, and a secret from a client registered for private_key_jwt', async () => {
+    const { fastify, ctx } = await setUp();
+    const secretClientKey = await clientAssertionKey();
+
+    await expectBareInvalidClient(
+      revokeAs(ctx, {
+        token: 'whatever',
+        ...(await clientAssertionFields(secretClientKey, client.clientId, ISSUER_ID)),
+      }).pending
+    );
+    await expectBareInvalidClient(
+      revokeAs(ctx, { token: 'whatever', client_id: BACKEND_ID, client_secret: 'secret' }).pending
+    );
+    const basic = `Basic ${Buffer.from(`${BACKEND_ID}:secret`).toString('base64')}`;
+    await expectBareInvalidClient(
+      revokeAs(ctx, { token: 'whatever' }, { authorization: basic }).pending
+    );
+    // Neither falls back to the other mechanism: no secret is hashed.
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request that presents a secret and an assertion with invalid_client, checking neither (RFC 6749 §2.3)', async () => {
+    const { fastify, ctx } = await setUp();
+    storeBackendRefreshToken(fastify);
+    const assertion = await clientAssertionFields(key, BACKEND_ID, ISSUER_ID);
+    const basic = `Basic ${Buffer.from(`${client.clientId}:secret`).toString('base64')}`;
+
+    await expectBareInvalidClient(
+      revokeAs(ctx, { token: 'rt-backend', ...assertion }, { authorization: basic }).pending
+    );
+    await expectBareInvalidClient(
+      revokeAs(ctx, { token: 'rt-backend', client_secret: 'secret', ...assertion }).pending
+    );
+
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+    expect(fastify.redis.set).not.toHaveBeenCalled();
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+  });
+
+  it('refuses half an assertion pair, or none at all, rather than treating the caller as public', async () => {
+    const { fastify, ctx } = await setUp();
+    const { client_assertion } = await clientAssertionFields(key, BACKEND_ID, ISSUER_ID);
+
+    await expectBareInvalidClient(revokeAs(ctx, { token: 'x', client_assertion }).pending);
+    await expectBareInvalidClient(
+      revokeAs(ctx, { token: 'x', client_assertion_type: CLIENT_ASSERTION_TYPE }).pending
+    );
+    await expectBareInvalidClient(revokeAs(ctx, { token: 'x', client_id: BACKEND_ID }).pending);
+    expect(
+      fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked
+    ).not.toHaveBeenCalled();
   });
 });

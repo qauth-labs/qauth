@@ -5,7 +5,7 @@ import {
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
 import { ADMIN_API_AUDIENCE, isReservedAudience } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import { isSelfRegisteredClient, mayHoldAdminAudience } from './admin-audience';
@@ -471,11 +471,22 @@ export interface ClientAuthenticationOptions {
    * the absence of a credential must be `invalid_client`.
    */
   allowPublic: boolean;
+  /**
+   * Runs with the client found, once it may authenticate with the mechanism
+   * the request presents, and before that credential is checked: before the
+   * secret is hashed ({@link authenticateClient}'s `beforeSecretCheck`), or
+   * before the assertion's key set is read and its signature verified
+   * ({@link authenticateClientAssertion}'s `beforeSignatureCheck`). A caller
+   * refuses there what it would refuse after the check anyway (#750). It does
+   * not run for a request that presents no credential.
+   */
+  beforeCredentialCheck?: (client: OAuthClientLike) => Promise<void>;
 }
 
 /**
- * Authenticate the client of a token-endpoint request by whichever mechanism
- * it presented — the single entry point that covers all three.
+ * Authenticate the client of a token, revocation or introspection request
+ * (#626) by whichever mechanism it presented — the single entry point that
+ * covers all three.
  *
  * Dispatch is by what the REQUEST carries, and the mechanism is then checked
  * against what the CLIENT is registered for. Those are two separate gates on
@@ -508,12 +519,16 @@ export async function authenticateClientRequest(
       assertion: params.client_assertion as string,
       method: 'private_key_jwt',
     };
-    return authenticateClientAssertion(fastify, realm, creds);
+    return authenticateClientAssertion(fastify, realm, creds, {
+      beforeSignatureCheck: options.beforeCredentialCheck,
+    });
   }
 
   if (method === 'secret') {
     const creds = extractClientCredentials(request, params.client_id, params.client_secret);
-    return authenticateClient(fastify, realm.id, creds);
+    return authenticateClient(fastify, realm.id, creds, {
+      beforeSecretCheck: options.beforeCredentialCheck,
+    });
   }
 
   // No credential presented.
@@ -527,6 +542,33 @@ export async function authenticateClientRequest(
     params.client_id,
     params.client_secret
   );
+}
+
+/**
+ * The error a refused client authentication answers with: the bare
+ * `invalid_client`, its reason sent to the operator's log instead
+ * (ANT-2026-MW7I4DS4). Any other error is returned as it is.
+ *
+ * {@link authenticateClientAssertion} attaches a reason to its
+ * `invalid_client` (the secret path throws bare on purpose), and the error
+ * handler renders it as `error_description`. Told to a caller that did not
+ * authenticate, it is an oracle: which client ids are registered and enabled,
+ * how they authenticate, and what a `jwks_uri` fetch found, the address a
+ * blocked name resolved to included. The revocation and introspection
+ * endpoints answer with this, as the token endpoint does (#626).
+ */
+export function withoutClientAuthenticationReason(
+  log: FastifyBaseLogger,
+  request: Pick<FastifyRequest, 'id'>,
+  endpoint: string,
+  error: unknown
+): unknown {
+  if (!(error instanceof InvalidClientError) || !error.errorDescription) return error;
+  log.warn(
+    { reqId: request.id, endpoint, reason: error.errorDescription },
+    'client authentication refused'
+  );
+  return new InvalidClientError();
 }
 
 /**

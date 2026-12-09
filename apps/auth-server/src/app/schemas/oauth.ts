@@ -280,7 +280,9 @@ export type AssertionSigningAlg = (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED
 
 /**
  * The client-authentication parameters every token-endpoint grant accepts,
- * spread into each grant body so the surface can never drift between grants.
+ * spread into each grant body so the surface can never drift between grants,
+ * and into the revocation and introspection bodies (#626), which accept the
+ * same three mechanisms under the same rules.
  *
  * All four are optional at the SCHEMA level and the actual requirement is
  * decided by the handler, which knows the client's registered
@@ -302,7 +304,7 @@ export type AssertionSigningAlg = (typeof ASSERTION_SIGNING_ALG_VALUES_SUPPORTED
  * assertion. Adding these fields must not make any EXISTING client's
  * authentication easier to satisfy.
  */
-const clientAuthenticationFields = {
+export const clientAuthenticationFields = {
   client_id: clientIdParamSchema.optional(),
   client_secret: z.string().min(1).optional(),
   client_assertion_type: z.string().min(1).max(ASSERTION_TYPE_MAX_LENGTH).optional(),
@@ -701,31 +703,33 @@ export type TokenEndpointResponse = z.infer<typeof tokenEndpointResponseSchema>;
  * Token introspection request body (POST /oauth/introspect).
  * RFC 7662 2.1. Uses application/x-www-form-urlencoded in transport.
  *
- * `client_id` / `client_secret` are optional because clients may also
- * authenticate with `client_secret_basic` via the HTTP `Authorization`
- * header. The route handler enforces that at least one auth method is used.
+ * Client authentication comes from {@link clientAuthenticationFields}, as at
+ * the token endpoint (#626): `client_secret_post` in the body,
+ * `client_secret_basic` in the HTTP `Authorization` header, or the RFC 7523
+ * §2.2 `private_key_jwt` assertion. All are optional here; the route enforces
+ * that exactly one mechanism is used, and refuses a request with none.
  */
 export const introspectRequestSchema = z.object({
   token: z.string().min(1),
   token_type_hint: z.string().max(64).optional(),
-  client_id: clientIdParamSchema.optional(),
-  client_secret: z.string().min(1).optional(),
+  ...clientAuthenticationFields,
 });
 
 export type IntrospectRequest = z.infer<typeof introspectRequestSchema>;
 
 /**
  * Token revocation request body (POST /oauth/revoke).
- * RFC 7009 §2.1. The client authenticates with `client_secret_post` (body) or
- * `client_secret_basic` (Authorization header); the route enforces that at
- * least one auth method is used. `token_type_hint` is advisory only (§2.1):
- * the server still determines the actual token type.
+ * RFC 7009 §2.1. The client authenticates with {@link clientAuthenticationFields},
+ * as at the token endpoint (#626): `client_secret_post` (body),
+ * `client_secret_basic` (Authorization header) or the RFC 7523 §2.2
+ * `private_key_jwt` assertion; the route enforces that exactly one mechanism
+ * is used. `token_type_hint` is advisory only (§2.1): the server still
+ * determines the actual token type.
  */
 export const revokeRequestSchema = z.object({
   token: z.string().min(1),
   token_type_hint: z.enum(['access_token', 'refresh_token']).optional(),
-  client_id: clientIdParamSchema.optional(),
-  client_secret: z.string().min(1).optional(),
+  ...clientAuthenticationFields,
 });
 
 export type RevokeRequest = z.infer<typeof revokeRequestSchema>;

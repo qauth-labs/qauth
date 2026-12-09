@@ -12,7 +12,8 @@ import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit
  *   the client's own `introspection_rate_limit`, or the deployment's
  *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`. One resource
  *   server's calls never spend another's budget, whatever address either
- *   calls from. A client past it is refused before its secret is hashed;
+ *   calls from. A client past it is refused before its secret is hashed or
+ *   its assertion's signature verified (#626);
  * - **per realm and client address**, only the requests whose client
  *   authentication fails (`INTROSPECT_RATE_LIMIT`): an address past that
  *   count has every request refused before its credentials are checked, a
@@ -27,7 +28,7 @@ import { realmRateLimitKey, type RealmRateLimitSource } from './realm-rate-limit
 
 /**
  * The client a request to `/oauth/introspect` names, set by the route's first
- * step once the client is found and before its secret is checked. The
+ * step once the client is found and before its credential is checked. The
  * handler runs only once it authenticated.
  */
 export interface IntrospectionCaller {

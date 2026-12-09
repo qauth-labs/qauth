@@ -18,7 +18,10 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
-import { authenticateClient, extractClientCredentials } from '../../helpers/client-auth';
+import {
+  authenticateClientRequest,
+  withoutClientAuthenticationReason,
+} from '../../helpers/client-auth';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { getPqcSignature } from '../../helpers/hybrid-token';
 import {
@@ -44,12 +47,16 @@ import {
  * RFC 7662 token introspection endpoint.
  *
  * - Accepts access token in application/x-www-form-urlencoded body.
- * - Requires confidential client authentication (client_id + client_secret),
- *   checked before the handler, in the route's `preHandler`.
+ * - Requires confidential client authentication, checked before the
+ *   handler, in the route's `preHandler`, by the token endpoint's path and
+ *   rules (#626): `client_secret_basic`, `client_secret_post` or a
+ *   `private_key_jwt` assertion (RFC 7523 §2.2), one mechanism per request,
+ *   each only for a client registered for it.
  * - Counts each authenticated client's requests against its own budget
  *   (#750): the client's `introspection_rate_limit`, or
  *   `INTROSPECT_CLIENT_RATE_LIMIT`, per `INTROSPECT_RATE_WINDOW`; a client
- *   past it is refused before its secret is hashed. Per realm and address it
+ *   past it is refused before its secret is hashed or its assertion's
+ *   signature verified. Per realm and address it
  *   counts only the requests whose client authentication fails
  *   (`INTROSPECT_RATE_LIMIT`), and past that count refuses every request
  *   from the address before checking its credentials
@@ -184,12 +191,13 @@ export default async function (fastify: FastifyInstance) {
    * The route's first step: authenticate the calling client (RFC 7662 §2.1),
    * count it, and remember it for the handler.
    *
-   * Nothing is hashed for a request that would be refused anyway: an address
-   * past its count of refusals is refused (429) before its credentials are
-   * read, and a client past its budget before its secret is checked, so
-   * neither a stranger nor a client's own flood makes the server hash
-   * secrets without end. Past its budget the 429 answers whoever names the
-   * client; only a request that authenticates spends the budget.
+   * Nothing is checked for a request that would be refused anyway: an
+   * address past its count of refusals is refused (429) before its
+   * credentials are read, and a client past its budget before its secret is
+   * hashed or its assertion's signature verified, so neither a stranger nor a
+   * client's own flood makes the server check credentials without end. Past
+   * its budget the 429 answers whoever names the client; only a request that
+   * authenticates spends the budget.
    */
   async function authenticateCaller(request: FastifyRequest, reply: FastifyReply): Promise<void> {
     const startTime = Date.now();
@@ -201,13 +209,14 @@ export default async function (fastify: FastifyInstance) {
       if (!count.isAllowed && count.remaining === 0) tooManyRequests(reply, count);
     }
 
-    // Accept both `client_secret_post` (body) and `client_secret_basic`
-    // (Authorization header) per RFC 6749 §2.3.
+    // `client_secret_post` (body), `client_secret_basic` (Authorization
+    // header) or a `private_key_jwt` assertion, one per request (RFC 6749
+    // §2.3), as at the token endpoint (#626).
     let client;
     try {
-      const creds = extractClientCredentials(request, body.client_id, body.client_secret);
-      client = await authenticateClient(fastify, realm.id, creds, {
-        beforeSecretCheck: async (found) => {
+      client = await authenticateClientRequest(fastify, realm, request, body, {
+        allowPublic: false,
+        beforeCredentialCheck: async (found) => {
           rememberIntrospectionCaller(request, {
             realmId: realm.id,
             client: found,
@@ -242,7 +251,7 @@ export default async function (fastify: FastifyInstance) {
       if (refusals !== undefined && !refusals.isAllowed && refusals.isExceeded) {
         tooManyRequests(reply, refusals);
       }
-      throw err;
+      throw withoutClientAuthenticationReason(fastify.log, request, '/oauth/introspect', err);
     }
 
     if (callsByClient !== undefined) {

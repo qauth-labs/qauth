@@ -17,7 +17,8 @@ import type { RealmRow } from './request-realm';
 /**
  * `private_key_jwt` client authentication — RFC 7523 §2.2 + RFC 7521 §6.
  *
- * A confidential client authenticates at the token endpoint by presenting a
+ * A confidential client authenticates at the token, revocation and
+ * introspection endpoints (#626) by presenting a
  * short-lived JWT it signed with a private key whose PUBLIC half the
  * authorization server already holds (`oauth_clients.jwks` inline, or
  * `oauth_clients.jwks_uri` by reference — RFC 7591 §2). No shared secret ever
@@ -246,6 +247,18 @@ async function consumeAssertionJti(
   }
 }
 
+/** Options for {@link authenticateClientAssertion}. */
+export interface ClientAssertionOptions {
+  /**
+   * Runs with the client found, once it is registered for `private_key_jwt`,
+   * and before its key set is read and the assertion's signature verified: a
+   * caller refuses there what it would refuse after the check anyway, such as
+   * a client past its introspection budget (#750), without paying for the
+   * check or for a `jwks_uri` fetch. What it throws, the call throws.
+   */
+  readonly beforeSignatureCheck?: (client: OAuthClientLike) => Promise<void>;
+}
+
 /** Parameters carried by an RFC 7523 §2.2 client-authentication request. */
 export interface ClientAssertionCredentials {
   /** RFC 7521 §4.2 — `client_id` MAY be omitted when an assertion is present. */
@@ -271,7 +284,8 @@ export interface ClientAssertionCredentials {
 export async function authenticateClientAssertion(
   fastify: FastifyInstance,
   realm: ClientAssertionRealm,
-  creds: ClientAssertionCredentials
+  creds: ClientAssertionCredentials,
+  options: ClientAssertionOptions = {}
 ): Promise<OAuthClientLike> {
   // 1. The assertion type URN. Exact match only — `...:grant-type:jwt-bearer`
   //    differs from `...:client-assertion-type:jwt-bearer` by one path segment
@@ -320,6 +334,7 @@ export async function authenticateClientAssertion(
   if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
     throw new InvalidClientError('client is not registered for private_key_jwt');
   }
+  await options.beforeSignatureCheck?.(client);
 
   // 5. Verify the signature against the client's REGISTERED keys.
   const keySet = await resolveClientKeySet(fastify, client);

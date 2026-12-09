@@ -4,7 +4,10 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
-import { authenticateClient, extractClientCredentials } from '../../helpers/client-auth';
+import {
+  authenticateClientRequest,
+  withoutClientAuthenticationReason,
+} from '../../helpers/client-auth';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
@@ -20,8 +23,11 @@ import { type RevokeRequest, revokeRequestSchema } from '../../schemas/oauth';
  * - Accepts a `token` (access or refresh) in an
  *   `application/x-www-form-urlencoded` body, with an advisory
  *   `token_type_hint`.
- * - Requires confidential client authentication (client_secret_basic or
- *   client_secret_post), reusing the same path as introspection.
+ * - Requires confidential client authentication, by the token endpoint's
+ *   path and rules (#626): `client_secret_basic`, `client_secret_post` or a
+ *   `private_key_jwt` assertion (RFC 7523 §2.2) whose `aud` is the issuer
+ *   alone and whose `jti` is burned, one mechanism per request, each only for
+ *   a client registered for it. Introspection authenticates the same way.
  * - Only the client that owns a token may revoke it. A token belonging to a
  *   different client (or an unknown/invalid token) is a NO-OP — never an error,
  *   per RFC 7009 §2.2, so the endpoint cannot be used to probe token existence
@@ -76,11 +82,15 @@ export default async function (fastify: FastifyInstance) {
       const realm = requestRealm(request);
 
       // Confidential client authentication (RFC 7009 §2.1). A failure here is
-      // the ONLY non-200 outcome (`invalid_client`, §2.2.1).
+      // the ONLY non-200 outcome (`invalid_client`, §2.2.1). A secret or an
+      // assertion, as at the token endpoint (#626): a request that presents
+      // both, or neither, is refused, and so is a mechanism the client is not
+      // registered for.
       let client;
       try {
-        const creds = extractClientCredentials(request, body.client_id, body.client_secret);
-        client = await authenticateClient(fastify, realm.id, creds);
+        client = await authenticateClientRequest(fastify, realm, request, body, {
+          allowPublic: false,
+        });
       } catch (err) {
         // The caller did not authenticate: its claimed `client_id` is not
         // recorded as the event's client.
@@ -91,7 +101,7 @@ export default async function (fastify: FastifyInstance) {
           { realmId: realm.id, actor: 'client' }
         );
         await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.INTROSPECT);
-        throw err;
+        throw withoutClientAuthenticationReason(fastify.log, request, '/oauth/revoke', err);
       }
 
       // No token material is recorded; only the (advisory) hint. The user
