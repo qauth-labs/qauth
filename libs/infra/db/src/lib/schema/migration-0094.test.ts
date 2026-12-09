@@ -3,9 +3,12 @@
  * one row per attempt of a delivery, an index on `event_deliveries` for a
  * destination's history, `webhook_subscriptions_record_delivery`, through
  * which the delivery role counts a webhook subscription's failed events and
- * disables it, without an UPDATE grant on the table, and
+ * disables it, without an UPDATE grant on the table,
  * `event_deliveries_redeliver`, through which an admin sends a finished
- * webhook delivery again, without one either. A new, empty table, an index
+ * webhook delivery again, without one either, and
+ * `events_append_webhook_subscription_disabled`, through which the delivery
+ * role writes the event of a subscription it disabled, without an INSERT
+ * grant on `events`. A new, empty table, an index
  * and functions a release before this one never names, so nothing is
  * rewritten and a rolling upgrade is safe. Their behaviour against a real
  * Postgres is held by `repositories/event-deliveries.integration.test.ts` and
@@ -56,7 +59,7 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
   });
 
   it('creates one table, its foreign key, two indexes and two functions, and rewrites nothing', () => {
-    expect(statements).toHaveLength(8);
+    expect(statements).toHaveLength(10);
     expect(statements[0]).toMatch(/^CREATE TABLE "event_delivery_attempts" \(/);
     expect(statements[1]).toMatch(
       /^ALTER TABLE "event_delivery_attempts" ADD CONSTRAINT "event_delivery_attempts_delivery_id_event_deliveries_id_fk" FOREIGN KEY \("delivery_id"\) REFERENCES "public"\."event_deliveries"\("id"\) ON DELETE cascade/
@@ -73,8 +76,14 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
     expect(statements[7]).toBe(
       'REVOKE ALL ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint) FROM PUBLIC;'
     );
+    expect(statements[8]).toMatch(
+      /^CREATE FUNCTION "events_append_webhook_subscription_disabled"\(/
+    );
+    expect(statements[9]).toBe(
+      'REVOKE ALL ON FUNCTION "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) FROM PUBLIC;'
+    );
     const outsideTheFunctions = statements
-      .filter((_statement, index) => index !== 4 && index !== 6)
+      .filter((_statement, index) => index !== 4 && index !== 6 && index !== 8)
       .join('\n');
     expect(outsideTheFunctions).not.toMatch(
       /\b(DROP|DELETE FROM|INSERT INTO|RENAME|TRUNCATE)\b|^UPDATE\b/m
@@ -121,6 +130,39 @@ describe('migration 0094 (the delivery history and the sender’s failure count)
       'finished_at',
       'updated_at',
     ]);
+  });
+
+  it('appends only the disable event of a subscription the calling transaction disabled', () => {
+    const fn = statements[8];
+    expect(fn).toContain('SECURITY DEFINER');
+    expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
+    // The subscription: of the event's realm, disabled for failures, by this transaction.
+    expect(fn).toContain('s."realm_id" = p_realm_id');
+    expect(fn).toContain(`s."disabled_reason" = 'consecutive_failures'`);
+    expect(fn).toContain(
+      `s."xmin"::text = (pg_current_xact_id()::text::bigint % 4294967296)::text`
+    );
+    // The event: this one type, a system actor, no request, the data the count left.
+    expect(fn).toContain(
+      `p_type IS DISTINCT FROM 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0'`
+    );
+    expect(fn).toContain(`p_category IS DISTINCT FROM 'admin'`);
+    expect(fn).toContain(`p_actor_type IS DISTINCT FROM 'system'`);
+    for (const column of [
+      'p_actor_id',
+      'p_actor_delegation_chain',
+      'p_client_id',
+      'p_request_id',
+      'p_request_ip',
+      'p_request_user_agent',
+    ]) {
+      expect(fn, column).toContain(`${column} IS NOT NULL`);
+    }
+    expect(fn).toContain(
+      `jsonb_build_object('reason', 'consecutive_failures', 'consecutiveFailures', v_failures)`
+    );
+    expect(fn).toMatch(/INSERT INTO public\."events" \(/);
+    expect(fn).not.toMatch(/"xid"|"seq"/);
   });
 
   it('keeps no request, header, signature or whole answer: only an excerpt of the answer', () => {

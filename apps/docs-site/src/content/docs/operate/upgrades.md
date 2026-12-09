@@ -2250,15 +2250,16 @@ server refuses every approval link anyway.
 The `delivery` role now sends webhooks
 ([#538](https://github.com/qauth-labs/qauth/issues/538),
 [Receiving webhooks](/integrate/webhooks/)). Migration 0094 adds
-`event_delivery_attempts`, the delivery history, and two functions:
+`event_delivery_attempts`, the delivery history, and three functions:
 `webhook_subscriptions_record_delivery` counts a subscription's finished
 events and disables it after `WEBHOOK_DISABLE_AFTER_FAILURES` failed ones in a
-row, and `event_deliveries_redeliver` puts a finished delivery back in the
-queue for an admin. The `delivery` role reads a subscription's delivery
-columns, never its secret's reference, and writes the
-`webhook.subscription_disabled` event; `admin` reads the history. Neither gets
-`UPDATE` on `webhook_subscriptions` or `event_deliveries`: they change them
-through the functions alone.
+row, `events_append_webhook_subscription_disabled` writes the
+`webhook.subscription_disabled` event of a subscription the same transaction
+disabled, and `event_deliveries_redeliver` puts a finished delivery back in
+the queue for an admin. The `delivery` role reads a subscription's delivery
+columns, never its secret's reference; `admin` reads the history. Neither gets
+`UPDATE` on `webhook_subscriptions` or `event_deliveries`, and `delivery` gets
+no `INSERT` on `events`: they change them through the functions alone.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
@@ -2268,11 +2269,11 @@ applies the grants by hand applies, before the new version starts:
 ```sql
 GRANT INSERT ON "event_delivery_attempts" TO <delivery_role>;
 GRANT SELECT ON "event_delivery_attempts" TO <admin_role>;
-GRANT INSERT ON "events" TO <delivery_role>;
 GRANT SELECT ("id", "realm_id", "url", "event_types", "categories", "enabled") ON "webhook_subscriptions" TO <delivery_role>;
 GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid) TO <delivery_role>;
 GRANT EXECUTE ON FUNCTION "events_own_row"(uuid) TO <delivery_role>;
 GRANT EXECUTE ON FUNCTION "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer) TO <delivery_role>;
+GRANT EXECUTE ON FUNCTION "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) TO <delivery_role>;
 GRANT EXECUTE ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint) TO <admin_role>;
 ```
 

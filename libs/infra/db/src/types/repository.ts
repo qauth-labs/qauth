@@ -2357,6 +2357,45 @@ export interface EmitEvent<Type extends RegisteredEventType = RegisteredEventTyp
   data: EventDataOf<Type>;
 }
 
+/**
+ * The row {@link EventsRepository.emit} stores for a checked event: every
+ * column but `xid` and `seq`, which Postgres sets, and, for an admin event,
+ * the chain's `prevHash` and `hash` the call computed.
+ */
+export interface EventRowToWrite {
+  readonly id: string;
+  readonly realmId: string;
+  readonly category: EventCategory;
+  readonly type: string;
+  readonly time: number;
+  readonly actorType: string | null;
+  readonly actorId: string | null;
+  readonly actorDelegationChain: readonly string[] | null;
+  readonly subjectType: string | null;
+  readonly subjectId: string | null;
+  readonly clientId: string | null;
+  readonly requestId: string | null;
+  readonly requestIp: string | null;
+  readonly requestUserAgent: string | null;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly schemaVersion: number;
+  readonly prevHash?: Buffer;
+  readonly hash?: Buffer;
+}
+
+/** How {@link EventsRepository.emit} stores the row. */
+export interface EmitOptions {
+  /**
+   * Stores the checked row in place of the repository's own `INSERT`, in the
+   * same transaction (a savepoint of it, for an admin event): for a role that
+   * holds no `INSERT` on `events` and writes its one event through a function
+   * of its own, which checks the row (the delivery role's
+   * `webhook.subscription_disabled`, #538). An admin row is read back and
+   * checked against the chain as it is after the repository's own insert.
+   */
+  readonly write?: (tx: DbTransaction, row: EventRowToWrite) => Promise<void>;
+}
+
 /** An event read back from the store, with its place in the realm's stream. */
 export interface StoredEvent {
   /** The position of this event: reading on from it returns the events after it. */
@@ -2623,7 +2662,8 @@ export interface EventsRepository {
    */
   emit<Type extends RegisteredEventType>(
     tx: DbTransaction,
-    event: EmitEvent<Type>
+    event: EmitEvent<Type>,
+    options?: EmitOptions
   ): Promise<string>;
 
   /**

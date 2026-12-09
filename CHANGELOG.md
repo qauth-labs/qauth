@@ -32,9 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `webhooks.deliveries.redeliver`
   (`POST …/deliveries/{deliveryId}/redeliver`, a security operation with
   `webhooks.security`) sends a finished delivery again with the same
-  `webhook-id`. Migration 0094 adds `event_delivery_attempts` and two
+  `webhook-id`. Migration 0094 adds `event_delivery_attempts` and three
   `SECURITY DEFINER` functions, through which `delivery` counts failures and
-  `admin` redelivers with no `UPDATE` on either table; a deployment that
+  writes the one event it may, and `admin` redelivers, with no `UPDATE` on
+  either table and no `INSERT` on `events`; a deployment that
   applies grants by hand needs the new ones
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#webhook-delivery-needs-migration-0094s-grants)).
   The new page _Receiving webhooks_ shows how to verify a delivery with the

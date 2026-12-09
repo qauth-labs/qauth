@@ -3,6 +3,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import type {
   Database,
   DbTransaction,
+  EventRowToWrite,
   EventsRepository,
   WebhookDestinationsRepository,
   WebhookSubscriptionForDelivery,
@@ -22,6 +23,26 @@ const SUBSCRIPTION_DISABLED_EVENT = 'urn:qauth:event:webhook.subscription_disabl
 /** The most failed events in a row a subscription may be allowed (WEBHOOK_DISABLE_AFTER_FAILURES). */
 const DISABLE_AFTER_MAX = 1_000_000;
 
+/**
+ * Stores the `webhook.subscription_disabled` row through
+ * `events_append_webhook_subscription_disabled` (migration 0094): the
+ * delivery role holds no `INSERT` on `events` (ADR-019 Decision 8), and the
+ * function writes this one event, of a subscription the same transaction
+ * disabled, and no other.
+ */
+async function appendSubscriptionDisabled(tx: DbTransaction, row: EventRowToWrite): Promise<void> {
+  const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+  await tx.execute(sql`
+    select "events_append_webhook_subscription_disabled"(
+      ${row.id}::uuid, ${row.realmId}::uuid, ${row.category}::varchar, ${row.type}::varchar,
+      ${row.time}::bigint, ${row.actorType}::varchar, ${row.actorId}::varchar,
+      ${json(row.actorDelegationChain)}::jsonb, ${row.subjectType}::varchar,
+      ${row.subjectId}::varchar, ${row.clientId}::varchar, ${row.requestId}::varchar,
+      ${row.requestIp}::varchar, ${row.requestUserAgent}::varchar, ${json(row.data)}::jsonb,
+      ${row.schemaVersion}::smallint, ${row.prevHash ?? null}::bytea, ${row.hash ?? null}::bytea)
+  `);
+}
+
 /** Options of {@link createWebhookDestinationsRepository}. */
 export interface WebhookDestinationsRepositoryOptions {
   /** Writes the disable event; the repository builds its own on `db` when absent. */
@@ -31,9 +52,10 @@ export interface WebhookDestinationsRepositoryOptions {
 /**
  * Factory for the webhook route's reads and count of `webhook_subscriptions`
  * (issue #538). It runs as the delivery role's database user, so it reads
- * only the columns `EVENT_DELIVERY_COLUMNS` grants it, and changes a
- * subscription only through `webhook_subscriptions_record_delivery`
- * (migration 0094).
+ * only the columns `EVENT_DELIVERY_COLUMNS` grants it, changes a
+ * subscription only through `webhook_subscriptions_record_delivery`, and
+ * writes the event of one it disabled only through
+ * `events_append_webhook_subscription_disabled` (migration 0094).
  *
  * @param db - The delivery role's database
  */
@@ -107,16 +129,20 @@ export function createWebhookDestinationsRepository(
         if (count.disabled) {
           // In the transaction that disabled it: the event is written exactly
           // when the subscription was.
-          await events.emit(tx as DbTransaction, {
-            type: SUBSCRIPTION_DISABLED_EVENT,
-            realm: delivery.realmId,
-            actor: { type: 'system' },
-            subject: { type: 'webhook_subscription', id: delivery.subscriptionId },
-            data: {
-              reason: 'consecutive_failures',
-              consecutiveFailures: count.consecutiveFailures,
+          await events.emit(
+            tx as DbTransaction,
+            {
+              type: SUBSCRIPTION_DISABLED_EVENT,
+              realm: delivery.realmId,
+              actor: { type: 'system' },
+              subject: { type: 'webhook_subscription', id: delivery.subscriptionId },
+              data: {
+                reason: 'consecutive_failures',
+                consecutiveFailures: count.consecutiveFailures,
+              },
             },
-          });
+            { write: appendSubscriptionDisabled }
+          );
         }
         return count;
       });

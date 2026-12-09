@@ -159,9 +159,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The event store (#457): written by `web` and `api`, by `admin` for the
   // events its operations record (`user.verified`, #1052), and by `signer`
   // for the steps of the key rotation job (`key.rotated`, #542); read and
-  // pruned by `delivery` alone, which also writes the event of a webhook
-  // subscription it disabled (`webhook.subscription_disabled`, #538).
-  events: { web: I, api: I, admin: I, signer: I, delivery: SID },
+  // pruned by `delivery` alone, which writes only the event of a webhook
+  // subscription it disabled (`webhook.subscription_disabled`, #538), and
+  // only through migration 0094's function (FUNCTION_GRANTS below).
+  events: { web: I, api: I, admin: I, signer: I, delivery: SD },
   // `web` stores CIMD clients as it fetches their documents; `api` also
   // registers, updates and deletes clients, and so does `admin` for any
   // client of a realm it administers (#632). `delivery` reads columns only.
@@ -430,6 +431,11 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // delivery (`webhooks.deliveries.redeliver`): `admin`, which holds no
   // UPDATE on `event_deliveries`.
   '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)': ['delivery'],
+  // The one event `delivery` writes, `webhook.subscription_disabled`, of a
+  // subscription the same transaction disabled: `delivery` holds no INSERT
+  // on `events` (ADR-019 Decision 8).
+  '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)':
+    ['delivery'],
   '"event_deliveries_redeliver"(uuid, uuid, uuid, bigint)': ['admin'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.

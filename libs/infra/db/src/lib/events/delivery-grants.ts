@@ -6,12 +6,13 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  *
  * The delivery role reads the event store and keeps its own queue:
  *
- * - `events`: `SELECT`, to read each realm's stream and the event a delivery
- *   sends, and `INSERT`, for the one event it writes: a webhook subscription
- *   it disabled after too many failed events (`webhook.subscription_disabled`,
- *   #538), an admin event, whose chain it reads through the writer functions
- *   of migration 0033 (`EVENT_DELIVERY_FUNCTIONS`). It deletes no event here:
- *   only the retention job's grants delete (#536).
+ * - `events`: `SELECT` only, to read each realm's stream and the event a
+ *   delivery sends. It writes one event, of a webhook subscription it
+ *   disabled after too many failed events (`webhook.subscription_disabled`,
+ *   #538), and only through `events_append_webhook_subscription_disabled`
+ *   (migration 0094), an admin event whose chain it reads through the writer
+ *   functions of migration 0033 (`EVENT_DELIVERY_FUNCTIONS`). It deletes no
+ *   event here: only the retention job's grants delete (#536).
  * - `event_delivery_attempts`: `INSERT` only, the delivery history's row of
  *   each attempt, written in the statement that records the attempt (#538).
  * - `event_deliveries`: `SELECT`, `INSERT` and `UPDATE`, to write the
@@ -52,7 +53,7 @@ import { quoteRoleName, type TablePrivilege } from '../role-grants';
  */
 export const EVENT_DELIVERY_GRANTS: Readonly<Record<string, readonly TablePrivilege[]>> =
   Object.freeze({
-    events: Object.freeze(['SELECT', 'INSERT'] as const),
+    events: Object.freeze(['SELECT'] as const),
     event_deliveries: Object.freeze(['SELECT', 'INSERT', 'UPDATE'] as const),
     event_delivery_positions: Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const),
     event_delivery_attempts: Object.freeze(['INSERT'] as const),
@@ -88,14 +89,15 @@ export const EVENT_DELIVERY_COLUMNS: Readonly<Record<string, readonly string[]>>
 /**
  * The functions the delivery role executes, by the signature `GRANT` spells:
  * an admin event's chain head and the row its own transaction wrote
- * (migration 0033), for the event of a subscription it disabled, and the
- * webhook route's count of a subscription's finished events (migration 0094,
- * #538).
+ * (migration 0033), for the event of a subscription it disabled, the webhook
+ * route's count of a subscription's finished events, and the append of that
+ * one event (migration 0094, #538).
  */
 export const EVENT_DELIVERY_FUNCTIONS: readonly string[] = Object.freeze([
   '"events_admin_chain_head"(uuid)',
   '"events_own_row"(uuid)',
   '"webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer)',
+  '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)',
 ]);
 
 /**

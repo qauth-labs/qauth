@@ -34,6 +34,7 @@ import {
 } from './event-deliveries.repository';
 import { createEventsRepository } from './events.repository';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
+import { createWebhookDestinationsRepository } from './webhook-destinations.repository';
 
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
@@ -771,6 +772,117 @@ describe('event deliveries integration (real Postgres)', () => {
       expect(decodeEventPosition(await deliveryQueue.minOffered(realm)).realmId).toBe(realm);
       expect(await deliveryQueue.listForEvent(first.eventId)).toHaveLength(1);
       await deliveryQueue.fanOut({ kinds: KINDS, destinations: [], now: NOW });
+    });
+
+    /** A realm and a webhook subscription of it, enabled, written as the owner. */
+    async function subscription(): Promise<{ realm: string; id: string }> {
+      const realm = randomUUID();
+      const id = randomUUID();
+      await pool().query(`INSERT INTO realms (id, name) VALUES ($1, $2)`, [realm, `r-${realm}`]);
+      await pool().query(
+        `INSERT INTO webhook_subscriptions (id, realm_id, url, categories, secret_ref)
+           VALUES ($1, $2, 'https://hooks.example/in', '["user"]', 'kid-1')`,
+        [id, realm]
+      );
+      return { realm, id };
+    }
+
+    it('disables a webhook subscription after its failed events, and writes its admin event through the function alone (#538)', async () => {
+      const { realm, id } = await subscription();
+      const destinations = createWebhookDestinationsRepository(
+        drizzle(delivery as Pool) as unknown as Database
+      );
+      const finished = { realmId: realm, subscriptionId: id, delivered: false, disableAfter: 2 };
+      expect(await destinations.recordFinished({ ...finished, at: NOW })).toEqual({
+        disabled: false,
+        consecutiveFailures: 1,
+      });
+      expect(await destinations.recordFinished({ ...finished, at: NOW + 1 })).toEqual({
+        disabled: true,
+        consecutiveFailures: 2,
+      });
+
+      const { rows: written } = await pool().query(
+        `SELECT type, category, actor_type, actor_id, subject_type, subject_id, data
+           FROM events WHERE realm_id = $1`,
+        [realm]
+      );
+      expect(written).toEqual([
+        {
+          type: 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0',
+          category: 'admin',
+          actor_type: 'system',
+          actor_id: null,
+          subject_type: 'webhook_subscription',
+          subject_id: id,
+          data: { reason: 'consecutive_failures', consecutiveFailures: 2 },
+        },
+      ]);
+      expect(await store.verifyChain(realm)).toMatchObject({ ok: true, rowsChecked: 1 });
+      const { rows: after } = await pool().query(
+        `SELECT enabled, disabled_reason, consecutive_failures FROM webhook_subscriptions WHERE id = $1`,
+        [id]
+      );
+      expect(after).toEqual([
+        { enabled: false, disabled_reason: 'consecutive_failures', consecutive_failures: 2 },
+      ]);
+    });
+
+    it('cannot append the disable event for a subscription its own transaction did not disable, or any other event (#538)', async () => {
+      const APPEND = `SELECT "events_append_webhook_subscription_disabled"(
+         uuidv7(), $1::uuid, 'admin', $2, 0, 'system', NULL, NULL, 'webhook_subscription',
+         $3, NULL, NULL, NULL, NULL, $4::jsonb, 1::smallint, NULL, NULL)`;
+      const DISABLED = 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0';
+      const role = delivery as Pool;
+
+      // Disabled for failures by an earlier transaction: not this one's to report.
+      const earlier = await subscription();
+      await pool().query(
+        `UPDATE webhook_subscriptions
+            SET enabled = false, disabled_reason = 'consecutive_failures', consecutive_failures = 3
+          WHERE id = $1`,
+        [earlier.id]
+      );
+      const data = { reason: 'consecutive_failures', consecutiveFailures: 3 };
+      expect(
+        await sqlState(
+          role.query(APPEND, [earlier.realm, DISABLED, earlier.id, JSON.stringify(data)])
+        )
+      ).toBe('42501');
+
+      // In the transaction that disabled it: that event alone, with the count it left.
+      const fresh = await subscription();
+      for (const [type, body] of [
+        [
+          'urn:qauth:event:user.signed_in:v1-rc.0',
+          { reason: 'consecutive_failures', consecutiveFailures: 1 },
+        ],
+        [DISABLED, { reason: 'consecutive_failures', consecutiveFailures: 7 }],
+        [DISABLED, { reason: 'consecutive_failures', consecutiveFailures: 1, extra: true }],
+      ] as const) {
+        const client = await role.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query(
+            `SELECT * FROM "webhook_subscriptions_record_delivery"($1, $2, false, $3, 1)`,
+            [fresh.realm, fresh.id, NOW]
+          );
+          expect(
+            await sqlState(
+              client.query(APPEND, [fresh.realm, type, fresh.id, JSON.stringify(body)])
+            ),
+            `${type} ${JSON.stringify(body)}`
+          ).toBe('42501');
+        } finally {
+          await client.query('ROLLBACK');
+          client.release();
+        }
+      }
+      const { rows } = await pool().query(
+        `SELECT count(*)::int AS n FROM events WHERE realm_id = ANY($1::uuid[])`,
+        [[earlier.realm, fresh.realm]]
+      );
+      expect(rows).toEqual([{ n: 0 }]);
     });
 
     it('cannot write or delete events, delete deliveries, or read another table', async () => {

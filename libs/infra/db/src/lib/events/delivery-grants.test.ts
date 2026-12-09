@@ -8,14 +8,14 @@ import {
 
 /**
  * The delivery role's grants (issue #460): it reads events, and reads and
- * writes only its own tables; since #538 it also writes the delivery history
- * and the one event the webhook route records. The container suite runs them
+ * writes only its own tables; since #538 it also writes the delivery history,
+ * and the one event the webhook route records through a function alone. The container suite runs them
  * against Postgres.
  */
 describe('eventDeliveryGrantStatements', () => {
   it('reads events and keeps its own queue, after revoking everything else', () => {
     expect(EVENT_DELIVERY_GRANTS).toEqual({
-      events: ['SELECT', 'INSERT'],
+      events: ['SELECT'],
       event_deliveries: ['SELECT', 'INSERT', 'UPDATE'],
       event_delivery_positions: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
       event_delivery_attempts: ['INSERT'],
@@ -50,7 +50,7 @@ describe('eventDeliveryGrantStatements', () => {
       'REVOKE ALL ON TABLE "oauth_clients" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "ssf_stream_subjects" FROM "qauth_delivery"',
       'REVOKE ALL ON TABLE "webhook_subscriptions" FROM "qauth_delivery"',
-      'GRANT SELECT, INSERT ON TABLE "events" TO "qauth_delivery"',
+      'GRANT SELECT ON TABLE "events" TO "qauth_delivery"',
       'GRANT SELECT, INSERT, UPDATE ON TABLE "event_deliveries" TO "qauth_delivery"',
       'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "event_delivery_positions" TO "qauth_delivery"',
       'GRANT INSERT ON TABLE "event_delivery_attempts" TO "qauth_delivery"',
@@ -59,7 +59,7 @@ describe('eventDeliveryGrantStatements', () => {
       'GRANT SELECT ("id", "enabled", "suspended", "scopes", "realm_id", "client_id", "backchannel_logout_uri", "backchannel_logout_uri_source", "backchannel_logout_session_required", "id_token_signed_response_alg") ON TABLE "oauth_clients" TO "qauth_delivery"',
       'GRANT SELECT ("stream_id", "event_subject_type", "event_subject_id") ON TABLE "ssf_stream_subjects" TO "qauth_delivery"',
       'GRANT SELECT ("id", "realm_id", "url", "event_types", "categories", "enabled") ON TABLE "webhook_subscriptions" TO "qauth_delivery"',
-      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer) TO "qauth_delivery"',
+      'GRANT EXECUTE ON FUNCTION "events_admin_chain_head"(uuid), "events_own_row"(uuid), "webhook_subscriptions_record_delivery"(uuid, uuid, boolean, bigint, integer), "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) TO "qauth_delivery"',
     ]);
   });
 

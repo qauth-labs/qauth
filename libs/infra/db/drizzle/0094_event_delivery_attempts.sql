@@ -135,4 +135,62 @@ AS $$
      AND d."status" IN ('delivered', 'failed')
   RETURNING d."id", d."next_attempt_at"
 $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint) FROM PUBLIC;--> statement-breakpoint
+-- events_append_webhook_subscription_disabled: the one event the delivery
+-- role writes, webhook.subscription_disabled (#538), for a subscription that
+-- webhook_subscriptions_record_delivery disabled in the calling transaction
+-- (the row's xmin is that transaction's xid), with the data that call left
+-- on it. The writer computes the admin chain's prev_hash and hash as for any
+-- admin event (events_admin_chain_head, then events_own_row to check the row
+-- it wrote); the function checks every other column against the one event
+-- it may write and inserts the row as given, so it hashes as written.
+--
+-- SECURITY DEFINER: the delivery role holds no INSERT on events, so it
+-- cannot write any other event, of any realm, into a stream or the admin
+-- chain (ADR-019 Decision 8). Its search_path is pinned and EXECUTE is
+-- revoked from PUBLIC; the per-role grants give it to the delivery role
+-- alone.
+CREATE FUNCTION "events_append_webhook_subscription_disabled"(p_id uuid, p_realm_id uuid, p_category varchar, p_type varchar, p_time bigint, p_actor_type varchar, p_actor_id varchar, p_actor_delegation_chain jsonb, p_subject_type varchar, p_subject_id varchar, p_client_id varchar, p_request_id varchar, p_request_ip varchar, p_request_user_agent varchar, p_data jsonb, p_schema_version smallint, p_prev_hash bytea, p_hash bytea)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_failures integer;
+BEGIN
+  SELECT s."consecutive_failures" INTO v_failures
+    FROM public."webhook_subscriptions" s
+   WHERE s."id"::text = p_subject_id
+     AND s."realm_id" = p_realm_id
+     AND NOT s."enabled"
+     AND s."disabled_reason" = 'consecutive_failures'
+     AND s."xmin"::text = (pg_current_xact_id()::text::bigint % 4294967296)::text;
+  IF NOT FOUND
+     OR p_category IS DISTINCT FROM 'admin'
+     OR p_type IS DISTINCT FROM 'urn:qauth:event:webhook.subscription_disabled:v1-rc.0'
+     OR p_actor_type IS DISTINCT FROM 'system'
+     OR p_actor_id IS NOT NULL
+     OR p_actor_delegation_chain IS NOT NULL
+     OR p_subject_type IS DISTINCT FROM 'webhook_subscription'
+     OR p_client_id IS NOT NULL
+     OR p_request_id IS NOT NULL
+     OR p_request_ip IS NOT NULL
+     OR p_request_user_agent IS NOT NULL
+     OR p_data IS DISTINCT FROM jsonb_build_object('reason', 'consecutive_failures', 'consecutiveFailures', v_failures)
+  THEN
+    RAISE EXCEPTION 'events_append_webhook_subscription_disabled: not the event of a subscription this transaction disabled'
+      USING ERRCODE = '42501';
+  END IF;
+  INSERT INTO public."events" ("id", "realm_id", "category", "type", "time", "actor_type",
+    "actor_id", "actor_delegation_chain", "subject_type", "subject_id", "client_id",
+    "request_id", "request_ip", "request_user_agent", "data", "schema_version",
+    "prev_hash", "hash")
+  VALUES (p_id, p_realm_id, p_category, p_type, p_time, p_actor_type,
+    p_actor_id, p_actor_delegation_chain, p_subject_type, p_subject_id, p_client_id,
+    p_request_id, p_request_ip, p_request_user_agent, p_data, p_schema_version,
+    p_prev_hash, p_hash);
+END
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea) FROM PUBLIC;

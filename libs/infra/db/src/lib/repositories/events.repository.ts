@@ -17,11 +17,13 @@ import type {
   DbClient,
   DbTransaction,
   EmitEvent,
+  EmitOptions,
   EventChainBreakReason,
   EventChainPoint,
   EventChainReport,
   EventPage,
   EventReadFilters,
+  EventRowToWrite,
   EventsRepository,
   EventsRepositoryOptions,
   EventStreamPage,
@@ -155,6 +157,28 @@ function buildEvent(event: UncheckedEvent, at: number): BuiltEvent {
   return { row, envelope };
 }
 
+/** The row as an {@link EmitOptions} writer receives it. */
+function rowToWrite(row: BuiltEvent['row']): EventRowToWrite {
+  return {
+    id: row.id,
+    realmId: row.realmId,
+    category: row.category as EventRowToWrite['category'],
+    type: row.type,
+    time: row.time,
+    actorType: row.actorType ?? null,
+    actorId: row.actorId ?? null,
+    actorDelegationChain: row.actorDelegationChain ?? null,
+    subjectType: row.subjectType ?? null,
+    subjectId: row.subjectId ?? null,
+    clientId: row.clientId ?? null,
+    requestId: row.requestId ?? null,
+    requestIp: row.requestIp ?? null,
+    requestUserAgent: row.requestUserAgent ?? null,
+    data: row.data,
+    schemaVersion: row.schemaVersion,
+  };
+}
+
 async function insertEvent(client: DbClient, row: NewEventRow): Promise<string> {
   // No RETURNING: a writer granted only INSERT may not read the row back.
   await client.insert(events).values(row);
@@ -285,7 +309,11 @@ function toStoredEvent(row: EnvelopeRow): StoredEvent {
  * @throws {Error} when the stored row does not hash as written; nothing is
  *   then committed, since the error rolls back the caller's transaction
  */
-async function appendToChain(tx: DbTransaction, { row, envelope }: BuiltEvent): Promise<string> {
+async function appendToChain(
+  tx: DbTransaction,
+  { row, envelope }: BuiltEvent,
+  write?: EmitOptions['write']
+): Promise<string> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${EVENT_CHAIN_LOCK_PREFIX}::text || (${row.realmId})::uuid::text, 0))`
   );
@@ -304,7 +332,8 @@ async function appendToChain(tx: DbTransaction, { row, envelope }: BuiltEvent): 
   // hash, the chain would break at this row for good, so the insert is
   // undone even when the caller catches the error and commits.
   await tx.transaction(async (savepoint) => {
-    await savepoint.insert(events).values({ ...row, prevHash, hash });
+    if (write === undefined) await savepoint.insert(events).values({ ...row, prevHash, hash });
+    else await write(savepoint, { ...rowToWrite(row), prevHash, hash });
     // The function's rows are named as the table, so the columns read as they do from it.
     const { rows } = await savepoint.execute<ChainRow>(sql`
       select ${ENVELOPE_COLUMNS}, ${events.prevHash} as "prev_hash", ${events.hash} as "hash"
@@ -489,12 +518,20 @@ export function createEventsRepository(
   const telemetry = options.telemetry;
   if (telemetry !== undefined) trackCommits(defaultDb);
 
-  async function emit(tx: DbTransaction, event: UncheckedEvent): Promise<string> {
+  async function emit(
+    tx: DbTransaction,
+    event: UncheckedEvent,
+    options: EmitOptions = {}
+  ): Promise<string> {
     const built = buildEvent(event, now());
-    const id =
-      built.row.category === 'admin'
-        ? await appendToChain(tx, built)
-        : await insertEvent(tx, built.row);
+    const { write } = options;
+    let id: string;
+    if (built.row.category === 'admin') id = await appendToChain(tx, built, write);
+    else if (write === undefined) id = await insertEvent(tx, built.row);
+    else {
+      await write(tx, rowToWrite(built.row));
+      id = built.row.id;
+    }
     // A transaction opened elsewhere cannot report its commit, and the
     // event is then not handed over (see EventsRepository).
     if (telemetry !== undefined) afterCommit(tx, () => handOver(telemetry, built.envelope));

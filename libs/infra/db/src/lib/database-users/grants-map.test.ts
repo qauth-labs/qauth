@@ -166,8 +166,14 @@ describe('the grants map (#498)', () => {
       }
     }
     // `delivery` writes one event, of a webhook subscription it disabled
-    // (#538), and reads the stream whole, as it always did.
-    expect(privilegesOf('delivery', 'events')).toEqual(['SELECT', 'INSERT', 'DELETE']);
+    // (#538), through a function alone, and reads the stream whole, as it
+    // always did.
+    expect(privilegesOf('delivery', 'events')).not.toContain('INSERT');
+    expect(
+      FUNCTION_GRANTS[
+        '"events_append_webhook_subscription_disabled"(uuid, uuid, varchar, varchar, bigint, varchar, varchar, jsonb, varchar, varchar, varchar, varchar, varchar, varchar, jsonb, smallint, bytea, bytea)'
+      ]
+    ).toEqual(['delivery']);
     for (const signature of EVENTS_WRITER_FUNCTIONS) {
       expect(FUNCTION_GRANTS[signature], signature).toContain('delivery');
     }
