@@ -1,8 +1,15 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { APPROVAL_PAGE_PATH_PREFIX as CONTRACT_APPROVAL_PAGE_PATH_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 
-import { completeApproval, denyApproval, startApproval } from './engine';
+import {
+  APPROVAL_PAGE_PATH_PREFIX,
+  approvalTheApproverMayRead,
+  completeApproval,
+  denyApproval,
+  startApproval,
+} from './engine';
 import type { ApprovalFactor } from './factor';
 
 /**
@@ -87,14 +94,15 @@ function server(options: { serviceAccount: boolean } = { serviceAccount: true })
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work({})) },
     repositories: {
+      // The approval page's reads and writes (#617), through migration 0093's functions.
       adminApprovals: {
-        findById: vi.fn(async (realmId: string, id: string) =>
+        findForApprover: vi.fn(async (realmId: string, id: string) =>
           realmId === OPERATOR && id === APPROVAL_ID ? pendingApproval() : undefined
         ),
-        addApproval,
-        deny,
+        addApprovalAsApprover: addApproval,
+        denyAsApprover: deny,
       },
-      adminAuditLog: { appendAdminAudit: vi.fn() },
+      adminAuditLog: { appendApprovalDecision: vi.fn() },
       realms: {
         findById: vi.fn(async (id: string) => (id === OPERATOR ? operatorRealm : undefined)),
         findByIssuer: vi.fn(async (issuer: string) =>
@@ -197,5 +205,63 @@ describe('a service account at the approval engine (#522)', () => {
     expect(test.verify).not.toHaveBeenCalled();
     expect(addApproval).not.toHaveBeenCalled();
     expect(deny).not.toHaveBeenCalled();
+  });
+});
+
+describe('the approval page path (#617)', () => {
+  it("is the Interaction API contract's", () => {
+    expect(APPROVAL_PAGE_PATH_PREFIX).toBe(CONTRACT_APPROVAL_PAGE_PATH_PREFIX);
+  });
+});
+
+describe('the approval page reads an approval as the admin API would (#617)', () => {
+  const OTHER = '01900000-0000-7000-8000-000000000002';
+  const entryOf = (approverId: string) => ({
+    approverRealmId: OPERATOR,
+    approverId,
+    credentialId: `passkey-${approverId}`,
+    factor: 'test',
+    approvedAt: NOW - 500,
+  });
+  const storedAs = (fastify: FastifyInstance, overrides: Record<string, unknown>) =>
+    (fastify.repositories.adminApprovals.findForApprover as Mock).mockResolvedValueOnce({
+      ...pendingApproval(),
+      ...overrides,
+    });
+
+  it('reads an approval its account may give an approval, or gave one', async () => {
+    const pending = server({ serviceAccount: false });
+    await expect(approvalTheApproverMayRead(pending.fastify, decision)).resolves.toMatchObject({
+      id: APPROVAL_ID,
+    });
+
+    const given = server({ serviceAccount: false });
+    storedAs(given.fastify, {
+      approvals: [entryOf(PERSON), entryOf(ROBOT)],
+      status: 'approved',
+    });
+    await expect(approvalTheApproverMayRead(given.fastify, decision)).resolves.toMatchObject({
+      id: APPROVAL_ID,
+    });
+  });
+
+  it('reads nothing once the other approvals filled its part, or its admin grant is gone', async () => {
+    // The requester's step-up is still out, and another admin gave the second
+    // approval: this account has no part left in it.
+    const filled = server({ serviceAccount: false });
+    storedAs(filled.fastify, { approvals: [entryOf(OTHER)] });
+    await expect(approvalTheApproverMayRead(filled.fastify, decision)).resolves.toBeUndefined();
+
+    const revoked = server({ serviceAccount: false });
+    (revoked.fastify.repositories.adminGrants.listLive as Mock).mockResolvedValue([]);
+    await expect(approvalTheApproverMayRead(revoked.fastify, decision)).resolves.toBeUndefined();
+  });
+
+  it('reads nothing of an unknown approval, nor for a service account', async () => {
+    const { fastify } = server({ serviceAccount: false });
+    await expect(
+      approvalTheApproverMayRead(fastify, { ...decision, approvalId: PERSON })
+    ).resolves.toBeUndefined();
+    await expect(approvalTheApproverMayRead(server().fastify, decision)).resolves.toBeUndefined();
   });
 });

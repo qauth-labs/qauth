@@ -228,8 +228,9 @@ function formValue(member: z.ZodType, value: unknown): unknown {
 /**
  * The rules between an answer and the params its step was offered with,
  * which the answer schema alone does not state (ADR-017 Decision 7's input
- * bounds): a code has exactly the offered number of digits, and a passkey
- * enrolment the person may not decline carries a response.
+ * bounds): a code has exactly the offered number of digits, a passkey
+ * enrolment the person may not decline carries a response, and an approval
+ * carries an assertion when, and only when, it approves.
  */
 function checkAnswerRules(name: StepName, params: unknown, answer: unknown): void {
   const digitsOffered = (otp: string | undefined, digits: number) => {
@@ -259,6 +260,15 @@ function checkAnswerRules(name: StepName, params: unknown, answer: unknown): voi
         throw new StepAnswerError('invalid_answer', 'webauthn_create: webauthn_response');
       }
       return;
+    case 'approval': {
+      // An approval carries the passkey's assertion; a decline carries none,
+      // so no assertion is ever sent where nothing verifies it (#617).
+      const { decision, webauthn_response: response } = answer as StepAnswer<'approval'>;
+      if ((decision === 'approve') !== (response !== undefined)) {
+        throw new StepAnswerError('invalid_answer', 'approval: webauthn_response');
+      }
+      return;
+    }
     default:
       return;
   }

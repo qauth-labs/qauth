@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/approval.json",
+  "title": "urn:qauth:ia:approval:v1-rc.0",
+  "description": "An admin's approval of a security operation (ADR-019 Decision 7): the requester's own step-up, or a second admin's approval under the two-admin rule. Filing an approval through the admin API answers with its `approvalUrl`, `/approvals/{realmId}/{approvalId}` on the origin of the requester's realm. Opening it, in a browser that holds a session of that realm, as an account that may give the approval now, starts an interaction at this step with its own flow cookie. Every other case gets one answer, the same for each, and no interaction: a browser with no session, an approval that is unknown, of another realm, not this account's to approve, no longer pending or expired, and a server that cannot verify an approval. The params are the WebAuthn Level 3 request options as JSON, for `PublicKeyCredential.parseRequestOptionsFromJSON()`, with no `allowCredentials`. The challenge is derived from the approval's `op_hash`, the hash of the canonical operation (its target, parameters, realm, requester and a nonce), so an assertion approves that operation alone, and each challenge is answered once. The personal data is the operation as its renderer showed it when the approval was filed, read from the stored approval at every read, never from the request. The requester's note comes apart, as quoted text, never as the operation. `approve` carries the passkey's assertion; a refused assertion comes back with `invalid_credentials` and a new challenge. `deny` declines the approval for good and carries nothing more. Either answer ends the interaction, with a redirect to a page that says how it ended; an approval that can no longer be given by then ends it as refused. A cancel decides nothing: the approval stays pending until it expires. An approval adds no `amr` value and signs nobody in. Approving needs JavaScript; declining works without it.",
+  "x-qauth-transports": [
+    "interaction"
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "urn:qauth:ia:approval:v1-rc.0",
+      "description": "The step name."
+    },
+    "params": {
+      "$ref": "#/$defs/params"
+    },
+    "answer": {
+      "$ref": "#/$defs/answer"
+    },
+    "personal": {
+      "$ref": "#/$defs/personal"
+    },
+    "error": {
+      "$ref": "#/$defs/error"
+    },
+    "amr": {
+      "$ref": "#/$defs/amr"
+    }
+  },
+  "required": [
+    "type",
+    "params",
+    "answer",
+    "personal",
+    "amr"
+  ],
+  "examples": [
+    {
+      "type": "urn:qauth:ia:approval:v1-rc.0",
+      "params": {
+        "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+        "rpId": "auth.example.com",
+        "timeout": 240000,
+        "userVerification": "required"
+      },
+      "answer": {
+        "decision": "approve",
+        "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+      },
+      "personal": {
+        "operation": {
+          "id": "keys.rotate",
+          "headline": "Rotate the signing key signing-1",
+          "fields": [
+            {
+              "label": "Key",
+              "value": "signing-1"
+            },
+            {
+              "label": "Retire the old key after",
+              "value": "7 days",
+              "before": "30 days"
+            }
+          ]
+        },
+        "note": {
+          "type": "quote",
+          "source": "requester",
+          "text": "Quarterly rotation"
+        },
+        "ownRequest": false,
+        "approvalsRequired": 2,
+        "approvalsGiven": 1
+      },
+      "amr": []
+    }
+  ],
+  "$defs": {
+    "params": {
+      "type": "object",
+      "properties": {
+        "challenge": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]{43,128}$",
+          "description": "The challenge, derived from the approval's `op_hash`, for this approval and this approver."
+        },
+        "rpId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+          "description": "The relying party ID: the realm’s host."
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 300000,
+          "description": "How long the ceremony may take, in milliseconds: at most until the approval expires."
+        },
+        "userVerification": {
+          "const": "required",
+          "description": "The server refuses an assertion without user verification."
+        }
+      },
+      "required": [
+        "challenge",
+        "rpId",
+        "timeout",
+        "userVerification"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+          "rpId": "auth.example.com",
+          "timeout": 240000,
+          "userVerification": "required"
+        }
+      ]
+    },
+    "answer": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "deny"
+          ],
+          "description": "Approve the operation with the passkey, or decline it for good."
+        },
+        "webauthn_response": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8192,
+          "contentMediaType": "application/json",
+          "contentSchema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rawId": {
+                "type": "string"
+              },
+              "type": {
+                "const": "public-key"
+              },
+              "response": {
+                "type": "object",
+                "properties": {
+                  "clientDataJSON": {
+                    "type": "string"
+                  },
+                  "authenticatorData": {
+                    "type": "string"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "userHandle": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "clientDataJSON",
+                  "authenticatorData",
+                  "signature"
+                ]
+              },
+              "authenticatorAttachment": {
+                "type": "string"
+              },
+              "clientExtensionResults": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "rawId",
+              "type",
+              "response",
+              "clientExtensionResults"
+            ]
+          },
+          "description": "With `approve`, and only then: the authentication response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string."
+        }
+      },
+      "required": [
+        "decision"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "decision": "approve",
+          "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+        }
+      ]
+    },
+    "personal": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "object",
+          "description": "The operation, as its renderer showed the request when the approval was filed. The only account of what an approval approves.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 128,
+              "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$",
+              "description": "The operation id of the admin API, such as `keys.rotate`."
+            },
+            "headline": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1600,
+              "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+              "x-qauth-display": "server",
+              "description": "What the operation does, in one line. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule."
+            },
+            "fields": {
+              "type": "array",
+              "description": "The operation’s lines: what it acts on and what it sets.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 800,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "x-qauth-display": "server",
+                    "description": "What the line shows. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule."
+                  },
+                  "value": {
+                    "description": "The value the operation sets or acts on.",
+                    "oneOf": [
+                      {
+                        "const": "",
+                        "description": "An empty value."
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8000,
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                        "x-qauth-display": "server",
+                        "description": "The value. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule."
+                      }
+                    ]
+                  },
+                  "before": {
+                    "description": "For a change, the value it replaces, as read from the stored state when the approval was filed (ADR-020 §5). Absent for any other line.",
+                    "oneOf": [
+                      {
+                        "const": "",
+                        "description": "An empty value."
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8000,
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                        "x-qauth-display": "server",
+                        "description": "The value it replaces. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule."
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 50
+            }
+          },
+          "required": [
+            "id",
+            "headline",
+            "fields"
+          ],
+          "additionalProperties": false
+        },
+        "note": {
+          "type": "object",
+          "description": "The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none.",
+          "properties": {
+            "type": {
+              "const": "quote",
+              "description": "Quoted text, never part of the operation."
+            },
+            "source": {
+              "const": "requester",
+              "description": "Who wrote it: the requester."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+              "x-qauth-display": "declared",
+              "description": "The requester's words. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule."
+            }
+          },
+          "required": [
+            "type",
+            "source",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "ownRequest": {
+          "type": "boolean",
+          "description": "Whether the reader filed this request: its approval is then the requester’s own step-up."
+        },
+        "approvalsRequired": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2,
+          "description": "How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies."
+        },
+        "approvalsGiven": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "How many it holds already."
+        }
+      },
+      "required": [
+        "operation",
+        "ownRequest",
+        "approvalsRequired",
+        "approvalsGiven"
+      ],
+      "additionalProperties": false,
+      "examples": [
+        {
+          "operation": {
+            "id": "keys.rotate",
+            "headline": "Rotate the signing key signing-1",
+            "fields": [
+              {
+                "label": "Key",
+                "value": "signing-1"
+              },
+              {
+                "label": "Retire the old key after",
+                "value": "7 days",
+                "before": "30 days"
+              }
+            ]
+          },
+          "note": {
+            "type": "quote",
+            "source": "requester",
+            "text": "Quarterly rotation"
+          },
+          "ownRequest": false,
+          "approvalsRequired": 2,
+          "approvalsGiven": 1
+        }
+      ]
+    },
+    "error": {
+      "type": "string",
+      "enum": [
+        "invalid_credentials"
+      ],
+      "description": "Why the last answer was refused. A closed set."
+    },
+    "amr": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [],
+      "description": "The RFC 8176 `amr` values a successful answer adds to the transaction: none, because the step proves no authenticator."
+    }
+  }
+}

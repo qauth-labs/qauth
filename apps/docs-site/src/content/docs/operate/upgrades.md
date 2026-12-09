@@ -2206,6 +2206,45 @@ as the access token of its sign-in, a logout token until its `exp`, a SET's
 delivery attempt for 24 hours. A sign-in keeps twice what it kept before
 ([Sizing](/operate/pqc-runbook/#sizing)).
 
+### The approval page decides approvals through migration 0093's functions
+
+The approval page ([#617](https://github.com/qauth-labs/qauth/issues/617),
+[API conventions](/reference/api-conventions/#approvals)) is served by the
+`web` role, which holds no grant on `admin_approvals`, `admin_audit_log` or
+`admin_audit_log_checkpoints`. Migration 0093 only creates four functions:
+`admin_approval_for_approver` reads an approval without the request it binds
+or its nonce; `admin_approval_add_approval` and `admin_approval_deny` record an
+approver's decision by the same conditional updates the admin listener makes,
+and the first also checks, from the rows, that the approver is an account of
+its realm that the requester and two-admin rules let give that approval;
+`admin_audit_append_approval_decision` appends the decision's audit row, which
+must match what the approval holds, after the chain head that migration
+0082's `admin_audit_act_chain_head` reads. It rewrites no row and takes no lock
+a request waits for. The database cannot verify a passkey assertion or work
+out the approve permission, so for those it takes the word of the `web`
+process, which verifies the approval factor: where the roles run on separate
+nodes, a `web` node holds that trust.
+
+`EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
+migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "admin_audit_act_chain_head"(uuid) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "admin_approval_for_approver"(uuid, uuid) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "admin_approval_add_approval"(uuid, uuid, integer, uuid, uuid, text, text, bigint, uuid, bigint) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "admin_approval_deny"(uuid, uuid, integer, bigint) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint) TO <web_role>;
+```
+
+Nothing checks the grants at boot. Without them every approval link a
+signed-in admin opens fails with `500` and logs `permission denied`, and
+nothing is decided; no other route needs them. Until the passkey approval factor
+([#623](https://github.com/qauth-labs/qauth/issues/623)) ships, a production
+server refuses every approval link anyway.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

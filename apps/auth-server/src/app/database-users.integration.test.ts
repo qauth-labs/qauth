@@ -673,8 +673,11 @@ describe('each service role on a database user of its own (#498)', () => {
       approver,
       sessionIssuedAtMs: Date.now(),
     };
-    const { challenge } = await engine.startApproval(fixture.app, test.factor, decision);
-    await engine.completeApproval(fixture.app, test.factor, {
+    // Approved as the approval page approves (#617): on the web process, on
+    // its own user, which reads and decides the approval and appends its
+    // audit row through the functions of migration 0093 alone.
+    const { challenge } = await engine.startApproval(role('web'), test.factor, decision);
+    await engine.completeApproval(role('web'), test.factor, {
       ...decision,
       response: test.answer(challenge, approver),
     });
@@ -732,8 +735,8 @@ describe('each service role on a database user of its own (#498)', () => {
     expect(deleteFiled.statusCode, deleteFiled.body).toBe(201);
     const deleteApproval = json<{ id: string }>(deleteFiled).id;
     const deleteDecision = { ...decision, approvalId: deleteApproval };
-    const deleteChallenge = await engine.startApproval(fixture.app, test.factor, deleteDecision);
-    await engine.completeApproval(fixture.app, test.factor, {
+    const deleteChallenge = await engine.startApproval(role('web'), test.factor, deleteDecision);
+    await engine.completeApproval(role('web'), test.factor, {
       ...deleteDecision,
       response: test.answer(deleteChallenge.challenge, approver),
     });

@@ -100,13 +100,17 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // every call made with one. Written once: no role updates or deletes it.
   admin_act_sessions: { api: S, admin: SI },
   // Approval requests for security operations (#512): filed, approved,
-  // consumed and expired on the admin listener.
+  // consumed and expired on the admin listener. The approval page (#617),
+  // on `web`, reads and decides them through the functions of migration 0093
+  // alone (FUNCTION_GRANTS below), and holds nothing here.
   admin_approvals: { admin: SIU },
   // The admin audit log (#448): appended in the admin pipeline's
   // transaction; its trigger reads the chain head and the checkpoints. The
   // account API (`api`) appends the row of each call an admin makes with an
   // act-chain token through the functions of migration 0082 alone (#523,
-  // FUNCTION_GRANTS below), and holds nothing here.
+  // FUNCTION_GRANTS below), and holds nothing here; `web` appends the row of
+  // each decision the approval page records (#617) the same way, through
+  // migrations 0082 and 0093.
   admin_audit_log: { admin: SI },
   admin_audit_log_checkpoints: { admin: S },
   // One-time admin enrolments (#602): written by the host's break-glass
@@ -386,9 +390,24 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // 0082, #523): the realm's chain head under its lock, and the row, whose
   // actor and act chain the token's admin_act_sessions row decides. The
   // account API (`api`) reads and writes nothing else of the log.
-  '"admin_audit_act_chain_head"(uuid)': ['api'],
+  '"admin_audit_act_chain_head"(uuid)': ['web', 'api'],
   '"admin_audit_append_act_chain_call"(uuid, text, bigint, bytea, bytea, text, text, text, jsonb, text, bigint)':
     ['api'],
+  // The approval page (migration 0093, #617): an approval as an approver
+  // reads it, without the request it binds or its nonce; an approver's
+  // approval or decline, by the same conditional updates the admin listener
+  // makes, the approval checked against the requester and two-admin rules the
+  // rows decide; and the audit row of the decision, which must match what the
+  // approval holds, after the chain head above. The web role reads and
+  // writes nothing else of the approvals or the log. The database cannot
+  // verify the passkey assertion or work out the approve permission: for
+  // those it takes the word of the web process, which verifies the factor.
+  '"admin_approval_for_approver"(uuid, uuid)': ['web'],
+  '"admin_approval_add_approval"(uuid, uuid, integer, uuid, uuid, text, text, bigint, uuid, bigint)':
+    ['web'],
+  '"admin_approval_deny"(uuid, uuid, integer, bigint)': ['web'],
+  '"admin_audit_append_approval_decision"(uuid, uuid, bigint, bytea, bytea, text, uuid, text, text, jsonb, jsonb, text, bigint)':
+    ['web'],
   // The admin audit log's prune and the admin chain's trigger function stay
   // with the owner: no role runs them.
 });

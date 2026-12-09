@@ -73,6 +73,21 @@ export const ADMIN_ENROLMENT_PAGE_PATH = '/ui/admin-enrolment';
  */
 export const ADMIN_ENROLMENT_START_PATH = '/auth/admin-enrolment';
 
+/**
+ * The approval page (#617; ADR-019 Decision 7): an approval's `approvalUrl`
+ * is `/approvals/{realmId}/{approvalId}` on the origin of the requester's
+ * realm, a link to the auth server, not to `/ui/`. Opening it starts an
+ * interaction at the `approval` step in that browser, and sends it to the
+ * ceremony page.
+ */
+export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
+
+/**
+ * The auth server's own page an approval ends on, when the realm names no
+ * ceremony error page: `?result=` says how it ended.
+ */
+export const APPROVAL_STATUS_PATH = '/approvals/status';
+
 /** The flow cookie that binds an interaction to the browser that started it (#592). */
 export const FLOW_COOKIE_NAME = '__Host-qauth_flow';
 

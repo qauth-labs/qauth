@@ -1,4 +1,8 @@
-import type { AdminApproval, AdminApprovalEntry } from '@qauth-labs/fastify-plugin-db';
+import type {
+  AdminApproval,
+  AdminApprovalEntry,
+  AdminApprovalForApprover,
+} from '@qauth-labs/fastify-plugin-db';
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -56,17 +60,36 @@ import {
 export const APPROVAL_LIFETIME_MS = 5 * 60 * 1000;
 
 /**
- * The path of the approval page on the auth server:
- * `/approvals/{realmId}/{approvalId}` under the issuer of the requester's
- * realm, `realmId` being the realm the approval acts on. A link to the auth
- * server, not to `/ui/*` (ADR-019 Decision 6): opening it starts the
- * interaction of the approval step, which #617 serves.
+ * The path of the approval page on the auth server, as the Interaction API
+ * contract names it: `/approvals/{realmId}/{approvalId}` under the issuer of
+ * the requester's realm, `realmId` being the realm the approval acts on. A
+ * link to the auth server, not to `/ui/*` (ADR-019 Decision 6): opening it
+ * starts the interaction of the approval step (`routes/approvals.ts`, #617).
  *
  * The page finds the approval in the realm the URL names, as every read of an
  * approval does: an operator-realm admin's approval for a tenant realm lives
  * in the tenant realm, not in the realm whose issuer serves the page.
+ *
+ * The Interaction API contract names the same path
+ * (`@qauth-labs/shared-interaction-contract`); `engine.test.ts` holds the two
+ * equal. It is not imported from there: the contract's schemas would load
+ * with every admin module that reaches the engine.
  */
 export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
+
+/**
+ * The factor did not verify an approver's answer: nothing was approved. A
+ * {@link ForbiddenError}, as the admin API answers it; the approval page asks
+ * again with a new challenge, where any other refusal ends its interaction.
+ */
+export class ApprovalNotVerifiedError extends ForbiddenError {
+  constructor() {
+    super('The approval was not given: the factor did not verify the answer');
+    this.name = 'ApprovalNotVerifiedError';
+    // ForbiddenError sets its own prototype, which would hide this class.
+    Object.setPrototypeOf(this, ApprovalNotVerifiedError.prototype);
+  }
+}
 
 /**
  * The approval page of `approval`, on the realm the requester's account
@@ -97,7 +120,9 @@ export function openApprovalDisplay(approval: AdminApproval, now: number): Opera
 }
 
 /** What a factor sees of `approval`. */
-export function approvalForFactor(approval: AdminApproval): ApprovalForFactor {
+export function approvalForFactor(
+  approval: Pick<AdminApproval, 'id' | 'realmId' | 'opHash'>
+): ApprovalForFactor {
   return { id: approval.id, realmId: approval.realmId, opHash: approval.opHash };
 }
 
@@ -205,28 +230,35 @@ export function auditApproval(
   };
 }
 
-/** The audit row of an approver's decision on `approval`. */
+/** The audit row of an approver's decision, as the approval page records it. */
+type DecisionEntry = Parameters<
+  FastifyInstance['repositories']['adminAuditLog']['appendApprovalDecision']
+>[1];
+
+/**
+ * The audit row of an approver's decision on `approval`, written through the
+ * approval functions of migration 0093 (#617): the web role that serves the
+ * approval page holds no grant on the log.
+ */
 function decisionEntry(
-  approval: AdminApproval,
+  approval: AdminApprovalForApprover,
   decision: ApprovalDecision,
   operationId: 'approvals.approve' | 'approvals.deny',
   outcome: AuditEntry['outcome'],
-  change: { before: AdminApproval; after: AdminApproval } | null,
+  change: { before: AdminApprovalForApprover; after: AdminApprovalForApprover } | null,
   given: AdminApprovalEntry | null
-): AuditEntry {
-  const summary = (state: AdminApproval) => ({
+): DecisionEntry {
+  const summary = (state: AdminApprovalForApprover) => ({
     id: state.id,
     status: state.status,
     approvals: state.approvals.length,
   });
   return {
     realmId: approval.realmId,
-    actorKind: 'human_admin',
+    approvalId: approval.id,
     actorId: decision.approver.accountId,
     actorRealmId: decision.approver.realmId,
-    actChain: null,
     operationId,
-    operationClass: 'security',
     effects: [...approval.classification.effects],
     outcome,
     diff:
@@ -245,9 +277,9 @@ function decisionEntry(
 async function appendAudit(
   fastify: FastifyInstance,
   tx: AuditTransaction,
-  entry: AuditEntry
+  entry: DecisionEntry
 ): Promise<void> {
-  await fastify.repositories.adminAuditLog.appendAdminAudit(tx, entry);
+  await fastify.repositories.adminAuditLog.appendApprovalDecision(tx, entry);
 }
 
 /** One approver's decision on one approval, as the approval page hands it over. */
@@ -320,13 +352,15 @@ async function approvalTheApproverMayDecide(
   now: number,
   options: { readonly auditRefusal?: boolean } = {}
 ): Promise<{
-  readonly approval: AdminApproval;
+  readonly approval: AdminApprovalForApprover;
   readonly approver: Approver;
   /** Who the approver's account is: a service account never approves (#522). */
   readonly kind: ApprovalAccount['kind'];
 }> {
   const notFound = () => new NotFoundError('Approval', decision.approvalId);
-  const approval = await fastify.repositories.adminApprovals.findById(
+  // As an approver reads it: through migration 0093's function, without the
+  // request it binds or its nonce (#617).
+  const approval = await fastify.repositories.adminApprovals.findForApprover(
     decision.realmId,
     decision.approvalId
   );
@@ -378,7 +412,10 @@ const NOT_ELIGIBLE =
   'This account cannot approve this request yet: an approver held its approval right before the request, and was not created, granted a role or changed in the 7 days before it';
 
 /** The realm an approval acts on, as the two-admin rule reads it. */
-async function approvalRealm(fastify: FastifyInstance, approval: AdminApproval) {
+async function approvalRealm(
+  fastify: FastifyInstance,
+  approval: Pick<AdminApproval, 'id' | 'realmId'>
+) {
   const realm = await fastify.repositories.realms.findById(approval.realmId);
   if (realm === undefined) throw new NotFoundError('Approval', approval.id);
   return realm;
@@ -391,7 +428,7 @@ async function approvalRealm(fastify: FastifyInstance, approval: AdminApproval) 
  */
 async function secondApprovalRefusal(
   fastify: FastifyInstance,
-  approval: AdminApproval,
+  approval: AdminApprovalForApprover,
   approver: Approver,
   kind: ApprovalAccount['kind'],
   credential: { readonly registeredToRequester: boolean } | null,
@@ -417,7 +454,7 @@ async function secondApprovalRefusal(
  */
 async function auditRefusedApproval(
   fastify: FastifyInstance,
-  approval: AdminApproval,
+  approval: AdminApprovalForApprover,
   decided: ApprovalDecision
 ): Promise<void> {
   try {
@@ -437,7 +474,7 @@ async function auditRefusedApproval(
 }
 
 /** The request `approval` is for, as the two-admin rule reads it. */
-function requestRecordOf(approval: AdminApproval) {
+function requestRecordOf(approval: AdminApprovalForApprover) {
   return {
     realmId: approval.realmId,
     requester: {
@@ -484,15 +521,15 @@ export async function startApproval(
  *
  * @throws {NotFoundError} when the approver may not read the approval
  * @throws {ApprovalStateError} when it is not pending any more, or has expired
- * @throws {ForbiddenError} when the approver may not give it an approval, or
- *   the factor refused the answer
+ * @throws {ApprovalNotVerifiedError} when the factor refused the answer
+ * @throws {ForbiddenError} when the approver may not give it an approval
  */
 export async function completeApproval(
   fastify: FastifyInstance,
   factor: ApprovalFactor,
   decision: ApprovalDecision & { readonly response: unknown },
   options: ApprovalEngineOptions = {}
-): Promise<AdminApproval> {
+): Promise<AdminApprovalForApprover> {
   const clock = options.now ?? Date.now;
   const { approval, approver, kind } = await approvalTheApproverMayDecide(
     fastify,
@@ -516,7 +553,7 @@ export async function completeApproval(
       'An approval factor refused an answer: nothing was approved'
     );
     await auditRefusedApproval(fastify, approval, decided);
-    throw new ForbiddenError('The approval was not given: the factor did not verify the answer');
+    throw new ApprovalNotVerifiedError();
   }
   if (typeof credentialId !== 'string' || credentialId === '') {
     throw new Error(
@@ -584,7 +621,7 @@ export async function completeApproval(
     approverCreatedBy: loaded?.createdBy ?? null,
   };
   return fastify.db.transaction(async (tx) => {
-    const updated = await fastify.repositories.adminApprovals.addApproval(
+    const updated = await fastify.repositories.adminApprovals.addApprovalAsApprover(
       approval.realmId,
       approval.id,
       { expectedCount: approval.approvals.length, entry: given, now },
@@ -619,11 +656,11 @@ export async function denyApproval(
   fastify: FastifyInstance,
   decision: ApprovalDecision,
   options: ApprovalEngineOptions = {}
-): Promise<AdminApproval> {
+): Promise<AdminApprovalForApprover> {
   const now = (options.now ?? Date.now)();
   const { approval, approver } = await approvalTheApproverMayDecide(fastify, decision, now);
   return fastify.db.transaction(async (tx) => {
-    const updated = await fastify.repositories.adminApprovals.deny(
+    const updated = await fastify.repositories.adminApprovals.denyAsApprover(
       approval.realmId,
       approval.id,
       { expectedCount: approval.approvals.length, now },
@@ -644,4 +681,38 @@ export async function denyApproval(
     );
     return updated;
   });
+}
+
+/**
+ * The approval `decision` names, as its approver may read it now: the
+ * approval page's personal-data read (#617). The read rule is the admin
+ * API's (`standing.ts`): the requester, an account that gave it an approval,
+ * or one that may give it one now. An approval that is unknown, an approver
+ * whose admin authority on the realm is gone, and one whose part the other
+ * approvals have filled since the interaction started, are `undefined` alike.
+ * Whether the approval is pending, and whether the approver may give it an
+ * approval, are not judged here.
+ */
+export async function approvalTheApproverMayRead(
+  fastify: FastifyInstance,
+  decision: ApprovalDecision
+): Promise<AdminApprovalForApprover | undefined> {
+  const approval = await fastify.repositories.adminApprovals.findForApprover(
+    decision.realmId,
+    decision.approvalId
+  );
+  if (approval === undefined) return undefined;
+  const authority = await approverAuthority(
+    fastify,
+    decision.approver,
+    approval.realmId,
+    decision.sessionIssuedAtMs
+  );
+  if (!authority.allowed) return undefined;
+  const standing = approvalStanding(
+    approval,
+    { realmId: authority.issuerRealm.id, accountId: authority.userId, kind: authority.kind },
+    authority.rolePermissions.has('approvals.approve')
+  );
+  return standing.mayRead ? approval : undefined;
 }

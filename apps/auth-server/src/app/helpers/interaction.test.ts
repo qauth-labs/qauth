@@ -322,7 +322,8 @@ async function buildHarness(): Promise<Harness> {
     if (
       result.kind !== 'finished' ||
       result.purpose === 'logout' ||
-      result.purpose === 'admin_enrolment'
+      result.purpose === 'admin_enrolment' ||
+      result.purpose === 'approval'
     ) {
       return result;
     }

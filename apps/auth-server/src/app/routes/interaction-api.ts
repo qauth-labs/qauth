@@ -31,6 +31,13 @@ import {
 } from '../helpers/admin-enrolment';
 import { UnsupportedMediaTypeError } from '../helpers/api-request-errors';
 import {
+  type ApprovalAnswer,
+  approvalEndUrl,
+  approvalPersonalData,
+  type ApprovalResult,
+  decideApproval,
+} from '../helpers/approval-page';
+import {
   cancelAuthorization,
   CONSENT_STEP,
   type ConsentAnswer,
@@ -117,7 +124,9 @@ import { emitUserEvent } from '../helpers/user-events';
  * When that sign-in finishes the interaction, the identity the provider
  * proved joins the account it signed in to (`finishHeldUpstreamLink`) before
  * the authorization request goes on; a refused link goes to its page, and
- * nothing goes to the client.
+ * nothing goes to the client. An answer to the `approval` step (#617) runs no
+ * round either: `decideApproval` gives or declines the approval the
+ * interaction is for, and the interaction ends on the page that says which.
  *
  * A JSON answer gets the next step view, or the final redirect, as JSON. A
  * form post gets `303 See Other` to the ceremony page of the interaction,
@@ -510,6 +519,8 @@ async function decideAnswer(
     readonly restarted: (notice: RestartNotice) => void;
     /** How an admin enrolment's answer ended it (#621), for the page it ends on. */
     readonly adminEnrolment: (result: Exclude<AdminEnrolmentResult, 'cancelled'>) => void;
+    /** How an approval's answer ended it (#617), for the page it ends on. */
+    readonly approval: (result: Exclude<ApprovalResult, 'cancelled'>) => void;
   },
   catalog: UpstreamProviderCatalog
 ): Promise<InteractionDecision> {
@@ -519,6 +530,19 @@ async function decideAnswer(
     const read = readAnswer(state.step, answer);
     const { webauthn_response: response } = read.answer as { webauthn_response: string };
     return decideAdminEnrolment(request.server, request, state, response, answered.adminEnrolment);
+  }
+  if (state.purpose === 'approval') {
+    // An admin's approval of a security operation (#617) runs no engine
+    // round: its one step gives or declines the approval, and nobody signs in.
+    const read = readAnswer(state.step, answer);
+    return decideApproval(
+      request.server,
+      request,
+      reply,
+      state,
+      read.answer as ApprovalAnswer,
+      answered.approval
+    );
   }
   if (state.purpose === 'logout') return decideLogout(state, answer, answered.logout);
   if (state.step.name === CONSENT_STEP) return decideConsent(state, answer, answered.consent);
@@ -743,7 +767,12 @@ export default async function (fastify: FastifyInstance) {
     async (request, reply) => {
       await requireRealmOrigin(request, 'unless_absent');
       const personal = await readInteractionPersonalData(request, interactionIdOf(request));
-      return reply.send(interactionPersonalView(personal.current, personal.data));
+      // An approval's personal data is the stored approval's, read now (#617).
+      const data =
+        personal.approval === undefined
+          ? personal.data
+          : await approvalPersonalData(fastify, request, reply, personal.approval);
+      return reply.send(interactionPersonalView(personal.current, data));
     }
   );
 
@@ -771,6 +800,7 @@ export default async function (fastify: FastifyInstance) {
       let upstream: UpstreamStarted | undefined;
       let restarted: RestartNotice | undefined;
       let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
+      let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
       let signedInMethod: SignedInMethod = 'password';
       const result = await answerInteraction(
         request,
@@ -804,6 +834,9 @@ export default async function (fastify: FastifyInstance) {
                 adminEnrolment: (ended) => {
                   adminEnrolment = ended;
                 },
+                approval: (ended) => {
+                  approval = ended;
+                },
               },
               catalog
             )
@@ -833,6 +866,14 @@ export default async function (fastify: FastifyInstance) {
             }
             return respond(request, reply, parsed.encoding, {
               location: adminEnrolmentEndUrl(fastify, request, adminEnrolment),
+            });
+          }
+          if (result.purpose === 'approval') {
+            // The approval was given, declined or refused (#617): the browser
+            // goes to the page that says which.
+            if (approval === undefined) throw new Error('an approval finished without a result');
+            return respond(request, reply, parsed.encoding, {
+              location: approvalEndUrl(fastify, request, approval),
             });
           }
           if (result.purpose === 'logout') {
@@ -951,7 +992,10 @@ export default async function (fastify: FastifyInstance) {
               : result.purpose === 'admin_enrolment'
                 ? // Nothing was stored, and the enrolment URL works until it expires (#621).
                   adminEnrolmentEndUrl(fastify, request, 'cancelled')
-                : await cancelAuthorization(fastify, request, result.request),
+                : result.purpose === 'approval'
+                  ? // Nothing was decided: the approval stays pending until it expires (#617).
+                    approvalEndUrl(fastify, request, 'cancelled')
+                  : await cancelAuthorization(fastify, request, result.request),
       });
     }
   );

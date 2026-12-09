@@ -36,6 +36,7 @@ import {
   type AccountRequest,
   type AdminEnrolmentRequest,
   type AnswerableInteractionRecord,
+  type ApprovalRequest,
   type CarriedSession,
   deleteInteraction,
   eventClientIdOf,
@@ -210,6 +211,11 @@ export interface InteractionPersonalView {
   readonly data: InteractionPersonalData;
   /** The current step whose personal data this is, as the record keeps it. */
   readonly current: InteractionStep;
+  /**
+   * For an approval's interaction (#617), the approval it is for: its
+   * personal data is the stored approval's, which the caller reads.
+   */
+  readonly approval?: ApprovalRequest;
 }
 
 /** What every {@link InteractionState} holds, whatever the interaction is for. */
@@ -252,6 +258,10 @@ export type InteractionState =
   | (InteractionStateFields & {
       readonly purpose: 'admin_enrolment';
       readonly request: AdminEnrolmentRequest;
+    })
+  | (InteractionStateFields & {
+      readonly purpose: 'approval';
+      readonly request: ApprovalRequest;
     });
 
 /** Who an answer proved, for {@link InteractionDecision} `authenticated`. */
@@ -390,6 +400,13 @@ export type InteractionFinished =
       readonly request: AdminEnrolmentRequest;
       readonly transaction: InteractionTransaction;
       readonly continuation: InteractionContinuation;
+    }
+  | {
+      readonly kind: 'finished';
+      readonly purpose: 'approval';
+      readonly request: ApprovalRequest;
+      readonly transaction: InteractionTransaction;
+      readonly continuation: InteractionContinuation;
     };
 
 /**
@@ -425,7 +442,8 @@ export type InteractionCancelResult =
       readonly kind: 'cancelled';
       readonly purpose: 'admin_enrolment';
       readonly request: AdminEnrolmentRequest;
-    };
+    }
+  | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest };
 
 /**
  * The alternative a user switch was asked for with (#548): `identifier` is
@@ -708,7 +726,8 @@ type InteractionTarget =
   | { readonly purpose: 'logout'; readonly request: LogoutRequest }
   | { readonly purpose: 'mailed_pass'; readonly request: MailedPassRequest }
   | { readonly purpose: 'account'; readonly request: AccountRequest }
-  | { readonly purpose: 'admin_enrolment'; readonly request: AdminEnrolmentRequest };
+  | { readonly purpose: 'admin_enrolment'; readonly request: AdminEnrolmentRequest }
+  | { readonly purpose: 'approval'; readonly request: ApprovalRequest };
 
 /** The input of {@link createInteraction}. */
 interface CreateInteractionInput extends Omit<StartInteractionInput, 'request'> {
@@ -949,6 +968,44 @@ export async function startAdminEnrolmentInteraction(
   });
 }
 
+/** The input of {@link startApprovalInteraction}. */
+export interface StartApprovalInteractionInput {
+  /** The approval the URL named, and the browser session that opened it. */
+  readonly request: ApprovalRequest;
+  /** The `approval` step, with the request options of the factor's challenge. */
+  readonly step: InteractionStep;
+  /**
+   * The absolute expiry: the approval's, when it comes before
+   * `INTERACTION_TTL` from now, so the interaction never outlives it.
+   */
+  readonly expiresAt: number;
+}
+
+/**
+ * Start an approval (#617; ADR-019 Decision 7): an interaction of purpose
+ * `approval` at its one step, in the request's realm, bound to this browser
+ * as {@link startInteraction} binds one. It names no client, holds no
+ * personal data of its own (the personal-data read takes the operation from
+ * the stored approval), and its transaction stays empty: nobody signs in. It
+ * expires at `expiresAt` at the latest, and sooner while nobody has answered
+ * it.
+ *
+ * @throws {InvalidRequestError} as {@link startInteraction}
+ */
+export async function startApprovalInteraction(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  input: StartApprovalInteractionInput
+): Promise<StartedInteraction> {
+  return createInteraction(request, reply, {
+    step: input.step,
+    personal: {},
+    target: { purpose: 'approval', request: input.request },
+    secrets: readFlowSecrets(request),
+    expiresAt: Math.min(input.expiresAt, Date.now() + lifetimeMs()),
+  });
+}
+
 /**
  * Start the next interaction of an authorization request whose interaction
  * just finished (#628), on the same reply: when finishing the request needs
@@ -1044,6 +1101,7 @@ export async function readInteractionPersonalData(
     step: record.step.name,
     data: await shownPersonalData(request, record),
     current: record.step,
+    ...(record.purpose === 'approval' ? { approval: record.request } : {}),
   };
 }
 
@@ -1276,6 +1334,9 @@ function stateOf(taken: AnswerableInteractionRecord): InteractionState {
   if (taken.purpose === 'admin_enrolment') {
     return { ...fields, purpose: 'admin_enrolment', request: taken.request };
   }
+  if (taken.purpose === 'approval') {
+    return { ...fields, purpose: 'approval', request: taken.request };
+  }
   return {
     ...fields,
     purpose: 'logout',
@@ -1315,6 +1376,15 @@ function finishedOf(
     return {
       kind: 'finished',
       purpose: 'admin_enrolment',
+      request: taken.request,
+      transaction,
+      continuation,
+    };
+  }
+  if (taken.purpose === 'approval') {
+    return {
+      kind: 'finished',
+      purpose: 'approval',
       request: taken.request,
       transaction,
       continuation,
@@ -1436,6 +1506,11 @@ async function settleAnswer(
     // answer finishes it or shows its step again. An engine bug otherwise,
     // thrown before anything is written, so the turn is given back.
     throw new Error('an admin enrolment signs nobody in');
+  }
+  if (taken.purpose === 'approval') {
+    // An approval gives or declines an approval and signs nobody in (#617):
+    // its answer finishes it or shows its step again.
+    throw new Error('an approval signs nobody in');
   }
   const { signIn } = decision;
   const step = decision.step === undefined ? undefined : interactionStepSchema.parse(decision.step);
@@ -1656,6 +1731,9 @@ export async function cancelInteraction(
   }
   if (taken.purpose === 'admin_enrolment') {
     return { kind: 'cancelled', purpose: 'admin_enrolment', request: taken.request };
+  }
+  if (taken.purpose === 'approval') {
+    return { kind: 'cancelled', purpose: 'approval', request: taken.request };
   }
   return {
     kind: 'cancelled',

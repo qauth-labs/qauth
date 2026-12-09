@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 
 import type {
   AdminActChainCallEntry,
+  AdminApprovalDecisionEntry,
   AdminAuditChainBreakReason,
   AdminAuditChainReport,
   AdminAuditEntry,
@@ -362,6 +363,82 @@ export function createAdminAuditLogRepository(
       }
       const record = recordOfStoredRow(stored);
       assertStoredRowHashes(record, 'appendActChainCall');
+
+      await options.afterAppend?.(tx, record);
+      return record;
+    },
+
+    async appendApprovalDecision(
+      tx: DbTransaction,
+      entry: AdminApprovalDecisionEntry
+    ): Promise<AdminAuditRecord> {
+      if (entry.operationId !== 'approvals.approve' && entry.operationId !== 'approvals.deny') {
+        throw new TypeError('appendApprovalDecision: the row is not a decision on an approval');
+      }
+      const approvalId = canonicalUuid(entry.approvalId, 'approvalId');
+      const draft = buildAdminAuditRowContent({
+        realmId: entry.realmId,
+        actorKind: 'human_admin',
+        actorId: entry.actorId,
+        actorRealmId: entry.actorRealmId,
+        actChain: null,
+        operationId: entry.operationId,
+        operationClass: 'security',
+        effects: [...entry.effects],
+        outcome: entry.outcome,
+        diff: entry.diff ?? null,
+        approvals: entry.approvals ?? [],
+        requestDigest: entry.requestDigest,
+        traceId: entry.traceId ?? null,
+      });
+
+      // The database takes the realm's chain lock, reads the head and tells
+      // the time, as for an act-chain call: the caller's role reads nothing of
+      // the log itself, and picks no time of its own.
+      const {
+        rows: [head],
+      } = await tx.execute<{
+        o_seq: string | number;
+        o_row_hash: Buffer;
+        o_now: string | number;
+      }>(
+        sql`select o_seq, o_row_hash, o_now from admin_audit_act_chain_head(${draft.realmId}::uuid)`
+      );
+      if (head === undefined) {
+        throw new Error('appendApprovalDecision: the chain head was not read');
+      }
+      const content: AdminAuditRowContent = {
+        ...draft,
+        seq: Number(head.o_seq) + 1,
+        createdAt: Number(head.o_now),
+      };
+      const rowHash = computeAdminAuditRowHash(head.o_row_hash, content);
+
+      const { rows } = await tx.execute<StoredAdminAuditRow>(
+        sql`select * from admin_audit_append_approval_decision(
+          ${content.realmId}::uuid,
+          ${approvalId}::uuid,
+          ${content.seq},
+          ${head.o_row_hash},
+          ${rowHash},
+          ${content.actorId},
+          ${content.actorRealmId}::uuid,
+          ${content.operationId},
+          ${content.outcome},
+          ${content.maskedDiff === null ? null : JSON.stringify(content.maskedDiff)}::jsonb,
+          ${JSON.stringify(content.approvals)}::jsonb,
+          ${content.traceId},
+          ${content.createdAt}
+        )`
+      );
+      const [stored] = rows;
+      if (stored === undefined) {
+        throw new Error(
+          'appendApprovalDecision: the database wrote no row: the decision does not match the approval'
+        );
+      }
+      const record = recordOfStoredRow(stored);
+      assertStoredRowHashes(record, 'appendApprovalDecision');
 
       await options.afterAppend?.(tx, record);
       return record;

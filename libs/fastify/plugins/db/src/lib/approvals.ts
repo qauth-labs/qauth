@@ -10,6 +10,7 @@ export type {
   AdminApprovalDisplay,
   AdminApprovalDisplayField,
   AdminApprovalEntry,
+  AdminApprovalForApprover,
   AdminApprovalRequesterKind,
   AdminApprovalStatus,
   NewAdminApproval,

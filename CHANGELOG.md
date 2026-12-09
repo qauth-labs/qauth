@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The approval page: approvals for security operations through the
+  Interaction API** ([#617], ADR-019 Decision 7, ADR-020 §3). An approval's
+  `approvalUrl`, `GET /approvals/{realmId}/{approvalId}` on the requester's
+  realm, opened in a browser signed in to that realm by an account that may
+  give the approval now, starts an interaction at the new `approval` step
+  (`urn:qauth:ia:approval:v1-rc.0`). Its params are WebAuthn request options
+  whose challenge the approval factor derives from the approval's `op_hash`,
+  so an assertion approves that one operation, once. Its personal data is
+  read from the stored approval at every read: the operation as its renderer
+  showed it, and the requester's note apart, as a quote. `approve` carries the
+  assertion, verified once by the factor; a refused one comes back with
+  `invalid_credentials` and a new challenge. `deny` declines the approval for
+  good. The requester gives at most their own first approval, never the
+  second. A browser with no session gets a page that asks it to sign in;
+  every other start that cannot go on (a malformed, unknown, foreign,
+  expired or decided approval, one this account may not decide, a server with
+  no factor) gets one page, the same for each, so ids cannot be probed. The
+  interaction ends on `GET /approvals/status`, or on the realm's ceremony
+  error page with the new codes `approval_refused` and `approval_finished`.
+  Interaction events gain the `approval` purpose. The `web` role reads and
+  decides approvals through four `SECURITY DEFINER` functions of migration
+  0093, and holds no grant on `admin_approvals` or `admin_audit_log`: a
+  read that leaves out the approved request and its nonce, an approval that
+  the database itself checks against the requester and two-admin rules the
+  rows decide, a decline, and an audit append that takes only a row matching
+  the approval. The passkey assertion and the approve permission remain the
+  `web` process's word.
+  A deployment that applies grants by hand needs the new `EXECUTE` grants
+  (see _Upgrades_). Until the passkey factor (#623) ships, a production
+  server has no factor and refuses every approval link; tests boot with the
+  test factor. Approving needs JavaScript; declining works without it.
 - **The shared component set and gallery of `libs/ui`** ([#556], ADR-020 §5
   and §6). `libs/ui` has two entry points. `@qauth-labs/ui` renders native
   elements only and imports no component library, for a page that never
@@ -6574,6 +6605,7 @@ It adds migrations 0068 and 0069.
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
 [#616]: https://github.com/qauth-labs/qauth/issues/616
+[#617]: https://github.com/qauth-labs/qauth/issues/617
 [#618]: https://github.com/qauth-labs/qauth/issues/618
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#621]: https://github.com/qauth-labs/qauth/issues/621

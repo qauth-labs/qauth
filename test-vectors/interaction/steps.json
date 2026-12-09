@@ -1601,6 +1601,88 @@
           }
         }
       }
+    },
+    {
+      "id": "approval",
+      "input": {
+        "step": {
+          "type": "urn:qauth:ia:approval:v1-rc.0",
+          "params": {
+            "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+            "rpId": "auth.example.com",
+            "timeout": 240000,
+            "userVerification": "required"
+          },
+          "answer": {
+            "decision": "approve",
+            "webauthn_response": "{\"id\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"rawId\":\"mC1lKXgSi0S3vW2mU1Nwhg\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAQ\",\"signature\":\"MEUCIQDzVOkaFj9Kf2m9VE3e3Jx1yX2w\",\"userHandle\":\"b2Zmc2V0LXVzZXItaGFuZGxl\"},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+          },
+          "personal": {
+            "operation": {
+              "id": "keys.rotate",
+              "headline": "Rotate the signing key signing-1",
+              "fields": [
+                {
+                  "label": "Key",
+                  "value": "signing-1"
+                },
+                {
+                  "label": "Retire the old key after",
+                  "value": "7 days",
+                  "before": "30 days"
+                }
+              ]
+            },
+            "note": {
+              "type": "quote",
+              "source": "requester",
+              "text": "Quarterly rotation"
+            },
+            "ownRequest": false,
+            "approvalsRequired": 2,
+            "approvalsGiven": 1
+          },
+          "amr": []
+        },
+        "alternatives": [],
+        "fipa": {
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_types_supported": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:email_code:v1-rc.0",
+            "urn:qauth:ia:new_password:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0",
+            "urn:qauth:ia:captcha:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:webauthn_create:v1-rc.0",
+            "urn:qauth:ia:totp:v1-rc.0",
+            "urn:qauth:ia:approval:v1-rc.0"
+          ]
+        }
+      },
+      "expected": {
+        "interaction": {
+          "step": "urn:qauth:ia:approval:v1-rc.0",
+          "alternatives": [],
+          "params": {
+            "urn:qauth:ia:approval:v1-rc.0": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rpId": "auth.example.com",
+              "timeout": 240000,
+              "userVerification": "required"
+            }
+          }
+        },
+        "fipa": {
+          "status": 403,
+          "body": {
+            "error": "redirect_to_web",
+            "iss": "https://auth.example.com"
+          }
+        }
+      }
     }
   ]
 }

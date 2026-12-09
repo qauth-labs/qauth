@@ -105,7 +105,9 @@ function maximalEnvironment(): Record<string, string> {
  * which sets the flow cookie of the interaction it starts, as the start of
  * an admin enrolment does, beside the page it ends on (#621). So is an upstream
  * provider's callback (#639), which reads the flow cookie of the interaction
- * whose sign-in it completes.
+ * whose sign-in it completes. So is an approval's page (#617), which reads
+ * the session cookie and sets the flow cookie of the interaction it starts,
+ * beside the page it ends on.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -125,6 +127,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url === '/auth/pass' ||
     url === '/auth/admin-enrolment' ||
     url.startsWith('/auth/admin-enrolment/') ||
+    url.startsWith('/approvals/') ||
     url.startsWith('/upstream/')
   );
 }

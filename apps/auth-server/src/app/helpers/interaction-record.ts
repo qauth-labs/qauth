@@ -512,12 +512,51 @@ const adminEnrolmentRecordSchema = z.strictObject({
   request: adminEnrolmentRequestSchema,
 });
 
+/**
+ * What an `approval` interaction holds (#617; ADR-019 Decision 7): the
+ * approval its URL named, and the browser session that opened it, as the
+ * start read them. Never the operation or its display: every read takes them
+ * from the stored approval.
+ *
+ * - `realmId`, `approvalId`: the realm the approval acts on and its id, as
+ *   the URL named them, which the engine reads the approval by.
+ * - `approverRealmId`, `approverId`, `sid`: the session's realm, account and
+ *   id. An answer decides only while the browser's active session is still
+ *   this one.
+ * - `sessionIssuedAtMs`: when that session was issued, which the engine
+ *   compares with the account's last disablement (#748).
+ */
+export const approvalRequestSchema = z.strictObject({
+  realmId: z.uuid(),
+  approvalId: z.uuid(),
+  approverRealmId: z.uuid(),
+  approverId: z.uuid(),
+  sid: z.string().min(1).max(128),
+  sessionIssuedAtMs: z.int().nonnegative(),
+});
+
+export type ApprovalRequest = z.infer<typeof approvalRequestSchema>;
+
+/**
+ * An interaction an approval's URL started (#617): the `approval` step alone,
+ * for no client, whose answer gives or declines the approval. Its
+ * transaction stays empty: nobody signs in. The record format is the same
+ * version: a server from before it reads an `approval` record as absent, as
+ * any record it cannot parse.
+ */
+const approvalRecordSchema = z.strictObject({
+  ...recordFields,
+  purpose: z.literal('approval'),
+  request: approvalRequestSchema,
+});
+
 export const interactionRecordSchema = z.discriminatedUnion('purpose', [
   authorizationRecordSchema,
   logoutRecordSchema,
   mailedPassRecordSchema,
   accountRecordSchema,
   adminEnrolmentRecordSchema,
+  approvalRecordSchema,
 ]);
 
 export type InteractionRecord = z.infer<typeof interactionRecordSchema>;
@@ -543,6 +582,9 @@ export type AdminEnrolmentInteractionRecord = Extract<
   { purpose: 'admin_enrolment' }
 >;
 
+/** A record of an approval's interaction (#617). */
+export type ApprovalInteractionRecord = Extract<InteractionRecord, { purpose: 'approval' }>;
+
 /** A record an answer, a cancel or a user switch may act on: not a mailed pass's (#637). */
 export type AnswerableInteractionRecord = Exclude<InteractionRecord, MailedPassInteractionRecord>;
 
@@ -552,12 +594,13 @@ type RequestHolder = {
     | { readonly client_id?: string }
     | MailedPassRequest
     | AccountRequest
-    | AdminEnrolmentRequest;
+    | AdminEnrolmentRequest
+    | ApprovalRequest;
 };
 
 /**
  * The client the record's request names, if any: a mailed pass's, an account
- * page's and an admin enrolment's name none.
+ * page's, an admin enrolment's and an approval's name none.
  */
 export function requestClientIdOf(record: RequestHolder): string | undefined {
   return 'client_id' in record.request ? record.request.client_id : undefined;
@@ -605,12 +648,14 @@ export function eventClientIdOf(record: RequestHolder): string | null {
  * The user an interaction's events name: the one its transaction proved or is
  * for, or, for a logout, the account of the session it ends (#675), for an
  * account page's interaction, the account of the session it started for
- * (#844), and for an admin enrolment, the account it enrols (#621).
+ * (#844), for an admin enrolment, the account it enrols (#621), and for an
+ * approval, the account that opened it (#617).
  */
 export function eventUserIdOf(record: InteractionRecord): string | null {
   const proved = record.transaction.userId;
   if (proved !== undefined) return proved;
   if (record.purpose === 'admin_enrolment') return record.request.userId;
+  if (record.purpose === 'approval') return record.request.approverId;
   return record.purpose === 'logout' || record.purpose === 'account'
     ? (record.carriedSession?.userId ?? null)
     : null;

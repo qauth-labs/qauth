@@ -57,6 +57,7 @@ import type { FastifyInstance, RouteOptions } from 'fastify';
 
 import { env } from '../config/env';
 import { logExperimentalFeatures } from '../config/experimental-features';
+import type { ApprovalFactor } from './admin/approvals/factor';
 import { type AdminApiOptions, installAdminApi } from './admin/listener';
 import { publicRouteProblem } from './admin/route-placement';
 import { deriveCryptoCapabilities } from './crypto-capabilities';
@@ -324,10 +325,24 @@ export interface AppOptions {
    * never sets it.
    */
   keyDenylistTiming?: KeyDenylistTiming;
+  /**
+   * TEST SUPPORT — the factor the approval page (#617) verifies an approver's
+   * answer with, while the passkey factor (#623) is not built: the test-only
+   * factor (`testing/approval-factor.ts`). Refused unless NODE_ENV is `test`;
+   * `main.ts` never sets it, so a production server has no factor and its
+   * approval page refuses every start.
+   */
+  approvalFactor?: ApprovalFactor;
 }
 
 declare module 'fastify' {
   interface FastifyInstance {
+    /**
+     * The factor the approval page (#617) verifies an approver's answer
+     * with: `null` until the passkey factor (#623) is built, and in a test
+     * the factor the suite set (`AppOptions.approvalFactor`).
+     */
+    approvalFactor: ApprovalFactor | null;
     /**
      * The MFA policy the sign-in engines read on every round (#653; ADR-017
      * Decision 4): none required until its storage exists, or the test
@@ -746,6 +761,7 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     authMethodPlugins: authMethodPluginTestSupport,
     mfaPolicy: mfaPolicyTestSupport,
     keyDenylistTiming,
+    approvalFactor: approvalFactorTestSupport,
   } = opts;
 
   // The service roles (ADR-019 Decision 8, #495): which routes, plugins,
@@ -1268,6 +1284,13 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
     throw new Error('the mfaPolicy option is test support: refused unless NODE_ENV is test');
   }
   fastify.decorate('signInMfaPolicy', mfaPolicyTestSupport ?? NO_SECOND_FACTOR_POLICY);
+
+  // The approval page's factor (#617): none until the passkey factor (#623),
+  // but for a suite that sets the test factor.
+  if (approvalFactorTestSupport !== undefined && env.NODE_ENV !== 'test') {
+    throw new Error('the approvalFactor option is test support: refused unless NODE_ENV is test');
+  }
+  fastify.decorate('approvalFactor', approvalFactorTestSupport ?? null);
 
   if (plugins.has('federation')) {
     await registerFederation(fastify, defaultRealmBoot);

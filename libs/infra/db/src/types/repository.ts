@@ -2165,6 +2165,36 @@ export interface AdminActChainCallEntry {
   traceId?: string | null;
 }
 
+/**
+ * The audit row of one decision on an approval, given on the approval page
+ * (#617): an account's `approvals.approve` or `approvals.deny`, of class
+ * `security`, whose effects and request digest are the approval's own.
+ */
+export interface AdminApprovalDecisionEntry {
+  /** The realm the approval acts on: its chain receives the row. */
+  realmId: string;
+  /** The approval decided on. */
+  approvalId: string;
+  /** The approver's account. */
+  actorId: string;
+  /** The realm of the approver's account. */
+  actorRealmId: string;
+  operationId: 'approvals.approve' | 'approvals.deny';
+  outcome: AdminAuditOutcome;
+  /**
+   * The approval's effects, as its classification holds them. The row is
+   * hashed with these; the database writes the approval's own, so any others
+   * fail the stored row's hash check.
+   */
+  effects: readonly string[];
+  /** The approval's `op_hash`, which the database writes from the approval the same way. */
+  requestDigest: Buffer;
+  diff?: AdminAuditEntry['diff'];
+  approvals?: AdminAuditEntry['approvals'];
+  /** The id under which QAuth logged the request, at most 128 characters. */
+  traceId?: string | null;
+}
+
 /** Why {@link AdminAuditLogRepository.verifyAdminAuditChain} stopped at a row. */
 export type AdminAuditChainBreakReason =
   /** The row's `seq` is not the one after the row (or the checkpoint) before it. */
@@ -2271,6 +2301,29 @@ export interface AdminAuditLogRepository {
    *   realm, an act chain that is not its row's, or a token long gone
    */
   appendActChainCall(tx: DbTransaction, entry: AdminActChainCallEntry): Promise<AdminAuditRecord>;
+
+  /**
+   * Append the row of one decision on an approval, given on the approval page
+   * (#617), in the caller's transaction, through the chain-head function of
+   * migration 0082 and the append function of migration 0093, so a role that
+   * holds nothing on the log can write it: the web role. The database takes
+   * the realm's chain lock and tells the time, as for
+   * {@link appendActChainCall}, and inserts the row only when it matches what
+   * the approval holds by then: a refused answer (`approvals.approve`,
+   * `denied`) records no approval and no change; a given approval
+   * (`approvals.approve`, `succeeded`) is one the approval holds, by this
+   * actor, with this credential and time; a declined approval
+   * (`approvals.deny`, `succeeded`) is `denied`. The stored row is hashed and
+   * checked as {@link appendAdminAudit} checks it.
+   *
+   * @throws TypeError on an entry {@link appendAdminAudit} would refuse
+   * @throws Error when the database inserted no row: the row does not match
+   *   the approval
+   */
+  appendApprovalDecision(
+    tx: DbTransaction,
+    entry: AdminApprovalDecisionEntry
+  ): Promise<AdminAuditRecord>;
 
   /**
    * Check a realm's chain from its oldest retained row to its newest, and

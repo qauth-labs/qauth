@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApprovalFactorError } from '../app/admin/approvals/factor';
+import { approvalChallengeOf, ApprovalFactorError } from '../app/admin/approvals/factor';
 import { createTestApprovalFactor } from './approval-factor';
 
 /**
@@ -30,6 +30,45 @@ describe('the test approval factor (#512)', () => {
     );
     await expect(
       factor.verify({ approval: approvalA, approver: alice, response })
+    ).rejects.toBeInstanceOf(ApprovalFactorError);
+  });
+
+  it('verifies the same answer as a WebAuthn assertion, once, as the approval page receives it (#617)', async () => {
+    const { factor, assertion, credentialOf } = createTestApprovalFactor();
+    const challenge = await factor.createChallenge(approvalA, alice);
+    const response = JSON.parse(assertion(challenge, alice)) as {
+      type: string;
+      response: { signature: string };
+    };
+    expect(response.type).toBe('public-key');
+    const forged = { ...response, response: { ...response.response, signature: 'forged' } };
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response: forged })
+    ).rejects.toBeInstanceOf(ApprovalFactorError);
+    await expect(factor.verify({ approval: approvalA, approver: alice, response })).resolves.toBe(
+      credentialOf(alice)
+    );
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response })
+    ).rejects.toBeInstanceOf(ApprovalFactorError);
+  });
+
+  // #617: a changed operation changes op_hash, and the old assertion fails.
+  it('derives the challenge from op_hash, and refuses the answer once the approval holds another', async () => {
+    const changed = { ...approvalA, opHash: randomBytes(32) };
+    const nonce = randomBytes(32);
+    expect(approvalChallengeOf(changed, alice, nonce)).not.toEqual(
+      approvalChallengeOf(approvalA, alice, nonce)
+    );
+    expect(approvalChallengeOf({ ...approvalA }, alice, nonce)).toEqual(
+      approvalChallengeOf(approvalA, alice, nonce)
+    );
+
+    const { factor, answer } = createTestApprovalFactor();
+    const challenge = await factor.createChallenge(approvalA, alice);
+    const response = answer(challenge, alice);
+    await expect(
+      factor.verify({ approval: changed, approver: alice, response })
     ).rejects.toBeInstanceOf(ApprovalFactorError);
   });
 

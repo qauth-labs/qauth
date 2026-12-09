@@ -72,6 +72,7 @@ export type StepName =
   | 'urn:qauth:ia:device_confirm:v1-rc.0'
   | 'urn:qauth:ia:logout_confirm:v1-rc.0'
   | 'urn:qauth:ia:admin_enrolment:v1-rc.0'
+  | 'urn:qauth:ia:approval:v1-rc.0'
   | (string & {});
 
 /** Why an answer was refused. Each step names its own closed set (`x-qauth-step` beside its params, and its schema file). */
@@ -117,6 +118,7 @@ export interface StepParams {
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmParams;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmParams;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentParams;
+  'urn:qauth:ia:approval:v1-rc.0'?: ApprovalParams;
 }
 
 /** An answer to one step, by its name: the envelope’s `type` and `csrf`, and the step’s answer fields. A new step adds a variant, which widens what the server accepts. */
@@ -143,7 +145,8 @@ export type AnswerRequest =
   | DeviceCodeAnswer
   | DeviceConfirmAnswer
   | LogoutConfirmAnswer
-  | AdminEnrolmentAnswer;
+  | AdminEnrolmentAnswer
+  | ApprovalAnswer;
 
 /** What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616). */
 export type AnswerResult = NextStepResult | RedirectResult;
@@ -200,6 +203,7 @@ export interface StepPersonalData {
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmPersonalData;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmPersonalData;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentPersonalData;
+  'urn:qauth:ia:approval:v1-rc.0'?: ApprovalPersonalData;
 }
 
 /** Who the client is, as the auth server’s own records say (#593). Client-supplied text is untrusted: no logo comes from a client-supplied URL, and an unverified client shows none. */
@@ -911,6 +915,62 @@ export interface AdminEnrolmentPersonalData {
     /** The display name the authenticator shows. */
     displayName: string;
   };
+}
+
+export interface ApprovalParams {
+  /** The challenge, derived from the approval's `op_hash`, for this approval and this approver. */
+  challenge: string;
+  /** The relying party ID: the realm’s host. */
+  rpId: string;
+  /** How long the ceremony may take, in milliseconds: at most until the approval expires. */
+  timeout: number;
+  /** The server refuses an assertion without user verification. */
+  userVerification: 'required';
+}
+
+/** An answer to `urn:qauth:ia:approval:v1-rc.0`. */
+export interface ApprovalAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:approval:v1-rc.0';
+  csrf: Csrf;
+  /** Approve the operation with the passkey, or decline it for good. */
+  decision: 'approve' | 'deny';
+  /** With `approve`, and only then: the authentication response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. */
+  webauthn_response?: string;
+}
+
+export interface ApprovalPersonalData {
+  /** The operation, as its renderer showed the request when the approval was filed. The only account of what an approval approves. */
+  operation: {
+    /** The operation id of the admin API, such as `keys.rotate`. */
+    id: string;
+    /** What the operation does, in one line. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule. */
+    headline: string;
+    /** The operation’s lines: what it acts on and what it sets. */
+    fields: Array<{
+      /** What the line shows. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule. */
+      label: string;
+      /** The value the operation sets or acts on. */
+      value: '' | string;
+      /** For a change, the value it replaces, as read from the stored state when the approval was filed (ADR-020 §5). Absent for any other line. */
+      before?: '' | string;
+    }>;
+  };
+  /** The note the requester gave when filing, shown as a quotation attributed to the requester and never as the operation. Absent when there is none. */
+  note?: {
+    /** Quoted text, never part of the operation. */
+    type: 'quote';
+    /** Who wrote it: the requester. */
+    source: 'requester';
+    /** The requester's words. As the approval stored it when it was filed: a character the display rules do not show as it is (a control, format, private-use or unassigned character, a space other than U+0020) is shown escaped as `\u{XXXX}`, a backslash doubled, and here also a markup bracket and a space at either end, so the text passes the display rule. */
+    text: string;
+  };
+  /** Whether the reader filed this request: its approval is then the requester’s own step-up. */
+  ownRequest: boolean;
+  /** How many approvals the operation needs: the requester’s own, and a second admin’s where the two-admin rule applies. */
+  approvalsRequired: number;
+  /** How many it holds already. */
+  approvalsGiven: number;
 }
 
 /** Every operation: its method, path, path parameters, JSON request body and response bodies by status. */

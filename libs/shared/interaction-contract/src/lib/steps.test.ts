@@ -43,6 +43,7 @@ const INTERACTION_ONLY_STEPS = [
   'device_confirm',
   'logout_confirm',
   'admin_enrolment',
+  'approval',
 ];
 
 const validator = componentValidator(INTERACTION_OPENAPI);
@@ -120,6 +121,7 @@ describe('the steps', () => {
       device_confirm: [],
       logout_confirm: [],
       admin_enrolment: [],
+      approval: [],
     });
   });
 

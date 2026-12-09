@@ -18,7 +18,16 @@ import {
  * authenticator hold. It keeps the passkey factor's rules: a challenge is
  * derived from the approval's `op_hash` (`approvalChallengeOf`) and made for
  * one approval and one approver, it is answered once, and an answer verifies
- * only for the approval and approver it was made for.
+ * only for the approval and approver it was made for, and only while the
+ * approval's `op_hash` is the one the challenge was derived from: the
+ * challenge is derived again at verify time, as a passkey factor checks the
+ * challenge the authenticator signed against the one it expects.
+ *
+ * Its answer comes in two shapes: the bare {@link TestApprovalResponse} the
+ * admin API's tests hand to the engine, and the `PublicKeyCredential.toJSON()`
+ * shape of a WebAuthn assertion the approval page (#617) receives, which
+ * carries the same three values: the challenge in its client data, the
+ * credential id as its `id`, and the signature.
  *
  * Built only in a test run, where Vitest sets `VITEST` or `NODE_ENV` is
  * `test`, and never under `NODE_ENV=production`: a process that is not a
@@ -45,6 +54,11 @@ export interface TestApprovalFactor {
     approver: Approver,
     credentialId?: string
   ): TestApprovalResponse;
+  /**
+   * The same answer as a WebAuthn assertion, `PublicKeyCredential.toJSON()`
+   * as a JSON string: what a browser posts to the approval step (#617).
+   */
+  assertion(challenge: ApprovalChallenge, approver: Approver, credentialId?: string): string;
   /** The credential id the authenticator holds for `approver`. */
   credentialOf(approver: Approver): string;
   /**
@@ -53,6 +67,43 @@ export interface TestApprovalFactor {
    * factor says it is registered to both.
    */
   register(account: Approver, credentialId: string): void;
+}
+
+/** A member of `value` read as an object, or `undefined`. */
+function member(value: unknown, name: string): unknown {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)[name]
+    : undefined;
+}
+
+/**
+ * The three values of an answer in either shape, or `null` when it is
+ * neither: a WebAuthn assertion carries the challenge in its client data,
+ * the credential id, base64url-encoded, as its `id`, and the signature.
+ */
+function responseOf(response: unknown): Partial<TestApprovalResponse> | null {
+  if (member(response, 'type') !== 'public-key') {
+    return typeof response === 'object' && response !== null
+      ? (response as Partial<TestApprovalResponse>)
+      : null;
+  }
+  const id = member(response, 'id');
+  const clientData = member(member(response, 'response'), 'clientDataJSON');
+  const signature = member(member(response, 'response'), 'signature');
+  if (typeof id !== 'string' || typeof clientData !== 'string') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(clientData, 'base64url').toString('utf8'));
+  } catch {
+    return null;
+  }
+  if (member(parsed, 'type') !== 'webauthn.get') return null;
+  const challenge = member(parsed, 'challenge');
+  return {
+    ...(typeof challenge === 'string' ? { challenge } : {}),
+    credentialId: Buffer.from(id, 'base64url').toString('utf8'),
+    ...(typeof signature === 'string' ? { signature } : {}),
+  };
 }
 
 /** Build a test factor with a key of its own. */
@@ -64,7 +115,10 @@ export function createTestApprovalFactor(): TestApprovalFactor {
     );
   }
   const key = randomBytes(32);
-  const challenges = new Map<string, { readonly challenge: string; used: boolean }>();
+  const challenges = new Map<
+    string,
+    { readonly challenge: string; readonly nonce: Buffer; used: boolean }
+  >();
   const slot = (approval: ApprovalForFactor, approver: Approver) =>
     JSON.stringify([approval.id, approver.realmId, approver.accountId]);
   const credentialOf = (approver: Approver) => `test-credential:${approver.accountId}`;
@@ -79,18 +133,22 @@ export function createTestApprovalFactor(): TestApprovalFactor {
   const factor: ApprovalFactor = {
     name: 'test',
     async createChallenge(approval, approver) {
-      const challenge = approvalChallengeOf(approval, approver, randomBytes(32)).toString(
-        'base64url'
-      );
-      challenges.set(slot(approval, approver), { challenge, used: false });
+      const nonce = randomBytes(32);
+      const challenge = approvalChallengeOf(approval, approver, nonce).toString('base64url');
+      challenges.set(slot(approval, approver), { challenge, nonce, used: false });
       return { challenge };
     },
     async verify(assertion: ApprovalAssertion) {
-      const response = assertion.response as Partial<TestApprovalResponse> | null;
+      const response = responseOf(assertion.response);
       const stored = challenges.get(slot(assertion.approval, assertion.approver));
       if (
         stored === undefined ||
         stored.used ||
+        // Derived again from the approval as it is now: a changed op_hash
+        // makes another challenge.
+        approvalChallengeOf(assertion.approval, assertion.approver, stored.nonce).toString(
+          'base64url'
+        ) !== stored.challenge ||
         typeof response?.challenge !== 'string' ||
         response.challenge !== stored.challenge ||
         typeof response.credentialId !== 'string' ||
@@ -125,6 +183,25 @@ export function createTestApprovalFactor(): TestApprovalFactor {
         credentialId,
         signature: sign(challenge.challenge, credentialId),
       };
+    },
+    assertion(challenge, approver, credentialId = credentialOf(approver)) {
+      const id = Buffer.from(credentialId, 'utf8').toString('base64url');
+      const clientData = JSON.stringify({
+        type: 'webauthn.get',
+        challenge: challenge.challenge,
+        origin: 'https://test.invalid',
+      });
+      return JSON.stringify({
+        id,
+        rawId: id,
+        type: 'public-key',
+        response: {
+          clientDataJSON: Buffer.from(clientData, 'utf8').toString('base64url'),
+          authenticatorData: Buffer.alloc(37).toString('base64url'),
+          signature: sign(challenge.challenge, credentialId),
+        },
+        clientExtensionResults: {},
+      });
     },
   };
 }

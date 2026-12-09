@@ -269,10 +269,19 @@ approval engine lives in `apps/auth-server/src/app/admin/approvals/`.
    `/approvals/{realmId}/{approvalId}`, naming the realm the approval acts on, where the page finds
    it: an operator-realm admin's approval for a tenant realm lives in the tenant realm.
 3. An approver confirms on that page with a factor, or declines. There is no admin route for it.
-   The passkey factor is the only one a deployment will use. Neither it nor the approval page has
-   shipped yet, so no code a deployment runs gives an approval; the one factor that exists is for
-   tests, and is built only in a test run (`VITEST` set or `NODE_ENV=test`), never under
-   `NODE_ENV=production`.
+   The page (#617) is the Interaction API's `approval` step: opened in a browser signed in to the
+   realm, by an account that may decide the approval now, it starts an interaction whose step
+   carries the factor's challenge, derived from `op_hash`, and whose personal data is the operation
+   as the approval stored it, with the requester's note apart as a quote. `approve` answers with
+   the factor's assertion, verified once; `deny` declines the approval for good. Every other start
+   (no session, a malformed or unknown id, another realm's approval, one this account may not
+   decide, one decided or expired) gets one answer, so ids cannot be probed. The page ends on the
+   realm's ceremony error page when it names one, else on `GET /approvals/status`. It runs on the
+   `web` role, which reads and decides approvals through migration 0093's functions alone. The
+   passkey factor (#623) is the only one a deployment will use, and has not shipped yet: until it
+   does, a production server has no factor and refuses every approval link, so no code a
+   deployment runs gives an approval. The one factor that exists is for tests, and is built only
+   in a test run (`VITEST` set or `NODE_ENV=test`), never under `NODE_ENV=production`.
 4. The client reads the approval, `GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}`,
    until its `status` is `approved`.
 5. It repeats the original call, unchanged, with the header `QAuth-Approval: <approvalId>`. The
