@@ -142,6 +142,38 @@ describe('validateRedirectUri', () => {
     );
   });
 
+  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
+  it.each([
+    ['code', 'https://app.example/cb?code=1'],
+    ['state', 'https://app.example/cb?state=a'],
+    ['iss', 'https://app.example/cb?iss=x'],
+    ['error', 'https://app.example/cb?error=e'],
+    ['error_description', 'https://app.example/cb?tab=1&error_description=d'],
+    ['error_uri', 'https://app.example/cb?error_uri=https%3A%2F%2Fapp.example%2Fhelp'],
+    ['code', 'http://127.0.0.1:8080/cb?code'],
+    ['state', 'com.example.app:/cb?state=a'],
+  ])(
+    'refuses a redirect URI whose query carries the authorization response parameter %s: %s',
+    (name, uri) => {
+      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES)).toThrow(
+        expect.objectContaining({
+          name: InvalidRedirectUriError.name,
+          errorDescription: `redirect_uri must not carry the authorization response parameter "${name}" in its query`,
+        })
+      );
+    }
+  );
+
+  it('accepts a redirect URI whose query carries other parameters', () => {
+    for (const uri of [
+      'https://app.example/cb?tab=1',
+      'https://app.example/cb?next=%2Fhome&CODE=1',
+      'http://127.0.0.1:8080/cb?session=1',
+    ]) {
+      expect(() => validateRedirectUri(uri, NO_CUSTOM_SCHEMES), uri).not.toThrow();
+    }
+  });
+
   it('rejects malformed URIs', () => {
     expect(() => validateRedirectUri('not a url', NO_CUSTOM_SCHEMES)).toThrow(
       InvalidRedirectUriError
@@ -198,6 +230,23 @@ describe('validateRedirectUri', () => {
 
 describe('validateAndNormalize', () => {
   const allowedScopes = ['openid', 'profile', 'email', 'offline_access'];
+
+  it('refuses the whole request for one redirect URI whose query carries a response parameter (#929)', () => {
+    expect(() =>
+      validateAndNormalize(
+        { redirect_uris: ['https://app.example/cb?tab=1', 'https://app.example/cb?state=a'] },
+        allowedScopes,
+        NO_CUSTOM_SCHEMES
+      )
+    ).toThrow(InvalidRedirectUriError);
+    expect(
+      validateAndNormalize(
+        { redirect_uris: ['https://app.example/cb?tab=1'] },
+        allowedScopes,
+        NO_CUSTOM_SCHEMES
+      ).redirectUris
+    ).toEqual(['https://app.example/cb?tab=1']);
+  });
 
   it('defaults grant_types/response_types/token_endpoint_auth_method when omitted', () => {
     const n = validateAndNormalize(
@@ -400,6 +449,12 @@ describe('post_logout_redirect_uris (OpenID Connect RP-Initiated Logout 1.0 §3.
   it('registers the URIs a redirect URI may be, verbatim', () => {
     const uris = ['https://app.example/bye', 'http://127.0.0.1/bye', 'com.example.app:/bye'];
     expect(register(uris).postLogoutRedirectUris).toEqual(uris);
+  });
+
+  it("registers a URI whose query carries an authorization response parameter: that rule (#929) is the redirect URI's", () => {
+    expect(register(['https://app.example/bye?state=a']).postLogoutRedirectUris).toEqual([
+      'https://app.example/bye?state=a',
+    ]);
   });
 
   it('carries the deployment custom schemes through (#774)', () => {

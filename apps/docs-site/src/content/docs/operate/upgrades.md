@@ -1083,6 +1083,35 @@ Replace each URI with one the client can receive its code on, through the
 client's own registration path, the seed manifest or, for a CIMD client, its
 document, as the listing says for each client.
 
+### Redirect URIs whose query carries a response parameter
+
+From this release every registration path also refuses a redirect URI whose
+query carries a parameter of the authorization response: `code`, `state`,
+`iss`, `error`, `error_description` or `error_uri`
+([#929](https://github.com/qauth-labs/qauth/issues/929)). OAuth 2.1 forbids
+it: the server adds those parameters to the redirect URI's query, so the
+response would carry one twice, or a registered `error` beside its `code`, and
+the client could read either. Dynamic registration and `/api/clients` answer
+such a URI with `invalid_redirect_uri`, and the admin API refuses it too. The
+rule is a redirect URI's only: a post-logout redirect URI may still carry such
+a parameter. A client stored before the upgrade with such a redirect URI:
+
+- **A CIMD client** whose document lists one no longer resolves once the
+  server fetches its document again, as for a URI the consent screen cannot
+  show. Its owner changes the document.
+- **A seed manifest** that names one is refused whole, and so is a
+  `SYSTEM_CLIENT_REDIRECT_URI` that carries one.
+- **Any other client** keeps working, its response as ambiguous as before.
+
+The listing command of the previous section lists these clients too, each URI
+with the reason `its query carries a parameter of the authorization response`,
+and the boot names them in a `warn` line (`the client "…" of the realm "…" has
+a redirect URI whose query carries an authorization response parameter …`).
+Run it before you upgrade, and replace each URI as it says for its client. A
+client that kept a fixed value in its redirect URI's query, such as
+`?state=…`, keeps it on its own side instead: it sends a new `state` with each
+authorization request and gets it back in the response.
+
 ### Migration 0047 can meet a client registration in a deadlock
 
 Migration 0047 ([#593](https://github.com/qauth-labs/qauth/issues/593)) adds

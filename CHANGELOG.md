@@ -903,6 +903,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Registration refuses a redirect URI whose query carries an authorization
+  response parameter** ([#929], OAuth 2.1 `draft-ietf-oauth-v2-1-17` §2.3).
+  A registered `https://app.example/cb?state=a` or `?error=e` made the
+  response ambiguous: the server replaces a parameter it sends, but one it
+  does not send stays, such as a registered `error` beside the `code` of a
+  success. Dynamic registration, `/api/clients`, the admin API, CIMD
+  documents, the seed manifest and `SYSTEM_CLIENT_REDIRECT_URI` now refuse a
+  redirect URI whose query carries `code`, `state`, `iss`, `error`,
+  `error_description` or `error_uri`, with
+  `invalid_redirect_uri` where the path answers RFC 7591 codes. A query of
+  other parameters, such as `?tab=1`, still registers. A CIMD client whose
+  document lists such a URI no longer resolves at its next fetch.
+  `db:list-unshowable-redirect-uris` and the boot's warning now name the
+  stored clients that hold one
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#redirect-uris-whose-query-carries-a-response-parameter)).
+
 - **A provider plugin's imported or switched-to client-assertion key signs
   at once** ([#1122], ADR-019 Decision 9). The signer reads a realm's key
   list at most once a minute, and kept an empty one as well, so after
@@ -6694,6 +6710,7 @@ It adds migrations 0068 and 0069.
 [#902]: https://github.com/qauth-labs/qauth/issues/902
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#914]: https://github.com/qauth-labs/qauth/issues/914
+[#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
 [#472]: https://github.com/qauth-labs/qauth/issues/472
 [#933]: https://github.com/qauth-labs/qauth/issues/933

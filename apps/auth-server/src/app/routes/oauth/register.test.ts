@@ -356,6 +356,51 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     }
   );
 
+  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the query must not
+  // carry a parameter of the authorization response.
+  describe('a redirect URI whose query carries an authorization response parameter (#929)', () => {
+    async function registerWith(redirectUri: string) {
+      const { fastify, ctx, state } = createFastifyStub();
+      await registerRoute(fastify);
+      const { reply, state: replyState } = createReply();
+      const run = () =>
+        ctx.handler!(
+          {
+            body: { redirect_uris: ['https://app.example/cb', redirectUri] },
+            ip: '127.0.0.1',
+            headers: {},
+          },
+          reply
+        );
+      return { run, state, replyState };
+    }
+
+    it.each([
+      'https://app.example/cb?code=1',
+      'https://app.example/cb?state=a',
+      'https://app.example/cb?iss=x',
+      'https://app.example/cb?error=e',
+    ])('refuses %s with invalid_redirect_uri and stores nothing', async (uri) => {
+      const { run, state } = await registerWith(uri);
+      await expect(run()).rejects.toMatchObject({
+        name: InvalidRedirectUriError.name,
+        errorDescription: expect.stringContaining(
+          'must not carry the authorization response parameter'
+        ),
+      });
+      expect(state.createdClients).toHaveLength(0);
+    });
+
+    it('registers a URI whose query carries other parameters', async () => {
+      const { run, state, replyState } = await registerWith('https://app.example/cb?tab=1');
+      await expect(run()).resolves.toMatchObject({
+        redirect_uris: ['https://app.example/cb', 'https://app.example/cb?tab=1'],
+      });
+      expect(replyState.statusCode).toBe(201);
+      expect(state.createdClients).toHaveLength(1);
+    });
+  });
+
   describe('REDIRECT_URI_CUSTOM_SCHEMES (#774)', () => {
     const cursorCallback = 'cursor://anysphere.cursor-mcp/oauth/callback';
 

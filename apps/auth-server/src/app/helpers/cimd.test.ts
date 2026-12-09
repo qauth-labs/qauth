@@ -513,6 +513,8 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
       'https://app.example.com/callback',
       'http://localhost/callback',
       'http://127.0.0.1:8765/callback',
+      // A query of other parameters is no authorization response's (#929).
+      'https://app.example.com/callback?tab=1',
     ];
     const doc = cimdDocumentSchema.parse(validDoc({ redirect_uris: uris }));
     expect(toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL).redirectUris).toEqual(uris);
@@ -526,6 +528,11 @@ describe('toCimdClientInsert — grant/response type tolerance (RFC 7591 §2)', 
     // Found while fixing the findings of scan qauth-20261015-005.
     ['a javascript: scheme', 'javascript:alert(document.domain)'],
     ['a scheme that is not a reverse domain name', 'myapp:/callback'],
+    // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
+    ['code in its query', 'https://app.example.com/callback?code=1'],
+    ['state in its query', 'https://app.example.com/callback?state=a'],
+    ['iss in its query', 'https://app.example.com/callback?iss=x'],
+    ['error in its query', 'https://app.example.com/callback?error=e'],
   ])('refuses the whole document when one redirect_uri has %s', (_label, bad) => {
     const doc = cimdDocumentSchema.parse(
       validDoc({ redirect_uris: ['https://app.example.com/callback', bad] })
@@ -756,7 +763,12 @@ describe('toCimdClientInsert — post_logout_redirect_uris (OpenID Connect RP-In
   });
 
   it('materialises the URIs a redirect URI may be, verbatim', () => {
-    const uris = ['https://app.example.com/signed-out', 'http://127.0.0.1/signed-out'];
+    const uris = [
+      'https://app.example.com/signed-out',
+      'http://127.0.0.1/signed-out',
+      // The query rule of #929 is a redirect URI's alone.
+      'https://app.example.com/signed-out?state=a',
+    ];
     const doc = cimdDocumentSchema.parse(validDoc({ post_logout_redirect_uris: uris }));
     expect(toCimdClientInsert(REALM, CLIENT_ID, doc, SENTINEL).postLogoutRedirectUris).toEqual(
       uris
