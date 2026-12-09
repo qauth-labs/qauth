@@ -315,6 +315,18 @@
                 "sourceTag": "*",
                 "notDependOnLibsWithTags": ["scope:upgrade-test"]
               },
+              // UI checks (#557, apps/ui-checks): drive registered pages in a
+              // browser and read nothing of the code behind them, so they
+              // judge what a user gets. They import no workspace project, and
+              // nothing imports them.
+              {
+                "sourceTag": "scope:ui-checks",
+                "onlyDependOnLibsWithTags": []
+              },
+              {
+                "sourceTag": "*",
+                "notDependOnLibsWithTags": ["scope:ui-checks"]
+              },
               // SDK libraries (#595, ADR-018 §6): published to npm and installed
               // into other people's projects, so they depend on NO workspace
               // library. Whatever they need comes from their own package.json.

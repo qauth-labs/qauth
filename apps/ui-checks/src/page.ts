@@ -1,0 +1,36 @@
+import type { Page } from '@playwright/test';
+
+export const COLOR_SCHEMES = ['light', 'dark'] as const;
+export type ColorScheme = (typeof COLOR_SCHEMES)[number];
+
+/**
+ * Opens a page and waits until it is still: loaded, no request in flight, its fonts in, and two
+ * frames painted. Motion is reduced first, so a transition cannot be caught half-way.
+ */
+export async function openPage(
+  page: Page,
+  url: string,
+  scheme: ColorScheme = 'light'
+): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+  const response = await page.goto(url, { waitUntil: 'load' });
+  if (!response?.ok()) {
+    throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);
+  }
+  await page.waitForLoadState('networkidle');
+  await settle(page);
+}
+
+/** Waits for pending fonts and two painted frames. */
+export async function settle(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+/** Throws one error that lists every problem, under a heading that names the page. */
+export function fail(heading: string, problems: readonly string[]): void {
+  if (problems.length === 0) return;
+  throw new Error(`${heading}\n${problems.map((line) => `  - ${line}`).join('\n')}`);
+}
