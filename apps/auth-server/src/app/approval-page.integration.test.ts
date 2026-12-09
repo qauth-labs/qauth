@@ -295,8 +295,10 @@ describe('the approval page (#617, real containers)', () => {
 
   /** The path of an approval's URL, without the realm origin. */
   function pathOf(approvalUrl: string): string {
-    expect(approvalUrl.startsWith(`${ORIGIN}/approvals/`), approvalUrl).toBe(true);
-    return approvalUrl.slice(ORIGIN.length);
+    const url = new URL(approvalUrl);
+    expect(url.origin, approvalUrl).toBe(ORIGIN);
+    expect(url.pathname.startsWith('/approvals/'), approvalUrl).toBe(true);
+    return `${url.pathname}${url.search}`;
   }
 
   /** Open an approval's URL in `jar`'s browser. */
@@ -314,10 +316,10 @@ describe('the approval page (#617, real containers)', () => {
   async function start(path: string, who: Admin): Promise<Flow> {
     const response = await open(path, who.jar);
     expect(response.statusCode, response.body).toBe(303);
-    const location = String(response.headers['location']);
-    const local = location.startsWith(ORIGIN) ? location.slice(ORIGIN.length) : location;
-    expect(local.startsWith(CEREMONY_PAGE_PREFIX), local).toBe(true);
-    return { jar: who.jar, id: local.slice(CEREMONY_PAGE_PREFIX.length) };
+    const location = new URL(String(response.headers['location']), ORIGIN);
+    expect(location.origin, location.href).toBe(ORIGIN);
+    expect(location.pathname.startsWith(CEREMONY_PAGE_PREFIX), location.href).toBe(true);
+    return { jar: who.jar, id: location.pathname.slice(CEREMONY_PAGE_PREFIX.length) };
   }
 
   /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
