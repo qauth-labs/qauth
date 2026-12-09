@@ -31,7 +31,7 @@ describe('parseListUnshowableArgs', () => {
 describe('describeUnshowableRedirectUris', () => {
   it('says so when no client holds such a URI', () => {
     expect(describeUnshowableRedirectUris({ clients: [], scanned: 3, complete: true })).toBe(
-      'No client holds a redirect URI the consent screen cannot show (3 clients read).'
+      'No client holds a redirect URI the consent screen cannot show or whose query carries an authorization response parameter (3 clients read).'
     );
   });
 
@@ -55,6 +55,7 @@ describe('describeUnshowableRedirectUris', () => {
           redirectUris: [
             { uri: 'https://[2001:db8::1]/cb', reason: 'ip_literal' },
             { uri: 'not a url', reason: 'unparseable' },
+            { uri: 'https://notes.example.com/cb?state=a', reason: 'response_parameter' },
           ],
         },
       ],
@@ -72,9 +73,10 @@ describe('describeUnshowableRedirectUris', () => {
       '  client "notes" (operator-provisioned)',
       '    "https://[2001:db8::1]/cb": its host is an IPv6 address that is not loopback',
       '    "not a url": not a URL',
+      '    "https://notes.example.com/cb?state=a": its query carries a parameter of the authorization response (code, state, iss, error, error_description or error_uri), which registration refuses (#929)',
       `    To fix: ${REDIRECT_URI_FIXES.operator}`,
       '',
-      '2 clients in 2 realms hold a redirect URI the consent screen cannot show (40 clients read). The screen refuses such a URI with invalid_request; replace each one as its client says.',
+      '2 clients in 2 realms hold a redirect URI the consent screen cannot show or whose query carries an authorization response parameter (40 clients read). Registration refuses such a URI, and the screen refuses one it cannot show with invalid_request; replace each one as its client says.',
     ]);
   });
 

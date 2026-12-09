@@ -1,5 +1,6 @@
 /**
- * The clients that hold a redirect URI the consent screen cannot show (#914).
+ * The clients that hold a redirect URI the consent screen cannot show (#914),
+ * or one whose query carries an authorization response parameter (#929).
  *
  * Since #593 the consent screen always says where the authorization code
  * goes (`redirectTarget` in shared-validation), and every registration path
@@ -9,17 +10,30 @@
  * users get `invalid_request` from the screen. This finds them, with the same
  * rule the screen applies, so the list and the screen never disagree.
  *
+ * Since #929 every registration path also refuses a redirect URI whose query
+ * carries a parameter of the authorization response
+ * (`authorizationResponseParameterIn` in shared-validation), which OAuth 2.1
+ * forbids (draft-ietf-oauth-v2-1@17 §2.3). A CIMD client stored with one
+ * breaks the same way at its document's next fetch, and so does a seed
+ * manifest that names it; any other client keeps working, its response as
+ * ambiguous as before. This finds those too, with the registration paths'
+ * rule.
+ *
  * The scan reads every client's redirect URIs, a page at a time in `id`
  * order, and applies the rule here rather than in SQL: the rule is the URL
  * parser's (IDN conversion, IPv4 forms, percent-decoding), which no SQL
  * expression reproduces exactly.
  */
-import { redirectTargetRefusal } from '@qauth-labs/shared-validation';
+import {
+  authorizationResponseParameterIn,
+  redirectTargetRefusal,
+} from '@qauth-labs/shared-validation';
 
 import type {
   ClientWithUnshowableRedirectUris,
   RedirectUriSource,
   UnshowableRedirectUri,
+  UnshowableRedirectUriReason,
   UnshowableRedirectUriScan,
 } from '../../types/repository';
 
@@ -51,16 +65,28 @@ export function redirectUriSource(
 }
 
 /**
- * The redirect URIs of `redirectUris` the consent screen cannot show, with
- * why. A stored value that is not a list of strings (a row written by hand)
- * has no URI the screen could match a request against, so it yields none.
+ * Why the listing names `uri`: the consent screen cannot show it, or else its
+ * query carries an authorization response parameter (#929). `undefined` when
+ * it names it for neither.
+ */
+function listedReason(uri: string): UnshowableRedirectUriReason | undefined {
+  const refusal = redirectTargetRefusal(uri);
+  if (refusal !== undefined) return refusal;
+  return authorizationResponseParameterIn(uri) === undefined ? undefined : 'response_parameter';
+}
+
+/**
+ * The redirect URIs of `redirectUris` the consent screen cannot show, or
+ * whose query carries an authorization response parameter, with why. A stored
+ * value that is not a list of strings (a row written by hand) has no URI the
+ * screen could match a request against, so it yields none.
  */
 export function unshowableRedirectUris(redirectUris: unknown): UnshowableRedirectUri[] {
   if (!Array.isArray(redirectUris)) return [];
   const found: UnshowableRedirectUri[] = [];
   for (const uri of redirectUris) {
     if (typeof uri !== 'string') continue;
-    const reason = redirectTargetRefusal(uri);
+    const reason = listedReason(uri);
     if (reason !== undefined) found.push({ uri, reason });
   }
   return found;
@@ -83,7 +109,8 @@ export interface RedirectUriScanSource {
 
 /**
  * Read every client, a page at a time, and keep those with a redirect URI the
- * consent screen cannot show, ordered by realm name and then client id.
+ * listing names ({@link unshowableRedirectUris}), ordered by realm name and
+ * then client id.
  */
 export async function scanUnshowableRedirectUris(
   source: RedirectUriScanSource

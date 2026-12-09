@@ -1,6 +1,7 @@
 /**
  * The operator's listing of redirect URIs the consent screen cannot show
- * (#914), against real Postgres: the repository's keyset scan over the
+ * (#914), or whose query carries an authorization response parameter (#929),
+ * against real Postgres: the repository's keyset scan over the
  * migrated schema, the realm join, the realm filter, and that it writes
  * nothing.
  *
@@ -66,6 +67,13 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
       ]),
       metadata: { registrationType: 'cimd' },
     });
+    // Stored before registration refused it (#929).
+    await clients.create(
+      client(master.id, 'carrier', [
+        'https://app.example.com/cb?tab=1',
+        'https://app.example.com/cb?state=a',
+      ])
+    );
     const before = await db().select().from(oauthClients);
 
     const result = await listUnshowableRedirectUris(db(), {});
@@ -90,12 +98,21 @@ describe('listUnshowableRedirectUris (real Postgres)', () => {
           expect.objectContaining({
             realmId: master.id,
             realmName: 'master',
+            clientId: 'carrier',
+            source: 'other',
+            redirectUris: [
+              { uri: 'https://app.example.com/cb?state=a', reason: 'response_parameter' },
+            ],
+          }),
+          expect.objectContaining({
+            realmId: master.id,
+            realmName: 'master',
             clientId: 'dyn',
             source: 'dynamic',
             redirectUris: [{ uri: 'https://my_app.example.com/cb', reason: 'host' }],
           }),
         ],
-        scanned: 4,
+        scanned: 5,
         complete: true,
       },
     });

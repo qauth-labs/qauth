@@ -691,7 +691,8 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
 
     /**
      * The clients holding a redirect URI the consent screen cannot show
-     * (#914), a page of `REDIRECT_URI_SCAN_PAGE_SIZE` rows at a time in
+     * (#914) or whose query carries an authorization response parameter
+     * (#929), a page of `REDIRECT_URI_SCAN_PAGE_SIZE` rows at a time in
      * `id` order (the primary key), with the realm's name. Not realm-scoped
      * unless `options.realmId` is given: the operator's listing command and
      * the boot warning read every realm.

@@ -55,6 +55,24 @@ describe('unshowableRedirectUris (#914)', () => {
     ]);
   });
 
+  it('keeps a URI whose query carries an authorization response parameter (#929)', () => {
+    expect(
+      unshowableRedirectUris([
+        'https://app.example.com/cb?tab=1',
+        'https://app.example.com/cb?code=1',
+        'http://127.0.0.1:4000/cb?state=a',
+        'com.example.app:/cb?error=e',
+        // The consent screen's refusal is the one named when both apply.
+        'https://my_app.example.com/cb?iss=x',
+      ])
+    ).toEqual([
+      { uri: 'https://app.example.com/cb?code=1', reason: 'response_parameter' },
+      { uri: 'http://127.0.0.1:4000/cb?state=a', reason: 'response_parameter' },
+      { uri: 'com.example.app:/cb?error=e', reason: 'response_parameter' },
+      { uri: 'https://my_app.example.com/cb?iss=x', reason: 'host' },
+    ]);
+  });
+
   it('reads nothing from a stored value that is not a list of strings', () => {
     expect(unshowableRedirectUris({ uri: 'https://my_app.example.com/cb' })).toEqual([]);
     expect(unshowableRedirectUris(null)).toEqual([]);

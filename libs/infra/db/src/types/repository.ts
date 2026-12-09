@@ -564,13 +564,28 @@ export interface RealmScopedRepository<TSelect, TInsert, TUpdate> {
  */
 export type RedirectUriSource = 'cimd' | 'operator' | 'developer' | 'dynamic' | 'other';
 
-/** A stored redirect URI the consent screen cannot show, and why (#914). */
+/**
+ * Why the operator's listing names a stored redirect URI: the consent screen
+ * cannot show it (a {@link RedirectTargetRefusal}, #914), or its query carries
+ * a parameter of the authorization response (`response_parameter`, #929),
+ * which every registration path refuses since OAuth 2.1
+ * (draft-ietf-oauth-v2-1@17 §2.3) forbids it.
+ */
+export type UnshowableRedirectUriReason = RedirectTargetRefusal | 'response_parameter';
+
+/**
+ * A stored redirect URI the consent screen cannot show, or whose query
+ * carries an authorization response parameter, and why (#914, #929).
+ */
 export interface UnshowableRedirectUri {
   uri: string;
-  reason: RedirectTargetRefusal;
+  reason: UnshowableRedirectUriReason;
 }
 
-/** A client with at least one redirect URI the consent screen cannot show (#914). */
+/**
+ * A client with at least one redirect URI the consent screen cannot show, or
+ * whose query carries an authorization response parameter (#914, #929).
+ */
 export interface ClientWithUnshowableRedirectUris {
   /** `oauth_clients.id`. */
   id: string;
@@ -578,7 +593,7 @@ export interface ClientWithUnshowableRedirectUris {
   realmName: string;
   clientId: string;
   source: RedirectUriSource;
-  /** Only the URIs the screen cannot show, in their stored order. */
+  /** Only the URIs the listing names, in their stored order. */
   redirectUris: UnshowableRedirectUri[];
 }
 
@@ -748,8 +763,9 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
 
   /**
    * The clients holding a redirect URI the consent screen cannot show
-   * (`redirectTarget` in shared-validation, #914): the operator's listing
-   * command and the boot warning. Reads every realm's clients unless
+   * (`redirectTarget` in shared-validation, #914) or whose query carries an
+   * authorization response parameter (`authorizationResponseParameterIn`,
+   * #929): the operator's listing command and the boot warning. Reads every realm's clients unless
    * `options.realmId` names one, a page at a time; not realm-scoped by
    * default on purpose, and never called with a value from a request.
    */

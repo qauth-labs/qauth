@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   logUnshowableRedirectUris,
+  responseParameterRedirectUriWarning,
   UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED,
   UNSHOWABLE_REDIRECT_URI_COMMAND,
   UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS,
@@ -79,6 +80,36 @@ describe('logUnshowableRedirectUris (#914)', () => {
     );
   });
 
+  it('names a client whose URIs only carry an authorization response parameter with a warning of its own (#929)', async () => {
+    const carrier = {
+      ...entry(3),
+      redirectUris: [
+        { uri: 'https://app.example.com/cb?code=1', reason: 'response_parameter' as const },
+      ],
+    };
+    const mixed = {
+      ...entry(4),
+      redirectUris: [
+        { uri: 'https://app.example.com/cb?state=a', reason: 'response_parameter' as const },
+        { uri: 'https://bad_4.example.com/cb', reason: 'host' as const },
+      ],
+    };
+    const { done, warn } = run({ clients: [carrier, mixed], scanned: 2, complete: true });
+    await done;
+
+    expect(warn.mock.calls.map(([, message]) => message)).toEqual([
+      responseParameterRedirectUriWarning('master', 'client-3'),
+      // The screen's refusal is the one that breaks the client first.
+      unshowableRedirectUriWarning('master', 'client-4'),
+    ]);
+    expect(responseParameterRedirectUriWarning('master', 'client-3')).toBe(
+      `the client "client-3" of the realm "master" has a redirect URI whose query carries an authorization response parameter, which registration refuses and a CIMD client's next document fetch fails on (#929); \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists every such client and how to replace its URIs`
+    );
+    expect(responseParameterRedirectUriWarning('ma\nster', 'evil\u001b[2J')).not.toContain(
+      '\u001b'
+    );
+  });
+
   it('says nothing when every client’s redirect URIs can be shown', async () => {
     const { done, warn } = run({ clients: [], scanned: 40, complete: true });
     await done;
@@ -97,7 +128,7 @@ describe('logUnshowableRedirectUris (#914)', () => {
     expect(warn).toHaveBeenCalledTimes(UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED + 1);
     expect(warn.mock.calls.at(-1)).toEqual([
       { clients: total, named: UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED },
-      `3 more clients have a redirect URI the consent screen cannot show; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists them all`,
+      `3 more clients have such a redirect URI; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists them all`,
     ]);
   });
 

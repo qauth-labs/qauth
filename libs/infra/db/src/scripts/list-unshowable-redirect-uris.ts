@@ -1,10 +1,14 @@
 /**
- * List the clients with a redirect URI the consent screen cannot show (#914).
+ * List the clients with a redirect URI the consent screen cannot show (#914),
+ * or whose query carries an authorization response parameter (#929).
  *
  * Since #593 the consent screen refuses a redirect URI it cannot describe (an
  * underscore in the host, an IPv6 address that is not loopback, a scheme over
- * 64 characters), and so does every registration path. A client stored before
- * that with such a URI breaks; this lists them per realm, with why each URI
+ * 64 characters), and so does every registration path. Since #929 every
+ * registration path also refuses one whose query carries `code`, `state`,
+ * `iss`, `error`, `error_description` or `error_uri`. A client stored before
+ * that with such a URI can break (a CIMD client at its document's next fetch,
+ * a seed manifest that names it); this lists them per realm, with why each URI
  * fails and who can replace it. It only reads. It reads no column newer than
  * migration 0023, so it also runs against a 0.1 database before an upgrade.
  *

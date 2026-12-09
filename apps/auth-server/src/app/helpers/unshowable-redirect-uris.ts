@@ -2,7 +2,8 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 /**
  * The boot's warning about clients whose redirect URIs the consent screen
- * cannot show (#914).
+ * cannot show (#914), or whose query carries an authorization response
+ * parameter (#929).
  *
  * Since #593 the consent screen always says where the authorization code
  * goes, and refuses a redirect URI it cannot describe (`redirectTarget` in
@@ -12,6 +13,13 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
  * seed manifest that names it is refused whole, and any other client's new
  * users meet the 400. So each boot names them, once per client, with the
  * command that lists them all and says how to replace each URI.
+ *
+ * Since #929 every registration path also refuses a redirect URI whose query
+ * carries a parameter of the authorization response (OAuth 2.1,
+ * draft-ietf-oauth-v2-1@17 §2.3). The screen still shows such a URI, but a
+ * CIMD client stored with one breaks at its document's next fetch and a seed
+ * manifest that names it is refused whole, so the same scan names those
+ * clients too, with a warning of their own.
  *
  * The scan reads no page after {@link UNSHOWABLE_REDIRECT_URI_SCAN_BUDGET_MS},
  * so a large client table never holds the boot (Fastify bounds an `onReady`
@@ -61,9 +69,24 @@ export function unshowableRedirectUriWarning(realmName: string, clientId: string
   );
 }
 
+/**
+ * Logged for a client the boot names whose every listed redirect URI the
+ * screen can show, but whose query carries an authorization response
+ * parameter (#929). Quoted as {@link unshowableRedirectUriWarning} quotes.
+ */
+export function responseParameterRedirectUriWarning(realmName: string, clientId: string): string {
+  return (
+    `the client ${JSON.stringify(clientId)} of the realm ${JSON.stringify(realmName)} has a redirect URI whose query carries an authorization response parameter, ` +
+    `which registration refuses and a CIMD client's next document fetch fails on (#929); \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists every such client and how to replace its URIs`
+  );
+}
+
 const NOT_WAITED_FOR = Symbol('not waited for');
 
-/** Name every client with a redirect URI the consent screen cannot show, as warnings. */
+/**
+ * Name every client with a redirect URI the consent screen cannot show, or
+ * whose query carries an authorization response parameter, as warnings.
+ */
 export async function logUnshowableRedirectUris(
   deps: UnshowableRedirectUriWarningDependencies
 ): Promise<void> {
@@ -83,7 +106,7 @@ export async function logUnshowableRedirectUris(
   } catch (error) {
     deps.log.warn(
       { error: error instanceof Error ? error.name : 'unknown' },
-      `could not check the clients' redirect URIs at boot; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists the clients with one the consent screen cannot show`
+      `could not check the clients' redirect URIs at boot; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists the clients with one the consent screen cannot show or whose query carries an authorization response parameter`
     );
     return;
   } finally {
@@ -99,6 +122,9 @@ export async function logUnshowableRedirectUris(
 
   const named = scan.clients.slice(0, UNSHOWABLE_REDIRECT_URI_CLIENTS_NAMED);
   for (const client of named) {
+    const warning = client.redirectUris.every((entry) => entry.reason === 'response_parameter')
+      ? responseParameterRedirectUriWarning
+      : unshowableRedirectUriWarning;
     deps.log.warn(
       {
         realm: client.realmName,
@@ -107,14 +133,14 @@ export async function logUnshowableRedirectUris(
         registration: client.source,
         redirectUris: client.redirectUris,
       },
-      unshowableRedirectUriWarning(client.realmName, client.clientId)
+      warning(client.realmName, client.clientId)
     );
   }
   const more = scan.clients.length - named.length;
   if (more > 0) {
     deps.log.warn(
       { clients: scan.clients.length, named: named.length },
-      `${more} more ${more === 1 ? 'client has' : 'clients have'} a redirect URI the consent screen cannot show; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists them all`
+      `${more} more ${more === 1 ? 'client has' : 'clients have'} such a redirect URI; \`${UNSHOWABLE_REDIRECT_URI_COMMAND}\` lists them all`
     );
   }
   if (!scan.complete) {

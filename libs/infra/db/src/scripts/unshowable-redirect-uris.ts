@@ -1,20 +1,23 @@
 /**
  * The operator's list of the clients whose redirect URIs the consent screen
- * cannot show (#914).
+ * cannot show (#914), or whose query carries an authorization response
+ * parameter (#929).
  *
  * Since #593 every registration path refuses a redirect URI the consent
  * screen cannot describe (`redirectTarget` in shared-validation). A client
  * stored before that can still hold one, and breaks: a CIMD client at its
  * document's next fetch (also at the token endpoint), a seed manifest that
  * names it is refused whole, and any other client's new users get
- * `invalid_request` from the screen. This lists them per realm, says why each
- * URI fails, and who can replace it. It only reads.
+ * `invalid_request` from the screen. Since #929 every registration path also
+ * refuses a redirect URI whose query carries a parameter of the authorization
+ * response (OAuth 2.1, draft-ietf-oauth-v2-1@17 §2.3), and a CIMD client or a
+ * seed manifest that holds one breaks the same way. This lists them per
+ * realm, says why each URI fails, and who can replace it. It only reads.
  *
  * The logic lives here, apart from the CLI in
  * `list-unshowable-redirect-uris.ts`, so it can be tested without running the
  * script.
  */
-import type { RedirectTargetRefusal } from '@qauth-labs/shared-validation';
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
@@ -24,6 +27,7 @@ import type {
   ClientWithUnshowableRedirectUris,
   Database,
   RedirectUriSource,
+  UnshowableRedirectUriReason,
   UnshowableRedirectUriScan,
 } from '../types';
 
@@ -35,7 +39,8 @@ export interface ListUnshowableArgs {
 export const LIST_UNSHOWABLE_USAGE =
   'Usage: list-unshowable-redirect-uris.ts [--realm=<realm name>]\n' +
   '       Lists the clients with a redirect URI the consent screen cannot show,\n' +
-  "       per realm, or only the named realm's. Set DATABASE_URL in the environment.";
+  '       or whose query carries an authorization response parameter, per realm,\n' +
+  "       or only the named realm's. Set DATABASE_URL in the environment.";
 
 /**
  * The exit codes: `0` when no client holds such a URI, `1` when the list is
@@ -71,7 +76,8 @@ type OperatorDb = NodePgDatabase<any>;
 
 /**
  * Every client (of the named realm, or of every realm) with a redirect URI
- * the consent screen cannot show. Reads every client; writes nothing.
+ * the consent screen cannot show, or whose query carries an authorization
+ * response parameter. Reads every client; writes nothing.
  */
 export async function listUnshowableRedirectUris(
   db: OperatorDb,
@@ -95,13 +101,19 @@ export async function listUnshowableRedirectUris(
   return { status: 'listed', scan };
 }
 
-/** Why the consent screen cannot show a URI, for each refusal. */
-const REASONS: Readonly<Record<RedirectTargetRefusal, string>> = {
+/** Why the listing names a URI, for each reason. */
+const REASONS: Readonly<Record<UnshowableRedirectUriReason, string>> = {
   unparseable: 'not a URL',
   ip_literal: 'its host is an IPv6 address that is not loopback',
   host: 'its host is not a DNS name of valid labels (an underscore, an empty label, a label over 63 characters or with a hyphen at either end)',
   scheme: 'its scheme is longer than 64 characters',
+  response_parameter:
+    'its query carries a parameter of the authorization response (code, state, iss, error, error_description or error_uri), which registration refuses (#929)',
 };
+
+/** What the listing names, in its first and last lines. */
+const LISTED =
+  'a redirect URI the consent screen cannot show or whose query carries an authorization response parameter';
 
 /** How the client's redirect URIs are replaced, by who can change them. */
 export const REDIRECT_URI_FIXES: Readonly<Record<RedirectUriSource, string>> = {
@@ -115,7 +127,7 @@ export const REDIRECT_URI_FIXES: Readonly<Record<RedirectUriSource, string>> = {
   developer: 'owned by a developer: its owner replaces the URI through PATCH /api/clients/:id.',
   dynamic:
     'registered dynamically: such a client cannot change its redirect URIs, so it registers ' +
-    'again with URIs the screen can show.',
+    'again with URIs registration accepts.',
   other:
     'made by hand or by an older release: replace the URI in oauth_clients.redirect_uris, or ' +
     'delete the client.',
@@ -146,7 +158,7 @@ function plural(count: number, one: string, many: string): string {
 /** The report the CLI prints: one block per realm, one entry per client. */
 export function describeUnshowableRedirectUris(scan: UnshowableRedirectUriScan): string {
   if (scan.clients.length === 0) {
-    return `No client holds a redirect URI the consent screen cannot show (${plural(scan.scanned, 'client', 'clients')} read).`;
+    return `No client holds ${LISTED} (${plural(scan.scanned, 'client', 'clients')} read).`;
   }
   const lines: string[] = [];
   let realmId: string | undefined;
@@ -163,9 +175,9 @@ export function describeUnshowableRedirectUris(scan: UnshowableRedirectUriScan):
   lines.push(
     '',
     `${plural(scan.clients.length, 'client', 'clients')} in ${plural(realmIds.size, 'realm', 'realms')} ` +
-      `${scan.clients.length === 1 ? 'holds' : 'hold'} a redirect URI the consent screen cannot show ` +
-      `(${plural(scan.scanned, 'client', 'clients')} read). The screen refuses such a URI with ` +
-      'invalid_request; replace each one as its client says.'
+      `${scan.clients.length === 1 ? 'holds' : 'hold'} ${LISTED} ` +
+      `(${plural(scan.scanned, 'client', 'clients')} read). Registration refuses such a URI, and ` +
+      'the screen refuses one it cannot show with invalid_request; replace each one as its client says.'
   );
   return lines.join('\n');
 }
