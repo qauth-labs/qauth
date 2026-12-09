@@ -457,6 +457,39 @@ names its ceremony app's error page gets `303` to it instead, with
 `code=admin_enrolment_finished` and `enrolled=true|false`, or
 `code=admin_enrolment_refused`.
 
+### `GET /approvals/{realmId}/{approvalId}`
+
+The `approvalUrl` of an approval for a security operation (ADR-019 Decision 7,
+#617), on the origin of the requester's realm. Opened in a browser that holds
+a session of that realm, by an account that may give the approval now, it
+starts an interaction at the Interaction API's `approval` step, with a flow
+cookie of its own, and answers `303` to the interaction's ceremony page. The
+step's challenge is bound to the approval's `op_hash`; its personal data is
+the operation as the stored approval shows it, with the requester's note
+apart as a quote.
+
+A browser with no session gets a `400` HTML page that asks it to sign in.
+Every other start gets one `400` HTML page and no interaction, the same for
+each: an id that is not a UUID, an approval that is unknown, of another
+realm, no longer pending or expired, one this account may not decide (the
+requester gives at most their own first approval), and every link while the
+server has no approval factor. Until the passkey factor (#623) ships, no
+production server has one. A realm that names its ceremony app's error page
+(`ceremonyApp.errorPage`) gets `303` to it instead, with
+`code=approval_refused` and `signed_in=true|false`. Every answer carries
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+
+### `GET /approvals/status`
+
+The page an approval ends on, when the realm names no ceremony error page.
+**Query**: `result` — `approved` (the approval is given; the operation runs
+once it holds every approval it needs), `denied` (the approval is declined for
+good), `cancelled` (nothing is decided; the link works until the approval
+expires) or `refused` (nothing is decided). Any other value, or none, reads as
+`refused`. A realm that names its ceremony app's error page gets `303` to it
+instead, with `code=approval_finished` and `result`, or
+`code=approval_refused`.
+
 ---
 
 ## OAuth 2.1
