@@ -90,14 +90,62 @@ describe('buildAuthorizationServerMetadata', () => {
       expect(algs).not.toContain('none');
       expect(algs.length).toBeGreaterThan(0);
     });
+  });
 
-    it('does NOT extend introspection/revocation auth methods (no over-advertising)', () => {
+  /**
+   * The revocation and introspection endpoints accept `private_key_jwt` as the
+   * token endpoint does (#626), and RFC 8414 §2 requires each endpoint's
+   * signing-algorithm member once the method is listed for it.
+   */
+  describe('private_key_jwt at the revocation and introspection endpoints (RFC 8414 §2, #626)', () => {
+    it('lists private_key_jwt and the signing algorithms of the revocation endpoint', () => {
       const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
-      expect(meta['introspection_endpoint_auth_methods_supported']).not.toContain(
-        'private_key_jwt'
-      );
-      expect(meta['revocation_endpoint_auth_methods_supported']).not.toContain('private_key_jwt');
+      expect(meta['revocation_endpoint_auth_methods_supported']).toEqual([
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+      ]);
+      expect(meta['revocation_endpoint_auth_signing_alg_values_supported']).toEqual([
+        ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+      ]);
+    });
+
+    it('lists private_key_jwt and the signing algorithms of the introspection endpoint', () => {
+      const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
+
+      expect(meta['introspection_endpoint_auth_methods_supported']).toEqual([
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+      ]);
+      expect(meta['introspection_endpoint_auth_signing_alg_values_supported']).toEqual([
+        ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+      ]);
+    });
+
+    it('lists neither `none` nor a symmetric algorithm at either endpoint', () => {
+      const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
+
+      for (const endpoint of ['revocation', 'introspection']) {
+        // Neither endpoint takes a public client: `none` is the token
+        // endpoint's alone.
+        expect(meta[`${endpoint}_endpoint_auth_methods_supported`]).not.toContain('none');
+        const algs = meta[`${endpoint}_endpoint_auth_signing_alg_values_supported`] as string[];
+        expect(algs).not.toContain('none');
+        expect(algs.some((alg) => alg.startsWith('HS'))).toBe(false);
+      }
+    });
+
+    it("carries both endpoints' members into the OIDC config", () => {
+      const oidc = buildOpenIdConfiguration({ issuer: ISSUER });
+
+      for (const endpoint of ['revocation', 'introspection']) {
+        expect(oidc[`${endpoint}_endpoint_auth_methods_supported`]).toContain('private_key_jwt');
+        expect(oidc[`${endpoint}_endpoint_auth_signing_alg_values_supported`]).toEqual([
+          ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+        ]);
+      }
     });
   });
 
