@@ -281,7 +281,9 @@ export async function approvalPersonalData(
 ): Promise<InteractionPersonalData> {
   const { holds } = await sessionOf(fastify, request, reply, held);
   if (!holds) throw new InteractionExpiredError();
-  const approval = await fastify.repositories.adminApprovals.findById(
+  // As an approver reads it, through migration 0093's function: the web role
+  // holds no grant on the table.
+  const approval = await fastify.repositories.adminApprovals.findForApprover(
     held.realmId,
     held.approvalId
   );

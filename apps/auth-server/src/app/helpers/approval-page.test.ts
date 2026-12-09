@@ -101,7 +101,7 @@ function fakeServer(
   const fastify = {
     approvalFactor: factor ? { name: 'test' } : null,
     policyStore: testPolicyStore({}, errorPage === null ? {} : { ceremonyApp: { errorPage } }),
-    repositories: { adminApprovals: { findById: vi.fn(async () => approval) } },
+    repositories: { adminApprovals: { findForApprover: vi.fn(async () => approval) } },
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
   const request = {
@@ -336,7 +336,7 @@ describe('approvalPersonalData (#617)', () => {
     await expect(
       approvalPersonalData(first.fastify, first.request, {} as FastifyReply, HELD)
     ).rejects.toBeInstanceOf(InteractionExpiredError);
-    expect(first.raw.repositories.adminApprovals.findById).not.toHaveBeenCalled();
+    expect(first.raw.repositories.adminApprovals.findForApprover).not.toHaveBeenCalled();
 
     for (const approval of [
       undefined,

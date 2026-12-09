@@ -87,14 +87,15 @@ function server(options: { serviceAccount: boolean } = { serviceAccount: true })
     log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work({})) },
     repositories: {
+      // The approval page's reads and writes (#617), through migration 0093's functions.
       adminApprovals: {
-        findById: vi.fn(async (realmId: string, id: string) =>
+        findForApprover: vi.fn(async (realmId: string, id: string) =>
           realmId === OPERATOR && id === APPROVAL_ID ? pendingApproval() : undefined
         ),
-        addApproval,
-        deny,
+        addApprovalAsApprover: addApproval,
+        denyAsApprover: deny,
       },
-      adminAuditLog: { appendAdminAudit: vi.fn() },
+      adminAuditLog: { appendApprovalDecision: vi.fn() },
       realms: {
         findById: vi.fn(async (id: string) => (id === OPERATOR ? operatorRealm : undefined)),
         findByIssuer: vi.fn(async (issuer: string) =>
