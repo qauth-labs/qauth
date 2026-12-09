@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   CEREMONY_PAGE_PREFIX,
@@ -488,38 +488,49 @@ describe('the approval page (#617, real containers)', () => {
 
   // Acceptance criterion: a changed operation changes op_hash, and the old
   // assertion fails.
-  it('refuses the assertion of another filing: a changed operation has another op_hash and challenge', async () => {
+  it('refuses an assertion once the approval holds another op_hash, and the operation it was filed for then fails the gate', async () => {
     const realmId = await tenant('page-beta');
     const requester = await adminOf(realmId, 'requester');
-    const first = await file(realmId, requester);
-    const firstFlow = await start(pathOf(first.approvalUrl), requester);
-    const oldAssertion = factor().assertion(await challengeOf(firstFlow), requester.approver);
-
-    // The operation changed: filed again, with another body.
-    const changed = await file(realmId, requester, { retireAfterDays: 8 });
-    const before = await storedApproval(first.id);
-    const after = await storedApproval(changed.id);
-    expect(after?.op_hash.equals(before?.op_hash ?? Buffer.alloc(0))).toBe(false);
-    const flow = await start(pathOf(changed.approvalUrl), requester);
+    const filed = await file(realmId, requester);
+    const flow = await start(pathOf(filed.approvalUrl), requester);
     const { challenge } = await challengeOf(flow);
-    expect(challenge).not.toBe((await challengeOf(firstFlow)).challenge);
+    const oldAssertion = factor().assertion({ challenge }, requester.approver);
+
+    // The operation the approval binds changes: its op_hash is another one,
+    // as a changed request with the same nonce would give. Nothing else of
+    // the approval, nor of the interaction, changes.
+    const before = await storedApproval(filed.id);
+    const changed = createHash('sha256')
+      .update(Buffer.concat([before?.op_hash ?? Buffer.alloc(0), Buffer.from('changed')]))
+      .digest();
+    await app().dbPool.query('UPDATE admin_approvals SET op_hash = $2 WHERE id = $1', [
+      filed.id,
+      changed,
+    ]);
 
     const refused = await answer(flow, { decision: 'approve', webauthn_response: oldAssertion });
     expect(refused.statusCode).toBe(303);
     const shown = await read(flow.id);
     expect(shown.error).toBe('invalid_credentials');
     expect(shown.params?.[APPROVAL]?.['challenge']).not.toBe(challenge);
-    expect(await storedApproval(changed.id)).toMatchObject({ status: 'pending', approvals: [] });
+    expect(await storedApproval(filed.id)).toMatchObject({ status: 'pending', approvals: [] });
     expect((await auditRows(realmId)).at(-1)).toEqual({
       actor_id: requester.userId,
       operation_id: 'approvals.approve',
       outcome: 'denied',
     });
 
-    // Its own assertion, to the new challenge, approves it.
+    // An assertion to the new challenge approves the changed operation, which
+    // is not the request the approval was filed for: that request still fails
+    // the gate, and runs nothing.
     const approved = await approveOnPage(flow, requester);
     expect(approved.headers['location']).toBe(`${ORIGIN}/approvals/status?result=approved`);
-    expect(await storedApproval(changed.id)).toMatchObject({ status: 'approved' });
+    expect(await storedApproval(filed.id)).toMatchObject({ status: 'approved' });
+    const ran = await post(rotateUrl(realmId), requester.token, ROTATION, {
+      'qauth-approval': filed.id,
+    });
+    expect(ran.statusCode).toBe(403);
+    expect(runs).toEqual([]);
   });
 
   it('declines an approval for good with a plain form post, and ends on the page that says so', async () => {

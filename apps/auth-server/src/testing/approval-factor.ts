@@ -18,7 +18,10 @@ import {
  * authenticator hold. It keeps the passkey factor's rules: a challenge is
  * derived from the approval's `op_hash` (`approvalChallengeOf`) and made for
  * one approval and one approver, it is answered once, and an answer verifies
- * only for the approval and approver it was made for.
+ * only for the approval and approver it was made for, and only while the
+ * approval's `op_hash` is the one the challenge was derived from: the
+ * challenge is derived again at verify time, as a passkey factor checks the
+ * challenge the authenticator signed against the one it expects.
  *
  * Its answer comes in two shapes: the bare {@link TestApprovalResponse} the
  * admin API's tests hand to the engine, and the `PublicKeyCredential.toJSON()`
@@ -112,7 +115,10 @@ export function createTestApprovalFactor(): TestApprovalFactor {
     );
   }
   const key = randomBytes(32);
-  const challenges = new Map<string, { readonly challenge: string; used: boolean }>();
+  const challenges = new Map<
+    string,
+    { readonly challenge: string; readonly nonce: Buffer; used: boolean }
+  >();
   const slot = (approval: ApprovalForFactor, approver: Approver) =>
     JSON.stringify([approval.id, approver.realmId, approver.accountId]);
   const credentialOf = (approver: Approver) => `test-credential:${approver.accountId}`;
@@ -127,10 +133,9 @@ export function createTestApprovalFactor(): TestApprovalFactor {
   const factor: ApprovalFactor = {
     name: 'test',
     async createChallenge(approval, approver) {
-      const challenge = approvalChallengeOf(approval, approver, randomBytes(32)).toString(
-        'base64url'
-      );
-      challenges.set(slot(approval, approver), { challenge, used: false });
+      const nonce = randomBytes(32);
+      const challenge = approvalChallengeOf(approval, approver, nonce).toString('base64url');
+      challenges.set(slot(approval, approver), { challenge, nonce, used: false });
       return { challenge };
     },
     async verify(assertion: ApprovalAssertion) {
@@ -139,6 +144,11 @@ export function createTestApprovalFactor(): TestApprovalFactor {
       if (
         stored === undefined ||
         stored.used ||
+        // Derived again from the approval as it is now: a changed op_hash
+        // makes another challenge.
+        approvalChallengeOf(assertion.approval, assertion.approver, stored.nonce).toString(
+          'base64url'
+        ) !== stored.challenge ||
         typeof response?.challenge !== 'string' ||
         response.challenge !== stored.challenge ||
         typeof response.credentialId !== 'string' ||
