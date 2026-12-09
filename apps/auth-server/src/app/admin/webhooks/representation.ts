@@ -77,7 +77,7 @@ export const adminWebhookSubscriptionSchema = z
       })
       .meta({
         description:
-          'The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, a timeout, a network failure, an answer over 64 KiB), never QAuth’s.',
+          'The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), never QAuth’s.',
       }),
     createdBy: z.uuid().nullable().meta({
       description:
@@ -166,7 +166,7 @@ export const adminWebhookDeliveryAttemptSchema = z
     }),
     errorClass: z.string().nullable().meta({
       description:
-        'Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, timeout or network; null when it was delivered. The set may grow.',
+        'Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, destination_timeout or network; null when it was delivered. The set may grow.',
     }),
     responseExcerpt: z.string().nullable().meta({
       description:

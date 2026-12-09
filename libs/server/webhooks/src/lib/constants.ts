@@ -46,22 +46,28 @@ export const WEBHOOK_MAX_RESPONSE_BYTES = 64 * 1024;
  *
  * - `http_status`: it answered with a status other than `2xx`.
  * - `destination_blocked`: the egress client refused its address (private,
- *   loopback, link-local and the like) when this attempt resolved it, or its
- *   URL's form. Nothing was sent.
+ *   loopback, link-local and the like) when this attempt resolved it.
+ *   Nothing was sent.
  * - `redirect`: it answered with a redirect. No redirect is followed.
- * - `timeout`, `network`: no complete answer in time, or the connection failed.
+ * - `destination_timeout`, `network`: no complete answer within the egress
+ *   client's time caps, or the connection failed. Not the delivery role's own
+ *   `timeout`, which ends an attempt that ran past its deadline anywhere,
+ *   the signer included, and does not count.
  * - `response_too_large`: its answer was longer than
  *   {@link WEBHOOK_MAX_RESPONSE_BYTES}.
  *
  * The route's own refusals, which do not count: the subscription is gone,
- * disabled or of another realm, or no longer takes the event; the body is
- * longer than the egress client sends; the egress client had no room.
+ * disabled or of another realm, or no longer takes the event; the egress
+ * client refuses its URL's form (`url_refused`), which only a change of the
+ * egress policy causes, as the admin API admits only `https` URLs without
+ * credentials; the body is longer than the egress client sends; the egress
+ * client had no room.
  */
 export const WEBHOOK_ERROR_CLASSES = Object.freeze({
   httpStatus: 'http_status',
   destinationBlocked: 'destination_blocked',
   redirect: 'redirect',
-  timeout: 'timeout',
+  destinationTimeout: 'destination_timeout',
   network: 'network',
   responseTooLarge: 'response_too_large',
   subscriptionDeleted: 'subscription_deleted',
@@ -69,6 +75,7 @@ export const WEBHOOK_ERROR_CLASSES = Object.freeze({
   realmMismatch: 'realm_mismatch',
   eventNotOffered: 'event_not_offered',
   requestTooLarge: 'request_too_large',
+  urlRefused: 'url_refused',
   busy: 'busy',
 } as const);
 
@@ -82,7 +89,7 @@ export const WEBHOOK_COUNTED_FAILURES: ReadonlySet<string> = new Set([
   WEBHOOK_ERROR_CLASSES.httpStatus,
   WEBHOOK_ERROR_CLASSES.destinationBlocked,
   WEBHOOK_ERROR_CLASSES.redirect,
-  WEBHOOK_ERROR_CLASSES.timeout,
+  WEBHOOK_ERROR_CLASSES.destinationTimeout,
   WEBHOOK_ERROR_CLASSES.network,
   WEBHOOK_ERROR_CLASSES.responseTooLarge,
 ]);

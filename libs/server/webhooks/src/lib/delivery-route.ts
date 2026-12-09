@@ -119,7 +119,8 @@ function offered(
 function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryOutcome {
   if (outcome === 'blocked') {
     switch (reason) {
-      // An address may resolve elsewhere later; a URL's form never changes.
+      // An address may resolve elsewhere later. A URL's form never changes,
+      // and refusing it is the egress policy's doing, not the receiver's.
       case 'address':
         return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.destinationBlocked };
       case 'redirect':
@@ -127,12 +128,12 @@ function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryO
       case 'size':
         return dropped(WEBHOOK_ERROR_CLASSES.requestTooLarge);
       default:
-        return dropped(WEBHOOK_ERROR_CLASSES.destinationBlocked);
+        return dropped(WEBHOOK_ERROR_CLASSES.urlRefused);
     }
   }
   switch (reason) {
     case 'timeout':
-      return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.timeout };
+      return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.destinationTimeout };
     case 'size':
       return { ok: false, errorClass: WEBHOOK_ERROR_CLASSES.responseTooLarge };
     case 'busy':
@@ -169,7 +170,7 @@ function egressFailure(reason: string, outcome: 'blocked' | 'failed'): DeliveryO
  *   GET. The answer is read up to 64 KiB, within the egress client's time
  *   caps.
  * - **Outcomes.** A `2xx` delivers. Any other status, a refused address, a
- *   redirect, a timeout or a network failure is retried on the delivery
+ *   redirect, no answer in time or a network failure is retried on the delivery
  *   role's schedule. The first 256 characters of the answer, cleaned, go to
  *   the delivery history; never the whole answer.
  * - **Disabling.** Once an event has finished for good, the route counts it:

@@ -274,10 +274,11 @@ describe('createWebhookRoute (#538)', () => {
       'destination_blocked',
       undefined,
     ],
-    ['a URL whose form it refuses', 'scheme', 'blocked', 'destination_blocked', false],
+    ['a URL whose form it refuses', 'scheme', 'blocked', 'url_refused', false],
+    ['a URL with credentials', 'credentials', 'blocked', 'url_refused', false],
     ['a redirect', 'redirect', 'blocked', 'redirect', undefined],
     ['a body over the request cap', 'size', 'blocked', 'request_too_large', false],
-    ['a timeout', 'timeout', 'failed', 'timeout', undefined],
+    ['a timeout', 'timeout', 'failed', 'destination_timeout', undefined],
     ['an answer over the cap', 'size', 'failed', 'response_too_large', undefined],
     ['a network failure', 'network', 'failed', 'network', undefined],
     ['a full pool', 'busy', 'failed', 'busy', undefined],
@@ -361,7 +362,11 @@ describe('createWebhookRoute (#538)', () => {
     it('counts a delivered event and a failed one of the destination’s own, with the threshold', async () => {
       const { route, source } = setup({ disableAfterFailures: 3 });
       await route.finished?.(delivery(), { result: 'delivered', statusCode: 204, at: NOW });
-      await route.finished?.(delivery(), { result: 'failed', errorClass: 'timeout', at: NOW + 1 });
+      await route.finished?.(delivery(), {
+        result: 'failed',
+        errorClass: 'destination_timeout',
+        at: NOW + 1,
+      });
       expect(source.recordFinished.mock.calls).toEqual([
         [
           {
@@ -388,8 +393,11 @@ describe('createWebhookRoute (#538)', () => {
       'subscription_disabled',
       'route_error',
       'unreadable_event',
+      // The delivery role's own deadline, which a slow signer reaches too.
+      'timeout',
       'busy',
       'request_too_large',
+      'url_refused',
     ])('never counts %s, a failure of QAuth’s own', async (errorClass) => {
       const { route, source } = setup();
       await route.finished?.(delivery(), { result: 'failed', errorClass, at: NOW });

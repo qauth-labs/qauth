@@ -96,7 +96,7 @@ they make, to check an implementation against.
 
 A delivery succeeds when the receiver answers `2xx` within 10 seconds (5 seconds to connect).
 Anything else fails the attempt: another status, a redirect (QAuth does not follow one: point the
-subscription at the final URL), an answer over 64 KiB, a timeout or a network error. A failed
+subscription at the final URL), an answer over 64 KiB, no answer in time or a network error. A failed
 attempt is retried with a growing delay, from `EVENT_DELIVERY_RETRY_INITIAL_DELAY` (30 seconds)
 up to `EVENT_DELIVERY_RETRY_MAX_DELAY` (6 hours), until `EVENT_DELIVERY_MAX_ATTEMPTS` (12) attempts
 have run ([Configuration](/operate/configuration/)). Each retry carries the same `webhook-id`, a new

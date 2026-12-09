@@ -12453,7 +12453,7 @@
               "lastFailureAt"
             ],
             "additionalProperties": false,
-            "description": "The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, a timeout, a network failure, an answer over 64 KiB), never QAuth’s."
+            "description": "The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), never QAuth’s."
           },
           "createdBy": {
             "anyOf": [
@@ -12607,7 +12607,7 @@
               "lastFailureAt"
             ],
             "additionalProperties": false,
-            "description": "The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, a timeout, a network failure, an answer over 64 KiB), never QAuth’s."
+            "description": "The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), never QAuth’s."
           },
           "createdBy": {
             "anyOf": [
@@ -12693,7 +12693,7 @@
             "description": "The HTTP status the destination answered; null when it did not answer."
           },
           "errorClass": {
-            "description": "Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, timeout or network; null when it was delivered. The set may grow.",
+            "description": "Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, destination_timeout or network; null when it was delivered. The set may grow.",
             "type": [
               "string",
               "null"

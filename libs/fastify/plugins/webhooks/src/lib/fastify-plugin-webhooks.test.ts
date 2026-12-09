@@ -60,7 +60,7 @@ describe('webhooksPlugin (#538)', () => {
         eventId: 'event',
         attempt: 12,
       },
-      { result: 'failed', errorClass: 'timeout', at: 1 }
+      { result: 'failed', errorClass: 'destination_timeout', at: 1 }
     );
     expect(subscriptions.recordFinished).toHaveBeenCalledWith(
       expect.objectContaining({ disableAfter: 4, delivered: false })
