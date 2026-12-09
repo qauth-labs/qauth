@@ -15,6 +15,8 @@ operations:
   POST /auth/login: { flow: [sign-in-token] }
   POST /auth/admin-enrolment: { flow: [admin-enrolment] }
   GET /auth/admin-enrolment/status: { flow: [admin-enrolment] }
+  GET /approvals/{realmId}/{approvalId}: { flow: [approval] }
+  GET /approvals/status: { flow: [approval] }
   GET /ui/login: { flow: [sign-in-page] }
   POST /ui/login: { flow: [sign-in-page] }
   GET /ui/resume/{handle}: { flow: [sign-in-page] }
@@ -45,10 +47,11 @@ operations:
   POST /ui/account/sessions/end-all: { flow: [account-page-changes] }
   POST /ui/account/linked-accounts/link: { flow: [account-page] }
   POST /ui/account/linked-accounts/{linkedAccountId}/unlink: { flow: [account-page-changes] }
-  GET /interaction/v1-rc.0/{interactionId}: { flow: [consent, logout, upstream-link] }
-  GET /interaction/v1-rc.0/{interactionId}/personal: { flow: [consent, logout] }
-  POST /interaction/v1-rc.0/{interactionId}/answer: { flow: [consent, logout, upstream-link] }
-  POST /interaction/v1-rc.0/{interactionId}/cancel: { flow: [authorization, logout] }
+  GET /interaction/v1-rc.0/{interactionId}: { flow: [consent, logout, upstream-link, approval] }
+  GET /interaction/v1-rc.0/{interactionId}/personal: { flow: [consent, logout, approval] }
+  POST /interaction/v1-rc.0/{interactionId}/answer:
+    { flow: [consent, logout, upstream-link, approval] }
+  POST /interaction/v1-rc.0/{interactionId}/cancel: { flow: [authorization, logout, approval] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }
