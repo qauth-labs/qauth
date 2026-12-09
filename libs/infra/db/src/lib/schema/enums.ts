@@ -127,6 +127,27 @@ export type AgentMode = (typeof AGENT_MODES)[number];
 export const firstPartyProfileEnum = pgEnum('first_party_profile', FIRST_PARTY_PROFILES);
 
 /**
+ * What authorized an authorization code, and the refresh-token family its
+ * exchange starts (issue #958, ADR-017 Decision 9), persisted on
+ * `authorization_codes.consent_basis` and `refresh_tokens.consent_basis`:
+ *
+ * - `user` — the user's own decision: the consent screen (or its Interaction
+ *   API step), a stored consent that covers the request, or a sign-in that
+ *   needs no consent (`POST /auth/login`). A family on it is started only
+ *   under a stored consent, which `/consents` lists and the user revokes.
+ * - `administrative` — the operator's administrative consent: an
+ *   operator-flagged first-party client asked for no dangerous scope, and no
+ *   screen was shown. No consent row exists, so the family ends with the
+ *   browser session behind the code and with the client's first-party
+ *   profile.
+ */
+export const CONSENT_BASES = ['user', 'administrative'] as const;
+
+export const consentBasisEnum = pgEnum('consent_basis', CONSENT_BASES);
+
+export type ConsentBasis = (typeof CONSENT_BASES)[number];
+
+/**
  * Deployment environment / policy profile (ADR-008, issue #196).
  *
  * Selects an environment-aware **policy profile** — a coordinated bundle of

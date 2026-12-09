@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { oauthClients, users } from './core';
-import { codeChallengeMethodEnum } from './enums';
+import { codeChallengeMethodEnum, consentBasisEnum } from './enums';
 import { userCredentials } from './identity';
 import { sessions } from './sessions';
 import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
@@ -211,6 +211,25 @@ export const authorizationCodes = pgTable(
      * decides alone, as before.
      */
     agentClient: boolean('agent_client').notNull().default(false),
+    /**
+     * What authorized this code (issue #958, ADR-017 Decision 9): `user` for
+     * the user's own decision (the consent screen, or a stored consent the
+     * consent skip re-checked), `administrative` for the operator's
+     * administrative consent of a first-party client, under which no screen
+     * was shown and no consent row exists.
+     *
+     * `/oauth/token` reads it to choose the rule a refresh token is minted
+     * under: a stored consent that covers the code for `user`; for
+     * `administrative`, the client's first-party profile still resolving, no
+     * dangerous scope, and a browser session behind the code, whatever is
+     * stored. It never re-derives the basis from the client row.
+     *
+     * `user` on every row written before migration 0095, and on every row a
+     * release before it writes, since that release names no such column: a
+     * waived code from either is redeemed as before, a refresh token only
+     * under a stored consent.
+     */
+    consentBasis: consentBasisEnum('consent_basis').notNull().default('user'),
     expiresAt: bigint('expires_at', { mode: 'number' }).notNull(),
     used: boolean('used').notNull().default(false),
     usedAt: bigint('used_at', { mode: 'number' }),
@@ -307,6 +326,26 @@ export const refreshTokens = pgTable(
      * trigger copies it for the previous release during a rolling upgrade.
      */
     familySessionExpiresAt: bigint('family_session_expires_at', { mode: 'number' }),
+    /**
+     * What authorized the family (issue #958, ADR-017 Decision 9): the
+     * `consent_basis` of the code whose exchange started it, `user` for a
+     * family `/auth/login` started. Every rotation copies it.
+     *
+     * A family on `administrative` has no consent row the user could revoke,
+     * so the refresh grant holds it to the administrative consent's own
+     * bounds at every use: it ends at the absolute end of the browser session
+     * behind its code whatever the realm's `sso_max_lifespan`, once that
+     * session ends earlier (its link in `session_refresh_families`), and once
+     * the client's first-party profile no longer resolves.
+     *
+     * No default on purpose, as for `family_created_at`: a rotation that
+     * forgot to copy it would fall back to the laxer `user`. The repository's
+     * insert type requires it, and the trigger
+     * `refresh_tokens_consent_basis_fill` (migration 0095) gives an insert
+     * without a value the basis of the family it joins, or `user` for a new
+     * family, for the previous release during a rolling upgrade.
+     */
+    consentBasis: consentBasisEnum('consent_basis').notNull(),
     /**
      * When the user signed in, in epoch ms (ADR-017 Decision 10, #662): the
      * authorization code's `auth_time`, which every access token of the family

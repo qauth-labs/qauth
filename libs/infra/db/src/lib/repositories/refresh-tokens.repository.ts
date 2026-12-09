@@ -15,6 +15,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type {
+  FamilySession,
   NewRefreshToken,
   RealmFamiliesRevocation,
   RefreshFamilyRevocation,
@@ -163,15 +164,19 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         // is a logout-only one (a registration's or a reset's), link the family
         // to it, so ending that one session ends the family. A browser
         // session's families carry its `auth_time` instead, and the refresh
-        // row itself names no session (#549).
+        // row itself names no session (#549). A family the administrative
+        // consent started (#958) is linked to its session whatever the kind:
+        // the refresh grant reads the link to end the family once that
+        // session has ended (`findFamilySession`).
         if (data.authorizationCodeId !== undefined && data.authorizationCodeId !== null) {
+          const anyKind = data.consentBasis === 'administrative';
           await invoker.execute(
             sql`insert into ${sessionRefreshFamilies} (${sql.identifier('session_id')}, ${sql.identifier('family_id')})
                 select ${sessions.id}, ${data.familyId ?? token.familyId}::uuid
                   from ${authorizationCodes}
                   join ${sessions} on ${sessions.id} = ${authorizationCodes.sessionId}
                  where ${authorizationCodes.id} = ${data.authorizationCodeId}
-                   and ${sessions.kind} <> 'browser'
+                   ${anyKind ? sql`` : sql`and ${sessions.kind} <> 'browser'`}
                 on conflict do nothing`
           );
         }
@@ -233,6 +238,38 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
       ).limit(1);
 
       return result;
+    },
+
+    /**
+     * The session of the realm a refresh family is linked to in
+     * `session_refresh_families` (#958, #1144): its end and its revocation,
+     * or `undefined` when the family has no link in the realm, such as once
+     * the session purge has deleted the session and, by cascade, the link.
+     *
+     * Only an administrative family is linked to a browser session; a
+     * logout-only session's families are linked too.
+     *
+     * @param realmId - the realm the request was resolved to; a session of
+     *   another realm is not found
+     * @param familyId - the family's `family_id`
+     */
+    async findFamilySession(
+      realmId: string,
+      familyId: string,
+      tx?: DbClient
+    ): Promise<FamilySession | undefined> {
+      const invoker = tx ?? defaultDb;
+      const [row] = await invoker
+        .select({
+          id: sessions.id,
+          expiresAt: sessions.expiresAt,
+          revokedAt: sessions.revokedAt,
+        })
+        .from(sessionRefreshFamilies)
+        .innerJoin(sessions, eq(sessions.id, sessionRefreshFamilies.sessionId))
+        .where(and(eq(sessionRefreshFamilies.familyId, familyId), eq(sessions.realmId, realmId)))
+        .limit(1);
+      return row;
     },
 
     /**

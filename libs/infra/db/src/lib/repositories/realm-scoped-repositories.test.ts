@@ -195,6 +195,8 @@ export function requiredRealmArgument(db: DbClient): void {
   void refreshTokens.findByTokenHash('a'.repeat(64));
   // @ts-expect-error a refresh token is looked up in a realm, through its client (#489)
   void refreshTokens.findByTokenHashIncludingRevoked('a'.repeat(64));
+  // @ts-expect-error a family's session is looked up in a realm (#958)
+  void refreshTokens.findFamilySession(ID);
 
   // @ts-expect-error an authorization code is looked up in a realm, through its client (#489)
   void codes.findByCode('code');
@@ -438,6 +440,10 @@ const CALLS: readonly RealmScopedCall[] = [
     'refreshTokens.findByTokenHashIncludingRevoked',
     (db) =>
       createRefreshTokensRepository(db).findByTokenHashIncludingRevoked(REALM_ID, 'a'.repeat(64)),
+  ],
+  [
+    'refreshTokens.findFamilySession',
+    (db) => createRefreshTokensRepository(db).findFamilySession(REALM_ID, ID),
   ],
   [
     'authorizationCodes.findByCode',

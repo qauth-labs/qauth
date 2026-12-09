@@ -214,6 +214,7 @@ describe('setUserEnabled (real Postgres)', () => {
         familyId: crypto.randomUUID(),
         familyCreatedAt: Date.now(),
         familySessionExpiresAt: null,
+        consentBasis: 'user',
         authTime: null,
         amr: null,
         scopes: ['openid'],
