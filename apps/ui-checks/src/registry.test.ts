@@ -208,3 +208,16 @@ describe('the baselines', () => {
     expect(onDisk).toEqual(expected);
   });
 });
+
+describe('the Playwright image', () => {
+  it('that update-snapshots runs is the version the catalog pins', () => {
+    const script = readFileSync(join(UI_CHECKS_ROOT, 'scripts/update-snapshots.mjs'), 'utf8');
+    const image = /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}/.exec(
+      script
+    );
+    const catalog = readFileSync(join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    const pin = /^\s+'@playwright\/test': '(\d+\.\d+\.\d+)'$/m.exec(catalog);
+    expect(image?.[1]).toBeDefined();
+    expect(image?.[1]).toBe(pin?.[1]);
+  });
+});

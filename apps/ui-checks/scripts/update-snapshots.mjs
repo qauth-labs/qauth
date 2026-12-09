@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * `nx run ui-checks:update-snapshots [-- --app <project>]`: rewrite the visual check's baselines
+ * in the image CI runs the checks in, so the browser build and the fonts are CI's own.
+ *
+ * The working tree's files (tracked, and new ones git does not ignore) go into a fresh container
+ * of that image on standard input; the container installs the workspace, runs the visual suite
+ * with `--update-snapshots=all` for each app, and sends the new baselines back on standard
+ * output. Only when that succeeds are the app's directories under snapshots/ replaced, so a
+ * baseline nothing makes any more goes too. The host's node_modules never enter the container
+ * (they may be built for another system), and nothing in the container writes to the host.
+ *
+ * Needs Docker. The pnpm store is kept in a named volume, so a second run installs from it.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+/**
+ * The image of CI's `ui-checks` job: Playwright's, at the version @playwright/test pins, by
+ * digest. Change both together (README).
+ */
+export const IMAGE =
+  'mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579';
+
+/** pnpm and Node as CI's job installs them. */
+const PNPM = 'pnpm@12.14.0';
+const NODE_MAJOR = 26;
+const STORE_VOLUME = 'qauth-ui-checks-pnpm-store';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WORKSPACE = join(ROOT, '../..');
+const SNAPSHOTS = join(ROOT, 'snapshots');
+
+function fail(message) {
+  console.error(`update-snapshots: ${message}`);
+  process.exit(1);
+}
+
+const { values } = parseArgs({ options: { app: { type: 'string', multiple: true } } });
+const registered = JSON.parse(readFileSync(join(ROOT, 'pages.json'), 'utf8')).apps.map(
+  (app) => app.project
+);
+const apps = values.app ?? registered;
+for (const app of apps) {
+  if (!registered.includes(app)) fail(`${app} is not in pages.json (${registered.join(', ')})`);
+  if (!/^[a-z0-9-]+$/.test(app)) fail(`${app} is not a project name`);
+}
+
+if (spawnSync('docker', ['version'], { stdio: 'ignore' }).status !== 0) {
+  fail('Docker is not running; the baselines are made in CI’s container image only');
+}
+
+// The working tree as git sees it: tracked files that still exist, and new files it does not
+// ignore. No node_modules, no dist, no .env.
+const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+  cwd: WORKSPACE,
+  encoding: 'utf8',
+  maxBuffer: 64 * 1024 * 1024,
+});
+if (listed.status !== 0) fail(`git ls-files failed: ${listed.stderr}`);
+const files = listed.stdout
+  .split('\0')
+  .filter((file) => file !== '' && existsSync(join(WORKSPACE, file)));
+
+// Runs in the container, from an empty /work. Everything but the final tar goes to stderr.
+const script = `
+set -euo pipefail
+mkdir -p /work && cd /work
+tar -x -f -
+export CI=1 HUSKY=0
+# Node as CI's job has it: the newest 26.x (the workspace's engines field), checked against the
+# release's SHASUMS256.txt, in place of the Node the image carries.
+case "$(uname -m)" in x86_64) arch=x64 ;; aarch64) arch=arm64 ;; *) echo "unknown CPU $(uname -m)" >&2; exit 1 ;; esac
+base=https://nodejs.org/dist/latest-v${NODE_MAJOR}.x
+curl -fsSL -o /tmp/SHASUMS256.txt "$base/SHASUMS256.txt"
+name=$(grep -oE "node-v${NODE_MAJOR}\\.[0-9]+\\.[0-9]+-linux-$arch\\.tar\\.gz$" /tmp/SHASUMS256.txt)
+curl -fsSL -o "/tmp/$name" "$base/$name"
+(cd /tmp && grep " $name$" SHASUMS256.txt | sha256sum -c - >&2)
+tar -x -z -f "/tmp/$name" -C /usr/local --strip-components=1
+hash -r
+npm install --global --silent ${PNPM} >&2
+pnpm install --frozen-lockfile --store-dir /pnpm-store >&2
+for app in ${apps.join(' ')}; do
+  rm -rf "apps/ui-checks/snapshots/$app"
+  (cd apps/ui-checks && UI_CHECKS_APP="$app" pnpm exec playwright test --project=visual --update-snapshots=all --reporter=line >&2)
+done
+tar -c -C apps/ui-checks/snapshots ${apps.join(' ')}
+`;
+
+const scratch = mkdtempSync(join(tmpdir(), 'qauth-ui-snapshots-'));
+const archive = join(scratch, 'snapshots.tar');
+
+const tar = spawn('tar', ['-c', '--null', '-T', '-', '-f', '-'], {
+  cwd: WORKSPACE,
+  stdio: ['pipe', 'pipe', 'inherit'],
+});
+tar.stdin.end(files.join('\0'));
+
+const docker = spawn(
+  'docker',
+  [
+    'run',
+    '--rm',
+    '-i',
+    '--ipc=host',
+    '--volume',
+    `${STORE_VOLUME}:/pnpm-store`,
+    IMAGE,
+    'bash',
+    '-c',
+    script,
+  ],
+  { stdio: ['pipe', 'pipe', 'inherit'] }
+);
+tar.stdout.pipe(docker.stdin);
+docker.stdout.pipe(createWriteStream(archive));
+
+const [tarCode, dockerCode] = await Promise.all([
+  new Promise((resolve) => tar.on('close', resolve)),
+  new Promise((resolve) => docker.on('close', resolve)),
+]);
+if (tarCode !== 0 || dockerCode !== 0) {
+  rmSync(scratch, { recursive: true, force: true });
+  fail(`the container run failed (tar ${tarCode}, docker ${dockerCode}); snapshots/ is unchanged`);
+}
+
+for (const app of apps) rmSync(join(SNAPSHOTS, app), { recursive: true, force: true });
+mkdirSync(SNAPSHOTS, { recursive: true });
+const extracted = spawnSync('tar', ['-x', '-f', archive, '-C', SNAPSHOTS], { stdio: 'inherit' });
+rmSync(scratch, { recursive: true, force: true });
+if (extracted.status !== 0) fail('could not unpack the new baselines');
+console.log(
+  `update-snapshots: rewrote the baselines of ${apps.join(', ')}; review them with git diff`
+);
