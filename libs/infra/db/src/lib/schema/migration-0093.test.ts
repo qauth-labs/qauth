@@ -122,11 +122,10 @@ describe('migration 0093 (the approval page functions)', () => {
       expect(body, name).toContain('SET search_path = pg_catalog, pg_temp');
       // Every table it names is schema-qualified: the search path holds none of ours.
       const unqualified = [
-        ...body.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)/g),
-      ]
-        .map((match) => match[1])
-        // `extract(epoch FROM clock_timestamp())` names a function, not a table.
-        .filter((target) => target !== 'clock_timestamp');
+        // A name followed by `(` is a function (`FROM jsonb_array_elements(…)`,
+        // `extract(epoch FROM clock_timestamp())`), not a table.
+        ...body.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g),
+      ].map((match) => match[1]);
       expect(unqualified, name).toEqual([]);
       expect(FUNCTION_GRANTS[signature], name).toEqual(['web']);
     }
@@ -183,6 +182,32 @@ describe('migration 0093 (the approval page functions)', () => {
       expect(add, member).toContain(`'${member}'`);
     }
     expect(add).not.toContain('"nonce"');
+    // What the rows decide, checked here too (#617 review): the approver is an
+    // account of its realm; the requester gives at most their own first
+    // approval; another approver only while the others' approvals are fewer
+    // than needed, and only by the two-admin rule's dates (#521): a live grant
+    // made before the request, and nothing new or changed in the 7 days before
+    // it; the approval's time is the database's of the last minute; its maker
+    // is the maker of one of the approver's grants.
+    expect(add).toMatch(
+      /FROM public\."users" u\s+WHERE u\."id" = p_approver_id\s+AND u\."realm_id" = p_approver_realm_id/
+    );
+    expect(add).toMatch(
+      /a\."requester_kind" = 'human'\s+AND p_approver_realm_id = a\."requester_realm_id"\s+AND p_approver_id = a\."requester_id"/
+    );
+    expect(add).toContain(
+      `< a."approvals_required" - CASE WHEN a."requester_kind" = 'human' THEN 1 ELSE 0 END`
+    );
+    const window = String(7 * 24 * 60 * 60 * 1000);
+    expect(add).toContain(`u."created_at" <= a."created_at" - ${window}`);
+    expect(add).toContain(`g."created_at" > a."created_at" - ${window}`);
+    expect(add).toContain(`g."last_security_change_at" > a."created_at" - ${window}`);
+    expect(add).toContain(`AND g."created_at" < a."created_at"`);
+    expect(add).toMatch(
+      /p_approved_at BETWEEN \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint - 60000\s+AND \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint/
+    );
+    expect(add).toContain('p_approver_created_by IS NULL OR EXISTS');
+    expect(add).toContain('g."created_by" = p_approver_created_by');
     const deny = functionNamed('admin_approval_deny');
     expect(deny).toContain(`SET "status" = 'denied'`);
     // A closed approval's nonce is retired (#901).
@@ -212,5 +237,13 @@ describe('migration 0093 (the approval page functions)', () => {
     ]);
     expect(append).toContain(`a."status" = 'denied'`);
     expect(append).toContain(`p_approvals -> 0 ->> 'approverId' = p_actor_id`);
+    // The actor is an account of its realm, a refusal is of a pending
+    // approval, and a given approval matches the stored entry in every member
+    // the row records, its maker included.
+    expect(append).toMatch(/FROM public\."users" u\s+WHERE u\."id" = CASE/);
+    expect(append).toContain(`AND u."realm_id" = p_actor_realm_id`);
+    expect(append).toMatch(/p_outcome = 'denied'\s+AND a\."status" = 'pending'/);
+    expect(append).toContain('(SELECT count(*) FROM jsonb_object_keys(p_approvals -> 0)) = 4');
+    expect(append).toContain(`'approverCreatedBy', p_approvals -> 0 -> 'approverCreatedBy'`);
   });
 });

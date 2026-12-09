@@ -396,9 +396,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // The approval page (migration 0093, #617): an approval as an approver
   // reads it, without the request it binds or its nonce; an approver's
   // approval or decline, by the same conditional updates the admin listener
-  // makes; and the audit row of the decision, which must match what the
+  // makes, the approval checked against the requester and two-admin rules the
+  // rows decide; and the audit row of the decision, which must match what the
   // approval holds, after the chain head above. The web role reads and
-  // writes nothing else of the approvals or the log.
+  // writes nothing else of the approvals or the log. The database cannot
+  // verify the passkey assertion or work out the approve permission: for
+  // those it takes the word of the web process, which verifies the factor.
   '"admin_approval_for_approver"(uuid, uuid)': ['web'],
   '"admin_approval_add_approval"(uuid, uuid, integer, uuid, uuid, text, text, bigint, uuid, bigint)':
     ['web'],

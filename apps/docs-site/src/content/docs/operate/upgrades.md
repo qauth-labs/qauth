@@ -2214,11 +2214,16 @@ The approval page ([#617](https://github.com/qauth-labs/qauth/issues/617),
 `admin_audit_log_checkpoints`. Migration 0093 only creates four functions:
 `admin_approval_for_approver` reads an approval without the request it binds
 or its nonce; `admin_approval_add_approval` and `admin_approval_deny` record an
-approver's decision by the same conditional updates the admin listener makes;
+approver's decision by the same conditional updates the admin listener makes,
+and the first also checks, from the rows, that the approver is an account of
+its realm that the requester and two-admin rules let give that approval;
 `admin_audit_append_approval_decision` appends the decision's audit row, which
 must match what the approval holds, after the chain head that migration
 0082's `admin_audit_act_chain_head` reads. It rewrites no row and takes no lock
-a request waits for.
+a request waits for. The database cannot verify a passkey assertion or work
+out the approve permission, so for those it takes the word of the `web`
+process, which verifies the approval factor: where the roles run on separate
+nodes, a `web` node holds that trust.
 
 `EXECUTE` on the functions is revoked from `PUBLIC`. A deployment whose
 migration runner grants the roles' database users

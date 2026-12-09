@@ -525,7 +525,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     const requester = await users.create({ realmId: realm.id }, testPrimaryCredential());
     const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
     const now = Date.now();
-    const file = () =>
+    const file = (approvalsRequired = 1) =>
       createAdminApprovalsRepository(ownerDb).create({
         realmId: realm.id,
         requesterKind: 'human',
@@ -544,12 +544,13 @@ describe('the roles’ database users (real Postgres, #498)', () => {
           effects: ['key-custody'],
           permissions: ['keys.rotate'],
         },
-        approvalsRequired: 1,
+        approvalsRequired,
         createdAt: now - 1_000,
         expiresAt: now + 300_000,
       });
     const given = await file();
     const declined = await file();
+    const second = await file(2);
 
     const webDb = drizzle(roleUser('web')) as unknown as Database;
     const approvals = createAdminApprovalsRepository(webDb);
@@ -562,7 +563,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       expect(read).not.toHaveProperty(member);
     }
 
-    // An approval, and its audit row, in one transaction.
+    // The requester's own approval, and its audit row, in one transaction.
     const approvedAt = Date.now();
     const appended = await webDb.transaction(async (tx) => {
       const updated = await approvals.addApprovalAsApprover(
@@ -572,7 +573,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
           expectedCount: 0,
           entry: {
             approverRealmId: realm.id,
-            approverId: approver.id,
+            approverId: requester.id,
             credentialId: 'credential-1',
             factor: 'test',
             approvedAt,
@@ -586,7 +587,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
       return audit.appendApprovalDecision(tx, {
         realmId: realm.id,
         approvalId: given.id,
-        actorId: approver.id,
+        actorId: requester.id,
         actorRealmId: realm.id,
         operationId: 'approvals.approve',
         outcome: 'succeeded',
@@ -601,7 +602,7 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         },
         approvals: [
           {
-            approverId: approver.id,
+            approverId: requester.id,
             credentialId: 'credential-1',
             approverCreatedBy: null,
             approvedAt,
@@ -609,8 +610,36 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         ],
       });
     });
-    expect(appended).toMatchObject({ realmId: realm.id, seq: 1, actorId: approver.id });
+    expect(appended).toMatchObject({ realmId: realm.id, seq: 1, actorId: requester.id });
     expect(appended.requestDigest).toEqual(given.opHash);
+
+    // The database holds web to what the rows decide: no approval from an
+    // account it does not know, nor from one that holds no admin grant made
+    // before the request, nor from a second account of a request that needs
+    // only the requester's.
+    const entryOf = (approverId: string) => ({
+      expectedCount: 0,
+      entry: {
+        approverRealmId: realm.id,
+        approverId,
+        credentialId: 'credential-2',
+        factor: 'test',
+        approvedAt: Date.now(),
+        approverCreatedBy: null,
+      },
+      now: Date.now(),
+    });
+    for (const [approval, approverId] of [
+      [second.id, randomUUID()],
+      [second.id, approver.id],
+      [declined.id, approver.id],
+    ] as const) {
+      expect(
+        await approvals.addApprovalAsApprover(realm.id, approval, entryOf(approverId)),
+        approverId
+      ).toBeUndefined();
+    }
+    expect((await approvals.findForApprover(realm.id, second.id))?.approvals).toEqual([]);
 
     // A row that does not match the approval is not written: a decline of an
     // approval still pending.
