@@ -62,16 +62,18 @@ if (spawnSync('docker', ['version'], { stdio: 'ignore' }).status !== 0) {
 }
 
 // The working tree as git sees it: tracked files that still exist, and new files it does not
-// ignore. No node_modules, no dist, no .env.
+// ignore: no node_modules, no dist.
 const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
   cwd: WORKSPACE,
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
 });
 if (listed.status !== 0) fail(`git ls-files failed: ${listed.stderr}`);
+// A key or an environment file never goes into the container, tracked or not.
+const SECRET = /(^|\/)(\.env[^/]*|[^/]+\.(pem|key|p12|pfx|jwk|kek))$/i;
 const files = listed.stdout
   .split('\0')
-  .filter((file) => file !== '' && existsSync(join(WORKSPACE, file)));
+  .filter((file) => file !== '' && !SECRET.test(file) && existsSync(join(WORKSPACE, file)));
 
 // Runs in the container, from an empty /work. Everything but the final tar goes to stderr.
 const script = `
@@ -113,7 +115,11 @@ const docker = spawn(
     'run',
     '--rm',
     '-i',
-    '--ipc=host',
+    // CI's runners are x86-64; another CPU's Chromium draws other pixels (emulated if need be).
+    '--platform',
+    'linux/amd64',
+    // Chromium's shared memory, without the host's IPC namespace.
+    '--shm-size=2g',
     '--volume',
     `${STORE_VOLUME}:/pnpm-store`,
     IMAGE,

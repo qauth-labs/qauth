@@ -101,11 +101,17 @@ pnpm nx run ui-checks:update-snapshots                 # every app in pages.json
 pnpm nx run ui-checks:update-snapshots -- --app ui     # one app
 ```
 
-It needs Docker. The working tree goes into a fresh container of the image CI's `ui-checks` job
-runs in, which installs the workspace, runs the `visual` suite with `--update-snapshots=all` and
-sends the new PNGs back; then that app's directory under `snapshots/` is replaced with them. Read
+It needs Docker. The working tree (tracked files and new ones git does not ignore, but no key or
+`.env` file) goes into a fresh container of the image CI's `ui-checks` job runs in, as x86-64 like
+CI's runners (emulated on another CPU, since another CPU's Chromium draws other pixels). It
+installs the workspace, runs the `visual` suite with `--update-snapshots=all` and sends the new
+PNGs back; then that app's directory under `snapshots/` is replaced with them. Read
 `git diff --stat apps/ui-checks/snapshots` and look at every image that changed before you commit
 it.
+
+Without Docker, take CI's: when the checks fail, the `ui-checks` job runs the `visual` suite again
+with `--update-snapshots=changed` and uploads the result as the artifact `ui-checks-snapshots`, in
+the layout of `snapshots/`. Copy in the PNGs of the pages you meant to change, and only PNGs.
 
 ## Moving Playwright
 
