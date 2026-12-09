@@ -2,9 +2,16 @@ import { cva } from 'class-variance-authority';
 
 import { cn } from '../lib/utils';
 
-export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+/** A native button's props, `ref` included (React 19 passes it as a prop). */
+export type ButtonProps = React.ComponentProps<'button'> & {
   variant?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
   size?: 'default' | 'sm' | 'lg';
+  /**
+   * An action is running: the button shows a spinner and says it is busy (`aria-busy`). It stays
+   * in the tab order, so focus is not lost while the action runs, but it is marked
+   * `aria-disabled` and a click does nothing (a submit button does not submit).
+   */
+  loading?: boolean;
 };
 
 /**
@@ -18,6 +25,7 @@ export const buttonVariants = cva(
     // No outline-none: base.css draws the focus ring as an outline from the focus tokens, which,
     // unlike a box-shadow ring, still shows in forced-colors (high contrast) mode.
     'disabled:pointer-events-none disabled:opacity-50',
+    'aria-busy:cursor-progress',
     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   ],
   {
@@ -46,15 +54,42 @@ export const buttonVariants = cva(
   }
 );
 
+/** The spinner of a loading button. It turns only when the user has not asked for less motion. */
+function Spinner() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="motion-safe:animate-spin">
+      <circle cx="8" cy="8" r="6" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
+      <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * A native `<button>`.
+ *
+ * **Keyboard:** Tab reaches it; Enter and Space activate it.
+ *
+ * **States:** default; focus (the focus ring of base.css); disabled (`disabled`: out of the tab
+ * order, dimmed); loading (`loading`: see {@link ButtonProps.loading}). A button has no invalid
+ * state.
+ */
 export const Button = ({
   children,
   variant = 'default',
   size = 'default',
   className,
+  loading = false,
+  onClick,
   ...rest
 }: ButtonProps) => {
   return (
-    <button {...rest} className={cn(buttonVariants({ variant, size }), className)}>
+    <button
+      {...rest}
+      {...(loading && { 'aria-busy': true, 'aria-disabled': true, 'data-loading': '' })}
+      onClick={loading ? (event) => event.preventDefault() : onClick}
+      className={cn(buttonVariants({ variant, size }), className)}
+    >
+      {loading ? <Spinner /> : null}
       {children}
     </button>
   );

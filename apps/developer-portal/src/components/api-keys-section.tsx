@@ -1,11 +1,20 @@
-import { Button, Card, CardContent, CardHeader, CardTitle, FormField, Input } from '@qauth-labs/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CopyField,
+  FormField,
+  Input,
+} from '@qauth-labs/ui';
+import { Dialog } from '@qauth-labs/ui/interactive';
 import { useEffect, useState } from 'react';
 
 import { createApiKeyFn, listApiKeysFn, revokeApiKeyFn } from '../server/actions/api-keys';
 import type { ApiKey, ApiKeyWithSecret, OAuthClient } from '../server/auth-server-client';
 import { clientErrorMessage } from './client-error';
-import { CopyField } from './copy-field';
-import { Modal } from './modal';
 
 interface ApiKeysSectionProps {
   /** The client whose keys are managed. `staticApiKeysAllowed` gates the form. */
@@ -231,7 +240,8 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
       </CardContent>
 
       {confirmRevoke ? (
-        <Modal
+        <Dialog
+          variant="alertdialog"
           title="Revoke this API key?"
           dismissible={!revoking}
           onClose={() => setConfirmRevoke(null)}
@@ -265,11 +275,11 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
               {revokeError}
             </p>
           ) : null}
-        </Modal>
+        </Dialog>
       ) : null}
 
       {created ? (
-        <Modal
+        <Dialog
           title="New API key"
           dismissible={false}
           onClose={() => {
@@ -288,15 +298,14 @@ export function ApiKeysSection({ client, onUnauthenticated }: ApiKeysSectionProp
             </Button>
           }
         >
-          <div
-            role="alert"
-            className="rounded-control border-warning/40 bg-warning-surface text-warning border px-3 py-2 text-sm"
-          >
-            Copy this key now. For your security, it will <strong>not</strong> be shown again. If
-            you lose it you will have to create a new one.
-          </div>
+          <Alert variant="warning">
+            <p>
+              Copy this key now. For your security, it will <strong>not</strong> be shown again. If
+              you lose it you will have to create a new one.
+            </p>
+          </Alert>
           <CopyField label="API key" value={created.key} />
-        </Modal>
+        </Dialog>
       ) : null}
     </Card>
   );

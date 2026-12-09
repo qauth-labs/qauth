@@ -123,4 +123,36 @@ describe('ClientDetailsPage — regenerating the secret', () => {
     expect(sent.data['ifMatch']).toBe('"after-regeneration"');
     expect(JSON.stringify(sent)).not.toContain('the-new-secret');
   });
+
+  it('returns focus to Regenerate when the new secret is put away', async () => {
+    vi.mocked(getClientFn).mockResolvedValue({ ok: true, data: CLIENT } as never);
+    vi.mocked(regenerateSecretFn).mockResolvedValue({
+      ok: true,
+      data: { ...CLIENT, etag: '"after-regeneration"', clientSecret: 'the-new-secret' },
+    } as never);
+    await act(async () => {
+      root.render(<PageComponent />);
+    });
+
+    // The confirmation closes in the same render that opens the reveal, so the element the
+    // reveal would hand focus back to (inside the confirmation) is gone by then.
+    button('Regenerate').focus();
+    await click('Regenerate');
+    button('Regenerate secret').focus();
+    await click('Regenerate secret');
+    expect(document.body.textContent).toContain('the-new-secret');
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    button("I've stored the secret").focus();
+    await click("I've stored the secret");
+    // React Aria hands focus back on the next animation frame.
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+
+    expect(document.body.textContent).not.toContain('the-new-secret');
+    expect(document.activeElement).toBe(button('Regenerate'));
+  });
 });

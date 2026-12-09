@@ -1,13 +1,12 @@
-import { Button, Card, CardContent, CardHeader, CardTitle } from '@qauth-labs/ui';
+import { Button, Card, CardContent, CardHeader, CardTitle, CopyField } from '@qauth-labs/ui';
+import { Dialog, SecretReveal } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
-import { CopyField } from '../../components/copy-field';
-import { Modal } from '../../components/modal';
-import { SecretReveal } from '../../components/secret-reveal';
 import {
   deleteClientFn,
   getClientFn,
@@ -50,12 +49,13 @@ function ClientDetailsPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | undefined>(undefined);
 
-  // Modal state.
+  // Dialog state.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   // One-time secret from a regenerate; never persisted beyond this modal.
   const [regenerated, setRegenerated] = useState<ClientWithSecret | null>(null);
+  const regenerateButton = useRef<HTMLButtonElement>(null);
 
   async function refresh() {
     const result = await getClientFn({ data: { id: clientId } });
@@ -230,6 +230,7 @@ function ClientDetailsPage() {
                     </span>
                     {load.client.tokenEndpointAuthMethod !== 'none' ? (
                       <Button
+                        ref={regenerateButton}
                         type="button"
                         variant="outline"
                         onClick={() => {
@@ -277,7 +278,8 @@ function ClientDetailsPage() {
       ) : null}
 
       {confirmDelete ? (
-        <Modal
+        <Dialog
+          variant="alertdialog"
           title="Delete this client?"
           dismissible={!busy}
           onClose={() => setConfirmDelete(false)}
@@ -311,11 +313,12 @@ function ClientDetailsPage() {
               {actionError}
             </p>
           ) : null}
-        </Modal>
+        </Dialog>
       ) : null}
 
       {confirmRegenerate ? (
-        <Modal
+        <Dialog
+          variant="alertdialog"
           title="Regenerate client secret?"
           dismissible={!busy}
           onClose={() => setConfirmRegenerate(false)}
@@ -344,7 +347,7 @@ function ClientDetailsPage() {
               {actionError}
             </p>
           ) : null}
-        </Modal>
+        </Dialog>
       ) : null}
 
       {regenerated ? (
@@ -353,7 +356,10 @@ function ClientDetailsPage() {
           clientId={regenerated.clientId}
           clientSecret={regenerated.clientSecret}
           onDone={() => {
-            setRegenerated(null);
+            // The reveal opened as the confirmation closed, so the element it would hand focus
+            // back to is gone: close it now and put focus back on Regenerate, where it started.
+            flushSync(() => setRegenerated(null));
+            regenerateButton.current?.focus();
             void refresh();
           }}
         />

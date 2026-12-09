@@ -5,13 +5,15 @@
   "main": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./interactive": "./src/interactive/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./theme.css": "./src/styles/theme.css",
     "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
     "./tailwind.css": "./src/styles/tailwind.css",
     "./base.css": "./src/styles/base.css",
     "./fonts.css": "./src/styles/fonts.css",
-    "./tokens.json": "./src/tokens/tokens.json"
+    "./tokens.json": "./src/tokens/tokens.json",
+    "./interactive.css": "./src/styles/interactive.css"
   },
   "sideEffects": [
     "**/*.css"
@@ -22,13 +24,21 @@
     "@fontsource/instrument-serif": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "react-aria-components": "catalog:",
     "tailwind-merge": "catalog:",
     "tslib": "catalog:"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
     "@terrazzo/parser": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/react": "catalog:",
-    "@types/react-dom": "catalog:"
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "jsdom": "catalog:",
+    "vite": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:",
