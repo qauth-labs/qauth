@@ -247,6 +247,13 @@ jobs:
         with:
           filter: tree:0
           fetch-depth: 0
+          # The checks run the branch's code, which writes the folders this job
+          # uploads; no token stays in .git/config for it to read.
+          persist-credentials: false
+
+      # The container runs as root on a checkout the runner's user owns, and
+      # git refuses such a repository unless it is marked safe.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - uses: pnpm/action-setup@v6
         name: Install pnpm
