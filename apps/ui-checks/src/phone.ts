@@ -70,12 +70,33 @@ function horizontalOverflow(): { scrolls: boolean; width: number; offenders: str
     (element) => !Array.from(element.children).some((child) => sticksOut.has(child))
   );
   const pushing = leaves.filter((element) => !stretched(element));
-  const offenders = (pushing.length > 0 ? pushing : leaves).slice(0, 10).map(describe);
-  return {
-    scrolls: document.documentElement.scrollWidth > viewport,
-    width: document.documentElement.scrollWidth,
-    offenders,
-  };
+  // When one element widens its whole column, every block in the column sticks out with it. The
+  // cause is an element that keeps its width when its parent has none (a fixed width, a long
+  // word, a table's columns): squeeze each one's parent to zero width (through the CSSOM, which a
+  // page's style-src policy allows) and keep the deepest whose width, from where it stood, still
+  // passes the viewport. A block that is wide only because its parent is shrinks to nothing.
+  const width = document.documentElement.scrollWidth;
+  const causes =
+    width > viewport
+      ? Array.from(sticksOut).filter((element) => {
+          const parent = element.parentElement;
+          if (!parent) return false;
+          const { left } = element.getBoundingClientRect();
+          const { style } = parent;
+          const value = style.getPropertyValue('max-width');
+          const priority = style.getPropertyPriority('max-width');
+          style.setProperty('max-width', '0px', 'important');
+          const needs = Math.max(element.getBoundingClientRect().width, element.scrollWidth);
+          if (value) style.setProperty('max-width', value, priority);
+          else style.removeProperty('max-width');
+          return left < -0.5 || left + needs > viewport + 0.5;
+        })
+      : [];
+  const deepest = causes.filter(
+    (element) => !causes.some((other) => other !== element && element.contains(other))
+  );
+  const named = deepest.length > 0 ? deepest : pushing.length > 0 ? pushing : leaves;
+  return { scrolls: width > viewport, width, offenders: named.slice(0, 10).map(describe) };
 }
 
 /**
