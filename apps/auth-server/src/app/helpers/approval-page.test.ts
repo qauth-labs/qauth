@@ -26,6 +26,7 @@ const { startApprovalInteraction, resolveBrowserSession, engine } = vi.hoisted((
     startApproval: vi.fn(),
     completeApproval: vi.fn(),
     denyApproval: vi.fn(),
+    approvalTheApproverMayRead: vi.fn(),
   },
 }));
 // The interaction store is `interaction.test.ts`'s, the session's
@@ -156,6 +157,11 @@ beforeEach(() => {
   });
   engine.completeApproval.mockResolvedValue({ status: 'approved' });
   engine.denyApproval.mockResolvedValue({ status: 'denied' });
+  // The read rule is `engine.test.ts`'s: here the account may still read it.
+  engine.approvalTheApproverMayRead.mockImplementation(
+    async (fastify: FastifyInstance, decision: { realmId: string; approvalId: string }) =>
+      fastify.repositories.adminApprovals.findForApprover(decision.realmId, decision.approvalId)
+  );
 });
 
 describe('the approval step', () => {
@@ -349,6 +355,21 @@ describe('approvalPersonalData (#617)', () => {
         approvalPersonalData(fastify, request, {} as FastifyReply, HELD)
       ).rejects.toBeInstanceOf(InteractionExpiredError);
     }
+  });
+
+  it('shows nothing once the account may no longer read the approval', async () => {
+    engine.approvalTheApproverMayRead.mockResolvedValueOnce(undefined);
+    const { fastify, request } = fakeServer();
+    await expect(
+      approvalPersonalData(fastify, request, {} as FastifyReply, HELD)
+    ).rejects.toBeInstanceOf(InteractionExpiredError);
+    expect(engine.approvalTheApproverMayRead).toHaveBeenCalledWith(fastify, {
+      realmId: REALM_ID,
+      approvalId: APPROVAL_ID,
+      approver: { realmId: REALM_ID, accountId: APPROVER_ID },
+      sessionIssuedAtMs: HELD.sessionIssuedAtMs,
+      traceId: 'req-1',
+    });
   });
 });
 

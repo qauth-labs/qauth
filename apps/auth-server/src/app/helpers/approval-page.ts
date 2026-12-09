@@ -7,6 +7,7 @@ import { ApprovalRenderError, storedDisplay } from '../admin/approvals/display';
 import {
   type ApprovalDecision,
   ApprovalNotVerifiedError,
+  approvalTheApproverMayRead,
   completeApproval,
   denyApproval,
   startApproval,
@@ -269,7 +270,8 @@ export function interactionDisplayText(stored: string): string {
  * The personal data of an approval's step (step 2 of the module): the
  * operation as the stored approval shows it, read now. Only while the
  * browser's active session is still the one that started the interaction,
- * and the approval is still pending.
+ * its account may still read the approval, and the approval is still
+ * pending.
  *
  * @throws {InteractionExpiredError} otherwise: nothing is left to decide here
  */
@@ -281,12 +283,12 @@ export async function approvalPersonalData(
 ): Promise<InteractionPersonalData> {
   const { holds } = await sessionOf(fastify, request, reply, held);
   if (!holds) throw new InteractionExpiredError();
-  // As an approver reads it, through migration 0093's function: the web role
-  // holds no grant on the table.
-  const approval = await fastify.repositories.adminApprovals.findForApprover(
-    held.realmId,
-    held.approvalId
-  );
+  // As an approver reads it, through migration 0093's function (the web role
+  // holds no grant on the table), and only while the account may still read
+  // it by the admin API's read rule (standing.ts): its authority on the realm,
+  // or its part in the approval, can be gone since the interaction started.
+  // Whether it may approve is judged at the answer.
+  const approval = await approvalTheApproverMayRead(fastify, decisionOf(request, held));
   if (approval === undefined || shownStatus(approval, Date.now()) !== 'pending') {
     throw new InteractionExpiredError();
   }

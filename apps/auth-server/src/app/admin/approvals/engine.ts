@@ -682,3 +682,37 @@ export async function denyApproval(
     return updated;
   });
 }
+
+/**
+ * The approval `decision` names, as its approver may read it now: the
+ * approval page's personal-data read (#617). The read rule is the admin
+ * API's (`standing.ts`): the requester, an account that gave it an approval,
+ * or one that may give it one now. An approval that is unknown, an approver
+ * whose admin authority on the realm is gone, and one whose part the other
+ * approvals have filled since the interaction started, are `undefined` alike.
+ * Whether the approval is pending, and whether the approver may give it an
+ * approval, are not judged here.
+ */
+export async function approvalTheApproverMayRead(
+  fastify: FastifyInstance,
+  decision: ApprovalDecision
+): Promise<AdminApprovalForApprover | undefined> {
+  const approval = await fastify.repositories.adminApprovals.findForApprover(
+    decision.realmId,
+    decision.approvalId
+  );
+  if (approval === undefined) return undefined;
+  const authority = await approverAuthority(
+    fastify,
+    decision.approver,
+    approval.realmId,
+    decision.sessionIssuedAtMs
+  );
+  if (!authority.allowed) return undefined;
+  const standing = approvalStanding(
+    approval,
+    { realmId: authority.issuerRealm.id, accountId: authority.userId, kind: authority.kind },
+    authority.rolePermissions.has('approvals.approve')
+  );
+  return standing.mayRead ? approval : undefined;
+}
