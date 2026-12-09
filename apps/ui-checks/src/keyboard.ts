@@ -133,9 +133,17 @@ function collectCandidates(staticFocusRing: string | null): Candidate[] {
     if (element.matches(':disabled') || element.getAttribute('aria-disabled') === 'true') {
       return false;
     }
+    // A native control is one whatever its tabindex: `tabindex="-1"` takes it out of the tab
+    // order, which is the fault this check is for (a composite widget's roving tabindex is
+    // grouped below, so one member reached is enough). One drawn in a 1-pixel box is for screen
+    // readers alone, which reach it by their own navigation (React Aria's DismissButton).
+    if (element.matches(NATIVE) && element.tabIndex < 0) {
+      const box = element.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) return false;
+    }
     const role = element.getAttribute('role');
     const focusable =
-      element.tabIndex >= 0 && (element.matches(NATIVE) || element.hasAttribute('tabindex'));
+      element.matches(NATIVE) || (element.tabIndex >= 0 && element.hasAttribute('tabindex'));
     return focusable || (role !== null && INTERACTIVE_ROLES.has(role));
   });
   (window as unknown as { __uiChecksCandidates: Element[] }).__uiChecksCandidates = elements;
@@ -252,10 +260,18 @@ export async function checkKeyboard(
   const maxTabs = candidates.length * 2 + 10;
   let previous: Stop | undefined;
   let ended = false;
+  let wrapped = false;
   for (let tab = 0; tab < maxTabs; tab++) {
     await page.keyboard.press('Tab');
     const stop = await page.evaluate(focusedStop);
     if (stop.left) {
+      // A walk that started on the page's own first focus began part way down: Tab on from the
+      // end, as a user would, to reach the controls above it.
+      if (startsOnCandidate && !wrapped) {
+        wrapped = true;
+        previous = undefined;
+        continue;
+      }
       ended = true;
       break;
     }

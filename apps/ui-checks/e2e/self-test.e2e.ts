@@ -134,6 +134,7 @@ test.describe('the keyboard check', () => {
   test('fails a button that Tab cannot reach', async ({ page }) => {
     const message = await failureOf(checkKeyboard(page, url('unreachable')));
     expect(message).toContain('<div role="button"> "Save" cannot be reached with Tab');
+    expect(message).toContain('<button> "Delete" cannot be reached with Tab');
   });
 
   test('passes a modal dialog that keeps focus inside it', async ({ page }) => {
@@ -148,5 +149,7 @@ test.describe('the keyboard check', () => {
     // Focus starts on Cancel and never comes back to it: its focus is judged all the same.
     const message = await failureOf(checkKeyboard(page, url('focus-start-hidden')));
     expect(message).toContain('focus is not visible on <button> "Cancel"');
+    // Focus starts on the last control: Tab goes on from the end to the controls above it.
+    await checkKeyboard(page, url('focus-last'));
   });
 });
