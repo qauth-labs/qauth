@@ -957,8 +957,10 @@ export interface RefreshTokensRepository {
   /**
    * Revoke the refresh families the codes of one session started (#1144):
    * every unrevoked token of the user, expired ones too, of each family
-   * `session_refresh_families` links to `sessionId`. Only a logout-only
-   * session's families are linked, at the code exchange that starts them.
+   * `session_refresh_families` links to `sessionId`. A logout-only
+   * session's families are linked, and so is a family the administrative
+   * consent started from any session (#958), at the code exchange that
+   * starts them.
    *
    * @returns Count of rows revoked by this call.
    */

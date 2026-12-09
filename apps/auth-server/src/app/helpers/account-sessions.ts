@@ -178,8 +178,9 @@ export async function endAccountSession(
   );
   // And, for a logout-only session (#1144), the families its codes started,
   // which `session_refresh_families` links to it: its codes carry no
-  // `auth_time`, so the sweep above cannot find them. A browser session has
-  // no links, and this ends nothing more for it.
+  // `auth_time`, so the sweep above cannot find them. A browser session's
+  // only links are the families the administrative consent started from it
+  // (#958), which the sweep above has revoked already.
   await fastify.repositories.refreshTokens.revokeFamiliesOfSession(
     userId,
     result.session.id,

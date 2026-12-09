@@ -516,9 +516,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
      * Revoke the refresh families the codes of one session started (#1144):
      * every unrevoked token of the user, expired ones too, of each family
      * `session_refresh_families` links to the session (written at the code
-     * exchange, for a logout-only session only). A logout-only session's codes
-     * carry no `auth_time`, so {@link revokeFamiliesOfSignIns} cannot find its
-     * families; this does. The user's id bounds it to that account's tokens.
+     * exchange, for a logout-only session, and for a family the
+     * administrative consent started from any session, #958). A logout-only
+     * session's codes carry no `auth_time`, so {@link revokeFamiliesOfSignIns}
+     * cannot find its families; this does. The user's id bounds it to that
+     * account's tokens.
      * Already-revoked rows keep their original reason.
      *
      * @returns Count of rows revoked by this call

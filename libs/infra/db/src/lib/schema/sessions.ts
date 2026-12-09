@@ -238,7 +238,10 @@ export const sessionClients = pgTable(
  * stores a family's first token, and only when the code that started it names
  * a session of kind `registration` or `reset`. Ending that one session reads
  * it to revoke those families, whose tokens carry no `auth_time` for the
- * sweep a browser session's end makes.
+ * sweep a browser session's end makes. A family the administrative consent
+ * started (#958, ADR-017 Decision 9) is linked to its code's session of any
+ * kind: the refresh grant reads the link to refuse the family once that
+ * session has ended or been purged.
  *
  * A table of its own, so the refresh rows name no session (#549; ADR-014
  * keeps a refresh-row `sid` for the Authority Tree's grant id). The session's
