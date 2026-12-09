@@ -39,6 +39,10 @@ export interface ErrorPageFacts {
   readonly host?: string;
   /** Whether the admin enrolment stored the account's first passkey. */
   readonly enrolled?: boolean;
+  /** For a refused approval (#617): whether the browser held a session of the realm. */
+  readonly signedIn?: boolean;
+  /** How an approval ended (#617). */
+  readonly result?: 'approved' | 'denied' | 'cancelled';
 }
 
 /**
@@ -57,6 +61,8 @@ export function ceremonyErrorPageUrl(
   if (facts.signedOut !== undefined) query.set('signed_out', String(facts.signedOut));
   if (facts.host !== undefined) query.set('host', facts.host);
   if (facts.enrolled !== undefined) query.set('enrolled', String(facts.enrolled));
+  if (facts.signedIn !== undefined) query.set('signed_in', String(facts.signedIn));
+  if (facts.result !== undefined) query.set('result', facts.result);
   return buildRealmUrl(requestRealm(request), `${path}?${query.toString()}`);
 }
 

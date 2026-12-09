@@ -1,5 +1,6 @@
 import type { AdminApproval, AdminApprovalEntry } from '@qauth-labs/fastify-plugin-db';
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
+import { APPROVAL_PAGE_PATH_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import { resolveAdminAuthority } from '../../helpers/admin-authority';
@@ -56,17 +57,31 @@ import {
 export const APPROVAL_LIFETIME_MS = 5 * 60 * 1000;
 
 /**
- * The path of the approval page on the auth server:
- * `/approvals/{realmId}/{approvalId}` under the issuer of the requester's
- * realm, `realmId` being the realm the approval acts on. A link to the auth
- * server, not to `/ui/*` (ADR-019 Decision 6): opening it starts the
- * interaction of the approval step, which #617 serves.
+ * The path of the approval page on the auth server, as the Interaction API
+ * contract names it: `/approvals/{realmId}/{approvalId}` under the issuer of
+ * the requester's realm, `realmId` being the realm the approval acts on. A
+ * link to the auth server, not to `/ui/*` (ADR-019 Decision 6): opening it
+ * starts the interaction of the approval step (`routes/approvals.ts`, #617).
  *
  * The page finds the approval in the realm the URL names, as every read of an
  * approval does: an operator-realm admin's approval for a tenant realm lives
  * in the tenant realm, not in the realm whose issuer serves the page.
  */
-export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
+export { APPROVAL_PAGE_PATH_PREFIX };
+
+/**
+ * The factor did not verify an approver's answer: nothing was approved. A
+ * {@link ForbiddenError}, as the admin API answers it; the approval page asks
+ * again with a new challenge, where any other refusal ends its interaction.
+ */
+export class ApprovalNotVerifiedError extends ForbiddenError {
+  constructor() {
+    super('The approval was not given: the factor did not verify the answer');
+    this.name = 'ApprovalNotVerifiedError';
+    // ForbiddenError sets its own prototype, which would hide this class.
+    Object.setPrototypeOf(this, ApprovalNotVerifiedError.prototype);
+  }
+}
 
 /**
  * The approval page of `approval`, on the realm the requester's account
@@ -484,8 +499,8 @@ export async function startApproval(
  *
  * @throws {NotFoundError} when the approver may not read the approval
  * @throws {ApprovalStateError} when it is not pending any more, or has expired
- * @throws {ForbiddenError} when the approver may not give it an approval, or
- *   the factor refused the answer
+ * @throws {ApprovalNotVerifiedError} when the factor refused the answer
+ * @throws {ForbiddenError} when the approver may not give it an approval
  */
 export async function completeApproval(
   fastify: FastifyInstance,
@@ -516,7 +531,7 @@ export async function completeApproval(
       'An approval factor refused an answer: nothing was approved'
     );
     await auditRefusedApproval(fastify, approval, decided);
-    throw new ForbiddenError('The approval was not given: the factor did not verify the answer');
+    throw new ApprovalNotVerifiedError();
   }
   if (typeof credentialId !== 'string' || credentialId === '') {
     throw new Error(

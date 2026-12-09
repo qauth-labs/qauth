@@ -33,6 +33,26 @@ describe('the test approval factor (#512)', () => {
     ).rejects.toBeInstanceOf(ApprovalFactorError);
   });
 
+  it('verifies the same answer as a WebAuthn assertion, once, as the approval page receives it (#617)', async () => {
+    const { factor, assertion, credentialOf } = createTestApprovalFactor();
+    const challenge = await factor.createChallenge(approvalA, alice);
+    const response = JSON.parse(assertion(challenge, alice)) as {
+      type: string;
+      response: { signature: string };
+    };
+    expect(response.type).toBe('public-key');
+    const forged = { ...response, response: { ...response.response, signature: 'forged' } };
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response: forged })
+    ).rejects.toBeInstanceOf(ApprovalFactorError);
+    await expect(factor.verify({ approval: approvalA, approver: alice, response })).resolves.toBe(
+      credentialOf(alice)
+    );
+    await expect(
+      factor.verify({ approval: approvalA, approver: alice, response })
+    ).rejects.toBeInstanceOf(ApprovalFactorError);
+  });
+
   it('refuses an answer for another approval, or by another approver', async () => {
     const { factor, answer } = createTestApprovalFactor();
     const challenge = await factor.createChallenge(approvalA, alice);

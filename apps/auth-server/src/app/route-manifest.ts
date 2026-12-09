@@ -129,6 +129,25 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/app-association'),
   },
   {
+    module: 'approvals',
+    roles: ['web'],
+    plugins: ['egress', 'jwt', 'sessions'],
+    repositories: [
+      'adminApprovals',
+      'adminAuditLog',
+      'adminGrants',
+      'events',
+      'oauthClients',
+      'protectedResources',
+      'realms',
+      'serviceAccounts',
+      'userCredentials',
+      'users',
+      'webhookSubscriptions',
+    ],
+    load: () => import('./routes/approvals'),
+  },
+  {
     // The account and developer APIs' own OpenAPI documents (#525), served
     // beside their operations, by the role that serves them.
     module: 'family-documents',
@@ -149,6 +168,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     roles: ['web'],
     plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'jwt', 'password', 'sessions'],
     repositories: [
+      'adminApprovals',
+      'adminAuditLog',
       'adminEnrolments',
       'adminGrants',
       'authorizationCodes',
@@ -160,6 +181,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realmUpstreamProviders',
       'realms',
       'refreshTokens',
+      'serviceAccounts',
       'sessions',
       'userAttributes',
       'userCredentials',
@@ -167,6 +189,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'userRequiredActions',
       'userSessionEpochs',
       'users',
+      'webhookSubscriptions',
     ],
     load: () => import('./routes/interaction-api'),
   },

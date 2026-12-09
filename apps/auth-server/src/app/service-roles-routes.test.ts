@@ -153,6 +153,10 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // The one-time admin enrolment (#621): its start and the page it ends on.
   'POST /auth/admin-enrolment',
   'GET /auth/admin-enrolment/status',
+  // An admin's approval of a security operation (#617): its page, which
+  // starts the interaction, and the page it ends on.
+  'GET /approvals/:realmId/:approvalId',
+  'GET /approvals/status',
   // The upstream sign-in flow (#639): a provider button of the sign-in page,
   // the start of a routed provider, and the callbacks of the realm's OpenID
   // Connect providers.

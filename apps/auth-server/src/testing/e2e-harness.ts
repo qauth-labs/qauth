@@ -442,6 +442,11 @@ export interface BootAuthServerOptions {
    */
   readonly keyDenylistTiming?: AppOptions['keyDenylistTiming'];
   /**
+   * The factor the approval page (#617) verifies with: the test factor. The
+   * app refuses it outside NODE_ENV=test.
+   */
+  readonly approvalFactor?: AppOptions['approvalFactor'];
+  /**
    * The OID4VP request key the default realm's key store holds from an
    * earlier boot (#546), as a PEM: the leaf key of the configured chain. The
    * harness boots once with `OID4VP_VERIFIER_SIGNING_KEY` set to it, which
@@ -696,6 +701,7 @@ export async function bootAuthServer(
     ...(options.keyDenylistTiming === undefined
       ? {}
       : { keyDenylistTiming: options.keyDenylistTiming }),
+    ...(options.approvalFactor === undefined ? {} : { approvalFactor: options.approvalFactor }),
   });
   const { routes } = options;
   if (routes !== undefined) {
