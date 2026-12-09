@@ -629,12 +629,14 @@ Sent as a Bearer token, in the header or the form body, it gets `401`
 
 ### `POST /oauth/revoke`
 
-RFC 7009 token revocation. Confidential client authentication required
-(`client_secret_basic` / `client_secret_post`, the same as introspection).
+RFC 7009 token revocation. Confidential client authentication required, by
+the method the client registered (`client_secret_basic`, `client_secret_post` or
+`private_key_jwt`, the same as introspection and the token endpoint).
 
 **Request** (form-urlencoded): `token` (required), `token_type_hint`
 (`access_token` | `refresh_token`, optional/advisory), plus client credentials
-if not sent via HTTP Basic.
+if not sent via HTTP Basic: `client_id` and `client_secret`, or
+`client_assertion_type` and `client_assertion`.
 
 **`200 OK`**, empty body — **always**, per RFC 7009 §2.2. A refresh token
 revokes its whole rotation family; an access token is denylisted by `jti` for

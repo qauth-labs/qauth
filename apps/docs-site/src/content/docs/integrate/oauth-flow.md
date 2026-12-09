@@ -948,6 +948,11 @@ Rules and guarantees:
 A confidential client can authenticate at the token endpoint by presenting a
 short-lived JWT it signed, instead of a shared secret. QAuth advertises
 `private_key_jwt` in `token_endpoint_auth_methods_supported` unconditionally.
+The revocation and introspection endpoints take the same assertion, under the
+same rules, and list `private_key_jwt` in their own
+`revocation_endpoint_auth_methods_supported` and
+`introspection_endpoint_auth_methods_supported`, each with its
+`…_auth_signing_alg_values_supported` member.
 
 The practical motivation is CIMD: a client identified by an HTTPS URL was never
 issued a secret, so assertion-based authentication is the only confidential
@@ -996,6 +1001,9 @@ Rules that are load-bearing rather than incidental:
 - **One method per request.** Presenting more than one authentication method is
   rejected with `invalid_client` (RFC 6749 §2.3) — never "try each until one
   passes".
+- **Each assertion is used once, at any endpoint.** Its `jti` is spent at the
+  token, revocation or introspection endpoint that first accepts it, and the
+  same assertion is refused at all three afterwards. Sign a new one per request.
 
 > ⚠️ **`private_key_jwt` cannot be self-registered.** `POST /oauth/register`
 > accepts only `none`, `client_secret_basic` and `client_secret_post`, and the
@@ -1275,8 +1283,10 @@ resolves.
 ## Token Revocation (RFC 7009)
 
 `POST /oauth/revoke` invalidates an access or refresh token. Requires
-**confidential** client authentication — `client_secret_basic` (header) or
-`client_secret_post` (body); the route rejects a request using neither.
+**confidential** client authentication, by the method the client registered:
+`client_secret_basic` (header), `client_secret_post` (body) or `private_key_jwt`
+(a [client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22)
+in the body). The route rejects a request using none of them, or more than one.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/revoke \
@@ -1287,12 +1297,13 @@ curl -s -X POST http://localhost:3000/oauth/revoke \
 # → HTTP/1.1 200 OK  (empty body)
 ```
 
-| Field             | Required | Notes                                                                                                         |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
-| `token`           | Yes      | The access or refresh token to revoke.                                                                        |
-| `token_type_hint` | No       | `access_token` or `refresh_token`. **Advisory only** (§2.1) — the server determines the real type regardless. |
-| `client_id`       | No       | Only when authenticating via `client_secret_post`.                                                            |
-| `client_secret`   | No       | Only when authenticating via `client_secret_post`.                                                            |
+| Field                                       | Required | Notes                                                                                                         |
+| ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `token`                                     | Yes      | The access or refresh token to revoke.                                                                        |
+| `token_type_hint`                           | No       | `access_token` or `refresh_token`. **Advisory only** (§2.1) — the server determines the real type regardless. |
+| `client_id`                                 | No       | Only when authenticating via `client_secret_post`; optional beside an assertion.                              |
+| `client_secret`                             | No       | Only when authenticating via `client_secret_post`.                                                            |
+| `client_assertion_type`, `client_assertion` | No       | Only when authenticating via `private_key_jwt`.                                                               |
 
 **It always returns `200` with an empty body on success** — including when the
 token was already expired, already revoked, or simply never existed (RFC 7009
@@ -1342,7 +1353,11 @@ were derived from.
 ## Token Introspection (RFC 7662)
 
 Resource servers can validate opaque or near-real-time-revocable tokens by
-asking the AS. Requires **confidential** client authentication.
+asking the AS. Requires **confidential** client authentication, by the method
+the client registered: `client_secret_basic`, `client_secret_post` or
+`private_key_jwt` (a
+[client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22),
+as at the token endpoint).
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/introspect \
