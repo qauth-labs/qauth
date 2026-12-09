@@ -86,6 +86,9 @@ describe('pages.json', () => {
   it('refuses paths that leave the origin or the repository', () => {
     expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '//evil.test/' }] })))).toThrow();
     expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/x/../y' }] })))).toThrow();
+    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/\\example.com/x' }] })))).toThrow(
+      /backslash/
+    );
     expect(() =>
       parsePages(
         file(app({ server: { command: 'x', cwd: '../elsewhere', url: 'http://127.0.0.1:1' } }))

@@ -27,6 +27,8 @@ const sitePath = z
   .string()
   .regex(/^\/[^\s]*$/, 'must start with `/`')
   .refine((path) => !path.startsWith('//'), 'must not start with `//`')
+  // A URL parser reads `\` as `/`, so `/\host/x` is another host.
+  .refine((path) => !path.includes('\\'), 'must not hold a backslash')
   .refine((path) => !path.split(/[/?#]/).includes('..'), 'must not hold a `..` segment');
 
 const stateSchema = z
@@ -117,6 +119,20 @@ const pagesFileSchema = z
       ['apps']
     );
     file.apps.forEach((app, a) => {
+      // Whatever the path's spelling, the checks open only the app's own origin.
+      const origin = new URL(app.server.url).origin;
+      for (const path of app.pages.flatMap((page) => [
+        page.path,
+        ...page.states.map((state) => state.path),
+      ])) {
+        if (new URL(path, app.server.url).origin !== origin) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `registers ${path}, which leaves ${origin}`,
+            path: ['apps', a, 'pages'],
+          });
+        }
+      }
       unique(
         app.pages.map((page) => page.id),
         'lists the page',

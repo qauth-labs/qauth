@@ -5,12 +5,18 @@ import { targetsOf } from '../src/registry.js';
 import { APPS } from './targets.js';
 
 // A page the checks do not know is a page they never check. Every link on a registered page
-// to the app's own origin must lead to a registered page or state (the query and the fragment
-// aside), so a new screen that is linked but not added to pages.json fails here.
+// to the app's own origin must lead to a registered page or state: its path and query as
+// pages.json lists them, or its path alone (the fragment aside). A new screen that is linked but
+// not added to pages.json fails here.
 for (const app of APPS) {
   test(`${app.project}: every linked page is in pages.json`, async ({ page }) => {
     const targets = targetsOf(app);
-    const registered = new Set(targets.map((target) => target.path));
+    const registered = new Set(
+      targets.map((target) => {
+        const url = new URL(target.url);
+        return url.pathname + url.search;
+      })
+    );
     const origin = new URL(app.server.url).origin;
     const unregistered = new Map<string, string>();
     for (const target of targets) {
@@ -21,9 +27,9 @@ for (const app of APPS) {
       for (const href of hrefs) {
         const url = new URL(href);
         if (url.origin !== origin) continue;
-        if (!registered.has(url.pathname) && !unregistered.has(url.pathname)) {
-          unregistered.set(url.pathname, target.id);
-        }
+        const path = url.pathname + url.search;
+        if (registered.has(path) || registered.has(url.pathname)) continue;
+        if (!unregistered.has(path)) unregistered.set(path, target.id);
       }
     }
     expect(
