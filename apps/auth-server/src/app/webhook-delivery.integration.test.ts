@@ -231,7 +231,10 @@ describe.each<Deployment>(['one process', 'split roles'])(
       // The database keeps every test's rows: a later test's events must not
       // reach an earlier test's subscriptions.
       if (owner !== undefined) {
-        await owner.query('UPDATE webhook_subscriptions SET enabled = false');
+        await owner.query(
+          `UPDATE webhook_subscriptions SET enabled = false, disabled_reason = 'disabled_by_admin'
+            WHERE enabled`
+        );
       }
       await Promise.all(booted.splice(0).map((server) => server.close()));
       const denied = logLines.filter((line) => PERMISSION_ERROR.test(line));
