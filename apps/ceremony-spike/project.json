@@ -1,0 +1,24 @@
+{
+  "name": "ceremony-spike",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/ceremony-spike/src",
+  "projectType": "application",
+  "tags": ["scope:app"],
+  "targets": {
+    "build": {
+      "outputs": ["{workspaceRoot}/dist/apps/ceremony-spike"]
+    },
+    "e2e": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "cache": false,
+      "metadata": {
+        "description": "The stack spike's browser checks (#471): Playwright in Chromium, JavaScript off and on, behind the spike's CSP proxy. Not run in CI; needs the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`)."
+      },
+      "options": {
+        "command": "pnpm exec playwright test --config playwright.config.ts",
+        "cwd": "apps/ceremony-spike"
+      }
+    }
+  }
+}

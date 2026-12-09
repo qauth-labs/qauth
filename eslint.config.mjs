@@ -133,6 +133,14 @@ function dependencyChecksConfigs() {
       ignoredDependencies: ['@astrojs/markdown-remark', '@qauth-labs/ui'],
     },
     {
+      files: ['apps/ceremony-spike/package.json'],
+      // The stack spike's browser checks (#471): its Playwright config and
+      // e2e/ suite import @playwright/test, and harness/ (the stub servers
+      // and proxy they start) imports parse5. Neither is part of the app's
+      // build; both are devDependencies.
+      ignoredDependencies: ['@playwright/test', 'parse5'],
+    },
+    {
       files: ['apps/auth-server/package.json'],
       // @qauth-labs/ui is the design system: helpers/ui-assets.ts reads its
       // stylesheets and fonts as files (require.resolve), which the rule does
