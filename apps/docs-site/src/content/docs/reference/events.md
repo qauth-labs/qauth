@@ -280,6 +280,7 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:admin.break_glass_used:v1-rc.0`](#adminbreak_glass_used-v1-rc0)                       | admin    | critical | v0.2.8  |
 | [`urn:qauth:event:admin.enrolment_completed:v1-rc.0`](#adminenrolment_completed-v1-rc0)                 | admin    | info     | v0.2.10 |
 | [`urn:qauth:event:webhook.test:v1-rc.0`](#webhooktest-v1-rc0)                                           | user     | info     | v0.2.10 |
+| [`urn:qauth:event:webhook.subscription_disabled:v1-rc.0`](#webhooksubscription_disabled-v1-rc0)         | admin    | warning  | v0.2.11 |
 
 ### user.signed_in v1-rc.0
 
@@ -1302,6 +1303,20 @@ An admin asked for a test event on one of the realm's webhook subscriptions (`we
 - Schema: [webhook.test.v1-rc.0.json](/schemas/events/webhook.test.v1-rc.0.json)
 
 `data` has no members: the envelope carries the event.
+
+### webhook.subscription_disabled v1-rc.0
+
+QAuth disabled one of the realm's webhook subscriptions on its own: its last `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row each failed for good, after every retry. It sends the subscription nothing more until an admin enables it again (`webhooks.update`); its delivery history (`webhooks.deliveries.list`) says why each attempt failed. The actor is `system`.
+
+- Identifier: `urn:qauth:event:webhook.subscription_disabled:v1-rc.0`
+- Category: `admin` · Severity: `warning` · Since: v0.2.11
+- Subject: `webhook_subscription`, when known
+- Schema: [webhook.subscription_disabled.v1-rc.0.json](/schemas/events/webhook.subscription_disabled.v1-rc.0.json)
+
+| Member                | Type                                            | Required | Meaning                                                                                                                  |
+| --------------------- | ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `reason`              | one of `consecutive_failures`, or a later value | yes      | Why QAuth disabled it, the subscription's `disabledReason`: `consecutive_failures`. The set may grow in a minor release. |
+| `consecutiveFailures` | integer                                         | yes      | How many events in a row failed for good, the last of them included.                                                     |
 
 ## Earlier event names
 
