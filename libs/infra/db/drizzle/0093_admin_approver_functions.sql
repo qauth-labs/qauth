@@ -32,10 +32,11 @@
 -- the two-admin rule (#521), it held a live admin grant made before the
 -- request, and neither the account, nor any of its grants, nor a live
 -- grant's last security change is newer than 7 days before the request. The
--- approval's time is the database's clock of the last minute, and who made
--- the approver an admin is the maker of one of its grants, or no one. The
--- stored entry is built from the arguments, member by member. It returns the
--- approval as written, or no row.
+-- approval's time is the web node's clock, so it is held within a minute of
+-- the database's, either way (a node's clock may run ahead of the
+-- database's), and who made the approver an admin is the maker of one of its
+-- grants, or no one. The stored entry is built from the arguments, member by
+-- member. It returns the approval as written, or no row.
 --
 -- admin_approval_deny: decline an approval for good, under the same lock and
 -- conditions, retiring its nonce (#901). It returns the approval as written,
@@ -151,7 +152,7 @@ AS $$
      AND p_credential_id <> ''
      AND p_factor <> ''
      AND p_approved_at BETWEEN (extract(epoch FROM clock_timestamp()) * 1000)::bigint - 60000
-                           AND (extract(epoch FROM clock_timestamp()) * 1000)::bigint
+                           AND (extract(epoch FROM clock_timestamp()) * 1000)::bigint + 60000
      AND a."expires_at" > greatest(p_now, floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint)
      AND a."status" = 'pending'
      AND jsonb_array_length(a."approvals") = p_expected_count

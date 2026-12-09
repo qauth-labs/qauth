@@ -187,7 +187,8 @@ describe('migration 0093 (the approval page functions)', () => {
     // approval; another approver only while the others' approvals are fewer
     // than needed, and only by the two-admin rule's dates (#521): a live grant
     // made before the request, and nothing new or changed in the 7 days before
-    // it; the approval's time is the database's of the last minute; its maker
+    // it; the approval's time is the web node's, within a minute of the
+    // database's either way, since a node's clock may run ahead; its maker
     // is the maker of one of the approver's grants.
     expect(add).toMatch(
       /FROM public\."users" u\s+WHERE u\."id" = p_approver_id\s+AND u\."realm_id" = p_approver_realm_id/
@@ -204,7 +205,7 @@ describe('migration 0093 (the approval page functions)', () => {
     expect(add).toContain(`g."last_security_change_at" > a."created_at" - ${window}`);
     expect(add).toContain(`AND g."created_at" < a."created_at"`);
     expect(add).toMatch(
-      /p_approved_at BETWEEN \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint - 60000\s+AND \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint/
+      /p_approved_at BETWEEN \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint - 60000\s+AND \(extract\(epoch FROM clock_timestamp\(\)\) \* 1000\)::bigint \+ 60000\n/
     );
     expect(add).toContain('p_approver_created_by IS NULL OR EXISTS');
     expect(add).toContain('g."created_by" = p_approver_created_by');
