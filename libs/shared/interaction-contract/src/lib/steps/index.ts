@@ -8,6 +8,7 @@ import {
   totpSetup,
   webauthnCreate,
 } from './account';
+import { approval } from './approval';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
 import {
   addAccount,
@@ -54,6 +55,7 @@ export const STEPS: readonly StepDefinition[] = [
   deviceConfirm,
   logoutConfirm,
   adminEnrolment,
+  approval,
 ];
 
 /** The step with this short name. Throws for a name no step has. */

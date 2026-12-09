@@ -10,6 +10,7 @@ import {
   totpSetup,
   webauthnCreate,
 } from './account';
+import { approval } from './approval';
 import { consent, deviceCode, deviceConfirm, logoutConfirm } from './authorization';
 import {
   addAccount,
@@ -57,6 +58,7 @@ export const STEP_LIST = Object.freeze([
   deviceConfirm,
   logoutConfirm,
   adminEnrolment,
+  approval,
 ] as const);
 
 /** The union of every step. A new step joins it here, and then needs a mapper on each transport. */

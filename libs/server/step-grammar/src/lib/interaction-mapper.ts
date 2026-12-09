@@ -77,6 +77,7 @@ export const INTERACTION_STEP_MAPPERS: InteractionMapperTable = Object.freeze({
   device_confirm: same,
   logout_confirm: same,
   admin_enrolment: same,
+  approval: same,
 });
 
 /** The step grammar's members of a step read. */

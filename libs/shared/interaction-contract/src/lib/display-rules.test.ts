@@ -216,6 +216,7 @@ describe('the display rule (ADR-019 Decision 6)', () => {
       .map(({ at }) => at);
     expect(declared.sort()).toEqual(
       [
+        'ApprovalPersonalData.note.text',
         'ClientDisplay.declaredName',
         'ConsentParams.resources.items',
         'DeviceConfirmPersonalData.network.name',

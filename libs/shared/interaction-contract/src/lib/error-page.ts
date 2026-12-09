@@ -6,8 +6,8 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
  *
  * Some endings leave no interaction for a ceremony page to read: the
  * callback of an upstream provider whose interaction expired, moved on or
- * belongs to another browser, the pages an RP-initiated logout ends on, and
- * the end of an admin enrolment (#621).
+ * belongs to another browser, the pages an RP-initiated logout ends on, the
+ * end of an admin enrolment (#621) and the end of an approval (#617).
  * A realm may name a page of its ceremony app for them, its
  * `ceremonyApp.errorPage` policy: a path on the realm origin under `/ui/`,
  * which the ceremony app serves as it serves `/ui/interaction/{id}`. With it
@@ -31,6 +31,10 @@ export const ERROR_PAGE_CODES = {
     'An admin enrolment URL stored no passkey this time: its token is unknown, used, expired or damaged; its account is gone or disabled; passkey sign-in is off on the server (`WEBAUTHN_ENABLED`); or the enrolment was spent, expired or its account disabled or deleted before the passkey could be stored. Every one of these gets this code alone, so the page says only that the link registered no passkey. A URL refused while passkey sign-in is off works once it is on, until it expires; the operator who ran the break-glass CLI knows which case applies.',
   admin_enrolment_finished:
     'An admin enrolment ended: `enrolled` says whether the account’s first passkey was stored. With `true` the admin signs in with it from now on, and cannot approve another admin’s request for 7 days; with `false` the person cancelled, nothing was stored, and the URL works until it expires.',
+  approval_refused:
+    'An approval URL decided nothing: the approval is unknown, of another realm, not this account’s to approve, no longer pending or expired, the server cannot verify an approval yet, or the approval could no longer be given when the answer came. Every one of these gets this code alone, so an approval id cannot be probed. `signed_in=false` says only that the browser held no session of the realm: the person signs in, then opens the URL again.',
+  approval_finished:
+    'An approval ended: `result` says how. `approved`: the approval was given, and the requester runs the operation once every approval it needs is in. `denied`: the approval was declined for good, and the operation never runs with it. `cancelled`: the person decided nothing, and the approval stays pending until it expires.',
 } as const;
 
 /** A code of {@link ERROR_PAGE_CODES}. */
@@ -46,6 +50,9 @@ export const ERROR_PAGE_PARAMETERS = {
   host: 'With `logout_finished` and `signed_out=true`, at most: the host of the app’s registered return URI, in ASCII form, for a web app the operator did not set up. Text to show, never a link.',
   enrolled:
     'With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled.',
+  signed_in:
+    'With `approval_refused`: `false` when the browser held no session of the realm, `true` otherwise.',
+  result: 'With `approval_finished`: `approved`, `denied` or `cancelled`.',
 } as const;
 
 /** A member of the error page's query. */
@@ -65,7 +72,7 @@ export const ERROR_PAGE_RULES: readonly string[] = [
 export function errorPageDescription(): string {
   const code = (value: string) => `\`${value}\``;
   return [
-    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, the pages an RP-initiated logout ends on (#1106), and the end of an admin enrolment, refused, finished or cancelled (#621). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
+    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
     [
       '| Code | Meaning |',
       '| ---- | ------- |',

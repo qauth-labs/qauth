@@ -103,9 +103,22 @@ function schemaAt(
   value: unknown,
   path: readonly (string | number)[]
 ): JsonSchema {
-  if (path.length === 0) return schema;
-  const [head, ...rest] = path;
   const branches = schema['oneOf'] as JsonSchema[] | undefined;
+  if (path.length === 0) {
+    if (branches === undefined || typeof value !== 'string') return schema;
+    // A string that is one of several (an approval's value, empty or display
+    // text): the branch that describes it, a constant it equals or a pattern
+    // it matches.
+    const branch = branches.find((candidate) =>
+      candidate['const'] !== undefined
+        ? candidate['const'] === value
+        : typeof candidate['pattern'] === 'string' &&
+          new RegExp(candidate['pattern'], 'u').test(value)
+    );
+    if (branch === undefined) throw new Error(`no branch describes ${JSON.stringify(value)}`);
+    return branch;
+  }
+  const [head, ...rest] = path;
   if (branches !== undefined) {
     const branch = branches.find((candidate) => {
       const properties = (candidate['properties'] ?? {}) as Record<string, JsonSchema>;
