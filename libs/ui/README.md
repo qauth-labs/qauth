@@ -403,9 +403,17 @@ pnpm nx run ui:gallery --port 4410 --host <address>     # another port and inter
 ```
 
 `gallery/src/registry.tsx` lists the pages, and a test checks that it names every export of both
-entry points, and nothing else: a new export needs a gallery page. The Playwright checks of #557
-(WCAG 2.2 AA, phone layout, visual regression) run against it, and delurio's state gallery (#567)
-will run in the same Playwright project.
+entry points, and nothing else: a new export needs a gallery page. `apps/ui-checks/pages.json`
+registers every gallery page and state, and `pnpm nx run ui:ui-checks` runs the browser checks of
+#557 on them: axe-core's WCAG 2.2 A and AA rules in light and dark, a keyboard pass, the phone
+layout at 360 and 320 px, and a screenshot comparison. A change that moves pixels on purpose needs
+new baselines (`pnpm nx run ui-checks:update-snapshots`, see `apps/ui-checks/README.md`); a new
+page or state goes in `pages.json` too. delurio's state gallery (#567) will run in the same
+Playwright project.
+
+The JSX of `libs/ui` and of every app is linted for accessibility (Oxlint's `jsx-a11y` rules,
+`.oxlintrc.json`): `pnpm nx lint ui` fails on an `<img>` without `alt`, a label with no control or
+a click handler with no keyboard.
 
 ## API
 
