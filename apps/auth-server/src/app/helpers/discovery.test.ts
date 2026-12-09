@@ -663,3 +663,23 @@ describe('resolveIssuerIdentifier (RFC 9207 §2 verbatim contract, #282)', () =>
     }
   });
 });
+
+/**
+ * The two discovery documents the builders give for an issuer alone, kept as
+ * a file snapshot (#626). A change to either document shows as a change to
+ * the snapshot, so a pull request is seen to change discovery by exactly the
+ * members it means to and by no other. After a deliberate change, regenerate
+ * the file with `pnpm nx test auth-server -- -u` and review its diff.
+ */
+describe('the discovery documents, as a snapshot', () => {
+  it('are the committed snapshot (regenerate with `pnpm nx test auth-server -- -u`)', async () => {
+    const documents = {
+      'oauth-authorization-server': buildAuthorizationServerMetadata({ issuer: ISSUER }),
+      'openid-configuration': buildOpenIdConfiguration({ issuer: ISSUER }),
+    };
+
+    await expect(`${JSON.stringify(documents, null, 2)}\n`).toMatchFileSnapshot(
+      './__snapshots__/discovery-documents.json'
+    );
+  });
+});

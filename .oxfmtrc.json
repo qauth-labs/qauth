@@ -64,6 +64,10 @@
     // library's README (libs/shared/interaction-contract/README.md) records
     // their source and digests.
     "libs/shared/interaction-contract/src/lib/oas/",
+    // Written by the auth-server test's file snapshot of the discovery
+    // documents (#626, `pnpm nx test auth-server -- -u`): plain
+    // JSON.stringify output, which the test compares byte for byte.
+    "apps/auth-server/src/app/helpers/__snapshots__/discovery-documents.json",
     // Generated from libs/ui/src/tokens/tokens.json by the ui test's file
     // snapshots (#472, `pnpm nx test ui -u`); the test compares them byte for byte.
     "libs/ui/src/styles/theme.css",
