@@ -77,7 +77,7 @@ export const adminWebhookSubscriptionSchema = z
       })
       .meta({
         description:
-          'The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), never QAuth’s.',
+          'The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own.',
       }),
     createdBy: z.uuid().nullable().meta({
       description:

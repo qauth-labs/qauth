@@ -2257,9 +2257,10 @@ row, `events_append_webhook_subscription_disabled` writes the
 `webhook.subscription_disabled` event of a subscription the same transaction
 disabled, and `event_deliveries_redeliver` puts a finished delivery back in
 the queue for an admin. The `delivery` role reads a subscription's delivery
-columns, never its secret's reference; `admin` reads the history. Neither gets
-`UPDATE` on `webhook_subscriptions` or `event_deliveries`, and `delivery` gets
-no `INSERT` on `events`: they change them through the functions alone.
+columns, never its secret's reference; `admin` reads the history. `delivery`
+gets no `UPDATE` on `webhook_subscriptions` and no `INSERT` on `events`, and
+`admin` no `UPDATE` on `event_deliveries`: they change those through the
+functions alone.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose

@@ -112,7 +112,12 @@ every attempt, QAuth disables the subscription: its `disabledReason` becomes
 `consecutive_failures`, and it records the admin event
 [`webhook.subscription_disabled`](/reference/events/#webhooksubscription_disabled-v1-rc0). A
 disabled subscription receives nothing until an admin enables it again (`webhooks.update`). A
-delivered event resets the count. Only the receiver's failures count, never one of QAuth's own.
+delivered event resets the count. What counts is how the last attempt failed: a status other than
+`2xx`, a refused address, a redirect, no answer in time (`destination_timeout`), a network error or
+an answer over 64 KiB. A failure QAuth knows to be its own does not count: the subscription is gone
+or disabled, the attempt ran past the delivery role's own deadline (`timeout`), the egress client
+had no room, or it refuses the URL's form. A fetch process of QAuth's egress client that fails
+during an attempt is reported as a network error, and counts.
 
 ## Rotating the secret
 
