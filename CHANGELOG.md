@@ -660,13 +660,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spent once across the token, revocation and introspection endpoints, a
   request carries one authentication method, and a client uses only the
   method it registered. A refusal is the bare `invalid_client`; its reason
-  goes to the server log. The introspection budgets ([#750]) are checked
-  before the assertion's signature, as before a secret's hash. Discovery adds
+  goes to the server log. Introspection takes only a client stored by
+  registration or by the operator: a client identified by its metadata
+  document (CIMD) is refused there, and its document is not fetched. The
+  introspection budgets ([#750]) are checked before the assertion's
+  signature, as before a secret's hash. Discovery adds
   `private_key_jwt` to `revocation_endpoint_auth_methods_supported` and
   `introspection_endpoint_auth_methods_supported`, and publishes
   `revocation_endpoint_auth_signing_alg_values_supported` and
   `introspection_endpoint_auth_signing_alg_values_supported` with the token
-  endpoint's algorithms. Secret-based clients are unaffected.
+  endpoint's algorithms. Secret-based clients authenticate as before, but a
+  request that adds `client_assertion` or `client_assertion_type` to a secret
+  is now refused with `invalid_client` instead of having them ignored.
 
 ### Changed
 

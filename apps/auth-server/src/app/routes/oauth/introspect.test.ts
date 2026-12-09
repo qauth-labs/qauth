@@ -1843,13 +1843,20 @@ describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 
   const BACKEND_ID = 'pkjwt-backend';
   const SECRET_CLIENT_ID = 'client-123';
   const ISSUER_ID = realmIssuer(REALM);
+  const CIMD_ID = 'https://app.example.com/client.json';
   let key: ClientAssertionKey;
+  let secretClientKey: ClientAssertionKey;
 
   beforeAll(async () => {
     key = await clientAssertionKey();
+    secretClientKey = await clientAssertionKey();
   });
 
-  /** A stub that knows the backend and a secret client, with a Redis that honours `SET … NX`. */
+  /**
+   * A stub that knows the backend, a secret client (which lists a key too, so
+   * only its registered method refuses an assertion), and a materialised CIMD
+   * client, with a Redis that honours `SET … NX`.
+   */
   async function setUp() {
     const { fastify, ctx } = createFastifyStub();
     await introspectRoute(fastify);
@@ -1874,6 +1881,19 @@ describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 
             enabled: true,
             audience: null,
             tokenEndpointAuthMethod: 'client_secret_basic',
+            jwks: clientJwks(secretClientKey),
+          };
+        }
+        if (clientId === CIMD_ID) {
+          return {
+            id: 'client-row-cimd',
+            clientId: CIMD_ID,
+            clientSecretHash: 'unused',
+            enabled: true,
+            audience: null,
+            tokenEndpointAuthMethod: 'private_key_jwt',
+            jwks: clientJwks(key),
+            metadata: { registrationType: 'cimd' },
           };
         }
         return undefined;
@@ -2007,18 +2027,38 @@ describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 
 
   it('refuses an assertion from a client registered for a secret, and a secret from a client registered for private_key_jwt', async () => {
     const { fastify, ctx } = await setUp();
-    const secretClientKey = await clientAssertionKey();
 
+    // Signed with a key the secret client lists: only its method refuses it.
     await expectBareInvalidClient(
       introspectAs(ctx, {
         token: 'whatever',
         ...(await clientAssertionFields(secretClientKey, SECRET_CLIENT_ID, ISSUER_ID)),
       })
     );
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'client is not registered for private_key_jwt' }),
+      'client authentication refused'
+    );
+    // The stub's hasher accepts any secret: only the method refuses it.
     await expectBareInvalidClient(
       introspectAs(ctx, { token: 'whatever', client_id: BACKEND_ID, client_secret: 'secret' })
     );
     expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it('refuses a CIMD client, however well it signs: introspection takes stored clients only (#626)', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, CIMD_ID);
+
+    await expectBareInvalidClient(
+      introspectAs(ctx, {
+        token: 'cimd-token',
+        ...(await clientAssertionFields(key, CIMD_ID, ISSUER_ID)),
+      })
+    );
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
+    // Refused before the signature check: its jti is not spent.
+    expect(fastify.redis.set).not.toHaveBeenCalled();
   });
 
   it('refuses a request that presents a secret and an assertion with invalid_client, checking neither (RFC 6749 §2.3)', async () => {

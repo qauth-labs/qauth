@@ -869,6 +869,39 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
       )
     ).rejects.toThrow(InvalidClientError);
   });
+
+  it('refuses a materialised CIMD client, fetching nothing, when only stored clients may authenticate (#626)', async () => {
+    const stub = await materialise();
+    egressGet.mockClear();
+
+    await expect(
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(await cimdAssertion(es256.privateKey)),
+        { storedClientsOnly: true }
+      )
+    ).rejects.toThrow(InvalidClientError);
+    expect(egressGet).not.toHaveBeenCalled();
+    expect(stub.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a URL client_id never seen before, fetching nothing, when only stored clients may authenticate (#626)', async () => {
+    const stub = fastifyStub(null);
+    stub.repositories.oauthClients.findByClientId.mockResolvedValue(null);
+    egressGet.mockResolvedValue(cimdDocument(es256Jwk));
+
+    await expect(
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(await cimdAssertion(es256.privateKey)),
+        { storedClientsOnly: true }
+      )
+    ).rejects.toThrow(InvalidClientError);
+    expect(egressGet).not.toHaveBeenCalled();
+    expect(stub.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
+  });
 });
 
 // CIMD -03 §5 and §6.1 (#1178): the client authentication method comes from

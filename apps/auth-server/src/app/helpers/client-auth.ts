@@ -481,6 +481,13 @@ export interface ClientAuthenticationOptions {
    * not run for a request that presents no credential.
    */
   beforeCredentialCheck?: (client: OAuthClientLike) => Promise<void>;
+  /**
+   * Authenticate an assertion only from a client stored by registration or
+   * by the operator, never from a CIMD client, whose document is then not
+   * fetched ({@link authenticateClientAssertion}'s `storedClientsOnly`). A
+   * secret is always checked against a stored client.
+   */
+  storedClientsOnly?: boolean;
 }
 
 /**
@@ -521,6 +528,7 @@ export async function authenticateClientRequest(
     };
     return authenticateClientAssertion(fastify, realm, creds, {
       beforeSignatureCheck: options.beforeCredentialCheck,
+      storedClientsOnly: options.storedClientsOnly,
     });
   }
 

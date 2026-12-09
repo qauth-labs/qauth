@@ -211,11 +211,16 @@ export default async function (fastify: FastifyInstance) {
 
     // `client_secret_post` (body), `client_secret_basic` (Authorization
     // header) or a `private_key_jwt` assertion, one per request (RFC 6749
-    // §2.3), as at the token endpoint (#626).
+    // §2.3), as at the token endpoint (#626). Only a client stored by
+    // registration or by the operator: a CIMD client is refused without its
+    // document being fetched. The route counts an address only for its
+    // failed authentications, so nothing would bound the fetches a caller
+    // could make it run, and a CIMD client never could introspect.
     let client;
     try {
       client = await authenticateClientRequest(fastify, realm, request, body, {
         allowPublic: false,
+        storedClientsOnly: true,
         beforeCredentialCheck: async (found) => {
           rememberIntrospectionCaller(request, {
             realmId: realm.id,

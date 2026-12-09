@@ -1357,7 +1357,9 @@ asking the AS. Requires **confidential** client authentication, by the method
 the client registered: `client_secret_basic`, `client_secret_post` or
 `private_key_jwt` (a
 [client assertion](#client-authentication-with-private_key_jwt-rfc-7523-22),
-as at the token endpoint).
+as at the token endpoint). Only a client stored by registration or by the
+operator may introspect: a client identified by its metadata document (CIMD)
+is refused with `invalid_client`.
 
 ```bash
 curl -s -X POST http://localhost:3000/oauth/introspect \
