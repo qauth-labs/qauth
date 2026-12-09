@@ -697,12 +697,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `administrative_consent_lapsed`). `/consents` lists no row for it: the
   person ends it by ending the session, which the account pages' session
   list does at once ([A first-party client](https://docs.qauth.dev/integrate/hosted-ui/#a-first-party-client)).
-  Migration 0095 adds the two columns: existing codes and families read
+  Migration 0095 adds the two columns and an index of
+  `session_refresh_families` by family: existing codes and families read
   `user` and keep their behaviour. A previous release, during a rolling
   upgrade or after a rollback that leaves the migration in place, still
-  rotates a user family (a trigger fills the column), but its refresh of an
-  administrative family fails with a server error, since it would check
-  none of that family's bounds; the client signs the user in again.
+  starts and rotates a user family (a trigger fills the column). Two of its
+  writes fail with a server error instead, since it would check none of an
+  administrative family's bounds: starting a family from a code the waiver
+  let through, which leaves the code for a current release to redeem, and
+  refreshing an administrative family, after which the client signs the
+  user in again.
 
 - **An expired `id_token_hint` no longer skips the logout confirmation while
   hybrid signing is on** ([#1235], ADR-022 §5). **Breaking.** At the

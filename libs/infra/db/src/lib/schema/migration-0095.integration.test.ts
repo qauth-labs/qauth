@@ -5,9 +5,11 @@
  * Every code and refresh token stored before the migration reads `user`. From
  * then on a code inserted without the column, as the previous release inserts
  * it during a rolling upgrade, reads `user`; a refresh token inserted without
- * it that starts a family, or joins a user family, reads `user`, and one that
- * joins an administrative family is refused, since that release checks none
- * of that family's bounds. A token inserted with the column keeps it.
+ * it that starts a family, from a user code or none, or joins a user family,
+ * reads `user`; one that joins an administrative family, or starts a family
+ * from a code the administrative consent let through, is refused, since that
+ * release checks none of such a family's bounds. A token inserted with the
+ * column keeps it. The session links get an index by family.
  *
  * Requires Docker; self-skips without it. The schema is rebuilt from scratch
  * and upgraded through 0094, then 0095, so a later migration cannot change
@@ -93,12 +95,45 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
     return { userId: user.id, clientId: client.id };
   }
 
-  /** A code as a writer that names no `consent_basis` stores it. */
-  async function seedCode(owner: { userId: string; clientId: string }, code: string) {
+  /**
+   * A code with the basis given, or, for `undefined`, as a writer that names
+   * no `consent_basis` stores it. Returns its id.
+   */
+  async function seedCode(
+    owner: { userId: string; clientId: string },
+    code: string,
+    basis?: 'user' | 'administrative'
+  ): Promise<string> {
+    const {
+      rows: [row],
+    } = await db().query<{ id: string }>(
+      basis === undefined
+        ? `INSERT INTO authorization_codes (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
+           VALUES ($1, $2, $3, 'https://app.example.com/cb', repeat('c', 43), $4) RETURNING id`
+        : `INSERT INTO authorization_codes (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at, consent_basis)
+           VALUES ($1, $2, $3, 'https://app.example.com/cb', repeat('c', 43), $4, $5) RETURNING id`,
+      basis === undefined
+        ? [code, owner.clientId, owner.userId, Date.now() + 60_000]
+        : [code, owner.clientId, owner.userId, Date.now() + 60_000, basis]
+    );
+    return row.id;
+  }
+
+  /**
+   * The first token of a family started from a code, as the previous release
+   * inserts it: naming the code, and no `consent_basis`.
+   */
+  async function seedTokenFromCode(
+    owner: { userId: string; clientId: string },
+    hashChar: string,
+    familyId: string,
+    codeId: string
+  ): Promise<void> {
+    const now = Date.now();
     await db().query(
-      `INSERT INTO authorization_codes (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
-       VALUES ($1, $2, $3, 'https://app.example.com/cb', repeat('c', 43), $4)`,
-      [code, owner.clientId, owner.userId, Date.now() + 60_000]
+      `INSERT INTO refresh_tokens (token_hash, user_id, oauth_client_id, family_id, family_created_at, expires_at, authorization_code_id)
+       VALUES (repeat($1, 64), $2, $3, $4, $5, $6, $7)`,
+      [hashChar, owner.userId, owner.clientId, familyId, now, now + 1_000_000, codeId]
     );
   }
 
@@ -208,6 +243,38 @@ describe('migration 0095 — consent_basis (seed-then-migrate)', () => {
       message: expect.stringMatching(/cannot rotate it \(#958\)/),
     });
     expect(await tokenBases()).toEqual({ a: 'administrative' });
+  });
+
+  it('refuses a refresh token inserted without the column that starts a family from an administrative code', async () => {
+    await migrate();
+    const owner = await seedOwner();
+    const administrative = await seedCode(owner, 'code-waived', 'administrative');
+    const user = await seedCode(owner, 'code-approved', 'user');
+
+    // The previous release redeeming a waived code under a stored consent:
+    // it would bind the family to nothing the waiver's rule asks for.
+    await expect(seedTokenFromCode(owner, 'a', FAMILY_A, administrative)).rejects.toMatchObject({
+      code: '55000',
+      message: expect.stringMatching(/cannot start its refresh family \(#958\)/),
+    });
+    await seedTokenFromCode(owner, 'b', FAMILY_B, user);
+
+    expect(await tokenBases()).toEqual({ b: 'user' });
+  });
+
+  it('indexes the session links by family', async () => {
+    await migrate();
+
+    const { rows } = await db().query<{ indexdef: string }>(
+      `SELECT indexdef FROM pg_indexes
+       WHERE tablename = 'session_refresh_families' AND indexname = 'idx_session_refresh_families_family_id'`
+    );
+    expect(rows).toEqual([
+      {
+        indexdef:
+          'CREATE INDEX idx_session_refresh_families_family_id ON public.session_refresh_families USING btree (family_id)',
+      },
+    ]);
   });
 
   it('keeps the basis a writer gives', async () => {

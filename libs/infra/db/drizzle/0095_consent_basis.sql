@@ -33,22 +33,36 @@ ALTER TABLE "refresh_tokens" ADD COLUMN "consent_basis" "consent_basis" DEFAULT 
 --> statement-breakpoint
 ALTER TABLE "refresh_tokens" ALTER COLUMN "consent_basis" DROP DEFAULT;
 --> statement-breakpoint
+-- The refresh grant reads an administrative family's session link by family
+-- at every use (`findFamilySession`); the primary key is led by `session_id`
+-- and cannot serve that lookup. Built after the two locks above, the order in
+-- which a redemption writes a family's first token and then its link. Until
+-- the runner commits, the build holds writes to the link table as well, those
+-- of a session purge included.
+CREATE INDEX "idx_session_refresh_families_family_id" ON "session_refresh_families" USING btree ("family_id");
+--> statement-breakpoint
 -- A writer that predates the column inserts no value: the previous release,
 -- which keeps serving on this schema during a rolling upgrade
 -- (operate/upgrades), or after the application is rolled back with this
--- migration left in place. A token that starts a family gets 'user', since
--- that release starts a family only under a stored consent or at /auth/login,
--- and so does its rotation of a user family. Its rotation of an
--- administrative family is refused: that release checks neither the session
--- nor the profile such a family is bound to, and would give it a token that
--- outlives the session, so the family stops refreshing there instead (the
--- request fails, the rotated token stays live for a current release, and the
--- family still ends with its session). Every token of a family has the same
--- basis. The current release always sets the column, so the trigger never
--- fires for it. NOT NULL is checked after BEFORE triggers.
+-- migration left in place. A token that starts a family gets its code's basis
+-- when 'user', and 'user' with no code (/auth/login); so does its rotation of
+-- a user family. Two inserts are refused, since that release checks neither
+-- the session nor the profile an administrative family is bound to:
+--   - a family started from a code the waiver let through ('administrative'),
+--     which that release would start under a stored consent, the one thing
+--     that decides nothing for such a code; the exchange fails and the code
+--     stays unspent, so a current release can still redeem it;
+--   - the rotation of an administrative family, which would get a token that
+--     outlives the session; the family stops refreshing there instead (the
+--     request fails, the rotated token stays live for a current release, and
+--     the family still ends with its session).
+-- Every token of a family has the same basis. The current release always sets
+-- the column, so the trigger never fires for it. NOT NULL is checked after
+-- BEFORE triggers.
 --
--- The function pins its search_path and names the table and the type with
+-- The function pins its search_path and names the tables and the type with
 -- their schema, so no caller can swap in its own operators, tables or types.
+-- Both writers of refresh tokens, the web and api roles, read codes.
 CREATE FUNCTION "refresh_tokens_consent_basis_fill"() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, pg_temp
@@ -62,6 +76,16 @@ BEGIN
   IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN
     RAISE EXCEPTION 'refresh family % was started under administrative consent; a release that does not write consent_basis cannot rotate it (#958)', NEW."family_id"
       USING ERRCODE = 'object_not_in_prerequisite_state';
+  END IF;
+  IF NEW."consent_basis" IS NULL AND NEW."authorization_code_id" IS NOT NULL THEN
+    SELECT c."consent_basis"
+      INTO NEW."consent_basis"
+      FROM public."authorization_codes" c
+      WHERE c."id" = NEW."authorization_code_id";
+    IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN
+      RAISE EXCEPTION 'authorization code % was let through by administrative consent; a release that does not write consent_basis cannot start its refresh family (#958)', NEW."authorization_code_id"
+        USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
   END IF;
   NEW."consent_basis" := COALESCE(NEW."consent_basis", 'user'::public."consent_basis");
   RETURN NEW;

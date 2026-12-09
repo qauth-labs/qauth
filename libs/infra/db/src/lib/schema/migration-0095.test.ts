@@ -6,7 +6,9 @@
  * `user`. On `refresh_tokens` the default is dropped at once and a trigger
  * fills the column for the previous release instead: a rotation that omits it
  * keeps a user family's basis, and is refused for an administrative family,
- * whose bounds that release does not check.
+ * whose bounds that release does not check, as is a family that release
+ * starts from a code the administrative consent let through. The refresh
+ * grant's lookup of such a family's session link gets an index by family.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TABLE_GRANTS } from '../database-users/grants-map';
 import { CONSENT_BASES, consentBasisEnum } from './enums';
+import { sessionRefreshFamilies } from './sessions';
 import { authorizationCodes, refreshTokens } from './tokens';
 
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
@@ -75,6 +78,18 @@ describe('migration 0095 (consent_basis on codes and refresh tokens)', () => {
     ]);
   });
 
+  it('indexes the session links by family, after the two locks', () => {
+    expect(statements[6]).toBe(
+      'CREATE INDEX "idx_session_refresh_families_family_id" ON "session_refresh_families" USING btree ("family_id");'
+    );
+    const index = getTableConfig(sessionRefreshFamilies).indexes.find(
+      (candidate) => candidate.config.name === 'idx_session_refresh_families_family_id'
+    );
+    expect(index?.config.columns.map((column) => ('name' in column ? column.name : ''))).toEqual([
+      'family_id',
+    ]);
+  });
+
   it('fills a refresh token inserted without a basis from its family, and refuses one for an administrative family', () => {
     const fill = statements.find((statement) =>
       statement.startsWith('CREATE FUNCTION "refresh_tokens_consent_basis_fill"()')
@@ -85,6 +100,11 @@ describe('migration 0095 (consent_basis on codes and refresh tokens)', () => {
       `IF NEW."consent_basis" = 'administrative'::public."consent_basis" THEN RAISE EXCEPTION`
     );
     expect(fill).toContain("USING ERRCODE = 'object_not_in_prerequisite_state'");
+    expect(fill).toContain('cannot rotate it (#958)');
+    expect(fill).toContain(
+      `IF NEW."consent_basis" IS NULL AND NEW."authorization_code_id" IS NOT NULL THEN SELECT c."consent_basis" INTO NEW."consent_basis" FROM public."authorization_codes" c WHERE c."id" = NEW."authorization_code_id";`
+    );
+    expect(fill).toContain('cannot start its refresh family (#958)');
     expect(fill).toContain(
       `NEW."consent_basis" := COALESCE(NEW."consent_basis", 'user'::public."consent_basis");`
     );

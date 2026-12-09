@@ -1,5 +1,5 @@
 {
-  "id": "b17ae92b-37cf-42a6-b7db-d7e0b13b5ac8",
+  "id": "3fa57ac8-8f3c-4fd0-8237-5bee93b2be94",
   "prevId": "015ff9b0-c84e-4381-8fb6-593190d06169",
   "version": "7",
   "dialect": "postgresql",
@@ -5625,7 +5625,23 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "idx_session_refresh_families_family_id": {
+          "name": "idx_session_refresh_families_family_id",
+          "columns": [
+            {
+              "expression": "family_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "session_refresh_families_session_id_sessions_id_fk": {
           "name": "session_refresh_families_session_id_sessions_id_fk",

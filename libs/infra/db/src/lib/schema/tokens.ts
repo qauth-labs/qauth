@@ -342,8 +342,9 @@ export const refreshTokens = pgTable(
      * forgot to copy it would fall back to the laxer `user`. The repository's
      * insert type requires it, and the trigger
      * `refresh_tokens_consent_basis_fill` (migration 0095) gives an insert
-     * without a value the basis of the family it joins, or `user` for a new
-     * family, for the previous release during a rolling upgrade.
+     * without a value, from the previous release during a rolling upgrade,
+     * the basis of the family it joins or of the code that starts it, or
+     * `user` with neither, and refuses it when that basis is `administrative`.
      */
     consentBasis: consentBasisEnum('consent_basis').notNull(),
     /**
