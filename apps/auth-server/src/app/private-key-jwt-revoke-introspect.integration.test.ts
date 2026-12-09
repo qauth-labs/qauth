@@ -40,6 +40,9 @@ import {
 const BACKEND_ID = 'pkjwt-backend';
 const SECRET_CLIENT_ID = 'pkjwt-secret-client';
 const SECRET_CLIENT_SECRET = 'pkjwt-secret-client-secret-of-sufficient-length';
+// The backend's stored secret hash is a real one: a secret it presented could
+// pass the hash, so only its registered method refuses it.
+const BACKEND_SECRET = 'pkjwt-backend-secret-of-sufficient-length';
 const REDIRECT_URI = 'https://backend.example.com/callback';
 const SCOPES = ['openid', 'email'];
 const EMAIL = 'pkjwt-owner@example.test';
@@ -96,7 +99,7 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
     const backend = await app.repositories.oauthClients.create({
       realmId: realm.id,
       clientId: BACKEND_ID,
-      clientSecretHash: 'unused-private-key-jwt-client',
+      clientSecretHash: await app.passwordHasher.hashPassword(BACKEND_SECRET),
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwks: clientJwks(key),
       name: 'Backend signing with a key',
@@ -112,6 +115,9 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
       clientId: SECRET_CLIENT_ID,
       clientSecretHash: await app.passwordHasher.hashPassword(SECRET_CLIENT_SECRET),
       tokenEndpointAuthMethod: 'client_secret_post',
+      // A key too: an assertion it signed could pass the signature check, so
+      // only its registered method refuses it.
+      jwks: clientJwks(secretClientKey),
       name: 'Backend with a secret',
       redirectUris: [],
       grantTypes: ['client_credentials'],
@@ -270,7 +276,7 @@ describe('private_key_jwt at /oauth/revoke and /oauth/introspect (#626, real con
         await post(url, {
           token: tokens.access_token,
           client_id: BACKEND_ID,
-          client_secret: SECRET_CLIENT_SECRET,
+          client_secret: BACKEND_SECRET,
         })
       );
     }

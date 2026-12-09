@@ -679,10 +679,12 @@ describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009
   const ISSUER_ID = realmIssuer(REALM);
   let key: ClientAssertionKey;
   let unregisteredKey: ClientAssertionKey;
+  let secretClientKey: ClientAssertionKey;
 
   beforeAll(async () => {
     key = await clientAssertionKey();
     unregisteredKey = await clientAssertionKey();
+    secretClientKey = await clientAssertionKey();
   });
 
   /** The backend: registered for `private_key_jwt`, with `key`'s public half. */
@@ -708,7 +710,12 @@ describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009
       async (_realmId: string, clientId: string) => {
         if (clientId === BACKEND_ID) return backend();
         if (clientId === client.clientId) {
-          return { ...client, tokenEndpointAuthMethod: 'client_secret_basic' };
+          // It lists a key too, so only its registered method refuses an assertion.
+          return {
+            ...client,
+            tokenEndpointAuthMethod: 'client_secret_basic',
+            jwks: clientJwks(secretClientKey),
+          };
         }
         return undefined;
       }
@@ -901,13 +908,17 @@ describe('POST /oauth/revoke — private_key_jwt client authentication (RFC 7009
 
   it('refuses an assertion from a client registered for a secret, and a secret from a client registered for private_key_jwt', async () => {
     const { fastify, ctx } = await setUp();
-    const secretClientKey = await clientAssertionKey();
 
+    // Signed with a key the secret client lists: only its method refuses it.
     await expectBareInvalidClient(
       revokeAs(ctx, {
         token: 'whatever',
         ...(await clientAssertionFields(secretClientKey, client.clientId, ISSUER_ID)),
       }).pending
+    );
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'client is not registered for private_key_jwt' }),
+      'client authentication refused'
     );
     await expectBareInvalidClient(
       revokeAs(ctx, { token: 'whatever', client_id: BACKEND_ID, client_secret: 'secret' }).pending
