@@ -96,9 +96,11 @@ context:
       requesterDone: 'the requester, whose own step-up is in: they never give the second approval'
       eligible: 'another admin with approvals.approve who the two-admin rule lets approve, and who gave none yet'
       barred: >-
-        an account that may read it but not approve it: it gave an approval already, the approvals it needs are in, or
-        the two-admin rule refuses it (no approval right before the request, or changed within 7 days of it)
-      stranger: 'an account that is no admin of the realm, or is no party to the approval: it may not even read it'
+        an account that may read it but not approve it: it gave an approval already, or the two-admin rule refuses it
+        (no approval right before the request, or changed within 7 days of it)
+      stranger: >-
+        an account that is no admin of the realm, is no party to the approval, or gave none while the approvals it needs
+        from others are in: it may not even read it
   # Whether the approval still needs another approval once this one is in.
   more:
     values: ['no', 'yes']
@@ -253,19 +255,19 @@ states:
     description: >-
       The approver is the account of that session, and the session's issue time stands in for a token's iat. A browser
       with no session is told to sign in; nothing about the approval is read for it, so the page says nothing about it.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:201
+    source: apps/auth-server/src/app/helpers/approval-page.ts:202
     invoke: { external: sessionStore }
     on:
       DONE:
         - guard: 'sessionAbsent and errorPageNamed'
           target: approval_refused.no_session
           say: "no session, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:206
+          source: apps/auth-server/src/app/helpers/approval-page.ts:207
         - guard: sessionAbsent
           target: sign_in_required.no_session
           effect: [showSignIn]
           say: 'no session'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:206
+          source: apps/auth-server/src/app/helpers/approval-page.ts:207
         - target: checkingFactor
           say: 'a session of the realm'
       FAIL.server:
@@ -277,17 +279,17 @@ states:
     description: >-
       Until the passkey factor is built into a production server it has none, and refuses every start; the log says why
       at warn. The answer does not.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:207
+    source: apps/auth-server/src/app/helpers/approval-page.ts:208
     always:
       - guard: 'factorAbsent and errorPageNamed'
         target: approval_refused.at_start
         say: "no factor, and the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/approval-page.ts:208
+        source: apps/auth-server/src/app/helpers/approval-page.ts:209
       - guard: factorAbsent
         target: bad_request.no_factor
         effect: [showRefused]
         say: 'no factor'
-        source: apps/auth-server/src/app/helpers/approval-page.ts:208
+        source: apps/auth-server/src/app/helpers/approval-page.ts:209
       - target: checkingIds
         say: 'a factor'
 
@@ -296,17 +298,17 @@ states:
     description: >-
       The route's schema does not refuse a malformed id (a failed validation is kept, not answered), so it is told
       nothing a refusal of an unknown one does not tell. Both must be UUIDs, and are read in lower case.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:210
+    source: apps/auth-server/src/app/helpers/approval-page.ts:211
     always:
       - guard: 'malformedIds and errorPageNamed'
         target: approval_refused.at_start
         say: "an id that is no UUID, and the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/approval-page.ts:216
+        source: apps/auth-server/src/app/helpers/approval-page.ts:217
       - guard: malformedIds
         target: bad_request.malformed_id
         effect: [showRefused]
         say: 'an id that is no UUID'
-        source: apps/auth-server/src/app/helpers/approval-page.ts:216
+        source: apps/auth-server/src/app/helpers/approval-page.ts:217
       - target: readingApproval
         say: 'two UUIDs'
 
@@ -326,7 +328,7 @@ states:
         - guard: 'errorPageNamed and (unreadable or alreadyDecided or notAllowed or unrenderable)'
           target: approval_refused.at_start
           say: "the engine refuses it, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:232
+          source: apps/auth-server/src/app/helpers/approval-page.ts:233
         - guard: unreadable
           target: bad_request.not_found
           effect: [showRefused]
@@ -408,7 +410,7 @@ states:
     description: >-
       The WebAuthn request options, which hold no personal data and no allowCredentials, under the realm's RP ID, for as
       long as the approval lasts (at most five minutes). The step has no alternative: it can be answered or cancelled.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:139
+    source: apps/auth-server/src/app/helpers/approval-page.ts:140
     response:
       status: 200
       headers:
@@ -437,14 +439,14 @@ states:
   readingPersonalSession:
     title: Read the browser's session for the personal data
     description: The operation is shown only to the session that started the interaction.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:282
+    source: apps/auth-server/src/app/helpers/approval-page.ts:284
     invoke: { external: sessionStore }
     on:
       DONE:
         - guard: sessionAbsent
           target: interaction_expired.session_changed
           say: 'the active session is not the one that started the interaction'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:283
+          source: apps/auth-server/src/app/helpers/approval-page.ts:285
         - target: readingPersonalApproval
           say: 'the same session'
       FAIL.server:
@@ -456,20 +458,26 @@ states:
     description: >-
       Read now, through migration 0093's function, never kept in the interaction: the operation as its renderer showed it
       when the approval was filed, with every display string escaped as the contract's display rule needs. An approval
-      that is no longer pending shows nothing. Unlike the start, this read does not judge who the account is to the
-      approval: the interaction was started for this account, and the answer judges again.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:286
+      that is no longer pending shows nothing. The engine judges again whether the account may still read it, by the
+      admin API's read rule (standing.ts): the requester, an account that gave it an approval, or one that may give it
+      one now; its authority on the realm, or its part in the approval, can be gone since the start. Whether it may
+      approve is judged at the answer.
+    source: apps/auth-server/src/app/helpers/approval-page.ts:291
     invoke: { external: approvalStore }
     on:
       DONE:
+        - guard: "approver == 'stranger'"
+          target: interaction_expired.not_a_reader
+          say: "the account may no longer read the approval: its admin grant is gone, or the others' approvals filled its part"
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:717
         - guard: "approval == 'unknown' or approval == 'decided'"
           target: interaction_expired.approval_gone
           say: 'the approval is gone, or no longer pending, or expired'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:290
+          source: apps/auth-server/src/app/helpers/approval-page.ts:292
         - guard: unrenderable
           target: server_error.display_at_personal
           say: 'the stored display data cannot be shown: an ApprovalRenderError that nothing maps, so a 500'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:295
+          source: apps/auth-server/src/app/helpers/approval-page.ts:297
         - target: showingPersonal
           say: 'the approval is pending'
       FAIL.server:
@@ -483,7 +491,7 @@ states:
       only account of what an approval approves; the requester's note comes apart, as quoted text attributed to the
       requester, and is absent when there is none. ownRequest says whether the reader filed the request, and the counts
       say how many approvals it needs and holds.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:297
+    source: apps/auth-server/src/app/helpers/approval-page.ts:299
     response:
       status: 200
       headers:
@@ -540,7 +548,7 @@ states:
     description: >-
       A decision is made only under the session that started the interaction, for the account it was started for. A
       browser that signed out, or in as someone else, since the start decides nothing.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:365
+    source: apps/auth-server/src/app/helpers/approval-page.ts:367
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -548,7 +556,7 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the active session is not the one that started the interaction: refused, nothing is decided'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:366
+          source: apps/auth-server/src/app/helpers/approval-page.ts:368
         - target: decidingAnswer
           say: 'the same session'
       FAIL.server:
@@ -560,13 +568,13 @@ states:
     description: >-
       Declining needs no factor, since it only keeps the operation from running; approving needs one. Both go through
       the engine's judgement of who the account is to the approval.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:370
+    source: apps/auth-server/src/app/helpers/approval-page.ts:372
     always:
       - guard: 'not denyAnswer and factorAbsent'
         target: endingInteraction
         effect: [endRefused]
         say: 'approve, and the server has no factor'
-        source: apps/auth-server/src/app/helpers/approval-page.ts:374
+        source: apps/auth-server/src/app/helpers/approval-page.ts:376
       - target: checkingApprover
         say: 'decline, or approve with a factor'
 
@@ -618,7 +626,7 @@ states:
           target: rereadingApproval
           effect: [takeChallenge]
           say: 'refused: the step again with invalid_credentials and a new challenge; nothing is approved'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:381
+          source: apps/auth-server/src/app/helpers/approval-page.ts:383
         - target: checkingCredential
           effect: [takeChallenge, verifyAssertion]
           say: 'a passkey assertion for this approval, with user verification'
@@ -700,7 +708,7 @@ states:
     description: >-
       After a refused assertion the page asks again: startApproval runs once more, and its judgement and its display
       data are read again. An approval whose display data cannot be shown ends the interaction as refused.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:403
+    source: apps/auth-server/src/app/helpers/approval-page.ts:405
     invoke: { external: approvalStore }
     on:
       DONE:
@@ -708,7 +716,7 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the stored display data cannot be shown: refused'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:417
+          source: apps/auth-server/src/app/helpers/approval-page.ts:419
         - target: renewingChallenge
           say: 'the approval can be shown'
       FAIL.server:
@@ -734,7 +742,7 @@ states:
     description: >-
       The same approval and approver, a new challenge, invalid_credentials on the step; the turn is given back and
       nothing is approved. A form post is sent back to the ceremony page; a JSON answer gets the step.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:404
+    source: apps/auth-server/src/app/helpers/approval-page.ts:406
     response:
       status: 303
       headers:
@@ -759,31 +767,31 @@ states:
           target: approval_finished.approved
           effect: [closeInteraction]
           say: "the approval is recorded, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:438
+          source: apps/auth-server/src/app/helpers/approval-page.ts:440
         - guard: "outcome == 'approved'"
           target: approved
           effect: [closeInteraction]
           say: 'the approval is recorded'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:440
+          source: apps/auth-server/src/app/helpers/approval-page.ts:442
         - guard: "outcome == 'denied' and errorPageNamed"
           target: approval_finished.denied
           effect: [closeInteraction]
           say: "the approval is declined, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:438
+          source: apps/auth-server/src/app/helpers/approval-page.ts:440
         - guard: "outcome == 'denied'"
           target: denied
           effect: [closeInteraction]
           say: 'the approval is declined'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:440
+          source: apps/auth-server/src/app/helpers/approval-page.ts:442
         - guard: errorPageNamed
           target: approval_refused.at_answer
           effect: [closeInteraction]
           say: "the answer was refused, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:437
+          source: apps/auth-server/src/app/helpers/approval-page.ts:439
         - target: refused.at_answer
           effect: [closeInteraction]
           say: 'the answer was refused'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:440
+          source: apps/auth-server/src/app/helpers/approval-page.ts:442
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
@@ -827,7 +835,7 @@ states:
       result reads as refused, the page that claims nothing was decided, so a crafted URL can claim no decision. A realm
       that names its error page gets a 303 to it with the same ending; a refused one first reads whether the browser
       holds a session of the realm, which signed_in then says.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:536
+    source: apps/auth-server/src/app/helpers/approval-page.ts:538
     always:
       - guard: "errorPageNamed and result == 'approved'"
         target: status.error_page_approved
@@ -861,7 +869,7 @@ states:
     description: >-
       signed_in on the error page says whether the browser holds a session of the realm, as the contract defines it; the
       status page reads it rather than claim it.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:542
+    source: apps/auth-server/src/app/helpers/approval-page.ts:544
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -881,7 +889,7 @@ states:
     title: Ask a browser with no session to sign in
     description: >-
       The only refusal that is told apart: it says nothing about the approval, only that the person must sign in first.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:519
+    source: apps/auth-server/src/app/helpers/approval-page.ts:521
     response:
       status: 400
       headers:
@@ -895,7 +903,7 @@ states:
   bad_request.no_factor:
     type: final
     title: Refuse every start while the server has no factor
-    source: apps/auth-server/src/app/helpers/approval-page.ts:519
+    source: apps/auth-server/src/app/helpers/approval-page.ts:521
     response: &refusedPage
       status: 400
       headers:
@@ -936,7 +944,7 @@ states:
   approval_refused.no_session:
     type: final
     title: Send a browser with no session to the realm's error page
-    source: apps/auth-server/src/app/helpers/approval-page.ts:514
+    source: apps/auth-server/src/app/helpers/approval-page.ts:516
     response:
       status: 303
       headers:
@@ -947,7 +955,7 @@ states:
   approval_refused.at_start:
     type: final
     title: Send a refused start of a signed-in browser to the realm's error page
-    source: apps/auth-server/src/app/helpers/approval-page.ts:514
+    source: apps/auth-server/src/app/helpers/approval-page.ts:516
     response:
       status: 303
       headers:
@@ -960,7 +968,7 @@ states:
   approved:
     type: final
     title: Send the browser to the page that says the approval is recorded
-    source: apps/auth-server/src/app/helpers/approval-page.ts:440
+    source: apps/auth-server/src/app/helpers/approval-page.ts:442
     response:
       status: 303
       headers:
@@ -970,7 +978,7 @@ states:
   approval_finished.approved:
     type: final
     title: Send the browser to the realm's error page, approved
-    source: apps/auth-server/src/app/helpers/approval-page.ts:438
+    source: apps/auth-server/src/app/helpers/approval-page.ts:440
     response:
       status: 303
       headers:
@@ -1010,7 +1018,7 @@ states:
   approval_refused.at_answer:
     type: final
     title: Send the browser to the realm's error page, refused
-    source: apps/auth-server/src/app/helpers/approval-page.ts:437
+    source: apps/auth-server/src/app/helpers/approval-page.ts:439
     response:
       status: 303
       headers:
@@ -1080,13 +1088,19 @@ states:
   interaction_expired.session_changed:
     type: final
     title: Show nothing of the operation to a session that did not start the interaction
-    source: apps/auth-server/src/app/helpers/approval-page.ts:283
+    source: apps/auth-server/src/app/helpers/approval-page.ts:285
+    response: *expired
+
+  interaction_expired.not_a_reader:
+    type: final
+    title: Show nothing of an approval the account may no longer read
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:717
     response: *expired
 
   interaction_expired.approval_gone:
     type: final
     title: Show nothing of an approval that is gone or no longer pending
-    source: apps/auth-server/src/app/helpers/approval-page.ts:291
+    source: apps/auth-server/src/app/helpers/approval-page.ts:293
     response: *expired
 
   # Exits: the status page
@@ -1094,7 +1108,7 @@ states:
   status.approved:
     type: final
     title: Say that the approval is recorded
-    source: apps/auth-server/src/app/helpers/approval-page.ts:547
+    source: apps/auth-server/src/app/helpers/approval-page.ts:549
     response:
       status: 200
       headers:
