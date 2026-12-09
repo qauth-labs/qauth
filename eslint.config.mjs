@@ -145,6 +145,14 @@ function dependencyChecksConfigs() {
       ignoredDependencies: ['@playwright/test', 'parse5'],
     },
     {
+      files: ['apps/ui-checks/package.json'],
+      // The browser checks of #557: a test harness that is never built,
+      // published or deployed, so its src/ and e2e/ are test code whose
+      // imports (Playwright, axe and the registry's zod schemas) are
+      // devDependencies, like ceremony-spike's above.
+      ignoredDependencies: ['@playwright/test', '@axe-core/playwright', 'axe-core', 'zod'],
+    },
+    {
       files: ['apps/auth-server/package.json'],
       // @qauth-labs/ui is the design system: helpers/ui-assets.ts reads its
       // stylesheets and fonts as files (require.resolve), which the rule does
