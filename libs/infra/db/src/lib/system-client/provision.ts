@@ -32,6 +32,7 @@
  * (`@qauth-labs/infra-db/system-client`).
  */
 import {
+  authorizationResponseParameterIn,
   DEVELOPER_API_AUDIENCE,
   isLoopbackHost,
   redirectTarget,
@@ -69,18 +70,21 @@ const SYSTEM_CLIENT_GRANT_TYPES = ['authorization_code', 'refresh_token'] as con
 
 /**
  * The portal's callback: a URI the consent screen can describe, on `https`,
- * or on `http` only to a loopback address, for a portal run locally.
+ * or on `http` only to a loopback address, for a portal run locally. Its
+ * query carries no parameter of the authorization response (OAuth 2.1,
+ * draft-ietf-oauth-v2-1@17 §2.3, #929).
  */
 const portalRedirectUriSchema = z.url().refine(
   (uri) => {
     if (redirectTarget(uri) === undefined) return false;
+    if (authorizationResponseParameterIn(uri) !== undefined) return false;
     const url = new URL(uri);
     if (url.hash !== '') return false;
     return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopbackHost(url.hostname));
   },
   {
     error: (issue) =>
-      `"${String(issue.input)}": the portal's callback must be an https URI, or an http URI on a loopback address, with no fragment`,
+      `"${String(issue.input)}": the portal's callback must be an https URI, or an http URI on a loopback address, with no fragment and no authorization response parameter (code, state, iss, error, error_description, error_uri) in its query`,
   }
 );
 

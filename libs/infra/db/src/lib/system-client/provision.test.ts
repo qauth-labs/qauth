@@ -63,6 +63,7 @@ describe('systemClientSpecSchema (#631)', () => {
       CALLBACK,
       'http://localhost:3001/auth/callback',
       'http://127.0.0.1:3001/auth/callback',
+      'https://portal.example.com/auth/callback?tab=1',
     ]) {
       expect(
         systemClientSpecSchema.safeParse({ redirect_uris: [uri], jwks: JWKS }).success,
@@ -75,6 +76,9 @@ describe('systemClientSpecSchema (#631)', () => {
       'https://portal.example.com/auth/callback#frag',
       'https://bad_host.example.com/cb',
       'not a uri',
+      // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
+      'https://portal.example.com/auth/callback?code=1',
+      'http://127.0.0.1:3001/auth/callback?state=a',
     ]) {
       expect(
         systemClientSpecSchema.safeParse({ redirect_uris: [uri], jwks: JWKS }).success,

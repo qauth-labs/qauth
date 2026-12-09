@@ -9,6 +9,7 @@
  */
 import {
   ADMIN_API_AUDIENCE,
+  authorizationResponseParameterIn,
   backchannelLogoutUriProblem,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
@@ -90,13 +91,20 @@ const verifiedDomainZ = z.string().transform((value, ctx) => {
 
 /**
  * One redirect URI: a URL the consent screen can show where the code goes to
- * (ADR-019 Decision 6, #593). A post-logout redirect URI (#675) passes the
- * same rule.
+ * (ADR-019 Decision 6, #593), whose query carries no parameter of the
+ * authorization response (OAuth 2.1, draft-ietf-oauth-v2-1@17 §2.3, #929). A
+ * post-logout redirect URI (#675) passes the same rule.
  */
-const redirectUriZ = z.url().refine((uri) => redirectTarget(uri) !== undefined, {
-  error: (issue) =>
-    `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
-});
+const redirectUriZ = z
+  .url()
+  .refine((uri) => redirectTarget(uri) !== undefined, {
+    error: (issue) =>
+      `"${String(issue.input)}": the consent screen cannot show where this redirect URI goes: name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters`,
+  })
+  .refine((uri) => authorizationResponseParameterIn(uri) === undefined, {
+    error: (issue) =>
+      `"${String(issue.input)}": the query carries "${authorizationResponseParameterIn(String(issue.input))}", a parameter of the authorization response, which a redirect URI must not carry`,
+  });
 
 export const clientSpecSchema = z
   .object({

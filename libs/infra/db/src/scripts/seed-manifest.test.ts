@@ -378,6 +378,48 @@ describe('isCimdClientIdShape', () => {
       expect(result.error?.issues[0].message).toContain('"https://notes_app.example.com/cb"');
     });
 
+    // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929).
+    it.each([
+      ['code', 'https://notes.example.com/cb?code=1'],
+      ['state', 'https://notes.example.com/cb?state=a'],
+      ['iss', 'https://notes.example.com/cb?iss=x'],
+      ['error', 'https://notes.example.com/cb?error=e'],
+    ])('refuses a redirect URI whose query carries %s, naming it', (name, uri) => {
+      const result = manifestSchema.safeParse({
+        realm: 'master',
+        clients: [
+          {
+            client_id: 'notes',
+            name: 'Notes',
+            grant_types: ['authorization_code'],
+            redirect_uris: ['https://notes.example.com/cb?tab=1', uri],
+          },
+        ],
+      });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toHaveLength(1);
+      expect(result.error?.issues[0].path).toEqual(['clients', 0, 'redirect_uris', 1]);
+      expect(result.error?.issues[0].message).toBe(
+        `"${uri}": the query carries "${name}", a parameter of the authorization response, which a redirect URI must not carry`
+      );
+    });
+
+    it('takes a redirect URI whose query carries other parameters', () => {
+      expect(
+        manifestSchema.parse({
+          realm: 'master',
+          clients: [
+            {
+              client_id: 'notes',
+              name: 'Notes',
+              grant_types: ['authorization_code'],
+              redirect_uris: ['https://notes.example.com/cb?tab=1'],
+            },
+          ],
+        }).clients?.[0].redirect_uris
+      ).toEqual(['https://notes.example.com/cb?tab=1']);
+    });
+
     it('refuses it on a CIMD entry, whose verified domain is the host of its client id', () => {
       expect(
         manifestSchema.safeParse({
@@ -420,6 +462,10 @@ describe('isCimdClientIdShape', () => {
 
     it.each([
       ['a URI the consent screen cannot show', 'https://notes_app.example.com/bye'],
+      [
+        'a query carrying an authorization response parameter (#929)',
+        'https://notes.example.com/bye?state=a',
+      ],
       ['a relative reference', '/bye'],
     ])('refuses %s, naming it', (_label, uri) => {
       const result = manifestSchema.safeParse(logoutClient(['https://notes.example.com/bye', uri]));
