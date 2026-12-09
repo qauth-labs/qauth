@@ -185,8 +185,10 @@ consent, an administrative consent:
   `grant_types` list `refresh_token`, only when three things hold at the
   exchange: the client's profile still holds, none of the code's scopes is
   dangerous, and the browser session the code was issued in is still live.
-  Otherwise it returns the access token (and ID token) alone. A code the user
-  approved on this screen is left to the stored consent, as for any client.
+  Otherwise it returns the access token (and ID token) alone, even when the
+  user once remembered a consent that covers the request: for a waived code
+  that consent decides nothing. A code the user approved on this screen is
+  left to the stored consent, as for any client.
 - A refresh-token family the waiver started has no row under `/consents`, so
   the user ends it through the browser session it came from, and the
   operator through the client's profile:
@@ -195,7 +197,15 @@ consent, an administrative consent:
     ending the session or every session on the account pages below, a
     password change or reset, disabling the account, and the session's own
     end all end it: its absolute end, or the realm's `sso_idle_timeout` when
-    the session sits idle. Ending the session on the account pages, and a
+    the session sits idle. So does a new sign-in of the same account in that
+    browser, which replaces the session (any `prompt=login`, `max_age` or
+    fresh sign-in for a dangerous scope, at any client, including the login a
+    `native_backend` client's requests ask for), and a sixth account signing
+    in there, which
+    pushes out the least recently used one. The client then runs
+    `/oauth/authorize` again, silently with `prompt=none` while the browser is
+    signed in, for a code that starts a new family. Ending the session on the
+    account pages, and a
     password change, revoke the family at once; on any other path its next
     refresh fails with `invalid_grant` and revokes it.
   - **The operator removes the profile.** Removing it through the admin API

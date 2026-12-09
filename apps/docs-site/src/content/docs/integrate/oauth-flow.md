@@ -650,8 +650,10 @@ curl -s -X POST http://localhost:3000/oauth/token \
   tighter (#958): it ends no later than the browser session it came from even
   when the realm sets no `sso_max_lifespan`, and a refresh fails with
   `invalid_grant` and revokes the whole family once that session has ended
-  (signed out, ended on the account pages, idle or past its end) or the
-  client's first-party profile no longer holds. Its code gets no refresh token
+  (signed out, ended on the account pages, replaced by a new sign-in of the
+  account in that browser, idle or past its end) or the client's first-party
+  profile no longer holds; a silent `prompt=none` authorization then starts a
+  new one. Its code gets no refresh token
   at all when the profile was removed before the exchange, the session has
   ended, or a scope is dangerous
   ([A first-party client](/integrate/hosted-ui/#a-first-party-client)).

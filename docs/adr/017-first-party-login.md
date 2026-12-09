@@ -1422,11 +1422,14 @@ every other path requires consent.**
   (`isDangerousScope`), and the browser session behind the code is live. The family carries the
   same basis through every rotation. It ends at the earliest of: the end of that browser session,
   whatever the realm's `sso_max_lifespan` (which caps it too when set); the session's revocation
-  (sign-out, the account pages, a password reset, the session expiry job's idle or absolute end),
-  which its next refresh reads through `session_refresh_families` and answers `invalid_grant`
-  while revoking the family; and the profile's removal, which revokes the client's families at once
-  (#631) and refuses any left at their next refresh. `/consents` lists no row for such a family, so
-  the user ends it by ending the session it came from.
+  (sign-out, the account pages, a password reset, a new sign-in of the account in the same
+  browser, which replaces its session, or a sixth account there, which pushes the least recently
+  used one out, and the session expiry job's idle or absolute end), which its next refresh reads
+  through `session_refresh_families` and answers `invalid_grant` while revoking the family; and
+  the profile's removal, which revokes the client's families at once
+  (#631) and refuses any left at their next refresh. A stored consent that covers the code decides
+  nothing for it. `/consents` lists no row for such a family, so the user ends it by ending the
+  session it came from.
 
 Why. FiPA says nothing about consent. OpenID Connect Core 1.0 §3.1.2.4 "Authorization Server Obtains
 End-User Consent/Authorization": the AS "MUST obtain an authorization decision", and may establish

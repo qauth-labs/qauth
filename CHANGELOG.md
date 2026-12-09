@@ -677,14 +677,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A first-party client gets a refresh token for a code its administrative
   consent let through** ([#958], ADR-017 Decision 9, amended 2026-12-09).
-  Until now `/oauth/token` asked such a code for a stored consent, which the
+  **Breaking** for an operator's first-party client whose users remembered a
+  consent for it. Until now `/oauth/token` asked such a code for a stored consent, which the
   waiver never writes, so an operator's `web_redirect` or `native_backend`
   client got the access token alone. The code now records what authorized it
   (`authorization_codes.consent_basis`, `user` or `administrative`), and an
   administrative code starts a refresh family, for a client whose
   `grant_types` list `refresh_token`, only while the client's first-party
   profile still resolves, none of its scopes is dangerous and the browser
-  session behind the code is live. A stored consent never stands in for it.
+  session behind the code is live. A stored consent never stands in for it:
+  a user who remembered a consent for such a client used to get a family
+  bound by that consent alone, and now gets the session-bound family below,
+  or none when the profile or the session has gone by the exchange.
   The family records the same basis (`refresh_tokens.consent_basis`) through
   every rotation, ends no later than that session even in a realm without
   `sso_max_lifespan`, and its next refresh fails with `invalid_grant` and
@@ -694,8 +698,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   person ends it by ending the session, which the account pages' session
   list does at once ([A first-party client](https://docs.qauth.dev/integrate/hosted-ui/#a-first-party-client)).
   Migration 0095 adds the two columns: existing codes and families read
-  `user` and keep their behaviour, and a refresh token a previous release
-  inserts during a rolling upgrade takes its family's basis from a trigger.
+  `user` and keep their behaviour. A previous release, during a rolling
+  upgrade or after a rollback that leaves the migration in place, still
+  rotates a user family (a trigger fills the column), but its refresh of an
+  administrative family fails with a server error, since it would check
+  none of that family's bounds; the client signs the user in again.
 
 - **An expired `id_token_hint` no longer skips the logout confirmation while
   hybrid signing is on** ([#1235], ADR-022 §5). **Breaking.** At the
