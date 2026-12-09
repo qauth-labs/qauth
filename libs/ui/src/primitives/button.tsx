@@ -20,7 +20,10 @@ export type ButtonProps = React.ComponentProps<'button'> & {
  */
 export const buttonVariants = cva(
   [
-    'rounded-control inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent font-medium whitespace-nowrap select-none',
+    // A label wraps rather than run past its container (`max-w-full`): at 200% text on a phone a
+    // short label can be wider than the screen (WCAG 1.4.4). The height is a minimum for the same
+    // reason, so a wrapped label grows the button instead of spilling out of it.
+    'rounded-control inline-flex max-w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-transparent text-center font-medium select-none',
     'ease-standard transition-colors duration-(--duration-fast)',
     // No outline-none: base.css draws the focus ring as an outline from the focus tokens, which,
     // unlike a box-shadow ring, still shows in forced-colors (high contrast) mode.
@@ -40,13 +43,13 @@ export const buttonVariants = cva(
         link: 'text-primary-text underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-9 px-4 text-sm',
-        sm: 'h-8 px-3 text-xs',
-        lg: 'h-10 px-5 text-sm',
+        default: 'min-h-9 px-4 py-1.5 text-sm',
+        sm: 'min-h-8 px-3 py-1 text-xs',
+        lg: 'min-h-10 px-5 py-2 text-sm',
       },
     },
-    // A link-styled button keeps the text's own height and no side padding, at any size.
-    compoundVariants: [{ variant: 'link', className: 'h-auto px-0' }],
+    // A link-styled button keeps the text's own height and no padding, at any size.
+    compoundVariants: [{ variant: 'link', className: 'min-h-0 px-0 py-0' }],
     defaultVariants: {
       variant: 'default',
       size: 'default',

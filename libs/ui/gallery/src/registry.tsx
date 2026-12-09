@@ -181,7 +181,15 @@ function ContrastTable() {
           ? `Every contrast floor holds in light and dark (${rows.length} pairs).`
           : `${failures.length} pairs fall short.`}
       </Text>
-      <table className="w-full border-collapse text-left">
+      {/* Fixed columns, and the token names break, so the table fits a 320 px phone. */}
+      <table className="w-full table-fixed border-collapse text-left">
+        <colgroup>
+          <col className="w-[32%]" />
+          <col className="w-[32%]" />
+          <col className="w-[12%]" />
+          <col className="w-[12%]" />
+          <col className="w-[12%]" />
+        </colgroup>
         <thead>
           <tr>
             <th className="py-1 pr-2">Text</th>
@@ -194,8 +202,8 @@ function ContrastTable() {
         <tbody>
           {rows.map((row) => (
             <tr key={row.key} className="border-border border-t">
-              <td className="py-1 pr-2 font-mono">{row.fg.cssVar}</td>
-              <td className="py-1 pr-2 font-mono">{row.bgPath}</td>
+              <td className="py-1 pr-2 font-mono break-all">{row.fg.cssVar}</td>
+              <td className="py-1 pr-2 font-mono break-all">{row.bgPath}</td>
               <td className="py-1 pr-2">{row.min}</td>
               <td className="py-1 pr-2">{row.ratio('light')}</td>
               <td className="py-1">{row.ratio('dark')}</td>
@@ -231,7 +239,7 @@ function BrandSample() {
         The first lines of{' '}
         <code>applyBrand(&#123; primary: &apos;#1d4ed8&apos;, darkMode: false &#125;)</code>:
       </Text>
-      <pre className="bg-muted overflow-x-auto p-3 text-xs">
+      <pre className="bg-muted p-3 text-xs break-all whitespace-pre-wrap">
         {css.split('\n').slice(0, 12).join('\n')}
       </pre>
     </div>
