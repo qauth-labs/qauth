@@ -283,6 +283,9 @@ catalogs:
     srvx:
       specifier: ^1.0.5
       version: 1.0.5
+    standardwebhooks:
+      specifier: 1.1.1
+      version: 1.1.1
     supertest:
       specifier: ^7.3.1
       version: 7.3.1
@@ -555,6 +558,9 @@ importers:
       '@qauth-labs/fastify-plugin-ssf':
         specifier: workspace:*
         version: link:../../libs/fastify/plugins/ssf
+      '@qauth-labs/fastify-plugin-webhooks':
+        specifier: workspace:*
+        version: link:../../libs/fastify/plugins/webhooks
       '@qauth-labs/realm-file':
         specifier: workspace:*
         version: link:../../libs/fastify/realm-file
@@ -622,6 +628,9 @@ importers:
       pino-pretty:
         specifier: 'catalog:'
         version: 13.2.0
+      standardwebhooks:
+        specifier: 'catalog:'
+        version: 1.1.1
       testcontainers:
         specifier: 'catalog:'
         version: 12.2.1(supports-color@8.1.1)
@@ -1342,6 +1351,34 @@ importers:
       '@qauth-labs/server-ssf':
         specifier: workspace:*
         version: link:../../../server/ssf
+      fastify:
+        specifier: 'catalog:'
+        version: 5.12.7
+      fastify-plugin:
+        specifier: 'catalog:'
+        version: 6.0.1
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      '@vitest/ui':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+
+  libs/fastify/plugins/webhooks:
+    dependencies:
+      '@qauth-labs/fastify-plugin-egress':
+        specifier: workspace:*
+        version: link:../egress
+      '@qauth-labs/server-event-delivery':
+        specifier: workspace:*
+        version: link:../../../server/event-delivery
+      '@qauth-labs/server-webhooks':
+        specifier: workspace:*
+        version: link:../../../server/webhooks
       fastify:
         specifier: 'catalog:'
         version: 5.12.7
@@ -2087,6 +2124,31 @@ importers:
       '@qauth-labs/plugin-sdk':
         specifier: workspace:*
         version: link:../../sdk/plugin-sdk
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      '@vitest/ui':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+
+  libs/server/webhooks:
+    dependencies:
+      '@qauth-labs/server-egress':
+        specifier: workspace:*
+        version: link:../egress
+      '@qauth-labs/server-event-delivery':
+        specifier: workspace:*
+        version: link:../event-delivery
+      tslib:
+        specifier: 'catalog:'
+        version: 2.8.1
+    devDependencies:
+      '@qauth-labs/shared-events':
+        specifier: workspace:*
+        version: link:../../shared/events
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)

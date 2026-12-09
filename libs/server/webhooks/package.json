@@ -1,0 +1,17 @@
+{
+  "name": "@qauth-labs/server-webhooks",
+  "version": "0.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "@qauth-labs/server-egress": "workspace:*",
+    "@qauth-labs/server-event-delivery": "workspace:*",
+    "tslib": "catalog:"
+  },
+  "devDependencies": {
+    "@qauth-labs/shared-events": "workspace:*",
+    "@vitest/coverage-v8": "catalog:",
+    "@vitest/ui": "catalog:",
+    "vitest": "catalog:"
+  }
+}
