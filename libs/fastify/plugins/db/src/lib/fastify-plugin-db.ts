@@ -8,7 +8,6 @@ import {
   type ApiKeysRepository,
   type AuthorizationCodesRepository,
   type BackchannelLogoutClientsRepository,
-  type WebhookDestinationsRepository,
   createAdminActSessionsRepository,
   createAdminApprovalsRepository,
   createAdminAuditLogRepository,
@@ -19,7 +18,6 @@ import {
   createAuditLogsRepository,
   createAuthorizationCodesRepository,
   createBackchannelLogoutClientsRepository,
-  createWebhookDestinationsRepository,
   createDatabase,
   createDeploymentNodesRepository,
   createEmailVerificationTokensRepository,
@@ -45,6 +43,7 @@ import {
   createUserRequiredActionsRepository,
   createUserSessionEpochsRepository,
   createUsersRepository,
+  createWebhookDestinationsRepository,
   createWebhookSubscriptionsRepository,
   type Database,
   type DatabasePool,
@@ -72,6 +71,7 @@ import {
   type UserRequiredActionsRepository,
   type UserSessionEpochsRepository,
   type UsersRepository,
+  type WebhookDestinationsRepository,
   type WebhookSubscriptionsRepository,
 } from '@qauth-labs/infra-db';
 import type { FastifyInstance } from 'fastify';

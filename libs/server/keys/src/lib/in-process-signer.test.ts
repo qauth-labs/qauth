@@ -348,7 +348,10 @@ interface WebhookVector {
  * webhook receiver is checked against, generated with the reference library.
  */
 const WEBHOOK_VECTORS = JSON.parse(
-  readFileSync(resolve(__dirname, '../../../../../test-vectors/webhooks/signature.json'), 'utf8')
+  readFileSync(
+    resolvePath(__dirname, '../../../../../test-vectors/webhooks/signature.json'),
+    'utf8'
+  )
 ) as { readonly cases: readonly WebhookVector[] };
 
 /** Store `secret` as a webhook secret, sealed as the factory seals one. */

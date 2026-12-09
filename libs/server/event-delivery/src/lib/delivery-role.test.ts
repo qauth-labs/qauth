@@ -12,7 +12,6 @@ import {
   SIGNER_HOLD_WARN_INTERVAL_MS,
   startDeliveryRole,
 } from './delivery-role';
-import { RESPONSE_EXCERPT_MAX_LENGTH } from './types';
 import type {
   Delivery,
   DeliveryContext,
@@ -22,6 +21,7 @@ import type {
   DeliveryStore,
   RouteDestination,
 } from './types';
+import { RESPONSE_EXCERPT_MAX_LENGTH } from './types';
 
 /**
  * The delivery role's own logic (issue #460) against a store in memory: what

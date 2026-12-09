@@ -216,7 +216,7 @@ At boot, each auth server node compares a digest of the keys below with the node
 | `EVENT_DELIVERY_RETRY_INITIAL_DELAY` | deployment | `30`    | 0.2.0  | Seconds an event delivery waits after its first failed attempt; each later wait doubles, less up to 20% at random.                                                                                                            |
 | `EVENT_DELIVERY_RETRY_MAX_DELAY`     | deployment | `21600` | 0.2.0  | The longest wait between two attempts of an event delivery, in seconds; at least `EVENT_DELIVERY_RETRY_INITIAL_DELAY`.                                                                                                        |
 | `SSF_TRANSMITTER_ENABLED`            | deployment | `false` | 0.2.0  | Turn the Shared Signals Framework transmitter on (`/.well-known/ssf-configuration`, stream management under `/ssf/`, push delivery of Security Event Tokens) for each realm whose `ssf_transmitter_enabled` is also on.       |
-| `WEBHOOK_DISABLE_AFTER_FAILURES`     | deployment | `10`    | 0.2.11 | How many events in a row that each fail for good, after every attempt, disable a webhook subscription; QAuth then records `webhook.subscription_disabled`, and an admin enables it again. Only the receiver's failures count. |
+| `WEBHOOK_DISABLE_AFTER_FAILURES`     | deployment | `10`    | 0.2.11 | How many events in a row that each fail for good, after every attempt and through the receiver's own failures, disable a webhook subscription, which records `webhook.subscription_disabled` until an admin enables it again. |
 
 ### Database and Redis
 

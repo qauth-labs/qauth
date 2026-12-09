@@ -50,6 +50,6 @@ export const EVENT_DELIVERY_KEYS = defineKeys([
     owner: 'events',
     default: '10',
     since: '0.2.11',
-    docs: "How many events in a row that each fail for good, after every attempt, disable a webhook subscription; QAuth then records `webhook.subscription_disabled`, and an admin enables it again. Only the receiver's failures count.",
+    docs: "How many events in a row that each fail for good, after every attempt and through the receiver's own failures, disable a webhook subscription, which records `webhook.subscription_disabled` until an admin enables it again.",
   },
 ]);
