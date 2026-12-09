@@ -43,6 +43,7 @@ import {
   signerPlugin,
 } from '@qauth-labs/fastify-plugin-signer';
 import { SSF_DELIVERY_KIND, ssfPlugin } from '@qauth-labs/fastify-plugin-ssf';
+import { webhooksPlugin } from '@qauth-labs/fastify-plugin-webhooks';
 import {
   AUTH_SERVER_KEYS,
   configurationDigest,
@@ -265,9 +266,10 @@ export interface AppOptions {
    */
   eventTelemetryLimits?: Partial<EventLogQueueLimits>;
   /**
-   * Event delivery routes beside the server's own (#460): the SSF route
-   * while SSF_TRANSMITTER_ENABLED is on (#410), and the webhook route once it
-   * lands (#538). A suite that watches the role passes a route of its own.
+   * Event delivery routes beside the server's own (#460): the back-channel
+   * logout route (#624), the webhook route (#538) and the SSF route while
+   * SSF_TRANSMITTER_ENABLED is on (#410). A suite that watches the role
+   * passes a route of its own.
    */
   eventDeliveryRoutes?: readonly DeliveryRoute[];
   /**
@@ -1371,9 +1373,26 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   const backchannelLogout = deliversBackchannelLogout
     ? fastify.backchannelLogout.deliveryRoute
     : null;
+  // Webhooks in the Standard Webhooks format (#538): the route POSTs each
+  // event to the realm's subscriptions that take it, signed by the signer
+  // role with each subscription's secrets, through the egress client, which
+  // checks the address again at every attempt. After
+  // WEBHOOK_DISABLE_AFTER_FAILURES events in a row fail for good, it
+  // disables the subscription and records webhook.subscription_disabled.
+  // Only the delivery role builds it; `webhooks.test` and every event writer
+  // only queue or write.
+  const deliversWebhooks = plugins.has('eventDelivery') && plugins.has('egress');
+  if (deliversWebhooks) {
+    await fastify.register(webhooksPlugin, {
+      subscriptions: fastify.repositories.webhookDestinations,
+      disableAfterFailures: env.WEBHOOK_DISABLE_AFTER_FAILURES,
+    });
+  }
+  const webhooks = deliversWebhooks ? fastify.webhooks.deliveryRoute : null;
   const deliveryRoutes: readonly DeliveryRoute[] = [
     ...(ssf === null ? [] : [ssf.deliveryRoute]),
     ...(backchannelLogout === null ? [] : [backchannelLogout]),
+    ...(webhooks === null ? [] : [webhooks]),
     ...(eventDeliveryRoutes ?? []),
   ];
 
@@ -1432,7 +1451,8 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // once its attempts in flight end, so it needs the database, the signer
   // and the metrics above it, and it signs only through a `delivery` handle
   // of the signer. Its routes are the back-channel logout route (#624), the
-  // SSF route while the transmitter is on, and a test's own; with none it does nothing but publish its metrics. It
+  // webhook route (#538), the SSF route while the transmitter is on, and a
+  // test's own; with none it does nothing but publish its metrics. It
   // rides the default realm boot switch, as every database step at boot
   // does: a boot without a database delivers nothing. Only a process
   // that holds the `delivery` role runs it (#495).

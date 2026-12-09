@@ -25,6 +25,12 @@ export const eventDeliveryEnvSchema = z.object({
 
   /** The longest wait between two attempts of a delivery, in seconds. */
   EVENT_DELIVERY_RETRY_MAX_DELAY: z.coerce.number().int().min(1).max(604_800).default(21_600),
+
+  /**
+   * How many events in a row that fail for good disable a webhook
+   * subscription (#538).
+   */
+  WEBHOOK_DISABLE_AFTER_FAILURES: z.coerce.number().int().min(1).max(10_000).default(10),
 });
 
 /** The delivery role's retry settings. */

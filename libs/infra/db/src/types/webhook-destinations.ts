@@ -16,10 +16,12 @@ export interface WebhookDestination {
   readonly categories: readonly WebhookEventCategory[];
 }
 
-/** A subscription as one delivery attempt reads it, whatever its state. */
-export interface WebhookSubscriptionForDelivery {
-  readonly id: string;
-  readonly realmId: string;
+/**
+ * A subscription as one delivery attempt reads it, whatever its state, with
+ * its filters as they are now: a retry hours later sends only what it still
+ * takes.
+ */
+export interface WebhookSubscriptionForDelivery extends WebhookDestination {
   /** Where the attempt POSTs: an `https` URL an admin set. */
   readonly url: string;
   readonly enabled: boolean;

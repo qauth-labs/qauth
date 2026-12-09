@@ -64,6 +64,8 @@ export function createWebhookDestinationsRepository(
         .select({
           id: webhookSubscriptions.id,
           realmId: webhookSubscriptions.realmId,
+          eventTypes: webhookSubscriptions.eventTypes,
+          categories: webhookSubscriptions.categories,
           url: webhookSubscriptions.url,
           enabled: webhookSubscriptions.enabled,
           realmName: realms.name,

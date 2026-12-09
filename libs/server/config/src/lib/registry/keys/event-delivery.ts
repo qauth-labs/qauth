@@ -1,11 +1,11 @@
 import { defineKeys } from '../types';
 
 /**
- * The delivery role's retry schedule (ADR-019 Decision 8, issue #460): the
- * keys of `eventDeliveryEnvSchema`.
+ * The delivery role's retry schedule (ADR-019 Decision 8, issue #460), and
+ * how many failed events disable a webhook subscription (#538): the keys of
+ * `eventDeliveryEnvSchema`.
  *
- * `advanced` while the delivery role is new and has no route yet: webhooks
- * (#538) and SSF streams (#410) may want to tune it.
+ * `advanced`: the defaults suit webhooks and SSF streams alike.
  */
 export const EVENT_DELIVERY_KEYS = defineKeys([
   {
@@ -40,5 +40,16 @@ export const EVENT_DELIVERY_KEYS = defineKeys([
     default: '21600',
     since: '0.2.0',
     docs: 'The longest wait between two attempts of an event delivery, in seconds; at least `EVENT_DELIVERY_RETRY_INITIAL_DELAY`.',
+  },
+  {
+    name: 'WEBHOOK_DISABLE_AFTER_FAILURES',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'shared',
+    digestRoles: ['delivery'],
+    owner: 'events',
+    default: '10',
+    since: '0.2.11',
+    docs: "How many events in a row that each fail for good, after every attempt, disable a webhook subscription; QAuth then records `webhook.subscription_disabled`, and an admin enables it again. Only the receiver's failures count.",
   },
 ]);
