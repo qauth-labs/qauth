@@ -1,8 +1,9 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { APPROVAL_PAGE_PATH_PREFIX as CONTRACT_APPROVAL_PAGE_PATH_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { completeApproval, denyApproval, startApproval } from './engine';
+import { APPROVAL_PAGE_PATH_PREFIX, completeApproval, denyApproval, startApproval } from './engine';
 import type { ApprovalFactor } from './factor';
 
 /**
@@ -198,5 +199,11 @@ describe('a service account at the approval engine (#522)', () => {
     expect(test.verify).not.toHaveBeenCalled();
     expect(addApproval).not.toHaveBeenCalled();
     expect(deny).not.toHaveBeenCalled();
+  });
+});
+
+describe('the approval page path (#617)', () => {
+  it("is the Interaction API contract's", () => {
+    expect(APPROVAL_PAGE_PATH_PREFIX).toBe(CONTRACT_APPROVAL_PAGE_PATH_PREFIX);
   });
 });

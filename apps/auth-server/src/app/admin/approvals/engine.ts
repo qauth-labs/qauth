@@ -4,7 +4,6 @@ import type {
   AdminApprovalForApprover,
 } from '@qauth-labs/fastify-plugin-db';
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
-import { APPROVAL_PAGE_PATH_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 
 import { resolveAdminAuthority } from '../../helpers/admin-authority';
@@ -70,8 +69,13 @@ export const APPROVAL_LIFETIME_MS = 5 * 60 * 1000;
  * The page finds the approval in the realm the URL names, as every read of an
  * approval does: an operator-realm admin's approval for a tenant realm lives
  * in the tenant realm, not in the realm whose issuer serves the page.
+ *
+ * The Interaction API contract names the same path
+ * (`@qauth-labs/shared-interaction-contract`); `engine.test.ts` holds the two
+ * equal. It is not imported from there: the contract's schemas would load
+ * with every admin module that reaches the engine.
  */
-export { APPROVAL_PAGE_PATH_PREFIX };
+export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
 
 /**
  * The factor did not verify an approver's answer: nothing was approved. A
