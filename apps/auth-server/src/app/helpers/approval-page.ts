@@ -427,13 +427,14 @@ async function askAgain(
 export function approvalEndUrl(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  result: ApprovalResult
+  result: ApprovalResult,
+  signedIn = true
 ): string {
   const realm = requestRealm(request);
   const errorPage = ceremonyErrorPageOf(fastify, realm);
   if (errorPage !== null) {
     return result === 'refused'
-      ? ceremonyErrorPageUrl(request, errorPage, 'approval_refused', { signedIn: true })
+      ? ceremonyErrorPageUrl(request, errorPage, 'approval_refused', { signedIn })
       : ceremonyErrorPageUrl(request, errorPage, 'approval_finished', { result });
   }
   return buildRealmUrl(realm, `${APPROVAL_STATUS_PATH}?result=${result}`);
@@ -522,21 +523,26 @@ export function sendApprovalRefused(
  * The status page an approval ends on (`GET /approvals/status`): what its
  * `result` says, a value of {@link APPROVAL_RESULTS}; any other value, or
  * none, reads as `refused`, the page that claims nothing was decided. A realm
- * that names its ceremony error page gets `303` to it with the same ending.
+ * that names its ceremony error page gets `303` to it with the same ending;
+ * a refused one says whether this browser holds a session of the realm, as
+ * the contract's `signed_in` does.
  */
-export function answerApprovalStatus(
+export async function answerApprovalStatus(
   fastify: FastifyInstance,
   request: FastifyRequest,
   reply: FastifyReply,
   result: unknown
-): FastifyReply {
+): Promise<FastifyReply> {
   const ending: ApprovalResult =
     typeof result === 'string' && (APPROVAL_RESULTS as readonly string[]).includes(result)
       ? (result as ApprovalResult)
       : 'refused';
   if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
+    const signedIn =
+      ending !== 'refused' || (await resolveBrowserSession(fastify, request, reply)) !== null;
     reply.header('Cache-Control', 'no-store');
-    return reply.redirect(approvalEndUrl(fastify, request, ending), 303);
+    reply.header('Referrer-Policy', 'no-referrer');
+    return reply.redirect(approvalEndUrl(fastify, request, ending, signedIn), 303);
   }
   return sendApprovalPage(reply, ending, 200);
 }

@@ -511,16 +511,43 @@ describe('where an approval ends (#617)', () => {
     expect(url.searchParams.get('signed_in')).toBe('false');
   });
 
-  it('reads a status that is not a result as refused', () => {
+  it('reads a status that is not a result as refused', async () => {
     const { fastify, request } = fakeServer();
     for (const result of ['approved', 'denied', 'cancelled', 'refused']) {
       const reply = fakeReply();
-      answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, result);
+      await answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, result);
       expect(reply.code).toHaveBeenCalledWith(200);
     }
     const reply = fakeReply();
-    answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, '<script>');
+    await answerApprovalStatus(fastify, request, reply as unknown as FastifyReply, '<script>');
     expect(String(reply.send.mock.calls[0]?.[0])).toContain('This approval link cannot be used');
     expect(String(reply.send.mock.calls[0]?.[0])).not.toContain('<script>');
+  });
+
+  it("sends a status to the realm's error page, saying whether this browser is signed in", async () => {
+    const named = fakeServer({ errorPage: '/ui/error' });
+    const go = async (result: string) => {
+      const reply = fakeReply();
+      await answerApprovalStatus(
+        named.fastify,
+        named.request,
+        reply as unknown as FastifyReply,
+        result
+      );
+      expect(reply.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
+      expect(reply.header).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
+      const [location, status] = reply.redirect.mock.calls[0] as [string, number];
+      expect(status).toBe(303);
+      return new URL(location).searchParams;
+    };
+
+    const approved = await go('approved');
+    expect(approved.get('code')).toBe('approval_finished');
+    expect(approved.get('result')).toBe('approved');
+    expect((await go('refused')).get('signed_in')).toBe('true');
+    resolveBrowserSession.mockResolvedValue(null);
+    const signedOut = await go('nonsense');
+    expect(signedOut.get('code')).toBe('approval_refused');
+    expect(signedOut.get('signed_in')).toBe('false');
   });
 });

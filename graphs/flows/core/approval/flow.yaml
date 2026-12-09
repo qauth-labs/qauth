@@ -208,6 +208,7 @@ failures:
   writingApproval: { from: approvalStore, server: [server_error] }
   writingDenial: { from: approvalStore, server: [server_error] }
   rereadingApproval: { from: approvalStore, server: [server_error] }
+  readingStatusSession: { from: sessionStore, server: [server_error] }
   renewingChallenge: { from: approvalFactor, server: [server_error] }
   endingInteraction:
     from: interactionStore
@@ -758,31 +759,31 @@ states:
           target: approval_finished.approved
           effect: [closeInteraction]
           say: "the approval is recorded, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:437
+          source: apps/auth-server/src/app/helpers/approval-page.ts:438
         - guard: "outcome == 'approved'"
           target: approved
           effect: [closeInteraction]
           say: 'the approval is recorded'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:439
+          source: apps/auth-server/src/app/helpers/approval-page.ts:440
         - guard: "outcome == 'denied' and errorPageNamed"
           target: approval_finished.denied
           effect: [closeInteraction]
           say: "the approval is declined, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:437
+          source: apps/auth-server/src/app/helpers/approval-page.ts:438
         - guard: "outcome == 'denied'"
           target: denied
           effect: [closeInteraction]
           say: 'the approval is declined'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:439
+          source: apps/auth-server/src/app/helpers/approval-page.ts:440
         - guard: errorPageNamed
           target: approval_refused.at_answer
           effect: [closeInteraction]
           say: "the answer was refused, and the realm names its ceremony app's error page"
-          source: apps/auth-server/src/app/helpers/approval-page.ts:436
+          source: apps/auth-server/src/app/helpers/approval-page.ts:437
         - target: refused.at_answer
           effect: [closeInteraction]
           say: 'the answer was refused'
-          source: apps/auth-server/src/app/helpers/approval-page.ts:439
+          source: apps/auth-server/src/app/helpers/approval-page.ts:440
       FAIL.expired:
         target: interaction_expired.finished_late
         say: >-
@@ -824,8 +825,9 @@ states:
     description: >-
       The page an approval ends on when the realm names no error page. It says what its result names; a value that is no
       result reads as refused, the page that claims nothing was decided, so a crafted URL can claim no decision. A realm
-      that names its error page gets a 303 to it with the same ending.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:533
+      that names its error page gets a 303 to it with the same ending; a refused one first reads whether the browser
+      holds a session of the realm, which signed_in then says.
+    source: apps/auth-server/src/app/helpers/approval-page.ts:536
     always:
       - guard: "errorPageNamed and result == 'approved'"
         target: status.error_page_approved
@@ -837,7 +839,7 @@ states:
         target: status.error_page_cancelled
         say: "result=cancelled, and the realm names its ceremony app's error page"
       - guard: errorPageNamed
-        target: status.error_page_refused
+        target: readingStatusSession
         say: "result=refused or any other value, and the realm names its ceremony app's error page"
       - guard: "result == 'approved'"
         target: status.approved
@@ -854,6 +856,24 @@ states:
       - target: status.not_a_result
         say: 'any other value, or none'
 
+  readingStatusSession:
+    title: Read whether the status page's browser is signed in
+    description: >-
+      signed_in on the error page says whether the browser holds a session of the realm, as the contract defines it; the
+      status page reads it rather than claim it.
+    source: apps/auth-server/src/app/helpers/approval-page.ts:542
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        - guard: sessionAbsent
+          target: status.error_page_refused_signed_out
+          say: 'no session'
+        - target: status.error_page_refused
+          say: 'a session of the realm'
+      FAIL.server:
+        target: server_error.session_store_at_status
+        say: 'the session service fails'
+
   # Exits: the start
 
   sign_in_required.no_session:
@@ -861,7 +881,7 @@ states:
     title: Ask a browser with no session to sign in
     description: >-
       The only refusal that is told apart: it says nothing about the approval, only that the person must sign in first.
-    source: apps/auth-server/src/app/helpers/approval-page.ts:518
+    source: apps/auth-server/src/app/helpers/approval-page.ts:519
     response:
       status: 400
       headers:
@@ -875,7 +895,7 @@ states:
   bad_request.no_factor:
     type: final
     title: Refuse every start while the server has no factor
-    source: apps/auth-server/src/app/helpers/approval-page.ts:518
+    source: apps/auth-server/src/app/helpers/approval-page.ts:519
     response: &refusedPage
       status: 400
       headers:
@@ -916,7 +936,7 @@ states:
   approval_refused.no_session:
     type: final
     title: Send a browser with no session to the realm's error page
-    source: apps/auth-server/src/app/helpers/approval-page.ts:513
+    source: apps/auth-server/src/app/helpers/approval-page.ts:514
     response:
       status: 303
       headers:
@@ -927,7 +947,7 @@ states:
   approval_refused.at_start:
     type: final
     title: Send a refused start of a signed-in browser to the realm's error page
-    source: apps/auth-server/src/app/helpers/approval-page.ts:513
+    source: apps/auth-server/src/app/helpers/approval-page.ts:514
     response:
       status: 303
       headers:
@@ -940,7 +960,7 @@ states:
   approved:
     type: final
     title: Send the browser to the page that says the approval is recorded
-    source: apps/auth-server/src/app/helpers/approval-page.ts:439
+    source: apps/auth-server/src/app/helpers/approval-page.ts:440
     response:
       status: 303
       headers:
@@ -950,7 +970,7 @@ states:
   approval_finished.approved:
     type: final
     title: Send the browser to the realm's error page, approved
-    source: apps/auth-server/src/app/helpers/approval-page.ts:437
+    source: apps/auth-server/src/app/helpers/approval-page.ts:438
     response:
       status: 303
       headers:
@@ -990,7 +1010,7 @@ states:
   approval_refused.at_answer:
     type: final
     title: Send the browser to the realm's error page, refused
-    source: apps/auth-server/src/app/helpers/approval-page.ts:436
+    source: apps/auth-server/src/app/helpers/approval-page.ts:437
     response:
       status: 303
       headers:
@@ -1074,7 +1094,7 @@ states:
   status.approved:
     type: final
     title: Say that the approval is recorded
-    source: apps/auth-server/src/app/helpers/approval-page.ts:541
+    source: apps/auth-server/src/app/helpers/approval-page.ts:547
     response:
       status: 200
       headers:
@@ -1135,6 +1155,7 @@ states:
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=approval_finished&trace_id=<the request id>&result=approved"
         Cache-Control: no-store
+        Referrer-Policy: no-referrer
 
   status.error_page_denied:
     type: final
@@ -1144,6 +1165,7 @@ states:
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=approval_finished&trace_id=<the request id>&result=denied"
         Cache-Control: no-store
+        Referrer-Policy: no-referrer
 
   status.error_page_cancelled:
     type: final
@@ -1153,16 +1175,29 @@ states:
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=approval_finished&trace_id=<the request id>&result=cancelled"
         Cache-Control: no-store
+        Referrer-Policy: no-referrer
 
   status.error_page_refused:
     type: final
     title: Send the status page's browser to the realm's error page, refused
-    description: A result of refused, or a value that is no result, is a refused approval, as a signed-in browser's.
+    description: A result of refused, or a value that is no result, is a refused approval; this browser is signed in.
     response:
       status: 303
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=approval_refused&trace_id=<the request id>&signed_in=true"
         Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  status.error_page_refused_signed_out:
+    type: final
+    title: Send the status page's browser to the realm's error page, refused, not signed in
+    description: A result of refused, or a value that is no result, is a refused approval; this browser holds no session.
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=approval_refused&trace_id=<the request id>&signed_in=false"
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
 
   # Exits: failures
 
@@ -1179,6 +1214,11 @@ states:
         status: 500
         code: internal_error
         trace_id: the request id
+
+  server_error.session_store_at_status:
+    type: final
+    title: Fail on a session service error at the status page
+    response: *serverError
 
   server_error.approval_store:
     type: final
