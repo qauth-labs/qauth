@@ -837,6 +837,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #537`,
     "Send a test event to a webhook subscription's destination, and to no other."
   ),
+  reserve(
+    'webhooks.deliveries.redeliver',
+    ['token-content'],
+    `${ADR_019}, #538`,
+    "Send a finished delivery of a webhook subscription's event to its destination again, and to no other."
+  ),
   reserve('ssfStreams.create', ['token-content'], '#537', 'Add a Shared Signals stream.'),
   reserve(
     'ssfStreams.update',

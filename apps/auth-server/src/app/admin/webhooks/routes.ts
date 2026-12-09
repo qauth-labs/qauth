@@ -18,9 +18,13 @@ import {
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
+import { rfc3339 } from '../../api-conventions/time';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { emitUserEvent } from '../../helpers/user-events';
-import { WebhookSubscriptionDisabledError } from '../../helpers/webhook-errors';
+import {
+  WebhookDeliveryPendingError,
+  WebhookSubscriptionDisabledError,
+} from '../../helpers/webhook-errors';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -46,6 +50,8 @@ import {
   type WebhookSettings,
 } from './operations';
 import {
+  adminWebhookDeliveryOf,
+  adminWebhookDeliverySchema,
   type AdminWebhookSubscription,
   adminWebhookSubscriptionOf,
   adminWebhookSubscriptionSchema,
@@ -53,6 +59,7 @@ import {
   adminWebhookSubscriptionWithSecretSchema,
   ALL_EVENT_TYPES,
   DISABLED_BY_ADMIN,
+  type WebhookDeliveryRecord,
   type WebhookSubscriptionRecord,
 } from './representation';
 
@@ -68,6 +75,9 @@ import {
  *   DELETE /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}                — webhooks.delete, If-Match required
  *   POST   /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret  — webhooks.rotateSecret, the secret answered once
  *   POST   /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test           — webhooks.test, 202
+ *   GET    /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries     — webhooks.deliveries.list (#538)
+ *   POST   /admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver
+ *                                                                                   — webhooks.deliveries.redeliver, 202
  *
  * A subscription of another realm is 404, as one that does not exist. The
  * operations that generate, rotate or delete a signing secret go through the
@@ -97,6 +107,14 @@ const EVENT_TYPE_MAX_LENGTH = 255;
 
 const realmParams = z.object({ realmId: z.uuid() });
 const subscriptionParams = z.object({ realmId: z.uuid(), subscriptionId: z.uuid() });
+const deliveryParams = z.object({
+  realmId: z.uuid(),
+  subscriptionId: z.uuid(),
+  deliveryId: z.uuid(),
+});
+
+/** The entity a missing delivery is named as. */
+const WEBHOOK_DELIVERY_ENTITY = 'WebhookDelivery';
 
 /** A JSON Pointer of the operations' problems as a Zod issue path. */
 const pathOf = (pointer: string): (string | number)[] =>
@@ -264,6 +282,26 @@ const testQueuedSchema = z
 const subscriptionPageSchema = pageSchema(adminWebhookSubscriptionSchema).meta({
   id: 'AdminWebhookSubscriptionPage',
 });
+
+const deliveryPageSchema = pageSchema(adminWebhookDeliverySchema).meta({
+  id: 'AdminWebhookDeliveryPage',
+});
+
+const redeliverBody = z
+  .strictObject({})
+  .nullable()
+  .optional()
+  .meta({ id: 'AdminWebhookRedeliverRequest', description: 'No body, or an empty object.' });
+
+const redeliveryQueuedSchema = z
+  .object({
+    deliveryId: z.uuid().meta({ description: 'The delivery, pending again.' }),
+    eventId: z.uuid().meta({
+      description: 'Its event: the webhook-id of every attempt, the same as before.',
+    }),
+    nextAttemptAt: z.iso.datetime().meta({ description: 'When its first attempt is due.' }),
+  })
+  .meta({ id: 'AdminWebhookRedeliveryQueued' });
 
 /** The `ETag` of a subscription. */
 const etagOf = (subscription: AdminWebhookSubscription): string =>
@@ -664,7 +702,7 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Send a test event to a webhook subscription',
         description:
-          'Queues a webhook.test event, with no data, for this subscription and no other: it is delivered and signed like every other event, so the receiver can check that it gets and verifies the realm’s webhooks. The answer names the event’s id; the delivery follows. Until this server sends webhooks (a later release), the delivery waits in the queue, and the realm’s event retention keeps every event from it on. A disabled subscription is refused (409): nothing would be sent. A security operation: it needs webhooks.security and an approval.',
+          'Queues a webhook.test event, with no data, for this subscription and no other: it is delivered and signed like every other event, so the receiver can check that it gets and verifies the realm’s webhooks. The answer names the event’s id; the delivery follows, and the subscription’s delivery history shows it. A disabled subscription is refused (409): nothing would be sent. A security operation: it needs webhooks.security and an approval.',
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: subscriptionParams,
         body: testBody,
@@ -702,6 +740,100 @@ export const webhookRoutes: FastifyPluginAsync = async (fastify) => {
       } as AdminChange);
       reply.code(202).header('cache-control', 'no-store');
       return { eventId };
+    }
+  );
+
+  typed.get(
+    `${WEBHOOK_PATH}/deliveries`,
+    {
+      config: { operation: operations.deliveriesList.id },
+      schema: {
+        ...operationSchemaExtensions(operations.deliveriesList),
+        ...common,
+        summary: "List a webhook subscription's deliveries",
+        description:
+          'The delivery history of the subscription, newest first, one page at a time: each event sent to it, whether it was delivered, failed for good or is still pending, and its latest attempts, each with its time, result, the HTTP status the destination answered, the error class of a failure and at most the first 256 characters of the answer. No answer carries a signature, a secret, a request or a whole answer. A delivery lives as long as its event.',
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: subscriptionParams,
+        querystring: pageQuerySchema,
+        response: { 200: deliveryPageSchema },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      const tx = adminTransaction(request);
+      const { subscriptionId } = request.params;
+      // 404 for a subscription of another realm, as for one that does not exist.
+      await readWebhookSubscriptionState(request.server, realmId, subscriptionId, tx);
+      const { limit, cursor } = request.query;
+      const page = await readPage(
+        {
+          list: `${WEBHOOK_LIST}.${subscriptionId}.deliveries`,
+          limit,
+          cursor,
+          position: (row: WebhookDeliveryRecord) => ({ at: row.createdAt, id: row.id }),
+          item: adminWebhookDeliveryOf,
+        },
+        (keyset) =>
+          request.server.repositories.webhookSubscriptions.pageDeliveries(
+            realmId,
+            subscriptionId,
+            keyset,
+            tx
+          )
+      );
+      reply.header('cache-control', 'no-store');
+      return page;
+    }
+  );
+
+  typed.post(
+    `${WEBHOOK_PATH}/deliveries/:deliveryId/redeliver`,
+    {
+      config: { operation: operations.deliveriesRedeliver.id },
+      schema: {
+        ...operationSchemaExtensions(operations.deliveriesRedeliver),
+        ...common,
+        summary: 'Send a webhook delivery again',
+        description:
+          'Sends a delivery of the subscription that has finished, delivered or failed for good, again: it is pending at once, with the same event and so the same webhook-id, and runs the whole retry schedule; each attempt carries a new timestamp and signature, and joins its history. A delivery still pending is refused (409), as is a disabled subscription (409): nothing would be sent. A security operation: it needs webhooks.security and an approval.',
+        'x-qauth-errors': [400, 401, 403, 404, 409],
+        params: deliveryParams,
+        body: redeliverBody,
+        response: { 202: redeliveryQueuedSchema },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      const tx = adminTransaction(request);
+      const { subscriptionId, deliveryId } = request.params;
+      const row = await lockedSubscription(request, realmId, subscriptionId);
+      if (!row.enabled) throw new WebhookSubscriptionDisabledError('send the delivery again');
+      const subscriptions = request.server.repositories.webhookSubscriptions;
+      const delivery = await subscriptions.findDelivery(realmId, row.id, deliveryId, tx);
+      if (delivery === undefined) throw new NotFoundError(WEBHOOK_DELIVERY_ENTITY, deliveryId);
+      if (delivery.status === 'pending') throw new WebhookDeliveryPendingError();
+      const moved = await subscriptions.redeliver(tx, {
+        realmId,
+        subscriptionId: row.id,
+        deliveryId: delivery.id,
+        now: Date.now(),
+      });
+      // It finished when it was read: only a redelivery in between moves it.
+      if (moved === undefined) throw new WebhookDeliveryPendingError();
+      recordAdminChange(request, {
+        change: {
+          before: { subscription: row.id, delivery: delivery.id, status: delivery.status },
+          after: { subscription: row.id, delivery: delivery.id, status: 'pending' },
+        },
+        annotations: {},
+      } as AdminChange);
+      reply.code(202).header('cache-control', 'no-store');
+      return {
+        deliveryId: moved.id,
+        eventId: delivery.eventId,
+        nextAttemptAt: rfc3339(moved.nextAttemptAt),
+      };
     }
   );
 };

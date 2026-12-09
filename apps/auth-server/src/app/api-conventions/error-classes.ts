@@ -72,7 +72,10 @@ import { PluginKeyConflictError } from '../helpers/plugin-key-errors';
 import { RealmLifecycleConflictError } from '../helpers/realm-lifecycle-errors';
 import { SignInRequiredError } from '../helpers/sign-in-required';
 import { SsfNotFoundError, SsfStreamExistsError } from '../helpers/ssf-errors';
-import { WebhookSubscriptionDisabledError } from '../helpers/webhook-errors';
+import {
+  WebhookDeliveryPendingError,
+  WebhookSubscriptionDisabledError,
+} from '../helpers/webhook-errors';
 import type { OAuthErrorCode } from './oauth-error';
 import { PROBLEM_CODES, type ProblemCode, problemTypeUri } from './problem';
 
@@ -339,9 +342,16 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
     code: 'conflict',
     oauthError: 'invalid_request',
   },
-  // A test event for a disabled webhook subscription (#537).
+  // A test event or a redelivery for a disabled webhook subscription (#537,
+  // #538).
   {
     errorClass: WebhookSubscriptionDisabledError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A redelivery of a webhook delivery that has not finished (#538).
+  {
+    errorClass: WebhookDeliveryPendingError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },
