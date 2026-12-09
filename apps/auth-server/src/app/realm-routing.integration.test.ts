@@ -349,11 +349,13 @@ describe('handlers take the realm of the request host (#487)', () => {
       // Realm B's bucket for the same address is untouched.
       expect((await introspect(HOST_B)).statusCode).not.toBe(429);
 
-      const keys = await app.redis.keys('*/oauth/introspect*');
+      // Counted as refused client authentications (#750): none of these
+      // requests authenticated a client.
+      const keys = await app.redis.keys('*introspect:refusals:*');
       expect(keys.sort()).toEqual(
         [
-          expect.stringContaining(`${realmA.id}:203.0.113.7`),
-          expect.stringContaining(`${realmB.id}:203.0.113.7`),
+          expect.stringContaining(`introspect:refusals:${realmA.id}:203.0.113.7`),
+          expect.stringContaining(`introspect:refusals:${realmB.id}:203.0.113.7`),
         ].sort()
       );
     });

@@ -69,6 +69,9 @@ export const CLIENT_ACCESS_TOKEN_LIFESPAN_MAX = 86400;
 /** The longest a client's own refresh token may live: 90 days, the realm's own bound. */
 export const CLIENT_REFRESH_TOKEN_LIFESPAN_MAX = 7776000;
 
+/** The largest introspection budget a client may have per window (#750), the column's own bound. */
+export const CLIENT_INTROSPECTION_RATE_LIMIT_MAX = 1_000_000;
+
 /**
  * The members of a JWK that hold private key material (RFC 7518 §6): never
  * shown, even on a row written by hand. Registration refuses a key with one.
@@ -183,6 +186,10 @@ export const adminClientSchema = z
     refreshTokenLifespanSeconds: z.int().nullable().meta({
       description:
         'The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s.',
+    }),
+    introspectionRateLimit: z.int().nullable().meta({
+      description:
+        'The client’s own introspection budget: the most token introspection requests it may make per window of the deployment’s INTROSPECT_RATE_WINDOW, counted for the client whatever address it calls from; null for the deployment’s INTROSPECT_CLIENT_RATE_LIMIT.',
     }),
     idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema.nullable().meta({
       description:
@@ -311,6 +318,7 @@ export function adminClientOf(row: OAuthClientRecord): AdminClient {
     firstPartyReason: row.firstPartyReason,
     accessTokenLifespanSeconds: row.accessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: row.refreshTokenLifespanSeconds,
+    introspectionRateLimit: row.introspectionRateLimit,
     // Anything but a value the column's CHECK takes is the realm's own.
     idTokenSignedResponseAlg: isIdTokenSignedResponseAlg(row.idTokenSignedResponseAlg)
       ? row.idTokenSignedResponseAlg

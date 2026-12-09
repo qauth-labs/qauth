@@ -125,13 +125,20 @@ describe('rate-limit key functions in the app', () => {
   // interaction, because that server makes the read for every browser, and
   // every other step read by realm and address through realmRateLimitKey; it
   // keys its answers by realm and address with a bucket suffix. Each has a
-  // named key function in that route file.
+  // named key function in that route file. Token introspection (#750) keys
+  // an authenticated client's budget by realm and client, and the refused
+  // client authentications by realm and address, under a prefix of their
+  // own; both key functions live in helpers/introspection-budget.ts.
   const PUBLIC_KEY_FUNCTIONS = new Set(['realmRateLimitKey']);
   const ADMIN_KEY_FUNCTIONS = new Set(['adminAddressRateLimitKey', 'adminSubjectRateLimitKey']);
   const INTERACTION_KEY_FUNCTIONS = new Set([
     'realmRateLimitKey',
     'interactionReadRateLimitKey',
     'interactionAnswerRateLimitKey',
+  ]);
+  const INTROSPECTION_KEY_FUNCTIONS = new Set([
+    'introspectionClientRateLimitKey',
+    'introspectionRefusalRateLimitKey',
   ]);
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
@@ -147,7 +154,9 @@ describe('rate-limit key functions in the app', () => {
         ? ADMIN_KEY_FUNCTIONS
         : file === join('routes', 'interaction-api.ts')
           ? INTERACTION_KEY_FUNCTIONS
-          : PUBLIC_KEY_FUNCTIONS;
+          : file === join('routes', 'oauth', 'introspect.ts')
+            ? INTROSPECTION_KEY_FUNCTIONS
+            : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);

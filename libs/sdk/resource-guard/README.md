@@ -245,9 +245,7 @@ calls. If the JWKS cannot be fetched, the token is introspected anyway rather
 than refused, unless the guard checks post-quantum signatures (see
 [Hybrid post-quantum tokens](#hybrid-post-quantum-tokens)). For an AS that issues opaque tokens, set
 `introspectionLocalCheck: false`; every bearer is then introspected, so rate-limit
-your own callers. QAuth limits introspection per caller address
-(`INTROSPECT_RATE_LIMIT`, 30 per minute by default), so size it for this RS's
-traffic. Requires confidential client credentials (RFC 7662 mandates client
+your own callers. Requires confidential client credentials (RFC 7662 mandates client
 authentication):
 
 ```ts
@@ -265,6 +263,42 @@ await app.register(resourceGuardPlugin, {
 Even though QAuth only returns `active: true` to an audience-authoritative
 introspection client, `resource-guard` re-checks `aud` locally as defence-in-depth,
 so the no-passthrough guarantee never depends solely on AS-side configuration.
+
+#### The introspection cache and the AS's budget
+
+The guard keeps each introspection answer for its token, keyed by the token's
+SHA-256 hash, so the cache holds no bearer token:
+
+- An **active** answer is kept for 60 seconds, and never past the `exp` the
+  AS reported. An active answer without a numeric `exp` is not kept.
+- An **inactive** answer, and a refusal drawn from an active one (another
+  audience, a DPoP-bound token), are kept for 60 seconds. A kept refusal can
+  only refuse for longer; it never accepts.
+- A **failed call** is never kept: an AS that cannot be reached, a `429`, a
+  `5xx` or a malformed answer fails the request with `IntrospectionError`, and
+  the next request asks again.
+
+A token presented again while its answer is kept is answered without a call,
+and concurrent requests with a new token share one call. Each guard keeps up
+to 1,000 tokens' answers; past that, the one kept longest goes first. So a
+token revoked at the AS stays accepted here for up to 60 seconds, which is
+QAuth's standard for a resource server that introspects
+([Token checks at resource servers](https://docs.qauth.dev/operate/token-checks/)).
+`introspectionCacheTtlMs` lowers the 60 seconds; `0` turns the cache off, so
+every request asks the AS. A value above 60 seconds is refused with
+`ResourceGuardConfigError`.
+
+QAuth limits introspection **per client**: each introspecting client has a
+budget of calls per window, 600 a minute by default (`INTROSPECT_CLIENT_RATE_LIMIT`
+per `INTROSPECT_RATE_WINDOW`), which an admin can set for one client
+(`introspectionRateLimit` in the admin API). This resource server's calls count
+against its own client's budget alone, so another resource server's traffic
+never spends it. With the cache, the budget is spent per distinct token a
+minute and guard process, not per request: size it for the distinct tokens
+each process sees in a minute, summed over every process that introspects as
+the client, plus the tokens a process asks about again after dropping their
+answers to stay within 1,000. Past it, QAuth answers `429` until the window ends, and the guard
+fails those requests with `IntrospectionError`.
 
 ## The JWKS cache rule
 
@@ -515,8 +549,9 @@ nothing for a token with a hash-based signature: the guard still fetches that
 one, once per token. Concurrent requests with a new
 token share one call. That is one call per token the guard does not hold, not per request: per
 guard instance, and again for a token pushed out by 1,000 newer ones. With
-`introspectionClient`, size the AS's introspection rate limit
-(`INTROSPECT_RATE_LIMIT`) for the distinct tokens this resource sees; the
+`introspectionClient`, size the introspection client's budget at the AS
+(`INTROSPECT_CLIENT_RATE_LIMIT`, or the client's own `introspectionRateLimit`)
+for the distinct tokens this resource sees; the
 reference endpoint is under the AS's per-address rate limit. The claims stay
 those of the verified JWT. A token revoked after its first request is accepted
 until it expires, as every token is in `jwt` mode: the reference endpoint says
@@ -612,6 +647,7 @@ await app.register(resourceGuardPlugin, {
 | `pqc`                                       | `'off' \| 'accept' \| 'required'`                                  | follows the issuer's JWKS                      | Post-quantum check of a hybrid token (see above)                                                 |
 | `logger`                                    | `{ warn, error }`                                                  | `console` (Fastify: its logger)                | Where the guard reports a `pqc: 'accept'` downgrade                                              |
 | `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                              |
+| `introspectionCacheTtlMs`                   | `number`                                                           | `60000`                                        | How long an introspection answer is kept; at most 60 seconds, never past `exp`; `0` keeps none   |
 | `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA', 'ES384']`                           | Pinned to defend against alg-confusion; add `RS256` or an ML-DSA set for a resource that has one |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                             |
 | `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                                 |
@@ -684,6 +720,10 @@ try {
 - **Retired keys.** The JWKS is cached by QAuth's rule, so a key the AS
   unpublishes stops verifying within 5 minutes, and a verified key-retirement
   event denies it at once. A denied `kid` is refused whatever a JWKS lists.
+- **Introspection answers are kept briefly.** An answer is kept for at most 60
+  seconds and never past the token's `exp`, keyed by the token's SHA-256 hash
+  (see [the introspection cache](#the-introspection-cache-and-the-ass-budget)):
+  a revocation reaches an introspecting guard within that time.
 - **Fail closed.** Transport errors, non-2xx introspection responses, malformed
   tokens, unknown signing keys and a post-quantum signature that is missing or
   does not verify all fail validation. Error reasons are short

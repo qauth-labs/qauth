@@ -425,6 +425,7 @@ export function adminViewOf(client: StoredClient): AdminClient {
     backchannelLogoutUriSource: client.backchannel_logout_uri === null ? null : 'admin',
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     createdAt: '1970-01-01T00:00:00.000Z',
     updatedAt: '1970-01-01T00:00:00.000Z',
     lastUsedAt: null,

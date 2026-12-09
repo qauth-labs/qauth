@@ -61,6 +61,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     registrationChallenge: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,

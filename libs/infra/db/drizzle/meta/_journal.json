@@ -645,6 +645,13 @@
       "when": 1796727366131,
       "tag": "0091_realm_keys_one_active_per_set",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796742170484,
+      "tag": "0092_oauth_clients_introspection_rate_limit",
+      "breakpoints": true
     }
   ]
 }

@@ -634,9 +634,10 @@ cannot be reached, a `5xx` or a timeout (5 seconds) is an outage of the
 authorization server: the guard throws an `IntrospectionError`, as for an
 introspection call that fails, which the Fastify plugin's host answers with
 `503`, never a `401`. With `introspectionClient`,
-size the server's introspection rate limit (`INTROSPECT_RATE_LIMIT`, 30 per
-minute per caller by default) for the distinct hybrid tokens the resource
-server sees.
+size the resource server's introspection budget (`INTROSPECT_CLIENT_RATE_LIMIT`,
+600 per minute per client by default, or the client's own
+`introspectionRateLimit`) for the distinct hybrid tokens the resource server
+sees.
 
 - In `introspection` mode, the response the guard already asks for carries
   `pqc_signature` and `pqc_hbs_signature`, and the `PQC-Signature` field is not

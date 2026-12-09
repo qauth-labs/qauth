@@ -646,8 +646,8 @@ export interface KeptChecks {
  * The outcomes of checking tokens' detached signatures, kept until each
  * token expires (ADR-022, the 2026-12-05 amendment, replacing §4 item 2):
  * each source is asked, and each signature verified, once per token rather
- * than on every request. The AS rate-limits introspection per caller (30 a
- * minute by default) and its reference endpoint per address, an SLH-DSA
+ * than on every request. The AS limits introspection per client (600 a
+ * minute by default, #750) and its reference endpoint per address, an SLH-DSA
  * verification takes up to 23 ms, and a signature never changes for its
  * token.
  *

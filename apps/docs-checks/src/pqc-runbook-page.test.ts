@@ -61,6 +61,10 @@ const NAMED_IN_CODE: Readonly<Record<string, string>> = {
   pair_id: 'libs/infra/db/src/lib/schema/keys.ts',
   // The JWKS member that names a classical token key's set (#1195).
   pqc_algs: 'libs/core/crypto/src/lib/issuer-pqc.ts',
+  // The guard's introspection cache option and a client's own introspection
+  // budget in the admin API (#750).
+  introspectionCacheTtlMs: 'libs/sdk/resource-guard/src/types.ts',
+  introspectionRateLimit: 'apps/auth-server/src/app/admin/clients/representation.ts',
   // The body members beside a hybrid ID token and logout token (#1235).
   id_token_pqc_signature: 'libs/core/crypto/src/lib/hybrid-constants.ts',
   logout_token_pqc_signature: 'libs/server/backchannel-logout/src/lib/constants.ts',

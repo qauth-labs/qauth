@@ -3,7 +3,7 @@ title: Token checks at resource servers
 description: When a resource server verifies a QAuth access token itself and when it asks QAuth, how long a revoked token keeps working under each, the introspection cache rule, and what QAuth records.
 sidebar:
   order: 6
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-08'
 ---
 
 A resource server in front of QAuth checks each access token in one of two
@@ -72,18 +72,58 @@ A resource server may cache an introspection answer. The rule:
   the token's lifetime without anyone deciding it.
 
 So a write sees a revocation within 60 seconds of it, and the server asks
-QAuth about each token at most once a minute. QAuth limits introspection to
-`INTROSPECT_RATE_LIMIT` requests (30 by default) per `INTROSPECT_RATE_WINDOW`
-(60 seconds) for each realm and client address
-([Configuration](/operate/configuration/)). A server that introspects every
-request from one address is refused with `429` at its 31st call in a minute.
+QAuth about each token at most once a minute.
+
+## The introspection budget
+
+QAuth counts introspection calls per resource server: each authenticated
+client has a budget of its own, whatever address it calls from, and one
+resource server's calls never spend another's. The budget is
+`INTROSPECT_CLIENT_RATE_LIMIT` requests (600 by default) per
+`INTROSPECT_RATE_WINDOW` (60 seconds), or the client's own
+`introspectionRateLimit`, which an operator sets through the
+[admin API](/operate/clients/#the-introspection-budget)
+([Configuration](/operate/configuration/)). A call past it is refused with
+`429` and a `Retry-After` header, for that client only, before its secret is
+checked. Only a call that authenticates as the client spends its budget.
+
+Per realm and client address, QAuth counts only the calls whose client
+authentication fails: `INTROSPECT_RATE_LIMIT` (30 by default) per window.
+Past that count, every introspection call from the address is refused with
+`429` before its credentials are checked, until the window ends. A resource
+server whose credentials are right is never counted there, but it shares the
+refusal with the callers that fail behind the same address.
+
+Size a resource server's budget for the calls its guards make in a window,
+with headroom. With the cache below, each guard process asks about a token
+at most once a minute, but every process that introspects as the client
+spends the same budget: two processes that each see the same 300 tokens make
+600 calls. A process asks again about a token whose answer it dropped to stay
+within its 1,000 answers, and every time with `introspectionCacheTtlMs: 0`.
+So a budget of 600 covers 600 distinct tokens a minute for one process that
+sees at most 1,000 at a time; multiply by the processes. The budget is the
+server's own, so the tokens its callers present still spend
+it: a caller holding more distinct real tokens for the server than its budget
+in a window can make its introspection refuse, which the guard answers with
+`503`, failing closed.
 
 `@qauth-labs/resource-guard` runs either check: `validationMode: 'jwt'` for
 reads and `validationMode: 'introspection'` for writes. In `introspection`
 mode it verifies the bearer locally first, so a token QAuth never signed is
-refused without an introspection call. The guard does not cache introspection
-answers: each `introspection` check is one call to QAuth. A server that caches
-does it in its own code, by the rule above.
+refused without an introspection call, and it caches the answers by the rule
+above:
+
+- Each answer is kept under the SHA-256 of the whole token, for at most
+  `introspectionCacheTtlMs` (60,000 milliseconds by default, and at most
+  that; `0` keeps nothing), and never past the token's `exp`. An active
+  answer without a numeric `exp` is not kept.
+- An `active: false` answer is kept the same way; a failed call, a `429` or
+  a `5xx` is not.
+- Concurrent checks of one token share one call. A guard process keeps up to
+  1,000 answers and drops the oldest first.
+
+A server that wants a shorter window sets `introspectionCacheTtlMs` lower;
+one that caches in its own code does it by the same rule.
 
 ## Signals shorten the window
 

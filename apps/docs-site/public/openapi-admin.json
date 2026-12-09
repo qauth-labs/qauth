@@ -10586,6 +10586,18 @@
               }
             ]
           },
+          "introspectionRateLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "idTokenSignedResponseAlg": {
             "anyOf": [
               {
@@ -10801,6 +10813,11 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 7776000
+          },
+          "introspectionRateLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
           },
           "idTokenSignedResponseAlg": {
             "type": "string",
@@ -11316,6 +11333,19 @@
             ],
             "description": "The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s."
           },
+          "introspectionRateLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client’s own introspection budget: the most token introspection requests it may make per window of the deployment’s INTROSPECT_RATE_WINDOW, counted for the client whatever address it calls from; null for the deployment’s INTROSPECT_CLIENT_RATE_LIMIT."
+          },
           "idTokenSignedResponseAlg": {
             "anyOf": [
               {
@@ -11394,6 +11424,7 @@
           "firstPartyReason",
           "accessTokenLifespanSeconds",
           "refreshTokenLifespanSeconds",
+          "introspectionRateLimit",
           "idTokenSignedResponseAlg",
           "createdAt",
           "updatedAt",
@@ -12619,6 +12650,19 @@
             ],
             "description": "The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s."
           },
+          "introspectionRateLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client’s own introspection budget: the most token introspection requests it may make per window of the deployment’s INTROSPECT_RATE_WINDOW, counted for the client whatever address it calls from; null for the deployment’s INTROSPECT_CLIENT_RATE_LIMIT."
+          },
           "idTokenSignedResponseAlg": {
             "anyOf": [
               {
@@ -12701,6 +12745,7 @@
           "firstPartyReason",
           "accessTokenLifespanSeconds",
           "refreshTokenLifespanSeconds",
+          "introspectionRateLimit",
           "idTokenSignedResponseAlg",
           "createdAt",
           "updatedAt",

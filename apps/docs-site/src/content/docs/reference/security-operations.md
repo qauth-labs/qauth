@@ -482,6 +482,8 @@ ships, and may add cases but never drop one or lower its effects.
 - adds a scope of the qauth: namespace: at least `token-content`.
 - lengthens the access-token lifetime: at least `posture-loosening`.
 - gives the refresh-token lifetime back to the realm's: at least `posture-loosening`.
+- raises the introspection budget: at least `posture-loosening`.
+- gives the introspection budget back to the deployment's: at least `posture-loosening`.
 - adds a scope to a client_credentials client without a list: at least `token-content`.
 - renames a client that obtains admin tokens: at least `administration`.
 

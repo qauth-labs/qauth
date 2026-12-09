@@ -103,6 +103,13 @@ export type OAuthClientLike = {
   accessTokenLifespanSeconds?: number | null;
   refreshTokenLifespanSeconds?: number | null;
   /**
+   * #750 the client's own introspection budget per `INTROSPECT_RATE_WINDOW`,
+   * which an admin sets. NULL, or absent for older callers, ⇒ the
+   * deployment's `INTROSPECT_CLIENT_RATE_LIMIT`. Read through
+   * `introspectionBudgetOf` in `helpers/introspection-budget.ts`.
+   */
+  introspectionRateLimit?: number | null;
+  /**
    * Token endpoint auth method (RFC 7591). `'none'` identifies public
    * clients (PKCE, native/SPA) that present only `client_id` at /token.
    * When absent we conservatively treat the client as confidential.
@@ -272,11 +279,18 @@ export function extractClientCredentials(
  * is computed, and counts the refusal. Only a client that exists, is usable
  * and authenticates with a secret gets that far; every other request is the
  * same `invalid_client` as before.
+ *
+ * `options.beforeSecretCheck`, when given, runs with the client found, once
+ * it may authenticate with a secret, and before its secret is hashed: a
+ * caller refuses there what it would refuse after the check anyway, such as
+ * a client past its introspection budget (#750), without paying for the
+ * hash. What it throws, the call throws.
  */
 export async function authenticateClient(
   fastify: FastifyInstance,
   realmId: string,
-  creds: ExtractedClientCredentials
+  creds: ExtractedClientCredentials,
+  options: { beforeSecretCheck?: (client: OAuthClientLike) => Promise<void> } = {}
 ): Promise<OAuthClientLike> {
   const client = await fastify.repositories.oauthClients.findByClientId(realmId, creds.clientId);
   // A disabled or operator-suspended client authenticates nothing.
@@ -286,6 +300,7 @@ export async function authenticateClient(
   if (!acceptsClientSecret(client.tokenEndpointAuthMethod)) {
     throw new InvalidClientError();
   }
+  await options.beforeSecretCheck?.(client);
   let valid: boolean;
   try {
     valid = await fastify.passwordHasher.verifyPassword(

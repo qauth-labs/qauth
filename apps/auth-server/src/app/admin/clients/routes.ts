@@ -68,6 +68,7 @@ import {
   CLIENT_AUTH_METHODS,
   CLIENT_DESCRIPTION_MAX_LENGTH,
   CLIENT_GRANT_TYPES,
+  CLIENT_INTROSPECTION_RATE_LIMIT_MAX,
   CLIENT_LIST_MAX,
   CLIENT_REFRESH_TOKEN_LIFESPAN_MAX,
   CLIENT_RESPONSE_TYPES,
@@ -188,6 +189,7 @@ const VALUE_SCHEMAS = {
   firstPartyReason: z.string().min(1).max(FIRST_PARTY_REASON_MAX_LENGTH),
   accessTokenLifespanSeconds: z.int().min(1).max(CLIENT_ACCESS_TOKEN_LIFESPAN_MAX),
   refreshTokenLifespanSeconds: z.int().min(1).max(CLIENT_REFRESH_TOKEN_LIFESPAN_MAX),
+  introspectionRateLimit: z.int().min(1).max(CLIENT_INTROSPECTION_RATE_LIMIT_MAX),
   idTokenSignedResponseAlg: idTokenSignedResponseAlgSchema,
 } satisfies Record<PatchableClientField, z.ZodType>;
 
@@ -342,6 +344,7 @@ function columnsOf(client: AdminClient) {
     firstPartyReason: client.firstPartyReason,
     accessTokenLifespanSeconds: client.accessTokenLifespanSeconds,
     refreshTokenLifespanSeconds: client.refreshTokenLifespanSeconds,
+    introspectionRateLimit: client.introspectionRateLimit,
     idTokenSignedResponseAlg: client.idTokenSignedResponseAlg,
   };
 }
@@ -493,6 +496,7 @@ function newClientTemplate(): AdminClient {
     firstPartyReason: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     idTokenSignedResponseAlg: null,
     createdAt: new Date(0).toISOString(),
     updatedAt: new Date(0).toISOString(),

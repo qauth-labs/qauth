@@ -93,6 +93,7 @@ function clientRow(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     firstPartyReason: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
+    introspectionRateLimit: null,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
     lastUsedAt: null,
@@ -177,6 +178,7 @@ describe('the client field table (#632)', () => {
       firstPartyReason: 'security',
       accessTokenLifespanSeconds: 'security-when',
       refreshTokenLifespanSeconds: 'security-when',
+      introspectionRateLimit: 'security-when',
       createdAt: 'read-only',
       updatedAt: 'read-only',
       lastUsedAt: 'read-only',
@@ -304,6 +306,15 @@ describe('the classification of a client update (#632)', () => {
     expect(classify(client(), { accessTokenLifespanSeconds: 300 }).class).toBe('write');
     expect(classify(own, { accessTokenLifespanSeconds: 900 }).class).toBe('security');
     expect(classify(own, { refreshTokenLifespanSeconds: null }).class).toBe('security');
+  });
+
+  it('makes a lower introspection budget a write, and a higher one, a first one or the deployment’s a security change (#750)', () => {
+    const own = client({ introspectionRateLimit: 600 });
+    expect(classify(own, { introspectionRateLimit: 300 }).class).toBe('write');
+    expect(classify(own, { introspectionRateLimit: 6000 }).class).toBe('security');
+    expect(classify(own, { introspectionRateLimit: null }).class).toBe('security');
+    // The deployment's budget is not known here: a first budget may be a raise.
+    expect(classify(client(), { introspectionRateLimit: 300 }).class).toBe('security');
   });
 
   it('makes a scope a write, unless the patch adds one of the qauth: namespace', () => {
