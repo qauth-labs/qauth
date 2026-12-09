@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Signed webhooks in the Standard Webhooks format** ([#538], ADR-018 §3,
+  ADR-019 Decisions 8 and 9, ADR-020 §4). The `delivery` role now sends each
+  event a webhook subscription takes to its URL: a `POST` of the event
+  envelope as JSON with `webhook-id` (the event id), `webhook-timestamp` and
+  `webhook-signature` (`v1,` and the base64 HMAC-SHA256 of
+  `id.timestamp.body`), two signatures during a rotation's overlap. The body
+  is serialized once and those bytes are signed and sent; the signer role
+  signs, and the delivery code has no import path to key-loading code. Every
+  attempt goes through the egress client, which checks the destination's
+  address again (a refused one fails with the class `destination_blocked`),
+  follows no redirect, gives 10 seconds and reads at most 64 KiB of the
+  answer; a `2xx` is delivered. A retry keeps the `webhook-id` with a new
+  timestamp and signature. After `WEBHOOK_DISABLE_AFTER_FAILURES` events in a
+  row (10 by default) fail for good, the subscription is disabled with the
+  reason `consecutive_failures` and the new admin event
+  `webhook.subscription_disabled` is recorded; only the receiver's failures
+  count. Each attempt is kept, with its status code, error class and at most
+  256 characters of the answer: `webhooks.deliveries.list`
+  (`GET …/webhooks/{subscriptionId}/deliveries`, `webhooks.read`) pages them,
+  never with a signature or a whole answer, and
+  `webhooks.deliveries.redeliver`
+  (`POST …/deliveries/{deliveryId}/redeliver`, a security operation with
+  `webhooks.security`) sends a finished delivery again with the same
+  `webhook-id`. Migration 0094 adds `event_delivery_attempts` and two
+  `SECURITY DEFINER` functions, through which `delivery` counts failures and
+  `admin` redelivers with no `UPDATE` on either table; a deployment that
+  applies grants by hand needs the new ones
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#webhook-delivery-needs-migration-0094s-grants)).
+  The new page _Receiving webhooks_ shows how to verify a delivery with the
+  `standardwebhooks` library and with plain OpenSSL.
 - **The approval page: approvals for security operations through the
   Interaction API** ([#617], ADR-019 Decision 7, ADR-020 §3). An approval's
   `approvalUrl`, `GET /approvals/{realmId}/{approvalId}` on the requester's

@@ -10,7 +10,7 @@ import { eventDeliveryPlugin } from '@qauth-labs/fastify-plugin-event-delivery';
 await fastify.register(eventDeliveryPlugin, {
   db: fastify.db, // the delivery role's own database user in a distributed deployment
   signer: fastify.signer, // the role gets only a `delivery` handle of it
-  routes: [], // webhooks (#538) and SSF (#410) plug in here
+  routes: [fastify.webhooks.deliveryRoute], // and back-channel logout (#624), SSF (#410)
   registry: fastify.metrics.registry,
   settings: { maxAttempts: 12 },
 });

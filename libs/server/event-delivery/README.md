@@ -6,9 +6,10 @@ and with the event's own id. Webhooks (#538) and Shared Signals Framework stream
 as routes.
 
 > **Status:** the role and its queue are complete. The auth server starts the role in-process
-> (`@qauth-labs/fastify-plugin-event-delivery`); its one route so far is the SSF route of
-> `@qauth-labs/server-ssf` (#410), present while `SSF_TRANSMITTER_ENABLED` is on. With no route the
-> role does nothing.
+> (`@qauth-labs/fastify-plugin-event-delivery`); its routes are the back-channel logout route of
+> `@qauth-labs/server-backchannel-logout` (#624), the webhook route of `@qauth-labs/server-webhooks`
+> (#538), and the SSF route of `@qauth-labs/server-ssf` (#410), present while
+> `SSF_TRANSMITTER_ENABLED` is on. With no route the role does nothing.
 
 ## Usage
 

@@ -253,6 +253,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       'OpenID Connect Back-Channel Logout 1.0: a client registers `backchannel_logout_uri` (an `https` URI on public addresses), and whenever a session ends, by any path, each client it served gets a signed `logout+jwt` logout token at that URI. The token is queued in the transaction that ends the session and sent by the delivery role through the SSRF-safe egress client, with retries; a failed delivery never holds a sign-out back. Discovery lists `backchannel_logout_supported` and `backchannel_logout_session_supported` (#624).',
   },
   {
+    id: 'signed-webhooks',
+    feature: 'Signed webhooks',
+    state: 'shipped',
+    summary:
+      "A realm's events sent to the webhook subscriptions an admin creates through the admin API (#537, #538): one `POST` per event, signed in the Standard Webhooks format by the signer role, with both signatures during a secret rotation. The delivery role sends them through the SSRF-safe egress client, which checks the destination's address again at every attempt, retries with the same `webhook-id` and a new signature, and disables a subscription after `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row fail, with an admin event. The admin API lists each subscription's deliveries and attempts, never a signature or a whole answer, and sends a finished delivery again.",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
     id: 'upstream-oidc-sign-in',
     feature: 'Upstream OpenID Connect sign-in',
     state: 'partial',
