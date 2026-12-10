@@ -245,6 +245,25 @@ in its first release. It has migrations 0085 to 0096. Read the
   `type:ceremony`, keeps it on the static entry of `libs/ui`. Not shipped:
   no sign-in reaches it until the cut-over, and the auth server goes on
   serving its own `/ui` pages.
+- **The reverse proxy's `/ui/*` rules, checked end to end and from outside**
+  ([#575], ADR-019 Decisions 5 and 6, ADR-020 §1). `docker-compose.yml` runs
+  the reference nginx configuration as the `proxy` service, in the `proxy`
+  profile, with your site files and certificate in `proxy/` (ignored by git)
+  and a fixed address, `<prefix>.20`, for `TRUST_PROXY`.
+  `scripts/check-proxy.mjs <base-url>`, with Node built-ins alone, checks an
+  operator's own deployment from outside: the ceremony headers on `/ui/*`
+  answers, that a `__Host-qauth_*` cookie does not reach the ceremony app
+  (whose `400` would show it did), and that path variants of `/ui/` are
+  routed on the normalised path or refused with `404`. It exits `1` when a
+  check fails. A new CI job, `proxy-headers`, runs the configuration in front
+  of the ceremony-app image, a stub auth server and a hostile stub app that
+  sends a weak CSP and `Cache-Control: public`: the `/ui/*` answers carry the
+  exact policy, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`
+  (a content-hashed asset `immutable`), no QAuth cookie reaches the app, each
+  path variant reaches its own side or neither, the app refuses the request
+  once the cookie strip is taken out, and the script fails against a stack
+  with any one of five rules taken out. The operator page is now "Run QAuth
+  behind a reverse proxy", with the rules as a checklist.
 - **The account console and the admin console, first version** ([#573],
   ADR-019 Decisions 3 and 5, ADR-020 §1, §5 and §6). Two new apps,
   `apps/account-console` and `apps/admin-console`, each a separate,
@@ -6913,6 +6932,7 @@ It adds migrations 0068 and 0069.
 [#571]: https://github.com/qauth-labs/qauth/issues/571
 [#572]: https://github.com/qauth-labs/qauth/issues/572
 [#573]: https://github.com/qauth-labs/qauth/issues/573
+[#575]: https://github.com/qauth-labs/qauth/issues/575
 [#577]: https://github.com/qauth-labs/qauth/issues/577
 [#578]: https://github.com/qauth-labs/qauth/issues/578
 [#589]: https://github.com/qauth-labs/qauth/issues/589
