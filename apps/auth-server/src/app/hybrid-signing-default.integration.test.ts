@@ -373,7 +373,7 @@ describe('hybrid signing on by default (#1195)', () => {
   }, 180_000);
 
   it('moves an upgraded Ed25519-only realm to a pre-published P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, and keeps the old tokens verifying', async () => {
-    // A release before 0.3: hybrid signing off, and the token key in
+    // A release before 0.2.11: hybrid signing off, and the token key in
     // JWT_PRIVATE_KEY, which the first boot imports into the key store.
     const old = await boot(baseEnvironment(requireInfra(), requireJwt()));
     await seedMachineClient(old);
@@ -485,7 +485,7 @@ describe('hybrid signing on by default (#1195)', () => {
   }, 240_000);
 
   it('moves a realm on an Ed25519 and ML-DSA-65 pair to a new P-384, ML-DSA-87 and SLH-DSA-SHA2-128f set, once, and keeps the pair tokens verifying', async () => {
-    // A hybrid deployment of before 0.3: an Ed25519 key and an ML-DSA-65 seed
+    // A hybrid deployment of before 0.2.11: an Ed25519 key and an ML-DSA-65 seed
     // in the key variables, imported as one pair. `ecdsa-p384+ml-dsa-65`
     // names no hash-based set, so the import stores the pair as such a
     // release left it, without an SLH-DSA key beside it.

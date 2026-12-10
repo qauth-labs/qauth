@@ -313,7 +313,7 @@ export const cryptoEnvSchema = z
         code: 'custom',
         path: ['SIGNING_ALGORITHM_MODE'],
         message:
-          `HYBRID_SIGNING_ENABLED is true (its default since 0.3.0 when unset), which requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set, but SIGNING_ALGORITHM_MODE=${configured} names none. ` +
+          `HYBRID_SIGNING_ENABLED is true (its default since 0.2.11 when unset), which requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set, but SIGNING_ALGORITHM_MODE=${configured} names none. ` +
           `To sign classical tokens only, set HYBRID_SIGNING_ENABLED=false. To sign hybrid tokens, remove SIGNING_ALGORITHM_MODE, whose default is then '${DEFAULT_HYBRID_SIGNING_ALGORITHM_MODE}', or set one of ${HYBRID_SIGNING_ALGORITHM_MODES.map((mode) => `'${mode}'`).join(', ')}.`,
       });
     }
@@ -392,7 +392,7 @@ export function signingModeWarnings(
   if (configured !== undefined && Object.hasOwn(LEGACY_SIGNING_ALGORITHM_MODES, configured)) {
     warnings.push({
       variable: 'SIGNING_ALGORITHM_MODE',
-      message: `SIGNING_ALGORITHM_MODE=${configured} is a value of before 0.3.0, read as '${env.SIGNING_ALGORITHM_MODE}': QAuth no longer keeps a realm on Ed25519, so a realm whose token key is Ed25519 moves to a new ${env.HYBRID_SIGNING_ENABLED ? 'P-384 hybrid key set' : 'P-384 key'}, published ahead for the pre-publication window and then switched to. Set SIGNING_ALGORITHM_MODE to '${env.SIGNING_ALGORITHM_MODE}', or remove it to take the default. See ${ADR_005_URL} (the 2026-12-05 amendment).`,
+      message: `SIGNING_ALGORITHM_MODE=${configured} is a value of before 0.2.11, read as '${env.SIGNING_ALGORITHM_MODE}': QAuth no longer keeps a realm on Ed25519, so a realm whose token key is Ed25519 moves to a new ${env.HYBRID_SIGNING_ENABLED ? 'P-384 hybrid key set' : 'P-384 key'}, published ahead for the pre-publication window and then switched to. Set SIGNING_ALGORITHM_MODE to '${env.SIGNING_ALGORITHM_MODE}', or remove it to take the default. See ${ADR_005_URL} (the 2026-12-05 amendment).`,
     });
   }
   if (

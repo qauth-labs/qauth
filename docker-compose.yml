@@ -367,7 +367,7 @@ services:
       # The image's native ML-DSA-65 binding signs. `typescript` lets a signer
       # start without it, the weaker choice (#1197). Unset is `native`.
       ML_DSA_BACKEND:
-      # Removed (PQC_SELF_CONTAINED_ACK in 0.2.4, PQC_TOKEN_DELIVERY in 0.3.0)
+      # Removed (PQC_SELF_CONTAINED_ACK in 0.2.4, PQC_TOKEN_DELIVERY in 0.2.11)
       # and forwarded only so that a value left in .env stops the boot with a
       # message naming how the signature reaches a verifier, instead of being
       # dropped here unnoticed. Blank is unset.

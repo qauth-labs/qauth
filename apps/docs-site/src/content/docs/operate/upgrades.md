@@ -2113,7 +2113,7 @@ With hybrid signing on, a `JWT_PRIVATE_KEY` that holds the realm's lone
 Ed25519 or P-384 key stops the boot:
 
 ```text
-JWT_PRIVATE_KEY holds the realm's EdDSA token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ...
+JWT_PRIVATE_KEY holds the realm's EdDSA token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.2.11). ...
 ```
 
 Remove the variable, with `JWT_PUBLIC_KEY`, and the realm moves to a set it

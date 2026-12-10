@@ -99,7 +99,7 @@ describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
     (value) => {
       const refuse = () => refuseRemovedKeys({ PQC_TOKEN_DELIVERY: value });
       expect(refuse).toThrow(RemovedConfigKeyError);
-      expect(refuse).toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0 and is set.');
+      expect(refuse).toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.');
       expect(refuse).toThrow('introspection returns it as pqc_signature');
       expect(refuse).toThrow('GET /pqc/signature');
       expect(refuse).toThrow('Unset PQC_TOKEN_DELIVERY.');
@@ -113,7 +113,7 @@ describe('refuseRemovedKeys (PQC_TOKEN_DELIVERY)', () => {
   it('runs before the schema, in readConfiguredEnv', () => {
     expect(() =>
       readConfiguredEnv(CONFIG_KEY_REGISTRY, { PQC_TOKEN_DELIVERY: 'reference' })
-    ).toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0');
+    ).toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11');
   });
 });
 

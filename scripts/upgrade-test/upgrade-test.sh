@@ -222,7 +222,7 @@ start_server() {
   # earlier release ignores both keys. Sign-up is open (ALLOW_SIGN_UP): the
   # scenario makes its accounts through POST /auth/register, which a realm's
   # closed sign-up refuses from 0.2.1; an earlier release ignores the key.
-  # Hybrid signing is off (HYBRID_SIGNING_ENABLED, on by default from 0.3.0,
+  # Hybrid signing is off (HYBRID_SIGNING_ENABLED, on by default from 0.2.11,
   # #1195): every server signs with the Ed25519 key of JWT_PRIVATE_KEY, which
   # a baseline from before the key store (#485) holds only there, and a key a
   # variable holds is never moved to a hybrid set: with hybrid signing on, a

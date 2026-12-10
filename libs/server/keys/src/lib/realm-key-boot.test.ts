@@ -476,7 +476,7 @@ describe('bootRealmKeys — the move to the default key set (#1195)', () => {
   ];
   const WEEK = 7 * 86_400_000;
 
-  /** A realm as a release before 0.3.0 left it: an Ed25519 token key it generated. */
+  /** A realm as a release before 0.2.11 left it: an Ed25519 token key it generated. */
   async function ed25519Realm(store: MemoryKeyStore, hybrid = false) {
     await boot(store, {
       enabledSignatureAlgorithms: hybrid ? HYBRID_CAPABLE : ED25519_ONLY,

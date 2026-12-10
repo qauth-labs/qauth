@@ -177,7 +177,7 @@ describe('cryptoEnvSchema (HYBRID_SIGNING_ENABLED coupling — #245)', () => {
           JWT_MLDSA_PRIVATE_KEY: SEED,
         })
       ).toThrow(
-        `HYBRID_SIGNING_ENABLED is true (its default since 0.3.0 when unset), which requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set, but SIGNING_ALGORITHM_MODE=${mode} names none. To sign classical tokens only, set HYBRID_SIGNING_ENABLED=false. To sign hybrid tokens, remove SIGNING_ALGORITHM_MODE, whose default is then 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', or set one of 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'.`
+        `HYBRID_SIGNING_ENABLED is true (its default since 0.2.11 when unset), which requires a SIGNING_ALGORITHM_MODE that names an ML-DSA set, but SIGNING_ALGORITHM_MODE=${mode} names none. To sign classical tokens only, set HYBRID_SIGNING_ENABLED=false. To sign hybrid tokens, remove SIGNING_ALGORITHM_MODE, whose default is then 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', or set one of 'ecdsa-p384+ml-dsa-65', 'ecdsa-p384+ml-dsa-87', 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f', 'ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f'.`
       );
     }
   );
@@ -383,7 +383,7 @@ describe('signingModeWarnings (#1195)', () => {
       SIGNING_ALGORITHM_MODE: 'ed25519',
     });
     expect(classical).toContain(
-      "SIGNING_ALGORITHM_MODE=ed25519 is a value of before 0.3.0, read as 'ecdsa-p384'"
+      "SIGNING_ALGORITHM_MODE=ed25519 is a value of before 0.2.11, read as 'ecdsa-p384'"
     );
     expect(classical).toContain('a new P-384 key,');
     expect(classical).toContain(
@@ -397,7 +397,7 @@ describe('signingModeWarnings (#1195)', () => {
     // Read as the default mode, which names the hash-based set: one warning.
     expect(hybrid).toHaveLength(1);
     expect(hybrid[0]).toContain(
-      "SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 is a value of before 0.3.0, read as 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f'"
+      "SIGNING_ALGORITHM_MODE=ed25519+ml-dsa-65 is a value of before 0.2.11, read as 'ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f'"
     );
     expect(hybrid[0]).toContain('a new P-384 hybrid key set');
   });

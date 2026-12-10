@@ -22,7 +22,7 @@ QAuth signs tokens with these key types:
 | Key                          | Variable needed?                                                                    | Signs                                                                                                  |
 | ---------------------------  | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | ES384 (P-384)                | No — generated for a fresh realm                                                    | Access tokens; ID tokens when the realm has no RS256 key                                               |
-| EdDSA (Ed25519)              | Only to keep a key you hold: no realm gets a new one since 0.3.0 (#1195)            | What the P-384 key signs, for a realm of an earlier release until it moves                             |
+| EdDSA (Ed25519)              | Only to keep a key you hold: no realm gets a new one since 0.2.11 (#1195)           | What the P-384 key signs, for a realm of an earlier release until it moves                             |
 | RS256                        | No — generated for a fresh realm; import one to keep yours                          | ID tokens and logout tokens, when the realm has one; access tokens for a resource that asks (#1177)    |
 | ML-DSA-87, SLH-DSA-SHA2-128f | No — generated with each classical key while hybrid signing is on, as by default    | The post-quantum signatures of every hybrid token; an ML-DSA-65 seed may be imported instead           |
 
@@ -616,7 +616,7 @@ signature is 4627 bytes against 3309, and its public key 2592 bytes against
 1.7 KB, and the JWKS by about 0.9 KB per pair
 ([ADR-005](/reference/records/adr/005-pqc-hybrid-signing/),
 the #1245/#1198 amendment). Every `SIGNING_ALGORITHM_MODE` that names an
-ML-DSA set enables both. Since 0.3.0 the default mode gives a new set an
+ML-DSA set enables both. Since 0.2.11 the default mode gives a new set an
 ML-DSA-87 key (#1195); a realm with an ML-DSA-65 key keeps that parameter set
 at its rotations.
 
@@ -992,7 +992,7 @@ writes this format.
 ### EdDSA (Ed25519)
 
 Signed access tokens, and ID tokens whenever the realm has no RS256 key,
-before 0.3.0. No realm gets a new Ed25519 key since then (#1195): a realm that
+before 0.2.11. No realm gets a new Ed25519 key since then (#1195): a realm that
 holds one moves to a P-384 key set, and signs with its Ed25519 key until the
 switch. Set a variable only to bring the key a deployment already signs with:
 with hybrid signing on, a lone Ed25519 key in `JWT_PRIVATE_KEY` stops the
@@ -1018,7 +1018,7 @@ The plugin no longer holds a key, so that failure no longer happens.
 Signs access tokens, except those for a registered resource that asks for
 RS256 ([below](#access-tokens-for-a-resource-that-verifies-rsa-only)), and ID
 tokens whenever the realm has no RS256 key (#1245). A fresh realm gets one
-generated under every mode since 0.3.0 (#1195). The JWKS publishes it as
+generated under every mode since 0.2.11 (#1195). The JWKS publishes it as
 `kty: "EC"`, `crv: "P-384"`, `alg: "ES384"`, with `pqc_algs`, the
 post-quantum algorithms of its set.
 
@@ -1137,7 +1137,7 @@ the realm's key of that set, and introspection reports them active. See
 
 ### ML-DSA-65 seed — only with hybrid signing
 
-Only used when `HYBRID_SIGNING_ENABLED=true`, the default since 0.3.0
+Only used when `HYBRID_SIGNING_ENABLED=true`, the default since 0.2.11
 (#1195). A fresh realm gets its set generated; set the variable to import a
 seed you already have, together with `JWT_PRIVATE_KEY`. An imported pair is
 kept as it is, with a warning at every boot, and never moves to the mode's
@@ -1198,7 +1198,7 @@ configuration registry and the two adapters' settings.
 | `JWT_RS256_KID`                   | the key's thumbprint                                                           | RS256: the imported key's `kid`                                                  |
 | `JWT_MLDSA_PRIVATE_KEY` / `_PATH` | none                                                                           | ML-DSA: imported with `JWT_PRIVATE_KEY` as a hybrid pair when set                |
 | `JWT_MLDSA_KID`                   | the key's thumbprint                                                           | ML-DSA: the imported key's `kid`                                                 |
-| `HYBRID_SIGNING_ENABLED`          | `true` (since 0.3.0)                                                           | Signs hybrid access tokens                                                       |
+| `HYBRID_SIGNING_ENABLED`          | `true` (since 0.2.11)                                                          | Signs hybrid access tokens                                                       |
 | `SIGNING_ALGORITHM_MODE`          | `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`; `ecdsa-p384` with hybrid signing off | Must name an ML-DSA set for hybrid signing                                       |
 | `KEY_ROTATION_PERIOD_DAYS`        | `90`                                                                           | The days a key serves before the scheduled rotation replaces it                  |
 | `KEY_PREPUBLISH_DAYS`             | `7`                                                                            | The days a `next` key is published before it signs; at most the period           |

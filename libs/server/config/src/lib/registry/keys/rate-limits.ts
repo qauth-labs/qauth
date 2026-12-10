@@ -232,7 +232,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     digest: 'shared',
     owner: 'rate-limits',
     default: '600',
-    since: '0.3.0',
+    since: '0.2.11',
     docs: "The most introspection requests one authenticated client may make per window, unless the client has a budget of its own (`introspectionRateLimit` in the admin API): a resource server's calls count against its own client only.",
   },
   {

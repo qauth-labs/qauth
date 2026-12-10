@@ -770,7 +770,7 @@ const DEFAULT_MODE: readonly SignatureAlgorithm[] = [
 const START = T0 + DAY;
 
 /**
- * A realm as a release before 0.3.0 made it (an Ed25519 token key alone), and
+ * A realm as a release before 0.2.11 made it (an Ed25519 token key alone), and
  * the rotation and signer of the default mode. `hold`: the realm's Ed25519
  * token key is one a key variable holds.
  */
@@ -778,7 +778,7 @@ async function movingWorld(hold = false) {
   const keys = createMemoryKeyStore();
   const kekProvider = localProvider({ KEK: KEK_A });
   const clock = { now: T0 };
-  // The realm as a release before 0.3.0 made it.
+  // The realm as a release before 0.2.11 made it.
   await createKeyFactory({
     store: keys,
     kekProvider,

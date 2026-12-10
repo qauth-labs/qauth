@@ -410,7 +410,7 @@ describe('PQC delivery settings, removed keys, stop the boot (#875, #1232)', () 
       });
 
       const boot = import('./env');
-      await expect(boot).rejects.toThrow('PQC_TOKEN_DELIVERY was removed in 0.3.0 and is set.');
+      await expect(boot).rejects.toThrow('PQC_TOKEN_DELIVERY was removed in 0.2.11 and is set.');
       await expect(boot).rejects.toThrow('GET /pqc/signature');
     }
   );

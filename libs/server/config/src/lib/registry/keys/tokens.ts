@@ -53,10 +53,10 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: {
       computed:
-        'since 0.3.0, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` while hybrid signing is on, as it is by default, and `ecdsa-p384` with `HYBRID_SIGNING_ENABLED=false`; `ed25519` before',
+        'since 0.2.11, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` while hybrid signing is on, as it is by default, and `ecdsa-p384` with `HYBRID_SIGNING_ENABLED=false`; `ed25519` before',
     },
     since: '0.1.0',
-    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ecdsa-p384`, `ecdsa-p384+ml-dsa-65`, `ecdsa-p384+ml-dsa-87`, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` or `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`; every value enables both classical algorithms, ECDSA P-384 (`ES384`) and Ed25519 (`EdDSA`), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid set may have, ML-DSA-65 and ML-DSA-87, and the hash-based SLH-DSA-SHA2-128f, so a realm keeps verifying and rotating the keys it has; the ML-DSA set the value names is the one a realm's new hybrid sets get, and a value ending in `+slh-dsa-sha2-128f` gives each new set an SLH-DSA-SHA2-128f key as its third key, so the realm's hybrid tokens carry a hash-based signature too (a hybrid value without it boots with a warning); since 0.3.0 a realm whose active token key is Ed25519 moves once to a new P-384 key, with a new ML-DSA and SLH-DSA key while hybrid signing is on, published ahead for `KEY_PREPUBLISH_DAYS` and then switched to, unless a key variable holds its Ed25519 key, and `ed25519` and `ed25519+ml-dsa-65`, the values of before, boot with a warning, read as `ecdsa-p384` and `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`.",
+    docs: "Which signature algorithms are enabled, and which a realm's new keys get: `ecdsa-p384`, `ecdsa-p384+ml-dsa-65`, `ecdsa-p384+ml-dsa-87`, `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` or `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`; every value enables both classical algorithms, ECDSA P-384 (`ES384`) and Ed25519 (`EdDSA`), and every value with `+ml-dsa-` both ML-DSA parameter sets a hybrid set may have, ML-DSA-65 and ML-DSA-87, and the hash-based SLH-DSA-SHA2-128f, so a realm keeps verifying and rotating the keys it has; the ML-DSA set the value names is the one a realm's new hybrid sets get, and a value ending in `+slh-dsa-sha2-128f` gives each new set an SLH-DSA-SHA2-128f key as its third key, so the realm's hybrid tokens carry a hash-based signature too (a hybrid value without it boots with a warning); since 0.2.11 a realm whose active token key is Ed25519 moves once to a new P-384 key, with a new ML-DSA and SLH-DSA key while hybrid signing is on, published ahead for `KEY_PREPUBLISH_DAYS` and then switched to, unless a key variable holds its Ed25519 key, and `ed25519` and `ed25519+ml-dsa-65`, the values of before, boot with a warning, read as `ecdsa-p384` and `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f`.",
   },
   {
     name: 'HYBRID_SIGNING_ENABLED',
@@ -66,7 +66,7 @@ export const TOKEN_KEYS = defineKeys([
     owner: 'signing',
     default: 'true',
     since: '0.1.0',
-    docs: "Hybrid signing, on by default since 0.3.0 (`false` before): each access token carries a classical signature (P-384, or Ed25519 on a realm not moved yet) with an ML-DSA one, and a hash-based SLH-DSA-SHA2-128f one where the realm's key set has that key, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (unset, the mode follows this switch); set `false` to opt out and sign classical tokens only, with a P-384 key; `true`, or this switch left unset, with a `SIGNING_ALGORITHM_MODE` that names no ML-DSA set stops the boot; every process of a deployment must hold the same value, which the configuration digest compares.",
+    docs: "Hybrid signing, on by default since 0.2.11 (`false` before): each access token carries a classical signature (P-384, or Ed25519 on a realm not moved yet) with an ML-DSA one, and a hash-based SLH-DSA-SHA2-128f one where the realm's key set has that key, which requires a `SIGNING_ALGORITHM_MODE` that names an ML-DSA set (unset, the mode follows this switch); set `false` to opt out and sign classical tokens only, with a P-384 key; `true`, or this switch left unset, with a `SIGNING_ALGORITHM_MODE` that names no ML-DSA set stops the boot; every process of a deployment must hold the same value, which the configuration digest compares.",
   },
   {
     name: 'ML_DSA_BACKEND',
@@ -75,7 +75,7 @@ export const TOKEN_KEYS = defineKeys([
     digest: 'node',
     owner: 'signing',
     default: 'native',
-    since: '0.3.0',
+    since: '0.2.11',
     docs: 'Which ML-DSA backend may sign: `native`, the native binding the published image ships, without which a process that holds the `signer` role and has ML-DSA enabled refuses to start, or `typescript`, a weaker choice that lets such a process start without the binding and sign with `@noble/post-quantum`, which has not been independently audited and does not claim constant-time execution; the native binding signs wherever it loads, whichever value is set.',
   },
   {
@@ -85,7 +85,7 @@ export const TOKEN_KEYS = defineKeys([
     digest: 'node',
     owner: 'signing',
     default: { computed: 'the available parallelism minus one, at least 1' },
-    since: '0.3.0',
+    since: '0.2.11',
     docs: "How many worker threads, 1 to 256, make the hash-based SLH-DSA-SHA2-128f signatures of hybrid tokens in a process that holds the `signer` role, each about 40 signatures a second, off the event loop and off libuv's thread pool; each realm queues at most 32 signatures per thread, and a request that needs a new token while its realm's queue is full is answered `503` with `Retry-After`, so a token is never issued without the hash-based signature its key set makes.",
   },
   {
@@ -96,7 +96,7 @@ export const TOKEN_KEYS = defineKeys([
     default: { computed: 'none; the key store holds the signing keys' },
     since: '0.1.0',
     secret: true,
-    docs: "An Ed25519 or, since 0.3.0, an EC P-384 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active classical token key, Ed25519 or P-384, whichever the realm has (a realm signs with one classical algorithm, so a P-384 key in place of an Ed25519 one moves the realm to ES384, and the Ed25519 key, retired, verifies no more tokens); tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
+    docs: "An Ed25519 or, since 0.2.11, an EC P-384 private key, PEM, imported into the default realm's key store when the store lacks it, where it replaces the active classical token key, Ed25519 or P-384, whichever the realm has (a realm signs with one classical algorithm, so a P-384 key in place of an Ed25519 one moves the realm to ES384, and the Ed25519 key, retired, verifies no more tokens); tokens are signed with the stored key; only a process that holds the `signer` role may have it.",
   },
   {
     name: 'JWT_PRIVATE_KEY_PATH',

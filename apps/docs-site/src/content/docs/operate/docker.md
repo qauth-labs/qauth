@@ -1013,7 +1013,7 @@ for the resolution model.
 
 ### Post-quantum hybrid signing (ADR-005)
 
-**On by default** since 0.3.0 (#1195): each realm's token keys are a P-384,
+**On by default** since 0.2.11 (#1195): each realm's token keys are a P-384,
 an ML-DSA-87 and an SLH-DSA-SHA2-128f key, generated in the key store, and its
 access tokens are `ES384` JWSs with two detached post-quantum signatures. A
 realm of an earlier release moves to such a set once. See the
@@ -1029,7 +1029,7 @@ realm of an earlier release moves to such a set once. See the
 
 The bearer stays a small classical JWS: a verifier gets the post-quantum
 signatures from introspection or from `GET /pqc/signature`, and no setting
-chooses how. `PQC_TOKEN_DELIVERY` was removed in 0.3.0 and stops the boot when
+chooses how. `PQC_TOKEN_DELIVERY` was removed in 0.2.11 and stops the boot when
 set. With hybrid signing on, a `JWT_PRIVATE_KEY` that holds a lone classical
 key stops the boot: remove it, or set `HYBRID_SIGNING_ENABLED=false`.
 
