@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-10'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -1892,6 +1892,24 @@ you mean to cut off, once every node runs this release, run
 `db:suspend-oauth-client` and then `db:suspend-oauth-client --lift`: that
 records the time now and ends everything the client holds.
 
+### Migration 0086 and access tokens for a resource that verifies RSA only
+
+Migration 0086 ([#1177](https://github.com/qauth-labs/qauth/issues/1177))
+adds `protected_resources.access_token_signing_alg`, the algorithm a
+registered resource's access tokens are signed with: empty for the realm's own
+algorithm, or `RS256`
+([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)).
+Every resource reads empty after the upgrade and keeps the tokens it got. The
+column is nullable with no default, so the migration changes the catalog only,
+and no grant changes: `web` and `api` read the table and `admin` writes it, as
+before.
+
+During a rolling upgrade a node of the previous release does not read the
+column: it signs a resource's access tokens with the realm's own key whatever
+the resource registered, and its admin API, seed manifest and realm file do
+not take the algorithm. Register `RS256` for a resource once every node runs
+this release.
+
 ### The post-quantum signature store moves to the token's digest
 
 `PQC_TOKEN_DELIVERY` is removed
@@ -1977,6 +1995,22 @@ logout delivery fails with `permission denied for table oauth_clients` and is
 retried until its attempts run out; the delivery role logs
 `a delivery route threw`.
 
+### Registration refuses an ID token algorithm the realm does not sign with
+
+A client may now register `id_token_signed_response_alg`
+([#1241](https://github.com/qauth-labs/qauth/issues/1241)) through dynamic
+registration, the admin API (`idTokenSignedResponseAlg`) and the realm file:
+`RS256`, `ES384`, `EdDSA`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`. The
+previous release ignored the member. This release refuses a value the realm
+does not sign ID tokens with, at dynamic registration with
+`invalid_client_metadata`: a client library that sends its default, such as
+`RS256` to a realm without an RS256 key, registered before and is now refused.
+Such a client registers without the member, or with an algorithm that the
+realm's discovery document lists in `id_token_signing_alg_values_supported`.
+A client registered before the upgrade holds no value and gets the ID tokens
+it got before. During a rolling upgrade, a node of the previous release still
+registers such a client and ignores the member.
+
 ### The realm lifecycle runs through migration 0088's functions
 
 The admin API's realm lifecycle operations
@@ -2043,6 +2077,24 @@ column: an agent's code approved on the new version with the box unticked and
 redeemed on a node of the previous release still gets a refresh token under a
 consent stored before, as it did before this release. The rule holds once no
 node of the previous release serves `/oauth/token`.
+
+### Migration 0090 copies each key's set to the published keys
+
+Migration 0090 ([#1248](https://github.com/qauth-labs/qauth/issues/1248))
+adds `realm_public_keys.pair_id`, the hybrid set a published key belongs to.
+The server's check of its own hybrid tokens requires every signature of the
+set that signed a token, and every role but the signer reads the published
+keys, never `realm_keys`, so the published row carries a copy of its key's
+set. The migration fills it for every key that has a set, a few rows per realm,
+and a trigger copies it on every insert from then on: a node of the previous
+release, which never names the column, publishes its keys with their set
+during a rolling upgrade. No grant changes.
+
+The new column takes a lock on `realm_public_keys` that is held until the
+migration run commits, since the runner applies every pending migration in one
+transaction: no key is published or read from the table until then, so a
+request that reads the realm's keys from the database, such as a JWKS
+request, waits for the run.
 
 ### Hybrid signing is on by default
 
@@ -2140,6 +2192,39 @@ or a node without roles, now signs ML-DSA by default, and refuses to start
 without the native binding, which the published image ships. A build from
 source, or a platform the binding is not built for, sets
 `ML_DSA_BACKEND=typescript`, the weaker backend, or turns hybrid signing off.
+Building the image from source now builds the binding too
+([#1196](https://github.com/qauth-labs/qauth/issues/1196)): its builder stage
+installs the pinned Rust toolchain and fetches the crate's locked
+dependencies, which adds minutes to a cold build. At boot the server compares
+the binding with its SHA-256 sidecar before it loads it, and a binding that
+does not match or does not load stops the boot
+([Published images](/operate/images/#the-native-ml-dsa-65-binding)).
+
+**The signing pool.** The SLH-DSA-SHA2-128f signature of each hybrid token is
+made on a pool of worker threads of the `signer` role, sized by
+`PQC_HBS_SIGNING_THREADS`: by default the available parallelism minus one, at
+least 1 ([#1248](https://github.com/qauth-labs/qauth/issues/1248)). Each
+realm queues at most 32 signatures per thread. With its queue full, or after a
+signature has waited 1 s for a thread, a token request is answered `503` with
+`Retry-After` and no token, and the signer logs `pqc_hbs_signing_queue_full`.
+Size the pool for your peak as
+[A set with an SLH-DSA key](/operate/pqc-runbook/#a-set-with-an-slh-dsa-key)
+says.
+
+**Token responses.** Every response that hands out a hybrid access token
+carries its ML-DSA signature beside it, as `access_token_pqc_signature`
+([#1233](https://github.com/qauth-labs/qauth/issues/1233)): about 6.2 KB
+more with the default ML-DSA-87 key. A client that does not know the member
+ignores it.
+
+**Wallet federation.** With `WALLET_FEDERATION_ENABLED` on, the boot check of
+the `oid4vp-1.0-base` verifier profile counts an Ed25519 token key of the
+default realm as its signing capability, and not a P-384 one
+([Keys](/operate/keys/#es384-p-384)). Once the default realm has switched to
+its P-384 set, with hybrid signing on or off, a boot without the verifier's
+certificate chain and its ES256 key (`OID4VP_VERIFIER_CERTIFICATE_CHAIN`,
+`OID4VP_VERIFIER_TRUST_ANCHORS` and `OID4VP_VERIFIER_SIGNING_KEY`) stops.
+Provide them before the switch.
 
 **Redis.** Every live hybrid access token keeps its signatures in Redis: about
 29 KB with an SLH-DSA key, 278 MiB for 10 000 live tokens and 2.7 GiB for
@@ -2235,6 +2320,40 @@ as the access token of its sign-in, a logout token until its `exp`, a SET's
 delivery attempt for 24 hours. A sign-in keeps twice what it kept before
 ([Sizing](/operate/pqc-runbook/#sizing)).
 
+### Each resource server has its own introspection budget: migration 0092
+
+`POST /oauth/introspect` allowed 30 requests a minute per realm and client
+address, so the resource servers behind one address shared one bucket
+([#750](https://github.com/qauth-labs/qauth/issues/750),
+[The introspection budget](/operate/token-checks/#the-introspection-budget)).
+This release authenticates the client first and counts each request against
+that client's own budget:
+
+- **`INTROSPECT_CLIENT_RATE_LIMIT`**, new: 600 requests per
+  `INTROSPECT_RATE_WINDOW` by default, for every client.
+- **A client's own `introspectionRateLimit`**, which an admin sets through the
+  admin API's client operations; raising it is a security change. Migration
+  0092 adds its column, `oauth_clients.introspection_rate_limit`, empty for
+  every client, so each takes the deployment's budget.
+- **`INTROSPECT_RATE_LIMIT`**, 30 by default, now counts per address only the
+  requests whose client authentication fails. Past it, the address is refused
+  with `429` before any secret is checked.
+
+A deployment that raised `INTROSPECT_RATE_LIMIT` for its resource servers
+moves that value to `INTROSPECT_CLIENT_RATE_LIMIT`, or to each client's
+`introspectionRateLimit`: past the new budget, a resource server is refused
+with `429`.
+
+The migration adds a nullable column with no default and a `CHECK` it adds
+`NOT VALID`, so it rewrites and scans nothing. No grant changes. During a
+rolling upgrade a node of the previous release counts introspection per
+address, as before, until every node runs this release.
+
+`@qauth-labs/resource-guard` of this release keeps each introspection answer
+for at most 60 seconds (`introspectionCacheTtlMs`), never past the token's
+`exp`. A guard in `introspection` mode therefore sees a revocation within 60
+seconds, not at once. `introspectionCacheTtlMs: 0` keeps nothing.
+
 ### The approval page decides approvals through migration 0093's functions
 
 The approval page ([#617](https://github.com/qauth-labs/qauth/issues/617),
@@ -2310,6 +2429,169 @@ GRANT EXECUTE ON FUNCTION "event_deliveries_redeliver"(uuid, uuid, uuid, bigint)
 Nothing checks the grants at boot. Without them the `delivery` role logs
 `permission denied` and sends no webhook, and the delivery history and a
 redelivery fail with `500`; no other route needs them.
+
+### A first-party client's refresh family follows its session: migration 0095
+
+**Breaking** for an operator's first-party client whose users remembered a
+consent for it ([#958](https://github.com/qauth-labs/qauth/issues/958),
+[A first-party client](/integrate/hosted-ui/#a-first-party-client)). Such a
+client skips the consent screen by the operator's administrative consent,
+which the previous release never stored: its code got the access token alone,
+or a refresh token under a consent the user had once remembered for the
+client, which then lived as long as that consent.
+
+This release records what authorized each code, and starts a refresh family
+for a code that the administrative consent let through: for a client whose
+`grant_types` list `refresh_token`, only while its first-party profile still
+resolves, none of its scopes is dangerous or a reserved `qauth:admin:*` scope,
+and the browser session behind the code is live. The family ends no later
+than that session, even in a realm without `sso_max_lifespan`: its next
+refresh once the session has ended, or once the profile no longer resolves,
+fails with `invalid_grant` and revokes it (`token.request_failed` with
+`refresh_family_session_ended` or `administrative_consent_lapsed`). A consent
+the user remembered no longer stands in for it, so a family started after the
+upgrade lasts no longer than the sign-in it came from. Families started
+before the upgrade keep their behaviour.
+
+**Migration 0095** adds `authorization_codes.consent_basis` and
+`refresh_tokens.consent_basis`, `user` or `administrative`, and an index of
+`session_refresh_families` by family. Every code and family stored before
+reads `user`. Each column comes with a constant default, so no row is
+rewritten, but the migration locks `authorization_codes` and `refresh_tokens`
+and then builds the index, and the runner holds those locks until the
+migration run commits: until then no code is minted or redeemed, no refresh
+token is used, and no session's family link is written or purged. No grant
+changes: the trigger the migration adds runs with the rights of the `web` and
+`api` roles, which read both tables.
+
+**During a rolling upgrade**, or after a rollback that leaves the migration in
+place, a node of the previous release still starts and rotates a family under
+a user's consent, as the trigger fills the column for it. Two of its writes
+fail with a server error instead, since it checks none of an administrative
+family's bounds:
+
+- starting a family from a code the administrative consent let through. The
+  code stays unspent, and a node of this release can still redeem it;
+- refreshing an administrative family. The client then signs the user in
+  again.
+
+Keep the rollout of the nodes that serve `/oauth/token` short.
+
+### CIMD clients are read by draft `-03`
+
+QAuth now reads a client's metadata document by draft `-03` of the Client ID
+Metadata Document specification
+([#1178](https://github.com/qauth-labs/qauth/issues/1178),
+[Client ID Metadata Documents](/operate/docker/#client-id-metadata-documents-cimd));
+the citation stays at `-00`, which MCP names. Ask the owners of the CIMD
+clients your realms trust to check their documents against these rules before
+you upgrade:
+
+- **Client authentication.** It comes from
+  `token_endpoint_auth_methods_supported`, else `token_endpoint_auth_method`,
+  else `none`, and QAuth picks `private_key_jwt` when the document offers it;
+  the document must then publish `jwks` or `jwks_uri`. A document that
+  declares `private_key_jwt` without keys, offers only methods QAuth does not
+  support (such as `client_secret_basic`), or names a
+  `token_endpoint_auth_method` its `token_endpoint_auth_methods_supported`
+  does not list, is refused with `invalid_client`; the previous release made
+  it a public client. A client already stored is read again at its next
+  request: a public client whose document offers `private_key_jwt` with keys
+  becomes a `private_key_jwt` client, and its requests without an assertion, a
+  public refresh included, get `invalid_client`.
+- **Answers.** `/oauth/authorize` answers a refused document `invalid_client`
+  (HTTP `400`) instead of `invalid_request`, and a document it cannot fetch
+  `503` with `Retry-After`; neither redirects to the client. A fetch that
+  fails for a reason that may pass (a timeout, a network error, a `429`, a
+  `5xx`) no longer refuses the client: the last valid copy of its document is
+  served for up to `CIMD_CACHE_MAX_TTL` past its own cache lifetime, and
+  without one the token endpoint answers `503`.
+- **The `client_id`.** One that is not already in the form QAuth fetches (an
+  upper-case host, the default port `:443`, a dot segment, an empty userinfo,
+  a trailing `#`) is no longer a CIMD client, and the seed manifest's
+  `cimd_clients` refuses it. One equal to the realm's issuer, to a trusted
+  ID-JAG issuer while ID-JAG is on, or to a protected resource of the realm is
+  refused before any fetch.
+- **Refresh tokens.** When a client's document comes back naming another
+  `client_id`, the refresh tokens stored under its URL are revoked
+  (`cimd_client_id_mismatch`). A transient fetch failure revokes nothing.
+- **Client assertions.** For every client, CIMD or not, an assertion whose
+  `typ` names another kind of JWT (`at+jwt`, a DPoP proof, a logout token) is
+  refused; `JWT`, `client-authentication+jwt` and no `typ` are accepted.
+
+### A secret with a client assertion is refused at revocation and introspection
+
+`/oauth/revoke` and `/oauth/introspect` take `private_key_jwt` from this
+release ([#626](https://github.com/qauth-labs/qauth/issues/626)), by the
+token endpoint's rules: a request carries one authentication method, and a
+client uses only the method it registered. A client that authenticates with
+its secret and also sends `client_assertion` or `client_assertion_type` is
+now refused with `invalid_client`; the previous release ignored them. Discovery
+adds `private_key_jwt` to both endpoints' authentication methods. During a
+rolling upgrade a node of the previous release does not take an assertion at
+either endpoint: a `private_key_jwt` client revokes and introspects with one
+once every node runs this release.
+
+### Several accounts in one browser
+
+A browser now keeps a session for each of up to five accounts of a realm
+([#548](https://github.com/qauth-labs/qauth/issues/548)). A relying party
+sees:
+
+- **`/oauth/authorize`** picks the account a `login_hint` or a verified
+  `id_token_hint` issued to the client names, among the browser's accounts.
+  `prompt=none` with several accounts signed in and no hint is answered
+  `account_selection_required`, and a hint that names no signed-in account
+  `login_required`. `prompt=select_account` is accepted and leads to the
+  sign-in page; discovery does not list it.
+- **A sign-out ends only the accounts it names.** RP-initiated logout with a
+  valid `id_token_hint`, the hosted account page, `POST /auth/logout` and "Not
+  you?" end that account's sessions, and the session cookie is cleared only
+  when no account is left on it.
+- **A sign-in asked for again** (`prompt=login`, a `max_age` or a dangerous
+  scope) to an account the browser holds ends its older session as `reset`,
+  which sends a back-channel logout to each app that session signed in to.
+
+During a rolling upgrade a node of the previous release acts on the account
+the browser acts as alone. A sign-in there writes a cookie that names its one
+session, and a sign-out there clears the cookie: the browser's other accounts
+drop out of it, and their users sign in again. Their sessions are not ended
+by it.
+
+### Import plans made before the upgrade are made again
+
+Each change of an import plan now carries `selected`, and the
+`environmentBound` mark of a redirect URI change is precise
+([#555](https://github.com/qauth-labs/qauth/issues/555),
+[Promotion](/operate/sandbox-realm/#promotion)), so the digest of a plan
+differs from the one the previous release gave for the same file. A dry run
+made before the upgrade answers `409 plan_changed` at its apply: run it again.
+An import approval filed before the upgrade cannot be used: file it again.
+
+### `token.introspected` is recorded once per token and client
+
+`/oauth/introspect` records `token.introspected` for a resource server's first
+introspection of a token, and nothing for a repeat while the token lives
+([#1225](https://github.com/qauth-labs/qauth/issues/1225)); another client
+introspecting the same token records its own. A subscriber, an export or a
+dashboard that counts the event counts introspected tokens per resource server
+from now on, not calls. `token.introspection_failed` is unchanged. The server
+keeps a marker in Redis for each token and client, for the token's remaining
+lifetime; when Redis does not answer, the event is recorded as before. During
+a rolling upgrade, nodes of the previous release record every call.
+
+### Boot warnings for RSA keys shorter than 3072 bits
+
+Every RSA key QAuth generates now has 3072 bits
+([#1251](https://github.com/qauth-labs/qauth/issues/1251)): a new realm's
+RS256 token key, and the RS256 event, federation, trust anchor and upstream
+keys it makes. A configured or imported RSA key still needs 2048 bits. At
+every boot the signer logs a warning for each published RSA key under 3072
+bits that is `active` or `next`, in every realm, with its realm, purpose,
+`kid` and length, and its variable when a key variable set it. Nothing needs
+doing for the upgrade. To clear a warning, rotate the key, which makes a
+3072-bit one, or configure or import a key of at least 3072 bits; the
+`token_signing` keys rotate on their own.
 
 ## Upgrading within 1.x
 
