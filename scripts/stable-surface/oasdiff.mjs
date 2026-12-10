@@ -50,10 +50,6 @@ const ASSETS = {
     file: 'oasdiff_1.33.0_linux_arm64.tar.gz',
     sha256: '4ae3c362d6074d919aada2dea82d0ee84366591600384455d0bdc658ddf8f7ae',
   },
-  'darwin-x64': {
-    file: 'oasdiff_1.33.0_darwin_all.tar.gz',
-    sha256: '2a479337c15afdcbf0b1e89c0b4d0cf0176472dbc11483358fed1f831d1e46c5',
-  },
   'darwin-arm64': {
     file: 'oasdiff_1.33.0_darwin_all.tar.gz',
     sha256: '2a479337c15afdcbf0b1e89c0b4d0cf0176472dbc11483358fed1f831d1e46c5',
