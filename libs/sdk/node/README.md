@@ -15,6 +15,15 @@ provider that follows the same rules.
   `private_key_jwt` (a fresh `jti` and a 60-second life for each assertion),
   or none for a public client, which PKCE protects.
 - **Single-use pending logins** that expire in minutes, in a store you choose.
+- **Server-side sessions**: the tokens stay in a session store (memory, or
+  Redis for several instances) and the browser holds only an opaque id in a
+  `__Host-` cookie, which changes at every sign-in. The access token is
+  refreshed once at a time per session, however many requests ask.
+- **Logout**: the refresh token revoked as the client, and the RP-initiated
+  logout URL with `id_token_hint`; **back-channel logout** tokens verified and
+  the sessions of their `sid` ended.
+- **Token exchange** (RFC 8693) with typed errors, and **DPoP** (RFC 9449):
+  a key per session, a proof on every call, the server's nonce handled.
 - **Only relative `returnTo` paths**: an absolute or protocol-relative one is
   refused, so the login route is never an open redirect.
 - **Web-standard `Request` and `Response`**, plus short adapters for Fastify
@@ -60,7 +69,8 @@ export async function callback(request: Request): Promise<Response> {
   // result.claims: the verified ID token claims; result.sid: the session id;
   // result.tokens: accessToken, refreshToken, idToken, expiresAt.
   const response = result.redirect(); // 302 to returnTo, the login cookie removed
-  response.headers.append('set-cookie', await startAppSession(result));
+  const { cookie } = await sessions.create(result, request); // see Sessions below
+  response.headers.append('set-cookie', cookie);
   return response;
 }
 ```
@@ -80,7 +90,8 @@ import { qauthLogin } from '@qauth-labs/node/fastify';
 await app.register(qauthLogin, {
   client: qauth,
   onLogin: async (result, request, reply) => {
-    reply.header('set-cookie', await startAppSession(result));
+    const { cookie } = await sessions.create(result);
+    reply.header('set-cookie', cookie);
   },
 });
 ```
@@ -161,6 +172,141 @@ const pendingLogins: PendingLoginStore = {
 };
 ```
 
+## Sessions
+
+`createSessionManager` keeps the app's own sessions on the server. The
+browser holds a random 256-bit id in a `__Host-qauth-session` cookie
+(`HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`); the access, refresh and ID
+tokens live in the store and nowhere else.
+
+```ts
+import { createRedisSessionStore, createSessionManager } from '@qauth-labs/node';
+
+const sessions = createSessionManager({
+  client: qauth,
+  store: createRedisSessionStore(redis), // default: this process's memory
+});
+
+// At the callback: a new session under a new id. The session the request's
+// cookie named, if any, is dropped, so an id from before the sign-in never
+// survives it.
+const { session, cookie } = await sessions.create(result, request);
+
+// Any later request
+const current = await sessions.get(request); // undefined: not signed in
+const accessToken = await current.getAccessToken(); // refreshed when near expiry
+const notes = await current.fetch('https://api.example.com/notes'); // Bearer or DPoP
+```
+
+`getAccessToken` refreshes the token `refreshSkewSeconds` (default 60) before
+it expires. However many requests ask at once, one refresh runs: callers in
+the process share it, and instances that share the store take its lock, so a
+rotated refresh token is never sent twice (QAuth revokes the whole family of
+a refresh token used twice). A refused refresh token (`invalid_grant`) ends
+the session and throws a `SessionError` with the code `session_ended`; sign
+the user in again. A session also ends `ttlSeconds` (default a day) after its
+sign-in, whatever its tokens do.
+
+### Logout
+
+```ts
+// POST /logout
+const result = await sessions.logout(current, {
+  postLogoutRedirectUri: 'https://app.example.com/signed-out', // registered for the client
+  state,
+});
+return result.redirect(); // 302 to the end-session URL, the session cookie removed
+```
+
+`logout` revokes the session's refresh token at the revocation endpoint,
+authenticated as the client (QAuth revokes its whole family), builds the
+RP-initiated logout URL with `id_token_hint`, `client_id`,
+`post_logout_redirect_uri` and `state`, and drops the session, even when the
+revocation fails (`result.revoked` says). QAuth accepts revocation from
+confidential clients only. An Authority Tree is not a session: signing out
+leaves the user's trees as they are.
+
+### Back-channel logout
+
+```ts
+// POST /backchannel-logout, the client's backchannel_logout_uri
+export const backchannelLogout = (request: Request) => sessions.backchannelLogout(request);
+```
+
+It verifies the logout token (OpenID Connect Back-Channel Logout 1.0 §2.6:
+signature with the issuer's keys, `iss`, `aud`, `iat`, `exp`, `jti`, the
+logout event, `sub` or `sid`, no `nonce`, and `typ` `logout+jwt` when typed)
+and ends every session of its `sid`: `200` when it did, `400` for a token
+that fails a check, `503` when the issuer's keys cannot be read, so the
+server sends it again. Sessions are found by `sid`, so register the client
+with `backchannel_logout_session_required: true`: a token without a `sid` is
+refused. `verifyLogoutToken(token)` and `endSessionBySid(sid)` are there to
+build your own route.
+
+### Token exchange
+
+```ts
+const delegated = await sessions.exchangeToken(current, {
+  audience: 'https://api.example.com', // or resource: [...]
+  scope: ['notes:read'],
+});
+// delegated.accessToken, delegated.issuedTokenType, delegated.scope, delegated.expiresAt
+```
+
+The session's access token is the subject token unless you pass
+`subjectToken`; `qauth.exchangeToken(request)` does the same without a
+session. A refusal throws a `TokenError` whose `code` is the server's error
+(`invalid_target`, `invalid_scope`, `invalid_grant`, `invalid_client`, …),
+and a request RFC 8693 forbids is not sent (`code` `invalid_request`, with a
+`reason` such as `missing_actor_token_type`). QAuth exchanges tokens for
+agent clients only.
+
+### DPoP
+
+```ts
+const qauth = createClient({ ...config, dpop: true }); // ES256; or { algorithm: 'EdDSA' }
+```
+
+Each sign-in gets a key pair of its own, kept with the session in the store.
+The code redemption, every refresh and every exchange carry a proof under it,
+and `session.fetch` presents the token as `DPoP` with a proof for the
+request. A `use_dpop_nonce` answer is retried once with the server's nonce,
+which is remembered per origin. A sign-in whose tokens the server did not
+bind is refused (`dpop_unsupported`). A DPoP-bound token works only with its
+key: call APIs through `session.fetch`.
+
+### Session stores
+
+The memory store (`createMemorySessionStore`) fits one instance; sessions do
+not survive a restart. With several instances, share a store:
+`createRedisSessionStore(client, { keyPrefix })` needs only `get` and `eval`,
+which an `ioredis` client has. Every write is one atomic script; on Redis
+Cluster, use a prefix with a hash tag, such as `{qauth}:`. For `node-redis`:
+
+```ts
+const store = createRedisSessionStore({
+  get: (key) => client.get(key),
+  eval: (script, keys, ...args) =>
+    client.eval(script, { keys: args.slice(0, keys), arguments: args.slice(keys) }),
+});
+```
+
+A store of your own implements `SessionStore` (`get`, `set`, `replace`,
+`delete`, `findBySid`, `lock`, `unlock`). The tokens in it are credentials:
+keep the store private to the app, and encrypted at rest where the platform
+offers it.
+
+| Option               | Default                                          | Meaning                                                                |
+| -------------------- | ------------------------------------------------ | ---------------------------------------------------------------------- |
+| `client`             | required                                         | The client the sessions sign in with                                   |
+| `store`              | memory                                           | The session store                                                      |
+| `cookie`             | `{ name: '__Host-qauth-session', secure: true }` | `secure: false` (name `qauth-session`) only for plain-http development |
+| `ttlSeconds`         | `86400`                                          | 300 to 2 592 000: the session's life from its sign-in                  |
+| `refreshSkewSeconds` | `60`                                             | 0 to 600                                                               |
+| `refreshLockSeconds` | `60`                                             | 5 to 300: how long a refresh holds the lock, and others wait           |
+| `fetch`              | the platform's                                   | What `session.fetch` calls                                             |
+| `logger`             | none                                             | `warn(message, fields)` when a session ends; never a token             |
+
 ## Configuration
 
 | Option                     | Default                                        | Meaning                                                                                  |
@@ -178,6 +324,7 @@ const pendingLogins: PendingLoginStore = {
 | `discoveryCacheSeconds`    | `3600`                                         | How long the server's metadata is kept, at most a day                                    |
 | `httpTimeoutMs`            | `10000`                                        | The time limit of each call to the server                                                |
 | `fetch`                    | the platform's                                 | The `fetch` to call the server with                                                      |
+| `dpop`                     | off                                            | `true` (ES256) or `{ algorithm: 'ES256' \| 'EdDSA' }`: DPoP-bound tokens                 |
 | `logger`                   | none                                           | `warn(message, fields)` for each refusal; the fields hold codes, never secrets or tokens |
 
 The issuer must use `https` (`http` only on `localhost`, and then its
@@ -190,5 +337,6 @@ follows no redirect.
 
 The SDK runs the shared, language-neutral vectors of
 [`test-vectors/`](../../../test-vectors/SDKS.md): `pkce/s256`,
-`client/redirect-response`, `client/private-key-jwt` and `client/id-token`
+`client/redirect-response`, `client/private-key-jwt`, `client/id-token`,
+`client/token-exchange-request` and `client/logout-token`
 (`vectors/claims.json`, `vectors/adapter.ts`).
