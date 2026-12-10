@@ -40,6 +40,16 @@ try {
   process.exit(1);
 }
 
+// The step-read limit counts each browser by its address. Behind a proxy the
+// app does not trust, every browser has the proxy's address, and one client
+// can spend the reads of all (`server/step-read-limit.ts`).
+if (config.trustProxy === false) {
+  consoleLogger(
+    'warn',
+    'CEREMONY_TRUST_PROXY names no proxy: behind a proxy, every browser shares one step-read limit'
+  );
+}
+
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 
 // Vite names every file under assets/ by a hash of its content, so a hit can

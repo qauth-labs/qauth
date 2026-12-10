@@ -598,10 +598,15 @@ services:
       # not available. A deployment sets the realm's public origin. No sign-in
       # reaches this app in this file anyway: INTERACTION_UI_ENABLED is off.
       INTERACTION_API_URL: ${CEREMONY_INTERACTION_API_URL:-http://auth-server:3000}
-      # The address of a reverse proxy in front of the app, whose
-      # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
-      # no proxy. Bare form: omitted when unset (see the auth-server's map).
-      CEREMONY_TRUST_PROXY:
+      # The address of the reverse proxy in front of the app, whose
+      # X-Forwarded-* headers it believes. Single addresses only. By default
+      # the `proxy` service's fixed address (<prefix>.20, which no other
+      # container can take, see `networks:`), so the app sees each browser's
+      # own address and counts its step reads apart: trusting the proxy
+      # nobody runs changes nothing. Without it, every browser behind the
+      # proxy has the proxy's address and shares one step-read limit, which
+      # one client can spend for all.
+      CEREMONY_TRUST_PROXY: ${CEREMONY_TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.20}
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 256m
     restart: unless-stopped
@@ -637,7 +642,8 @@ services:
   #   fullchain.pem and privkey.pem for them (both directories are ignored by
   #   git; QAUTH_PROXY_SITE_DIR and QAUTH_PROXY_CERTS_DIR name others);
   # - TRUST_PROXY in .env names this proxy's address beside the portal's:
-  #   172.30.80.10,172.30.80.20 by default;
+  #   172.30.80.10,172.30.80.20 by default; the ceremony-app's
+  #   CEREMONY_TRUST_PROXY names it already (172.30.80.20 by default);
   # - the auth-server's and the ceremony-app's published ports are taken away
   #   (`ports: !reset []` in an override file), or a client reaches them
   #   around every rule here.
