@@ -88,6 +88,12 @@ export function rememberTokenKey(token: string, key: DpopTestKey): void {
  * Issued as the token endpoint issues one (`issueAccessToken`): with hybrid
  * signing on it is a hybrid token whose ML-DSA-65 half is stored, which the
  * server requires of its own tokens (#1187).
+ *
+ * The token is a sign-in's that has just happened, as the token endpoint's
+ * answer to a code is: `auth_time` is now, unless `claims` name `authTime`
+ * themselves (`undefined` for a token that says nothing of its sign-in). The
+ * admin API runs a person's security operation only on a fresh sign-in
+ * (#959).
  */
 export async function signBoundAccessToken(
   app: FastifyInstance,
@@ -101,6 +107,7 @@ export async function signBoundAccessToken(
   const { issueAccessToken } = await import('../app/helpers/hybrid-token');
   const token = await issueAccessToken(app, realm, {
     ...claims,
+    authTime: Object.hasOwn(claims, 'authTime') ? claims.authTime : Date.now(),
     cnf: { jkt: bound.thumbprint },
   });
   keysOfTokens.set(token, bound);

@@ -511,6 +511,80 @@ describe('approvals for security operations (#512, real containers)', () => {
     expect(runs).toEqual(['fixtureKeys.rotate']);
   });
 
+  // Acceptance criterion (#959): a person's security operation runs only on a
+  // fresh sign-in, checked before the approval gate, so a refused call leaves
+  // its approval unused.
+  it('refuses a security operation on a stale or missing sign-in, and runs it right after a sign-in (#959)', async () => {
+    const realmId = await tenant('alpha');
+    const requester = await adminWith(realmId, 'security-admin');
+    const operator = await operatorRealm();
+    const tokenOf = (authTime: number | undefined) =>
+      signBoundAccessToken(app(), operator, {
+        sub: requester.userId,
+        clientId: 'admin-console',
+        aud: ADMIN,
+        scope: ALL_ADMIN_SCOPES,
+        authTime,
+      });
+    const stale = await tokenOf(Date.now() - 301_000);
+    const unsigned = await tokenOf(undefined);
+    const asksForFreshSignIn = (response: LightMyRequestResponse) => {
+      expect(response.statusCode, response.body).toBe(401);
+      expect(response.json()).toMatchObject({
+        code: 'insufficient_user_authentication',
+        max_age: 300,
+      });
+      expect(response.headers['www-authenticate']).toMatch(
+        /^DPoP error="insufficient_user_authentication", max_age="300"/
+      );
+    };
+
+    // Filing the approval is a security request too.
+    for (const token of [stale, unsigned]) {
+      asksForFreshSignIn(
+        await post(approvals(realmId), token, {
+          operation: 'fixtureKeys.rotate',
+          params: { keyId: 'signing-1' },
+          query: { dryRun: 'false' },
+          body: ROTATION,
+        })
+      );
+    }
+
+    // Right after a sign-in, the approval is filed and given.
+    const filed = await file(realmId, requester.token);
+    await approve(realmId, filed.id, requester.approver);
+
+    // With the approval, a stale or missing sign-in still runs nothing, and
+    // leaves the approval approved.
+    for (const token of [stale, unsigned]) {
+      asksForFreshSignIn(
+        await post(rotateUrl(realmId), token, ROTATION, { 'qauth-approval': filed.id })
+      );
+    }
+    expect(runs).toEqual([]);
+    expect((await storedApproval(filed.id))?.status).toBe('approved');
+
+    // The same call on the token of a new sign-in runs, on the same approval.
+    const ran = await post(rotateUrl(realmId), await tokenOf(Date.now()), ROTATION, {
+      'qauth-approval': filed.id,
+    });
+    expect(ran.statusCode, ran.body).toBe(200);
+    expect(runs).toEqual(['fixtureKeys.rotate']);
+    expect((await storedApproval(filed.id))?.status).toBe('consumed');
+
+    // Every refusal came after the authority stage: each has its denied row.
+    expect((await auditRows(realmId)).map((row) => [row.operation_id, row.outcome])).toEqual([
+      ['approvals.create', 'denied'],
+      ['approvals.create', 'denied'],
+      ['approvals.create', 'succeeded'],
+      ['approvals.approve', 'succeeded'],
+      ['fixtureKeys.rotate', 'denied'],
+      ['fixtureKeys.rotate', 'denied'],
+      ['fixtureKeys.rotate', 'succeeded'],
+    ]);
+  });
+
   // Acceptance criterion (#901): an approval's display is served from what
   // was stored when it was filed; nothing renders it again from a request,
   // whose body the approval does not keep.

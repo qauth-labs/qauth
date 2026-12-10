@@ -23,6 +23,7 @@ import {
   adminDpopService,
   adminPipeline,
   type AdminRateLimitCheck,
+  adminSignInIsFresh,
   adminTransaction,
   afterAdminCommit,
   recordAdminChange,
@@ -1408,5 +1409,199 @@ describe('the DPoP check (#520)', () => {
     expect(() =>
       adminDpopService({ dpop: { algorithms: ['ES256'] }, redis: fakeRedis() } as never, undefined)
     ).toThrow('ADMIN_API_BASE_URL');
+  });
+});
+
+// #959: a person's security operation runs only on a fresh sign-in, before
+// the approval gate; a read or write operation is not held to one.
+describe('the fresh sign-in of a security operation (#959)', () => {
+  const ISSUER = 'https://operator.example.com';
+  const OPERATOR = {
+    id: '018f2d6e-0000-7000-8000-000000000001',
+    issuer: ISSUER,
+    enabled: true,
+    isOperator: true,
+  };
+  const TARGET = {
+    id: '018f2d6e-0000-7000-8000-000000000002',
+    issuer: 'https://alpha.example.com',
+    enabled: true,
+    isOperator: false,
+  };
+  const USER = '018f2d6e-0000-7000-8000-000000000003';
+  const ROTATE = defineOperation({
+    id: 'fixtureKeys.rotate',
+    class: 'security',
+    effects: ['key-custody'],
+    permissions: ['realms.policies.security'],
+    description: 'A security operation (fixture).',
+    render: () => ({ title: 'Rotate' }),
+  });
+  const SECURITY_REGISTRY = createAdminOperationRegistry([ROTATE, READ] as AdminOperation[], {
+    reserved: [],
+  });
+
+  /** The outcomes of the audit rows the stub log received, and the handlers that ran. */
+  let rows: string[] = [];
+  let ran: string[] = [];
+
+  /**
+   * Boot a stubbed listener whose token holds `claims` beside an admin's
+   * (`security-admin` on the target realm, every admin scope), and send
+   * `method` to `path` under the target realm.
+   */
+  async function call(
+    claims: Record<string, unknown>,
+    method: 'GET' | 'POST',
+    path: string
+  ): Promise<{ statusCode: number; code: unknown }> {
+    rows = [];
+    ran = [];
+    const app = Fastify({ logger: false });
+    instance = app;
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.decorate('jwtUtils', {
+      extractCredentialFromHeader: () => ({ scheme: 'DPoP', token: 'token' }),
+      decodeTokenUnsafe: () => ({ iss: ISSUER }),
+    } as never);
+    app.decorate('verifyRequestAccessToken', (async () => ({
+      iss: ISSUER,
+      sub: USER,
+      exp: Math.floor(Date.now() / 1000) + 300,
+      jti: 'jti-1',
+      aud: API_FAMILY_AUDIENCES.admin,
+      scope: ADMIN_SCOPE_LIST.join(' '),
+      clientId: 'admin-console',
+      ...claims,
+    })) as never);
+    app.decorate('repositories', {
+      realms: {
+        findByIssuer: async (issuer: string) => (issuer === ISSUER ? OPERATOR : undefined),
+        findById: async (id: string) => (id === TARGET.id ? TARGET : undefined),
+      },
+      users: {
+        findById: async (realmId: string, id: string) =>
+          realmId === OPERATOR.id && id === USER
+            ? { id: USER, enabled: true, realmId: OPERATOR.id }
+            : undefined,
+      },
+      oauthClients: {
+        findByClientId: async (realmId: string, clientId: string) =>
+          realmId === OPERATOR.id
+            ? { clientId, notValidBefore: null, suspended: false }
+            : undefined,
+      },
+      adminGrants: {
+        listLive: async () => [
+          {
+            grant: {
+              id: 'grant-1',
+              builtInRole: 'security-admin',
+              roleId: null,
+              targetRealmId: TARGET.id,
+            },
+            role: null,
+          },
+        ],
+      },
+      adminAuditLog: {
+        appendAdminAudit: async (_transaction: unknown, entry: { outcome: string }) => {
+          rows.push(entry.outcome);
+        },
+      },
+      // A person's admin account: no service account (#522).
+      serviceAccounts: { findByUser: async () => undefined },
+    } as never);
+    // The realm makes no operation's second approval mandatory.
+    app.decorate('policyStore', {
+      ofRealm: () => ({ policies: { admin: { twoAdminMandatoryOperations: [] } } }),
+    } as never);
+    app.decorate('db', {
+      transaction: async (work: (transaction: unknown) => Promise<unknown>) => work({}),
+    } as never);
+    await app.register(adminPipeline, {
+      registry: SECURITY_REGISTRY,
+      refusalsByAddress: UNCOUNTED,
+      callsBySubject: UNCOUNTED,
+      routes: (scope) => {
+        scope.post(
+          '/admin/v1-rc.0/realms/:realmId/keys/rotate',
+          {
+            config: { operation: ROTATE.id },
+            schema: {
+              ...operationSchemaExtensions(ROTATE),
+              params: z.object({ realmId: z.uuid() }),
+              body: z.strictObject({ retireAfterDays: z.int() }),
+            },
+          },
+          async () => {
+            ran.push(ROTATE.id);
+            return {};
+          }
+        );
+        scope.get('/admin/v1-rc.0/realms/:realmId', options, async () => {
+          ran.push(READ.id);
+          return {};
+        });
+      },
+    });
+    await app.ready();
+    const response = await app.inject({
+      method,
+      url: `/admin/v1-rc.0/realms/${TARGET.id}${path}`,
+      headers: { authorization: 'DPoP token' },
+      ...(method === 'POST' ? { payload: { retireAfterDays: 7 } } : {}),
+    });
+    return { statusCode: response.statusCode, code: response.json<{ code?: unknown }>().code };
+  }
+
+  const rotate = (claims: Record<string, unknown>) => call(claims, 'POST', '/keys/rotate');
+
+  it.each([
+    ['a sign-in more than 300 seconds old', { authTime: Date.now() - 301_000 }],
+    ['no sign-in at all', {}],
+    ['a sign-in dated more than a minute ahead of the clock', { authTime: Date.now() + 120_000 }],
+  ])('refuses a security request on a token of %s, before the approval gate', async (_, claims) => {
+    const response = await rotate(claims);
+    expect(response).toEqual({ statusCode: 401, code: 'INSUFFICIENT_USER_AUTHENTICATION' });
+    expect(ran).toEqual([]);
+    // Refused after the authority stage: the call has its `denied` row.
+    expect(rows).toEqual(['denied']);
+  });
+
+  it('lets the same request on to the approval gate right after a sign-in', async () => {
+    const response = await rotate({ authTime: Date.now() - 30_000 });
+    expect(response).toEqual({ statusCode: 403, code: 'APPROVAL_REQUIRED' });
+    expect(ran).toEqual([]);
+    expect(rows).toEqual(['denied']);
+  });
+
+  it('holds a read operation to no fresh sign-in', async () => {
+    const response = await call({ authTime: Date.now() - 3_600_000 }, 'GET', '');
+    expect(response.statusCode).toBe(200);
+    expect(ran).toEqual([READ.id]);
+    expect(rows).toEqual(['succeeded']);
+  });
+});
+
+describe('adminSignInIsFresh (#959)', () => {
+  const NOW = 1_800_000_000_000;
+
+  it('counts a sign-in at most 300 seconds old, and none older', () => {
+    expect(adminSignInIsFresh({ authTime: NOW }, NOW)).toBe(true);
+    expect(adminSignInIsFresh({ authTime: NOW - 300_000 }, NOW)).toBe(true);
+    expect(adminSignInIsFresh({ authTime: NOW - 300_001 }, NOW)).toBe(false);
+  });
+
+  it('never counts a token that names no sign-in, or one dated too far ahead', () => {
+    expect(adminSignInIsFresh(undefined, NOW)).toBe(false);
+    expect(adminSignInIsFresh({}, NOW)).toBe(false);
+    expect(adminSignInIsFresh({ authTime: NOW + 60_000 }, NOW)).toBe(true);
+    expect(adminSignInIsFresh({ authTime: NOW + 61_000 }, NOW)).toBe(false);
+  });
+
+  it('never counts an act-chain token, however recent its sign-in', () => {
+    expect(adminSignInIsFresh({ authTime: NOW, act: { sub: 'agent' } }, NOW)).toBe(false);
   });
 });
