@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, NONCE, TRACE_ID } from '../testing/render';
-import { createConsoleHandler, MAX_REQUEST_BODY_BYTES } from './handler';
+import { createConsoleHandler, MAX_REQUEST_BODY_BYTES, reachesServerFunctions } from './handler';
 import { contentSecurityPolicy, newNonce, securityHeaders } from './headers';
 
 const SECURITY_HEADERS = ['content-security-policy', 'referrer-policy', 'x-content-type-options'];
@@ -177,12 +177,39 @@ describe('the request rules', () => {
       render,
       log: () => undefined,
     });
-    for (const path of ['/_serverFn', '/_serverFn/', '/_serverFn/abc']) {
+    for (const path of [
+      '/_serverFn',
+      '/_serverFn/',
+      '/_serverFn/abc',
+      // Start decodes a path before it routes it: each of these reaches its
+      // server-function endpoint unless the handler refuses it first.
+      '/%5FserverFn/abc',
+      '/%5fserverFn/abc',
+      '/_server%46n/abc',
+      '/%5F%73%65%72%76%65%72%46%6E/abc',
+      '/_serverFn%2Fabc',
+      '/%5FserverFn%2F..%2F..%2Fsigned-out',
+    ]) {
       const response = await handler(new Request(`https://admin.example${path}`));
       expect(response.status, path).toBe(404);
       expect(response.headers.get('cache-control')).toBe('no-store');
     }
     expect(render).not.toHaveBeenCalled();
+  });
+
+  it('leave every other path, encoded or not, to the renderer', () => {
+    for (const path of [
+      '/',
+      '/signed-out',
+      '/%73igned-out',
+      '/serverFn',
+      '/x/_serverFn',
+      '/%255FserverFn/abc',
+      '/%5CserverFn',
+      '/%E0%A4%A',
+    ]) {
+      expect(reachesServerFunctions(path), path).toBe(false);
+    }
   });
 
   it('answer a renderer that throws with a 500 error page and a log line', async () => {

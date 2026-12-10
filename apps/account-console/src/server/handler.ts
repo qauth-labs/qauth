@@ -17,6 +17,40 @@ export const HEALTH_PATH = '/health';
  */
 export const SERVER_FN_PREFIX = '/_serverFn';
 
+/** One stretch of a path decoded as Start decodes it: `decodeURI`, escape by escape if that fails. */
+function decodeStretch(stretch: string): string {
+  try {
+    return decodeURI(stretch);
+  } catch {
+    return stretch.replaceAll(/%[0-9A-F]{2}/gi, (escape) => {
+      try {
+        return decodeURI(escape);
+      } catch {
+        return escape;
+      }
+    });
+  }
+}
+
+/**
+ * Whether TanStack Start would answer `pathname` at its server-function
+ * endpoint. Start routes a path only after decoding it (`decodePath` and
+ * `getNormalizedURL` of @tanstack/router-core: `decodeURI` on each stretch
+ * between the `%25` and `%5C` escapes, which stay as they are, then the
+ * result read again as a URL), so `/%5FserverFn/…` reaches `/_serverFn/…`.
+ * This decodes the same way, and takes a path whose raw or decoded form
+ * starts with `/_serverFn`.
+ */
+export function reachesServerFunctions(pathname: string): boolean {
+  if (pathname.startsWith(SERVER_FN_PREFIX)) return true;
+  const decoded = pathname
+    .split(/(%25|%5C)/i)
+    .map((part, index) => (index % 2 === 1 ? part : decodeStretch(part)))
+    .join('')
+    .replace(/^\/+/, '/');
+  return new URL(decoded, 'http://console.invalid').pathname.startsWith(SERVER_FN_PREFIX);
+}
+
 /**
  * The largest request body the console accepts: 1 MiB. It reads none today
  * (its pages answer `GET` and `HEAD`). A body declared larger gets `413` and
@@ -64,8 +98,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 4. A path under `/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
  *    `no-store`, never a cached miss.
- * 5. A path under `/_serverFn` gets the `404` page: Start's endpoint for
- *    server functions is left unreached.
+ * 5. A path under `/_serverFn` gets the `404` page, percent-encoded or not:
+ *    Start's endpoint for server functions is left unreached.
  * 6. Everything else is a page: `render` answers it, `no-store`. A protected
  *    page redirects to the signed-out page while the request has no session
  *    (`src/session.ts`). A page that fails gets a `500` error page and a log
@@ -112,7 +146,7 @@ export function createConsoleHandler(
       return options.assets(request, () => errorResponse('not-found', 404, traceId));
     }
 
-    if (pathname === SERVER_FN_PREFIX || pathname.startsWith(`${SERVER_FN_PREFIX}/`)) {
+    if (reachesServerFunctions(pathname)) {
       return errorResponse('not-found', 404, traceId);
     }
 
