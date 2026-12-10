@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { otherOrigins, readPage } from '../testing/page-code';
 import { createTestApp, INTERACTION_ID, json, REALM_ORIGIN } from '../testing/render';
 
+// Vitest builds no stylesheet and reads a CSS import as an empty string, so
+// the pages get the URL the build gives it: a file under /ui/assets/ named by
+// a hash of its content.
+vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/ui/assets/app-T3sTHa5h.css' }));
+
 /**
  * Every page the app renders, read as a browser reads it: none holds inline
  * script or style, which the proxy's policy refuses (`script-src 'self'`,
