@@ -17,6 +17,7 @@ import {
   type ApproverGrantRecord,
   type ApproverRecord,
   approverRefusal,
+  approvesFromOf,
   isEligibleApprover,
   isOperatorRealmOperation,
   operationApprovalRequirement,
@@ -635,5 +636,60 @@ describe('how many approvals a request needs (#521)', () => {
     expect(approvalsFromOthers(1, 'human')).toBe(0);
     expect(approvalsFromOthers(2, 'service_account')).toBe(2);
     expect(approvalsFromOthers(1, 'service_account')).toBe(1);
+  });
+});
+
+describe('from when an admin may approve (#1320)', () => {
+  /** The refusal of `candidate` for a request filed at `filedAt`, by another admin. */
+  const refusalAt = (candidate: ApproverRecord, filedAt: number) =>
+    approverRefusal(candidate, { ...REQUEST, createdAt: filedAt }, REALM, filedAt + 1);
+
+  it("is 7 days after the latest of its account, its grants and its live grants' security changes", () => {
+    const changed = FILED - 2 * DAY;
+    const candidate = approver({
+      createdAt: FILED - 30 * DAY,
+      grants: [
+        oldGrant({ lastSecurityChangeAt: changed }),
+        oldGrant({ createdAt: FILED - 5 * DAY }),
+      ],
+    });
+    expect(approvesFromOf(candidate, FILED)).toBe(changed + TWO_ADMIN_WINDOW_MS);
+  });
+
+  it('agrees with the rule itself: refused a moment before, allowed from then on', () => {
+    for (const candidate of [
+      approver({ createdAt: FILED - DAY }),
+      approver({
+        grants: [oldGrant({ createdAt: FILED - 3 * DAY, lastSecurityChangeAt: FILED - 3 * DAY })],
+      }),
+      approver({ grants: [oldGrant({ lastSecurityChangeAt: FILED - 6 * DAY })] }),
+      approver(),
+    ]) {
+      const from = approvesFromOf(candidate, FILED);
+      if (from === null) throw new Error('an approver with approvals.approve has a date');
+      expect(refusalAt(candidate, from - 1)).not.toBeNull();
+      expect(refusalAt(candidate, from)).toBeNull();
+    }
+  });
+
+  it("counts a revoked grant's creation, and not its later security change", () => {
+    const revoked = oldGrant({
+      createdAt: FILED - 10 * DAY,
+      revokedAt: FILED - DAY,
+      lastSecurityChangeAt: FILED - DAY,
+      givesApprove: false,
+    });
+    const candidate = approver({ grants: [oldGrant(), revoked] });
+    expect(approvesFromOf(candidate, FILED)).toBe(FILED - 10 * DAY + TWO_ADMIN_WINDOW_MS);
+  });
+
+  it('is null for a service account, and for an account no live grant lets approve', () => {
+    expect(approvesFromOf(approver({ kind: 'service_account' }), FILED)).toBeNull();
+    expect(
+      approvesFromOf(approver({ grants: [oldGrant({ givesApprove: false })] }), FILED)
+    ).toBeNull();
+    expect(
+      approvesFromOf(approver({ grants: [oldGrant({ revokedAt: FILED - DAY })] }), FILED)
+    ).toBeNull();
   });
 });
