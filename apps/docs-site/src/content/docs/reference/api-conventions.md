@@ -177,11 +177,15 @@ Every admin route runs behind the same stages, in this order
    A caller without a permission the request needs gets 403 `forbidden`, with an
    `insufficient_scope` challenge when the token's scopes, not the caller's roles, are what is
    missing.
-7. The approval gate. A request classified `security` runs only with the approval its
-   `QAuth-Approval` header names, filed for exactly this request ([Approvals](#approvals)). Every
-   other one answers 403 `approval_required` and never runs. One exception: `users.delete` by a
-   service account that holds `account-closer` on the realm runs with no approval, where the realm
-   needs one for it
+7. The fresh sign-in, then the approval gate. A person's request classified `security`, filing
+   and withdrawing an approval included, runs only on a token whose sign-in (`auth_time`) is at
+   most 300 seconds old; any other answers 401 `insufficient_user_authentication` with
+   `max_age` 300 and never runs. A service account has no sign-in, and passes
+   ([Fresh sign-in](/reference/security-operations/#fresh-sign-in), #959). Then a request
+   classified `security` runs only with the approval its `QAuth-Approval` header names, filed for
+   exactly this request ([Approvals](#approvals)). Every other one answers 403
+   `approval_required` and never runs. One exception: `users.delete` by a service account that
+   holds `account-closer` on the realm runs with no approval, where the realm needs one for it
    ([Unattended account deletion](/reference/security-operations/#unattended-account-deletion)).
 8. The handler, inside one database transaction. The transaction first consumes the approval
    stage 7 checked; a call that finds it used meanwhile answers 403 `approval_required`. The
@@ -286,7 +290,10 @@ approval engine lives in `apps/auth-server/src/app/admin/approvals/`.
    until its `status` is `approved`.
 5. It repeats the original call, unchanged, with the header `QAuth-Approval: <approvalId>`. The
    admin pipeline checks the approval and consumes it in the transaction of the operation, so the
-   operation runs once with it, under the requester's own authorization at that moment.
+   operation runs once with it, under the requester's own authorization at that moment. A
+   person's token must still hold a sign-in of the last 300 seconds: a call on an older one
+   answers 401 `insufficient_user_authentication` and leaves the approval unused, so the client
+   repeats it with a token of a new sign-in.
 
 **What an approval binds.** The canonical request is the operation id, the method, every path
 parameter, the query and the body, each as the operation's route parses it, the realm and the

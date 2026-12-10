@@ -1052,6 +1052,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Admin sign-ins are never waived and always fresh** ([#959], ADR-017
+  Decision 9, ADR-019 Decision 7). Every reserved admin scope
+  (`qauth:admin:*`) is now a dangerous scope: an operator-flagged first-party
+  client's administrative consent never covers one, so such a client shows the
+  consent screen for it, and `/oauth/authorize` issues a code for one only on
+  a sign-in of the last two minutes, as for `write:*`, `agent:admin` and
+  `agent:exec` (relaxed, as they are, for a `development`-profile client).
+  Before, a first-party client listing the admin audience and
+  `qauth:admin:security` would have got admin codes off a browser session of
+  any age, with no screen. The admin API now checks the sign-in itself, too,
+  whatever the client or its profile: a person's request classified
+  `security`, filing and withdrawing an approval included, is refused with
+  `401 insufficient_user_authentication` (`max_age` 300, and the challenge
+  `DPoP error="insufficient_user_authentication", max_age="300"`) when the
+  token's `auth_time` is more than 300 seconds old, the window the account API
+  gives its own sensitive changes, or missing. A token refreshed from an older
+  sign-in keeps its `auth_time` and is refused. The check runs before the
+  approval gate, so a refused call leaves its approval unused. A service
+  account has no sign-in and passes: a human admin's fresh approval stands in
+  for its own (ADR-019 Decision 7). The hosted UI, agent authorization, API
+  conventions and security operations pages say so.
 - **An approver sees the value a change replaces only as it is stored**
   ([#902], ADR-020 §5). Where an approval shows, beside a changed value, the
   value it replaces (`before`), the renderer takes it from the state the
@@ -6841,6 +6862,7 @@ It adds migrations 0068 and 0069.
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
 [#958]: https://github.com/qauth-labs/qauth/issues/958
+[#959]: https://github.com/qauth-labs/qauth/issues/959
 [#960]: https://github.com/qauth-labs/qauth/issues/960
 [#963]: https://github.com/qauth-labs/qauth/issues/963
 [#964]: https://github.com/qauth-labs/qauth/issues/964

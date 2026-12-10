@@ -174,9 +174,17 @@ and 9). For such a client the operator's decision stands in for the user's
 consent, an administrative consent:
 
 - `/oauth/authorize` issues a code without this screen when none of the
-  requested scopes is dangerous (`write:*`, `agent:admin`, `agent:exec`) and
-  the request does not carry `prompt=consent`. Under `prompt=none` it issues
-  the code too, for a `web_redirect` client.
+  requested scopes is dangerous (`write:*`, `agent:admin`, `agent:exec` and
+  every reserved admin scope, `qauth:admin:*`) and the request does not carry
+  `prompt=consent`. Under `prompt=none` it issues the code too, for a
+  `web_redirect` client.
+- The waiver never covers an admin sign-in (#959). A first-party client that
+  asks for a `qauth:admin:*` scope, such as an admin console asking for
+  `qauth:admin:security`, shows this screen every time, and the code needs a
+  sign-in of the last two minutes, as for any dangerous scope below. The admin
+  API checks the sign-in itself as well, whatever the client: it runs a
+  security operation only on a token whose sign-in is at most 300 seconds old
+  ([Security operations](/reference/security-operations/#fresh-sign-in)).
 - The waiver stores nothing for the user: unless the user once remembered a
   consent for the client on this screen, the client is not listed under
   `/consents`. The code records that the waiver let it through, and
