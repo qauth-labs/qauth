@@ -33,13 +33,16 @@ brand block (`src/brand.ts`) when the page has one and from the app's defaults o
   origin alone (`img-src 'self'`); a light logo and, when dark mode is on, a dark one;
 - its footer notice, and its terms, privacy and help links (`http` and `https` only);
 - the realm's strings in the first of the interaction's `uiLocales` it has strings for, then in
-  the page's own language;
+  the page's own language; strings in a language other than the page's carry it in `lang`, with
+  `dir="auto"`;
 - dark mode: a page follows the system's colour scheme, and a switch at its foot changes it by
   hand. The switch is a button the script `src/enhance/theme.js` shows and drives, the one script
   every page loads, a file under `/ui/assets/` named in the head; it keeps the choice in the
   browser's localStorage, never in a cookie. Without JavaScript the switch stays hidden and the
-  page follows the system. A realm with `darkMode: disabled` gets `data-theme="light"` on
-  `<html>` and no switch;
+  page follows the system. On the pages of a step read, a realm with `darkMode: disabled` gets
+  `data-theme="light"` on `<html>` and no switch. A page with no step read (the error page, an
+  ended or rate-limited interaction, a refused request) cannot know the realm: it follows the
+  system and offers the switch;
 - the brand's primary colour of each mode, on buttons, links and text buttons. The policy allows
   no inline style, so the page links a stylesheet of the realm origin whose path holds the
   colours, `/ui/brand/<light>-<dark>.css` (six hex digits each, or `default`), and the server

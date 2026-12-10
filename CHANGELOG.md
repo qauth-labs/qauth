@@ -258,7 +258,8 @@ in its first release. It has migrations 0085 to 0096. Read the
   and help links, in the first of the interaction's `uiLocales` the realm
   has strings for. Dark mode follows the system and has a switch, a script
   file under `/ui/assets/` that keeps the choice in localStorage; a realm
-  with `darkMode: disabled` stays light. The pages use the contract's
+  with `darkMode: disabled` stays light on the pages of a step read (a page
+  with none cannot know the realm). The pages use the contract's
   `system` font, and the brand's primary colour of each mode through a
   stylesheet of the realm origin, `/ui/brand/<light>-<dark>.css`, made from
   its path (the policy allows no inline style), with links shaded to keep
