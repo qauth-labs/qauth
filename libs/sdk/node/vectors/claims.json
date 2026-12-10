@@ -5,9 +5,11 @@
   "adapter": "adapter.ts",
   "families": [
     "client/id-token",
+    "client/logout-token",
     "client/private-key-jwt",
     "client/redirect-response",
+    "client/token-exchange-request",
     "pkce/s256"
   ],
-  "notes": "Redirect login (#598): every family runs through createClient and login.callback against a fake authorization server, but pkce/s256, which runs through codeChallengeS256. client/token-exchange-request comes with token exchange (#676)."
+  "notes": "Redirect login (#598), and token exchange and back-channel logout (#676): every family runs through createClient against a fake authorization server (login.callback, exchangeToken, verifyLogoutToken), but pkce/s256, which runs through codeChallengeS256."
 }

@@ -14,13 +14,30 @@ import {
   DISCOVERY_CACHE_MAX_SECONDS,
   DiscoveryCache,
 } from './discovery.js';
+import {
+  DPOP_ALGORITHMS,
+  type DpopAlgorithm,
+  type DpopKey,
+  DpopNonces,
+  dpopProof,
+  generateDpopKey,
+} from './dpop.js';
 import { randomToken, timingSafeEqual } from './encoding.js';
-import { ConfigurationError, LoginError, oauthErrorCode } from './errors.js';
+import {
+  ConfigurationError,
+  LoginError,
+  LogoutTokenError,
+  oauthErrorCode,
+  TokenError,
+  tokenErrorCodeOf,
+  type TokenRequestProblem,
+} from './errors.js';
 import {
   boundedFetch,
   type FetchLike,
   type HttpLimits,
   isPlainLoopback,
+  type JsonResponse,
   requestJson,
 } from './http.js';
 import {
@@ -31,6 +48,7 @@ import {
   MAX_CLOCK_TOLERANCE_SECONDS,
   validateIdToken,
 } from './id-token.js';
+import { type LogoutTokenClaims, validateLogoutToken } from './logout-token.js';
 import {
   asPendingLogin,
   createMemoryPendingLoginStore,
@@ -85,6 +103,13 @@ export interface ClientConfig {
   /** The `fetch` to call the server with. Default: the platform's. */
   readonly fetch?: FetchLike;
   readonly logger?: Logger;
+  /**
+   * DPoP (RFC 9449, #676): bind the tokens to a key made for each sign-in.
+   * The callback sends a proof with the code and refuses tokens the server
+   * did not bind (`dpop_unsupported`); refresh and token exchange send a
+   * proof with the session's key. `true` uses ES256. Default off.
+   */
+  readonly dpop?: boolean | { readonly algorithm?: DpopAlgorithm };
 }
 
 /** The `prompt` values QAuth accepts. */
@@ -127,7 +152,7 @@ export interface TokenSet {
    */
   readonly idToken?: string;
   readonly scope?: string;
-  /** Every member of the answer, as the server sent it. */
+  /** Every member of the answer, as the server sent it, but a refresh answer's `id_token`, which is not validated. */
   readonly raw: Readonly<Record<string, unknown>>;
 }
 
@@ -142,8 +167,77 @@ export interface LoginCallbackResult {
   readonly returnTo: string;
   /** The `Set-Cookie` value that removes the login cookie. */
   readonly clearCookie: string;
+  /**
+   * With DPoP on: the key pair the tokens are bound to, private key included.
+   * Keep it on the server with the tokens (a session store does); never send it.
+   */
+  readonly dpopKey?: DpopKey;
   /** A `302` to {@link returnTo} that removes the login cookie; add the app's own session cookie to it. */
   redirect(): Response;
+}
+
+/** The token type URI of an access token (RFC 8693 §3), the default subject token type. */
+export const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
+
+/** The `grant_type` of a token exchange (RFC 8693 §2.1). */
+const TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange';
+
+/** An RFC 8693 token exchange request (#676). */
+export interface TokenExchangeRequest {
+  /** The token to exchange, such as the session's access token. */
+  readonly subjectToken: string;
+  /** Its type. Default: an access token ({@link ACCESS_TOKEN_TYPE}). */
+  readonly subjectTokenType?: string;
+  /** The token of the party that acts for the subject; needs {@link actorTokenType}. */
+  readonly actorToken?: string;
+  /** The actor token's type; only with {@link actorToken}. */
+  readonly actorTokenType?: string;
+  /** The type of token to issue; the server's default when absent. */
+  readonly requestedTokenType?: string;
+  /** Resource indicators the token is for (RFC 8707): absolute URIs without a fragment. */
+  readonly resource?: string | readonly string[];
+  /** Logical names of the services the token is for. */
+  readonly audience?: string | readonly string[];
+  /** The scopes to narrow the token to. An empty list sends none. */
+  readonly scope?: string | readonly string[];
+}
+
+/** The answer to a token exchange. */
+export interface TokenExchangeResult {
+  /** The issued token, whatever its type (RFC 8693 §2.2.1 names it `access_token`). */
+  readonly accessToken: string;
+  /** What the issued token is, such as {@link ACCESS_TOKEN_TYPE}. */
+  readonly issuedTokenType: string;
+  /** How to present it: `Bearer`, `DPoP`, or `N_A` for a token that is not an access token. */
+  readonly tokenType: string;
+  /** When it expires, in Unix seconds, if the server said. */
+  readonly expiresAt?: number;
+  readonly scope?: string;
+  readonly refreshToken?: string;
+  /** Every member of the answer, as the server sent it. */
+  readonly raw: Readonly<Record<string, unknown>>;
+}
+
+/** Options of a token call that may carry a DPoP proof. */
+export interface DpopCallOptions {
+  /** The key the tokens are bound to: a proof under it goes with the request. */
+  readonly dpopKey?: DpopKey;
+}
+
+/** Options of {@link QAuthClient.revoke}. */
+export interface RevokeOptions {
+  /** Which kind of token it is (RFC 7009 §2.1); the server checks the other kind too. */
+  readonly tokenTypeHint?: 'refresh_token' | 'access_token';
+}
+
+/** The parameters of an RP-initiated logout request (openid-connect-rpinitiated-1_0@live §2). */
+export interface EndSessionOptions {
+  /** An ID token the server issued to this client, expired or not, naming the session to end. */
+  readonly idTokenHint?: string;
+  /** Where the server sends the browser afterwards: a URI registered for the client. */
+  readonly postLogoutRedirectUri?: string;
+  /** An opaque value the server hands back on that redirect. */
+  readonly state?: string;
 }
 
 /** A redirect-login client of one issuer. */
@@ -151,8 +245,42 @@ export interface QAuthClient {
   readonly issuer: string;
   readonly clientId: string;
   readonly redirectUri: string;
+  /** Whether the client binds its tokens to a DPoP key. */
+  readonly dpop: boolean;
+  /** The time limit of each call to the server, in milliseconds. */
+  readonly httpTimeoutMs: number;
   /** The authorization server's metadata, from the bounded cache. */
   metadata(): Promise<AuthorizationServerMetadata>;
+  /**
+   * Redeem a refresh token (rfc6749@rfc6749 §6). The answer's refresh token,
+   * when the server rotates it, replaces the one sent: keep it, and never
+   * send the old one again. An ID token in the answer is not handed out.
+   * Throws a {@link TokenError}, `invalid_grant` when the refresh token is
+   * no longer valid.
+   */
+  refresh(refreshToken: string, options?: DpopCallOptions): Promise<TokenSet>;
+  /** Revoke a token (RFC 7009), authenticated as the client. Throws a {@link TokenError}. */
+  revoke(token: string, options?: RevokeOptions): Promise<void>;
+  /**
+   * An RFC 8693 token exchange. Throws a {@link TokenError}, such as
+   * `invalid_target`; with `dpopKey`, `invalid_token_response` for an access
+   * token the server did not bind to the key.
+   */
+  exchangeToken(
+    request: TokenExchangeRequest,
+    options?: DpopCallOptions
+  ): Promise<TokenExchangeResult>;
+  /**
+   * The RP-initiated logout URL to send the browser to, with `client_id`
+   * (openid-connect-rpinitiated-1_0@live §2), or `undefined` when the server
+   * publishes no `end_session_endpoint`.
+   */
+  endSessionUrl(options?: EndSessionOptions): Promise<string | undefined>;
+  /**
+   * Verify a back-channel logout token (openid-connect-backchannel-1_0@live
+   * §2.6): its claims, or a {@link LogoutTokenError}.
+   */
+  verifyLogoutToken(token: string): Promise<LogoutTokenClaims>;
   readonly login: {
     /** Start a sign-in: the redirect to the authorization server and the login cookie. */
     start(request?: Request, options?: LoginStartOptions): Promise<LoginStartResult>;
@@ -245,6 +373,198 @@ function resourcesOf(value: string | readonly string[] | undefined): string[] | 
   return list;
 }
 
+/** The longest token the client sends or reads, in characters. */
+const MAX_TOKEN_LENGTH = 16_384;
+
+/** Whether `value` is a token the client may send: printable ASCII, no space, bounded. */
+const isTokenValue = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(value);
+
+/** `body` when it is a JSON object, otherwise `undefined`. */
+const objectOf = (body: unknown): Record<string, unknown> | undefined =>
+  typeof body === 'object' && body !== null && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : undefined;
+
+/** `value` as a list: one string, or the strings of an array. */
+function listOf(value: string | readonly string[] | undefined): string[] {
+  if (value === undefined) return [];
+  if (typeof value === 'string') return [value];
+  if (!Array.isArray(value)) throw new TypeError('not a list');
+  return [...value];
+}
+
+/** An `invalid_request` the SDK refuses before sending. */
+const notSent = (reason: TokenRequestProblem) => new TokenError('invalid_request', { reason });
+
+/**
+ * The body of an RFC 8693 token exchange request, without the client's
+ * authentication (`test-vectors/client/token-exchange-request.json`).
+ * Values are sent as given, in this order: the grant type, the subject
+ * token and its type, the actor token and its type, the requested token
+ * type, each resource, each audience, and the scopes joined by spaces.
+ */
+function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
+  if (typeof request !== 'object' || request === null) throw notSent('invalid_parameter');
+  const subjectTokenType = request.subjectTokenType ?? ACCESS_TOKEN_TYPE;
+  const { subjectToken, actorToken, actorTokenType, requestedTokenType } = request;
+  if (!isTokenValue(subjectToken) || !isTokenValue(subjectTokenType)) {
+    throw notSent('invalid_parameter');
+  }
+  // rfc8693 §2.1: actor_token_type is required with actor_token, and is
+  // sent with nothing else.
+  if (actorToken !== undefined && actorTokenType === undefined) {
+    throw notSent('missing_actor_token_type');
+  }
+  if (actorTokenType !== undefined && actorToken === undefined) {
+    throw notSent('actor_token_type_without_actor_token');
+  }
+  if (
+    (actorToken !== undefined && (!isTokenValue(actorToken) || !isTokenValue(actorTokenType))) ||
+    (requestedTokenType !== undefined && !isTokenValue(requestedTokenType))
+  ) {
+    throw notSent('invalid_parameter');
+  }
+  let resources: string[];
+  let audiences: string[];
+  let scopes: string[];
+  try {
+    resources = listOf(request.resource);
+    audiences = listOf(request.audience);
+    scopes =
+      typeof request.scope === 'string'
+        ? request.scope.split(/\s+/).filter((scope) => scope !== '')
+        : listOf(request.scope);
+  } catch {
+    throw notSent('invalid_parameter');
+  }
+  if (resources.length > 10 || audiences.length > 10 || scopes.length > 100) {
+    throw notSent('invalid_parameter');
+  }
+  for (const resource of resources) {
+    let url: URL;
+    try {
+      url = new URL(resource);
+    } catch {
+      throw notSent('invalid_parameter');
+    }
+    // RFC 8707 §2: an absolute URI without a fragment.
+    if (url.hash !== '' || typeof resource !== 'string' || resource.includes('#')) {
+      throw notSent('invalid_parameter');
+    }
+  }
+  for (const audience of audiences) {
+    if (
+      typeof audience !== 'string' ||
+      audience === '' ||
+      audience.length > 2048 ||
+      hasControlCharacter(audience)
+    ) {
+      throw notSent('invalid_parameter');
+    }
+  }
+  if (!scopes.every(isToken)) throw notSent('invalid_parameter');
+
+  const body = new URLSearchParams({
+    grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+    subject_token: subjectToken,
+    subject_token_type: subjectTokenType,
+  });
+  if (actorToken !== undefined && actorTokenType !== undefined) {
+    body.set('actor_token', actorToken);
+    body.set('actor_token_type', actorTokenType);
+  }
+  if (requestedTokenType !== undefined) body.set('requested_token_type', requestedTokenType);
+  for (const resource of resources) body.append('resource', resource);
+  for (const audience of audiences) body.append('audience', audience);
+  if (scopes.length > 0) body.set('scope', scopes.join(' '));
+  return body;
+}
+
+/** `expires_in` as an absolute time, in Unix seconds. */
+const expiresAtOf = (expiresIn: number): number =>
+  Math.floor(Date.now() / 1000) + Math.max(0, Math.floor(expiresIn));
+
+/**
+ * The token set of a token endpoint answer, or `undefined` when it is not a
+ * valid token response. The ID token is kept only when `keepIdToken`: one
+ * the client validates.
+ */
+function tokenSetOf(answer: Record<string, unknown>, keepIdToken: boolean): TokenSet | undefined {
+  const { access_token: accessToken, token_type: tokenType, expires_in: expiresIn } = answer;
+  const refreshToken = answer['refresh_token'];
+  const idToken = answer['id_token'];
+  const granted = answer['scope'];
+  if (
+    typeof accessToken !== 'string' ||
+    accessToken === '' ||
+    typeof tokenType !== 'string' ||
+    tokenType === '' ||
+    (expiresIn !== undefined && (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn))) ||
+    (refreshToken !== undefined && (typeof refreshToken !== 'string' || refreshToken === '')) ||
+    (idToken !== undefined && typeof idToken !== 'string') ||
+    (granted !== undefined && typeof granted !== 'string')
+  ) {
+    return undefined;
+  }
+  return {
+    accessToken,
+    tokenType,
+    ...(expiresIn === undefined ? {} : { expiresAt: expiresAtOf(expiresIn as number) }),
+    ...(refreshToken === undefined ? {} : { refreshToken: refreshToken as string }),
+    ...(idToken === undefined || !keepIdToken ? {} : { idToken: idToken as string }),
+    ...(granted === undefined ? {} : { scope: granted as string }),
+    raw: answer,
+  };
+}
+
+/** The result of a token exchange answer, or `undefined` when it is not a valid one (rfc8693 §2.2.1). */
+function exchangeResultOf(answer: Record<string, unknown>): TokenExchangeResult | undefined {
+  const tokens = tokenSetOf(answer, false);
+  const issuedTokenType = answer['issued_token_type'];
+  if (tokens === undefined || !isTokenValue(issuedTokenType)) return undefined;
+  return {
+    accessToken: tokens.accessToken,
+    issuedTokenType,
+    tokenType: tokens.tokenType,
+    ...(tokens.expiresAt === undefined ? {} : { expiresAt: tokens.expiresAt }),
+    ...(tokens.scope === undefined ? {} : { scope: tokens.scope }),
+    ...(tokens.refreshToken === undefined ? {} : { refreshToken: tokens.refreshToken }),
+    raw: answer,
+  };
+}
+
+/** Whether a token answer's `token_type` is `DPoP`, compared without case (RFC 9449 §5). */
+const isDpopTokenType = (tokenType: string): boolean => tokenType.toLowerCase() === 'dpop';
+
+/** The {@link TokenError} of a token or revocation endpoint's refusal. */
+function tokenRefusal(response: JsonResponse): TokenError {
+  const oauthError = oauthErrorCode(objectOf(response.body)?.['error']);
+  return new TokenError(tokenErrorCodeOf(oauthError), {
+    upstreamStatus: response.status,
+    ...(oauthError === undefined ? {} : { oauthError }),
+  });
+}
+
+/** A discovery or transport failure, thrown as a {@link LoginError}, as the {@link TokenError} of its code. */
+function asTokenError(error: unknown): unknown {
+  if (
+    error instanceof LoginError &&
+    (error.code === 'network_error' ||
+      error.code === 'discovery_failed' ||
+      error.code === 'invalid_token_response')
+  ) {
+    return new TokenError(
+      error.code,
+      error.upstreamStatus === undefined ? {} : { upstreamStatus: error.upstreamStatus }
+    );
+  }
+  return error;
+}
+
+/** The longest `state` sent to the end-session endpoint, in characters. */
+const MAX_END_SESSION_STATE_LENGTH = 512;
+
 /** Create a redirect-login client. Throws a {@link ConfigurationError} for a configuration that cannot work. */
 export function createClient(config: ClientConfig): QAuthClient {
   if (typeof config !== 'object' || config === null) {
@@ -324,6 +644,24 @@ export function createClient(config: ClientConfig): QAuthClient {
   const discovery = new DiscoveryCache(issuer, openid, discoveryTtl, limits);
   const logger = config.logger;
 
+  let dpopAlgorithm: DpopAlgorithm | undefined;
+  const dpopSetting = config.dpop;
+  if (dpopSetting === true) {
+    dpopAlgorithm = 'ES256';
+  } else if (typeof dpopSetting === 'object' && dpopSetting !== null) {
+    const algorithm = dpopSetting.algorithm ?? 'ES256';
+    if (!DPOP_ALGORITHMS.includes(algorithm)) {
+      throw new ConfigurationError(
+        'unsupported_alg',
+        `a DPoP key uses one of ${DPOP_ALGORITHMS.join(', ')}`
+      );
+    }
+    dpopAlgorithm = algorithm;
+  } else if (dpopSetting !== undefined && dpopSetting !== false) {
+    throw new ConfigurationError('invalid_config', 'dpop must be a boolean or { algorithm }');
+  }
+  const nonces = new DpopNonces();
+
   let jwks: { uri: string; keys: JWTVerifyGetKey } | undefined;
   /** The issuer's keys, one remote set per `jwks_uri`. */
   const keysFor = (uri: string): JWTVerifyGetKey => {
@@ -358,6 +696,71 @@ export function createClient(config: ClientConfig): QAuthClient {
     });
     throw error;
   };
+
+  const refuseToken = (error: unknown): unknown => {
+    if (error instanceof TokenError) {
+      logger?.warn('qauth token request refused', {
+        code: error.code,
+        ...(error.reason === undefined ? {} : { reason: error.reason }),
+        ...(error.oauthError === undefined ? {} : { oauthError: error.oauthError }),
+        ...(error.upstreamStatus === undefined ? {} : { upstreamStatus: error.upstreamStatus }),
+      });
+    }
+    return error;
+  };
+
+  /**
+   * POST `params` to the token endpoint, with the client's authentication
+   * and, with `dpopKey`, a DPoP proof; once more with the server's nonce when
+   * it answers `use_dpop_nonce` (RFC 9449 §8). A transport failure, or a body
+   * that is not JSON, throws a {@link LoginError}; the status is the
+   * caller's to judge.
+   */
+  async function tokenCall(
+    metadata: AuthorizationServerMetadata,
+    params: URLSearchParams,
+    dpopKey: DpopKey | undefined
+  ): Promise<JsonResponse> {
+    const endpoint = metadata.token_endpoint;
+    for (let attempt = 1; ; attempt += 1) {
+      const body = new URLSearchParams(params);
+      const headers = new Headers({
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      });
+      // Applied on every attempt: a client assertion's jti is burned at the
+      // first, so the retry carries a fresh one.
+      await authenticator.apply(body, headers, metadata.issuer);
+      if (dpopKey !== undefined) {
+        const nonce = nonces.get(endpoint);
+        headers.set(
+          'dpop',
+          await dpopProof(dpopKey, {
+            method: 'POST',
+            url: endpoint,
+            ...(nonce === undefined ? {} : { nonce }),
+          })
+        );
+      }
+      const response = await requestJson(
+        limits,
+        endpoint,
+        { method: 'POST', headers, body: body.toString() },
+        'invalid_token_response'
+      );
+      if (dpopKey === undefined) return response;
+      const nonce = nonces.remember(endpoint, response.headers);
+      if (
+        attempt === 1 &&
+        response.status === 400 &&
+        nonce !== undefined &&
+        objectOf(response.body)?.['error'] === 'use_dpop_nonce'
+      ) {
+        continue;
+      }
+      return response;
+    }
+  }
 
   async function start(
     request?: Request,
@@ -439,70 +842,36 @@ export function createClient(config: ClientConfig): QAuthClient {
     return values[0];
   }
 
-  /** Redeem `code` at the token endpoint. */
+  /** Redeem `code` at the token endpoint, with a proof under `dpopKey` when DPoP is on. */
   async function redeem(
     metadata: AuthorizationServerMetadata,
     pending: PendingLogin,
-    code: string
+    code: string,
+    dpopKey: DpopKey | undefined
   ): Promise<TokenSet> {
-    const body = new URLSearchParams({
+    const params = new URLSearchParams({
       grant_type: 'authorization_code',
       code,
       redirect_uri: pending.redirectUri,
       code_verifier: pending.codeVerifier,
     });
-    for (const value of pending.resource ?? []) body.append('resource', value);
-    const headers = new Headers({
-      'content-type': 'application/x-www-form-urlencoded',
-      accept: 'application/json',
-    });
-    await authenticator.apply(body, headers, metadata.issuer);
-    const response = await requestJson(
-      limits,
-      metadata.token_endpoint,
-      { method: 'POST', headers, body: body.toString() },
-      'invalid_token_response'
-    );
-    const answer =
-      typeof response.body === 'object' && response.body !== null && !Array.isArray(response.body)
-        ? (response.body as Record<string, unknown>)
-        : undefined;
+    for (const value of pending.resource ?? []) params.append('resource', value);
+    const response = await tokenCall(metadata, params, dpopKey);
+    const answer = objectOf(response.body);
     if (response.status !== 200) {
       throw new LoginError('token_error', {
         upstreamStatus: response.status,
         oauthError: oauthErrorCode(answer?.['error']),
       });
     }
-    if (answer === undefined) throw new LoginError('invalid_token_response');
-    const { access_token: accessToken, token_type: tokenType, expires_in: expiresIn } = answer;
-    const refreshToken = answer['refresh_token'];
-    const idToken = answer['id_token'];
-    const granted = answer['scope'];
-    if (
-      typeof accessToken !== 'string' ||
-      accessToken === '' ||
-      typeof tokenType !== 'string' ||
-      tokenType === '' ||
-      (expiresIn !== undefined && (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn))) ||
-      (refreshToken !== undefined && typeof refreshToken !== 'string') ||
-      (idToken !== undefined && typeof idToken !== 'string') ||
-      (granted !== undefined && typeof granted !== 'string')
-    ) {
-      throw new LoginError('invalid_token_response');
+    const tokens = answer === undefined ? undefined : tokenSetOf(answer, openid);
+    if (tokens === undefined) throw new LoginError('invalid_token_response');
+    // RFC 9449 §5: a bound token says so. An unbound one is refused, as the
+    // client asked for bound tokens.
+    if (dpopKey !== undefined && !isDpopTokenType(tokens.tokenType)) {
+      throw new LoginError('dpop_unsupported');
     }
-    return {
-      accessToken,
-      tokenType,
-      ...(expiresIn === undefined
-        ? {}
-        : {
-            expiresAt: Math.floor(Date.now() / 1000) + Math.max(0, Math.floor(expiresIn as number)),
-          }),
-      ...(refreshToken === undefined ? {} : { refreshToken: refreshToken as string }),
-      ...(idToken === undefined || !openid ? {} : { idToken: idToken as string }),
-      ...(granted === undefined ? {} : { scope: granted as string }),
-      raw: answer,
-    };
+    return tokens;
   }
 
   async function callback(request: Request): Promise<LoginCallbackResult> {
@@ -538,7 +907,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       }
       if (code === undefined || code === '') throw new LoginError('code_missing');
 
-      const tokens = await redeem(metadata, pending, code);
+      // A key for this sign-in alone, made only once every check of the
+      // response has passed.
+      const dpopKey =
+        dpopAlgorithm === undefined ? undefined : await generateDpopKey(dpopAlgorithm);
+      const tokens = await redeem(metadata, pending, code, dpopKey);
       let claims: IdTokenClaims | undefined;
       if (openid) {
         if (tokens.idToken === undefined) throw new LoginError('invalid_token_response');
@@ -565,6 +938,7 @@ export function createClient(config: ClientConfig): QAuthClient {
         ...(sid === undefined ? {} : { sid }),
         returnTo,
         clearCookie,
+        ...(dpopKey === undefined ? {} : { dpopKey }),
         redirect: () => redirectResponse(returnTo, clearCookie),
       };
     } catch (error) {
@@ -573,11 +947,176 @@ export function createClient(config: ClientConfig): QAuthClient {
     }
   }
 
+  async function refresh(refreshToken: string, options: DpopCallOptions = {}): Promise<TokenSet> {
+    try {
+      if (!isTokenValue(refreshToken)) throw notSent('invalid_parameter');
+      const metadata = await discovery.get();
+      const params = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+      });
+      const response = await tokenCall(metadata, params, options.dpopKey);
+      if (response.status !== 200) throw tokenRefusal(response);
+      const answer = objectOf(response.body);
+      // An ID token in a refresh answer is not validated, so not handed out,
+      // in `raw` either (openid-connect-core-1_0@live §12.2 has its own rules).
+      const unverified = answer === undefined ? undefined : { ...answer };
+      if (unverified !== undefined) delete unverified['id_token'];
+      const tokens = unverified === undefined ? undefined : tokenSetOf(unverified, false);
+      if (
+        tokens === undefined ||
+        (options.dpopKey !== undefined && !isDpopTokenType(tokens.tokenType))
+      ) {
+        throw new TokenError('invalid_token_response', { upstreamStatus: response.status });
+      }
+      return tokens;
+    } catch (error) {
+      throw refuseToken(asTokenError(error));
+    }
+  }
+
+  async function revoke(token: string, options: RevokeOptions = {}): Promise<void> {
+    try {
+      const hint = options.tokenTypeHint;
+      if (
+        !isTokenValue(token) ||
+        (hint !== undefined && hint !== 'refresh_token' && hint !== 'access_token')
+      ) {
+        throw notSent('invalid_parameter');
+      }
+      const metadata = await discovery.get();
+      const endpoint = metadata.revocation_endpoint;
+      if (endpoint === undefined) throw new TokenError('discovery_failed');
+      const body = new URLSearchParams({ token });
+      if (hint !== undefined) body.set('token_type_hint', hint);
+      const headers = new Headers({
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+      });
+      await authenticator.apply(body, headers, metadata.issuer);
+      let response: JsonResponse;
+      try {
+        response = await requestJson(
+          limits,
+          endpoint,
+          { method: 'POST', headers, body: body.toString() },
+          'invalid_token_response'
+        );
+      } catch (error) {
+        // RFC 7009 §2.2: a 200 is the answer; its body, if any, is not read.
+        if (error instanceof LoginError && error.upstreamStatus === 200) return;
+        throw error;
+      }
+      if (response.status !== 200) throw tokenRefusal(response);
+    } catch (error) {
+      throw refuseToken(asTokenError(error));
+    }
+  }
+
+  async function exchangeToken(
+    request: TokenExchangeRequest,
+    options: DpopCallOptions = {}
+  ): Promise<TokenExchangeResult> {
+    try {
+      const params = tokenExchangeBody(request);
+      const metadata = await discovery.get();
+      const response = await tokenCall(metadata, params, options.dpopKey);
+      if (response.status !== 200) throw tokenRefusal(response);
+      const answer = objectOf(response.body);
+      const result = answer === undefined ? undefined : exchangeResultOf(answer);
+      // With a key, the access token issued is bound to it, as at sign-in and
+      // refresh: an unbound one would leave a DPoP session holding a token
+      // anyone could present. `N_A` is the token type of a token that is not
+      // an access token (RFC 8693 §2.2.1).
+      if (
+        result === undefined ||
+        (options.dpopKey !== undefined &&
+          !isDpopTokenType(result.tokenType) &&
+          result.tokenType.toUpperCase() !== 'N_A')
+      ) {
+        throw new TokenError('invalid_token_response', { upstreamStatus: response.status });
+      }
+      return result;
+    } catch (error) {
+      throw refuseToken(asTokenError(error));
+    }
+  }
+
+  async function endSessionUrl(options: EndSessionOptions = {}): Promise<string | undefined> {
+    const { idTokenHint, postLogoutRedirectUri, state } = options;
+    if (idTokenHint !== undefined && !isTokenValue(idTokenHint)) {
+      throw new TypeError('idTokenHint must be a token');
+    }
+    if (postLogoutRedirectUri !== undefined) {
+      configUrl(postLogoutRedirectUri, 'postLogoutRedirectUri', true);
+    }
+    if (
+      state !== undefined &&
+      (typeof state !== 'string' ||
+        state === '' ||
+        state.length > MAX_END_SESSION_STATE_LENGTH ||
+        hasControlCharacter(state))
+    ) {
+      throw new TypeError('state must be a short string without control characters');
+    }
+    const metadata = await discovery.get();
+    if (metadata.end_session_endpoint === undefined) return undefined;
+    const url = new URL(metadata.end_session_endpoint);
+    const params = url.searchParams;
+    if (idTokenHint !== undefined) params.set('id_token_hint', idTokenHint);
+    // openid-connect-rpinitiated-1_0@live §2: the client, which the server
+    // checks against the hint's audience.
+    params.set('client_id', clientId);
+    if (postLogoutRedirectUri !== undefined) {
+      params.set('post_logout_redirect_uri', postLogoutRedirectUri);
+    }
+    if (state !== undefined) params.set('state', state);
+    return url.href;
+  }
+
+  async function verifyLogoutToken(token: string): Promise<LogoutTokenClaims> {
+    try {
+      if (typeof token !== 'string' || token.length > MAX_TOKEN_LENGTH) {
+        throw new LogoutTokenError('logout_token_invalid', 'malformed');
+      }
+      const metadata = await discovery.get();
+      if (metadata.jwks_uri === undefined) throw new LogoutTokenError('discovery_failed');
+      return await validateLogoutToken(token, {
+        issuer: metadata.issuer,
+        clientId,
+        algorithms: algorithmsFor(metadata),
+        keys: keysFor(metadata.jwks_uri),
+        now: Math.floor(Date.now() / 1000),
+        clockTolerance: tolerance,
+      });
+    } catch (error) {
+      const refusal =
+        error instanceof LoginError &&
+        (error.code === 'discovery_failed' || error.code === 'network_error')
+          ? new LogoutTokenError(error.code)
+          : error;
+      if (refusal instanceof LogoutTokenError) {
+        logger?.warn('qauth logout token refused', {
+          code: refusal.code,
+          ...(refusal.reason === undefined ? {} : { reason: refusal.reason }),
+        });
+      }
+      throw refusal;
+    }
+  }
+
   return {
     issuer,
     clientId,
     redirectUri,
+    dpop: dpopAlgorithm !== undefined,
+    httpTimeoutMs: timeoutMs,
     metadata: () => discovery.get(),
+    refresh,
+    revoke,
+    exchangeToken,
+    endSessionUrl,
+    verifyLogoutToken,
     login: {
       start,
       callback,

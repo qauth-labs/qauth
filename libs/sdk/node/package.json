@@ -1,13 +1,15 @@
 {
   "name": "@qauth-labs/node",
   "version": "0.0.0",
-  "description": "QAuth SDK for server-side apps and BFFs: OpenID Connect redirect login with PKCE, state, nonce and the iss check, and client authentication with a secret or private_key_jwt, on Web-standard Request and Response, with Fastify and Express adapters.",
+  "description": "QAuth SDK for server-side apps and BFFs: OpenID Connect redirect login with PKCE, state, nonce and the iss check, server-side sessions with refresh, logout, back-channel logout, token exchange and DPoP, and client authentication with a secret or private_key_jwt, on Web-standard Request and Response, with Fastify and Express adapters.",
   "keywords": [
     "oauth",
     "oauth2.1",
     "openid-connect",
     "oidc",
     "pkce",
+    "dpop",
+    "token-exchange",
     "bff",
     "login",
     "qauth"

@@ -25,10 +25,16 @@ export interface JsonResponse {
   readonly body: unknown;
 }
 
-/** `response`'s body as text, refusing one longer than {@link MAX_RESPONSE_BYTES}. */
-async function boundedText(response: Response): Promise<string> {
+/**
+ * The body of `response` (or of a request) as text, refusing one longer than
+ * `maxBytes`, {@link MAX_RESPONSE_BYTES} by default.
+ */
+export async function boundedText(
+  response: Request | Response,
+  maxBytes: number = MAX_RESPONSE_BYTES
+): Promise<string> {
   const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+  if (Number.isFinite(declared) && declared > maxBytes) {
     await response.body?.cancel();
     throw new RangeError('response body too large');
   }
@@ -40,7 +46,7 @@ async function boundedText(response: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > MAX_RESPONSE_BYTES) {
+    if (length > maxBytes) {
       await reader.cancel();
       throw new RangeError('response body too large');
     }

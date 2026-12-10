@@ -18,26 +18,27 @@ test-vectors/
   project.json                     the Nx project; its validate target checks every file
 ```
 
-| File                                 | What it tests                                                                                                       | Source                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `pkce/s256.json`                     | The PKCE S256 check at the token endpoint                                                                           | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                                  |
-| `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                                                  | Generated with the reference library `standardwebhooks@1.1.1` (npm)       |
-| `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                                                         | RFC 8693 §4.1, ADR-007 §2                                                 |
-| `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                                                              | Generated from fixed-seed throwaway Ed25519 keys                          |
-| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                                                           | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys       |
-| `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                                                      | The Interaction API v1-rc.0 contract's step examples (#590, #591)         |
-| `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts                                   | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082)       |
-| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature, and in `v1-rc.1` a detached SLH-DSA one | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740, #1247) |
-| `pqc/akp-jwk.json`                   | ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs, and their thumbprints                                    | RFC 9964 Appendix A, and fixed-seed throwaway keys (#1200)                |
-| `pqc/composite-jws.json`             | Experimental: the composite ML-DSA JWS of `draft-ietf-jose-pq-composite-sigs-07`                                    | The draft's Appendix A.1, and fixed-seed throwaway keys (#1200)           |
-| `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal                                  | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)              |
-| `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL                                         | RFC 9728 §2 and §3.1 (#597)                                               |
-| `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                                                        | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                                     |
-| `resource/jwks-cache.json`           | The JWKS cache rule on a fake clock, and the `kid` deny-list                                                        | ADR-019 Decision 9 (#668); fixed-seed throwaway Ed25519 keys              |
-| `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response                                                | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597)       |
-| `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                                                       | RFC 7523 §3, RFC 10070 (#597)                                             |
-| `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                                                      | RFC 8693 §2.1 (#597)                                                      |
-| `client/id-token.json`               | The ID token checks at a redirect login's callback, `auth_time` against `max_age` included                          | OpenID Connect Core §3.1.3.7; fixed-seed throwaway Ed25519 keys (#598)    |
+| File                                 | What it tests                                                                                                       | Source                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `pkce/s256.json`                     | The PKCE S256 check at the token endpoint                                                                           | RFC 7636 §4.1, §4.2, §4.6 and Appendix B                                     |
+| `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                                                  | Generated with the reference library `standardwebhooks@1.1.1` (npm)          |
+| `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                                                         | RFC 8693 §4.1, ADR-007 §2                                                    |
+| `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                                                              | Generated from fixed-seed throwaway Ed25519 keys                             |
+| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                                                           | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys          |
+| `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                                                      | The Interaction API v1-rc.0 contract's step examples (#590, #591)            |
+| `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts                                   | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082)          |
+| `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature, and in `v1-rc.1` a detached SLH-DSA one | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740, #1247)    |
+| `pqc/akp-jwk.json`                   | ML-DSA-44, -65 and -87 public keys as RFC 9964 `AKP` JWKs, and their thumbprints                                    | RFC 9964 Appendix A, and fixed-seed throwaway keys (#1200)                   |
+| `pqc/composite-jws.json`             | Experimental: the composite ML-DSA JWS of `draft-ietf-jose-pq-composite-sigs-07`                                    | The draft's Appendix A.1, and fixed-seed throwaway keys (#1200)              |
+| `resource/bearer-challenge.json`     | The 401 and 403 status and `WWW-Authenticate` value of a resource server's refusal                                  | RFC 6750 §3, RFC 9728 §5.1, MCP Authorization step-up (#597)                 |
+| `resource/metadata.json`             | A resource server's RFC 9728 metadata document, its well-known path and URL                                         | RFC 9728 §2 and §3.1 (#597)                                                  |
+| `resource/scope-check.json`          | The granted-scope check on an access token, step-up included                                                        | RFC 6750 §3.1, RFC 9068 §2.2.3 (#597)                                        |
+| `resource/jwks-cache.json`           | The JWKS cache rule on a fake clock, and the `kid` deny-list                                                        | ADR-019 Decision 9 (#668); fixed-seed throwaway Ed25519 keys                 |
+| `client/redirect-response.json`      | The `state`, `iss` and `nonce` checks on a redirect login's response                                                | RFC 6749 §4.1.2, RFC 9207 §2.4, OpenID Connect Core §3.1.3.7 (#597)          |
+| `client/private-key-jwt.json`        | The claims and header of a `private_key_jwt` client assertion                                                       | RFC 7523 §3, RFC 10070 (#597)                                                |
+| `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                                                      | RFC 8693 §2.1 (#597)                                                         |
+| `client/id-token.json`               | The ID token checks at a redirect login's callback, `auth_time` against `max_age` included                          | OpenID Connect Core §3.1.3.7; fixed-seed throwaway Ed25519 keys (#598)       |
+| `client/logout-token.json`           | The checks on a back-channel logout token                                                                           | Back-Channel Logout 1.0 §2.4, §2.6; fixed-seed throwaway Ed25519 keys (#676) |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -50,9 +51,9 @@ in `libs/server/keys` signs every case of it (#538).
 Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
 through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and
 the four `resource/` files; `@qauth-labs/node` runs `pkce/s256`, `client/redirect-response`,
-`client/private-key-jwt` and `client/id-token` (#598). `libs/shared/test-vectors` also checks the
-three `client/` files of #597 with readers written from their descriptions, among them
-`client/token-exchange-request`, which `@qauth-labs/node` runs once it exchanges tokens (#676).
+`client/private-key-jwt` and `client/id-token` (#598), and `client/token-exchange-request` and
+`client/logout-token` (#676). `libs/shared/test-vectors` also checks the three `client/` files of
+#597 with readers written from their descriptions.
 [SDKS.md](./SDKS.md)
 says how an SDK runs the vectors, in any language, and which families each runs.
 
