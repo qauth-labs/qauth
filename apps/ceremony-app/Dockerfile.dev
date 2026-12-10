@@ -17,15 +17,17 @@ WORKDIR /app
 ARG PNPM_VERSION=12.14.0
 RUN npm install --global pnpm@${PNPM_VERSION}
 
-# Dependencies only (layer cache)
+# The workspace goes in before the install, as in the production Dockerfile:
+# the app's own dependencies (TanStack Start, the Tailwind Vite plugin) are
+# declared in apps/ceremony-app/package.json, and pnpm installs a workspace
+# package's dependencies only when its manifest is there. Compose Watch syncs
+# the sources over these copies (writable for its sync targets).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY nx.json tsconfig.base.json ./
 COPY vitest.config.mts ./
-RUN pnpm install --frozen-lockfile
-
-# Workspace (Compose Watch will sync over these; writable for sync targets)
 COPY libs ./libs
 COPY apps ./apps
+RUN pnpm install --frozen-lockfile
 
 RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 && \
     chown -R nodejs:nodejs /app
