@@ -1,0 +1,52 @@
+{
+  "apps": [
+    {
+      "project": "ui",
+      "description": "The libs/ui component gallery (#556): every export of the design system in every state, with a light and a dark panel. Served from a production build, so no dev-server reload can land in a check.",
+      "server": {
+        "command": "pnpm exec vite build --config gallery/vite.config.mts --outDir ../../../dist/libs/ui/gallery --emptyOutDir --logLevel warn && pnpm exec vite preview --config gallery/vite.config.mts --outDir ../../../dist/libs/ui/gallery --host 127.0.0.1 --port 4410 --strictPort",
+        "cwd": "libs/ui",
+        "url": "http://127.0.0.1:4410"
+      },
+      "staticFocusRing": "[data-gallery-state='focus']",
+      "pages": [
+        { "id": "index", "path": "/" },
+        { "id": "alert", "path": "/alert" },
+        { "id": "button", "path": "/button" },
+        { "id": "card", "path": "/card" },
+        { "id": "copy-field", "path": "/copy-field" },
+        { "id": "error-page", "path": "/error-page" },
+        { "id": "form-field", "path": "/form-field" },
+        { "id": "heading", "path": "/heading" },
+        { "id": "input", "path": "/input" },
+        { "id": "label", "path": "/label" },
+        { "id": "link", "path": "/link" },
+        { "id": "page-shell", "path": "/page-shell" },
+        { "id": "text", "path": "/text" },
+        { "id": "visually-hidden", "path": "/visually-hidden" },
+        { "id": "tokens", "path": "/tokens" },
+        { "id": "brand", "path": "/brand" },
+        { "id": "checkbox", "path": "/checkbox" },
+        { "id": "switch", "path": "/switch" },
+        { "id": "select", "path": "/select" },
+        {
+          "id": "dialog",
+          "path": "/dialog",
+          "states": [
+            { "name": "dialog", "path": "/dialog/dialog" },
+            { "name": "alertdialog", "path": "/dialog/alertdialog" },
+            { "name": "not-dismissible", "path": "/dialog/not-dismissible" }
+          ]
+        },
+        {
+          "id": "secret-reveal",
+          "path": "/secret-reveal",
+          "states": [
+            { "name": "with-a-secret", "path": "/secret-reveal/with-a-secret" },
+            { "name": "public-client", "path": "/secret-reveal/public-client" }
+          ]
+        }
+      ]
+    }
+  ]
+}

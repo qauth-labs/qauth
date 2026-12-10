@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A dialog that keeps focus and starts on a control</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #1a1a1a;
+        --ring: #1d4ed8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111111;
+          --fg: #f2f2f2;
+          --ring: #93c5fd;
+        }
+      }
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+      }
+      a {
+        color: inherit;
+      }
+      button,
+      input {
+        font: inherit;
+        min-height: 2.75rem;
+      }
+      :focus-visible {
+        outline: 0.125rem solid var(--ring);
+        outline-offset: 0.125rem;
+      }
+      dialog {
+        background: var(--bg);
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <h1 id="dialog-title">Discard the draft?</h1>
+        <button id="cancel" type="button" autofocus>Cancel</button>
+        <button id="confirm" type="button">Discard</button>
+      </div>
+    </main>
+    <script>
+      // Focus stays in the dialog: Tab on the last control goes to the first, and back.
+      const first = document.getElementById('cancel');
+      const last = document.getElementById('confirm');
+      document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Tab') return;
+        if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      });
+    </script>
+  </body>
+</html>

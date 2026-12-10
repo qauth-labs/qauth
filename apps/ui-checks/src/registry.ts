@@ -1,0 +1,322 @@
+/**
+ * The two files the checks read: `pages.json`, where each UI project registers the pages it
+ * serves, and `a11y-allowlist.json`, the known accessibility exceptions, each with its reason.
+ * Pure: no browser and no Playwright, so the unit tests and the Playwright configuration share it.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { z } from 'zod';
+
+/** The project's root, `apps/ui-checks`. */
+export const UI_CHECKS_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** The repository's root. */
+export const WORKSPACE_ROOT = join(UI_CHECKS_ROOT, '../..');
+
+export const PAGES_FILE = join(UI_CHECKS_ROOT, 'pages.json');
+export const ALLOWLIST_FILE = join(UI_CHECKS_ROOT, 'a11y-allowlist.json');
+
+const kebab = z
+  .string()
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case: lower-case letters, digits and dashes');
+
+/** A path on the app's own origin: no scheme, no host, no `..` segment. */
+const sitePath = z
+  .string()
+  .regex(/^\/[^\s]*$/, 'must start with `/`')
+  .refine((path) => !path.startsWith('//'), 'must not start with `//`')
+  // A URL parser reads `\` as `/`, so `/\host/x` is another host.
+  .refine((path) => !path.includes('\\'), 'must not hold a backslash')
+  .refine((path) => !path.split(/[/?#]/).includes('..'), 'must not hold a `..` segment');
+
+const stateSchema = z
+  .object({
+    /** The state's name, unique on its page. */
+    name: kebab,
+    /** The URL that shows the page in this state, on the app's origin. */
+    path: sitePath,
+  })
+  .strict();
+
+const pageSchema = z
+  .object({
+    /** The page's id, unique in its app. */
+    id: kebab,
+    /** The URL of the page's default state, on the app's origin. */
+    path: sitePath,
+    /** Further states, each with a URL of its own. */
+    states: z.array(stateSchema).default([]),
+  })
+  .strict();
+
+/** A loopback origin: the checks start the app's server and drive it on this machine only. */
+const loopbackOrigin = z.url().refine((value) => {
+  const url = new URL(value);
+  return (
+    url.protocol === 'http:' &&
+    url.hostname === '127.0.0.1' &&
+    url.port !== '' &&
+    url.pathname === '/' &&
+    url.search === '' &&
+    url.hash === ''
+  );
+}, 'must be an origin on 127.0.0.1 with a port, such as http://127.0.0.1:4410');
+
+const appSchema = z
+  .object({
+    /** The Nx project that serves the pages; its `ui-checks` target runs the checks. */
+    project: kebab,
+    description: z.string().min(1),
+    /**
+     * How the checks start the app: a shell command run from `cwd` (relative to the repository's
+     * root) that serves `url` until it is stopped.
+     */
+    server: z
+      .object({
+        command: z.string().min(1),
+        cwd: z
+          .string()
+          .regex(/^[a-z0-9._/-]+$/, 'must be a repository-relative path')
+          .refine((cwd) => !cwd.split('/').includes('..'), 'must not leave the repository'),
+        url: loopbackOrigin,
+      })
+      .strict(),
+    pages: z.array(pageSchema).min(1),
+    /**
+     * A CSS selector for parts of the pages whose controls draw a focus ring all the time, as a
+     * picture of the focus state (the gallery's `focus` cells). There the keyboard check cannot
+     * see focus arrive, so it does not judge whether focus is visible; it still requires each
+     * control to be reachable, and no trap.
+     */
+    staticFocusRing: z.string().min(1).optional(),
+  })
+  .strict();
+
+const pagesFileSchema = z
+  .object({
+    apps: z.array(appSchema),
+  })
+  .strict()
+  .superRefine((file, ctx) => {
+    const unique = (values: string[], what: string, path: (string | number)[]) => {
+      const seen = new Set<string>();
+      for (const value of values) {
+        if (seen.has(value))
+          ctx.addIssue({ code: 'custom', message: `${what} ${value} twice`, path });
+        seen.add(value);
+      }
+    };
+    unique(
+      file.apps.map((app) => app.project),
+      'lists the project',
+      ['apps']
+    );
+    unique(
+      file.apps.map((app) => new URL(app.server.url).port),
+      'serves two apps on port',
+      ['apps']
+    );
+    file.apps.forEach((app, a) => {
+      // Whatever the path's spelling, the checks open only the app's own origin.
+      const origin = new URL(app.server.url).origin;
+      for (const path of app.pages.flatMap((page) => [
+        page.path,
+        ...page.states.map((state) => state.path),
+      ])) {
+        if (new URL(path, app.server.url).origin !== origin) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `registers ${path}, which leaves ${origin}`,
+            path: ['apps', a, 'pages'],
+          });
+        }
+      }
+      unique(
+        app.pages.map((page) => page.id),
+        'lists the page',
+        ['apps', a, 'pages']
+      );
+      unique(
+        app.pages.flatMap((page) => [page.path, ...page.states.map((state) => state.path)]),
+        'registers the path',
+        ['apps', a, 'pages']
+      );
+      app.pages.forEach((page, p) =>
+        unique(['default', ...page.states.map((state) => state.name)], 'names the state', [
+          'apps',
+          a,
+          'pages',
+          p,
+          'states',
+        ])
+      );
+    });
+  });
+
+export type PagesFile = z.infer<typeof pagesFileSchema>;
+export type RegisteredApp = PagesFile['apps'][number];
+
+/** One page in one state: what each check runs on. */
+export interface PageTarget {
+  /** The Nx project that serves it. */
+  app: string;
+  page: string;
+  /** `default` for the page's own path. */
+  state: string;
+  /** `<app>/<page>` or `<app>/<page>/<state>`: the name in test titles, the allowlist and files. */
+  id: string;
+  /** The absolute URL. */
+  url: string;
+  /** The path on the app's origin. */
+  path: string;
+}
+
+/** Parses the text of `pages.json`; throws a message naming every problem. */
+export function parsePages(text: string): PagesFile {
+  const result = pagesFileSchema.safeParse(JSON.parse(text));
+  if (!result.success) throw new Error(`pages.json: ${z.prettifyError(result.error)}`);
+  return result.data;
+}
+
+export function loadPages(file = PAGES_FILE): PagesFile {
+  return parsePages(readFileSync(file, 'utf8'));
+}
+
+/** Every page and state of one app, each with its absolute URL. */
+export function targetsOf(app: RegisteredApp): PageTarget[] {
+  return app.pages.flatMap((page) => [
+    target(app, page.id, 'default', page.path),
+    ...page.states.map((state) => target(app, page.id, state.name, state.path)),
+  ]);
+}
+
+function target(app: RegisteredApp, page: string, state: string, path: string): PageTarget {
+  return {
+    app: app.project,
+    page,
+    state,
+    id: state === 'default' ? `${app.project}/${page}` : `${app.project}/${page}/${state}`,
+    url: new URL(path, app.server.url).href,
+    path,
+  };
+}
+
+/**
+ * The apps a run checks: `UI_CHECKS_APP`, a comma-separated list of projects (each project's
+ * `ui-checks` target sets its own name), or none when it is unset or empty. An unknown name
+ * throws, so a typo cannot pass by checking nothing.
+ */
+export function selectApps(file: PagesFile, selection: string | undefined): RegisteredApp[] {
+  const names = (selection ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name !== '');
+  return names.map((name) => {
+    const app = file.apps.find((candidate) => candidate.project === name);
+    if (!app) {
+      const known = file.apps.map((candidate) => candidate.project).join(', ');
+      throw new Error(`UI_CHECKS_APP names ${name}, which pages.json does not list (${known})`);
+    }
+    return app;
+  });
+}
+
+const allowlistEntrySchema = z
+  .object({
+    /** The page and state, as `PageTarget.id`: `ui/tokens` or `ui/dialog/alertdialog`. */
+    page: z.string().regex(/^[a-z0-9-]+\/[a-z0-9-]+(\/[a-z0-9-]+)?$/),
+    /** The axe rule id, such as `color-contrast`. */
+    rule: z.string().regex(/^[a-z0-9-]+$/),
+    /**
+     * The element, as axe's selector for it (the `target` it reports, its parts joined with a
+     * space). Without it, the entry covers every element the rule flags on the page.
+     */
+    target: z.string().min(1).optional(),
+    /**
+     * The phone width it applies to, for the phone check's `target-size` scan. Without it, the
+     * entry applies to the full scan at desktop width, in both colour schemes.
+     */
+    width: z.number().int().positive().optional(),
+    /** Why the exception stands, and what would lift it. */
+    reason: z.string().min(20, 'needs a reason of at least a sentence'),
+  })
+  .strict();
+
+const allowlistSchema = z
+  .object({
+    entries: z.array(allowlistEntrySchema),
+  })
+  .strict();
+
+export type AllowlistEntry = z.infer<typeof allowlistEntrySchema>;
+
+export function parseAllowlist(text: string): AllowlistEntry[] {
+  const result = allowlistSchema.safeParse(JSON.parse(text));
+  if (!result.success) {
+    throw new Error(`a11y-allowlist.json: ${z.prettifyError(result.error)}`);
+  }
+  return result.data.entries;
+}
+
+export function loadAllowlist(file = ALLOWLIST_FILE): AllowlistEntry[] {
+  return parseAllowlist(readFileSync(file, 'utf8'));
+}
+
+/** The entries of one check: the desktop scan (`width` left out) or the phone width given. */
+export function entriesAt(
+  entries: readonly AllowlistEntry[],
+  width: number | undefined
+): AllowlistEntry[] {
+  return entries.filter((entry) => entry.width === width);
+}
+
+/** What an axe result needs to be matched against the allowlist. */
+export interface RuleFinding {
+  rule: string;
+  /** The selector of each element the rule flags. */
+  targets: readonly string[];
+}
+
+/**
+ * Splits findings into the ones the allowlist covers and the rest. `used` collects the entries
+ * that covered something, across calls, for `staleEntries`.
+ */
+export function applyAllowlist(
+  findings: readonly RuleFinding[],
+  entries: readonly AllowlistEntry[],
+  page: string,
+  used: Set<AllowlistEntry>
+): RuleFinding[] {
+  const forPage = entries.filter((entry) => entry.page === page);
+  const remaining: RuleFinding[] = [];
+  for (const finding of findings) {
+    const left = finding.targets.filter((selector) => {
+      const entry = forPage.find(
+        (candidate) =>
+          candidate.rule === finding.rule &&
+          (candidate.target === undefined || candidate.target === selector)
+      );
+      if (entry) used.add(entry);
+      return entry === undefined;
+    });
+    if (left.length > 0) remaining.push({ rule: finding.rule, targets: left });
+  }
+  return remaining;
+}
+
+/**
+ * The entries for a page that covered nothing although their rule ran: an exception that no
+ * longer happens must leave the file.
+ */
+export function staleEntries(
+  entries: readonly AllowlistEntry[],
+  page: string,
+  rulesRun: ReadonlySet<string>,
+  used: ReadonlySet<AllowlistEntry>
+): AllowlistEntry[] {
+  return entries.filter(
+    (entry) => entry.page === page && rulesRun.has(entry.rule) && !used.has(entry)
+  );
+}

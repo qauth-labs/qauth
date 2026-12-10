@@ -1,0 +1,34 @@
+{
+  "name": "ui-checks",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/ui-checks/src",
+  "projectType": "application",
+  "tags": ["scope:ui-checks", "type:testing"],
+  "targets": {
+    "ui-checks": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": ["default", "^default"],
+      "options": {
+        "command": "pnpm exec playwright test",
+        "cwd": "apps/ui-checks",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "The checks' own tests (#557): each check fails on the defect it is for, on the pages in fixtures/, and passes a page without it. Every UI project that registers pages in pages.json has a `ui-checks` target of its own, which runs the checks on those pages; CI's `ui-checks` job runs `nx affected -t ui-checks`. Needs the browser of the pinned Playwright (`pnpm exec playwright install chromium-headless-shell`), or the CI container. Never cached: the result depends on the browser, which Nx does not hash."
+      }
+    },
+    "update-snapshots": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node scripts/update-snapshots.mjs",
+        "cwd": "apps/ui-checks",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Rewrite the visual check's baselines (snapshots/) in the container image CI runs the checks in, so the fonts and the browser build match CI's: needs Docker. `-- --app <project>` rewrites one app's; by default every app in pages.json. A baseline made outside that image differs in its pixels and fails CI."
+      }
+    }
+  }
+}

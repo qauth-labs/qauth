@@ -1,0 +1,226 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  type AllowlistEntry,
+  applyAllowlist,
+  entriesAt,
+  loadAllowlist,
+  loadPages,
+  parseAllowlist,
+  parsePages,
+  selectApps,
+  staleEntries,
+  targetsOf,
+  UI_CHECKS_ROOT,
+  WORKSPACE_ROOT,
+} from './registry.js';
+
+interface ProjectJson {
+  name: string;
+  targets?: Record<string, { options?: { env?: Record<string, string> } }>;
+}
+
+/** Every project.json under apps/ and libs/, by project name. */
+function projects(): Map<string, ProjectJson> {
+  const found = new Map<string, ProjectJson>();
+  const walk = (dir: string, depth: number) => {
+    const file = join(dir, 'project.json');
+    if (existsSync(file)) {
+      const project = JSON.parse(readFileSync(file, 'utf8')) as ProjectJson;
+      found.set(project.name, project);
+    }
+    if (depth === 0) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) {
+        walk(join(dir, entry.name), depth - 1);
+      }
+    }
+  };
+  for (const top of ['apps', 'libs']) walk(join(WORKSPACE_ROOT, top), 4);
+  return found;
+}
+
+const app = (overrides: Record<string, unknown> = {}) => ({
+  project: 'gallery',
+  description: 'A gallery.',
+  server: { command: 'serve', cwd: 'libs/x', url: 'http://127.0.0.1:4410' },
+  pages: [{ id: 'index', path: '/' }],
+  ...overrides,
+});
+const file = (...apps: unknown[]) => JSON.stringify({ apps });
+
+describe('pages.json', () => {
+  it('parses, and every app is an Nx project with a ui-checks target', () => {
+    const pages = loadPages();
+    expect(pages.apps.length).toBeGreaterThan(0);
+    const all = projects();
+    for (const registered of pages.apps) {
+      const project = all.get(registered.project);
+      expect(project, registered.project).toBeDefined();
+      expect(project?.targets?.['ui-checks']?.options?.env?.['UI_CHECKS_APP']).toBe(
+        registered.project
+      );
+    }
+  });
+
+  it('gives each page and state a URL on the app origin', () => {
+    const [first] = loadPages().apps;
+    const targets = targetsOf(first);
+    expect(targets.map((target) => target.id)).toContain(`${first.project}/index`);
+    for (const target of targets) {
+      expect(new URL(target.url).origin).toBe(new URL(first.server.url).origin);
+    }
+  });
+
+  it('refuses a server off the loopback address, or without a port', () => {
+    for (const url of ['http://localhost:4410', 'http://0.0.0.0:4410', 'http://127.0.0.1']) {
+      expect(() => parsePages(file(app({ server: { command: 'x', cwd: 'a', url } })))).toThrow(
+        /127\.0\.0\.1/
+      );
+    }
+  });
+
+  it('refuses paths that leave the origin or the repository', () => {
+    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '//evil.test/' }] })))).toThrow();
+    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/x/../y' }] })))).toThrow();
+    expect(() => parsePages(file(app({ pages: [{ id: 'a', path: '/\\example.com/x' }] })))).toThrow(
+      /backslash/
+    );
+    expect(() =>
+      parsePages(
+        file(app({ server: { command: 'x', cwd: '../elsewhere', url: 'http://127.0.0.1:1' } }))
+      )
+    ).toThrow(/repository/);
+  });
+
+  it('refuses a page, a path, a state, a project or a port listed twice', () => {
+    const page = { id: 'a', path: '/a' };
+    expect(() => parsePages(file(app({ pages: [page, { ...page, path: '/b' }] })))).toThrow(
+      /lists the page a twice/
+    );
+    expect(() => parsePages(file(app({ pages: [page, { id: 'b', path: '/a' }] })))).toThrow(
+      /registers the path \/a twice/
+    );
+    expect(() =>
+      parsePages(file(app({ pages: [{ ...page, states: [{ name: 'default', path: '/a/x' }] }] })))
+    ).toThrow(/names the state default twice/);
+    expect(() => parsePages(file(app(), app()))).toThrow(/lists the project gallery twice/);
+    expect(() => parsePages(file(app(), app({ project: 'other' })))).toThrow(/port 4410 twice/);
+  });
+
+  it('selects the apps UI_CHECKS_APP names, none when it is unset, and refuses an unknown one', () => {
+    const pages = parsePages(
+      file(
+        app(),
+        app({ project: 'portal', server: { command: 'x', cwd: 'a', url: 'http://127.0.0.1:4411' } })
+      )
+    );
+    expect(selectApps(pages, undefined)).toEqual([]);
+    expect(selectApps(pages, '')).toEqual([]);
+    expect(selectApps(pages, 'portal').map((a) => a.project)).toEqual(['portal']);
+    expect(selectApps(pages, 'gallery, portal')).toHaveLength(2);
+    expect(() => selectApps(pages, 'galery')).toThrow(/does not list/);
+  });
+});
+
+describe('the allowlist', () => {
+  const reason = 'A reason of a full sentence.';
+  const entry = (overrides: Partial<AllowlistEntry> = {}): AllowlistEntry => ({
+    page: 'ui/tokens',
+    rule: 'color-contrast',
+    reason,
+    ...overrides,
+  });
+
+  it('parses the repository file, and every entry names a registered page', () => {
+    const ids = new Set(
+      loadPages()
+        .apps.flatMap(targetsOf)
+        .map((target) => target.id)
+    );
+    for (const listed of loadAllowlist()) expect(ids).toContain(listed.page);
+  });
+
+  it('refuses an entry without a reason', () => {
+    expect(() =>
+      parseAllowlist(JSON.stringify({ entries: [{ page: 'ui/a', rule: 'label', reason: '' }] }))
+    ).toThrow(/reason/);
+  });
+
+  it('covers a finding by rule, or by rule and element', () => {
+    const used = new Set<AllowlistEntry>();
+    const byRule = entry();
+    const byTarget = entry({ rule: 'label', target: '#email' });
+    const remaining = applyAllowlist(
+      [
+        { rule: 'color-contrast', targets: ['p', 'h1'] },
+        { rule: 'label', targets: ['#email', '#name'] },
+      ],
+      [byRule, byTarget, entry({ page: 'ui/other', rule: 'label' })],
+      'ui/tokens',
+      used
+    );
+    expect(remaining).toEqual([{ rule: 'label', targets: ['#name'] }]);
+    expect([...used]).toEqual([byRule, byTarget]);
+  });
+
+  it('calls an entry stale when its rule ran and it covered nothing', () => {
+    const covered = entry();
+    const idle = entry({ rule: 'image-alt' });
+    const notRun = entry({ rule: 'target-size' });
+    expect(
+      staleEntries(
+        [covered, idle, notRun],
+        'ui/tokens',
+        new Set(['color-contrast', 'image-alt']),
+        new Set([covered])
+      )
+    ).toEqual([idle]);
+  });
+
+  it('keeps the desktop scan and each phone width apart', () => {
+    const desktop = entry();
+    const phone = entry({ rule: 'target-size', width: 320 });
+    expect(entriesAt([desktop, phone], undefined)).toEqual([desktop]);
+    expect(entriesAt([desktop, phone], 320)).toEqual([phone]);
+    expect(entriesAt([desktop, phone], 360)).toEqual([]);
+  });
+});
+
+describe('the baselines', () => {
+  it('are exactly one per page, state, colour scheme and width', () => {
+    const expected = loadPages()
+      .apps.flatMap(targetsOf)
+      .flatMap((target) =>
+        ['light', 'dark'].flatMap((scheme) =>
+          [360, 1280].map((width) => {
+            const state = target.state === 'default' ? '' : `--${target.state}`;
+            return `${target.app}/${target.page}${state}-${scheme}-${width}.png`;
+          })
+        )
+      )
+      .sort();
+    const root = join(UI_CHECKS_ROOT, 'snapshots');
+    const onDisk = readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .flatMap((dir) => readdirSync(join(root, dir.name)).map((name) => `${dir.name}/${name}`))
+      .sort();
+    expect(onDisk).toEqual(expected);
+  });
+});
+
+describe('the Playwright image', () => {
+  it('that update-snapshots runs is the version the catalog pins', () => {
+    const script = readFileSync(join(UI_CHECKS_ROOT, 'scripts/update-snapshots.mjs'), 'utf8');
+    const image = /mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}/.exec(
+      script
+    );
+    const catalog = readFileSync(join(WORKSPACE_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+    const pin = /^\s+'@playwright\/test': '(\d+\.\d+\.\d+)'$/m.exec(catalog);
+    expect(image?.[1]).toBeDefined();
+    expect(image?.[1]).toBe(pin?.[1]);
+  });
+});

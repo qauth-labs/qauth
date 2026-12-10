@@ -95,6 +95,7 @@ export function Select({
       isRequired={required}
       isInvalid={invalid || Boolean(error)}
       validationBehavior="aria"
+      // oxlint-disable-next-line jsx-a11y/no-autofocus -- passes on the caller's own `autoFocus`; the select sets none itself
       autoFocus={autoFocus}
       disabledKeys={options.filter((option) => option.disabled).map((option) => option.value)}
       data-qauth-control="select"

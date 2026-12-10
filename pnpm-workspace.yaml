@@ -788,6 +788,14 @@ catalog:
   # each Playwright release needs its own browser build (1.65.1: Chromium and
   # the headless shell at revision 1255), installed by `playwright install`.
   '@playwright/test': '1.65.1'
+  # The accessibility scan of apps/ui-checks (#557): axe-core's WCAG 2.0, 2.1
+  # and 2.2 A/AA rules, run in the page by Playwright. EXACT pins: a new axe
+  # release adds or tightens rules, which turns a green page red, so a bump is
+  # a change of its own. 4.14.1 is the newest release a week old; axe-core is
+  # listed so its types and its version are this one, not the `~4.14.1` range
+  # @axe-core/playwright declares. No advisory names either package.
+  '@axe-core/playwright': '4.14.1'
+  axe-core: '4.14.1'
   # A spec parser for the server-rendered HTML the spike lists inline scripts
   # in. Already in the tree through jsdom, at the same version.
   parse5: '^8.0.1'

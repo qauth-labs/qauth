@@ -217,6 +217,94 @@ jobs:
   audit:
     uses: ./.github/workflows/dependency-audit.yml
 
+  # UI checks (#557, ADR-020 §5 criteria 6, 7 and 8): on every page a UI
+  # project registers in apps/ui-checks/pages.json, axe-core's WCAG 2.2 A and
+  # AA rules in light and dark, a keyboard pass, the phone layout at 360 and
+  # 320 px, a screenshot comparison with the baselines in
+  # apps/ui-checks/snapshots and a check that every linked page is
+  # registered; then the checks' own tests. Affected-scoped by task like the
+  # `affected` job: each UI project's `ui-checks` target runs when its inputs
+  # (the project, what it depends on, apps/ui-checks) change. One run at a
+  # time, so each has the runner's four cores for its four browsers.
+  #
+  # The job runs in Playwright's own image, at the version @playwright/test
+  # pins and by digest (a tag can be pushed again): its Chromium build and its
+  # fonts are the ones the baselines were made with, since
+  # `nx run ui-checks:update-snapshots` runs the same image, so a pixel moves
+  # only when the page does. The browsers are baked into the image: there is
+  # no download to cache, and a Playwright bump moves the image with it
+  # (apps/ui-checks/README.md). The report, and the expected, actual and diff
+  # images of a failed comparison, are uploaded whatever the outcome.
+  ui-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      # Chromium's shared memory; Docker's default 64 MB crashes tabs.
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+          fetch-depth: 0
+          # The checks run the branch's code, which writes the folders this job
+          # uploads; no token stays in .git/config for it to read.
+          persist-credentials: false
+
+      # The container runs as root on a checkout the runner's user owns, and
+      # git refuses such a repository unless it is marked safe.
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - uses: nrwl/nx-set-shas@v5
+
+      - name: Run the UI checks
+        id: checks
+        run: pnpm exec nx affected -t ui-checks --parallel=1 --output-style=static
+
+      - name: Upload the report and the screenshot diffs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-checks
+          path: dist/ui-checks/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # After a failed run, the visual suite runs again and writes the
+      # screenshots this container makes over the baselines they differ from
+      # (a missing one the first run wrote already). When any changed, they go
+      # up as `ui-checks-snapshots`, in the layout of apps/ui-checks/snapshots:
+      # after a deliberate change to a page, look at them and commit them, with
+      # no Docker needed. The job stays failed either way.
+      - name: Write this container's screenshots as baselines
+        id: rewrite
+        if: failure() && steps.checks.outcome == 'failure'
+        run: |
+          pnpm exec nx affected -t ui-checks --exclude=ui-checks --parallel=1 --output-style=static -- --project=visual --update-snapshots=changed --reporter=dot || true
+          if [ -n "$(git status --porcelain -- apps/ui-checks/snapshots)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload this container's baselines
+        if: failure() && steps.rewrite.outputs.changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-checks-snapshots
+          path: apps/ui-checks/snapshots/
+          retention-days: 14
+
   # Unit tests and the coverage gate: a single repo-wide vitest run runs every
   # unit test (each project's `test` target runs a subset of the same files
   # under the same settings, so CI has no `test` leg) and enforces the global

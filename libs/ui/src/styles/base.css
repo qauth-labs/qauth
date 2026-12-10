@@ -60,4 +60,15 @@
   th {
     text-wrap: pretty;
   }
+
+  /*
+   * A long identifier (a client id, a URL, a token, a JSON value) breaks where it must rather
+   * than push the page sideways on a phone (ADR-020 §5, criterion 7; WCAG 1.4.10). A <pre> keeps
+   * its lines and scrolls in its own box instead.
+   */
+  code,
+  kbd,
+  samp {
+    overflow-wrap: anywhere;
+  }
 }

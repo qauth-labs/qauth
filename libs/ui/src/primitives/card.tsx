@@ -28,13 +28,15 @@ CardHeader.displayName = 'CardHeader';
 
 /** The card's title, in the interface font: the display serif is for page and section headings. */
 export const CardTitle = forwardRef<HTMLHeadingElement, HTMLAttributes<HTMLHeadingElement>>(
-  ({ className, ...props }, ref) => {
+  ({ className, children, ...props }, ref) => {
     return (
       <h3
         ref={ref}
         className={cn('font-sans text-lg leading-snug font-semibold tracking-tight', className)}
         {...props}
-      />
+      >
+        {children}
+      </h3>
     );
   }
 );

@@ -89,6 +89,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in step with the exports. The developer portal's dialog, copy field and
   one-time secret now come from `libs/ui`, and its delete, regenerate and
   revoke confirmations are alert dialogs.
+- **Browser checks for accessibility, phone layout and visual regression**
+  ([#557], ADR-020 §5, ADR-021 §3). A new project, `apps/ui-checks`, runs
+  five Playwright suites in Chromium on every page and state a UI project
+  registers in `apps/ui-checks/pages.json`: axe-core's WCAG 2.0, 2.1 and 2.2
+  A and AA rules in light and dark (a known exception only in
+  `a11y-allowlist.json`, with its reason), a keyboard pass (every control
+  reached, focus visible, no trap), the phone layout at 360 and 320 px (no
+  sideways scroll, targets of 24 by 24 px, nothing cut off at 200% text), a
+  screenshot per page in light and dark at 360 and 1280 px against
+  baselines in the repository, and a check that every linked page is
+  registered. The `libs/ui` gallery is registered and passes. CI's
+  `ui-checks` job runs the affected projects' checks in Playwright's
+  container image and uploads the report and the screenshot diffs;
+  `nx run ui-checks:update-snapshots` makes the baselines in the same
+  image. The JSX of `libs/ui` and of every app is linted with Oxlint's
+  `jsx-a11y` rules. In `libs/ui`, `Button` wraps a label too long for its
+  container instead of running past it, and `code`, `kbd` and `samp` break a
+  long identifier instead of widening the page.
 - **`@qauth-labs/node`: redirect login for server-side apps** ([#598],
   ADR-018 §6). A new SDK for server-side apps and backends for frontends.
   `createClient` takes the issuer, the client, its redirect URI, scopes, a
@@ -6632,6 +6650,7 @@ It adds migrations 0068 and 0069.
 [#553]: https://github.com/qauth-labs/qauth/issues/553
 [#555]: https://github.com/qauth-labs/qauth/issues/555
 [#556]: https://github.com/qauth-labs/qauth/issues/556
+[#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#577]: https://github.com/qauth-labs/qauth/issues/577

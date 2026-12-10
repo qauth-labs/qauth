@@ -13,7 +13,9 @@
   // `nx lint` runs this through @nx/oxlint's inferred `lint` target. Comments
   // such as `eslint-disable-next-line` keep working: Oxlint reads them, and
   // maps `@typescript-eslint/<rule>` to its own `typescript/<rule>`.
-  "plugins": ["eslint", "typescript"],
+  // `jsx-a11y` is Oxlint's own port of eslint-plugin-jsx-a11y. Listing it turns
+  // no rule on; the accessibility block in `overrides` names the rules.
+  "plugins": ["eslint", "typescript", "jsx-a11y"],
   // ESLint plugins and rules Oxlint does not implement natively, run through
   // its JS-plugin API. That API is outside Oxlint's semver, so `oxlint` is
   // pinned exactly in the catalog.
@@ -143,6 +145,48 @@
     "simple-import-sort/exports": "error"
   },
   "overrides": [
+    {
+      // Accessibility lint (#557, ADR-020 §5 criterion 6): the rules of
+      // eslint-plugin-jsx-a11y's `recommended` set, as errors, on the design
+      // system and every app's JSX. They catch in the editor what the browser
+      // checks of apps/ui-checks catch later: an image without `alt`, a label
+      // with no control, a click handler with no keyboard. No other block
+      // sets a `jsx-a11y/` rule, so these options are the ones that apply.
+      "files": ["libs/ui/**/*.tsx", "libs/ui/**/*.jsx", "apps/**/*.tsx", "apps/**/*.jsx"],
+      "rules": {
+        "jsx-a11y/alt-text": "error",
+        "jsx-a11y/anchor-has-content": "error",
+        "jsx-a11y/anchor-is-valid": "error",
+        "jsx-a11y/aria-activedescendant-has-tabindex": "error",
+        "jsx-a11y/aria-props": "error",
+        "jsx-a11y/aria-proptypes": "error",
+        "jsx-a11y/aria-role": "error",
+        "jsx-a11y/aria-unsupported-elements": "error",
+        "jsx-a11y/autocomplete-valid": "error",
+        "jsx-a11y/click-events-have-key-events": "error",
+        "jsx-a11y/heading-has-content": "error",
+        "jsx-a11y/html-has-lang": "error",
+        "jsx-a11y/iframe-has-title": "error",
+        "jsx-a11y/img-redundant-alt": "error",
+        "jsx-a11y/interactive-supports-focus": "error",
+        "jsx-a11y/label-has-associated-control": "error",
+        "jsx-a11y/media-has-caption": "error",
+        "jsx-a11y/mouse-events-have-key-events": "error",
+        "jsx-a11y/no-access-key": "error",
+        "jsx-a11y/no-autofocus": "error",
+        "jsx-a11y/no-distracting-elements": "error",
+        "jsx-a11y/no-interactive-element-to-noninteractive-role": "error",
+        "jsx-a11y/no-noninteractive-element-interactions": "error",
+        "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+        "jsx-a11y/no-noninteractive-tabindex": "error",
+        "jsx-a11y/no-redundant-roles": "error",
+        "jsx-a11y/no-static-element-interactions": "error",
+        "jsx-a11y/role-has-required-aria-props": "error",
+        "jsx-a11y/role-supports-aria-props": "error",
+        "jsx-a11y/scope": "error",
+        "jsx-a11y/tabindex-no-positive": "error"
+      }
+    },
     {
       // Only these four extensions, as in the ESLint configuration.
       "files": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.jsx"],
@@ -314,6 +358,18 @@
               {
                 "sourceTag": "*",
                 "notDependOnLibsWithTags": ["scope:upgrade-test"]
+              },
+              // UI checks (#557, apps/ui-checks): drive registered pages in a
+              // browser and read nothing of the code behind them, so they
+              // judge what a user gets. They import no workspace project, and
+              // nothing imports them.
+              {
+                "sourceTag": "scope:ui-checks",
+                "onlyDependOnLibsWithTags": []
+              },
+              {
+                "sourceTag": "*",
+                "notDependOnLibsWithTags": ["scope:ui-checks"]
               },
               // SDK libraries (#595, ADR-018 §6): published to npm and installed
               // into other people's projects, so they depend on NO workspace

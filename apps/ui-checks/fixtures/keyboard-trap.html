@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A field that keeps focus</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #1a1a1a;
+        --ring: #1d4ed8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #111111;
+          --fg: #f2f2f2;
+          --ring: #93c5fd;
+        }
+      }
+      body {
+        margin: 0;
+        font-family: sans-serif;
+        background: var(--bg);
+        color: var(--fg);
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1rem;
+      }
+      a {
+        color: inherit;
+      }
+      button,
+      input {
+        font: inherit;
+        min-height: 2.75rem;
+      }
+      :focus-visible {
+        outline: 0.125rem solid var(--ring);
+        outline-offset: 0.125rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A field that keeps focus</h1>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" />
+      <button type="button">Continue</button>
+    </main>
+    <script>
+      document.getElementById('email').addEventListener('keydown', (event) => {
+        if (event.key === 'Tab') event.preventDefault();
+      });
+    </script>
+  </body>
+</html>
