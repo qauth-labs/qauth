@@ -507,7 +507,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
     // The link is the answer's alone: the audit row does not keep it.
     const token = enrolment.url.slice(enrolment.url.indexOf('#token=') + '#token='.length);
     const { rows: audit } = await app().dbPool.query<{ diff: unknown }>(
-      `SELECT diff FROM admin_audit_log WHERE realm_id = $1 AND operation_id = 'admins.create'`,
+      `SELECT masked_diff AS diff FROM admin_audit_log WHERE realm_id = $1 AND operation_id = 'admins.create'`,
       [realm.id]
     );
     expect(audit.length).toBeGreaterThan(0);
