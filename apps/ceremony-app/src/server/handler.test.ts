@@ -153,6 +153,42 @@ describe('the request rules', () => {
     expect(render).toHaveBeenCalledOnce();
   });
 
+  it('answers a renderer that throws with a 500 error page and a log line', async () => {
+    const logged: unknown[][] = [];
+    const handler = createCeremonyHandler({
+      assets: (_request, next) => next(),
+      render: () => Promise.reject(new Error('the renderer failed')),
+      log: (...line) => logged.push(line),
+      newTraceId: () => TRACE_ID,
+    });
+    const response = await handler(new Request(`https://realm.example${START_PAGE}?q=1`));
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toContain(TRACE_ID);
+    expect(logged).toEqual([
+      [
+        'error',
+        'a page failed to render',
+        { traceId: TRACE_ID, route: '/ui/interaction/{id}', error: 'Error: the renderer failed' },
+      ],
+    ]);
+  });
+
+  it('keeps Start’s server-function endpoint out of reach', async () => {
+    const render = vi.fn(() => new Response('<p>page</p>'));
+    const handler = createCeremonyHandler({
+      assets: (_request, next) => next(),
+      render,
+      log: () => undefined,
+    });
+    for (const path of ['/ui/_serverFn', '/ui/_serverFn/', '/ui/_serverFn/abc']) {
+      const response = await handler(new Request(`https://realm.example${path}`));
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    }
+    expect(render).not.toHaveBeenCalled();
+  });
+
   it('gives each request its own trace id', async () => {
     const seen = new Set<string>();
     const handler = createCeremonyHandler({

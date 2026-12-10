@@ -34,7 +34,9 @@ too.
 5. A path outside `/ui/` gets `404`.
 6. `/ui/assets/*` is the client build, each file named by a hash of its content and served
    `public, max-age=31536000, immutable`; a missing one is a `404` page with `no-store`.
-7. Every page is `no-store`.
+7. A path under `/ui/_serverFn` gets the `404` page: the app has no server function, and Start's
+   endpoint for them is never reached.
+8. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 A request must arrive within 30 s, its headers within 15 s.
 

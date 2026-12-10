@@ -15,6 +15,12 @@ export const ASSET_PREFIX = '/ui/assets/';
 export const HEALTH_PATH = '/health';
 
 /**
+ * Where TanStack Start answers server functions under the `/ui/` base. The app
+ * defines none, so nothing there reaches Start.
+ */
+export const SERVER_FN_PREFIX = '/ui/_serverFn';
+
+/**
  * The largest request body the app reads: 1 MiB. It reads none today (its
  * pages answer `GET` and `HEAD`, and every form posts to the auth server), so
  * the cap only bounds what a client can make the server buffer.
@@ -70,7 +76,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * 6. A path under `/ui/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
  *    `no-store`, never a cached miss.
- * 7. Everything else is a page: `render` answers it, `no-store`.
+ * 7. A path under `/ui/_serverFn` gets the `404` page: the app has no server
+ *    function, and Start's endpoint for them is left unreached.
+ * 8. Everything else is a page: `render` answers it, `no-store`. Should it
+ *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
  * fresh trace id, which an error page shows and the log lines carry.
@@ -120,7 +129,19 @@ export function createCeremonyHandler(
         return options.assets(request, () => errorResponse('not-found', 404, traceId));
       }
 
-      const response = await options.render(request);
+      if (pathname.startsWith(SERVER_FN_PREFIX)) return errorResponse('not-found', 404, traceId);
+
+      let response: Response;
+      try {
+        response = await options.render(request);
+      } catch (error) {
+        log('error', 'a page failed to render', {
+          traceId,
+          route: routeOf(pathname),
+          error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+        });
+        return errorResponse('unavailable', 500, traceId);
+      }
       response.headers.set('cache-control', 'no-store');
       return response;
     });
