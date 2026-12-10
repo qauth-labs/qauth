@@ -1,5 +1,6 @@
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react';
 
+import { useTranslator } from '../i18n/context';
 import { cn } from '../lib/utils';
 
 /**
@@ -21,13 +22,13 @@ export interface AppShellProps extends HTMLAttributes<HTMLDivElement> {
    * where there is nothing to offer, such as a signed-out page: no empty `nav` is rendered.
    */
   navigation?: ReactNode;
-  /** The name of the navigation landmark. Default `Main`. */
+  /** The name of the navigation landmark. Default `ui.app-shell.navigation-label` ("Main"). */
   navigationLabel?: string;
   /** Below the content: links to the terms, the version. Rendered in a `footer`. */
   footer?: ReactNode;
   /** Default `phone-first`. */
   layout?: AppShellLayout;
-  /** The text of the skip link. Default `Skip to content`. */
+  /** The text of the skip link. Default `ui.app-shell.skip-link` ("Skip to content"). */
   skipLinkLabel?: string;
   /**
    * The `id` of the content area, which the skip link leads to. Default `main-content`. Two
@@ -64,10 +65,10 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
       header,
       headerActions,
       navigation,
-      navigationLabel = 'Main',
+      navigationLabel,
       footer,
       layout = 'phone-first',
-      skipLinkLabel = 'Skip to content',
+      skipLinkLabel,
       mainId = 'main-content',
       className,
       children,
@@ -75,6 +76,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
     },
     ref
   ) => {
+    const { t } = useTranslator();
     const phoneFirst = layout === 'phone-first';
     const withNavigation = navigation !== undefined && navigation !== null;
     // The width of the header, the navigation row and the content on a phone-first shell.
@@ -96,7 +98,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
 
     const nav = withNavigation ? (
       <nav
-        aria-label={navigationLabel}
+        aria-label={navigationLabel ?? t('ui.app-shell.navigation-label')}
         className={cn(
           'border-border border-b',
           NAVIGATION_LIST,
@@ -124,7 +126,7 @@ export const AppShell = forwardRef<HTMLDivElement, AppShellProps>(
             '[clip-path:inset(50%)] focus:[clip-path:none]'
           )}
         >
-          {skipLinkLabel}
+          {skipLinkLabel ?? t('ui.app-shell.skip-link')}
         </a>
         <header className="border-border border-b">
           <div

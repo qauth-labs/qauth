@@ -1,5 +1,6 @@
 import { useId } from 'react';
 
+import { useTranslator } from '../i18n/context';
 import { Heading } from './heading';
 import { Text } from './text';
 
@@ -17,7 +18,10 @@ export interface ErrorPageProps {
    * Never pass anything an attacker could use: no stack, no query, no internal name (ADR-020 §3).
    */
   detail?: string;
-  /** The label in front of the trace id, for a translated page. Default `Trace ID`. */
+  /**
+   * The label in front of the trace id. Default `ui.error-page.trace-id-label` of the catalog
+   * ("Trace ID") in the page's locale.
+   */
   traceIdLabel?: string;
 }
 
@@ -39,9 +43,10 @@ export function ErrorPage({
   action,
   traceId,
   detail,
-  traceIdLabel = 'Trace ID',
+  traceIdLabel,
 }: ErrorPageProps) {
   const headingId = useId();
+  const { t } = useTranslator();
   // String() keeps the promise of text only for a caller that passes something else past the types.
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -56,7 +61,7 @@ export function ErrorPage({
         </Text>
       )}
       <Text tone="muted" size="sm">
-        {String(traceIdLabel)}:{' '}
+        {String(traceIdLabel ?? t('ui.error-page.trace-id-label'))}:{' '}
         <code className="text-foreground select-all">{String(traceId)}</code>
       </Text>
     </section>
