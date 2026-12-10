@@ -1,8 +1,10 @@
 # Reference ceremony app
 
 The sign-in pages of a realm, under `/ui/` of the realm origin (ADR-019 Decisions 5 and 6,
-ADR-020 §1 and §6). This is its first version (#571): the app, its two pages and the rules every
-request meets. The sign-in screens come with the epic #584.
+ADR-020 §1 and §6). The app (#571) on the Interaction API (#618): it reads the current step on
+the server, renders the screen registered for it in the realm's page shell, and its forms post
+straight to the auth server. The sign-in screens come with the epic #584, each in the pull request
+that builds it (see "Screens" below).
 
 The app is a TanStack Start app that **renders on the server only**: no hydration, no framework
 script and no inline script, so the proxy's `script-src 'self'` holds (ADR-020 §6, "Spike
@@ -13,13 +15,37 @@ alone; the browser posts every answer to the auth server itself.
 
 ## Pages
 
-| Path                   | What it shows                                                                                                                                                                                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/ui/interaction/{id}` | The start page: the current step of the interaction, read with the id of its path and nothing else. `return_to`, `redirect_uri`, `client_id` and every other parameter are ignored. An ended interaction (`410`), a rate limit (`429`) or an API failure gets an error page. |
-| `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: a general message and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link or a redirect.                                                                                           |
+| Path                   | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/ui/interaction/{id}` | The start page: the current step of the interaction, read with the id of its path and nothing else, shown by the screen registered for it. `return_to`, `redirect_uri`, `client_id` and every other parameter are ignored. A step with no screen gets the error page (`200`, and a log line naming the step); an ended interaction (`410`), a rate limit (`429`, the auth server's or the app's own, below) or an API failure gets an error page. |
+| `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: a general message and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link or a redirect.                                                                                                                                                                                                                                                                |
 
 Every error page is `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
 too.
+
+### The page shell
+
+Every page is drawn in `CeremonyShell` (`src/components/ceremony-shell.tsx`), from the step read's
+brand block (`src/brand.ts`) when the page has one and from the app's defaults otherwise:
+
+- the realm's logo, with its name as the text alternative, or its name as text. A logo is shown
+  only from the page's own host, written as a path, since the proxy allows images of the realm
+  origin alone (`img-src 'self'`); a light logo and, when dark mode is on, a dark one;
+- its footer notice, and its terms, privacy and help links (`http` and `https` only);
+- the realm's strings in the first of the interaction's `uiLocales` it has strings for, then in
+  the page's own language;
+- dark mode: a page follows the system's colour scheme, and a switch at its foot changes it by
+  hand. The switch is a button the script `src/enhance/theme.js` shows and drives, the one script
+  every page loads, a file under `/ui/assets/` named in the head; it keeps the choice in the
+  browser's localStorage, never in a cookie. Without JavaScript the switch stays hidden and the
+  page follows the system. A realm with `darkMode: disabled` gets `data-theme="light"` on
+  `<html>` and no switch;
+- the contract's `system` font, the platform's interface font. The brand's colours and the other
+  fonts of the contract's list are not applied yet.
+
+No language picker is drawn yet: a page's language comes from `Accept-Language` alone, and how a
+picker carries a person's choice from page to page without a cookie or a query parameter is not
+decided.
 
 Each page is shown in the request's language: the first language of its `Accept-Language` the app
 has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter chooses it.
@@ -45,34 +71,50 @@ The document's `lang` and `dir` name it, and every text comes from the catalog,
    endpoint for them is never reached.
 8. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
+The start page's loader counts each step read it would send against the browser's **step-read
+limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
+per browser address. Past it, the browser gets the rate-limited page (`429`, `Retry-After`) and the
+auth server gets no read; the first refusal of each minute is logged. An id that is not an
+interaction id is answered without a read, and not counted. The counts are in the process's
+memory, at most 10,000 addresses, the oldest dropped first; each replica counts its own.
+
 A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable                 | Default          | What it does                                                                                                                                              |
-| ------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INTERACTION_API_URL`    | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.    |
-| `CEREMONY_TRUST_PROXY`   | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. |
-| `CEREMONY_PSEUDO_LOCALE` | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.               |
-| `PORT`, `HOST`           | `3000`, every IP | Where the server listens.                                                                                                                                 |
+| Variable                 | Default          | What it does                                                                                                                                                                                                                                                                       |
+| ------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERACTION_API_URL`    | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.                                                                                                                             |
+| `CEREMONY_TRUST_PROXY`   | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. Name the proxy in front of the app: otherwise every browser has the proxy's address, and they share one step-read limit. |
+| `CEREMONY_PSEUDO_LOCALE` | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.                                                                                                                                        |
+| `PORT`, `HOST`           | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                          |
 
-An invalid setting stops the server before it listens.
+An invalid setting stops the server before it listens. `src/server/config.ts` is the one place the
+app reads the environment, and its test holds the list above to the auth server's address and how
+the app listens: no name that reads as a secret, a key or a credential.
 
 The auth server answers a step read only on a realm's **primary host**: the Interaction API is on
 its browser surface, and an endpoint host (`DEFAULT_REALM_ENDPOINT_HOSTS`) is refused with `421`.
-So `INTERACTION_API_URL` names one realm. Reading each realm's steps on its own host, the step-read
-limit per browser that the topology asks of the app's server, and `CEREMONY_APP_PEERS` come with
-the app on the Interaction API (#618).
+So `INTERACTION_API_URL` names one realm. Reading each realm's steps on its own host, and naming
+the app's server in the auth server's `CEREMONY_APP_PEERS` in the Compose file, are not done yet.
 
 ## Run, build, check
 
 ```bash
 pnpm nx build ceremony-app          # dist/apps/ceremony-app: server/index.mjs and public/
 INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx start ceremony-app
+INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx dev ceremony-app   # Vite, reloading on change
 pnpm nx test ceremony-app           # the routes and loaders, rendered behind the request handler
 pnpm nx lint ceremony-app
-pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js and size (apps/ui-checks)
+pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js, size and csp (apps/ui-checks)
 ```
+
+The dev server runs the same request handler as the built server (`src/server.tsx`). In Compose,
+`docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch` runs it as the
+`ceremony-app` service (`Dockerfile.dev`), synced with the checkout. The pages' forms post to the
+auth server on the page's own origin, so a sign-in runs through the reference proxy
+(`--profile proxy`), whose `location ^~ /ui/` in `deploy/reference/proxy/qauth/realm.conf` is the
+route that sends the pages to this app.
 
 The unit tests render the app's own routes through the router's server renderer, behind the same
 request handler, with a stub `fetch` for the Interaction API (`src/testing/render.ts`). A parser
@@ -80,13 +122,28 @@ reads every page they render and finds no inline script or style and no URL of a
 
 The browser checks build the app and serve it with `checks/serve.mts`: a front that sets the
 reference proxy's `/ui/` headers (the policy is read from `deploy/reference/proxy/qauth/realm.conf`)
-and a stub Interaction API (`checks/interaction-stub.mts`). CI's `ceremony-smoke` job builds the
-image and checks its answers against the same stub.
+and serves the realm's logos, and a stub Interaction API (`checks/interaction-stub.mts`) with three
+interactions of a branded realm: one at the identifier step, one in a realm with dark mode off, and
+one at a step no app has a screen for. The `csp` suite loads every page under that policy and
+fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
+its answers against the same stub.
 
 Its pages are ceremony pages to the checks (ADR-020 §5 criterion 5, #572): each is opened with
 JavaScript off, each flow in `apps/ui-checks/flows/` is run so, and each is held to its budget in
 `apps/ui-checks/size-budget.json`. A screen registers its page, its flow and its budget there in
 the pull request that builds it (`apps/ui-checks/README.md`, "Ceremony pages").
+
+## Screens
+
+A screen shows one step: a component in `src/screens/`, registered by its full step name in
+`src/screens/registry.ts`, which renders inside the page shell. Its form is `StepForm`
+(`src/components/step-form.tsx`): a plain `POST` to `/interaction/v1-rc.0/{id}/answer`,
+`application/x-www-form-urlencoded`, with the step's name and its CSRF value from the step read as
+hidden inputs; `CancelForm` posts the cancel. It works with JavaScript off. A screen that needs
+script (a passkey, the wallet's QR code) names its own file from `src/enhance/` the way
+`src/enhance/scripts.ts` names the theme switch's: `?url`, so it is a file of the realm origin.
+The pull request that adds a screen adds its graph (ADR-021), and its page, flow and budget in
+`apps/ui-checks`.
 
 ## Imports
 

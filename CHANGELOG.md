@@ -245,6 +245,33 @@ in its first release. It has migrations 0085 to 0096. Read the
   `type:ceremony`, keeps it on the static entry of `libs/ui`. Not shipped:
   no sign-in reaches it until the cut-over, and the auth server goes on
   serving its own `/ui` pages.
+- **The reference ceremony app on the Interaction API** ([#618], ADR-019
+  Decisions 5 and 6, ADR-020 §5 and §6). The start page renders the screen
+  registered for the current step (`src/screens/registry.ts`) in the realm's
+  page shell, or the error page for a step the app has no screen for (`200`,
+  with a log line naming the step). A screen's form, `StepForm`, posts the
+  answer straight to the auth server as a plain URL-encoded form with the
+  step's name and CSRF value; `CancelForm` posts the cancel. No screen is
+  registered yet: each comes with the pull request that builds it. The
+  shell draws the step read's brand block: the realm's logo (from the
+  page's own host only) or name, its footer notice and its terms, privacy
+  and help links, in the first of the interaction's `uiLocales` the realm
+  has strings for. Dark mode follows the system and has a switch, a script
+  file under `/ui/assets/` that keeps the choice in localStorage; a realm
+  with `darkMode: disabled` stays light. The pages use the contract's
+  `system` font; the brand's colours and the other fonts are not applied
+  yet, and no language picker is shown. The app limits the step reads it
+  makes for each browser address to 60 a minute ([#982]): past it, the
+  rate-limited page with `Retry-After`, and no read. `src/server/config.ts`
+  is the one place the app reads its settings, none a secret. A new
+  `csp` suite of `apps/ui-checks` loads every ceremony page under the
+  reference proxy's policy and fails on any violation the browser reports
+  or any script error; the ceremony app's checks gain a branded realm, a
+  realm with dark mode off and a step with no screen. `nx dev ceremony-app`
+  runs the built server's request handler, and `docker-compose.dev.yml`
+  runs it as a `ceremony-app` service. The visual check masks a trace id
+  (`[data-trace-id]`, which `libs/ui`'s `ErrorPage` now sets), since it is
+  new on each request.
 - **The reverse proxy's `/ui/*` rules, checked end to end and from outside**
   ([#575], ADR-019 Decisions 5 and 6, ADR-020 §1). `docker-compose.yml` runs
   the reference nginx configuration as the `proxy` service, in the `proxy`
