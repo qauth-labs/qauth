@@ -77,6 +77,10 @@ describe('the form check', () => {
       'has method "get": an answer is a POST'
     );
     expect(formProblems([form({ method: 'dialog' })], ORIGIN, CSRF)).toHaveLength(1);
+    // A keyword is matched whole: the browser sends " post " as a GET.
+    expect(formProblems([form({ method: ' post ' })], ORIGIN, CSRF)[0]).toContain(
+      'has method " post "'
+    );
     expect(formProblems([form({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]).toContain(
       'has enctype "multipart/form-data"'
     );
@@ -134,6 +138,12 @@ describe('the form check', () => {
         ],
       });
     expect(formProblems([button(`/interaction/v1-rc.0/${ID}/cancel`)], ORIGIN, CSRF)).toEqual([]);
+    const padded = form({
+      submitters: [{ ...submitter, formaction: null, formmethod: 'post ', formenctype: null }],
+    });
+    expect(formProblems([padded], ORIGIN, CSRF)).toEqual([
+      `form 1 (action "${ANSWER}"), button <button> "Sign in", has formmethod "post ": an answer is a POST`,
+    ]);
     expect(formProblems([button('/a')], ORIGIN, CSRF)[0]).toContain(
       'button <button> "Sign in", posts to /a (formaction), which is no operation'
     );

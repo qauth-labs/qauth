@@ -39,7 +39,7 @@ const TYPES: Record<string, string> = {
 };
 
 /** How the stub answered each post: the outcome, or why it refused the answer. */
-export type Answer = 'wrong-password' | 'signed-in' | `refused: ${string}`;
+export type Answer = 'wrong-password' | 'signed-in' | 'failed' | `refused: ${string}`;
 
 export interface CeremonyFixture {
   /** `http://127.0.0.1:<port>`: the fixture's realm origin. */
@@ -54,7 +54,13 @@ export interface CeremonyFixture {
 export interface CeremonyFixtureOptions {
   /** Changes the password step page as served: removes its action, its CSRF input, … */
   editPasswordPage?: (html: string) => string;
+  /** The stub fails every answer: a 500 with a page of its own, heading and all. */
+  failAnswers?: boolean;
 }
+
+const UNAVAILABLE =
+  '<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Unavailable</title>' +
+  '</head><body><main><h1>Unavailable</h1></main></body></html>';
 
 const csrfValue = () => randomBytes(32).toString('base64url');
 
@@ -96,6 +102,10 @@ export async function startCeremonyFixture(
       answers.push(`refused: ${why}`);
       send(response, status, 'text/plain; charset=utf-8', `${why}\n`);
     };
+    if (options.failAnswers) {
+      answers.push('failed');
+      return send(response, 500, 'text/html; charset=utf-8', UNAVAILABLE);
+    }
     if (
       request.headers['content-type']?.split(';')[0]?.trim() !== 'application/x-www-form-urlencoded'
     ) {

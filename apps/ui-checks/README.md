@@ -39,9 +39,9 @@ element, 16 px buttons, a badge that cuts its text, a keyboard trap, a hidden fo
 `role="button"` Tab cannot reach) and pass a page without it. The ceremony checks run on a
 fixture realm origin (`e2e/ceremony-fixture.ts`): a password step that posts to a stub
 Interaction API, whose flow (`fixtures/flows/password.json`) passes with JavaScript off and fails
-once the form loses its `action`, its CSRF input or its method, or posts anywhere but the
-Interaction API; and pages in [`fixtures/ceremony/`](./fixtures/ceremony) that request another
-origin, send the browser to one, run inline script, draw themselves with a script, or need
+once the form loses its `action`, its CSRF input or its method, posts anywhere but the
+Interaction API, or its answer fails; and pages in [`fixtures/ceremony/`](./fixtures/ceremony) that request another
+origin, send the browser to one, run inline script, are drawn or shown by a script, or need
 JavaScript and hide a form that posts elsewhere in a `<noscript>`.
 
 The `visual` suite passes only in CI's container, where the baselines were made: another machine's
@@ -103,8 +103,9 @@ that needs JavaScript says so, and why; nothing but a passkey or a wallet page m
 The `no-js` suite opens every other ceremony page and state with JavaScript off, in a context of
 its own (the `noJs` fixture of [`src/no-js.ts`](./src/no-js.ts)), and fails it when:
 
-- it answers anything but 2xx, lands on another origin (a redirect, a refresh), or shows no
-  `<h1>` (a page a script draws shows nothing);
+- it answers anything but 2xx (a page a form's answer leads to included), lands on another
+  origin (a redirect, a refresh), or shows no visible `<h1>` (a page a script draws, or one it
+  hides until a script shows it, shows nothing);
 - a form has no `action`, or posts anywhere but an operation of the Interaction API that takes a
   form post, on the page's origin: `/interaction/v1-rc.0/{interactionId}/answer` or `…/cancel`
   today, with an interaction id and no query. It has no `method` or one other than `post` (a

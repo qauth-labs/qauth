@@ -140,7 +140,8 @@ export function formProblems(
     }
     if (form.method === null || form.method.trim() === '') {
       problems.push(`${name} has no method: without one it sends a GET, its CSRF value in the URL`);
-    } else if (form.method.trim().toLowerCase() !== 'post') {
+    } else if (form.method.toLowerCase() !== 'post') {
+      // A keyword is matched whole: " post " is no method, and the browser sends a GET.
       problems.push(
         `${name} has method "${form.method}": an answer is a POST, and a CSRF value never goes in a URL`
       );
@@ -181,7 +182,7 @@ export function formProblems(
           ? undefined
           : target(submitter.formaction, submitter.resolvedFormaction, ' (formaction)');
       if (wrong !== undefined) problems.push(`${button}, ${wrong}`);
-      if (submitter.formmethod !== null && submitter.formmethod.trim().toLowerCase() !== 'post') {
+      if (submitter.formmethod !== null && submitter.formmethod.toLowerCase() !== 'post') {
         problems.push(`${button}, has formmethod "${submitter.formmethod}": an answer is a POST`);
       }
       if (
@@ -344,6 +345,18 @@ export class RequestLog {
   /** The requests after the first `from`, as `foreignRequests` reads them. */
   since(from: number): RequestFacts[] {
     return this.requests.slice(from).map((request) => factsOf(request, this.page));
+  }
+
+  /**
+   * The status the page now shown answered with: that of the main frame's last navigation after
+   * the first `from` requests, the end of any redirect. Undefined when there was none.
+   */
+  async statusSince(from: number): Promise<number | undefined> {
+    const navigation = this.requests
+      .slice(from)
+      .filter((request) => factsOf(request, this.page).pageNavigation)
+      .at(-1);
+    return (await navigation?.response())?.status();
   }
 }
 

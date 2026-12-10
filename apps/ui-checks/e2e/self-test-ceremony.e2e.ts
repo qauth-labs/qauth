@@ -123,6 +123,17 @@ test.describe('the fixture password flow, with JavaScript off', () => {
     });
   });
 
+  test('fails a flow whose answer the server fails', async ({ noJs }) => {
+    // The flow up to its first answer, with no expect after it.
+    const flow = { ...FLOW, steps: FLOW.steps.slice(0, 3) };
+    await withFixture({ failAnswers: true }, async (fixture) => {
+      const message = await failureOf(noJs.run(flow, fixture.origin));
+      expect(message).toContain('flows/password.json, step 3 (submit "Sign in")');
+      expect(message).toContain('answered 500: a page of the ceremony answers 2xx');
+      expect(fixture.answers).toEqual(['failed']);
+    });
+  });
+
   test('fails a form that posts elsewhere on the origin than to the Interaction API', async ({
     noJs,
   }) => {
@@ -191,10 +202,12 @@ test.describe('the no-JavaScript visit', () => {
     });
   });
 
-  test('fails a page that a script draws', async ({ noJs }) => {
+  test('fails a page that a script draws, or shows', async ({ noJs }) => {
     await withFixture({}, async ({ origin }) => {
-      const message = await failureOf(noJs.visit(`${origin}/ui/script-drawn`));
-      expect(message).toContain('shows no <h1> with JavaScript off');
+      for (const page of ['script-drawn', 'hidden-until-script']) {
+        const message = await failureOf(noJs.visit(`${origin}/ui/${page}`));
+        expect(message, page).toContain('shows no <h1> with JavaScript off');
+      }
     });
   });
 });

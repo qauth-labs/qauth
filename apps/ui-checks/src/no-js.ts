@@ -139,8 +139,13 @@ export class NoJs {
       ];
     }
     const problems: string[] = [];
-    if ((await this.page.locator('h1').count()) === 0) {
-      problems.push('shows no <h1> with JavaScript off: is it drawn by a script?');
+    // A page a submit leads to answers 2xx too; `open` already held a goto to it.
+    const status = await this.log.statusSince(from);
+    if (status !== undefined && (status < 200 || status > 299)) {
+      problems.push(`answered ${status}: a page of the ceremony answers 2xx`);
+    }
+    if ((await this.page.locator('h1').filter({ visible: true }).count()) === 0) {
+      problems.push('shows no <h1> with JavaScript off: is it drawn, or shown, by a script?');
     }
     problems.push(...(await checkForms(this.page, origin, this.forms)));
     problems.push(...(await this.page.evaluate(readInlineCode, null)));
