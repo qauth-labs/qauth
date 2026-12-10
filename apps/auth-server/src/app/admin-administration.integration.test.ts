@@ -81,14 +81,19 @@ describe('the administration of admins in the admin API (#1320, real containers)
   let booted: BootedAuthServer | undefined;
   let test: TestApprovalFactor;
   let publicKey: JWK;
+  /** The server's error lines: an unexpected 500's assertion shows its cause. */
+  const errorLines: string[] = [];
+  const serverErrors = () => errorLines.filter((line) => /"level":50/.test(line)).join('\n');
 
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      // Errors logged: an unexpected 500 shows its cause in the run's output.
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, LOG_LEVEL: 'error' },
+      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
       // The server's own operation registry and admin routes.
-      { adminListener: async () => ({}) }
+      {
+        adminListener: async () => ({}),
+        logStream: { write: (line: string) => errorLines.push(line) },
+      }
     );
     const pair = await generateKeyPair('ES256', { extractable: true });
     publicKey = { ...(await exportJWK(pair.publicKey)), kid: 'ci-1' };
@@ -490,7 +495,7 @@ describe('the administration of admins in the admin API (#1320, real containers)
       createBody,
       { 'if-match': '*', 'qauth-approval': createApproval }
     );
-    expect(created.statusCode, created.body).toBe(201);
+    expect(created.statusCode, `${created.body}\n${serverErrors()}`).toBe(201);
     const { admin: newAdmin, enrolment } = created.json<{
       admin: AdminAccountBody;
       enrolment: { url: string; expiresAt: string };
