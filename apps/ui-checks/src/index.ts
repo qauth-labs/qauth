@@ -7,9 +7,10 @@ export { checkPage, type CheckPageOptions, runAxe, WCAG_TAGS } from './axe.js';
 export {
   type Budget,
   type Flow,
+  type FormContract,
   loadBudgets,
-  loadCsrfField,
   loadFlows,
+  loadFormContract,
   overBudget,
 } from './ceremony.js';
 export { checkKeyboard, type CheckKeyboardOptions } from './keyboard.js';

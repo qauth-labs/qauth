@@ -12,10 +12,11 @@ import {
   csrfFieldOf,
   type Flow,
   flowProblems,
+  formActionsOf,
   INTERACTION_CONTRACT_FILE,
   loadBudgets,
-  loadCsrfField,
   loadFlows,
+  loadFormContract,
   overBudget,
   parseBudgets,
   parseFlow,
@@ -123,25 +124,48 @@ describe('size-budget.json', () => {
 
   it('names a ceremony page without a budget, and a budget for no ceremony page', () => {
     const pages = pagesOf(app());
-    expect(budgetProblems({ 'ceremony/start': budget, 'ceremony/gone': budget }, pages)).toEqual([
+    expect(
+      budgetProblems(
+        {
+          'ceremony/start': budget,
+          'ceremony/gone': budget,
+          'ceremony/start/gone': budget,
+        },
+        pages
+      )
+    ).toEqual([
       'the ceremony page ceremony/passkey has no budget in size-budget.json',
-      'size-budget.json budgets ceremony/gone, which is not a registered ceremony page',
+      'size-budget.json budgets ceremony/gone, which is not a registered ceremony page or state',
+      'size-budget.json budgets ceremony/start/gone, which is not a registered ceremony page or state',
     ]);
   });
 
-  it('applies a page budget to each of its states', () => {
-    const german = targetsOf(firstApp(app())).find((target) => target.state === 'german');
-    expect(german && budgetOf({ 'ceremony/start': budget }, german)).toBe(budget);
+  it("applies a page budget to each of its states, save a state's own", () => {
+    const [start, german] = targetsOf(firstApp(app()));
+    const own = { ...budget, transferBytes: 2000 };
+    expect(start && german).toBeTruthy();
+    if (!start || !german) return;
+    expect(budgetOf({ 'ceremony/start': budget }, german)).toBe(budget);
+    expect(budgetOf({ 'ceremony/start': budget, 'ceremony/start/german': own }, german)).toBe(own);
+    expect(budgetOf({ 'ceremony/start': budget, 'ceremony/start/german': own }, start)).toBe(
+      budget
+    );
+    // A state's budget does not stand for its page.
+    expect(
+      budgetProblems({ 'ceremony/start/german': own, 'ceremony/passkey': budget }, pagesOf(app()))
+    ).toEqual(['the ceremony page ceremony/start has no budget in size-budget.json']);
   });
 
-  it('refuses a budget that is not whole bytes, or a state as its key', () => {
+  it('refuses a budget that is not whole bytes, or a key that names no page or state', () => {
     const file = (pages: unknown) => JSON.stringify({ pages });
     expect(() => parseBudgets(file({ 'a/b': { ...budget, transferBytes: 1.5 } }))).toThrow();
     expect(() => parseBudgets(file({ 'a/b': { ...budget, requests: 0 } }))).toThrow();
     expect(() => parseBudgets(file({ 'a/b': { ...budget, scriptBytes: 2000 } }))).toThrow(
       /scriptBytes/
     );
-    expect(() => parseBudgets(file({ 'a/b/state': budget }))).toThrow(/Invalid key/);
+    expect(parseBudgets(file({ 'a/b/state': budget }))).toEqual({ 'a/b/state': budget });
+    expect(() => parseBudgets(file({ 'a/b/c/d': budget }))).toThrow(/Invalid key/);
+    expect(() => parseBudgets(file({ a: budget }))).toThrow(/Invalid key/);
     expect(() => parseBudgets(file({ 'a/b': { ...budget, note: 'x' } }))).toThrow();
   });
 
@@ -264,7 +288,7 @@ describe('flows', () => {
 
 describe('the CSRF member', () => {
   it('is the name the Interaction API contract gives the CSRF value of a step', () => {
-    expect(loadCsrfField()).toEqual({ name: 'csrf', pattern: '^[A-Za-z0-9_-]{43}$' });
+    expect(loadFormContract().csrf).toEqual({ name: 'csrf', pattern: '^[A-Za-z0-9_-]{43}$' });
   });
 
   it('is one every answer of the contract carries', () => {
@@ -296,6 +320,49 @@ describe('the CSRF member', () => {
       pattern: '^x$',
     });
     expect(() => csrfFieldOf(contract({ a: ref, b: ref }))).toThrow();
+  });
+});
+
+describe('the operations a form may post to', () => {
+  const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
+
+  it("are the contract's answer and cancel, each id an interaction id", () => {
+    const { actions } = loadFormContract();
+    expect(actions.map((action) => action.path)).toEqual([
+      '/interaction/v1-rc.0/{interactionId}/answer',
+      '/interaction/v1-rc.0/{interactionId}/cancel',
+    ]);
+    const posts = (path: string) => actions.some((action) => new RegExp(action.pattern).test(path));
+    expect(posts(`/interaction/v1-rc.0/${ID}/answer`)).toBe(true);
+    expect(posts(`/interaction/v1-rc.0/${ID}/cancel`)).toBe(true);
+    for (const path of [
+      `/interaction/v1-rc.0/${ID}`,
+      `/interaction/v1-rc.0/${ID}/personal`,
+      '/interaction/v1-rc.0/x/answer',
+      `/interaction/v1-rc.0/${ID}/answer?x=1`,
+      `/interactionXv1-rc.0/${ID}/answer`,
+      `/ui/interaction/v1-rc.0/${ID}/answer`,
+    ]) {
+      expect(posts(path), path).toBe(false);
+    }
+  });
+
+  it('are refused when the contract has none, or a path parameter without a whole pattern', () => {
+    const form = { content: { 'application/x-www-form-urlencoded': {} } };
+    const contract = (schema: object) => ({
+      paths: {
+        '/a/{id}': {
+          post: { parameters: [{ name: 'id', in: 'path', schema }], requestBody: form },
+        },
+      },
+      components: { schemas: { Id: { pattern: '^[a-z]{3}$' } } },
+    });
+    expect(formActionsOf(contract({ $ref: '#/components/schemas/Id' }))).toEqual([
+      { path: '/a/{id}', pattern: '^/a/(?:[a-z]{3})$' },
+    ]);
+    expect(() => formActionsOf(contract({ pattern: '[a-z]{3}' }))).toThrow(/no anchored pattern/);
+    expect(() => formActionsOf(contract({}))).toThrow(/no anchored pattern/);
+    expect(() => formActionsOf({ paths: { '/a': { get: {} } } })).toThrow(/no POST operation/);
   });
 });
 

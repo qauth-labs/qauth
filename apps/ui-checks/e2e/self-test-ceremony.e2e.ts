@@ -12,6 +12,7 @@ import {
   type CeremonyFixtureOptions,
   FIXTURE_INTERACTION,
   startCeremonyFixture,
+  THIRD_PARTY,
 } from './ceremony-fixture.js';
 
 /**
@@ -54,7 +55,7 @@ async function failureOf(check: Promise<unknown>): Promise<string> {
 
 /** Answers every request to the made-up third party, so no name lookup leaves the machine. */
 async function stubThirdParty(page: Page): Promise<void> {
-  await page.route('http://third-party.test/**', (route) =>
+  await page.route(`${THIRD_PARTY}/**`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/plain', body: '' })
   );
 }
@@ -122,6 +123,21 @@ test.describe('the fixture password flow, with JavaScript off', () => {
     });
   });
 
+  test('fails a form that posts elsewhere on the origin than to the Interaction API', async ({
+    noJs,
+  }) => {
+    const editPasswordPage = (html: string) =>
+      html.replace(/ action="[^"]*"/, ' action="/ui/collect"');
+    await withFixture({ editPasswordPage }, async (fixture) => {
+      const message = await failureOf(noJs.run(FLOW, fixture.origin));
+      expect(message).toContain(
+        'posts to /ui/collect, which is no operation of the Interaction API a form answers ' +
+          '(/interaction/v1-rc.0/{interactionId}/answer, /interaction/v1-rc.0/{interactionId}/cancel)'
+      );
+      expect(fixture.answers).toEqual([]);
+    });
+  });
+
   test('fails a CSRF input that is not hidden, or holds no CSRF value', async ({ noJs }) => {
     for (const [edit, expected] of [
       [
@@ -155,6 +171,14 @@ test.describe('the no-JavaScript visit', () => {
       );
       expect(message).toContain(`requests http://third-party.test/style.css, off ${origin}`);
       expect(message).toContain(`requests http://third-party.test/pixel.png, off ${origin}`);
+    });
+  });
+
+  test('fails a page that sends the browser to another origin', async ({ noJs }) => {
+    await withFixture({}, async ({ origin, elsewhere }) => {
+      const message = await failureOf(noJs.visit(`${origin}/ui/leaves`, 'fixture/leaves'));
+      expect(message).toContain(`lands on ${elsewhere}/ui/signed-in, off ${origin}`);
+      expect(message).toContain(`sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`);
     });
   });
 
@@ -236,6 +260,33 @@ test.describe('the size check, JavaScript on', () => {
         })
       );
       expect(message).toContain(`requests http://third-party.test/pixel.png, off ${origin}`);
+    });
+  });
+
+  test('fails a page that sends the browser to another origin', async ({ page }) => {
+    await withFixture({}, async ({ origin, elsewhere }) => {
+      const message = await failureOf(
+        checkSize(page, `${origin}/ui/leaves`, { id: 'fixture/leaves', budget: SPIKE_BUDGET })
+      );
+      expect(message).toContain(`lands on ${elsewhere}/ui/signed-in, off ${origin}`);
+      expect(message).toContain(`sends the browser to ${elsewhere}/ui/signed-in, off ${origin}`);
+    });
+  });
+
+  test("checks the forms of a page that needs JavaScript, a <noscript> one's included", async ({
+    page,
+  }) => {
+    await withFixture({}, async ({ origin }) => {
+      const message = await failureOf(
+        checkSize(page, `${origin}/ui/noscript-form`, {
+          id: 'fixture/noscript-form',
+          budget: SPIKE_BUDGET,
+        })
+      );
+      expect(message).toContain(
+        `in the HTML, form 1 (action "${THIRD_PARTY}/collect") posts to ${THIRD_PARTY}/collect, off ${origin}`
+      );
+      expect(message).toContain('has method "get": an answer is a POST');
     });
   });
 

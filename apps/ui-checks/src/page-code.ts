@@ -1,13 +1,14 @@
 /**
  * What a ceremony page holds and asks for, read in the browser (ADR-020 §5 criterion 5,
  * ADR-019 Decisions 5 and 6): its forms, the inline code a nonce-less `script-src 'self'`
- * refuses, and the requests it makes to another origin. The functions that run in the page are
+ * refuses, and the requests it makes to another origin or the places it sends the browser. The
+ * functions that run in the page are
  * self-contained, as `page.evaluate` sends them; the judging is plain functions of what they read,
  * so the unit tests cover it without a browser.
  */
 import type { Page, Request } from '@playwright/test';
 
-import type { CsrfField } from './ceremony.js';
+import { FORM_ENCODING, type FormContract } from './ceremony.js';
 
 // --- Forms --------------------------------------------------------------------------------------
 
@@ -36,23 +37,32 @@ export interface FormFacts {
 }
 
 /**
- * Reads every form of the document. Runs in the page; `csrfName` is the CSRF member's name.
- * Attributes are read with `getAttribute` and controls are matched by their `form` owner, so an
- * input named `action` or `elements` cannot hide what the form says.
+ * Reads every form of a document. Runs in the page; `csrfName` is the CSRF member's name. With
+ * `html`, reads that markup parsed as a browser with scripting off parses it, so a form in a
+ * `<noscript>` is read too; else the live document. Attributes are read with `getAttribute` and
+ * controls are matched by their `form` owner, so an input named `action` or `elements` cannot
+ * hide what the form says.
  */
-export function readForms(csrfName: string): FormFacts[] {
+export function readForms({
+  csrfName,
+  html,
+}: {
+  csrfName: string;
+  html: string | null;
+}): FormFacts[] {
+  const scope = html === null ? document : new DOMParser().parseFromString(html, 'text/html');
   const resolve = (value: string | null): string | null => {
     if (value === null) return null;
     try {
-      return new URL(value, document.baseURI).href;
+      return new URL(value, scope.baseURI).href;
     } catch {
       return null;
     }
   };
-  const controls = Array.from(document.querySelectorAll('input, button')) as Array<
+  const controls = Array.from(scope.querySelectorAll('input, button')) as Array<
     HTMLInputElement | HTMLButtonElement
   >;
-  return Array.from(document.querySelectorAll('form')).map((form) => {
+  return Array.from(scope.querySelectorAll('form')).map((form) => {
     const own = controls.filter((control) => control.form === form);
     return {
       action: form.getAttribute('action'),
@@ -92,27 +102,41 @@ export function readForms(csrfName: string): FormFacts[] {
   });
 }
 
-/** The encodings the Interaction API takes from a form post (its contract's request bodies). */
-const FORM_ENCODING = 'application/x-www-form-urlencoded';
-
 /**
- * What keeps a form from answering its step without JavaScript: it must post, to the page's
- * origin, URL-encoded, with exactly one hidden CSRF input whose value has the contract's shape.
+ * What keeps a form from answering its step without JavaScript: it must post, URL-encoded, to
+ * an operation of the Interaction API that takes a form post (the step's answer or its cancel),
+ * on the page's origin, with exactly one hidden CSRF input whose value has the contract's shape.
  * A CSRF value is never put in a URL, so a form that would send it with GET fails too.
  */
 export function formProblems(
   forms: readonly FormFacts[],
   origin: string,
-  csrf: CsrfField
+  contract: FormContract
 ): string[] {
+  const { csrf } = contract;
   const pattern = new RegExp(csrf.pattern);
+  const actions = contract.actions.map((action) => new RegExp(action.pattern));
+  const operations = contract.actions.map((action) => action.path).join(', ');
+  /** Why a form (or, `how`, a button) may not post to `resolved`; undefined when it may. */
+  const target = (written: string, resolved: string | null, how = ''): string | undefined => {
+    const url = resolved === null ? null : new URL(resolved);
+    if (url === null || url.origin !== origin) {
+      return `posts to ${resolved ?? written}${how}, off ${origin}`;
+    }
+    const path = `${url.pathname}${url.search}`;
+    if (!actions.some((action) => action.test(path))) {
+      return `posts to ${path}${how}, which is no operation of the Interaction API a form answers (${operations})`;
+    }
+    return undefined;
+  };
   const problems: string[] = [];
   forms.forEach((form, index) => {
     const name = `form ${index + 1}${form.action ? ` (action "${form.action}")` : ''}`;
     if (form.action === null || form.action.trim() === '') {
       problems.push(`${name} has no action: without JavaScript it posts to the page itself`);
-    } else if (form.resolvedAction === null || new URL(form.resolvedAction).origin !== origin) {
-      problems.push(`${name} posts to ${form.resolvedAction ?? form.action}, off ${origin}`);
+    } else {
+      const wrong = target(form.action, form.resolvedAction);
+      if (wrong !== undefined) problems.push(`${name} ${wrong}`);
     }
     if (form.method === null || form.method.trim() === '') {
       problems.push(`${name} has no method: without one it sends a GET, its CSRF value in the URL`);
@@ -152,13 +176,11 @@ export function formProblems(
     }
     for (const submitter of form.submitters) {
       const button = `${name}, button ${submitter.label}`;
-      if (
-        submitter.formaction !== null &&
-        (submitter.resolvedFormaction === null ||
-          new URL(submitter.resolvedFormaction).origin !== origin)
-      ) {
-        problems.push(`${button}, posts to ${submitter.formaction} (formaction), off ${origin}`);
-      }
+      const wrong =
+        submitter.formaction === null
+          ? undefined
+          : target(submitter.formaction, submitter.resolvedFormaction, ' (formaction)');
+      if (wrong !== undefined) problems.push(`${button}, ${wrong}`);
       if (submitter.formmethod !== null && submitter.formmethod.trim().toLowerCase() !== 'post') {
         problems.push(`${button}, has formmethod "${submitter.formmethod}": an answer is a POST`);
       }
@@ -175,9 +197,21 @@ export function formProblems(
   return problems;
 }
 
-/** Reads the page's forms and judges them; one line per problem. */
-export async function checkForms(page: Page, origin: string, csrf: CsrfField): Promise<string[]> {
-  return formProblems(await page.evaluate(readForms, csrf.name), origin, csrf);
+/**
+ * Reads the page's forms and judges them; one line per problem. With `html`, the forms of that
+ * markup (the HTML the server sent), else those of the live document.
+ */
+export async function checkForms(
+  page: Page,
+  origin: string,
+  contract: FormContract,
+  html: string | null = null
+): Promise<string[]> {
+  return formProblems(
+    await page.evaluate(readForms, { csrfName: contract.csrf.name, html }),
+    origin,
+    contract
+  );
 }
 
 // --- Inline code --------------------------------------------------------------------------------
@@ -256,23 +290,40 @@ export interface RequestFacts {
 }
 
 /**
- * The requests that leave `origin`: anything a page loads or a frame opens from elsewhere, or
- * from a `data:` or `blob:` URL. The main frame's own navigations are the page, not what it asks
- * for. One line per distinct URL.
+ * The requests that leave `origin`: anything a page loads or a frame opens from elsewhere, and
+ * every place the main frame is sent to off the origin (a redirect, a refresh, a script setting
+ * `location`), unless `leaves`: after a form's answer the browser may go to the client. One line
+ * per distinct URL.
+ *
+ * A `data:` URL is no request, and the browser reports none: a `data:` image or font is allowed
+ * (`img-src` and `font-src` of the proxy's policy) and counted in the file that holds it, and a
+ * `data:` script is inline code (`readInlineCode`).
  */
-export function foreignRequests(requests: readonly RequestFacts[], origin: string): string[] {
-  const urls = new Set<string>();
+export function foreignRequests(
+  requests: readonly RequestFacts[],
+  origin: string,
+  leaves = false
+): string[] {
+  const loads = new Set<string>();
+  const navigations = new Set<string>();
   for (const request of requests) {
-    if (request.pageNavigation) continue;
     let requestOrigin = 'null';
     try {
       requestOrigin = new URL(request.url).origin;
     } catch {
       // An unparsable URL is not the page's origin.
     }
-    if (requestOrigin !== origin) urls.add(request.url);
+    if (requestOrigin === origin) continue;
+    if (!request.pageNavigation) loads.add(request.url);
+    else if (!leaves) navigations.add(request.url);
   }
-  return [...urls].map((url) => `requests ${url.slice(0, 200)}, off ${origin}`);
+  return [
+    ...[...navigations].map(
+      (url) =>
+        `sends the browser to ${url.slice(0, 200)}, off ${origin}: a ceremony page leaves only on an answer`
+    ),
+    ...[...loads].map((url) => `requests ${url.slice(0, 200)}, off ${origin}`),
+  ];
 }
 
 /** Every request a page makes, in order, from the moment it is attached. */

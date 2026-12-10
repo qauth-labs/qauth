@@ -152,21 +152,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suites of `apps/ui-checks` run on the pages of an app `pages.json` marks
   `ceremony`. `no-js` opens each page with JavaScript off, and runs the
   flows of `apps/ui-checks/flows/*.json` (goto, fill, submit and expect
-  steps) so: every page must show its heading, and every form must post to
-  the page's origin with `method="post"`, URL-encoded, carrying exactly one
-  hidden input of the Interaction API's CSRF member, whose name and shape
-  are read from its published contract. `size` loads each page with
+  steps) so: every page must stay on its origin and show its heading, and
+  every form must post, URL-encoded with `method="post"`, to an operation
+  of the Interaction API that takes a form post (a step's answer or its
+  cancel) on the page's origin, carrying exactly one hidden input of the
+  API's CSRF member. The operations and the member's name and shape are
+  read from the API's published contract. `size` loads each page with
   JavaScript on and a cold cache and holds its bytes (as a compressing
   proxy sends them), script bytes and requests to its budget in
-  `apps/ui-checks/size-budget.json`; a failure names the page, the size and
-  the budget. Both fail a page that requests another origin or holds
-  inline script. A page marked `requiresJs`, allowed only for a passkey or
-  the wallet's QR code, skips `no-js` and is still measured. The ceremony
-  app's two pages are budgeted at what they measure plus 20%: 125 KiB and,
-  for the error page, whose `en-XA` state loads the fonts' Latin Extended
-  subsets, 160 KiB, in at most 6 and 9 requests, with 1 KiB of script. The
-  checks' own tests run a fixture password step against a stub Interaction
-  API.
+  `apps/ui-checks/size-budget.json`, by page or by state; a failure names
+  the page, the size and the budget. Both fail a page that requests
+  another origin, sends the browser to one or holds inline script. A page
+  marked `requiresJs`, allowed only for a passkey or the wallet's QR code,
+  skips `no-js`; `size` still measures it and checks its forms, a
+  `<noscript>` one included. The ceremony app's pages are budgeted at what
+  they measure plus 20%: 125 KiB in at most 6 requests, and 160 KiB in 9
+  for the error page's `en-XA` state, which loads the fonts' Latin
+  Extended subsets, each with 1 KiB of script. The checks' own tests run a
+  fixture password step against a stub Interaction API.
 - **The reference ceremony app, first version** ([#571], ADR-019 Decisions
   5 and 6, ADR-020 §1 and §6). A new app, `apps/ceremony-app`, serves the
   sign-in pages under `/ui/` of a realm origin. It is a TanStack Start app

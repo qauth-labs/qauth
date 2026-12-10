@@ -1,6 +1,6 @@
 import { expect, type Page, test as base } from '@playwright/test';
 
-import { type CsrfField, type Flow, type FlowStep, loadCsrfField } from './ceremony.js';
+import { type Flow, type FlowStep, type FormContract, loadFormContract } from './ceremony.js';
 import { fail } from './page.js';
 import { checkForms, foreignRequests, readInlineCode, RequestLog } from './page-code.js';
 
@@ -18,18 +18,19 @@ const SUBMIT_TIMEOUT = 15_000;
 export class NoJs {
   readonly page: Page;
   readonly log: RequestLog;
-  private readonly csrf: CsrfField;
+  private readonly forms: FormContract;
 
-  constructor(page: Page, csrf: CsrfField) {
+  constructor(page: Page, forms: FormContract) {
     this.page = page;
-    this.csrf = csrf;
+    this.forms = forms;
     this.log = new RequestLog(page);
   }
 
   /**
-   * Opens `url` with JavaScript off and checks the page: it answers 2xx and shows a level-one
-   * heading, every form posts to the origin with its step's CSRF input, it requests nothing
-   * from another origin and holds no inline script.
+   * Opens `url` with JavaScript off and checks the page: it answers 2xx on its own origin and
+   * shows a level-one heading, every form posts to an Interaction API operation with its step's
+   * CSRF input, it requests nothing from another origin, sends the browser nowhere else and
+   * holds no inline script.
    */
   async visit(url: string, id = url): Promise<void> {
     const from = this.log.count;
@@ -43,8 +44,9 @@ export class NoJs {
   /**
    * Runs `flow` on the app at `origin`, step by step, with JavaScript off. After each step that
    * loads a page (`goto`, `submit`), that page is checked as `visit` checks one, and the flow
-   * stops at the first page that fails. A page on another origin, such as the client's
-   * redirect URI, is not a ceremony page and is not checked.
+   * stops at the first page that fails. Only a `submit` may lead off the origin, to the client's
+   * redirect URI, which is not a ceremony page and is not checked; a `goto` that lands elsewhere
+   * fails.
    */
   async run(flow: Flow, origin: string): Promise<void> {
     for (const [index, step] of flow.steps.entries()) {
@@ -61,7 +63,10 @@ export class NoJs {
         await this.expectPage(step.expect, origin, at);
         continue;
       }
-      fail(`${at}: the page ${this.page.url()} failed:`, await this.problems(from, origin));
+      fail(
+        `${at}: the page ${this.page.url()} failed:`,
+        await this.problems(from, origin, 'submit' in step)
+      );
     }
   }
 
@@ -118,17 +123,28 @@ export class NoJs {
     }
   }
 
-  /** The problems of the page now loaded, with the requests made since `from`. */
-  private async problems(from: number, origin: string): Promise<string[]> {
-    // Off the app's origin it is not a ceremony page: the client's own page, for one.
-    if (new URL(this.page.url()).origin !== origin) return [];
+  /**
+   * The problems of the page now loaded, with the requests made since `from`. `leaves`: the
+   * page is where an answer led, which may be the client's, off the origin.
+   */
+  private async problems(from: number, origin: string, leaves = false): Promise<string[]> {
+    const requests = this.log.since(from);
+    const landed = new URL(this.page.url());
+    if (landed.origin !== origin) {
+      // Off the app's origin it is not a ceremony page: the client's own, after an answer.
+      if (leaves) return [];
+      return [
+        `lands on ${landed.href}, off ${origin}: a ceremony page leaves only on an answer`,
+        ...foreignRequests(requests, origin),
+      ];
+    }
     const problems: string[] = [];
     if ((await this.page.locator('h1').count()) === 0) {
       problems.push('shows no <h1> with JavaScript off: is it drawn by a script?');
     }
-    problems.push(...(await checkForms(this.page, origin, this.csrf)));
+    problems.push(...(await checkForms(this.page, origin, this.forms)));
     problems.push(...(await this.page.evaluate(readInlineCode, null)));
-    problems.push(...foreignRequests(this.log.since(from), origin));
+    problems.push(...foreignRequests(requests, origin, leaves));
     return problems;
   }
 }
@@ -154,7 +170,7 @@ export const test = base.extend<{ noJs: NoJs }>({
       viewport,
     });
     try {
-      await use(new NoJs(await context.newPage(), loadCsrfField()));
+      await use(new NoJs(await context.newPage(), loadFormContract()));
     } finally {
       await context.close();
     }

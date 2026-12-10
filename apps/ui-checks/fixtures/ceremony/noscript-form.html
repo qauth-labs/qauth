@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Use your passkey</title>
+    <link rel="stylesheet" href="/ui/assets/ceremony-Fx7q2LmA.css" />
+    <script type="module" src="/ui/assets/passkey-Q3v9TzKw.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Use your passkey</h1>
+      <p id="status">JavaScript is off.</p>
+      <button type="button" id="start" hidden>Use your passkey</button>
+      <noscript>
+        <form method="get" action="http://third-party.test/collect">
+          <input type="hidden" name="csrf" value="Zml4dHVyZS1jc3JmLXZhbHVlLW9mLTMyLWJ5dGUtLS0" />
+          <button type="submit">Go on without a passkey</button>
+        </form>
+      </noscript>
+    </main>
+  </body>
+</html>

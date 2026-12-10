@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadFormContract } from './ceremony.js';
 import { foreignRequests, type FormFacts, formProblems } from './page-code.js';
 
 const ORIGIN = 'http://127.0.0.1:4430';
-const CSRF = { name: 'csrf', pattern: '^[A-Za-z0-9_-]{43}$' };
+/** What the Interaction API's published contract asks of a form. */
+const CSRF = loadFormContract();
 const VALUE = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
+const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
+const ANSWER = `/interaction/v1-rc.0/${ID}/answer`;
 
 const form = (overrides: Partial<FormFacts> = {}): FormFacts => ({
-  action: '/interaction/v1-rc.0/x/answer',
-  resolvedAction: `${ORIGIN}/interaction/v1-rc.0/x/answer`,
+  action: ANSWER,
+  resolvedAction: `${ORIGIN}${ANSWER}`,
   method: 'post',
   enctype: null,
   csrfInputs: [{ type: 'hidden', value: VALUE, disabled: false }],
@@ -17,10 +21,38 @@ const form = (overrides: Partial<FormFacts> = {}): FormFacts => ({
 });
 
 describe('the form check', () => {
-  it('passes a form that posts to the origin with one hidden CSRF input', () => {
-    expect(formProblems([form(), form({ method: 'POST', enctype: FORM })], ORIGIN, CSRF)).toEqual(
-      []
-    );
+  it('passes a form that posts an answer or a cancel with one hidden CSRF input', () => {
+    const cancel = `/interaction/v1-rc.0/${ID}/cancel`;
+    expect(
+      formProblems(
+        [
+          form(),
+          form({ method: 'POST', enctype: FORM }),
+          form({ action: cancel, resolvedAction: `${ORIGIN}${cancel}` }),
+        ],
+        ORIGIN,
+        CSRF
+      )
+    ).toEqual([]);
+  });
+
+  it('fails a form that posts anywhere else on the origin', () => {
+    for (const path of [
+      '/ui/collect',
+      `/interaction/v1-rc.0/${ID}`,
+      '/interaction/v1-rc.0/x/answer',
+      `${ANSWER}?then=/ui/x`,
+      `/interaction/v1-rc.0/${ID}/answer/x`,
+    ]) {
+      expect(
+        formProblems([form({ action: path, resolvedAction: `${ORIGIN}${path}` })], ORIGIN, CSRF),
+        path
+      ).toEqual([
+        `form 1 (action "${path}") posts to ${path}, which is no operation of the Interaction ` +
+          'API a form answers (/interaction/v1-rc.0/{interactionId}/answer, ' +
+          '/interaction/v1-rc.0/{interactionId}/cancel)',
+      ]);
+    }
   });
 
   it('fails a form without an action, or one that leaves the origin', () => {
@@ -61,8 +93,8 @@ describe('the form check', () => {
     expect(
       formProblems([form({ csrfInputs: [{ ...input, disabled: true }] })], ORIGIN, CSRF)
     ).toEqual([
-      'form 1 (action "/interaction/v1-rc.0/x/answer"): its "csrf" input is disabled, so the form does not send it',
-      'form 1 (action "/interaction/v1-rc.0/x/answer") carries no "csrf" input: the step\'s CSRF value, under the name the Interaction API gives it',
+      `form 1 (action "${ANSWER}"): its "csrf" input is disabled, so the form does not send it`,
+      `form 1 (action "${ANSWER}") carries no "csrf" input: the step's CSRF value, under the name the Interaction API gives it`,
     ]);
   });
 
@@ -87,27 +119,24 @@ describe('the form check', () => {
     const problems = formProblems([form({ submitters: [submitter] })], ORIGIN, CSRF);
     expect(problems).toHaveLength(3);
     expect(problems[0]).toContain(
-      'button <button> "Sign in", posts to https://evil.test/a (formaction)'
+      'button <button> "Sign in", posts to https://evil.test/a (formaction), off'
     );
-    expect(
-      formProblems(
-        [
-          form({
-            submitters: [
-              {
-                ...submitter,
-                formaction: '/a',
-                resolvedFormaction: `${ORIGIN}/a`,
-                formmethod: 'POST',
-                formenctype: null,
-              },
-            ],
-          }),
+    const button = (formaction: string) =>
+      form({
+        submitters: [
+          {
+            ...submitter,
+            formaction,
+            resolvedFormaction: `${ORIGIN}${formaction}`,
+            formmethod: 'POST',
+            formenctype: null,
+          },
         ],
-        ORIGIN,
-        CSRF
-      )
-    ).toEqual([]);
+      });
+    expect(formProblems([button(`/interaction/v1-rc.0/${ID}/cancel`)], ORIGIN, CSRF)).toEqual([]);
+    expect(formProblems([button('/a')], ORIGIN, CSRF)[0]).toContain(
+      'button <button> "Sign in", posts to /a (formaction), which is no operation'
+    );
   });
 
   it('numbers the forms of a page', () => {
@@ -118,22 +147,26 @@ describe('the form check', () => {
 const FORM = 'application/x-www-form-urlencoded';
 
 describe('the origin check', () => {
-  it('fails what a page loads from another origin, once per URL, and not its own navigations', () => {
-    expect(
-      foreignRequests(
-        [
-          { url: 'https://client.test/callback?code=x', pageNavigation: true },
-          { url: `${ORIGIN}/ui/assets/app.css`, pageNavigation: false },
-          { url: 'https://fonts.test/a.woff2', pageNavigation: false },
-          { url: 'https://fonts.test/a.woff2', pageNavigation: false },
-          { url: 'data:image/png;base64,AAAA', pageNavigation: false },
-          { url: 'http://127.0.0.1:4431/frame', pageNavigation: false },
-        ],
-        ORIGIN
-      )
-    ).toEqual([
+  const requests = [
+    { url: `${ORIGIN}/ui/interaction/${ID}`, pageNavigation: true },
+    { url: 'https://client.test/callback?code=x', pageNavigation: true },
+    { url: `${ORIGIN}/ui/assets/app.css`, pageNavigation: false },
+    { url: 'https://fonts.test/a.woff2', pageNavigation: false },
+    { url: 'https://fonts.test/a.woff2', pageNavigation: false },
+    { url: 'http://127.0.0.1:4431/frame', pageNavigation: false },
+  ];
+
+  it('fails what a page loads from another origin, once per URL, and where it sends the browser', () => {
+    expect(foreignRequests(requests, ORIGIN)).toEqual([
+      `sends the browser to https://client.test/callback?code=x, off ${ORIGIN}: a ceremony page leaves only on an answer`,
       `requests https://fonts.test/a.woff2, off ${ORIGIN}`,
-      `requests data:image/png;base64,AAAA, off ${ORIGIN}`,
+      `requests http://127.0.0.1:4431/frame, off ${ORIGIN}`,
+    ]);
+  });
+
+  it('lets an answer take the browser to the client', () => {
+    expect(foreignRequests(requests, ORIGIN, true)).toEqual([
+      `requests https://fonts.test/a.woff2, off ${ORIGIN}`,
       `requests http://127.0.0.1:4431/frame, off ${ORIGIN}`,
     ]);
   });

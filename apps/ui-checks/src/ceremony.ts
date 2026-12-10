@@ -1,7 +1,8 @@
 /**
  * The files the checks of ceremony pages read (ADR-020 §5 criterion 5): `size-budget.json`, the
  * size budget of each ceremony page; `flows/*.json`, the flows the no-JavaScript suite runs; and
- * the Interaction API's published contract, which names the CSRF member every form carries.
+ * the Interaction API's published contract, which names the CSRF member every form carries and
+ * the operations a form may post to.
  * Pure: no browser and no Playwright, so the unit tests and the suites share it.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -39,6 +40,14 @@ const pageId = z
   .string()
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*$/, 'must be <app>/<page>');
 
+/** `<app>/<page>` or `<app>/<page>/<state>`: a registered page, or one state of it. */
+const targetId = z
+  .string()
+  .regex(
+    /^[a-z0-9]+(-[a-z0-9]+)*\/[a-z0-9]+(-[a-z0-9]+)*(\/[a-z0-9]+(-[a-z0-9]+)*)?$/,
+    'must be <app>/<page> or <app>/<page>/<state>'
+  );
+
 // --- Size budgets -------------------------------------------------------------------------------
 
 const budgetSchema = z
@@ -58,8 +67,11 @@ const budgetSchema = z
 
 const budgetFileSchema = z
   .object({
-    /** By page, `<app>/<page>`: the budget holds for the page and for each of its states. */
-    pages: z.record(pageId, budgetSchema),
+    /**
+     * By page, `<app>/<page>`: the budget holds for the page and for each of its states, save a
+     * state with a budget of its own, `<app>/<page>/<state>`.
+     */
+    pages: z.record(targetId, budgetSchema),
   })
   .strict();
 
@@ -76,28 +88,30 @@ export function loadBudgets(file = BUDGET_FILE): Budgets {
   return parseBudgets(readFileSync(file, 'utf8'));
 }
 
-/** The budget of a target's page, or undefined when `size-budget.json` has none. */
+/**
+ * The budget of a target: its state's own, else its page's; undefined when `size-budget.json`
+ * has neither.
+ */
 export function budgetOf(budgets: Budgets, target: PageTarget): Budget | undefined {
-  return budgets[`${target.app}/${target.page}`];
+  return budgets[target.id] ?? budgets[`${target.app}/${target.page}`];
 }
 
 /**
- * What is wrong between the budgets and the registered pages: a ceremony page without a budget,
- * and a budget for a page that is not a registered ceremony page.
+ * What is wrong between the budgets and the registered pages: a ceremony page or state without a
+ * budget, and a budget for a page or state that is not a registered ceremony one.
  */
 export function budgetProblems(budgets: Budgets, pages: PagesFile): string[] {
-  const ceremony = new Set(
-    pages.apps
-      .filter((app) => app.ceremony)
-      .flatMap((app) => app.pages.map((page) => `${app.project}/${page.id}`))
-  );
+  const targets = pages.apps.filter((app) => app.ceremony).flatMap(targetsOf);
+  const known = new Set(targets.flatMap((target) => [target.id, `${target.app}/${target.page}`]));
   return [
-    ...[...ceremony]
-      .filter((id) => budgets[id] === undefined)
-      .map((id) => `the ceremony page ${id} has no budget in size-budget.json`),
+    ...targets
+      .filter((target) => budgetOf(budgets, target) === undefined)
+      .map((target) => `the ceremony page ${target.id} has no budget in size-budget.json`),
     ...Object.keys(budgets)
-      .filter((id) => !ceremony.has(id))
-      .map((id) => `size-budget.json budgets ${id}, which is not a registered ceremony page`),
+      .filter((id) => !known.has(id))
+      .map(
+        (id) => `size-budget.json budgets ${id}, which is not a registered ceremony page or state`
+      ),
   ];
 }
 
@@ -294,7 +308,7 @@ export function ceremonyPlan(apps: readonly RegisteredApp[], flows: readonly Flo
   };
 }
 
-// --- The Interaction API's CSRF member ----------------------------------------------------------
+// --- The Interaction API's forms ----------------------------------------------------------------
 
 /** The CSRF member of an answer, as the Interaction API's contract names and shapes it. */
 export interface CsrfField {
@@ -308,6 +322,41 @@ interface SchemaObject {
   $ref?: string;
   pattern?: string;
   properties?: Record<string, SchemaObject>;
+}
+
+interface ParameterObject {
+  name?: string;
+  in?: string;
+  schema?: SchemaObject;
+}
+
+interface OperationObject {
+  parameters?: ParameterObject[];
+  requestBody?: { content?: Record<string, unknown> };
+}
+
+interface ContractDocument {
+  paths?: Record<string, { parameters?: ParameterObject[]; post?: OperationObject }>;
+  components?: { schemas?: Record<string, SchemaObject> };
+}
+
+/** The encoding a form without JavaScript posts, which the Interaction API takes. */
+export const FORM_ENCODING = 'application/x-www-form-urlencoded';
+
+/** An operation a form may post to. */
+export interface FormAction {
+  /** The path as the contract writes it: `/interaction/v1-rc.0/{interactionId}/answer`. */
+  path: string;
+  /** A pattern the path of a form's action must match whole, each parameter by its schema. */
+  pattern: string;
+}
+
+/** What the Interaction API's contract asks of a ceremony page's form. */
+export interface FormContract {
+  /** The CSRF member each form carries. */
+  csrf: CsrfField;
+  /** Where a form may post: the operations that take a form post (ADR-019 Decision 6). */
+  actions: FormAction[];
 }
 
 /**
@@ -332,6 +381,56 @@ export function csrfFieldOf(contract: unknown): CsrfField {
   return { name, pattern };
 }
 
-export function loadCsrfField(file = INTERACTION_CONTRACT_FILE): CsrfField {
-  return csrfFieldOf(JSON.parse(readFileSync(file, 'utf8')));
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The operations a form may post to, as the contract defines them: every POST whose request body
+ * the API takes URL-encoded, which today are the answer and the cancel of a step. Each path
+ * parameter becomes its schema's pattern, so `{interactionId}` matches an interaction id and
+ * nothing else. Throws when there is none, or a parameter has no anchored pattern.
+ */
+export function formActionsOf(contract: unknown): FormAction[] {
+  const document = contract as ContractDocument;
+  const schemas = document.components?.schemas ?? {};
+  const actions = Object.entries(document.paths ?? {}).flatMap(([path, item]) => {
+    const post = item.post;
+    if (post?.requestBody?.content?.[FORM_ENCODING] === undefined) return [];
+    const parameters = [...(item.parameters ?? []), ...(post.parameters ?? [])];
+    const pattern = path
+      .split(/(\{[^}]+\})/)
+      .map((part) => {
+        const name = /^\{([^}]+)\}$/.exec(part)?.[1];
+        if (name === undefined) return escapeRegExp(part);
+        const schema = parameters.find(
+          (parameter) => parameter.in === 'path' && parameter.name === name
+        )?.schema;
+        const resolved = schema?.$ref?.startsWith('#/components/schemas/')
+          ? schemas[schema.$ref.slice('#/components/schemas/'.length)]
+          : schema;
+        const own = resolved?.pattern;
+        if (own === undefined || !own.startsWith('^') || !own.endsWith('$')) {
+          throw new Error(
+            `the Interaction API contract gives {${name}} of POST ${path} no anchored pattern`
+          );
+        }
+        return `(?:${own.slice(1, -1)})`;
+      })
+      .join('');
+    return [{ path, pattern: `^${pattern}$` }];
+  });
+  if (actions.length === 0) {
+    throw new Error(
+      `the Interaction API contract has no POST operation that takes ${FORM_ENCODING}`
+    );
+  }
+  return actions;
+}
+
+/** What the contract asks of a form: its CSRF member, and the operations it may post to. */
+export function formContractOf(contract: unknown): FormContract {
+  return { csrf: csrfFieldOf(contract), actions: formActionsOf(contract) };
+}
+
+export function loadFormContract(file = INTERACTION_CONTRACT_FILE): FormContract {
+  return formContractOf(JSON.parse(readFileSync(file, 'utf8')));
 }

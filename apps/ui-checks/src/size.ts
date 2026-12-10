@@ -1,8 +1,15 @@
 import type { Page, Request } from '@playwright/test';
 
-import { type Budget, type Measurement, overBudget, transferBytesOf } from './ceremony.js';
+import {
+  type Budget,
+  type FormContract,
+  loadFormContract,
+  type Measurement,
+  overBudget,
+  transferBytesOf,
+} from './ceremony.js';
 import { fail } from './page.js';
-import { factsOf, foreignRequests, readInlineCode } from './page-code.js';
+import { checkForms, factsOf, foreignRequests, readInlineCode } from './page-code.js';
 
 /** One request of a page load, as the size check counts it. */
 export interface SizeRow {
@@ -49,6 +56,8 @@ export interface CheckSizeOptions {
   /** The page's id, `<app>/<page>[/<state>]`, which the messages name. */
   id: string;
   budget: Budget;
+  /** What a form must be; read from the Interaction API's contract when not given. */
+  forms?: FormContract;
   /** Called with what was measured before any failure, to keep it in the report. */
   measured?: (size: PageSize) => Promise<void>;
 }
@@ -58,8 +67,10 @@ export interface CheckSizeOptions {
  * into the page, whose context must be fresh, so the cache is cold, and counts every request
  * until the network is idle, with the bytes of each body as a compressing proxy sends it. Over
  * the budget fails, one line per number naming the page, the size and the budget. So does a
- * request to another origin, and inline code in the HTML the server sent or in the page once
- * its scripts ran: a page that needs JavaScript is checked here too.
+ * request to another origin or a page that sends the browser to one, a form the no-JavaScript
+ * check would fail, and inline code, in the HTML the server sent (a `<noscript>` included) or in
+ * the page once its scripts ran: a page that needs JavaScript, which that check skips, is
+ * checked here.
  *
  * The page's context should bypass its Content-Security-Policy (`bypassCSP`), so that a request
  * the proxy's policy would refuse is still made, and seen.
@@ -87,12 +98,23 @@ export async function checkSize(
   await options.measured?.(size);
 
   const origin = new URL(url).origin;
+  const landed = new URL(page.url());
   const facts = requests.map((request) => factsOf(request, page));
+  const forms = options.forms ?? loadFormContract();
+  const servedForms = await checkForms(page, origin, forms, html);
+  const liveForms = await checkForms(page, origin, forms);
   const served = await page.evaluate(readInlineCode, html);
   const live = await page.evaluate(readInlineCode, null);
   const problems = [
     ...overBudget(options.id, size, options.budget),
+    ...(landed.origin === origin
+      ? []
+      : [`lands on ${landed.href}, off ${origin}: a ceremony page leaves only on an answer`]),
     ...foreignRequests(facts, origin),
+    ...servedForms.map((problem) => `in the HTML, ${problem}`),
+    ...liveForms
+      .filter((problem) => !servedForms.includes(problem))
+      .map((problem) => `once its scripts ran, ${problem}`),
     ...served.map((code) => `the HTML holds ${code}`),
     ...live.filter((code) => !served.includes(code)).map((code) => `its scripts add ${code}`),
   ];

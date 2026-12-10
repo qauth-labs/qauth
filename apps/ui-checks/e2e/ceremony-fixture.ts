@@ -16,7 +16,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
-import { loadCsrfField } from '../src/ceremony.js';
+import { loadFormContract } from '../src/ceremony.js';
 import { UI_CHECKS_ROOT } from '../src/registry.js';
 
 const DIR = join(UI_CHECKS_ROOT, 'fixtures/ceremony');
@@ -26,6 +26,8 @@ export const FIXTURE_INTERACTION = 'Zml4dHVyZS1wYXNzd29yZC1zdGVwLW9mLTMyLWJ5dGU'
 
 /** The one password the stub takes (fixtures/flows/password.json types it). */
 export const FIXTURE_PASSWORD = 'correct horse battery staple';
+/** The made-up third party the defect pages reach for; the self-tests answer it themselves. */
+export const THIRD_PARTY = 'http://third-party.test';
 
 const PASSWORD_STEP = 'urn:qauth:ia:password:v1-rc.0';
 const STEP_PAGE = `/ui/interaction/${FIXTURE_INTERACTION}`;
@@ -42,6 +44,8 @@ export type Answer = 'wrong-password' | 'signed-in' | `refused: ${string}`;
 export interface CeremonyFixture {
   /** `http://127.0.0.1:<port>`: the fixture's realm origin. */
   origin: string;
+  /** `http://localhost:<port>`: the same server on another origin, where `/ui/leaves` sends. */
+  elsewhere: string;
   /** Each answer the stub took, in order. */
   answers: Answer[];
   close(): Promise<void>;
@@ -74,7 +78,7 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
 export async function startCeremonyFixture(
   options: CeremonyFixtureOptions = {}
 ): Promise<CeremonyFixture> {
-  const csrf = loadCsrfField();
+  const { csrf } = loadFormContract();
   const step = { csrf: csrfValue(), error: false };
   const answers: Answer[] = [];
 
@@ -122,6 +126,13 @@ export async function startCeremonyFixture(
     if (request.method === 'POST' && path === ANSWER) return answer(request, response);
     if (request.method !== 'GET') return send(response, 405, 'text/plain', 'Method not allowed\n');
     if (path === STEP_PAGE) return send(response, 200, 'text/html; charset=utf-8', passwordPage());
+    if (path === '/ui/leaves') {
+      // A page that sends the browser to another origin before it shows anything: this server
+      // under another name, so the browser gets there without leaving the machine.
+      const elsewhere = `http://localhost:${request.socket.localPort}`;
+      response.writeHead(302, { location: `${elsewhere}/ui/signed-in` });
+      return response.end();
+    }
     const page = /^\/ui\/([a-z][a-z-]*)$/.exec(path)?.[1];
     if (page !== undefined && page !== 'password' && existsSync(join(DIR, `${page}.html`))) {
       return send(
@@ -149,6 +160,7 @@ export async function startCeremonyFixture(
   const { port } = server.address() as AddressInfo;
   return {
     origin: `http://127.0.0.1:${port}`,
+    elsewhere: `http://localhost:${port}`,
     answers,
     close: () =>
       new Promise<void>((resolve) => {
