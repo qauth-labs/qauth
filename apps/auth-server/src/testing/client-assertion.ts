@@ -32,36 +32,49 @@ export function clientJwks(key: ClientAssertionKey): { keys: Record<string, unkn
   return { keys: [key.jwk as Record<string, unknown>] };
 }
 
+/** What a test sets in an assertion {@link signClientAssertion} signs, in place of the defaults. */
+export interface ClientAssertionClaims {
+  /** The `aud`: the issuer by default, the only audience the server accepts. */
+  readonly audience?: string | string[];
+  /** The `jti`: a fresh UUID by default. */
+  readonly jti?: string;
+}
+
 /**
  * A client assertion of `clientId`, signed with `key`, for the realm whose
  * issuer is `issuer` (the only audience the server accepts), with a fresh
- * `jti` and a minute of life.
+ * `jti` and a minute of life. `claims` sets another `aud` or `jti`.
  */
 export async function signClientAssertion(
   key: ClientAssertionKey,
   clientId: string,
-  issuer: string
+  issuer: string,
+  claims: ClientAssertionClaims = {}
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({})
     .setProtectedHeader({ alg: 'ES256', kid: key.jwk.kid ?? 'client-key-1' })
     .setIssuer(clientId)
     .setSubject(clientId)
-    .setAudience(issuer)
-    .setJti(randomUUID())
+    .setAudience(claims.audience ?? issuer)
+    .setJti(claims.jti ?? randomUUID())
     .setIssuedAt(now)
     .setExpirationTime(now + 60)
     .sign(key.privateKey);
 }
 
-/** The members of a token request that authenticate `clientId` with an assertion of `key`. */
+/**
+ * The members of a request that authenticate `clientId` with an assertion of
+ * `key`: at the token, revocation and introspection endpoints alike.
+ */
 export async function clientAssertionFields(
   key: ClientAssertionKey,
   clientId: string,
-  issuer: string
+  issuer: string,
+  claims: ClientAssertionClaims = {}
 ): Promise<{ client_assertion_type: string; client_assertion: string }> {
   return {
     client_assertion_type: CLIENT_ASSERTION_TYPE,
-    client_assertion: await signClientAssertion(key, clientId, issuer),
+    client_assertion: await signClientAssertion(key, clientId, issuer, claims),
   };
 }

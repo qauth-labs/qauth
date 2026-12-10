@@ -48,6 +48,24 @@
       "evidenceMatch": "required fields anchored on the issuer"
     },
     {
+      "id": "rfc8414-2-revocation-signing-algs",
+      "section": "2",
+      "level": "MUST",
+      "quote": "This metadata entry MUST be present if either of these authentication methods are specified in the \"revocation_endpoint_auth_methods_supported\" entry.",
+      "applies": "apps/auth-server/src/app/helpers/discovery.ts — private_key_jwt is listed for the revocation endpoint (#626), so revocation_endpoint_auth_signing_alg_values_supported is published, from ASSERTION_SIGNING_ALG_VALUES_SUPPORTED.",
+      "status": "covered",
+      "evidenceMatch": "signing algorithms of the revocation endpoint|signing algorithms each must then publish"
+    },
+    {
+      "id": "rfc8414-2-introspection-signing-algs",
+      "section": "2",
+      "level": "MUST",
+      "quote": "This metadata entry MUST be present if either of these authentication methods are specified in the \"introspection_endpoint_auth_methods_supported\" entry.",
+      "applies": "apps/auth-server/src/app/helpers/discovery.ts — private_key_jwt is listed for the introspection endpoint (#626), so introspection_endpoint_auth_signing_alg_values_supported is published, from ASSERTION_SIGNING_ALG_VALUES_SUPPORTED.",
+      "status": "covered",
+      "evidenceMatch": "signing algorithms of the introspection endpoint|signing algorithms each must then publish"
+    },
+    {
       "id": "rfc8414-3-well-known-document",
       "section": "3",
       "level": "MUST",

@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+
+import { generateKeyPair, SignJWT } from 'jose';
+
 import { type SeededClient, wireConfig } from '../config';
 
 /**
@@ -23,4 +27,30 @@ export function basicAuthorization(client: SeededClient): string {
   const encode = (value: string) => encodeURIComponent(value).replace(/%20/g, '+');
   const credentials = `${encode(client.id)}:${encode(client.secret)}`;
   return `Basic ${Buffer.from(credentials, 'utf8').toString('base64')}`;
+}
+
+/** The RFC 7523 §2.2 `client_assertion_type` of a JWT client assertion. */
+export const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+
+/**
+ * The members of an RFC 7523 §2.2 client assertion that names `client` and the
+ * issuer `audience`, signed with a key made for it. The seeded client is
+ * registered for a secret and lists no key, so the server must refuse it.
+ */
+export async function unregisteredClientAssertion(
+  client: SeededClient,
+  audience: string
+): Promise<{ client_assertion_type: string; client_assertion: string }> {
+  const { privateKey } = await generateKeyPair('ES256');
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = await new SignJWT({})
+    .setProtectedHeader({ alg: 'ES256', typ: 'client-authentication+jwt' })
+    .setIssuer(client.id)
+    .setSubject(client.id)
+    .setAudience(audience)
+    .setJti(randomUUID())
+    .setIssuedAt(now)
+    .setExpirationTime(now + 60)
+    .sign(privateKey);
+  return { client_assertion_type: CLIENT_ASSERTION_TYPE, client_assertion: assertion };
 }

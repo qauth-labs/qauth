@@ -1,0 +1,24 @@
+{
+  "specId": "rfc7662",
+  "note": "Hand-authored, partial. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc7662 with line wrapping removed and nothing else changed. The rows cover who may call the introspection endpoint (§2.1) and the answer about a token the caller may not see (§2.2), as #626 left them.",
+  "requirements": [
+    {
+      "id": "rfc7662-2_1-requires-authorization",
+      "section": "2.1",
+      "level": "MUST",
+      "quote": "To prevent token scanning attacks, the endpoint MUST also require some form of authorization to access this endpoint, such as client authentication as described in OAuth 2.0 [RFC6749] or a separate OAuth 2.0 access token such as the bearer token described in OAuth 2.0 Bearer Token Usage [RFC6750].",
+      "applies": "apps/auth-server/src/app/routes/oauth/introspect.ts — the caller authenticates as a confidential client, by its secret or, for a private_key_jwt client, by its assertion (#626); a public client, a missing credential and a failed one are refused with invalid_client.",
+      "status": "covered",
+      "evidenceMatch": "refuses"
+    },
+    {
+      "id": "rfc7662-2_2-inactive-when-not-allowed",
+      "section": "2.2",
+      "level": "MUST",
+      "quote": "If the introspection call is properly authorized but the token is not active, does not exist on this server, or the protected resource is not allowed to introspect this particular token, then the authorization server MUST return an introspection response with the \"active\" field set to \"false\".",
+      "applies": "apps/auth-server/src/app/routes/oauth/introspect.ts — a token issued to another client, and not naming the caller in its audience, is reported inactive, whichever method the caller authenticated with.",
+      "status": "covered",
+      "evidenceMatch": "another client's token inactive"
+    }
+  ]
+}

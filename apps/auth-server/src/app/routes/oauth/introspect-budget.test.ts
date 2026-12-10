@@ -4,7 +4,14 @@ import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  CLIENT_ASSERTION_TYPE,
+  clientAssertionKey,
+  clientJwks,
+  signClientAssertion,
+} from '../../../testing/client-assertion';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import { realmIssuer } from '../../helpers/realm-url';
 
 /**
  * THE INTROSPECTION BUDGETS (#750), on a Fastify app with the rate limiter in
@@ -94,9 +101,10 @@ async function buildApp() {
     }),
     isHybridSigningEnabled: () => false,
   } as any);
+  const redisSet = vi.fn().mockResolvedValue('OK');
   app.decorate('redis', {
     exists: vi.fn().mockResolvedValue(0),
-    set: vi.fn().mockResolvedValue('OK'),
+    set: redisSet,
     get: vi.fn().mockResolvedValue(null),
     del: vi.fn().mockResolvedValue(1),
   } as any);
@@ -115,7 +123,7 @@ async function buildApp() {
       headers: { 'content-type': 'application/json' },
       payload: { token: clientId, client_id: clientId, client_secret: secret },
     });
-  return { app, introspect, verifyPassword };
+  return { app, introspect, verifyPassword, redisSet };
 }
 
 describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
@@ -149,6 +157,55 @@ describe('POST /oauth/introspect — the introspection budgets (#750)', () => {
       expect((await introspect('rs-a')).statusCode).toBe(429);
     }
     expect(verifyPassword).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses a private_key_jwt client past its budget before verifying its assertion (#626)', async () => {
+    const key = await clientAssertionKey();
+    const unregisteredKey = await clientAssertionKey();
+    CLIENTS['rs-pkjwt'] = {
+      id: 'row-pkjwt',
+      clientId: 'rs-pkjwt',
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      jwks: clientJwks(key),
+    };
+    try {
+      const { app, verifyPassword, redisSet } = await buildApp();
+      const introspectWith = (assertion: string) =>
+        app.inject({
+          method: 'POST',
+          url: '/introspect',
+          remoteAddress: RESOURCE_SERVER_ADDRESS,
+          headers: { 'content-type': 'application/json' },
+          payload: {
+            token: 'rs-pkjwt',
+            client_assertion_type: CLIENT_ASSERTION_TYPE,
+            client_assertion: assertion,
+          },
+        });
+      const burnedJtis = () =>
+        redisSet.mock.calls.filter(([key]) => String(key).startsWith('client-assertion:jti:'))
+          .length;
+
+      for (let call = 0; call < 3; call += 1) {
+        const answer = await introspectWith(
+          await signClientAssertion(key, 'rs-pkjwt', realmIssuer(REALM))
+        );
+        expect(answer.statusCode, answer.body).toBe(200);
+      }
+      expect(burnedJtis()).toBe(3);
+
+      // Past its budget, the client is refused before its assertion's
+      // signature is verified: one signed with a key it never registered is
+      // answered 429, not 401, and burns no `jti`.
+      const over = await introspectWith(
+        await signClientAssertion(unregisteredKey, 'rs-pkjwt', realmIssuer(REALM))
+      );
+      expect(over.statusCode).toBe(429);
+      expect(burnedJtis()).toBe(3);
+      expect(verifyPassword).not.toHaveBeenCalled();
+    } finally {
+      delete CLIENTS['rs-pkjwt'];
+    }
   });
 
   it("never spends a client's budget on a request that does not authenticate as it", async () => {

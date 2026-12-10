@@ -10293,6 +10293,16 @@
                   "client_secret": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "client_assertion_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "client_assertion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
                   }
                 },
                 "required": [
@@ -10790,6 +10800,16 @@
                   "client_secret": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "client_assertion_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "client_assertion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
                   }
                 },
                 "required": [

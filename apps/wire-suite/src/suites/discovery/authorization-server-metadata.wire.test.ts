@@ -77,6 +77,22 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — the met
       );
     }
   });
+
+  it('lists private_key_jwt at the revocation and introspection endpoints, with the signing algorithms each must then publish (§2)', async () => {
+    const { body } = await getJsonObject(documentUrl);
+
+    for (const endpoint of ['revocation', 'introspection']) {
+      expect(body[`${endpoint}_endpoint_auth_methods_supported`], endpoint).toEqual(
+        expect.arrayContaining(['private_key_jwt'])
+      );
+      // Present whenever private_key_jwt is listed, never `none`, and the
+      // token endpoint's list: one verifier checks the assertion at all three.
+      const algs = body[`${endpoint}_endpoint_auth_signing_alg_values_supported`];
+      expect(Array.isArray(algs) && algs.length > 0, endpoint).toBe(true);
+      expect(algs, endpoint).not.toContain('none');
+      expect(algs, endpoint).toEqual(body['token_endpoint_auth_signing_alg_values_supported']);
+    }
+  });
 });
 
 describe('[GET /.well-known/oauth-authorization-server] RFC 9207 §2.3 — the issuer identification metadata parameter', () => {

@@ -9,7 +9,7 @@ import {
 } from '../schemas/oauth';
 import type { OAuthClientLike } from './client-auth';
 import { resolveClientKeySet } from './client-jwks';
-import { cimdUnavailableError, resolveClient } from './client-resolution';
+import { cimdUnavailableError, isCimdClient, resolveClient } from './client-resolution';
 import { isClientUsable } from './client-status';
 import { realmIssuer } from './realm-url';
 import type { RealmRow } from './request-realm';
@@ -17,7 +17,8 @@ import type { RealmRow } from './request-realm';
 /**
  * `private_key_jwt` client authentication — RFC 7523 §2.2 + RFC 7521 §6.
  *
- * A confidential client authenticates at the token endpoint by presenting a
+ * A confidential client authenticates at the token, revocation and
+ * introspection endpoints (#626) by presenting a
  * short-lived JWT it signed with a private key whose PUBLIC half the
  * authorization server already holds (`oauth_clients.jwks` inline, or
  * `oauth_clients.jwks_uri` by reference — RFC 7591 §2). No shared secret ever
@@ -193,8 +194,17 @@ function readAssertionSubject(assertion: string): string | null {
 async function findAssertionClient(
   fastify: FastifyInstance,
   realm: ClientAssertionRealm,
-  clientId: string
+  clientId: string,
+  storedClientsOnly: boolean
 ): Promise<OAuthClientLike | null> {
+  if (storedClientsOnly) {
+    // A client stored by registration or by the operator, never a CIMD one:
+    // a materialised CIMD row is only a cache of its document, which is not
+    // fetched here.
+    const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+    if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
+    return stored;
+  }
   const { client, failure } = await resolveClient(fastify, realm, clientId);
   if (failure === 'transient') throw cimdUnavailableError();
   if (!client || !isClientUsable(client)) return null;
@@ -246,6 +256,27 @@ async function consumeAssertionJti(
   }
 }
 
+/** Options for {@link authenticateClientAssertion}. */
+export interface ClientAssertionOptions {
+  /**
+   * Runs with the client found, once it is registered for `private_key_jwt`,
+   * and before its key set is read and the assertion's signature verified: a
+   * caller refuses there what it would refuse after the check anyway, such as
+   * a client past its introspection budget (#750), without paying for the
+   * check or for a `jwks_uri` fetch. What it throws, the call throws.
+   */
+  readonly beforeSignatureCheck?: (client: OAuthClientLike) => Promise<void>;
+  /**
+   * Authenticate only a client stored by registration or by the operator. A
+   * CIMD client (ADR-012), materialised or not, is refused as an unknown
+   * client, and its metadata document is never fetched. The introspection
+   * endpoint asks for this (#626): it limits per address only the requests
+   * that fail, so a document fetch there would be bounded by nothing, and a
+   * CIMD client never could introspect.
+   */
+  readonly storedClientsOnly?: boolean;
+}
+
 /** Parameters carried by an RFC 7523 §2.2 client-authentication request. */
 export interface ClientAssertionCredentials {
   /** RFC 7521 §4.2 — `client_id` MAY be omitted when an assertion is present. */
@@ -271,7 +302,8 @@ export interface ClientAssertionCredentials {
 export async function authenticateClientAssertion(
   fastify: FastifyInstance,
   realm: ClientAssertionRealm,
-  creds: ClientAssertionCredentials
+  creds: ClientAssertionCredentials,
+  options: ClientAssertionOptions = {}
 ): Promise<OAuthClientLike> {
   // 1. The assertion type URN. Exact match only — `...:grant-type:jwt-bearer`
   //    differs from `...:client-assertion-type:jwt-bearer` by one path segment
@@ -313,13 +345,19 @@ export async function authenticateClientAssertion(
   // 4. Resolve the registered client and confirm it is provisioned for this
   //    authentication method. A `client_secret_*` client MUST NOT be
   //    authenticable by assertion.
-  const client = await findAssertionClient(fastify, realm, claimedClientId);
+  const client = await findAssertionClient(
+    fastify,
+    realm,
+    claimedClientId,
+    options.storedClientsOnly === true
+  );
   if (!client) {
     throw new InvalidClientError();
   }
   if (client.tokenEndpointAuthMethod !== 'private_key_jwt') {
     throw new InvalidClientError('client is not registered for private_key_jwt');
   }
+  await options.beforeSignatureCheck?.(client);
 
   // 5. Verify the signature against the client's REGISTERED keys.
   const keySet = await resolveClientKeySet(fastify, client);

@@ -315,7 +315,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects a wrong audience', async () => {
+  it('rejects a wrong audience (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ aud: 'https://evil.example.com/oauth/token' });
 
@@ -333,7 +333,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects an expired assertion', async () => {
+  it('rejects an expired assertion (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     // Beyond `exp` plus the clock-skew leeway.
     const assertion = await makeAssertion({ expOffset: -600, iat: null });
@@ -374,7 +374,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
   });
 
-  it('rejects an assertion whose iss and sub disagree', async () => {
+  it('rejects an assertion whose iss and sub disagree (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ iss: CLIENT_ID, sub: 'someone-else' });
 
@@ -439,7 +439,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toThrow(InvalidClientError);
   });
 
-  it('rejects a signature made with a key that is not in the client JWKS', async () => {
+  it('rejects a signature made with a key that is not in the client JWKS (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ key: otherKeys.privateKey });
 
@@ -530,7 +530,7 @@ describe('authenticateClientAssertion — rejected', () => {
     });
   });
 
-  it('rejects a replayed jti', async () => {
+  it('rejects a replayed jti (RFC 7523 §3)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion({ jti: 'replay-me' });
 
@@ -868,6 +868,39 @@ describe('authenticateClientAssertion — re-resolves a materialised CIMD client
         creds(await cimdAssertion(es256.privateKey))
       )
     ).rejects.toThrow(InvalidClientError);
+  });
+
+  it('refuses a materialised CIMD client, fetching nothing, when only stored clients may authenticate (#626)', async () => {
+    const stub = await materialise();
+    egressGet.mockClear();
+
+    await expect(
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(await cimdAssertion(es256.privateKey)),
+        { storedClientsOnly: true }
+      )
+    ).rejects.toThrow(InvalidClientError);
+    expect(egressGet).not.toHaveBeenCalled();
+    expect(stub.repositories.oauthClients.upsertCimdClient).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a URL client_id never seen before, fetching nothing, when only stored clients may authenticate (#626)', async () => {
+    const stub = fastifyStub(null);
+    stub.repositories.oauthClients.findByClientId.mockResolvedValue(null);
+    egressGet.mockResolvedValue(cimdDocument(es256Jwk));
+
+    await expect(
+      authenticateClientAssertion(
+        asFastify(stub),
+        REALM,
+        creds(await cimdAssertion(es256.privateKey)),
+        { storedClientsOnly: true }
+      )
+    ).rejects.toThrow(InvalidClientError);
+    expect(egressGet).not.toHaveBeenCalled();
+    expect(stub.repositories.oauthClients.upsertCimdClient).not.toHaveBeenCalled();
   });
 });
 

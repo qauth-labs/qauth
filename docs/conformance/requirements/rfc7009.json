@@ -1,0 +1,24 @@
+{
+  "specId": "rfc7009",
+  "note": "Hand-authored, partial. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc7009 with line wrapping removed and nothing else changed. The rows cover the revocation endpoint as #626 left it: what it revokes (§2) and how it finds the token (§2.1). How the client authenticates there has no row of its own: §2.1 states it without a BCP 14 keyword, and the RFC 7523 rows cover the assertion.",
+  "requirements": [
+    {
+      "id": "rfc7009-2-refresh-token-revocation",
+      "section": "2",
+      "level": "MUST",
+      "quote": "Implementations MUST support the revocation of refresh tokens and SHOULD support the revocation of access tokens (see Implementation Note).",
+      "applies": "apps/auth-server/src/app/routes/oauth/revoke.ts — a client revokes the family of its own refresh token and the jti of its own access token, authenticated by its secret or, for a private_key_jwt client, by its assertion (#626).",
+      "status": "covered",
+      "evidenceMatch": "revokes its own refresh token|revokes an owned refresh token"
+    },
+    {
+      "id": "rfc7009-2_1-hint-extends-search",
+      "section": "2.1",
+      "level": "MUST",
+      "quote": "If the server is unable to locate the token using the given hint, it MUST extend its search across all of its supported token types.",
+      "applies": "apps/auth-server/src/app/routes/oauth/revoke.ts — the hint orders the two lookups and never skips one.",
+      "status": "covered",
+      "evidenceMatch": "even when the hint says"
+    }
+  ]
+}

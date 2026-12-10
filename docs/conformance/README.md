@@ -308,3 +308,30 @@ and neither `GET` nor `POST` sends `Access-Control-Allow-Origin`, under a
 CORS (§3.2, §9.3.4) binds "authorization servers that support browser-based
 applications", which an operator chooses by listing their origins in
 `CORS_ORIGIN`, so it has no row.
+
+## Scope of increment 8 — client authentication at revocation and introspection (#626)
+
+Registered, all unsealed: **RFC 7009**, **RFC 7662** and **RFC 7523**. The
+revocation and introspection endpoints now authenticate a client as the token
+endpoint does, a `private_key_jwt` assertion included, so the rows cover what
+those two endpoints owe and the assertion checks they share with it.
+
+- RFC 7009: a client revokes its own refresh tokens (§2), and the
+  `token_type_hint` never narrows the search (§2.1).
+- RFC 7662: the endpoint takes a caller only once it has authenticated (§2.1),
+  and a token the caller may not see is reported inactive (§2.2).
+- RFC 7523: `sub` is the client's `client_id`, `aud` is the server's own
+  identity, an expired assertion is refused, a used `jti` is refused, the
+  signature is verified (§3), and a refusal is `invalid_client` (§3.2). QAuth's
+  audience rule is stricter than §3's: the issuer is the only value, and the
+  token endpoint URL that §3 allows is refused (RFC 10070, ADR-017).
+
+RFC 8414 gained two §2 rows: once `private_key_jwt` is listed for the revocation
+or the introspection endpoint, that endpoint's signing-algorithm member must be
+published.
+
+The rows are proven by the unit tests of the two routes and of the assertion
+verifier, and by the wire suite. The container-backed suite
+(`apps/auth-server/src/app/private-key-jwt-revoke-introspect.integration.test.ts`)
+proves the same behaviour end to end, but integration suites are not in the
+reports the gate reads.

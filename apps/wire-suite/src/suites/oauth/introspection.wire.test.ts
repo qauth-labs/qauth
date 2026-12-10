@@ -10,7 +10,9 @@ import {
   basicAuthorization,
   confidentialClient,
   SEEDED_CLIENT_SCOPE,
+  unregisteredClientAssertion,
 } from '../../fixtures/clients';
+import { expectOAuthError } from '../../helpers/error-shape';
 import { call } from '../../helpers/operations';
 
 const { baseUrl } = wireConfig();
@@ -73,4 +75,37 @@ describe('[POST /oauth/introspect] RFC 7662 §2 — token introspection by the c
       expect((await introspect(token, authentication))['active']).toBe(true);
     }
   );
+});
+
+/**
+ * The introspection endpoint authenticates a client as the token endpoint
+ * does (#626): a secret or a `private_key_jwt` assertion, one per request,
+ * each only for a client registered for it. The seeded client is registered
+ * for a secret.
+ */
+describe('[POST /oauth/introspect] RFC 7662 §2.1 — the client authenticates by the token endpoint’s rules', () => {
+  it('refuses the secret and a client assertion in one request with 401 invalid_client (RFC 6749 §2.3)', async () => {
+    const client = confidentialClient();
+    const token = await clientToken();
+
+    await expectOAuthError(
+      await call('POST /oauth/introspect', {
+        headers: { authorization: basicAuthorization(client) },
+        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+      }),
+      { status: 401, error: 'invalid_client' }
+    );
+  });
+
+  it('refuses a client assertion from a client registered for a secret with 401 invalid_client (RFC 7523 §3.2)', async () => {
+    const client = confidentialClient();
+    const token = await clientToken();
+
+    await expectOAuthError(
+      await call('POST /oauth/introspect', {
+        form: { token, ...(await unregisteredClientAssertion(client, baseUrl)) },
+      }),
+      { status: 401, error: 'invalid_client' }
+    );
+  });
 });

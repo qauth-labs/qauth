@@ -149,6 +149,33 @@
       "increment": 7,
       "sealed": true,
       "scopeNote": "The back-channel logout of #624: the discovery members (§2.1), the client metadata and its URI rules (§2.2), the logout token (§2.4), the retransmission of the POST (§2.5), and the one §2.6 rule the token itself must meet. Rows cover the OP's obligations in those sections; the RP's own (validation, logout actions, its response) are n/a. The form of the POST (§2.5) and the 204 an OP should accept (§2.8) are stated without a BCP 14 keyword, so they have no row; the tests that prove them cite those sections. §3 holds no requirement of its own, and §4 and later are considerations, so the spec is sealed."
+    },
+    {
+      "id": "rfc7009",
+      "name": "RFC 7009 — OAuth 2.0 Token Revocation",
+      "url": "https://www.rfc-editor.org/rfc/rfc7009",
+      "aliases": ["RFC 7009"],
+      "increment": 8,
+      "sealed": false,
+      "scopeNote": "The revocation endpoint after #626: what it revokes (§2) and how it finds the token (§2.1). Other sections are unwritten, so the spec stays unsealed."
+    },
+    {
+      "id": "rfc7662",
+      "name": "RFC 7662 — OAuth 2.0 Token Introspection",
+      "url": "https://www.rfc-editor.org/rfc/rfc7662",
+      "aliases": ["RFC 7662"],
+      "increment": 8,
+      "sealed": false,
+      "scopeNote": "The introspection endpoint after #626: who may call it (§2.1) and the answer about a token the caller may not see (§2.2). Other sections are unwritten, so the spec stays unsealed."
+    },
+    {
+      "id": "rfc7523",
+      "name": "RFC 7523 — JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants",
+      "url": "https://www.rfc-editor.org/rfc/rfc7523",
+      "aliases": ["RFC 7523"],
+      "increment": 8,
+      "sealed": false,
+      "scopeNote": "Client authentication with a JWT (§3, §3.2), at the token, revocation and introspection endpoints (#384, #626). The authorization grant (§3.1) is not served, and §2.2 has no row yet, so the spec stays unsealed."
     }
   ]
 }

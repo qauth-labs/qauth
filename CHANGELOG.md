@@ -653,6 +653,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hash-based signature with both implementations. Update the guard before a
   realm switches to a key set with an SLH-DSA key ([#1195]): an earlier
   guard refuses every `v1-rc.1` token.
+- **`private_key_jwt` at `/oauth/revoke` and `/oauth/introspect`** ([#626],
+  ADR-017 Decision 14, ADR-011 §7). A client registered for `private_key_jwt`
+  now revokes and introspects its tokens with a client assertion, by the
+  token endpoint's rules: `aud` is the issuer as its only value, the `jti` is
+  spent once across the token, revocation and introspection endpoints, a
+  request carries one authentication method, and a client uses only the
+  method it registered. A refusal is the bare `invalid_client`; its reason
+  goes to the server log. Introspection takes only a client stored by
+  registration or by the operator: a client identified by its metadata
+  document (CIMD) is refused there, and its document is not fetched. The
+  introspection budgets ([#750]) are checked before the assertion's
+  signature, as before a secret's hash. Discovery adds
+  `private_key_jwt` to `revocation_endpoint_auth_methods_supported` and
+  `introspection_endpoint_auth_methods_supported`, and publishes
+  `revocation_endpoint_auth_signing_alg_values_supported` and
+  `introspection_endpoint_auth_signing_alg_values_supported` with the token
+  endpoint's algorithms. Secret-based clients authenticate as before, but a
+  request that adds `client_assertion` or `client_assertion_type` to a secret
+  is now refused with `invalid_client` instead of having them ignored.
 
 ### Changed
 
@@ -6676,6 +6695,7 @@ It adds migrations 0068 and 0069.
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#621]: https://github.com/qauth-labs/qauth/issues/621
 [#624]: https://github.com/qauth-labs/qauth/issues/624
+[#626]: https://github.com/qauth-labs/qauth/issues/626
 [#627]: https://github.com/qauth-labs/qauth/issues/627
 [#628]: https://github.com/qauth-labs/qauth/issues/628
 [#629]: https://github.com/qauth-labs/qauth/issues/629

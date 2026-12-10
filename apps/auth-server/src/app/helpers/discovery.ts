@@ -264,10 +264,9 @@ export function buildAuthorizationServerMetadata(
     // `private_key_jwt` (RFC 7523 §2.2, #384) is advertised unconditionally:
     // it needs no feature flag, it is opt-in per client via the registered
     // `token_endpoint_auth_method`, and the token endpoint accepts a client
-    // assertion from any client provisioned for it. Deliberately NOT added to
-    // the introspection / revocation lists below — those endpoints keep
-    // secret-based authentication only, and under-advertising is safe where
-    // over-advertising would be a lie.
+    // assertion from any client provisioned for it. The introspection and
+    // revocation endpoints accept it too, on the same path (#626), so their
+    // lists below name it as well.
     token_endpoint_auth_methods_supported: [
       'client_secret_basic',
       'client_secret_post',
@@ -282,8 +281,28 @@ export function buildAuthorizationServerMetadata(
     // is impossible and `HS*` belongs to `client_secret_jwt`, which QAuth does
     // not implement.
     token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED],
-    introspection_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
-    revocation_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+    // The introspection and revocation endpoints authenticate a client as the
+    // token endpoint does (#626, ADR-017 Decision 11): the same three
+    // methods, `none` aside, which neither endpoint accepts. RFC 8414 §2
+    // requires each endpoint's signing-algorithm member once `private_key_jwt`
+    // is listed for it; both come from the verifier's own list, like the
+    // token endpoint's.
+    introspection_endpoint_auth_methods_supported: [
+      'client_secret_basic',
+      'client_secret_post',
+      'private_key_jwt',
+    ],
+    introspection_endpoint_auth_signing_alg_values_supported: [
+      ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+    ],
+    revocation_endpoint_auth_methods_supported: [
+      'client_secret_basic',
+      'client_secret_post',
+      'private_key_jwt',
+    ],
+    revocation_endpoint_auth_signing_alg_values_supported: [
+      ...ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+    ],
     // QAuth's own scopes are never advertised (#507, ADR-019 Decision 7): the
     // admin API's belong to clients the operator provisions, and a client that
     // discovers them from here would only ask for what it can never be

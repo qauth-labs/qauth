@@ -10,8 +10,14 @@ import {
 import type { FastifyInstance } from 'fastify';
 import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import {
+  clientAssertionFields,
+  type ClientAssertionKey,
+  clientAssertionKey,
+  clientJwks,
+} from '../../../testing/client-assertion';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { realmIssuer } from '../../helpers/realm-url';
@@ -1825,5 +1831,248 @@ describe('POST /oauth/introspect — an RS256 access token (#1177)', () => {
     } finally {
       await close();
     }
+  });
+});
+
+/**
+ * `private_key_jwt` at the introspection endpoint (#626): a client registered
+ * for it authenticates with an RFC 7523 §2.2 assertion, under the token
+ * endpoint's rules, and learns about its own tokens only, as before.
+ */
+describe('POST /oauth/introspect — private_key_jwt client authentication (RFC 7662 §2.1, RFC 7523 §2.2, #626)', () => {
+  const BACKEND_ID = 'pkjwt-backend';
+  const SECRET_CLIENT_ID = 'client-123';
+  const ISSUER_ID = realmIssuer(REALM);
+  const CIMD_ID = 'https://app.example.com/client.json';
+  let key: ClientAssertionKey;
+  let secretClientKey: ClientAssertionKey;
+
+  beforeAll(async () => {
+    key = await clientAssertionKey();
+    secretClientKey = await clientAssertionKey();
+  });
+
+  /**
+   * A stub that knows the backend, a secret client (which lists a key too, so
+   * only its registered method refuses an assertion), and a materialised CIMD
+   * client, with a Redis that honours `SET … NX`.
+   */
+  async function setUp() {
+    const { fastify, ctx } = createFastifyStub();
+    await introspectRoute(fastify);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockImplementation(
+      async (_realmId: string, clientId: string) => {
+        if (clientId === BACKEND_ID) {
+          return {
+            id: 'client-row-backend',
+            clientId: BACKEND_ID,
+            clientSecretHash: 'hashed-secret',
+            enabled: true,
+            audience: null,
+            tokenEndpointAuthMethod: 'private_key_jwt',
+            jwks: clientJwks(key),
+          };
+        }
+        if (clientId === SECRET_CLIENT_ID) {
+          return {
+            id: 'client-row-secret',
+            clientId: SECRET_CLIENT_ID,
+            clientSecretHash: 'hashed-secret',
+            enabled: true,
+            audience: null,
+            tokenEndpointAuthMethod: 'client_secret_basic',
+            jwks: clientJwks(secretClientKey),
+          };
+        }
+        if (clientId === CIMD_ID) {
+          return {
+            id: 'client-row-cimd',
+            clientId: CIMD_ID,
+            clientSecretHash: 'unused',
+            enabled: true,
+            audience: null,
+            tokenEndpointAuthMethod: 'private_key_jwt',
+            jwks: clientJwks(key),
+            metadata: { registrationType: 'cimd' },
+          };
+        }
+        return undefined;
+      }
+    );
+    (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
+    const written = new Set<string>();
+    (fastify.redis.set as unknown as Mock).mockImplementation(
+      async (redisKey: string, _value: string, ...options: unknown[]) => {
+        if (options.includes('NX') && written.has(redisKey)) return null;
+        written.add(redisKey);
+        return 'OK';
+      }
+    );
+    return { fastify, ctx };
+  }
+
+  /** A client_credentials token issued to `clientId`. */
+  function tokenOf(fastify: FastifyInstance, clientId: string): void {
+    const now = Math.floor(Date.now() / 1000);
+    (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
+      sub: clientId,
+      clientId,
+      jti: `jti-${clientId}`,
+      exp: now + 600,
+      iat: now,
+      iss: ISSUER_ID,
+    });
+  }
+
+  function introspectAs(
+    ctx: { handler?: (request: any, reply: any) => Promise<unknown> },
+    body: Record<string, string>,
+    headers: Record<string, string> = {}
+  ): Promise<unknown> {
+    return ctx.handler!(
+      { id: 'req-1', body, ip: '127.0.0.1', headers: { 'user-agent': 'vitest', ...headers } },
+      { send: (answer: unknown) => answer, header: vi.fn() }
+    );
+  }
+
+  /** The refusal every failure answers: the bare `invalid_client`, no reason on the wire. */
+  async function expectBareInvalidClient(pending: Promise<unknown>): Promise<void> {
+    const error = await pending.then(
+      () => undefined,
+      (caught: unknown) => caught
+    );
+    expect(error).toBeInstanceOf(InvalidClientError);
+    expect((error as InvalidClientError).errorDescription).toBeUndefined();
+  }
+
+  it('reports its own token active to a private_key_jwt client that authenticates with an assertion', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, BACKEND_ID);
+
+    const answer = await introspectAs(ctx, {
+      token: 'backend-token',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID)),
+    });
+
+    expect(answer).toMatchObject({ active: true, client_id: BACKEND_ID });
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it("reports another client's token inactive to a private_key_jwt client (RFC 7662 §2.2)", async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, SECRET_CLIENT_ID);
+
+    const answer = await introspectAs(ctx, {
+      token: 'secret-client-token',
+      ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID)),
+    });
+
+    expect(answer).toEqual({ active: false });
+  });
+
+  it('refuses an assertion whose aud is the token endpoint URL (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, BACKEND_ID);
+
+    await expectBareInvalidClient(
+      introspectAs(ctx, {
+        token: 'backend-token',
+        ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID, {
+          audience: `${ISSUER_ID}/oauth/token`,
+        })),
+      })
+    );
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
+    // The reason goes to the operator's log, never to the caller.
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: '/oauth/introspect',
+        reason: 'client_assertion signature or claims are invalid',
+      }),
+      'client authentication refused'
+    );
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:token.introspection_failed:v1-rc.0',
+      { error: 'invalid_client', reason: 'client_authentication_failed' },
+      { realmId: 'realm-1', actor: 'client' }
+    );
+  });
+
+  it('refuses an assertion whose aud holds the issuer next to another value (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, BACKEND_ID);
+
+    await expectBareInvalidClient(
+      introspectAs(ctx, {
+        token: 'backend-token',
+        ...(await clientAssertionFields(key, BACKEND_ID, ISSUER_ID, {
+          audience: [ISSUER_ID, 'https://rs.example.com'],
+        })),
+      })
+    );
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('refuses a replayed jti: the second presentation of one assertion (RFC 7523 §3, §3.2)', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, BACKEND_ID);
+    const fields = await clientAssertionFields(key, BACKEND_ID, ISSUER_ID);
+
+    expect(await introspectAs(ctx, { token: 'backend-token', ...fields })).toMatchObject({
+      active: true,
+    });
+    await expectBareInvalidClient(introspectAs(ctx, { token: 'backend-token', ...fields }));
+  });
+
+  it('refuses an assertion from a client registered for a secret, and a secret from a client registered for private_key_jwt', async () => {
+    const { fastify, ctx } = await setUp();
+
+    // Signed with a key the secret client lists: only its method refuses it.
+    await expectBareInvalidClient(
+      introspectAs(ctx, {
+        token: 'whatever',
+        ...(await clientAssertionFields(secretClientKey, SECRET_CLIENT_ID, ISSUER_ID)),
+      })
+    );
+    expect(fastify.log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'client is not registered for private_key_jwt' }),
+      'client authentication refused'
+    );
+    // The stub's hasher accepts any secret: only the method refuses it.
+    await expectBareInvalidClient(
+      introspectAs(ctx, { token: 'whatever', client_id: BACKEND_ID, client_secret: 'secret' })
+    );
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+  });
+
+  it('refuses a CIMD client, however well it signs: introspection takes stored clients only (#626)', async () => {
+    const { fastify, ctx } = await setUp();
+    tokenOf(fastify, CIMD_ID);
+
+    await expectBareInvalidClient(
+      introspectAs(ctx, {
+        token: 'cimd-token',
+        ...(await clientAssertionFields(key, CIMD_ID, ISSUER_ID)),
+      })
+    );
+    expect(fastify.jwtUtils.verifyOwnAccessToken).not.toHaveBeenCalled();
+    // Refused before the signature check: its jti is not spent.
+    expect(fastify.redis.set).not.toHaveBeenCalled();
+  });
+
+  it('refuses a request that presents a secret and an assertion with invalid_client, checking neither (RFC 6749 §2.3)', async () => {
+    const { fastify, ctx } = await setUp();
+    const assertion = await clientAssertionFields(key, BACKEND_ID, ISSUER_ID);
+    const basic = `Basic ${Buffer.from(`${SECRET_CLIENT_ID}:secret`).toString('base64')}`;
+
+    await expectBareInvalidClient(
+      introspectAs(ctx, { token: 'whatever', ...assertion }, { authorization: basic })
+    );
+    await expectBareInvalidClient(
+      introspectAs(ctx, { token: 'whatever', client_secret: 'secret', ...assertion })
+    );
+    expect(fastify.passwordHasher.verifyPassword).not.toHaveBeenCalled();
+    expect(fastify.redis.set).not.toHaveBeenCalled();
   });
 });
