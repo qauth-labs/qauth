@@ -20,8 +20,12 @@ for (const target of CEREMONY.size) {
         "script-src 'self'"
       );
 
+      // A page that offers the switch (`data-theme-switch`, a realm with dark mode on) shows it
+      // once its script has run: a hidden one means the script did not.
       const toggle = page.locator('button[data-theme-toggle]');
-      if (await toggle.isVisible()) {
+      const offersSwitch = (await page.locator('html[data-theme-switch]').count()) > 0;
+      if (offersSwitch && (await toggle.count()) > 0) {
+        await expect(toggle, 'the dark mode switch shows once its script runs').toBeVisible();
         const pressed = await toggle.getAttribute('aria-pressed');
         await toggle.click();
         await expect(toggle).not.toHaveAttribute('aria-pressed', pressed ?? '');
