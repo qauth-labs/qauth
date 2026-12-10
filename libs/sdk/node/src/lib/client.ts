@@ -259,7 +259,11 @@ export interface QAuthClient {
   refresh(refreshToken: string, options?: DpopCallOptions): Promise<TokenSet>;
   /** Revoke a token (RFC 7009), authenticated as the client. Throws a {@link TokenError}. */
   revoke(token: string, options?: RevokeOptions): Promise<void>;
-  /** An RFC 8693 token exchange. Throws a {@link TokenError}, such as `invalid_target`. */
+  /**
+   * An RFC 8693 token exchange. Throws a {@link TokenError}, such as
+   * `invalid_target`; with `dpopKey`, `invalid_token_response` for an access
+   * token the server did not bind to the key.
+   */
   exchangeToken(
     request: TokenExchangeRequest,
     options?: DpopCallOptions
@@ -1016,7 +1020,16 @@ export function createClient(config: ClientConfig): QAuthClient {
       if (response.status !== 200) throw tokenRefusal(response);
       const answer = objectOf(response.body);
       const result = answer === undefined ? undefined : exchangeResultOf(answer);
-      if (result === undefined) {
+      // With a key, the access token issued is bound to it, as at sign-in and
+      // refresh: an unbound one would leave a DPoP session holding a token
+      // anyone could present. `N_A` is the token type of a token that is not
+      // an access token (RFC 8693 §2.2.1).
+      if (
+        result === undefined ||
+        (options.dpopKey !== undefined &&
+          !isDpopTokenType(result.tokenType) &&
+          result.tokenType.toUpperCase() !== 'N_A')
+      ) {
         throw new TokenError('invalid_token_response', { upstreamStatus: response.status });
       }
       return result;

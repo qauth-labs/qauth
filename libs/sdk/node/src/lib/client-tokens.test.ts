@@ -218,6 +218,32 @@ describe('exchangeToken', () => {
     expect(server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange')).toHaveLength(0);
   });
 
+  it('refuses an access token the server did not bind to the key it was given', async () => {
+    const { server, client, login } = await setup();
+    const dpopKey = await generateDpopKey();
+    server.failNextToken(200, {
+      access_token: 'x',
+      token_type: 'Bearer',
+      issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+    });
+    const error = await tokenError(
+      client.exchangeToken({ subjectToken: login.tokens.accessToken }, { dpopKey })
+    );
+    expect(error.code).toBe('invalid_token_response');
+
+    // A token that is not an access token has no token type to bind.
+    server.failNextToken(200, {
+      access_token: 'x',
+      token_type: 'N_A',
+      issued_token_type: 'urn:ietf:params:oauth:token-type:id_token',
+    });
+    const result = await client.exchangeToken(
+      { subjectToken: login.tokens.accessToken },
+      { dpopKey }
+    );
+    expect(result.tokenType).toBe('N_A');
+  });
+
   it('refuses an answer without issued_token_type', async () => {
     const { server, client, login } = await setup();
     server.failNextToken(200, { access_token: 'x', token_type: 'Bearer' });
