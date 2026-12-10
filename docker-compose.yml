@@ -660,7 +660,8 @@ services:
     # so one rate limit.
     ports:
       - '0.0.0.0:443:443'
-    # nginx resolves the upstream names once, at start.
+    # nginx resolves the upstream names once, at start, and neither upstream
+    # has a fixed address: restart the proxy after recreating either.
     depends_on:
       auth-server:
         condition: service_healthy

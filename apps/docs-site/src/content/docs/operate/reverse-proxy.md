@@ -186,10 +186,16 @@ cp /path/to/fullchain.pem /path/to/privkey.pem proxy/certs/
 
 `QAUTH_PROXY_SITE_DIR` and `QAUTH_PROXY_CERTS_DIR` in `.env` name other directories.
 
-The proxy joins `qauth-network` at a fixed address below `<prefix>.128`, `172.30.80.20` by default,
-as [Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`. Set
-`TRUST_PROXY=172.30.80.10,172.30.80.20` for the auth server in `.env`: the developer portal's
-address and the proxy's.
+Set `JWT_ISSUER` in `.env` to the realm origin, `https://auth.example.com` for the host above,
+before the auth server first boots. The auth server answers only on the host of `JWT_ISSUER`, and
+its first boot makes that value the realm's issuer for good: a later boot with another value
+refuses to start ([Docker](/operate/docker/#environment-variables)).
+
+The proxy joins `qauth-network` at a fixed address below `<prefix>.128`, `<prefix>.20`, where
+`<prefix>` is `QAUTH_NETWORK_PREFIX` (`172.30.80` by default), as
+[Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`. Set
+`TRUST_PROXY=<prefix>.10,<prefix>.20` for the auth server in `.env`, `172.30.80.10,172.30.80.20`
+with the default prefix: the developer portal's address and the proxy's.
 
 The service publishes port `443` on IPv4 alone, as the configuration listens. A client that Docker
 relayed from IPv6 would reach nginx from the network's gateway, so every such client would reach
@@ -218,6 +224,11 @@ Then start the stack with the proxy, and check it:
 docker compose --profile proxy up -d
 node scripts/check-proxy.mjs https://auth.example.com
 ```
+
+nginx resolves `auth-server` and `ceremony-app` once, at start, and neither has a fixed address.
+After a command that recreates either, such as the upgrade's
+[`docker compose up -d --build auth-server`](/operate/upgrades/), restart the proxy:
+`docker compose --profile proxy restart proxy`.
 
 ## Check a deployment from outside
 
