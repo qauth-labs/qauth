@@ -5,7 +5,7 @@ import { isKid } from '@qauth-labs/fastify-plugin-signer';
 import { BREAK_GLASS_COMMAND_NAMES } from '@qauth-labs/shared-events';
 import type { FastifyInstance } from 'fastify';
 
-import { TWO_ADMIN_WINDOW_MS } from '../admin/approvals/two-admin';
+import { createAdminAccount, MAX_ADMIN_ENROLMENT_MINUTES } from './admin-administration';
 import { BUILT_IN_ROLE_NAMES, type BuiltInRoleName } from './admin-roles';
 import { KEY_RETIRE_EFFECTS } from './key-retirement';
 import {
@@ -14,7 +14,6 @@ import {
   type KeysRetireDependencies,
   runKeysRetire,
 } from './keys-retire';
-import { buildRealmUrl } from './realm-url';
 
 /**
  * THE BREAK-GLASS CLI (ADR-019 Decisions 7 and 9, issue #602):
@@ -79,7 +78,7 @@ export interface BreakGlassCommandSpec {
 export type BreakGlassCommandName = (typeof BREAK_GLASS_COMMAND_NAMES)[number];
 
 /** The longest an enrolment URL may be valid, in minutes: a day. */
-export const MAX_ENROLMENT_MINUTES = 24 * 60;
+export const MAX_ENROLMENT_MINUTES = MAX_ADMIN_ENROLMENT_MINUTES;
 
 /** How long an enrolment URL is valid by default, in minutes: an hour. */
 export const DEFAULT_ENROLMENT_MINUTES = 60;
@@ -145,7 +144,7 @@ export const BREAK_GLASS_COMMANDS = Object.freeze({
 } satisfies Record<BreakGlassCommandName, BreakGlassCommandSpec>);
 
 /** The page that turns an enrolment URL into the account's first passkey (#621), on the realm's issuer. */
-export const ADMIN_ENROLMENT_PAGE_PATH = '/ui/admin-enrolment';
+export { ADMIN_ENROLMENT_PAGE_PATH } from './admin-administration';
 
 /** The operation ids the audit row of a run names, by command. */
 export const BREAK_GLASS_OPERATIONS = Object.freeze({
@@ -588,39 +587,39 @@ export async function enrolAdmin(
   const createdAt = deps.now();
   const expiresAt = createdAt + command.ttlMs;
 
-  const written = await deps.transaction(async (tx) => {
+  const created = await deps.transaction(async (tx) => {
     await recordBreakGlassRun(deps, tx, run, realm.id, {
       account: { id: accountId, realmId: realm.id },
       grant: { role: command.role, targetRealmId },
       enrolment: { expiresAt },
     });
-    const issued = await deps.adminEnrolments.issue(
-      { realmId: realm.id, accountId, createdAt, expiresAt },
-      tx
-    );
-    const grant = await deps.adminGrants.create(
+    // The admin API's admins.create writes the same rows (#1320).
+    return createAdminAccount(
+      deps,
       {
-        userId: issued.account.id,
+        realm,
+        accountId,
         role: { kind: 'built-in', name: command.role },
         targetRealmId,
         createdBy: null,
+        createdAt,
+        expiresAt,
       },
       tx
     );
-    return { issued, grant };
   });
 
   return Object.freeze({
     realm: { id: realm.id, name: realm.name },
-    accountId: written.issued.account.id,
-    grantId: written.grant.id,
+    accountId: created.accountId,
+    grantId: created.grant.id,
     role: command.role,
     grantOn: command.everyRealm ? 'every-realm' : 'realm',
     createdAt,
     expiresAt,
-    url: buildRealmUrl(realm, `${ADMIN_ENROLMENT_PAGE_PATH}#token=${written.issued.token}`),
+    url: created.url,
     // The later of the account's and the grant's creation, plus the window.
-    approvesFrom: Math.max(createdAt, written.grant.createdAt) + TWO_ADMIN_WINDOW_MS,
+    approvesFrom: created.approvesFrom,
   });
 }
 

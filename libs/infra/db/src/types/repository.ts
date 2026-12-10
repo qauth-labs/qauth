@@ -326,6 +326,19 @@ export interface UserCredentialsRepository {
    * role, reads what each proves and nothing secret. In no set order.
    */
   findProofsByUserId(realmId: string, userId: string, tx?: DbClient): Promise<CredentialProofRow[]>;
+
+  /**
+   * Remove one credential of an admin account of the realm (#1320), through
+   * `admin_credentials_remove` (migration 0096): only while the account is a
+   * person's and holds an admin grant not revoked, so the admin API removes
+   * no other account's credential. `undefined` when nothing was removed.
+   */
+  removeAdminCredential(
+    realmId: string,
+    userId: string,
+    credentialId: string,
+    tx?: DbClient
+  ): Promise<{ readonly id: string; readonly providerType: string } | undefined>;
   /** Every credential a user holds for one provider type (#238). */
   findAllByUserIdAndType(
     userId: string,
