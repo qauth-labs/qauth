@@ -28,6 +28,7 @@ import type { LogoutTokenClaims } from './logout-token.js';
 import {
   asSessionRecord,
   createMemorySessionStore,
+  MAX_SID_LENGTH,
   SESSION_RECORD_FORMAT,
   type SessionRecord,
   type SessionStore,
@@ -600,7 +601,8 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   }
 
   async function endSessionBySid(sid: string): Promise<number> {
-    if (typeof sid !== 'string' || sid === '' || sid.length > 2048) return 0;
+    // No record holds a longer sid (asSessionRecord), so none is skipped.
+    if (typeof sid !== 'string' || sid === '' || sid.length > MAX_SID_LENGTH) return 0;
     // The index is shared by every app of the store: only this issuer's and
     // client's sessions of `sid` end.
     let ended = 0;

@@ -75,6 +75,7 @@ describe('a stored record', () => {
     ],
     ['an expiry that is not a number', { ...RECORD, expiresAt: '2' }],
     ['an empty sid', { ...RECORD, sid: '' }],
+    ['a sid back-channel logout would not look up', { ...RECORD, sid: 's'.repeat(2049) }],
     ['no issuer', { ...RECORD, issuer: undefined }],
     ['no client', { ...RECORD, clientId: '' }],
     ['claims that are not an object', { ...RECORD, claims: 'x' }],

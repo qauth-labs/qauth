@@ -92,6 +92,12 @@ const isTime = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
 /**
+ * The longest `sid` a record holds, in characters: the longest one
+ * back-channel logout looks up, so a session it holds can always be ended.
+ */
+export const MAX_SID_LENGTH = 2048;
+
+/**
  * `value` when it has the shape of a {@link SessionRecord}, otherwise
  * `undefined`: what a shared store hands back is read as untrusted.
  */
@@ -101,7 +107,12 @@ export function asSessionRecord(value: unknown): SessionRecord | undefined {
   if (!isTime(value['createdAt']) || !isTime(value['expiresAt'])) return undefined;
   if (!isString(value['issuer']) || !isString(value['clientId'])) return undefined;
   if (value['sub'] !== undefined && !isString(value['sub'])) return undefined;
-  if (value['sid'] !== undefined && !isString(value['sid'])) return undefined;
+  if (
+    value['sid'] !== undefined &&
+    (!isString(value['sid']) || value['sid'].length > MAX_SID_LENGTH)
+  ) {
+    return undefined;
+  }
   if (claims !== undefined && !isObject(claims)) return undefined;
   if (!isObject(tokens) || !isString(tokens['accessToken']) || !isString(tokens['tokenType'])) {
     return undefined;
