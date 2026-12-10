@@ -270,6 +270,11 @@ describe('the realm’s brand', () => {
     expect(html).toContain('href="https://example.com/terms"');
     expect(html).toContain('href="https://example.com/privacy"');
     expect(html).not.toContain('javascript:');
+    // A word longer than the line breaks rather than scroll a phone sideways.
+    expect(html).toMatch(/<p[^>]* class="[^"]*\bwrap-anywhere\b[^"]*"[^>]*>Example realm<\/p>/);
+    expect(html).toMatch(
+      /<p[^>]* class="[^"]*\bwrap-anywhere\b[^"]*"[^>]*>Run by Example Ltd\.<\/p>/
+    );
   });
 
   it('picks the strings of the interaction’s ui_locales first', async () => {

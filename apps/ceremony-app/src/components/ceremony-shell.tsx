@@ -49,7 +49,13 @@ export function CeremonyShell({ brand = DEFAULT_PAGE_BRAND, step, children }: Ce
   );
 }
 
-/** The realm's logo, with its name as the text alternative, or its name as text. */
+/**
+ * The realm's name and notice break inside a word that does not fit the line
+ * (a long URL in the notice, a name of one long word), so a phone's 360 px
+ * never scrolls sideways.
+ */
+const REALM_TEXT_WRAP = 'wrap-anywhere';
+
 /**
  * `lang` and `dir="auto"` for the realm's strings when they are in a language
  * other than the page's, so a screen reader reads them in it and a
@@ -59,12 +65,13 @@ function stringsLanguage(brand: PageBrand): { lang?: string; dir?: 'auto' } {
   return brand.stringsLang === undefined ? {} : { lang: brand.stringsLang, dir: 'auto' };
 }
 
+/** The realm's logo, with its name as the text alternative, or its name as text. */
 function BrandMark({ brand }: { brand: PageBrand }) {
   const { logo, name } = brand;
   const language = stringsLanguage(brand);
   if (logo === undefined) {
     return (
-      <Text className="font-semibold" {...language}>
+      <Text className={`font-semibold ${REALM_TEXT_WRAP}`} {...language}>
         {name}
       </Text>
     );
@@ -113,7 +120,7 @@ function ShellFooter({ brand, t }: { brand: PageBrand; t: Translator['t'] }) {
   return (
     <div className="flex flex-col items-start gap-3">
       {brand.footer === undefined ? null : (
-        <Text tone="muted" size="sm" {...stringsLanguage(brand)}>
+        <Text tone="muted" size="sm" className={REALM_TEXT_WRAP} {...stringsLanguage(brand)}>
           {brand.footer}
         </Text>
       )}
