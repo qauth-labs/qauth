@@ -305,7 +305,9 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
           );
           const bound = rows[0];
           const serviceAccount =
-            bound === undefined ? undefined : await findOne(db, realm.id, eq(serviceAccounts.id, bound.id));
+            bound === undefined
+              ? undefined
+              : await findOne(db, realm.id, eq(serviceAccounts.id, bound.id));
           if (bound === undefined || serviceAccount === undefined) {
             throw new Error('The service account was not written');
           }

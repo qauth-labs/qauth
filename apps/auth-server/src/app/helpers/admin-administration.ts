@@ -83,7 +83,10 @@ export interface CreatedAdminAccount {
 }
 
 /** The enrolment URL of `token`, at the realm's issuer. */
-export function adminEnrolmentUrl(realm: Parameters<typeof buildRealmUrl>[0], token: string): string {
+export function adminEnrolmentUrl(
+  realm: Parameters<typeof buildRealmUrl>[0],
+  token: string
+): string {
   return buildRealmUrl(realm, `${ADMIN_ENROLMENT_PAGE_PATH}#token=${token}`);
 }
 
