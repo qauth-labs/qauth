@@ -61,8 +61,8 @@ export interface SessionManagerOptions {
   /**
    * How long a refresh holds the session's lock in the store, in seconds, and
    * how long another request waits for it: 5 to 300, default 60. Keep it
-   * above the time a refresh can take (the client's `httpTimeoutMs`, twice
-   * with a DPoP nonce).
+   * above the time a refresh can take: discovery and up to two token
+   * requests (with a DPoP nonce), each bounded by the client's `httpTimeoutMs`.
    */
   readonly refreshLockSeconds?: number;
   /** The `fetch` that `session.fetch` calls. Default: the platform's. */
@@ -95,7 +95,9 @@ export interface Session {
    * Call a resource server with the session's access token: `Bearer`, or
    * `DPoP` with a proof for the request, retried once with the server's nonce
    * when it asks for one (RFC 9449 §9) and the body can be sent again. Only to
-   * an `https` URL, or `http` on localhost.
+   * an `https` URL, or `http` on localhost, and redirects are not followed
+   * unless `init.redirect` says so. The token goes wherever the URL points:
+   * build it from your own configuration, never from a request.
    */
   fetch(input: string | URL, init?: RequestInit): Promise<Response>;
 }
@@ -127,7 +129,7 @@ export interface LogoutResult {
   readonly revoked: boolean;
   /** The `Set-Cookie` value that removes the session cookie. */
   readonly clearCookie: string;
-  /** A `302` to {@link url} (or else to `postLogoutRedirectUri`, or `/`) that removes the session cookie. */
+  /** A `302` to {@link url}, or to `/` without one, that removes the session cookie. */
   redirect(): Response;
 }
 
@@ -288,11 +290,21 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     return id !== undefined && SESSION_ID.test(id) ? id : undefined;
   };
 
-  /** The live record of `id`; an expired one is removed. */
+  /**
+   * The live record of `id`, when it is a session of this issuer and client;
+   * an expired one is removed. Another app's record in a shared store is not
+   * this manager's session, and is left alone.
+   */
   async function read(id: string): Promise<SessionRecord | undefined> {
     if (!SESSION_ID.test(id)) return undefined;
     const record = asSessionRecord(await store.get(id));
-    if (record === undefined) return undefined;
+    if (
+      record === undefined ||
+      record.issuer !== client.issuer ||
+      record.clientId !== client.clientId
+    ) {
+      return undefined;
+    }
     if (record.expiresAt <= nowSeconds()) {
       await store.delete(id);
       return undefined;
@@ -425,7 +437,9 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
           })
         );
       }
-      return fetchImpl(url.href, { ...init, method, headers });
+      // A redirect is not followed unless the caller asks: the token goes to
+      // the URL given and nowhere else.
+      return fetchImpl(url.href, { redirect: 'manual', ...init, method, headers });
     };
     if (record.dpop === undefined) return send(undefined);
     let response = await send(nonces.get(url.href));
@@ -470,15 +484,19 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       throw new TypeError('create takes the result of login.callback');
     }
     // A session id from before the sign-in never survives it: the one the
-    // browser holds, possibly planted, is dropped, and the new session gets a
-    // new id whatever the browser held.
+    // browser holds, possibly planted, is dropped when it is this app's, and
+    // the new session gets a new id whatever the browser held.
     const previous = request === undefined ? undefined : idFromRequest(request);
-    if (previous !== undefined) await store.delete(previous);
+    if (previous !== undefined && (await read(previous)) !== undefined) {
+      await store.delete(previous);
+    }
     const id = randomToken(32);
     const now = nowSeconds();
     const sub = login.claims?.sub;
     const record = asSessionRecord({
       format: SESSION_RECORD_FORMAT,
+      issuer: client.issuer,
+      clientId: client.clientId,
       ...(typeof sub === 'string' && sub !== '' ? { sub } : {}),
       ...(login.sid === undefined ? {} : { sid: login.sid }),
       ...(login.claims === undefined ? {} : { claims: login.claims }),
@@ -537,10 +555,13 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
         logger?.warn('qauth end-session endpoint unavailable at logout', { code: error.code });
       }
     } finally {
-      if (typeof id === 'string' && SESSION_ID.test(id)) await store.delete(id);
+      if (record !== undefined) await store.delete(id);
     }
     const clearCookie = clearLoginCookie(cookie);
-    const location = url ?? logoutOptions.postLogoutRedirectUri ?? '/';
+    // Without an end-session URL, home: postLogoutRedirectUri is checked
+    // against the client's registration only by the server, so it is never
+    // followed unchecked.
+    const location = url ?? '/';
     return {
       ...(url === undefined ? {} : { url }),
       revoked,
@@ -555,9 +576,15 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
 
   async function endSessionBySid(sid: string): Promise<number> {
     if (typeof sid !== 'string' || sid === '' || sid.length > 2048) return 0;
-    const ids = await store.findBySid(sid);
-    for (const id of ids) await store.delete(id);
-    return ids.length;
+    // The index is shared by every app of the store: only this issuer's and
+    // client's sessions of `sid` end.
+    let ended = 0;
+    for (const id of await store.findBySid(sid)) {
+      if ((await read(id))?.sid !== sid) continue;
+      await store.delete(id);
+      ended += 1;
+    }
+    return ended;
   }
 
   async function backchannelLogout(request: Request): Promise<Response> {

@@ -340,14 +340,15 @@ describe('logout', () => {
     );
   });
 
-  it('sends the browser to the post-logout URI without an end-session endpoint', async () => {
+  it('sends the browser home without an end-session endpoint, never to an unchecked URI', async () => {
     const setup_ = await setup({ server: { metadata: { end_session_endpoint: undefined } } });
     const { session } = await signIn(setup_);
     const result = await setup_.sessions.logout(session.id, {
-      postLogoutRedirectUri: 'https://app.example.com/signed-out',
+      postLogoutRedirectUri: 'https://evil.example.com/',
     });
     expect(result.url).toBeUndefined();
-    expect(result.redirect().headers.get('location')).toBe('https://app.example.com/signed-out');
+    expect(result.redirect().headers.get('location')).toBe('/');
+    expect(await setup_.sessions.load(session.id)).toBeUndefined();
   });
 });
 
@@ -535,6 +536,40 @@ describe('DPoP', () => {
     const { session } = await signIn(setup_);
     const result = await setup_.sessions.exchangeToken(session, { audience: EXCHANGE_AUDIENCE });
     expect(result.tokenType).toBe('DPoP');
+  });
+});
+
+describe('a store shared by several apps', () => {
+  it('reads only the sessions of its own issuer and client', async () => {
+    const setup_ = await setup();
+    const { cookie, session } = await signIn(setup_);
+    const other = createSessionManager({
+      client: clientFor(setup_.server, { clientId: 'client-0002' }),
+      store: setup_.store,
+    });
+    expect(await other.load(session.id)).toBeUndefined();
+    expect(await other.get(browserRequest('https://app.example.com/', cookie))).toBeUndefined();
+    await expect(other.getAccessToken(session.id)).rejects.toMatchObject({
+      code: 'session_not_found',
+    });
+    await other.logout(session.id);
+    expect(await other.endSessionBySid('session-0001')).toBe(0);
+    expect(await setup_.sessions.load(session.id)).toBeDefined();
+  });
+
+  it('does not drop another app session at sign-in', async () => {
+    const setup_ = await setup();
+    const { cookie, session } = await signIn(setup_);
+    const other = createSessionManager({
+      client: clientFor(setup_.server, { clientId: 'client-0002' }),
+      store: setup_.store,
+    });
+    const created = await other.create(
+      { tokens: { accessToken: 'a', tokenType: 'Bearer' } } as Parameters<typeof other.create>[0],
+      browserRequest('https://app.example.com/', cookie)
+    );
+    expect(created.session.id).not.toBe(session.id);
+    expect(await setup_.sessions.load(session.id)).toBeDefined();
   });
 });
 

@@ -28,6 +28,15 @@ export interface SessionTokens {
 export interface SessionRecord {
   /** {@link SESSION_RECORD_FORMAT}. */
   readonly format: typeof SESSION_RECORD_FORMAT;
+  /**
+   * The issuer the session signed in with. A manager reads only the records
+   * of its own issuer and client, so apps that share a store never take each
+   * other's sessions, and a `sid`, unique per issuer only, ends the sessions
+   * of that issuer alone.
+   */
+  readonly issuer: string;
+  /** The client the session signed in as. */
+  readonly clientId: string;
   /** The user, the ID token's `sub`. */
   readonly sub?: string;
   /** The authorization server's session id, the ID token's `sid`: back-channel logout ends sessions by it. */
@@ -90,6 +99,7 @@ export function asSessionRecord(value: unknown): SessionRecord | undefined {
   if (!isObject(value) || value['format'] !== SESSION_RECORD_FORMAT) return undefined;
   const { tokens, claims, dpop } = value;
   if (!isTime(value['createdAt']) || !isTime(value['expiresAt'])) return undefined;
+  if (!isString(value['issuer']) || !isString(value['clientId'])) return undefined;
   if (value['sub'] !== undefined && !isString(value['sub'])) return undefined;
   if (value['sid'] !== undefined && !isString(value['sid'])) return undefined;
   if (claims !== undefined && !isObject(claims)) return undefined;

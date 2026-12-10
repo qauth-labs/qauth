@@ -39,6 +39,8 @@ function record(sid: string | undefined, accessToken = 'access-token-1'): Sessio
   const now = Math.floor(Date.now() / 1000);
   return {
     format: SESSION_RECORD_FORMAT,
+    issuer: 'https://as.example.com',
+    clientId: 'client-0001',
     sub: 'user-0001',
     ...(sid === undefined ? {} : { sid }),
     tokens: {

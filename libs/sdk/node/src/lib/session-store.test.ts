@@ -22,6 +22,8 @@ afterEach(() => {
 
 const RECORD: SessionRecord = {
   format: SESSION_RECORD_FORMAT,
+  issuer: 'https://as.example.com',
+  clientId: 'client-0001',
   sub: 'user-0001',
   sid: 'sid-1',
   tokens: { accessToken: 'at', tokenType: 'Bearer', refreshToken: 'rt' },
@@ -73,6 +75,8 @@ describe('a stored record', () => {
     ],
     ['an expiry that is not a number', { ...RECORD, expiresAt: '2' }],
     ['an empty sid', { ...RECORD, sid: '' }],
+    ['no issuer', { ...RECORD, issuer: undefined }],
+    ['no client', { ...RECORD, clientId: '' }],
     ['claims that are not an object', { ...RECORD, claims: 'x' }],
     [
       'a DPoP token type without a key',

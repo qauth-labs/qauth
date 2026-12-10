@@ -198,6 +198,10 @@ const accessToken = await current.getAccessToken(); // refreshed when near expir
 const notes = await current.fetch('https://api.example.com/notes'); // Bearer or DPoP
 ```
 
+`session.fetch` sends the access token to the URL it is given, over `https`
+(or `http` on localhost), and follows no redirect unless `init.redirect` asks:
+build the URL from your configuration, never from a request.
+
 `getAccessToken` refreshes the token `refreshSkewSeconds` (default 60) before
 it expires. However many requests ask at once, one refresh runs: callers in
 the process share it, and instances that share the store take its lock, so a
@@ -215,14 +219,17 @@ const result = await sessions.logout(current, {
   postLogoutRedirectUri: 'https://app.example.com/signed-out', // registered for the client
   state,
 });
-return result.redirect(); // 302 to the end-session URL, the session cookie removed
+return result.redirect(); // 302 to the end-session URL (or `/`), the session cookie removed
 ```
 
 `logout` revokes the session's refresh token at the revocation endpoint,
 authenticated as the client (QAuth revokes its whole family), builds the
 RP-initiated logout URL with `id_token_hint`, `client_id`,
 `post_logout_redirect_uri` and `state`, and drops the session, even when the
-revocation fails (`result.revoked` says). QAuth accepts revocation from
+revocation fails (`result.revoked` says). Without an end-session endpoint,
+`redirect()` goes to `/`: only the server checks `post_logout_redirect_uri`
+against the client's registration, so the SDK never sends the browser there
+itself. QAuth accepts revocation from
 confidential clients only. An Authority Tree is not a session: signing out
 leaves the user's trees as they are.
 
@@ -291,7 +298,9 @@ const store = createRedisSessionStore({
 });
 ```
 
-A store of your own implements `SessionStore` (`get`, `set`, `replace`,
+Apps may share a store: each record names the issuer and client it signed in
+with, and a manager reads, refreshes, signs out and ends by `sid` only its
+own. A store of your own implements `SessionStore` (`get`, `set`, `replace`,
 `delete`, `findBySid`, `lock`, `unlock`). The tokens in it are credentials:
 keep the store private to the app, and encrypted at rest where the platform
 offers it.
