@@ -191,6 +191,9 @@ effects:
   showRefused: { set: { page: refused } }
   # what another browser, the clock, the realm or a restart may have changed by the next answer
   moveOn: { havoc: [session, factor, approval, approver, more, answer, giving] }
+  # what another browser, the clock, the realm or a restart may have changed by the personal read, which reads the
+  # session and the approval again and judges again whether the account may read it
+  readAgain: { havoc: [session, approval, approver] }
 
 failures:
   readingSession: { from: sessionStore, server: [server_error] }
@@ -428,6 +431,7 @@ states:
     on:
       READ_PERSONAL:
         target: readingPersonalSession
+        effect: [readAgain]
         say: 'the ceremony page reads the operation, with the flow cookie'
       ANSWER:
         target: takingTurn
