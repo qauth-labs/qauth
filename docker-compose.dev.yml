@@ -90,9 +90,12 @@ services:
 
   # The reference ceremony app (#618) on the Vite dev server, under /ui/ as in
   # production: a page reloads with each change to the app or to libs/. The
-  # dev server runs the built server's request handler (src/server.tsx), so a
-  # QAuth cookie is still refused, and it reads each step from the
-  # INTERACTION_API_URL of docker-compose.yml. Its forms post to the auth
+  # dev server runs the built server's request handler around its pages
+  # (src/server.tsx), so a page request with a QAuth cookie is still refused,
+  # and it reads each step from the INTERACTION_API_URL of docker-compose.yml.
+  # Vite answers its own files (/ui/@vite/, /ui/@fs/, the sources) before that
+  # handler, and CEREMONY_TRUST_PROXY applies to the built server alone: in
+  # dev, every browser shares one step-read limit. Its forms post to the auth
   # server on the page's own origin, so a sign-in runs through the reference
   # proxy (`--profile proxy`, deploy/reference/proxy), whose `/ui/` route sends
   # the pages here.

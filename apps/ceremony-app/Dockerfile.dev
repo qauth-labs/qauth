@@ -3,9 +3,10 @@
 # Compose Watch (sync). Mirrors apps/developer-portal/Dockerfile.dev. The
 # build context's ignore file is Dockerfile.dev.dockerignore.
 #
-# The dev server runs the same request handler as the built server
-# (src/server.tsx): it refuses a QAuth cookie and reads each step from
-# INTERACTION_API_URL. It holds no secret.
+# The dev server runs the same request handler as the built server around
+# its pages (src/server.tsx): a page request with a QAuth cookie is refused,
+# and each step is read from INTERACTION_API_URL. Vite's own files are
+# answered before that handler. It holds no secret.
 
 FROM node:26-alpine
 

@@ -10,8 +10,10 @@
  * handler of `server/handler.ts`, which refuses a QAuth cookie, opens each
  * request's context and serves the hashed assets. The Vite dev server
  * (`nx dev ceremony-app`, the dev Compose service) calls this entry itself,
- * so in dev it wraps the same request handler around it; Vite serves the
- * files.
+ * so in dev it wraps the same request handler around it. Vite answers its
+ * own files (`/ui/@vite/`, `/ui/@fs/`, the sources) before this entry, so
+ * they meet none of the handler's rules, and the browser's address is not
+ * known there: in dev every browser shares one step-read limit.
  */
 import { createServerEntry, createStartHandler } from '@tanstack/react-start/server';
 
