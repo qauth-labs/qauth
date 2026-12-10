@@ -61,9 +61,12 @@ export interface SessionManagerOptions {
   readonly refreshSkewSeconds?: number;
   /**
    * How long a refresh holds the session's lock in the store, in seconds, and
-   * how long another request waits for it: 5 to 300, default 60. Keep it
-   * above the time a refresh can take: discovery and up to two token
-   * requests (with a DPoP nonce), each bounded by the client's `httpTimeoutMs`.
+   * how long another request waits for it: 5 to 300. It must outlast the
+   * longest refresh, three of the client's `httpTimeoutMs` (discovery and up
+   * to two token requests, with a DPoP nonce) and a second for the store, or
+   * another instance could send the same refresh token while the first is
+   * still out. A shorter one is refused. Default: 60, or that least time when
+   * it is longer.
    */
   readonly refreshLockSeconds?: number;
   /** The `fetch` that `session.fetch` calls. Default: the platform's. */
@@ -204,6 +207,12 @@ const SESSION_ID = /^[A-Za-z0-9_-]{43}$/;
 /** How often a request waiting for another instance's refresh reads the store again, in milliseconds. */
 const LOCK_POLL_MS = 50;
 
+/** The calls one refresh can make, each bounded by the client's `httpTimeoutMs`: discovery, the token request, and its retry with a DPoP nonce. */
+const REFRESH_CALLS = 3;
+
+/** The time a refresh's lock leaves for the store's reads and writes around those calls, in milliseconds. */
+const REFRESH_STORE_MS = 1000;
+
 /** The largest back-channel logout request body read, in bytes. */
 const MAX_LOGOUT_REQUEST_BYTES = 64 * 1024;
 
@@ -268,14 +277,39 @@ function tokensOf(tokens: TokenSet): SessionTokens {
 
 /** Create the session layer of `options.client`. Throws a {@link ConfigurationError} for a configuration that cannot work. */
 export function createSessionManager(options: SessionManagerOptions): SessionManager {
-  if (typeof options !== 'object' || options === null || typeof options.client !== 'object') {
+  if (
+    typeof options !== 'object' ||
+    options === null ||
+    typeof options.client !== 'object' ||
+    options.client === null ||
+    !Number.isFinite(options.client.httpTimeoutMs) ||
+    options.client.httpTimeoutMs <= 0
+  ) {
     throw new ConfigurationError('invalid_config', 'createSessionManager needs a client');
   }
   const { client, logger } = options;
   const store = options.store ?? createMemorySessionStore();
   const ttl = bounded(options.ttlSeconds, 'ttlSeconds', 300, 2_592_000, 86_400);
   const skew = bounded(options.refreshSkewSeconds, 'refreshSkewSeconds', 0, 600, 60);
-  const lockMs = bounded(options.refreshLockSeconds, 'refreshLockSeconds', 5, 300, 60) * 1000;
+  // The lock outlasts the longest refresh: one that lapsed while the token
+  // request was still out would let another instance send the same refresh
+  // token, a replay that revokes the whole family.
+  const refreshMs = REFRESH_CALLS * client.httpTimeoutMs + REFRESH_STORE_MS;
+  const leastLock = Math.ceil(refreshMs / 1000);
+  const lockSeconds = bounded(
+    options.refreshLockSeconds,
+    'refreshLockSeconds',
+    5,
+    300,
+    Math.max(60, leastLock)
+  );
+  if (options.refreshLockSeconds !== undefined && lockSeconds < leastLock) {
+    throw new ConfigurationError(
+      'invalid_config',
+      `refreshLockSeconds must outlast a refresh: at least ${leastLock} with httpTimeoutMs ${client.httpTimeoutMs}`
+    );
+  }
+  const lockMs = lockSeconds * 1000;
 
   const secure = options.cookie?.secure ?? true;
   const cookieName = options.cookie?.name ?? (secure ? '__Host-qauth-session' : 'qauth-session');

@@ -275,7 +275,10 @@ describe('getAccessToken', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     const memory = createMemorySessionStore();
     const store: SessionStore = { ...memory, lock: () => undefined };
-    const setup_ = await setup({ sessions: { store, refreshLockSeconds: 5 } });
+    const setup_ = await setup({
+      client: { httpTimeoutMs: 1000 },
+      sessions: { store, refreshLockSeconds: 5 },
+    });
     const { session } = await signIn(setup_);
     advance(850);
 
@@ -612,6 +615,41 @@ describe('configuration', () => {
     expect(make({ refreshLockSeconds: 1 })).toThrow(ConfigurationError);
     expect(createSessionManager({ client, cookie: { secure: false } }).cookieName).toBe(
       'qauth-session'
+    );
+  });
+
+  it('keeps the refresh lock longer than a refresh can take', async () => {
+    const server = await createFakeServer();
+    const client = clientFor(server);
+    // Three calls of 10 s and a second for the store.
+    expect(() => createSessionManager({ client, refreshLockSeconds: 30 })).toThrow(
+      /at least 31 with httpTimeoutMs 10000/
+    );
+    expect(() => createSessionManager({ client, refreshLockSeconds: 31 })).not.toThrow();
+
+    // Unset, the lock is 60 s, or longer for a slower client.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const memory = createMemorySessionStore();
+    const locks: number[] = [];
+    const store: SessionStore = {
+      ...memory,
+      lock: (id, ttlMs) => {
+        locks.push(ttlMs);
+        return memory.lock(id, ttlMs);
+      },
+    };
+    const setup_ = await setup({ client: { httpTimeoutMs: 30_000 }, sessions: { store } });
+    const { session } = await signIn(setup_);
+    advance(850);
+    await setup_.sessions.getAccessToken(session);
+    expect(locks).toEqual([91_000]);
+  });
+
+  it('starts no session whose sid back-channel logout could not end', async () => {
+    const setup_ = await setup();
+    const { login } = await signIn(setup_);
+    await expect(setup_.sessions.create({ ...login, sid: 's'.repeat(2049) })).rejects.toThrow(
+      TypeError
     );
   });
 

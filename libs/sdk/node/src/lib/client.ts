@@ -247,6 +247,8 @@ export interface QAuthClient {
   readonly redirectUri: string;
   /** Whether the client binds its tokens to a DPoP key. */
   readonly dpop: boolean;
+  /** The time limit of each call to the server, in milliseconds. */
+  readonly httpTimeoutMs: number;
   /** The authorization server's metadata, from the bounded cache. */
   metadata(): Promise<AuthorizationServerMetadata>;
   /**
@@ -1108,6 +1110,7 @@ export function createClient(config: ClientConfig): QAuthClient {
     clientId,
     redirectUri,
     dpop: dpopAlgorithm !== undefined,
+    httpTimeoutMs: timeoutMs,
     metadata: () => discovery.get(),
     refresh,
     revoke,

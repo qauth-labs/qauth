@@ -206,9 +206,9 @@ build the URL from your configuration, never from a request.
 
 `getAccessToken` refreshes the token `refreshSkewSeconds` (default 60) before
 it expires. However many requests ask at once, one refresh runs: callers in
-the process share it, and instances that share the store take its lock, so a
-rotated refresh token is never sent twice (QAuth revokes the whole family of
-a refresh token used twice). A refused refresh token (`invalid_grant`) ends
+the process share it, and instances that share the store take its lock, which
+outlasts the longest refresh, so a rotated refresh token is never sent twice
+(QAuth revokes the whole family of a refresh token used twice). A refused refresh token (`invalid_grant`) ends
 the session and throws a `SessionError` with the code `session_ended`; sign
 the user in again. A session also ends `ttlSeconds` (default a day) after its
 sign-in, whatever its tokens do.
@@ -309,16 +309,16 @@ own. A store of your own implements `SessionStore` (`get`, `set`, `replace`,
 keep the store private to the app, and encrypted at rest where the platform
 offers it.
 
-| Option               | Default                                          | Meaning                                                                |
-| -------------------- | ------------------------------------------------ | ---------------------------------------------------------------------- |
-| `client`             | required                                         | The client the sessions sign in with                                   |
-| `store`              | memory                                           | The session store                                                      |
-| `cookie`             | `{ name: '__Host-qauth-session', secure: true }` | `secure: false` (name `qauth-session`) only for plain-http development |
-| `ttlSeconds`         | `86400`                                          | 300 to 2 592 000: the session's life from its sign-in                  |
-| `refreshSkewSeconds` | `60`                                             | 0 to 600                                                               |
-| `refreshLockSeconds` | `60`                                             | 5 to 300: how long a refresh holds the lock, and others wait           |
-| `fetch`              | the platform's                                   | What `session.fetch` calls                                             |
-| `logger`             | none                                             | `warn(message, fields)` when a session ends; never a token             |
+| Option               | Default                                          | Meaning                                                                                                                                |
+| -------------------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `client`             | required                                         | The client the sessions sign in with                                                                                                   |
+| `store`              | memory                                           | The session store                                                                                                                      |
+| `cookie`             | `{ name: '__Host-qauth-session', secure: true }` | `secure: false` (name `qauth-session`) only for plain-http development                                                                 |
+| `ttlSeconds`         | `86400`                                          | 300 to 2 592 000: the session's life from its sign-in                                                                                  |
+| `refreshSkewSeconds` | `60`                                             | 0 to 600                                                                                                                               |
+| `refreshLockSeconds` | `60`, or longer for a slow client                | 5 to 300: how long a refresh holds the lock, and others wait; at least 3 × the client's `httpTimeoutMs` and a second, or it is refused |
+| `fetch`              | the platform's                                   | What `session.fetch` calls                                                                                                             |
+| `logger`             | none                                             | `warn(message, fields)` when a session ends; never a token                                                                             |
 
 ## Configuration
 
