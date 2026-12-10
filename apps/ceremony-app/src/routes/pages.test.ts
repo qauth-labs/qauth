@@ -311,6 +311,25 @@ describe('the realm’s brand', () => {
     expect(foreignHtml).not.toContain('<img');
   });
 
+  it('links the stylesheet of the realm’s colours', async () => {
+    const app = branded({
+      font: 'system',
+      darkMode: 'enabled',
+      colors: {
+        light: { primary: '#1d4ed8', background: '#ffffff' },
+        dark: { primary: '#2563eb', background: '#000000' },
+      },
+    });
+    const html = await (await app.fetch(START_PAGE)).text();
+    // Its rules lead with `html`, so they win whichever stylesheet loads first.
+    expect(html).toMatch(/<link rel="stylesheet" href="\/ui\/brand\/1d4ed8-2563eb\.css"[^>]*>/);
+
+    const plain = await (
+      await branded({ font: 'system', darkMode: 'enabled' }).fetch(START_PAGE)
+    ).text();
+    expect(plain).not.toContain('/ui/brand/');
+  });
+
   it('keeps a realm with dark mode off light, with no switch', async () => {
     const app = branded({ font: 'system', darkMode: 'disabled' });
     const html = await (await app.fetch(START_PAGE)).text();

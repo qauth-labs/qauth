@@ -4,7 +4,7 @@
  * `ceremony-smoke` job, which runs this file in a container of its own.
  *
  * Three interactions are live, each of a realm with a full brand block (its
- * name and footer, a logo of the realm origin, footer links):
+ * name and footer, a logo of the realm origin, brand colours, footer links):
  *
  * - the contract's example interaction (`EXAMPLE_INTERACTION_ID`), at its
  *   identifier step, in a realm with dark mode on;
@@ -38,6 +38,8 @@ function brand(darkMode: 'enabled' | 'disabled') {
       light: { url: LOGO_PATH, width: 160, height: 40 },
       dark: { url: DARK_LOGO_PATH, width: 160, height: 40 },
     },
+    // Blue in place of the app's primary: the pages load the brand stylesheet.
+    colors: { light: { primary: '#1d4ed8' }, dark: { primary: '#2563eb' } },
     font: 'system',
     links: {
       terms: 'https://example.com/terms',

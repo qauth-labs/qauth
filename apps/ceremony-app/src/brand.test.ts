@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_PAGE_BRAND, pageBrand, safeLink, sameOriginImage } from './brand';
+import {
+  brandStylesheetPath,
+  DEFAULT_PAGE_BRAND,
+  pageBrand,
+  safeLink,
+  sameOriginImage,
+} from './brand';
 
 const HOST = 'realm.example';
 const context = { locale: 'en', host: HOST };
@@ -93,6 +99,35 @@ describe('the brand a page shows', () => {
       light: { src: '/logo.svg', width: 10, height: 10 },
       dark: { src: '/logo-dark.svg', width: 10, height: 10 },
     });
+  });
+});
+
+describe('the stylesheet of the brand colours', () => {
+  const colors = (light: unknown, dark: unknown) => ({
+    light: { primary: light },
+    dark: { primary: dark },
+  });
+
+  it('is named by the primary of each mode', () => {
+    const brand = { darkMode: 'enabled', colors: colors('#1d4ed8', '#2563eb') } as never;
+    expect(pageBrand(brand, context).stylesheet).toBe('/ui/brand/1d4ed8-2563eb.css');
+    const lightOnly = { darkMode: 'enabled', colors: { light: { primary: '#1d4ed8' } } } as never;
+    expect(pageBrand(lightOnly, context).stylesheet).toBe('/ui/brand/1d4ed8-default.css');
+  });
+
+  it('leaves out the dark colour in a realm with dark mode off', () => {
+    const brand = { darkMode: 'disabled', colors: colors('#1d4ed8', '#2563eb') } as never;
+    expect(pageBrand(brand, context).stylesheet).toBe('/ui/brand/1d4ed8-default.css');
+    const darkOnly = { darkMode: 'disabled', colors: colors(undefined, '#2563eb') } as never;
+    expect(pageBrand(darkOnly, context).stylesheet).toBeUndefined();
+  });
+
+  it('is none for a realm with no colour the contract allows', () => {
+    expect(pageBrand({ darkMode: 'enabled' } as never, context).stylesheet).toBeUndefined();
+    for (const value of ['#1D4ED8', '1d4ed8', '#1d4ed', 'red', '#1d4ed8;}', 42, null]) {
+      expect(brandStylesheetPath(value, value), String(value)).toBeUndefined();
+    }
+    expect(brandStylesheetPath('#1d4ed8', 'blue')).toBe('/ui/brand/1d4ed8-default.css');
   });
 });
 

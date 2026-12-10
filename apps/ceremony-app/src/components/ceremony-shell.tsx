@@ -57,7 +57,9 @@ function BrandMark({ brand }: { brand: PageBrand }) {
   }
   return (
     <>
+      {/* Lazy: the browser loads only the logo the page shows, not the hidden one. */}
       <img
+        loading="lazy"
         src={logo.light.src}
         width={logo.light.width}
         height={logo.light.height}
@@ -68,6 +70,7 @@ function BrandMark({ brand }: { brand: PageBrand }) {
       />
       {logo.dark === undefined ? null : (
         <img
+          loading="lazy"
           src={logo.dark.src}
           width={logo.dark.width}
           height={logo.dark.height}

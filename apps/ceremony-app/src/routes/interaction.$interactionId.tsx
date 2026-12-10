@@ -30,6 +30,12 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                 : translator().t('ceremony.title'),
       },
     ],
+    // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
+    // `html`, so they win over the app's stylesheet wherever the link lands.
+    links:
+      loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
+        ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
+        : [],
   }),
   component: StartRoute,
 });

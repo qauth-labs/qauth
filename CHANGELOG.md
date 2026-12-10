@@ -259,8 +259,12 @@ in its first release. It has migrations 0085 to 0096. Read the
   has strings for. Dark mode follows the system and has a switch, a script
   file under `/ui/assets/` that keeps the choice in localStorage; a realm
   with `darkMode: disabled` stays light. The pages use the contract's
-  `system` font; the brand's colours and the other fonts are not applied
-  yet, and no language picker is shown. The app limits the step reads it
+  `system` font, and the brand's primary colour of each mode through a
+  stylesheet of the realm origin, `/ui/brand/<light>-<dark>.css`, made from
+  its path (the policy allows no inline style), with links shaded to keep
+  AA contrast; the brand's background and the other fonts are not applied
+  yet, no language picker is shown, and the state gallery of the screen
+  graphs waits on [#567]. The app limits the step reads it
   makes for each browser address to 60 a minute ([#982]): past it, the
   rate-limited page with `Retry-After`, and no read. `src/server/config.ts`
   is the one place the app reads its settings, none a secret. A new
@@ -6975,6 +6979,7 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#571]: https://github.com/qauth-labs/qauth/issues/571
 [#572]: https://github.com/qauth-labs/qauth/issues/572

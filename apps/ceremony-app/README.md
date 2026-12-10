@@ -40,8 +40,15 @@ brand block (`src/brand.ts`) when the page has one and from the app's defaults o
   browser's localStorage, never in a cookie. Without JavaScript the switch stays hidden and the
   page follows the system. A realm with `darkMode: disabled` gets `data-theme="light"` on
   `<html>` and no switch;
-- the contract's `system` font, the platform's interface font. The brand's colours and the other
-  fonts of the contract's list are not applied yet.
+- the brand's primary colour of each mode, on buttons, links and text buttons. The policy allows
+  no inline style, so the page links a stylesheet of the realm origin whose path holds the
+  colours, `/ui/brand/<light>-<dark>.css` (six hex digits each, or `default`), and the server
+  makes it from the path alone (`src/server/brand-stylesheet.ts`, with `applyBrand` of
+  `libs/ui`). Links take the colour, or the nearest shade of it that keeps WCAG 2.2 AA contrast on
+  the page; a mode whose colour cannot keep the contrast of a button's text keeps the app's own;
+  a realm with dark mode off has no dark colour;
+- the contract's `system` font, the platform's interface font. The brand's page background and
+  the other fonts of the contract's list are not applied yet.
 
 No language picker is drawn yet: a page's language comes from `Accept-Language` alone, and how a
 picker carries a person's choice from page to page without a cookie or a query parameter is not
@@ -69,7 +76,9 @@ The document's `lang` and `dir` name it, and every text comes from the catalog,
    `public, max-age=31536000, immutable`; a missing one is a `404` page with `no-store`.
 7. A path under `/ui/_serverFn` gets the `404` page: the app has no server function, and Start's
    endpoint for them is never reached.
-8. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
+8. `/ui/brand/<light>-<dark>.css` is the stylesheet of a realm's brand colours, made from the path
+   alone, `no-store`.
+9. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
@@ -145,6 +154,10 @@ script (a passkey, the wallet's QR code) names its own file from `src/enhance/` 
 The pull request that adds a screen adds its graph (ADR-021), and its page, flow and budget in
 `apps/ui-checks`.
 
+Every state of each screen's graph is to be rendered through delurio's state gallery, which is not
+built yet ([#567]). No screen and no UI graph exists yet, so there is nothing to render; the first
+screen whose graph lands after the gallery adds it.
+
 ## Imports
 
 The app imports the **static entry** of `libs/ui` only (`@qauth-labs/ui`), never
@@ -155,3 +168,5 @@ which a tag rule cannot tell from the static one.
 
 `src/contract.ts` writes out the few contract names the server needs, so its bundle does not carry
 `@qauth-labs/shared-interaction-contract`; `src/contract.test.ts` holds them equal.
+
+[#567]: https://github.com/qauth-labs/qauth/issues/567

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import { brandStylesheet } from './brand-stylesheet';
 import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
@@ -94,7 +95,11 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `no-store`, never a cached miss.
  * 7. A path under `/ui/_serverFn` gets the `404` page: the app has no server
  *    function, and Start's endpoint for them is left unreached.
- * 8. Everything else is a page: `render` answers it, `no-store`. Should it
+ * 8. A brand stylesheet's path (`/ui/brand/<light>-<dark>.css`,
+ *    `brand-stylesheet.ts`) gets the realm's colours as CSS, made from the
+ *    path alone, `no-store` as the proxy sends everything outside
+ *    `/ui/assets/`.
+ * 9. Everything else is a page: `render` answers it, `no-store`. Should it
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
@@ -165,6 +170,14 @@ export function createCeremonyHandler(
 
       if (pathname.startsWith(SERVER_FN_PREFIX)) {
         return errorResponse('not-found', 404, traceId, locale);
+      }
+
+      const brandCss = brandStylesheet(pathname);
+      if (brandCss !== undefined) {
+        return new Response(request.method === 'HEAD' ? null : brandCss, {
+          status: 200,
+          headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' },
+        });
       }
 
       let response: Response;

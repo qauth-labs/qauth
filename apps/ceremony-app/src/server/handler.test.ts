@@ -174,6 +174,31 @@ describe('the request rules', () => {
     ]);
   });
 
+  it('answers a brand stylesheet from its path, before the renderer', async () => {
+    const render = vi.fn(() => new Response('<p>page</p>'));
+    const handler = createCeremonyHandler({
+      assets: (_request, next) => next(),
+      render,
+      log: () => undefined,
+    });
+    const css = await handler(new Request('https://realm.example/ui/brand/1d4ed8-default.css'));
+    expect(css.status).toBe(200);
+    expect(css.headers.get('content-type')).toBe('text/css; charset=utf-8');
+    expect(css.headers.get('cache-control')).toBe('no-store');
+    expect(await css.text()).toContain('--primary: #1d4ed8;');
+
+    const head = await handler(
+      new Request('https://realm.example/ui/brand/1d4ed8-default.css', { method: 'HEAD' })
+    );
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+    expect(render).not.toHaveBeenCalled();
+
+    // A path under /ui/brand/ that is not a stylesheet's is a page, and the renderer's.
+    await handler(new Request('https://realm.example/ui/brand/logo.svg'));
+    expect(render).toHaveBeenCalledOnce();
+  });
+
   it('keeps Start’s server-function endpoint out of reach', async () => {
     const render = vi.fn(() => new Response('<p>page</p>'));
     const handler = createCeremonyHandler({

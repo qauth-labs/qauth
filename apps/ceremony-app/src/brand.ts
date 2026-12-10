@@ -16,6 +16,11 @@ export interface PageBrand {
   readonly links: readonly PageLink[];
   /** `false`: the realm turned dark mode off on its sign-in pages, which stay light. */
   readonly darkMode: boolean;
+  /**
+   * The stylesheet of the realm's brand colours, a path under `/ui/brand/`
+   * the page links after the app's own; none when the realm set no colour.
+   */
+  readonly stylesheet?: string;
 }
 
 /** An image of the realm origin: a root-relative path, so `img-src 'self'` allows it. */
@@ -30,6 +35,29 @@ export type PageLinkKind = 'terms' | 'privacy' | 'help';
 export interface PageLink {
   readonly kind: PageLinkKind;
   readonly href: string;
+}
+
+/** Where the stylesheets of brand colours are, under the app's base (`server/brand-stylesheet.ts`). */
+export const BRAND_STYLESHEET_PREFIX = '/ui/brand/';
+
+/** A brand stylesheet's path: the light and the dark primary, each six hex digits or `default`. */
+export const BRAND_STYLESHEET_PATTERN =
+  /^\/ui\/brand\/(default|[0-9a-f]{6})-(default|[0-9a-f]{6})\.css$/;
+
+/** A colour as the contract writes it: `#` and six lower-case hex digits. */
+const HEX_COLOR = /^#[0-9a-f]{6}$/;
+
+/**
+ * The path of the stylesheet of these primaries, or none when neither is a
+ * contract colour: the page then keeps the app's theme and loads no file.
+ */
+export function brandStylesheetPath(light: unknown, dark: unknown): string | undefined {
+  const segment = (value: unknown) =>
+    typeof value === 'string' && HEX_COLOR.test(value) ? value.slice(1) : undefined;
+  const lightSegment = segment(light);
+  const darkSegment = segment(dark);
+  if (lightSegment === undefined && darkSegment === undefined) return undefined;
+  return `${BRAND_STYLESHEET_PREFIX}${lightSegment ?? 'default'}-${darkSegment ?? 'default'}.css`;
 }
 
 /** The brand of a page with no step read: the ceremony app's own defaults. */
@@ -144,8 +172,10 @@ export interface PageBrandContext {
  * name, a logo of another host no logo, a link that is not `http` or `https`
  * no link, and a `darkMode` other than `disabled` keeps dark mode on.
  *
- * Not applied yet: the colours, and the fonts the contract lists beside
- * `system`. The ceremony app's pages use the platform's interface font, which
+ * The brand primary of each mode becomes the page's stylesheet of brand
+ * colours (`server/brand-stylesheet.ts`); a realm with dark mode off has no
+ * dark one. Not applied yet: the page background, and the fonts the contract
+ * lists beside `system`. The pages use the platform's interface font, which
  * the contract's `system` names and which a page that does not know a font
  * uses (`styles/app.css`).
  */
@@ -171,11 +201,22 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
     if (href !== undefined) links.push({ kind, href });
   }
 
+  const colors = isObject(brand['colors']) ? brand['colors'] : {};
+  const primaryOf = (mode: 'light' | 'dark') => {
+    const set = colors[mode];
+    return isObject(set) ? set['primary'] : undefined;
+  };
+  const stylesheet = brandStylesheetPath(
+    primaryOf('light'),
+    darkMode ? primaryOf('dark') : undefined
+  );
+
   return {
     ...(name === undefined ? {} : { name }),
     ...(footer === undefined ? {} : { footer }),
     ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
     links,
     darkMode,
+    ...(stylesheet === undefined ? {} : { stylesheet }),
   };
 }
