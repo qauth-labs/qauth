@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
+
 import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
@@ -42,6 +44,11 @@ export interface CeremonyHandlerOptions {
   readonly log?: Logger;
   /** Makes each request's trace id. Defaults to a random UUID. */
   readonly newTraceId?: () => string;
+  /**
+   * The locales the pages can be shown in. Default: the catalogs libs/ui
+   * ships (`installedLocales()`), English alone in 1.0.
+   */
+  readonly locales?: readonly string[];
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -84,17 +91,25 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
- * fresh trace id, which an error page shows and the log lines carry.
+ * fresh trace id, which an error page shows and the log lines carry, and the
+ * locale its pages are shown in: the first language of its `Accept-Language`
+ * the app has installed, else English. The step read carries no realm default
+ * locale yet, so none is consulted.
  */
 export function createCeremonyHandler(
   options: CeremonyHandlerOptions
 ): (request: Request) => Promise<Response> {
   const log = options.log ?? consoleLogger;
   const newTraceId = options.newTraceId ?? randomUUID;
+  const locales = options.locales ?? installedLocales();
 
   return (request) => {
     const traceId = newTraceId();
-    return runInRequest({ traceId, log }, async () => {
+    const locale = resolveLocale({
+      acceptLanguage: request.headers.get('accept-language'),
+      installed: locales,
+    });
+    return runInRequest({ traceId, locale, log }, async () => {
       const { pathname } = new URL(request.url);
 
       const cookies = qauthCookieNames(request.headers.get('cookie'));
@@ -110,7 +125,7 @@ export function createCeremonyHandler(
             client: clientAddress(request),
           }
         );
-        return errorResponse('qauth-cookie', 400, traceId);
+        return errorResponse('qauth-cookie', 400, traceId, locale);
       }
 
       const declaredLength = Number(request.headers.get('content-length'));
@@ -128,10 +143,12 @@ export function createCeremonyHandler(
       if (!pathname.startsWith(UI_PREFIX)) return plain(404, 'Not found.');
 
       if (pathname.startsWith(ASSET_PREFIX)) {
-        return options.assets(request, () => errorResponse('not-found', 404, traceId));
+        return options.assets(request, () => errorResponse('not-found', 404, traceId, locale));
       }
 
-      if (pathname.startsWith(SERVER_FN_PREFIX)) return errorResponse('not-found', 404, traceId);
+      if (pathname.startsWith(SERVER_FN_PREFIX)) {
+        return errorResponse('not-found', 404, traceId, locale);
+      }
 
       let response: Response;
       try {
@@ -142,7 +159,7 @@ export function createCeremonyHandler(
           route: routeOf(pathname),
           error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
         });
-        return errorResponse('unavailable', 500, traceId);
+        return errorResponse('unavailable', 500, traceId, locale);
       }
       response.headers.set('cache-control', 'no-store');
       return response;

@@ -1,4 +1,5 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
+import { type Translator, translatorFor } from '@qauth-labs/ui/i18n';
 
 import type { CeremonyErrorKind } from '../components/ceremony-error';
 import { isTraceId } from '../contract';
@@ -24,9 +25,21 @@ export type StartPageData =
   | { readonly kind: 'step'; readonly interaction: Interaction }
   | ErrorPageData;
 
-/** The root route's data: the request's trace id, for the not-found and error pages. */
-export function loadRoot(): { readonly traceId: string } {
-  return { traceId: currentRequest().traceId };
+/**
+ * The root route's data: the request's trace id, for the not-found and error
+ * pages, and its locale, for the document's `lang` and `dir` and every text.
+ */
+export function loadRoot(): { readonly traceId: string; readonly locale: string } {
+  const { traceId, locale } = currentRequest();
+  return { traceId, locale };
+}
+
+/**
+ * The translator of the request's locale, for a route's `head` (its page
+ * title), which renders outside the page's components.
+ */
+export function requestTranslator(): Translator {
+  return translatorFor(currentRequest().locale);
 }
 
 function errorPage(error: CeremonyErrorKind, status: number): ErrorPageData {

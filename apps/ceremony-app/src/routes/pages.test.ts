@@ -1,6 +1,7 @@
+import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ERROR_TEXTS } from '../components/ceremony-error';
+import { type CeremonyErrorKind, errorTitle } from '../components/ceremony-error';
 import {
   API_ORIGIN,
   type ApiAnswer,
@@ -11,6 +12,9 @@ import {
 } from '../testing/render';
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
+
+/** An error page's title in English, the one locale the app ships. */
+const title = (kind: CeremonyErrorKind) => errorTitle(translatorFor('en'), kind);
 
 const STEP = {
   step: 'urn:qauth:ia:password:v1-rc.0',
@@ -37,7 +41,7 @@ describe('the start page', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html.startsWith('<!DOCTYPE html><html lang="en">')).toBe(true);
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
     expect(html).toContain('<title>Sign in</title>');
     expect(html).toContain('data-step="password"');
     expect(html).toContain('<h1');
@@ -80,7 +84,7 @@ describe('the start page', () => {
     for (const id of ['short', 'a'.repeat(44), `${'a'.repeat(42)}%2B`, `${'a'.repeat(42)}.`]) {
       const response = await app.fetch(`/ui/interaction/${id}`);
       expect(response.status, id).toBe(410);
-      expect(await response.text()).toContain(ERROR_TEXTS.ended.title);
+      expect(await response.text()).toContain(title('ended'));
     }
     expect(app.apiCalls).toHaveLength(0);
   });
@@ -96,56 +100,56 @@ describe('the start page', () => {
       name: 'an ended interaction (410)',
       answer: () => problem(410, 'interaction_expired'),
       status: 410,
-      title: ERROR_TEXTS.ended.title,
+      title: title('ended'),
       logged: false,
     },
     {
       name: 'a rate limit (429)',
       answer: () => problem(429, 'rate_limited'),
       status: 429,
-      title: ERROR_TEXTS['rate-limited'].title,
+      title: title('rate-limited'),
       logged: false,
     },
     {
       name: 'a misdirected read (421)',
       answer: () => problem(421, 'misdirected_request'),
       status: 503,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
     {
       name: 'an API failure (500)',
       answer: () => problem(500, 'server_error'),
       status: 503,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
     {
       name: 'an undeclared status (404)',
       answer: () => json(404, {}),
       status: 502,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
     {
       name: 'a redirect',
       answer: () => new Response(null, { status: 302, headers: { location: '/x' } }),
       status: 502,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
     {
       name: 'a 200 without a step',
       answer: () => json(200, { nope: true }),
       status: 502,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
     {
       name: 'no connection',
       answer: () => Promise.reject(new TypeError('fetch failed')),
       status: 502,
-      title: ERROR_TEXTS.unavailable.title,
+      title: title('unavailable'),
       logged: true,
     },
   ];
@@ -188,7 +192,7 @@ describe('the error page', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain(ERROR_TEXTS['nothing-to-continue'].title);
+    expect(html).toContain(title('nothing-to-continue'));
     expect(html).toContain(sent);
     expect(html).not.toContain(TRACE_ID);
     expect(app.apiCalls).toHaveLength(0);
@@ -221,7 +225,75 @@ describe('a path no route matches', () => {
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain(`<title>${ERROR_TEXTS['not-found'].title}</title>`);
+    expect(html).toContain(`<title>${title('not-found')}</title>`);
     expect(html).toContain(TRACE_ID);
+  });
+});
+
+describe('the page’s language', () => {
+  const PSEUDO = { locales: ['en', PSEUDO_LOCALE] };
+  const pseudoTitle = (kind: CeremonyErrorKind) => errorTitle(translatorFor(PSEUDO_LOCALE), kind);
+
+  it('falls back to English for a language that is not installed, and says so in lang', async () => {
+    const app = createTestApp(() => json(200, STEP));
+    const response = await app.fetch(START_PAGE, { headers: { 'accept-language': 'de' } });
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
+    expect(html).toContain('<title>Sign in</title>');
+  });
+
+  it('shows the first installed language of Accept-Language, in every text of the page', async () => {
+    const app = createTestApp(() => json(200, STEP), PSEUDO);
+    const html = await (
+      await app.fetch(START_PAGE, {
+        headers: { 'accept-language': 'de-DE, en-XA;q=0.8, en;q=0.5' },
+      })
+    ).text();
+    const pseudo = translatorFor(PSEUDO_LOCALE);
+    expect(html.startsWith('<!DOCTYPE html><html lang="en-XA" dir="ltr">')).toBe(true);
+    expect(html).toContain(`<title>${pseudo.t('ceremony.title')}</title>`);
+    expect(html).toContain(pseudo.t('ceremony.start.unsupported-step'));
+    // No English sentence is left: each came from the catalog.
+    expect(html).not.toContain('cannot show this step');
+    // The step's name is a value, not text of the catalog: it stays as it is.
+    expect(html).toContain('<code>password</code>');
+  });
+
+  it('shows the error pages in it, those the handler answers itself included', async () => {
+    const app = createTestApp(() => json(410, {}), PSEUDO);
+    const headers = { 'accept-language': PSEUDO_LOCALE };
+    for (const [path, init, kind] of [
+      [START_PAGE, { headers }, 'ended'],
+      ['/ui/error', { headers }, 'nothing-to-continue'],
+      ['/ui/somewhere/else', { headers }, 'not-found'],
+      ['/ui/_serverFn/x', { headers }, 'not-found'],
+      [START_PAGE, { headers: { ...headers, cookie: '__Host-qauth_session=x' } }, 'qauth-cookie'],
+    ] as const) {
+      const html = await (await app.fetch(path, init)).text();
+      expect(html, path).toContain('<html lang="en-XA" dir="ltr">');
+      expect(html, path).toContain(`<title>${pseudoTitle(kind)}</title>`);
+      expect(html, path).toContain(TRACE_ID);
+    }
+  });
+
+  it('is English for the test locale while the app has not installed it', async () => {
+    const app = createTestApp(() => json(200, STEP));
+    const html = await (
+      await app.fetch(START_PAGE, { headers: { 'accept-language': PSEUDO_LOCALE } })
+    ).text();
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
+  });
+
+  it('takes no cookie and no query parameter into account', async () => {
+    const app = createTestApp(() => json(200, STEP), PSEUDO);
+    const plain = await (await app.fetch(START_PAGE)).text();
+    const chosen = await (
+      await app.fetch(`${START_PAGE}?lang=en-XA&locale=en-XA&ui_locales=en-XA`, {
+        headers: { cookie: 'lang=en-XA; locale=en-XA; NEXT_LOCALE=en-XA' },
+      })
+    ).text();
+    expect(chosen).toBe(plain);
+    expect(plain.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
   });
 });

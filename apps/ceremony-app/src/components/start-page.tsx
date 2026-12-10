@@ -1,5 +1,6 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { Card, CardContent, CardHeader, Heading, PageShell, Text } from '@qauth-labs/ui';
+import { useTranslator } from '@qauth-labs/ui/i18n';
 
 /** `urn:qauth:ia:<name>:v1-rc.<M>`: a step name of the contract this app was built on. */
 const STEP_URN = /^urn:qauth:ia:([a-z][a-z0-9_]{0,62}):v1-rc\.0$/;
@@ -17,17 +18,21 @@ export function stepShortName(step: string): string {
  * else, and holds no form.
  */
 export function StartPage({ interaction }: { interaction: Interaction }) {
+  const { t, rich } = useTranslator();
   return (
     <PageShell>
       <Card data-step={stepShortName(interaction.step)}>
         <CardHeader>
           {/* CardTitle is an h3: a page's one title is its h1. */}
-          <Heading level={1}>Sign in</Heading>
+          <Heading level={1}>{t('ceremony.title')}</Heading>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <Text>This version of the sign-in pages cannot show this step yet.</Text>
+          <Text>{t('ceremony.start.unsupported-step')}</Text>
           <Text tone="muted" size="sm">
-            Step: <code>{stepShortName(interaction.step)}</code>
+            {rich('ceremony.start.step', {
+              step: stepShortName(interaction.step),
+              code: (chunks) => <code>{chunks}</code>,
+            })}
           </Text>
         </CardContent>
       </Card>

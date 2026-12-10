@@ -15,6 +15,8 @@
  *   pages read each step from. The app holds no secret and no key.
  * - `CEREMONY_TRUST_PROXY`: the proxies whose `X-Forwarded-*` headers srvx
  *   believes (default: none; `server/trust-proxy.ts`).
+ * - `CEREMONY_PSEUDO_LOCALE`: `on` installs the test locale `en-XA` for the
+ *   browser checks (default `off`; `server/locales.ts`).
  * - `PORT` (default 3000) and `HOST` (default: every interface), read by srvx.
  *
  * An invalid setting stops the server here, before it listens.
@@ -27,13 +29,16 @@ import serverEntry from 'virtual:tanstack-start-server-entry';
 
 import { ASSET_PREFIX, createCeremonyHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
 import { parseInteractionApiUrl } from './server/interaction-api';
+import { parseCeremonyLocales } from './server/locales';
 import { consoleLogger } from './server/log';
 import { parseCeremonyTrustProxy } from './server/trust-proxy';
 
 let trustProxy: false | string[];
+let locales: readonly string[];
 try {
   parseInteractionApiUrl(process.env['INTERACTION_API_URL']);
   trustProxy = parseCeremonyTrustProxy(process.env['CEREMONY_TRUST_PROXY']);
+  locales = parseCeremonyLocales(process.env['CEREMONY_PSEUDO_LOCALE']);
 } catch (error) {
   consoleLogger('error', error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -54,6 +59,7 @@ const handler = createCeremonyHandler({
     const stripped = new URL(url.pathname.slice(uiBase.length) + url.search, url);
     return hashedAssets(new Request(stripped, request), next);
   },
+  locales,
 });
 
 serve({
