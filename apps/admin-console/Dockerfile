@@ -58,8 +58,9 @@ ENV PORT=3000
 EXPOSE 3000
 
 # GET /health answers 200 once the server listens, without rendering a page
-# or reading a session.
+# or reading a session. The probe follows PORT, which the README lists as a
+# setting, so a container moved to another port is not marked unhealthy.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || '3000') + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 
 CMD ["node", "server/index.mjs"]
