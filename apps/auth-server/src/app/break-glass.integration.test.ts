@@ -331,9 +331,9 @@ describe('the break-glass CLI (#602)', () => {
       app,
       `CREATE FUNCTION break_glass_test_recorded_first() RETURNS trigger LANGUAGE plpgsql AS $$
        BEGIN
-         IF NOT EXISTS (SELECT 1 FROM admin_audit_log
+         IF NOT EXISTS (SELECT 1 FROM public.admin_audit_log
                          WHERE realm_id = '${realm.id}' AND operation_id = TG_ARGV[0])
-            OR NOT EXISTS (SELECT 1 FROM events
+            OR NOT EXISTS (SELECT 1 FROM public.events
                          WHERE realm_id = '${realm.id}' AND type = '${USED}'
                            AND data->>'command' = TG_ARGV[1]) THEN
            RAISE EXCEPTION 'changed before the break-glass record';

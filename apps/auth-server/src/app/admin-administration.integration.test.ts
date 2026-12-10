@@ -85,7 +85,8 @@ describe('the administration of admins in the admin API (#1320, real containers)
   beforeAll(async () => {
     if (!dockerUp || !infra || !jwt) return;
     booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      // Errors logged: an unexpected 500 shows its cause in the run's output.
+      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT, LOG_LEVEL: 'error' },
       // The server's own operation registry and admin routes.
       { adminListener: async () => ({}) }
     );
@@ -317,17 +318,27 @@ describe('the administration of admins in the admin API (#1320, real containers)
     expect(asWriter.statusCode, asWriter.body).toBe(403);
     expect(asWriter.json()).not.toMatchObject({ code: 'approval_required' });
     // The same role under qauth:admin:security reaches the operation, which
-    // then needs its approval.
+    // then needs its approval: for a role within what the caller holds, its
+    // own. A role beyond it is refused outright (#1320).
     const security = await adminOf(
       realm.id,
       { roleId: custom.id },
       { scope: 'qauth:admin:read qauth:admin:security' }
     );
-    const unapproved = await send(
+    const beyond = await send(
       'POST',
       `${realmPath(realm.id)}/admins/${target}/grants`,
       security.token,
       { role: { builtIn: 'viewer' } },
+      { 'if-match': '*' }
+    );
+    expect(beyond.statusCode, beyond.body).toBe(403);
+    expect(beyond.json()).toMatchObject({ code: 'forbidden' });
+    const unapproved = await send(
+      'POST',
+      `${realmPath(realm.id)}/admins/${target}/grants`,
+      security.token,
+      { role: { customRoleId: custom.id } },
       { 'if-match': '*' }
     );
     expect(unapproved.statusCode, unapproved.body).toBe(403);
