@@ -64,6 +64,26 @@
           "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
         }
       ]
+    },
+    {
+      "project": "account-console",
+      "description": "The account console (#573): its signed-out page, where every protected route sends a browser with no session. Phone first. Served from a production build by its own server, under its own headers and script nonce (apps/account-console/checks/serve.mts).",
+      "server": {
+        "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
+        "cwd": "apps/account-console",
+        "url": "http://127.0.0.1:4440"
+      },
+      "pages": [{ "id": "signed-out", "path": "/signed-out" }]
+    },
+    {
+      "project": "admin-console",
+      "description": "The admin console (#573): its signed-out page, where every protected route sends a browser with no session. Desktop first, and checked at 360 px like every page. Served from a production build by its own server, under its own headers and script nonce (apps/admin-console/checks/serve.mts).",
+      "server": {
+        "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
+        "cwd": "apps/admin-console",
+        "url": "http://127.0.0.1:4450"
+      },
+      "pages": [{ "id": "signed-out", "path": "/signed-out" }]
     }
   ]
 }
