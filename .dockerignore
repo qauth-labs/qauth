@@ -80,6 +80,10 @@ tmp
 # view entirely. Add a dedicated build story for developer-portal when it
 # ships its own image.
 apps/developer-portal
+# The reference ceremony app (#571), for the same reason: its vite.config.mts
+# imports the TanStack Start and Tailwind plugins. It has its own image and
+# its own Dockerfile.dockerignore.
+apps/ceremony-app
 
 # A native ML-DSA binding built on the host (crypto-native:build-native) is
 # for the host's platform; the image builds its own for the image's platform

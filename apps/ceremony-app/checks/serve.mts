@@ -10,9 +10,9 @@
  *   (ADR-019 Decision 5); the policy is read from `qauth/realm.conf` itself,
  *   so the checks run under the policy a deployment sends. `/` answers `200`
  *   so Playwright knows the server is up.
- * - `127.0.0.1:4431`, the stub Interaction API: the contract's example
- *   interaction (`EXAMPLE_INTERACTION_ID`) is at its identifier step; any
- *   other id has ended (`410`).
+ * - `127.0.0.1:4431`, the stub Interaction API (`interaction-stub.mts`): the
+ *   contract's example interaction is at its identifier step; any other id
+ *   has ended (`410`).
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
  *   which the command in `pages.json` builds first.
  *
@@ -25,25 +25,14 @@ import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 
+import { createInteractionStub } from './interaction-stub.mts';
+
 const FRONT_PORT = 4430;
 const API_PORT = 4431;
 const APP_PORT = 4432;
 const HOST = '127.0.0.1';
 
 const WORKSPACE_ROOT = join(import.meta.dirname, '../../..');
-
-/** The contract's example interaction id (`EXAMPLE_INTERACTION_ID`). */
-const INTERACTION_ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
-
-/** The example interaction, at its first step. */
-const STEP = {
-  step: 'urn:qauth:ia:identifier:v1-rc.0',
-  alternatives: [],
-  params: {},
-  csrf: 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0',
-  brand: { name: 'Example realm' },
-  expiresAt: '2099-01-01T00:00:00Z',
-};
 
 /**
  * The policy the reference proxy sends on every `/ui/` answer
@@ -76,23 +65,7 @@ function cacheControlOf(method: string, path: string, status: number, setsCookie
 
 const policy = referencePolicy();
 
-const api = createServer((request, response) => {
-  if (request.url === `/interaction/v1-rc.0/${INTERACTION_ID}`) {
-    response.writeHead(200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(STEP));
-    return;
-  }
-  response.writeHead(410, { 'content-type': 'application/problem+json' });
-  response.end(
-    JSON.stringify({
-      type: 'https://docs.qauth.dev/reference/problem-types/#interaction-expired',
-      title: 'Gone',
-      status: 410,
-      code: 'interaction_expired',
-      trace_id: 'stub-api-trace',
-    })
-  );
-});
+const api = createInteractionStub();
 
 const app = spawn(process.execPath, ['../../dist/apps/ceremony-app/server/index.mjs'], {
   cwd: join(import.meta.dirname, '..'),
