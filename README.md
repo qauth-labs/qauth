@@ -156,6 +156,9 @@ Compose builds the images from source and runs the database migrations. It
 then starts the auth server on port 3000 and the developer portal on port
 3001, with PostgreSQL 18 and Redis 7. The interactive API docs at `/docs` are
 off in production; `ENABLE_SWAGGER=true` turns them on.
+The account console and the admin console have no screens yet; they start
+only with `docker compose --profile consoles up -d`, on ports 3003 and 3004,
+once `.env` holds a session secret for each (see `.env.docker.example`).
 
 The [Docker guide](https://docs.qauth.dev/operate/docker/) covers the
 development setup and troubleshooting.

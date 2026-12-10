@@ -630,6 +630,9 @@ services:
   # refuses to start without one (32 characters or more, e.g.
   # `openssl rand -base64 48` in `.env`).
   account-console:
+    # Started only with `docker compose --profile consoles up -d`: the
+    # console has no screens yet, and needs its session secret first.
+    profiles: ['consoles']
     build:
       context: .
       dockerfile: apps/account-console/Dockerfile
@@ -670,6 +673,9 @@ services:
   # refuses to start without one (32 characters or more, e.g.
   # `openssl rand -base64 48` in `.env`).
   admin-console:
+    # Started only with `docker compose --profile consoles up -d`: the
+    # console has no screens yet, and needs its session secret first.
+    profiles: ['consoles']
     build:
       context: .
       dockerfile: apps/admin-console/Dockerfile
