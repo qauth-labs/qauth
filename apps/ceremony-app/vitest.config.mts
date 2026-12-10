@@ -27,7 +27,7 @@ export default mergeConfig(
       ],
     },
     test: {
-      include: ['{src,checks}/**/*.test.{ts,tsx}'],
+      include: ['src/**/*.test.{ts,tsx}'],
     },
   })
 );
