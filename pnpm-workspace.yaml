@@ -454,6 +454,21 @@ catalog:
   # that day. Caret: a transport client, whose fixes should arrive with a
   # lockfile refresh.
   '@aws-sdk/client-kms': '^3.1152.0'
+  # The PKCS#11 binding of the optional KEK adapter @qauth-labs/keys-pkcs11
+  # (ADR-019 Decision 9, #579): loads an HSM's PKCS#11 module into the signer
+  # and wraps data keys under a key the HSM holds, with C_Encrypt/C_Decrypt
+  # (CKM_AES_GCM) or C_WrapKey/C_UnwrapKey (CKM_AES_KEY_WRAP, the fallback).
+  # Node has no PKCS#11 client of its own,
+  # and its FFI (node:ffi) is experimental. Only that package depends on it,
+  # and the auth server does not depend on the package, so the auth-server
+  # image does not carry it. MIT, maintained by Peculiar Ventures (the binding
+  # under graphene-pk11 and node-webcrypto-p11), no dependencies; no advisory
+  # names it (GHSA advisory database, checked 2026-12-10). 2.1.7 (2026-07-28)
+  # is the newest release. EXACT pin: native code in the process that holds
+  # the keys, so a bump is a reviewed change. Its install script compiles the
+  # binding with node-gyp; `allowBuilds` below keeps that off, and the
+  # adapter's `binding` target builds it where it is used.
+  pkcs11js: '2.1.7'
   # JSON Schema 2020-12 validation in the Interaction API contract's tests
   # (#590): the OpenAPI document against the official OpenAPI 3.1 schema, every
   # step example against its step's schema, and every schema compiled in strict
@@ -860,6 +875,10 @@ allowBuilds:
   cpu-features: false
   esbuild: true
   nx: true
+  # Compiled on demand by keys-pkcs11's `binding` target, not at every
+  # install: no image or job that does not use an HSM needs a C++ toolchain
+  # for it (libs/keys/pkcs11/README.md).
+  pkcs11js: false
   protobufjs: true
   ssh2: true
   unrs-resolver: true
