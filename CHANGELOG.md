@@ -266,7 +266,9 @@ in its first release. It has migrations 0085 to 0096. Read the
   yet, no language picker is shown, and the state gallery of the screen
   graphs waits on [#567]. The app limits the step reads it
   makes for each browser address to 60 a minute ([#982]): past it, the
-  rate-limited page with `Retry-After`, and no read. `src/server/config.ts`
+  rate-limited page with `Retry-After`, and no read; a page answers a
+  navigation only (`Sec-Fetch-Dest`), so another site cannot spend a
+  browser's reads by loading pages as images or frames. `src/server/config.ts`
   is the one place the app reads its settings, none a secret. A new
   `csp` suite of `apps/ui-checks` loads every ceremony page under the
   reference proxy's policy and fails on any violation the browser reports

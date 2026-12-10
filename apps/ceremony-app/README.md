@@ -78,7 +78,11 @@ The document's `lang` and `dir` name it, and every text comes from the catalog,
    endpoint for them is never reached.
 8. `/ui/brand/<light>-<dark>.css` is the stylesheet of a realm's brand colours, made from the path
    alone, `no-store`.
-9. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
+9. A page answers a navigation only: a request whose `Sec-Fetch-Dest` names anything but `document`
+   (an image, a frame or a fetch, which another site can make a browser send) gets `400` and no
+   page, so it spends none of the browser's step reads. A browser that sends no `Sec-Fetch-Dest` is
+   answered as a navigation.
+10. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
@@ -118,7 +122,10 @@ pnpm nx lint ceremony-app
 pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js, size and csp (apps/ui-checks)
 ```
 
-The dev server runs the same request handler as the built server (`src/server.tsx`). In Compose,
+The dev server runs the same request handler as the built server around its pages
+(`src/server.tsx`). Vite answers its own files (`/ui/@vite/`, `/ui/@fs/`, the sources) before that
+handler, so they meet none of its rules, and `CEREMONY_TRUST_PROXY` is the built server's setting
+alone: in dev every browser shares one step-read limit. In Compose,
 `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --watch` runs it as the
 `ceremony-app` service (`Dockerfile.dev`), synced with the checkout. The pages' forms post to the
 auth server on the page's own origin, so a sign-in runs through the reference proxy

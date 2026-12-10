@@ -99,7 +99,12 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `brand-stylesheet.ts`) gets the realm's colours as CSS, made from the
  *    path alone, `no-store` as the proxy sends everything outside
  *    `/ui/assets/`.
- * 9. Everything else is a page: `render` answers it, `no-store`. Should it
+ * 9. A page answers a navigation only. A request whose `Sec-Fetch-Dest`
+ *    names anything but `document` (an image, a frame, a fetch: what another
+ *    site can make a browser send) gets `400` and no page, so it spends none
+ *    of the browser's step reads. A browser that sends no `Sec-Fetch-Dest`
+ *    is answered as a navigation.
+ * 10. Everything else is a page: `render` answers it, `no-store`. Should it
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
@@ -178,6 +183,11 @@ export function createCeremonyHandler(
           status: 200,
           headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' },
         });
+      }
+
+      const fetchDest = request.headers.get('sec-fetch-dest');
+      if (fetchDest !== null && fetchDest !== 'document') {
+        return plain(400, 'A page is answered to a navigation only.');
       }
 
       let response: Response;
