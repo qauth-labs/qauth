@@ -534,7 +534,7 @@ states:
         source: apps/auth-server/src/app/helpers/authorization-error.ts:102
       - target: bindingScopes
         say: 'every QAuth API audience among the resources is one the client lists'
-        source: apps/auth-server/src/app/helpers/client-auth.ts:731
+        source: apps/auth-server/src/app/helpers/client-auth.ts:741
 
   bindingScopes:
     title: Bind the shown scopes and resources, and the CSRF value, to the session
@@ -923,7 +923,7 @@ states:
         source: apps/auth-server/src/app/routes/ui/consent.ts:1076
       - target: mintingCode
         say: 'the sign-in is fresh enough, and the approval is for this request only'
-        source: apps/auth-server/src/app/routes/ui/consent.ts:1091
+        source: apps/auth-server/src/app/routes/ui/consent.ts:1093
 
   savingConsent:
     title: Save the consent
@@ -933,7 +933,7 @@ states:
       a refresh token for it. A saved consent also lets /oauth/authorize skip this screen next time. A first-party
       client's administrative consent (ADR-017 Decision 9) skips it without one, for a request with no dangerous scope
       and no prompt=consent; such a code gets a refresh token only when a saved consent covers it all the same.
-    source: apps/auth-server/src/app/routes/ui/consent.ts:1081
+    source: apps/auth-server/src/app/routes/ui/consent.ts:1083
     invoke: { action: Consent.grant }
     on:
       DONE:
@@ -958,7 +958,7 @@ states:
       records whether its approval was remembered (#916): the box ticked, or the agent page that showed a covering
       stored consent in place of the box and whose form says so; and whether the client it was approved for is an
       agent (the code's agent_client), which /oauth/token reads beside the client's is_agent at the exchange.
-    source: apps/auth-server/src/app/routes/ui/consent.ts:1091
+    source: apps/auth-server/src/app/routes/ui/consent.ts:1093
     invoke: { action: AuthorizationCode.mint }
     on:
       DONE:
@@ -966,15 +966,15 @@ states:
           target: recordingGrant
           effect: [mintCode, markRemembered]
           say: 'the code is stored, as remembered'
-          source: apps/auth-server/src/app/helpers/authorization-code.ts:266
+          source: apps/auth-server/src/app/helpers/authorization-code.ts:275
         - target: recordingGrant
           effect: [mintCode]
           say: 'the code is stored, for this request only'
-          source: apps/auth-server/src/app/helpers/authorization-code.ts:266
+          source: apps/auth-server/src/app/helpers/authorization-code.ts:275
       FAIL.server:
         target: server_error.store
         say: 'the database fails, or three codes in a row collide'
-        source: apps/auth-server/src/app/helpers/authorization-code.ts:159
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:168
 
   recordingGrant:
     title: Record the grant
@@ -983,13 +983,13 @@ states:
       an agent client, then
       consent.granted with the scopes and whether they were remembered. A failed write fails the request after the code
       is minted.
-    source: apps/auth-server/src/app/routes/ui/consent.ts:1123
+    source: apps/auth-server/src/app/routes/ui/consent.ts:1125
     invoke: { external: eventStore }
     on:
       DONE:
         target: code_issued
         say: 'the events are recorded'
-        source: apps/auth-server/src/app/routes/ui/consent.ts:1157
+        source: apps/auth-server/src/app/routes/ui/consent.ts:1159
       FAIL.server:
         target: server_error.store
         say: 'the event store fails'
@@ -1028,7 +1028,7 @@ states:
     title: Send the authorization code to the client
     redirect: success
     carries: [code, state, iss]
-    source: apps/auth-server/src/app/routes/ui/consent.ts:1157
+    source: apps/auth-server/src/app/routes/ui/consent.ts:1159
     response:
       status: 302
       headers:
@@ -1499,7 +1499,7 @@ assertions:
   - id: code-issued-means-minted-and-remembered-as-asked
     never: "state == 'code_issued' and (not codeMinted or (remember and not consentSaved))"
     say: 'A code reaches the client only once it is stored, and after the consent is saved when the user asked for it'
-    source: apps/auth-server/src/app/routes/ui/consent.ts:1157
+    source: apps/auth-server/src/app/routes/ui/consent.ts:1159
   - id: an-agent-is-named-as-one
     never:
       "(state == 'rendered' and agentClient) or (state in ['renderedForAgent', 'renderedForAgentRemembered'] and not

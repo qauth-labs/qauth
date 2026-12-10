@@ -859,6 +859,8 @@ export async function finishConsent(
         // The step named the client an agent, which the check above holds it
         // still is (#845).
         agentClient: isAgentClient(client),
+        // #958: the user answered the consent step.
+        consentBasis: 'user',
       },
       tx
     );

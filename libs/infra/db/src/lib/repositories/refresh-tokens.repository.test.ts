@@ -200,6 +200,7 @@ describe('the client token lock (#631)', () => {
       tokenHash: 'h'.repeat(64),
       familyCreatedAt: 1,
       familySessionExpiresAt: null,
+      consentBasis: 'user' as const,
       authTime: null,
       amr: null,
       expiresAt: 2,
@@ -311,6 +312,7 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
         tokenHash: 'h'.repeat(64),
         familyCreatedAt: 1,
         familySessionExpiresAt: null,
+        consentBasis: 'user' as const,
         authTime: null,
         amr: null,
         expiresAt: 2,
@@ -358,6 +360,7 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     familyId: FAMILY_ID,
     familyCreatedAt: 1_700_000_000_000,
     familySessionExpiresAt: null,
+    consentBasis: 'user' as const,
     authTime: null,
     amr: null,
     expiresAt: 1_700_086_400_000,
@@ -386,6 +389,41 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     expect(queries[link].values).toEqual(expect.arrayContaining([FAMILY_ID, CODE_ID]));
     // The refresh row itself names no session (#549).
     expect(JSON.stringify(queries[insert].values)).not.toContain(SESSION_ID);
+  });
+
+  it('links an administrative family to its code’s session whatever its kind (#958)', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db)
+      .create({ ...row, consentBasis: 'administrative', authorizationCodeId: CODE_ID }, db)
+      .catch(() => undefined);
+
+    const link = texts(queries).find((t) =>
+      t.trim().startsWith('insert into "session_refresh_families"')
+    );
+    expect(link).toContain(
+      'join "sessions" on "sessions"."id" = "authorization_codes"."session_id"'
+    );
+    expect(link).toContain('"authorization_codes"."id" = $');
+    // A browser session too: the refresh grant reads the link to end the family.
+    expect(link).not.toContain('"sessions"."kind"');
+  });
+
+  it('reads the session a family is linked to, in the realm only (#958)', async () => {
+    const REALM_ID = '0192f1c4-6666-7000-8000-000000000006';
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db)
+      .findFamilySession(REALM_ID, FAMILY_ID, db)
+      .catch(() => undefined);
+
+    const [select] = texts(queries);
+    expect(select).toContain(
+      'from "session_refresh_families" inner join "sessions" on "sessions"."id" = "session_refresh_families"."session_id"'
+    );
+    expect(select).toContain('"session_refresh_families"."family_id" = $');
+    expect(select).toContain('"sessions"."realm_id" = $');
+    expect(queries[0].values).toEqual(expect.arrayContaining([FAMILY_ID, REALM_ID]));
   });
 
   it('links nothing for a rotation, which no code started', async () => {

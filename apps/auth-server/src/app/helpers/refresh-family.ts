@@ -1,3 +1,4 @@
+import type { ConsentBasis } from './consent';
 import { isNativeAppRedirectUri } from './oauth-redirect';
 
 /**
@@ -18,7 +19,9 @@ import { isNativeAppRedirectUri } from './oauth-redirect';
  * an SSO session maximum: a silent re-authorization just before the session's
  * end starts a family that ends with the session. A family no browser session
  * started (`/auth/login`, the legacy Bearer path #524 retired) has only its start plus the
- * limit. Both caps apply only when the realm sets `sso_max_lifespan`.
+ * limit. Both caps apply only when the realm sets `sso_max_lifespan`, but
+ * for a family the administrative consent started (#958, ADR-017 Decision 9),
+ * which no consent row stands for: the session's end caps it always.
  *
  * The limit is read from the request's realm row at each use (the realm
  * resolver's, at most its cache time old), never stored on the token, so a
@@ -64,20 +67,33 @@ export function isBrowserBasedClient(client: {
  * realm's `sso_max_lifespan` and the end of the browser session that started
  * it, or `null` when the realm sets no `sso_max_lifespan`.
  *
+ * A family the administrative consent started (`consentBasis`
+ * `administrative`, #958; ADR-017 Decision 9) ends no later than the end of
+ * its browser session whatever the realm sets: no consent row stands for it,
+ * so the session is the user's handle on it. Such a family with no session
+ * end recorded has ended at its start; the code exchange starts none.
+ *
  * The realm refuses a limit of zero or less (`realms_sso_max_lifespan_positive`).
  *
  * @param familyCreatedAt - the family's start, in epoch milliseconds
  * @param ssoMaxLifespanSeconds - the realm's `sso_max_lifespan`
  * @param familySessionExpiresAt - the absolute end of the browser session that
  *   started the family, in epoch milliseconds; `null` when none did
+ * @param consentBasis - what authorized the family (`refresh_tokens.consent_basis`)
  */
 export function refreshFamilyEnd(
   familyCreatedAt: number,
   ssoMaxLifespanSeconds: number | null,
-  familySessionExpiresAt: number | null
+  familySessionExpiresAt: number | null,
+  consentBasis: ConsentBasis = 'user'
 ): number | null {
-  if (ssoMaxLifespanSeconds === null) return null;
-  const byLimit = familyCreatedAt + ssoMaxLifespanSeconds * 1000;
+  const byLimit =
+    ssoMaxLifespanSeconds === null ? null : familyCreatedAt + ssoMaxLifespanSeconds * 1000;
+  if (consentBasis === 'administrative') {
+    const bySession = familySessionExpiresAt ?? familyCreatedAt;
+    return byLimit === null ? bySession : Math.min(byLimit, bySession);
+  }
+  if (byLimit === null) return null;
   return familySessionExpiresAt === null ? byLimit : Math.min(byLimit, familySessionExpiresAt);
 }
 

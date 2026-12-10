@@ -573,6 +573,9 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       // A `client_credentials` request reads the client's service account
       // (#522), whose token names its account.
       'serviceAccounts',
+      // A code the administrative consent let through starts a refresh family
+      // only while the browser session behind it is live (#958).
+      'sessions',
       'userAttributes',
       'userCredentials',
       'users',

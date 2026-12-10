@@ -726,6 +726,11 @@ export async function decideAuthorization(
         // an agent's code: `canSkipConsent` refuses every agent client.
         remembered: true,
         agentClient: isAgentClient(client),
+        // #958: the waiver, when it is what let the code through, which
+        // `canSkipConsent` tries before any stored consent. /oauth/token then
+        // starts a refresh family for the code under the administrative
+        // consent's own rule, not the stored consent's.
+        consentBasis: administrativeConsent !== null ? 'administrative' : 'user',
       },
       tx
     );

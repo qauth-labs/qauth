@@ -35,6 +35,7 @@ const GRANT: AuthorizationCodeGrant = {
   dpopJkt: null,
   remembered: true,
   agentClient: false,
+  consentBasis: 'user',
   session: null,
 };
 
@@ -134,6 +135,21 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const other = stub();
     await mintAuthorizationCode(other.fastify, { ...GRANT, agentClient: false });
     expect(other.create.mock.calls[0]?.[0]).toMatchObject({ agentClient: false });
+  });
+
+  it('writes what authorized the code, as the grant says (#958)', async () => {
+    const administrative = stub();
+    await mintAuthorizationCode(administrative.fastify, {
+      ...GRANT,
+      consentBasis: 'administrative',
+    });
+    expect(administrative.create.mock.calls[0]?.[0]).toMatchObject({
+      consentBasis: 'administrative',
+    });
+
+    const user = stub();
+    await mintAuthorizationCode(user.fastify, { ...GRANT, consentBasis: 'user' });
+    expect(user.create.mock.calls[0]?.[0]).toMatchObject({ consentBasis: 'user' });
   });
 
   it('writes the sign-in methods as a list of their own, and none for a grant with none (#662)', async () => {

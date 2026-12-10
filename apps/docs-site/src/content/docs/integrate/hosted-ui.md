@@ -177,12 +177,47 @@ consent, an administrative consent:
   requested scopes is dangerous (`write:*`, `agent:admin`, `agent:exec`) and
   the request does not carry `prompt=consent`. Under `prompt=none` it issues
   the code too, for a `web_redirect` client.
-- The waiver stores nothing for the user. Unless the user once remembered a
+- The waiver stores nothing for the user: unless the user once remembered a
   consent for the client on this screen, the client is not listed under
-  `/consents`, and `/oauth/token` returns no `refresh_token` for such a code,
-  as for an approval with **Remember this decision** unticked. A remembered
-  consent that covers the code's scopes, at each resource indicator the code
-  is bound to, still yields one.
+  `/consents`. The code records that the waiver let it through, and
+  `/oauth/token` holds it to the waiver's rule, never to a stored consent
+  (#958). It returns a `refresh_token` for such a code, to a client whose
+  `grant_types` list `refresh_token`, only when three things hold at the
+  exchange: the client's profile still holds, none of the code's scopes is
+  dangerous or a reserved admin scope (`qauth:admin:*`), and the browser
+  session the code was issued in is still live.
+  Otherwise it returns the access token (and ID token) alone, even when the
+  user once remembered a consent that covers the request: for a waived code
+  that consent decides nothing. A code the user approved on this screen is
+  left to the stored consent, as for any client.
+- A refresh-token family the waiver started has no row under `/consents`, so
+  the user ends it through the browser session it came from, and the
+  operator through the client's profile:
+  - **The browser session ends.** Signing out of QAuth
+    ([RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout)),
+    ending the session or every session on the account pages below, a
+    password change or reset, disabling the account, and the session's own
+    end all end it: its absolute end, or the realm's `sso_idle_timeout` when
+    the session sits idle. So does a new sign-in of the same account in that
+    browser, which replaces the session (any `prompt=login`, `max_age` or
+    fresh sign-in for a dangerous scope, at any client, including the login a
+    `native_backend` client's requests ask for), and a sixth account signing
+    in there, which
+    pushes out the least recently used one. The client then runs
+    `/oauth/authorize` again, silently with `prompt=none` while the browser is
+    signed in, for a code that starts a new family. Ending the session on the
+    account pages, and a
+    password change, revoke the family at once; on any other path its next
+    refresh fails with `invalid_grant` and revokes it.
+  - **The operator removes the profile.** Removing it through the admin API
+    revokes every refresh family of the client (#631); a family that is still
+    live, because the profile was taken off another way or stopped holding,
+    fails its next refresh the same way.
+  - **Its lifetime runs out.** The family never outlives the session's end,
+    even in a realm that sets no `sso_max_lifespan`, nor its start plus
+    `sso_max_lifespan` when the realm sets one.
+  - **An access token outlives it.** One already issued works until it
+    expires, as after any revocation.
 - Every such code is recorded as a
   [`consent.administrative`](/reference/events/#consentadministrative-v1-rc0)
   event: the profile it rests on, the scopes and resource indicators it
@@ -547,7 +582,11 @@ refused with `409`, and so is one that would leave no second factor where the
 realm's MFA policy requires one. A new password ends the account's other
 sessions and revokes every refresh token; this browser stays signed in. Ending a
 session, one or all, tells every relying party it signed in to with a
-back-channel logout URI. Each change is recorded as a user event:
+back-channel logout URI, and revokes the refresh tokens of the sign-ins it
+ends. Among them are the ones a first-party client got from that session
+without a consent screen, which are not listed under `/consents`: ending the
+session is how the person ends them
+([A first-party client](#a-first-party-client)). Each change is recorded as a user event:
 `user.password_changed`, `user.credential_added`, `user.credential_removed`,
 `user.passkey_renamed`, `user.recovery_codes_regenerated`,
 `user.upstream_linked`, `user.upstream_unlinked` and `user.signed_out`. A

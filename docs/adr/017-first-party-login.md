@@ -284,6 +284,17 @@
 > the RFC Editor queue, was published as RFC 10070 in November 2026. §2, the standards position
 > and Related now cite the RFC, without the draft's section number, and the draft's watch-list row
 > records it. No rule changed.
+>
+> **Amended 2026-12-09** with #958, the maintainer's decision of 2026-12-08: a code the
+> administrative consent let through may start a refresh family, under a condition. Until then
+> `/oauth/token` gave such a code no refresh token, since it asked for a stored consent and the
+> waiver writes none; the portal's server-side sign-in (#710) needs one. The code records which
+> basis authorized it (`authorization_codes.consent_basis`, migration 0095), and so does every
+> token of the family it starts (`refresh_tokens.consent_basis`). The exchange starts a family on an
+> administrative code only while the client's profile still resolves, no scope is dangerous and the
+> browser session behind the code is live. The refresh grant keeps it only while the profile
+> resolves and that session is live, and the session's end caps it whatever `sso_max_lifespan`
+> says. Decision 9 is edited in place.
 
 ## Context
 
@@ -1404,11 +1415,36 @@ every other path requires consent.**
   visible login.
 - From F0, the headless hand-off on `/oauth/authorize` follows this decision. F1c removes it with
   `/auth/login`, with no freeze phase (question 19).
+- A code the waiver let through records it (`consent_basis = 'administrative'`), and `/oauth/token`
+  holds it to the waiver's rule, never to a stored consent (amended 2026-12-09, #958). It starts a
+  refresh family, for a client whose `grant_types` list `refresh_token`, only when, at the exchange,
+  the client's profile still resolves, it is no agent, none of the code's scopes is dangerous
+  (`isDangerousScope`) or a reserved admin scope (`qauth:admin:*`, dangerous by the decision on
+  #959), and the browser session behind the code is live. The family carries the
+  same basis through every rotation. It ends at the earliest of: the end of that browser session,
+  whatever the realm's `sso_max_lifespan` (which caps it too when set); the session's revocation
+  (sign-out, the account pages, a password reset, a new sign-in of the account in the same
+  browser, which replaces its session, or a sixth account there, which pushes the least recently
+  used one out, and the session expiry job's idle or absolute end), which its next refresh reads
+  through `session_refresh_families` and answers `invalid_grant` while revoking the family; and
+  the profile's removal, which revokes the client's families at once
+  (#631) and refuses any left at their next refresh. A stored consent that covers the code decides
+  nothing for it. `/consents` lists no row for such a family, so the user ends it by ending the
+  session it came from.
 
 Why. FiPA says nothing about consent. OpenID Connect Core 1.0 §3.1.2.4 "Authorization Server Obtains
 End-User Consent/Authorization": the AS "MUST obtain an authorization decision", and may establish
 consent "via conditions for processing the request or other means (for example, via previous
 administrative consent)".
+
+Why the refresh family is conditional (#958). A refresh token issued with no consent row is standing
+access the user cannot see in `/consents`. Refusing it outright would make the portal sign the user
+in again at every access token expiry. Granting it like a stored consent's would give a client a
+family that outlives everything the user can see or end. Binding it to the operator's profile and to
+the browser session keeps both ends in view: the operator ends it by removing the profile, the user
+by ending the session, and it can last no longer than that session. A dangerous scope never reaches
+it, as the waiver never covers one: only a stored consent, which the user can revoke, gives such a
+scope a family.
 
 ### 10. Codes, tokens, `amr` and sender-constraint phasing
 

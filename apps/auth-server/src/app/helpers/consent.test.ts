@@ -9,6 +9,7 @@ vi.mock('../../config/env', () => ({
 import {
   administrativeConsentFor,
   administrativeConsentScopes,
+  administrativeConsentStands,
   agentPersistenceLine,
   canSkipConsent,
   describeDuration,
@@ -281,6 +282,47 @@ describe('administrativeConsentScopes', () => {
     expect(
       administrativeConsentScopes(webRedirect({ developerId: 'someone' }), ['read:foo'])
     ).toEqual([]);
+  });
+});
+
+// #958: whether a refresh family may start, or keep refreshing, on an
+// administrative consent.
+describe('administrativeConsentStands', () => {
+  it('stands for a first-party client and scopes none of which is dangerous', () => {
+    expect(administrativeConsentStands(webRedirect(), ['read:foo', 'email'])).toBe(true);
+    expect(administrativeConsentStands(nativeBackend(), ['email'])).toBe(true);
+    expect(administrativeConsentStands(webRedirect(), [])).toBe(true);
+  });
+
+  it('never stands for a dangerous scope, which only a stored consent gives a family', () => {
+    expect(administrativeConsentStands(webRedirect(), ['read:foo', 'write:foo'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect(), ['agent:exec'])).toBe(false);
+  });
+
+  it("never stands for a reserved admin scope (#959), while the API families' scopes do", () => {
+    expect(administrativeConsentStands(webRedirect(), ['qauth:admin:security'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect(), ['email', 'qauth:admin:read'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect(), ['qauth:admin:unknown'])).toBe(false);
+    expect(
+      administrativeConsentStands(webRedirect(), ['qauth:developer:read', 'qauth:account:read'])
+    ).toBe(true);
+  });
+
+  it('does not stand once the profile is removed or no longer resolves', () => {
+    expect(administrativeConsentStands(client(), ['email'])).toBe(false);
+    expect(administrativeConsentStands(webRedirect({ firstPartyProfile: null }), ['email'])).toBe(
+      false
+    );
+    expect(administrativeConsentStands(webRedirect({ developerId: 'someone' }), ['email'])).toBe(
+      false
+    );
+    expect(
+      administrativeConsentStands(nativeBackend({ firstPartyPolicy: { flows: [] } }), ['email'])
+    ).toBe(false);
+  });
+
+  it('never stands for an agent client', () => {
+    expect(administrativeConsentStands(webRedirect({ isAgent: true }), ['email'])).toBe(false);
   });
 });
 

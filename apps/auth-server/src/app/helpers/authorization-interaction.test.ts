@@ -1353,6 +1353,8 @@ describe('finishConsent', () => {
           // The answer's "remember", and whether the client is an agent (#916).
           remembered: true,
           agentClient: false,
+          // The user answered the consent step, not an administrative consent (#958).
+          consentBasis: 'user',
         },
         TX
       );

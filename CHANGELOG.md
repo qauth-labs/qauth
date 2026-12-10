@@ -675,6 +675,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A first-party client gets a refresh token for a code its administrative
+  consent let through** ([#958], ADR-017 Decision 9, amended 2026-12-09).
+  **Breaking** for an operator's first-party client whose users remembered a
+  consent for it. Until now `/oauth/token` asked such a code for a stored consent, which the
+  waiver never writes, so an operator's `web_redirect` or `native_backend`
+  client got the access token alone. The code now records what authorized it
+  (`authorization_codes.consent_basis`, `user` or `administrative`), and an
+  administrative code starts a refresh family, for a client whose
+  `grant_types` list `refresh_token`, only while the client's first-party
+  profile still resolves, none of its scopes is dangerous or a reserved
+  `qauth:admin:*` scope, and the browser session behind the code is live. A stored consent never stands in for it:
+  a user who remembered a consent for such a client used to get a family
+  bound by that consent alone, and now gets the session-bound family below,
+  or none when the profile or the session has gone by the exchange.
+  The family records the same basis (`refresh_tokens.consent_basis`) through
+  every rotation, ends no later than that session even in a realm without
+  `sso_max_lifespan`, and its next refresh fails with `invalid_grant` and
+  revokes it once the session has ended or the profile no longer resolves
+  (`token.request_failed` reasons `refresh_family_session_ended` and
+  `administrative_consent_lapsed`). `/consents` lists no row for it: the
+  person ends it by ending the session, which the account pages' session
+  list does at once ([A first-party client](https://docs.qauth.dev/integrate/hosted-ui/#a-first-party-client)).
+  Migration 0095 adds the two columns and an index of
+  `session_refresh_families` by family: existing codes and families read
+  `user` and keep their behaviour. A previous release, during a rolling
+  upgrade or after a rollback that leaves the migration in place, still
+  starts and rotates a user family (a trigger fills the column). Two of its
+  writes fail with a server error instead, since it would check none of an
+  administrative family's bounds: starting a family from a code the waiver
+  let through, which leaves the code for a current release to redeem, and
+  refreshing an administrative family, after which the client signs the
+  user in again.
+
 - **An expired `id_token_hint` no longer skips the logout confirmation while
   hybrid signing is on** ([#1235], ADR-022 §5). **Breaking.** At the
   end-session endpoint, a hint ends the session at once only when its
@@ -6757,6 +6790,7 @@ It adds migrations 0068 and 0069.
 [#949]: https://github.com/qauth-labs/qauth/issues/949
 [#951]: https://github.com/qauth-labs/qauth/issues/951
 [#956]: https://github.com/qauth-labs/qauth/issues/956
+[#958]: https://github.com/qauth-labs/qauth/issues/958
 [#960]: https://github.com/qauth-labs/qauth/issues/960
 [#963]: https://github.com/qauth-labs/qauth/issues/963
 [#964]: https://github.com/qauth-labs/qauth/issues/964

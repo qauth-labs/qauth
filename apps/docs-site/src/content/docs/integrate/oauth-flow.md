@@ -645,6 +645,18 @@ curl -s -X POST http://localhost:3000/oauth/token \
   the whole family. Send the user through `/oauth/authorize` again. A silent
   `prompt=none` authorization just before the session ends gives a family that
   ends with the session.
+- A family an operator's **first-party client** started without a consent
+  screen, under the administrative consent of ADR-017 Decision 9, is bound
+  tighter (#958): it ends no later than the browser session it came from even
+  when the realm sets no `sso_max_lifespan`, and a refresh fails with
+  `invalid_grant` and revokes the whole family once that session has ended
+  (signed out, ended on the account pages, replaced by a new sign-in of the
+  account in that browser, idle or past its end) or the client's first-party
+  profile no longer holds; a silent `prompt=none` authorization then starts a
+  new one. Its code gets no refresh token
+  at all when the profile was removed before the exchange, the session has
+  ended, or a scope is dangerous or a reserved admin scope (`qauth:admin:*`)
+  ([A first-party client](/integrate/hosted-ui/#a-first-party-client)).
 - A **browser-based client** gets no more time on a refresh, whatever the realm
   sets (RFC 10017 §6.3.2.3, OAuth 2.1 §9.3.2): for a public client with an
   `https` redirect URI, each new refresh token expires when the one it replaces

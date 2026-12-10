@@ -17,7 +17,7 @@ import {
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
 } from '@qauth-labs/shared-errors';
-import { isReservedQauthScope } from '@qauth-labs/shared-validation';
+import { type FirstPartyClientFields, isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -53,7 +53,11 @@ import {
 import { clientNameClaim } from '../../helpers/client-display';
 import { isAgentClient, isCimdClient } from '../../helpers/client-resolution';
 import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';
-import { consentCovers } from '../../helpers/consent';
+import {
+  administrativeConsentStands,
+  type ConsentBasis,
+  consentCovers,
+} from '../../helpers/consent';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
@@ -1321,8 +1325,7 @@ async function handleAuthorizationCode(
   // the code's scopes at every RFC 8707 resource the family is bound to
   // (`consentCovers`, the consent skip's rule), since a consent stored for one
   // resource server says nothing about another. Without a resource the scopes
-  // alone decide. An approval given with "Remember this decision" unticked, an
-  // administrative consent (ADR-017 Decision 9) that no stored consent covers,
+  // alone decide. An approval given with "Remember this decision" unticked,
   // a consent revoked since the code was issued, and a code of the legacy
   // Bearer authorize path (retired by #524; it stored no consent) yield the
   // access token (and ID token) alone; the client returns through
@@ -1348,24 +1351,53 @@ async function handleAuthorizationCode(
   // Every other client is left to the stored consent: a covering one skips
   // its screen, and the screen it does see cannot stand in for the row the
   // user revokes.
+  //
+  // A code the administrative consent let through (ADR-017 Decision 9,
+  // `authorization_codes.consent_basis`, #958) is held to that consent's own
+  // rule instead, and never to a stored one: it starts a family while the
+  // administrative consent still stands for it (`administrativeFamilyStarts`).
+  // `/consents` lists no row for such a family, so the family is bound to
+  // what the user does hold, the browser session behind the code, and to the
+  // operator's profile: the refresh grant refuses it once either has gone
+  // (`administrativeFamilyLapse`), and the session's end caps it whatever the
+  // realm's `sso_max_lifespan`.
   const agentCode = authCode.agentClient || isAgentClient(client);
-  const consent =
-    client.grantTypes.includes('refresh_token') && (authCode.remembered || !agentCode)
-      ? await fastify.repositories.oauthConsents.findActive(ctx.realmId, user.id, client.id)
-      : undefined;
+  let familyBasis: ConsentBasis | null = null;
+  if (client.grantTypes.includes('refresh_token')) {
+    if (authCode.consentBasis === 'administrative') {
+      if (await administrativeFamilyStarts(ctx, authCode, agentCode, issuedAt)) {
+        familyBasis = 'administrative';
+      }
+    } else if (authCode.remembered || !agentCode) {
+      const consent = await fastify.repositories.oauthConsents.findActive(
+        ctx.realmId,
+        user.id,
+        client.id
+      );
+      if (consent && consentCovers(consent, codeScopes, effectiveResource)) familyBasis = 'user';
+    }
+  }
   const familyCreatedAt = issuedAt;
   const refresh =
-    consent && consentCovers(consent, codeScopes, effectiveResource)
+    familyBasis !== null
       ? {
           ...fastify.jwtUtils.generateRefreshToken(),
           // The realm's `sso_max_lifespan` caps the family from its start,
           // and never past the browser session that backed the code
-          // (ADR-019 Decision 3, #552).
+          // (ADR-019 Decision 3, #552); that session's end caps an
+          // administrative family whatever the realm sets (#958).
           expiresAt: refreshTokenExpiresAt(
             familyCreatedAt,
             ctx.tokenLifetimes.refreshTokenLifespanSeconds,
-            refreshFamilyEnd(familyCreatedAt, ctx.ssoMaxLifespan, authCode.sessionExpiresAt ?? null)
+            refreshFamilyEnd(
+              familyCreatedAt,
+              ctx.ssoMaxLifespan,
+              authCode.sessionExpiresAt ?? null,
+              familyBasis
+            )
           ),
+          // What authorized the family; every rotation copies it (#958).
+          consentBasis: familyBasis,
           // Start a fresh refresh-token family. Every rotation (see
           // `handleRefreshToken`) inherits this `familyId` so replay of a
           // revoked token can be traced to — and revoke — the entire family,
@@ -1539,6 +1571,9 @@ async function handleAuthorizationCode(
           authorizationCodeId: authCode.id,
           familyCreatedAt: refresh.familyCreatedAt,
           familySessionExpiresAt: refresh.familySessionExpiresAt,
+          // An administrative family is linked to the code's session here,
+          // by the repository, in this transaction (#958).
+          consentBasis: refresh.consentBasis,
           // The sign-in behind the code, which every rotation copies (#662).
           authTime: signIn.authTime ?? null,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
@@ -1889,6 +1924,117 @@ async function rejectRefreshTokenReplay(
 }
 
 /**
+ * The token endpoint's client as `resolveFirstPartyProfile` reads it, or
+ * `null` when the view lacks a column that rule reads: such a client is not
+ * first party (fail-closed). Every stored row carries them all.
+ */
+function firstPartyFieldsOf(client: OAuthClientLike): FirstPartyClientFields | null {
+  const { developerId, dynamicRegisteredAt, tokenEndpointAuthMethod } = client;
+  if (
+    developerId === undefined ||
+    dynamicRegisteredAt === undefined ||
+    tokenEndpointAuthMethod === undefined
+  ) {
+    return null;
+  }
+  return {
+    firstPartyProfile: client.firstPartyProfile ?? null,
+    firstPartyPolicy: client.firstPartyPolicy ?? null,
+    tokenEndpointAuthMethod,
+    grantTypes: client.grantTypes,
+    developerId,
+    isAgent: isAgentClient(client),
+    dynamicRegisteredAt,
+    metadata: client.metadata ?? null,
+  };
+}
+
+/**
+ * Whether an administrative consent still stands behind a refresh family of
+ * the token endpoint's client over `scopes` (`administrativeConsentStands`,
+ * #958), reading the client through {@link firstPartyFieldsOf}.
+ */
+function administrativeConsentStandsFor(
+  client: OAuthClientLike,
+  scopes: readonly string[]
+): boolean {
+  const fields = firstPartyFieldsOf(client);
+  return fields !== null && administrativeConsentStands(fields, scopes);
+}
+
+/** Whether a session, as its row stands, is live at `now`: not ended, and before its absolute end. */
+function sessionLiveAt(
+  session: { readonly revokedAt: number | null; readonly expiresAt: number } | undefined,
+  now: number
+): boolean {
+  return session !== undefined && session.revokedAt === null && session.expiresAt > now;
+}
+
+/**
+ * Whether a code the administrative consent let through starts a refresh
+ * family (#958, ADR-017 Decision 9). Asked only for a client whose
+ * `grant_types` list `refresh_token`; a stored consent is not read.
+ *
+ * It does while the administrative consent still stands for the code's
+ * scopes (`administrativeConsentStands`: the client's first-party profile
+ * resolves now, no scope is dangerous, the client is no agent, now or when
+ * the code was approved), and while the browser session behind the code is
+ * live: the family is bound to that session, so a code that names none, or
+ * whose session has ended, starts none. The session's revocation also spends
+ * its codes; a code redeemed while it ends starts a family that its first
+ * refresh refuses ({@link administrativeFamilyLapse}).
+ */
+async function administrativeFamilyStarts(
+  ctx: HandlerContext<TokenExchangeAuthCodeBody>,
+  authCode: {
+    readonly scopes: readonly string[];
+    readonly sessionId?: string | null;
+    readonly sessionExpiresAt?: number | null;
+  },
+  agentCode: boolean,
+  now: number
+): Promise<boolean> {
+  if (agentCode || !administrativeConsentStandsFor(ctx.client, authCode.scopes)) return false;
+  const sessionId = authCode.sessionId ?? null;
+  if (sessionId === null || (authCode.sessionExpiresAt ?? null) === null) return false;
+  const session = await ctx.fastify.repositories.sessions.findById(ctx.realmId, sessionId);
+  return sessionLiveAt(session, now);
+}
+
+/**
+ * Why a refresh family the administrative consent started may not refresh
+ * any more (#958, ADR-017 Decision 9), or `null` while it may: the
+ * administrative consent no longer stands for its scopes
+ * (`administrativeConsentStands`: the client's first-party profile no longer
+ * resolves, it became an agent, or a scope became dangerous), or the session
+ * its code was issued under has ended, been purged, or passed its absolute
+ * end (`session_refresh_families`, written at the code exchange). The realm's
+ * idle timeout and a lowered `sso_max_lifespan` are not computed here: the
+ * `session-expiry` job marks a session they end as revoked within its
+ * five-minute run, and the next refresh reads that mark.
+ *
+ * `reason` is the `token.request_failed` event's, `revoked` the family's
+ * `revoked_reason`.
+ */
+async function administrativeFamilyLapse(
+  ctx: HandlerContext<TokenExchangeRefreshBody>,
+  storedToken: { readonly familyId: string; readonly scopes: readonly string[] },
+  now: number
+): Promise<{ readonly reason: string; readonly revoked: string } | null> {
+  if (!administrativeConsentStandsFor(ctx.client, storedToken.scopes)) {
+    return { reason: 'administrative_consent_lapsed', revoked: 'administrative_consent_lapsed' };
+  }
+  const session = await ctx.fastify.repositories.refreshTokens.findFamilySession(
+    ctx.realmId,
+    storedToken.familyId
+  );
+  if (!sessionLiveAt(session, now)) {
+    return { reason: 'refresh_family_session_ended', revoked: 'session_ended' };
+  }
+  return null;
+}
+
+/**
  * Handle the refresh_token grant (RFC 6749 §6, OAuth 2.1 §4.3.1).
  *
  * Security invariants enforced here:
@@ -1986,11 +2132,13 @@ async function handleRefreshToken(
   // which the end also caps: past it the whole family is revoked, not only
   // this token. A realm that lowered the limit since the token was issued ends
   // the family here, at its next use.
+  // An administrative family's session ends it whatever the realm sets (#958).
   const now = Date.now();
   const familyEnd = refreshFamilyEnd(
     storedToken.familyCreatedAt,
     ctx.ssoMaxLifespan,
-    storedToken.familySessionExpiresAt ?? null
+    storedToken.familySessionExpiresAt ?? null,
+    storedToken.consentBasis
   );
   if (refreshFamilyEnded(familyEnd, now)) {
     await fastify.repositories.refreshTokens.revokeFamily(storedToken.familyId, 'family_expired');
@@ -2041,6 +2189,20 @@ async function handleRefreshToken(
     );
     await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
     throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
+  }
+  // A family the administrative consent started (#958, ADR-017 Decision 9)
+  // refreshes only while that consent still stands and the browser session
+  // behind its code is live: no consent row stands for it, so the profile
+  // and the session are what end it. Past either, the whole family is
+  // revoked, as at its end above, and it does not come back with a profile
+  // set again.
+  if (storedToken.consentBasis === 'administrative') {
+    const lapse = await administrativeFamilyLapse(ctx, storedToken, now);
+    if (lapse !== null) {
+      await fastify.repositories.refreshTokens.revokeFamily(storedToken.familyId, lapse.revoked);
+      await emitRequestFailed(ctx, 'invalid_grant', lapse.reason, user.id);
+      throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
+    }
   }
 
   // RFC 8707 §2.2: refresh requests MAY include `resource` to narrow the
@@ -2236,6 +2398,9 @@ async function handleRefreshToken(
         // never restarts its clock or lifts the session's cap.
         familyCreatedAt: storedToken.familyCreatedAt,
         familySessionExpiresAt: storedToken.familySessionExpiresAt ?? null,
+        // What authorized the family, unchanged: a rotation never lifts an
+        // administrative family's bounds (#958).
+        consentBasis: storedToken.consentBasis,
         // The sign-in behind the family, unchanged (RFC 9068 §2.2.1, #662):
         // a refresh never makes it look fresher.
         authTime: storedToken.authTime ?? null,

@@ -31,6 +31,36 @@ describe('refreshFamilyEnd (#552)', () => {
   it('keeps its start plus the limit when the session ends later', () => {
     expect(refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE)).toBe(START + 60 * MINUTE);
   });
+
+  it('reads a family whose basis is user as before (#958)', () => {
+    expect(refreshFamilyEnd(START, null, START + MINUTE, 'user')).toBeNull();
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'user')).toBe(START + MINUTE);
+  });
+});
+
+describe('refreshFamilyEnd of an administrative family (#958)', () => {
+  it('ends with its browser session when the realm sets no sso_max_lifespan', () => {
+    expect(refreshFamilyEnd(START, null, START + 90 * MINUTE, 'administrative')).toBe(
+      START + 90 * MINUTE
+    );
+  });
+
+  it('ends at the earlier of the session end and its start plus the limit', () => {
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + 90 * MINUTE, 'administrative')).toBe(
+      START + 60 * MINUTE
+    );
+    expect(refreshFamilyEnd(START, ONE_HOUR, START + MINUTE, 'administrative')).toBe(
+      START + MINUTE
+    );
+  });
+
+  it('has ended at its start when no session end is recorded (fail-closed)', () => {
+    expect(refreshFamilyEnd(START, null, null, 'administrative')).toBe(START);
+    expect(refreshFamilyEnded(refreshFamilyEnd(START, null, null, 'administrative'), START)).toBe(
+      true
+    );
+    expect(refreshFamilyEnd(START, ONE_HOUR, null, 'administrative')).toBe(START);
+  });
 });
 
 describe('refreshTokenExpiresAt (#552)', () => {

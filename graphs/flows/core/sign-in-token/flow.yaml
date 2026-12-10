@@ -301,7 +301,7 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   checkingVerified:
     title: Apply the verified-account gate
@@ -339,7 +339,7 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   issuingAccessToken:
     title: Sign an access token for the system client
@@ -361,7 +361,7 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails, or the hybrid signature cannot be stored'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   storingRefreshToken:
     title: Store the refresh token, hashed, as a new family
@@ -376,12 +376,12 @@ states:
         target: recordingSignIn
         effect: [storeRefreshToken]
         say: 'the refresh token is stored'
-        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:160
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:161
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   recordingSignIn:
     title: Record the sign-in
@@ -397,7 +397,7 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the event store fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   updatingLastLogin:
     title: Record the time of the sign-in on the user
@@ -412,7 +412,7 @@ states:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:339
+        source: apps/auth-server/src/app/routes/auth/login.ts:341
 
   clearingFailures:
     title: Settle the counted attempt
@@ -422,7 +422,7 @@ states:
       does not wipe a password spray from the same address. On the failure ladder the password's counter is cleared,
       the client address becomes known to the account for 30 days, and a disabled mark the unarmed hard action
       ignored is cleared. Best effort: a cache failure here is logged and ignored.
-    source: apps/auth-server/src/app/routes/auth/login.ts:313
+    source: apps/auth-server/src/app/routes/auth/login.ts:315
     always:
       - target: tokens_issued
         say: 'the attempt is settled'
@@ -433,7 +433,7 @@ states:
   tokens_issued:
     type: final
     title: Answer with the tokens
-    source: apps/auth-server/src/app/routes/auth/login.ts:333
+    source: apps/auth-server/src/app/routes/auth/login.ts:335
     response:
       status: 200
       headers:

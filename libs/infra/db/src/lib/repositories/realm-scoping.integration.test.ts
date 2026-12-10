@@ -116,6 +116,7 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
       familyId: randomUUID(),
       familyCreatedAt: now,
       familySessionExpiresAt: null,
+      consentBasis: 'user',
       authTime: null,
       amr: null,
       expiresAt: now + 60_000,

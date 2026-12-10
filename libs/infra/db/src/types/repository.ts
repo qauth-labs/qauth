@@ -481,7 +481,9 @@ export type RefreshToken = InferSelectModel<typeof refreshTokens>;
  * family's session end fails to compile rather than dropping the session's cap
  * (#552). So are `authTime` and `amr` (null when no sign-in backs the family,
  * or it proved no method), so a rotation cannot drop the sign-in its tokens
- * assert (#662).
+ * assert (#662). And `consentBasis`, which the column's lack of a default
+ * makes required, so a rotation cannot turn an administrative family into a
+ * user one and lift its bounds (#958).
  */
 export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   familySessionExpiresAt: number | null;
@@ -816,6 +818,16 @@ export interface RefreshFamilyRevocation {
   readonly revokedCount: number;
 }
 
+/** The session a refresh family is linked to ({@link RefreshTokensRepository.findFamilySession}). */
+export interface FamilySession {
+  /** The session's id, the `sid` its ID tokens carry. */
+  readonly id: string;
+  /** The session's absolute end, in epoch ms. */
+  readonly expiresAt: number;
+  /** When the session was ended, in epoch ms; `null` while it is not. */
+  readonly revokedAt: number | null;
+}
+
 /** What {@link RefreshTokensRepository.revokeFamiliesOfRealmActiveSince} revoked. */
 export interface RealmFamiliesRevocation {
   /** How many families lost a token to this call. */
@@ -861,6 +873,19 @@ export interface RefreshTokensRepository {
     tokenHash: string,
     tx?: DbClient
   ): Promise<RefreshToken | undefined>;
+  /**
+   * The session of `realmId` a refresh family is linked to in
+   * `session_refresh_families` (#958, #1144), or `undefined` when the family
+   * has no link in the realm. An administrative family is linked to the
+   * session behind its code, a browser session or a logout-only one; a
+   * logout-only session's other families are linked too. The link is deleted
+   * with the session, so a purged session finds none.
+   */
+  findFamilySession(
+    realmId: string,
+    familyId: string,
+    tx?: DbClient
+  ): Promise<FamilySession | undefined>;
   /**
    * Find all active tokens for a user
    * Returns tokens that are not revoked and not expired
@@ -932,8 +957,10 @@ export interface RefreshTokensRepository {
   /**
    * Revoke the refresh families the codes of one session started (#1144):
    * every unrevoked token of the user, expired ones too, of each family
-   * `session_refresh_families` links to `sessionId`. Only a logout-only
-   * session's families are linked, at the code exchange that starts them.
+   * `session_refresh_families` links to `sessionId`. A logout-only
+   * session's families are linked, and so is a family the administrative
+   * consent started from any session (#958), at the code exchange that
+   * starts them.
    *
    * @returns Count of rows revoked by this call.
    */

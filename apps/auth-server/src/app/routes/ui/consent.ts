@@ -1078,6 +1078,8 @@ export default async function (fastify: FastifyInstance) {
             // #916: the page named the client an agent, which the check
             // above holds it still is.
             agentClient: shownAsAgent,
+            // #958: the user answered the consent screen.
+            consentBasis: 'user',
           },
           tx
         );

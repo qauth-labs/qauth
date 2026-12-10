@@ -25,7 +25,7 @@ actions:
     # internal: invoked by core.consent-page, core.consent and core.authorization (the consent skip of
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10)
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:121
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:130
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -45,6 +45,7 @@ actions:
         - dpopJkt
         - remembered
         - agentClient
+        - consentBasis
       properties:
         oauthClientId: { type: string, format: uuid }
         userId: { type: string, format: uuid }
@@ -65,6 +66,10 @@ actions:
         # #916: the client was an agent when the approval was given; /oauth/token holds the code to the rule of
         # remembered when this is true or the client is an agent at the exchange
         agentClient: { type: boolean }
+        # #958: what authorized the code: administrative for the consent skip of a first-party client's
+        # administrative consent, user for every other mint; /oauth/token starts an administrative code's refresh
+        # family only while the client's profile resolves, no scope is dangerous and the code's session is live
+        consentBasis: { enum: [user, administrative] }
     result: { type: string } # the code sent to the client, 32 random bytes in base64url: a credential, in no example
     sideEffects:
       - >-

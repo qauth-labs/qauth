@@ -238,14 +238,19 @@ export const sessionClients = pgTable(
  * stores a family's first token, and only when the code that started it names
  * a session of kind `registration` or `reset`. Ending that one session reads
  * it to revoke those families, whose tokens carry no `auth_time` for the
- * sweep a browser session's end makes.
+ * sweep a browser session's end makes. A family the administrative consent
+ * started (#958, ADR-017 Decision 9) is linked to its code's session of any
+ * kind: the refresh grant reads the link to refuse the family once that
+ * session has ended or been purged.
  *
  * A table of its own, so the refresh rows name no session (#549; ADR-014
  * keeps a refresh-row `sid` for the Authority Tree's grant id). The session's
  * foreign key cascades: purging the session deletes its rows. `family_id`
  * names a family, not a row, so it has no foreign key; a purged family leaves
  * a row that revokes nothing. The primary key, led by `session_id`, is the
- * lookup by session and the index the cascade reads.
+ * lookup by session and the index the cascade reads;
+ * `idx_session_refresh_families_family_id` is the refresh grant's lookup by
+ * family (#958).
  */
 export const sessionRefreshFamilies = pgTable(
   'session_refresh_families',
@@ -255,7 +260,10 @@ export const sessionRefreshFamilies = pgTable(
       .references(() => sessions.id, { onDelete: 'cascade' }),
     familyId: uuid('family_id').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.sessionId, t.familyId], name: 'session_refresh_families_pk' })]
+  (t) => [
+    primaryKey({ columns: [t.sessionId, t.familyId], name: 'session_refresh_families_pk' }),
+    index('idx_session_refresh_families_family_id').on(t.familyId),
+  ]
 );
 
 export const sessionsRelations = relations(sessions, ({ one, many }) => ({

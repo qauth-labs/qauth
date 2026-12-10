@@ -666,6 +666,13 @@
       "when": 1796808859846,
       "tag": "0094_event_delivery_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1796843615038,
+      "tag": "0095_consent_basis",
+      "breakpoints": true
     }
   ]
 }
