@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  browserKey,
   createStepReadLimit,
   MAX_COUNTED_BROWSERS,
   STEP_READ_WINDOW_MS,
@@ -43,6 +44,32 @@ describe('the step-read limit', () => {
     const next = limit('a');
     firsts.push(!next.allowed && next.firstRefusal);
     expect(firsts).toEqual([true, false, false, false, false, true]);
+  });
+
+  it('counts an IPv6 client by its /64, so stepping through its addresses gains nothing', () => {
+    const allow = createStepReadLimit({ limit: 2, maxBrowsers: 2 });
+    expect(allow('2001:db8:1:2::1')).toEqual({ allowed: true });
+    expect(allow('2001:db8:1:2:ffff:ffff:ffff:fffe')).toEqual({ allowed: true });
+    expect(allow('2001:0db8:0001:0002::3').allowed).toBe(false);
+    // Another /64 is another browser.
+    expect(allow('2001:db8:1:3::1')).toEqual({ allowed: true });
+  });
+
+  it('keys a browser by its IPv4 address, its IPv6 /64, or as given', () => {
+    expect(browserKey('192.0.2.7')).toBe('192.0.2.7');
+    expect(browserKey('::ffff:192.0.2.7')).toBe('192.0.2.7');
+    expect(browserKey('::FFFF:192.0.2.7')).toBe('192.0.2.7');
+    expect(browserKey('2001:DB8:0:0:1::1')).toBe('2001:db8:0:0::/64');
+    expect(browserKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(browserKey('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
+    expect(browserKey('::1')).toBe('0:0:0:0::/64');
+    expect(browserKey('2001:db8:1:2:3:4:192.0.2.1')).toBe('2001:db8:1:2::/64');
+    expect(browserKey('1:2:3:4:5:6:7:8')).toBe('1:2:3:4::/64');
+    for (const odd of ['1::2::3', '1:2:3', 'g::1', '1:2:3:4:5:6:7:8:9']) {
+      expect(browserKey(odd), odd).toBe(odd);
+    }
+    expect(browserKey(undefined)).toBe('unknown');
+    expect(browserKey('')).toBe('unknown');
   });
 
   it('counts the browsers of no known address together', () => {
