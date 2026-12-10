@@ -1,5 +1,5 @@
 /**
- * The vector adapter of `@qauth-labs/node` (#598): one function per vector
+ * The vector adapter of `@qauth-labs/node` (#598, #676): one function per vector
  * family this SDK claims in `claims.json`, each taking a case's `input` and
  * returning the outcome the SDK computes, in the shape the family's file
  * describes. The shared runner (`libs/shared/test-vectors`) imports this
@@ -12,7 +12,9 @@
  * authorization server answers the client's calls in place of the network:
  * its metadata, its JWKS and its token endpoint. The clock is the case's
  * (`vi.setSystemTime`), and a `jti` the case fixes replaces the platform's
- * random UUID for the call. Test code: nothing here ships.
+ * random UUID for the call. The token exchange and logout token families
+ * call `exchangeToken` and `verifyLogoutToken` on such a client. Test code:
+ * nothing here ships.
  */
 import { createPublicKey, verify, type webcrypto } from 'node:crypto';
 
@@ -27,7 +29,10 @@ import {
   createMemoryPendingLoginStore,
   type FetchLike,
   LoginError,
+  LogoutTokenError,
   type PendingLogin,
+  TokenError,
+  type TokenExchangeRequest,
 } from '../src/index.js';
 
 type JsonObject = Record<string, unknown>;
@@ -360,10 +365,120 @@ async function idToken(input: JsonObject): Promise<JsonObject> {
   });
 }
 
+/** A client of `server`, authenticated with a secret in the Authorization header. */
+function clientOf(server: FakeServer, clientId: string, algorithms?: readonly string[]) {
+  return createClient({
+    issuer: server.issuer,
+    clientId,
+    redirectUri: REDIRECT_URI,
+    clientAuthentication: {
+      method: 'client_secret_basic',
+      clientSecret: 'throwaway test client secret',
+    },
+    ...(algorithms === undefined ? {} : { idTokenSigningAlgorithms: algorithms }),
+    fetch: fakeFetch(server),
+  });
+}
+
+/** The client authentication parameters a client/token-exchange-request outcome leaves out. */
+const CLIENT_AUTHENTICATION_PARAMETERS = new Set([
+  'client_id',
+  'client_secret',
+  'client_assertion',
+  'client_assertion_type',
+]);
+
+/**
+ * client/token-exchange-request: the body `exchangeToken` sends to the token
+ * endpoint, read back from the request, or the problem it refuses to send.
+ */
+async function tokenExchangeRequest(input: JsonObject): Promise<JsonObject> {
+  let sent: URLSearchParams | undefined;
+  const server: FakeServer = {
+    issuer: 'https://as.example.com',
+    token: (body) => {
+      sent = body;
+      return {
+        access_token: 'vector-access-token',
+        issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+        token_type: 'Bearer',
+      };
+    },
+  };
+  const optional = (name: string) => input[name] as string | undefined;
+  const lists = (name: string) => input[name] as string[] | undefined;
+  const request: TokenExchangeRequest = {
+    subjectToken: input['subject_token'] as string,
+    subjectTokenType: input['subject_token_type'] as string,
+    ...(optional('actor_token') === undefined ? {} : { actorToken: optional('actor_token') }),
+    ...(optional('actor_token_type') === undefined
+      ? {}
+      : { actorTokenType: optional('actor_token_type') }),
+    ...(optional('requested_token_type') === undefined
+      ? {}
+      : { requestedTokenType: optional('requested_token_type') }),
+    ...(lists('resource') === undefined ? {} : { resource: lists('resource') }),
+    ...(lists('audience') === undefined ? {} : { audience: lists('audience') }),
+    ...(lists('scope') === undefined ? {} : { scope: lists('scope') }),
+  } as TokenExchangeRequest;
+  try {
+    await clientOf(server, EXAMPLE_CLIENT_ID).exchangeToken(request);
+  } catch (error) {
+    if (
+      error instanceof TokenError &&
+      (error.reason === 'missing_actor_token_type' ||
+        error.reason === 'actor_token_type_without_actor_token')
+    ) {
+      return { error: error.reason };
+    }
+    throw error;
+  }
+  if (sent === undefined) throw new Error('no token exchange request was sent');
+  const body: Record<string, string[]> = {};
+  for (const [name, value] of sent) {
+    if (CLIENT_AUTHENTICATION_PARAMETERS.has(name)) continue;
+    (body[name] ??= []).push(value);
+  }
+  return { body };
+}
+
+/** client/logout-token: the checks of `verifyLogoutToken`, at the case's clock. */
+async function logoutToken(input: JsonObject): Promise<JsonObject> {
+  const server: FakeServer = {
+    issuer: input['issuer'] as string,
+    jwks: input['jwks'] as JsonObject,
+    token: () => {
+      throw new Error('a logout token needs no token request');
+    },
+  };
+  return at(input['now'] as number, async () => {
+    try {
+      const client = clientOf(
+        server,
+        input['client_id'] as string,
+        input['algorithms'] as string[]
+      );
+      const claims = await client.verifyLogoutToken(input['logout_token'] as string);
+      return { valid: true, claims };
+    } catch (error) {
+      // The SDK refuses a configuration that lists none or an HMAC algorithm.
+      if (error instanceof ConfigurationError && error.code === 'unsupported_alg') {
+        return { valid: false, reason: 'alg' };
+      }
+      if (error instanceof LogoutTokenError && error.code === 'logout_token_invalid') {
+        return { valid: false, reason: error.reason };
+      }
+      throw error;
+    }
+  });
+}
+
 /** One function per claimed family, keyed by its id. */
 export const adapters = {
   'client/id-token': idToken,
+  'client/logout-token': logoutToken,
   'client/private-key-jwt': privateKeyJwt,
   'client/redirect-response': redirectResponse,
+  'client/token-exchange-request': tokenExchangeRequest,
   'pkce/s256': pkceS256,
 };

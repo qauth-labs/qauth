@@ -218,7 +218,8 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 | `client/redirect-response`      | a reference reader; `node`                                                                   |
 | `client/private-key-jwt`        | a reference reader; `node`                                                                   |
 | `client/id-token`               | `node`                                                                                       |
-| `client/token-exchange-request` | a reference reader; `node`, once it exchanges tokens (#676)                                  |
+| `client/token-exchange-request` | a reference reader; `node`                                                                   |
+| `client/logout-token`           | `node`                                                                                       |
 | `pkce/s256`                     | the server (`libs/server/pkce`); `node`                                                      |
 | `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard`, once it reads the chain (#667)            |
 | `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard`, once it verifies DPoP-bound tokens (#667) |
