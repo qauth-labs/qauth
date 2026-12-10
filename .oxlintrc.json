@@ -312,6 +312,24 @@
                 "sourceTag": "scope:migration-runner",
                 "onlyDependOnLibsWithTags": ["type:db", "type:testing"]
               },
+              // The reference ceremony app (ADR-020 §6, #571) is also
+              // `scope:app`, and this narrows it: it reaches only the design
+              // system and the shared layer (the Interaction API's client and
+              // contract), never a server library, and holds no secret. Its
+              // pages never hydrate, so it imports no React Aria package. Nx
+              // sees projects, not their entry points: `qauth/ui-static-entry`
+              // below keeps it to the static entry of libs/ui.
+              {
+                "sourceTag": "type:ceremony",
+                "onlyDependOnLibsWithTags": ["scope:ui", "scope:shared"],
+                "bannedExternalImports": [
+                  "react-aria-components",
+                  "react-aria",
+                  "react-stately",
+                  "@react-aria/*",
+                  "@react-stately/*"
+                ]
+              },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no
               // private key and must not be able to load one. It is also
               // `scope:server`, and this narrows it: it reaches only the
@@ -626,6 +644,22 @@
       ],
       "rules": {
         "qauth/no-request-authority": "error"
+      }
+    },
+
+    // The ceremony app imports the static entry of libs/ui only (ADR-020 §6,
+    // #747, #571): `@qauth-labs/ui`, never `@qauth-labs/ui/interactive`, whose
+    // React Aria components need hydration, which the app never does. The Nx
+    // tag rule above (`type:ceremony`) cannot tell one project's entry points
+    // apart, so `qauth/ui-static-entry` refuses the interactive entry's
+    // module paths. Tests included. A rule no other block sets, since a second
+    // block setting a rule replaces its options for the files both match.
+    // apps/ceremony-app/src/ui-entry-rule.test.ts lints samples with this
+    // block.
+    {
+      "files": ["apps/ceremony-app/**"],
+      "rules": {
+        "qauth/ui-static-entry": "error"
       }
     },
 
