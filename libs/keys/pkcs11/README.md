@@ -50,6 +50,7 @@ stop the boot. The first wrap or unwrap loads the library, opens a session and l
 The KEK is a secret key on the token with the label `KEK_PKCS11_KEY_LABEL`. It must be:
 
 - an AES key (`CKK_AES`) of 256 bits (`CKA_VALUE_LEN` 32), a token object (`CKA_TOKEN` true);
+- a private object (`CKA_PRIVATE` true), usable only after a login;
 - unable to leave the HSM: `CKA_SENSITIVE` true and `CKA_EXTRACTABLE` false;
 - allowed to `CKA_ENCRYPT` and `CKA_DECRYPT` for `aes-gcm`, or to `CKA_WRAP` and `CKA_UNWRAP` for
   `aes-key-wrap`;
@@ -61,16 +62,25 @@ a row under the version the row names. `kekRef` is the label and that version in
 `pkcs11:<label>#<CKA_ID>`, for example `pkcs11:qauth-kek#01`. The token's serial and the slot are
 not part of it, so a cluster member or a token restored from a backup keeps opening the rows.
 
-A version that is not AES-256, not a token object, or whose `CKA_ID` another key of the label
-shares, is refused; while it is the newest, every wrap fails with `KEK_ACCESS_DENIED`. A version
-that can leave the HSM wraps nothing either; rows already wrapped under it still unwrap, with a
-warning, so the KEK rotation can move them to a version that cannot.
+A version that is not AES-256, not a token object, not private, whose attributes the token does
+not give, or whose `CKA_ID` another key of the label shares, is refused; while it is the newest,
+every wrap fails with `KEK_ACCESS_DENIED`. A version that can leave the HSM wraps nothing either;
+rows already wrapped under it still unwrap, with a warning, so the KEK rotation can move them to a
+version that cannot.
+
+A key whose value has been outside the HSM (`CKA_ALWAYS_SENSITIVE` or `CKA_NEVER_EXTRACTABLE`
+false: it was imported, or was once extractable or not sensitive) is used, with a warning: any
+copy of that value opens every key it wraps, so it must be kept as safe as the HSM. Generate the
+key in the HSM instead. When the version that wraps changes, the provider warns too: a version
+no operator added means someone else can create keys on the token.
 
 ### Rotating the KEK
 
 Create a key with the same label and a higher `CKA_ID`. The provider scans the token's keys when
 it opens a session and every 5 minutes, so new wraps use the new version within 5 minutes,
-without a restart. A row that names a version the provider has not seen yet makes it scan again.
+without a restart. A row that names a version the provider has not seen yet makes it scan again,
+at most once every 10 seconds: such a row, wrapped by another signer just after the version was
+created, can fail with `KEK_UNKNOWN_REF` for those seconds, and opens on the next try.
 Rows wrapped under the old version keep opening; `auth-server:keys:rewrap` re-wraps them to the
 new one (the KEK rotation, #545). Delete the old key only once no row names it.
 
@@ -105,6 +115,10 @@ difference from AES-GCM:
   value.
 - Key wrap is deterministic: the same data key and associated data give the same bytes. Each
   data key is random and wrapped once, so nothing repeats in practice.
+- The KEK needs `CKA_WRAP` and `CKA_UNWRAP`, so it can wrap any extractable key on the token, not
+  only the signer's session objects, and unwrap bytes into new keys. Keep the KEK on a token or
+  partition of its own, with no other extractable keys, or limit what it wraps and unwraps with
+  `CKA_WRAP_TEMPLATE` and `CKA_UNWRAP_TEMPLATE` where the HSM supports them.
 
 **An HSM that draws the IV itself.** Some HSMs in FIPS mode do not take an IV from the caller for
 AES-GCM: they draw it and return it in a place of their own. For example, Luna 7 with HSM policy 12
@@ -123,7 +137,14 @@ every login, so an orchestrator that rewrites the file hands the signer the new 
 restart. It logs in as the normal user (`CKU_USER`). The PIN is never logged and never part of an
 error, a detail or a health reason; the buffer it is read into is zeroed after the login. The
 binding takes the PIN as a JavaScript string, which stays in the signer's heap until it is
-collected.
+collected, and copies it once more in native memory that it does not zero.
+
+When the token refuses the PIN (`CKR_PIN_INCORRECT`, `CKR_PIN_INVALID`, `CKR_PIN_LEN_RANGE`,
+`CKR_PIN_EXPIRED` or `CKR_PIN_LOCKED`), no provider of the process logs in again with the same
+library, slot and PIN file until the file changes (its size, inode or modification time): each
+try counts against the token's limit of wrong PINs, and a locked PIN needs the security officer.
+Every call fails with `KEK_ACCESS_DENIED` meanwhile, the reason naming the refusal; rewriting the
+file with the right PIN is enough, no restart.
 
 A login belongs to the process, not to the session: when another session of the same process is
 logged in to the token, the token accepts the login without checking the PIN again.
@@ -131,16 +152,28 @@ logged in to the token, the token accepts the login without checking the PIN aga
 ## Sessions
 
 Each provider, one per signer worker, keeps one read-only session and runs its calls on it one at a
-time, since a session runs one operation at a time. The calls run on Node's thread pool, not on
-the event loop. The library is loaded and initialized (`C_Initialize` with `CKF_OS_LOCKING_OK`)
-once per process, shared by the providers that name it, and finalized when the last one closes.
+time, since a session runs one operation at a time. The library is loaded and initialized
+(`C_Initialize` with `CKF_OS_LOCKING_OK`) once per process, shared by the providers that name it,
+and finalized when the last one closes; closing a provider waits for its calls already made.
+
+Only the operations themselves (`C_Encrypt`, `C_Decrypt`, `C_WrapKey`, `C_UnwrapKey`) run on
+Node's thread pool. The binding has no other asynchronous calls, so opening a session, logging
+in, finding the keys and starting an operation (`C_EncryptInit`, `C_DecryptInit`) run on the
+event loop: with a network HSM, each wrap and unwrap holds the signer's event loop for a round
+trip, and a call to an HSM that does not answer holds it for the vendor library's timeout. Set
+that timeout short in the vendor's client configuration.
 
 When a call finds its session gone (`CKR_SESSION_HANDLE_INVALID`, `CKR_SESSION_CLOSED`, a logged-out
 user, handles that no longer exist, `CKR_DEVICE_REMOVED`, `CKR_DEVICE_ERROR`,
 `CKR_TOKEN_NOT_PRESENT`, or a library that was finalized, `CKR_CRYPTOKI_NOT_INITIALIZED`), the
 provider opens a new session, logs in, finds the keys again and makes the call once more. A
 network HSM that restarted, failed over or timed out an idle session is thus reopened by the next
-call. If the second attempt fails too, the call fails as below and the next call tries again.
+call. If the second attempt fails too, the call fails as below.
+
+When opening a session fails, the calls of the next second fail at once with the same error,
+without calling the library; while it keeps failing, that wait doubles, up to 30 seconds. An HSM
+that does not answer then holds the event loop once per wait, not at every call. A session left
+with an operation it never finished (`CKR_OPERATION_ACTIVE`) is replaced the same way.
 
 ## When the HSM is unavailable
 
@@ -149,7 +182,8 @@ The error the signer gets says who has to act:
 - `KEK_UNAVAILABLE`: the HSM, its connection or its memory failed, the token is not present, or
   the library is busy. The same call may succeed later.
 - `KEK_ACCESS_DENIED`: an operator has to act. A wrong, expired or locked PIN, a slot that does
-  not exist, a library that does not load, a key that is missing, not AES-256, able to leave the
+  not exist, a library that does not load or cannot lock across threads (`CKR_CANT_LOCK`), a key
+  that is missing, not AES-256, able to leave the
   HSM or not allowed the operation, or a mechanism or parameter the token does not take.
 - `KEY_DECRYPTION_FAILED`: the HSM refused the wrapped bytes while the session still answers: a
   row that does not belong to that key and associated data. Never retried.
@@ -225,9 +259,15 @@ Luna client, register the client with the HSM partition, and use the client's PK
 
 On Luna 7, AES-GCM takes the caller's IV only with HSM policy 12 (non-FIPS algorithms) on; with
 it off, see [An HSM that draws the IV itself](#mechanisms). Check the same for your HSM in its
-vendor's documentation. Vendor libraries are usually built for glibc, while the auth-server image
-is Alpine (musl): run the signer on a glibc image, such as a Debian-based Node image, where the
-vendor's library loads.
+vendor's documentation.
+
+Vendor libraries are usually built for glibc, while the auth-server image is Alpine (musl). A
+glibc library does not load in a musl process, and the auth server's native modules and this
+binding, compiled on Alpine, do not load on glibc. For such a library, build the signer's image
+with both stages on a glibc base, such as `node:26-bookworm-slim`, in place of `node:26-alpine`,
+with `apt-get` in place of `apk` for the build tools (the auth-server Dockerfile installs
+`build-base cmake linux-headers rustup`, and this package also needs `python3`) and for the
+runner's user. Everything native is then compiled for glibc, where the vendor's library loads.
 
 ## Installing
 
@@ -235,7 +275,9 @@ The auth-server image does not contain this package. Add it where the auth serve
 packages: `node_modules/@qauth-labs/keys-pkcs11` beside the deployed server, with its binding
 compiled. pnpm does not compile pkcs11js at install (`allowBuilds` in `pnpm-workspace.yaml`), so
 no install, image or job that does not use an HSM needs a C++ toolchain; build it where the
-adapter is deployed. For example, in a copy of `apps/auth-server/Dockerfile`:
+adapter is deployed, on the same libc as the runner. For example, in a copy of
+`apps/auth-server/Dockerfile`, for an Alpine signer (SoftHSM, or a vendor library built for musl;
+for a glibc one, see [A real HSM](#a-real-hsm)):
 
 ```dockerfile
 # builder stage, after the auth server's `pnpm deploy`
