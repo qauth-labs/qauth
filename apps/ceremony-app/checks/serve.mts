@@ -20,7 +20,10 @@
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
  *   which the command in `pages.json` builds first, with the test locale
  *   `en-XA` installed (`CEREMONY_PSEUDO_LOCALE=on`), so a page registered with
- *   that locale is shown in it.
+ *   that locale is shown in it. It trusts the front (`CEREMONY_TRUST_PROXY`),
+ *   which forwards each browser connection as an address of its own, as the
+ *   reference proxy forwards each browser's: every check's page loads come
+ *   from 127.0.0.1, and would otherwise share one step-read limit.
  *
  * Node built-ins only, run with Node's type stripping: `node checks/serve.mts`
  * from apps/ceremony-app. It stops the app and its servers on SIGTERM or
@@ -95,16 +98,34 @@ const app = spawn(process.execPath, ['../../dist/apps/ceremony-app/server/index.
     INTERACTION_API_URL: `http://${HOST}:${API_PORT}`,
     // The test locale, for the page pages.json registers in it.
     CEREMONY_PSEUDO_LOCALE: 'on',
+    CEREMONY_TRUST_PROXY: HOST,
   },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 
-/** The request's headers for the app: the browser's, without its cookies. */
+/**
+ * The address the front forwards for a browser connection: one of
+ * 198.18.0.0/15 (RFC 2544's benchmarking range), by the connection's port, so
+ * each connection is a browser of its own to the app's step-read limit and
+ * the reads of one page's loads count together.
+ */
+function browserAddress(request: IncomingMessage): string {
+  const port = request.socket.remotePort ?? 0;
+  return `198.18.${(port >> 8) & 0xff}.${port & 0xff}`;
+}
+
+/**
+ * The request's headers for the app: the browser's, without its cookies and
+ * with the front's own `X-Forwarded-For`, as the reference proxy sets it.
+ */
 function forwardedHeaders(request: IncomingMessage): Record<string, string | string[]> {
   const headers: Record<string, string | string[]> = {};
   for (const [name, value] of Object.entries(request.headers)) {
-    if (value !== undefined && name !== 'cookie') headers[name] = value;
+    if (value !== undefined && name !== 'cookie' && !name.startsWith('x-forwarded-')) {
+      headers[name] = value;
+    }
   }
+  headers['x-forwarded-for'] = browserAddress(request);
   return headers;
 }
 
