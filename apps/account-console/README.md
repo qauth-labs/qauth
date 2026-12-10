@@ -23,7 +23,10 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 A path no route matches gets the not-found page (`404`), and a page that fails gets the error page
 (`500`). Both are `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
-too. Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
+too, wherever the route sits in the tree (the router's default error and not-found pages). A
+route whose guard or loader fails keeps its cause out of the page: the router writes only an
+error with no message into the page's state for the browser, and the cause goes to the log
+(`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, phone first (ADR-020 §5, criterion 7).
 
 ## Request rules
 
@@ -82,6 +85,9 @@ carries the answer's nonce, and nothing is inline style or of another origin.
 
 The browser checks build the app and serve it with `checks/serve.mts`, under its own headers.
 CI's `console-smoke` job builds the image and checks its answers.
+
+In `docker-compose.yml` the `account-console` service sits behind the `consoles` profile, on port 3003:
+set `ACCOUNT_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d`.
 
 ## Imports
 

@@ -138,18 +138,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inline script), with `frame-ancestors 'none'`, plus `Referrer-Policy:
   no-referrer` and `X-Content-Type-Options: nosniff`, on every answer. Sign-in
   is not set up yet, so no request has a session: every protected route
-  redirects to `/signed-out`, which says so, and a path no route matches gets
-  the not-found page. Each requires its own session secret at start
-  (`ACCOUNT_CONSOLE_SESSION_SECRET`, `ADMIN_CONSOLE_SESSION_SECRET`, 32
-  characters or more), which nothing reads until the sessions area builds the
-  session; the developer portal's token-carrying cookie is not copied. A body
+  redirects to `/signed-out`, which says so; a path no route matches gets
+  the not-found page, and a route that fails the error page, its cause kept
+  in the server's log and out of the page. Each requires its own session
+  secret at start (`ACCOUNT_CONSOLE_SESSION_SECRET`,
+  `ADMIN_CONSOLE_SESSION_SECRET`, 32 characters or more), which nothing reads
+  until the sessions area builds the session; the developer portal's
+  token-carrying cookie is not copied. A body
   declared over 1 MiB gets `413`; any method but `GET` and `HEAD` gets `405`;
   hashed files under `/assets/` are served `immutable` and a missing one is a
   `404` nothing caches; `/health` answers for the health check. Each has an
-  image, a service in `docker-compose.yml` (ports 3003 and 3004) and a leg of
-  the new CI job `console-smoke`, and its signed-out page is registered with
-  the browser checks. A new Nx tag, `type:console`, lets them import
-  `libs/ui` and no other workspace library. `libs/ui` gains `AppShell`: a
+  image, a service in `docker-compose.yml` behind the `consoles` profile
+  (ports 3003 and 3004) and a leg of the new CI job `console-smoke`, and its
+  signed-out page is registered with the browser checks. A new Nx tag,
+  `type:console`, lets them import `libs/ui` and no other workspace library. `libs/ui` gains `AppShell`: a
   skip link, a header, a navigation slot, the content and a footer, each in
   its landmark, phone first for the account console and desktop first for
   the admin console.
