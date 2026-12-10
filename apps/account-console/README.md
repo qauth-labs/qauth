@@ -87,7 +87,8 @@ The browser checks build the app and serve it with `checks/serve.mts`, under its
 CI's `console-smoke` job builds the image and checks its answers.
 
 In `docker-compose.yml` the `account-console` service sits behind the `consoles` profile, on port 3003:
-set `ACCOUNT_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d`.
+set `ACCOUNT_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d account-console`.
+Without a service name the command starts both consoles, and the other one needs its own secret.
 
 ## Imports
 
