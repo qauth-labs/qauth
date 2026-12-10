@@ -25,7 +25,11 @@
   },
   "ui.error-page.trace-id-label": {
     "message": "Trace ID",
-    "description": "The label in front of an error page's trace ID, the code support uses to find the request. A colon and the code follow it."
+    "description": "The label of an error page's trace ID, the code support uses to find the request. ui.error-page.trace-id puts it in front of the code."
+  },
+  "ui.error-page.trace-id": {
+    "message": "{label}: <code>{traceId}</code>",
+    "description": "The line that shows an error page's trace ID: {label} is the label (ui.error-page.trace-id-label), {traceId} the code. Keep the <code> tags around {traceId}; write the separator your language puts after a label, such as \" : \" in French."
   },
   "ui.language-picker.label": {
     "message": "Language",

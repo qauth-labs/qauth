@@ -46,7 +46,7 @@ export function ErrorPage({
   traceIdLabel,
 }: ErrorPageProps) {
   const headingId = useId();
-  const { t } = useTranslator();
+  const { t, rich } = useTranslator();
   // String() keeps the promise of text only for a caller that passes something else past the types.
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -61,8 +61,11 @@ export function ErrorPage({
         </Text>
       )}
       <Text tone="muted" size="sm">
-        {String(traceIdLabel ?? t('ui.error-page.trace-id-label'))}:{' '}
-        <code className="text-foreground select-all">{String(traceId)}</code>
+        {rich('ui.error-page.trace-id', {
+          label: String(traceIdLabel ?? t('ui.error-page.trace-id-label')),
+          traceId: String(traceId),
+          code: (chunks) => <code className="text-foreground select-all">{chunks}</code>,
+        })}
       </Text>
     </section>
   );

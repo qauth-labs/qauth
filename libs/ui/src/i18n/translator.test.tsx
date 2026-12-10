@@ -125,6 +125,7 @@ describe('the test locale', () => {
       step: 's',
       page: 'P',
       console: 'C',
+      traceId: 'T',
       strong: (chunks) => chunks,
       code: (chunks) => chunks,
     };
