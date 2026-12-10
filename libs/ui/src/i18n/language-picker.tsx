@@ -20,8 +20,11 @@ export interface LanguagePickerProps {
   /** The page's locale: its link is marked as the current one. */
   current: string;
   /**
-   * The address of this page in another locale. The app decides how a link carries the choice;
-   * the locale is resolved on the server with no cookie, so the address must say it.
+   * The address of this page in another locale. How a link carries the choice is not decided
+   * yet: a page's locale comes from `Accept-Language` and the realm's default alone, never from a
+   * cookie or a query parameter (`resolveLocale`), and a link must not let a crafted address
+   * choose the language of someone else's sign-in page. No app renders the picker while 1.0
+   * installs English alone.
    */
   hrefFor: (locale: string) => string;
   /** The locales to offer, in this order. Default {@link installedLocales}. */

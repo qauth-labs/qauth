@@ -60,6 +60,37 @@ describe('resolveMessages', () => {
     expect(shown({ 'ceremony.title': '<!DOCTYPE html><?xml x?>Plain' })).toBe('Plain');
   });
 
+  it('strips in bounded time whatever the value holds', () => {
+    const started = performance.now();
+    for (const value of [
+      `Sign in ${'<!--'.repeat(250_000)}`,
+      `${'<'.repeat(200_000)}${'b>'.repeat(200_000)}`,
+      'x'.repeat(1_000_000),
+    ]) {
+      const text = overrideText(value);
+      // No complete tag is left; an opener that never closes stays as text.
+      expect(text).not.toMatch(/<[!A-Za-z/?][^<>]*>/);
+      expect(Array.from(text).length).toBeLessThanOrEqual(MAX_OVERRIDE_LENGTH);
+    }
+    expect(performance.now() - started).toBeLessThan(250);
+    // A tag nested past the passes loses its brackets instead.
+    expect(overrideText(`${'<'.repeat(20)}${'b>'.repeat(20)}Hi`)).toMatch(/^b+Hi$/);
+  });
+
+  it('reads only the catalog’s keys of a large overrides object', () => {
+    const overrides: Record<string, string> = { 'ceremony.title': 'Welcome' };
+    for (let i = 0; i < 100_000; i += 1) overrides[`unknown.key-${i}`] = 'x';
+    const started = performance.now();
+    expect(shown(overrides)).toBe('Welcome');
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it('never leaves half a character where it cuts the raw value', () => {
+    const text = overrideText(`${'a'.repeat(MAX_OVERRIDE_LENGTH * 4 - 1)}😀`);
+    expect(text).toBe('a'.repeat(MAX_OVERRIDE_LENGTH));
+    expect(overrideText(`<b>${'😀'.repeat(1500)}`)).toBe('😀'.repeat(MAX_OVERRIDE_LENGTH));
+  });
+
   it('keeps a < or > that starts no tag', () => {
     expect(shown({ 'ceremony.title': 'a < b and c > d' })).toBe('a < b and c > d');
     expect(shown({ 'ceremony.title': '1 <2' })).toBe('1 <2');
