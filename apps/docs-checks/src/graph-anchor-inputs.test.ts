@@ -19,8 +19,22 @@ import { REPO_ROOT } from './workspace';
  * so its tree is added to `graphs/project.json`.
  */
 
-/** A `source:` anchor: a repository path with at least one directory, then `:<line>`. */
-const ANCHOR = /\bsource:\s*['"]?([\w.@-]+(?:\/[\w.@-]+)+):\d+/g;
+/** The value of a `source:` key on its own line, up to a space, a quote, a comma or a brace. */
+const SOURCE_VALUE = /\bsource:[ \t]*['"]?([^\s'",{}]+)/g;
+
+/**
+ * The file a `source:` value anchors, or `undefined` for a value that is no
+ * anchor. delurio's anchor is `<path>` or `<path>:<line>`, the path holding no
+ * colon and no space (SPEC §9), so a URL or a URN is none. A bare word with
+ * neither a directory nor a line, such as `requester`, is the value of another
+ * field named `source`, never a root-level file.
+ */
+function anchoredPath(value: string): string | undefined {
+  const anchor = /^([^\s:]+?)(?::\d+)?$/.exec(value);
+  if (anchor === null) return undefined;
+  const path = anchor[1];
+  return path.includes('/') || path !== value ? path : undefined;
+}
 
 /** Every YAML file under `graphs/`, relative to the repository root. */
 function graphFiles(): string[] {
@@ -33,8 +47,9 @@ function graphFiles(): string[] {
 function anchoredFiles(): string[] {
   const found = new Set<string>();
   for (const file of graphFiles()) {
-    for (const match of readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(ANCHOR)) {
-      found.add(match[1]);
+    for (const match of readFileSync(join(REPO_ROOT, file), 'utf8').matchAll(SOURCE_VALUE)) {
+      const path = anchoredPath(match[1]);
+      if (path !== undefined) found.add(path);
     }
   }
   return [...found].sort();
@@ -61,6 +76,20 @@ describe('the inputs of graphs:check', () => {
     expect(anchored).toContain('libs/infra/db/src/lib/repositories/user-credentials.repository.ts');
     expect(anchored).not.toContain('requester');
     expect(checkInputPatterns()).toContain('graphs/**/*');
+  });
+
+  it('reads an anchor with or without a line, and nothing else named source', () => {
+    expect(anchoredPath('apps/auth-server/src/main.ts:12')).toBe('apps/auth-server/src/main.ts');
+    expect(anchoredPath('libs/infra/db/drizzle/0088_realm.sql')).toBe(
+      'libs/infra/db/drizzle/0088_realm.sql'
+    );
+    expect(anchoredPath('apps/console/src/app/[locale]/(auth)/page+x.tsx:3')).toBe(
+      'apps/console/src/app/[locale]/(auth)/page+x.tsx'
+    );
+    expect(anchoredPath('package.json:3')).toBe('package.json');
+    expect(anchoredPath('requester')).toBeUndefined();
+    expect(anchoredPath('https://api.consent.example/')).toBeUndefined();
+    expect(anchoredPath('urn:qauth:aud:account:v1-rc.0')).toBeUndefined();
   });
 
   it('cover every file a source: anchor names', () => {
