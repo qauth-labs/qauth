@@ -1310,6 +1310,51 @@ jobs:
           docker rm -f "$CONTAINER" "$STUB" || true
           docker network rm "$NETWORK" || true
 
+  # The reference proxy in front of the real ceremony app (#575, ADR-019
+  # Decisions 5 and 6). The suite
+  # (deploy/reference/proxy/test/reference-stack.proxy-headers.test.ts) runs
+  # the shipped nginx rules, unchanged, in front of the ceremony-app image
+  # built here, a stub auth server and a hostile stub app that sends a weak
+  # CSP and `Cache-Control: public`. It proves the exact /ui/* headers
+  # whatever the app sends, that no QAuth cookie reaches the app, that each
+  # path variant reaches its own side or neither (the stubs log every
+  # request), that the app refuses the request (400) once the cookie strip is
+  # taken out, and that scripts/check-proxy.mjs passes against the stack and
+  # fails with any one of five rules taken out. Not affected-scoped, like
+  # ceremony-smoke: the image builds from most of the workspace.
+  proxy-headers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Same context and Dockerfile as the `ceremony-app` service in
+      # docker-compose.yml and the ceremony-smoke job.
+      - name: Build the ceremony-app image
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: docker build -f apps/ceremony-app/Dockerfile -t "$QAUTH_CEREMONY_APP_IMAGE" .
+
+      - name: Run the proxy-headers suite
+        run: pnpm exec nx run reference-proxy:proxy-headers --output-style=static
+
   # Account console and admin console boot smoke test (#573), one leg each.
   #
   # Like ceremony-smoke: each console's server is our own srvx entry
