@@ -111,6 +111,12 @@ services:
       NODE_ENV: development
       # Fix for NX finding config in monorepo structure inside container
       NX_DAEMON: 'false'
+      # The realm hosts the reference proxy sends here (its `server_name`),
+      # comma-separated, e.g. `auth.example.com,login.example.org`. Vite's dev
+      # server answers a page only for localhost and IP addresses unless told
+      # more hosts, and refuses a realm host's page with 403. Never `true`:
+      # the host check keeps other sites from reading the dev server.
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: ${CEREMONY_DEV_ALLOWED_HOSTS:-}
     healthcheck:
       # The dev server serves /ui/ alone, not /health: the error page renders
       # without reaching the Interaction API.

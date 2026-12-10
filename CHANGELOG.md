@@ -276,7 +276,9 @@ in its first release. It has migrations 0085 to 0096. Read the
   or any script error; the ceremony app's checks gain a branded realm, a
   realm with dark mode off and a step with no screen. `nx dev ceremony-app`
   runs the built server's request handler, and `docker-compose.dev.yml`
-  runs it as a `ceremony-app` service. The visual check masks a trace id
+  runs it as a `ceremony-app` service; behind the reference proxy, name the
+  realm hosts in `CEREMONY_DEV_ALLOWED_HOSTS`, or Vite's dev server refuses
+  their pages. The visual check masks a trace id
   (`[data-trace-id]`, which `libs/ui`'s `ErrorPage` now sets), since it is
   new on each request.
 - **The reverse proxy's `/ui/*` rules, checked end to end and from outside**

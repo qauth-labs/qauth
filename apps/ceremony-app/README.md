@@ -133,7 +133,10 @@ alone: in dev every browser shares one step-read limit. In Compose,
 `ceremony-app` service (`Dockerfile.dev`), synced with the checkout. The pages' forms post to the
 auth server on the page's own origin, so a sign-in runs through the reference proxy
 (`--profile proxy`), whose `location ^~ /ui/` in `deploy/reference/proxy/qauth/realm.conf` is the
-route that sends the pages to this app.
+route that sends the pages to this app. The proxy keeps the realm's own `Host`, and Vite's dev
+server answers only `localhost` and IP addresses unless told more: name the realm hosts of the
+proxy's `server_name` in `CEREMONY_DEV_ALLOWED_HOSTS` (comma-separated), which the service passes
+to Vite as its additional allowed hosts.
 
 The unit tests render the app's own routes through the router's server renderer, behind the same
 request handler, with a stub `fetch` for the Interaction API (`src/testing/render.ts`). A parser
