@@ -122,8 +122,11 @@ Where the effect invokes a domain action, delurio holds each code to that action
 §5): it is one of the action's `refusals`, an outcome the action answers itself, such as
 `session_ended` from `AuthorizationCode.mint`, or one of the transport codes `network`, `timeout`
 and `5xx`. A store error that the action throws rather than answers is `5xx`:
-`savingConsent: { from: Consent.grant, server: [5xx] }`. An `external` effect is not held to the
-domain, and its class names the error the endpoint answers, such as `server_error`.
+`savingConsent: { from: Consent.grant, server: [5xx] }`. A refusal is never folded into `5xx`
+when the code answers it otherwise: `User.updateLastLogin`'s `NOT_FOUND` is answered with its own
+404, so the sign-in flows give it a class of its own, `gone`, to `not_found.account_gone`. An
+`external` effect is not held to the domain, and its class names the error the endpoint answers,
+such as `server_error`.
 
 Every effect has both: a `DONE` transition and at least one `FAIL.<class>` transition. A failure
 the code answers like one of the successes still has its own transition, to that exit: the resume

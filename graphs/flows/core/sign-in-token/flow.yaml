@@ -155,13 +155,14 @@ effects:
 
 failures:
   # each step fails only on a store error; the catch block records user.sign_in_failed with the reason
-  # internal_error, waits out the floor and rethrows, and the error handler answers 500
+  # internal_error, waits out the floor and rethrows, and the error handler answers 500. The one exception is a
+  # user deleted between its read and the lastLoginAt write: NotFoundError declares 404, which the handler answers
   checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   findingUser: { from: User.findById, server: [5xx] }
   issuingAccessToken: { from: tokenSigner, server: [server_error] }
   storingRefreshToken: { from: RefreshToken.create, server: [5xx] }
   recordingSignIn: { from: eventStore, server: [server_error] }
-  updatingLastLogin: { from: User.updateLastLogin, server: [NOT_FOUND, 5xx] }
+  updatingLastLogin: { from: User.updateLastLogin, gone: [NOT_FOUND], server: [5xx] }
 
 # The main story: the portal's server signs a verified user in with the right password.
 main:
@@ -401,18 +402,23 @@ states:
 
   updatingLastLogin:
     title: Record the time of the sign-in on the user
-    source: apps/auth-server/src/app/routes/auth/login.ts:305
+    source: apps/auth-server/src/app/routes/auth/login.ts:336
     invoke: { action: User.updateLastLogin }
     on:
       DONE:
         target: clearingFailures
         say: 'lastLoginAt is written'
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:214
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:284
+      FAIL.gone:
+        target: not_found.account_gone
+        effect: [waitFloor]
+        say: 'the user was deleted after its row was read; the floor is waited out'
+        source: apps/auth-server/src/app/routes/auth/login.ts:395
       FAIL.server:
         target: server_error.store
         effect: [waitFloor]
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/login.ts:341
+        source: apps/auth-server/src/app/routes/auth/login.ts:395
 
   clearingFailures:
     title: Settle the counted attempt
@@ -637,6 +643,26 @@ states:
         code: too_many_requests
         trace_id: the request id
 
+  not_found.account_gone:
+    type: final
+    title: Answer a user deleted during the sign-in as missing
+    description: >-
+      The user's row was deleted, by an admin or the account's own closing, after the password checked out and before
+      lastLoginAt was written. The catch block records user.sign_in_failed with the reason internal_error and waits
+      out the floor, as for a store error, and the error handler answers the 404 NotFoundError declares. The refresh
+      token stored before stays, though the caller never receives it.
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:294
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        title: Not found
+        status: 404
+        detail: "User with id {the user's id} not found"
+        instance: /auth/login
+        code: not_found
+        trace_id: the request id
+
   server_error.store:
     type: final
     title: Fail on a store error
@@ -691,8 +717,8 @@ assertions:
     never: >-
       state in ['too_many_requests.locked_out', 'too_many_requests.ladder_wait', 'service_unavailable.ladder',
       'invalid_credentials.unknown_identifier', 'invalid_credentials.wrong_password',
-      'invalid_credentials.account_not_verified', 'invalid_credentials.account_disabled', 'server_error.store'] and not
-      floorWaited
+      'invalid_credentials.account_not_verified', 'invalid_credentials.account_disabled', 'not_found.account_gone',
+      'server_error.store'] and not floorWaited
     say: >-
       Every refused credential, the lockout, the ladder's refusals and a failure inside the handler answer only once
       500 ms have passed since the request arrived, so the time of the answer does not tell the causes apart

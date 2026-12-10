@@ -221,11 +221,12 @@ effects:
   burnHandle: { set: { handleBurned: true } }
 
 failures:
-  # each step fails only on a store error, which the error handler answers with 500
+  # each step fails only on a store error, which the error handler answers with 500, but for a user deleted between
+  # its read and the lastLoginAt write: NotFoundError declares 404, which the handler answers
   checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   findingUser: { from: User.findById, server: [5xx] }
   creatingSession: { from: browserSessionStore, server: [server_error] }
-  updatingLastLogin: { from: User.updateLastLogin, server: [NOT_FOUND, 5xx] }
+  updatingLastLogin: { from: User.updateLastLogin, gone: [NOT_FOUND], server: [5xx] }
   recordingSignIn: { from: eventStore, server: [server_error] }
   # consumePendingAuthorization swallows a store error, and the resume handler answers the spent handle's 400 page
   consumingHandle: { from: pendingAuthorizationStore, store: [bad_request] }
@@ -597,13 +598,17 @@ states:
 
   updatingLastLogin:
     title: Record the time of the sign-in on the user
-    source: apps/auth-server/src/app/routes/ui/login.ts:512
+    source: apps/auth-server/src/app/routes/ui/login.ts:572
     invoke: { action: User.updateLastLogin }
     on:
       DONE:
         target: recordingSignIn
         say: 'lastLoginAt is written'
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:214
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:284
+      FAIL.gone:
+        target: not_found.account_gone
+        say: 'the user was deleted after its row was read'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:677
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -1033,6 +1038,25 @@ states:
         status: 500
         instance: /ui/login
         code: internal_error
+        trace_id: the request id
+
+  not_found.account_gone:
+    type: final
+    title: Answer a user deleted during the sign-in as missing
+    description: >-
+      The user's row was deleted, by an admin or the account's own closing, after the password checked out and before
+      lastLoginAt was written, and the error handler answers the 404 NotFoundError declares. The session created
+      before stays, though the browser never receives its cookie.
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:294
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        title: Not found
+        status: 404
+        detail: "User with id {the user's id} not found"
+        instance: /ui/login
+        code: not_found
         trace_id: the request id
 
   server_error.store:

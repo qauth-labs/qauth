@@ -769,16 +769,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is not final and has no way out (`state-no-way-out`), a `source:` anchor whose
   file or line is gone (`source-unresolved`), an invoked action or failure code
   the domain does not have, and a graph that uses YAML anchors. The flow graphs
-  move with it: a response two exits share is written out on each, a store
-  error of a domain action is the transport code `5xx`, `AuthorizationCode.mint`
-  names its refusals `session_ended` and `consent_withdrawn`, 57 anchors point
-  at their code again and eight states that named none now do, and five exits
-  and six transitions that no situation reached are reached now that the
-  approval page, the passkey binding, the plugin disable and the password reset
-  may find changed what the code reads again. The check also hashes `apps/auth-server/` and `libs/`, whose files the
-  anchors name. The other three structural rules (a transition never taken, an
-  effect without a failure path, two exits with one response) wait on delurio
-  and stay review items; every flow meets them.
+  move with it: a response two exits share is written out on each, a store error
+  of a domain action is the transport code `5xx`, `AuthorizationCode.mint` names
+  its refusals `session_ended` and `consent_withdrawn`, a user deleted between
+  the sign-in's read and its `lastLoginAt` write ends in the 404 the code
+  answers (`not_found.account_gone`) rather than the 500 exit, the anchors the
+  change touches point at their code again and eight states that named none now
+  do, and five exits and six transitions that no situation reached are reached
+  now that the approval page, the passkey binding, the plugin disable and the
+  password reset may find changed what the code reads again. The check also
+  hashes `apps/auth-server/` and `libs/`, whose files the anchors name. The
+  other three structural rules (a transition never taken, an effect without a
+  failure path, two exits with one response) wait on delurio and stay review
+  items; every flow meets them.
 - **A first-party client gets a refresh token for a code its administrative
   consent let through** ([#958], ADR-017 Decision 9, amended 2026-12-09).
   **Breaking** for an operator's first-party client whose users remembered a
