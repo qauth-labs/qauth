@@ -1130,3 +1130,182 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f "$CONTAINER" || true
+
+  # Reference ceremony app boot smoke test (#571).
+  #
+  # Like portal-smoke: the app's server is our own srvx entry
+  # (apps/ceremony-app/src/node-entry.ts) in front of TanStack Start's server
+  # entry, so this job builds the real image and checks real answers. The start
+  # page renders under /ui/ from a stub Interaction API, with no script; a
+  # hashed asset is immutable and a missing one is a 404 nothing may cache; a
+  # 2 MiB body is refused with 413; a QAuth cookie gets the 400 page and a log
+  # line; and the stylesheet loads nothing from another origin. Not
+  # affected-scoped, for the same reason as docker-smoke.
+  ceremony-smoke:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: qauth/ceremony-app:smoke
+      CONTAINER: qauth-ceremony-app-smoke
+      STUB: qauth-ceremony-smoke-api
+      NETWORK: qauth-ceremony-smoke
+      INTERACTION_ID: aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+
+      # Same context and Dockerfile as the `ceremony-app` service in
+      # docker-compose.yml.
+      - name: Build ceremony-app image
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: docker build -f apps/ceremony-app/Dockerfile -t "$IMAGE" .
+
+      # The stub Interaction API (apps/ceremony-app/checks/interaction-stub.mts)
+      # holds the contract's example interaction; the app reads it over a
+      # network of their own.
+      - name: Start the stub Interaction API and the ceremony app
+        run: |
+          set -euo pipefail
+          docker network create "$NETWORK"
+          docker run -d \
+            --name "$STUB" \
+            --network "$NETWORK" \
+            -v "$GITHUB_WORKSPACE/apps/ceremony-app/checks:/checks:ro" \
+            -e HOST=0.0.0.0 \
+            -e PORT=4431 \
+            node:26-alpine node /checks/interaction-stub.mts
+          docker run -d \
+            --name "$CONTAINER" \
+            --network "$NETWORK" \
+            -p 3000:3000 \
+            -e INTERACTION_API_URL="http://$STUB:4431" \
+            "$IMAGE"
+
+      - name: Check the start page and static assets
+        timeout-minutes: 3
+        run: |
+          set -uo pipefail
+          base=http://localhost:3000
+          page="$RUNNER_TEMP/start.html"
+          status=''
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER")" != "true" ]; then
+              exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$CONTAINER")"
+              echo "::error::ceremony-app container stopped before serving (exit code ${exit_code})."
+              exit 1
+            fi
+            status="$(curl -s -o "$page" -w '%{http_code}' --max-time 5 "$base/ui/interaction/$INTERACTION_ID" || true)"
+            [ "$status" = "200" ] && break
+            sleep 2
+          done
+          if [ "$status" != "200" ]; then
+            echo "::error::GET /ui/interaction/{id} returned ${status:-no response}, expected 200."
+            exit 1
+          fi
+          if ! grep -aq 'data-step="identifier"' "$page"; then
+            echo "::error::GET /ui/interaction/{id} returned 200 but not the start page at its step."
+            exit 1
+          fi
+          if grep -aqi '<script' "$page"; then
+            echo "::error::The start page holds a <script> element; its pages render on the server only."
+            exit 1
+          fi
+          health="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base/health" || true)"
+          if [ "$health" != "200" ]; then
+            echo "::error::GET /health returned ${health:-no response}, expected 200."
+            exit 1
+          fi
+          asset="$(grep -ao '/ui/assets/[^"]*\.css' "$page" | head -n 1)"
+          if [ -z "$asset" ]; then
+            echo "::error::The start page links no /ui/assets/*.css file."
+            exit 1
+          fi
+          css="$RUNNER_TEMP/app.css"
+          hit="$(curl -s -D - -o "$css" --max-time 5 "$base$asset")"
+          if ! printf '%s' "$hit" | head -n 1 | grep -q ' 200'; then
+            echo "::error::GET $asset did not return 200."
+            exit 1
+          fi
+          if ! printf '%s' "$hit" | grep -qi '^cache-control:.*immutable'; then
+            echo "::error::GET $asset is not served as immutable."
+            exit 1
+          fi
+          # Every url() of the stylesheet is a file of its own under /ui/assets/
+          # (the self-hosted fonts): nothing from another origin.
+          foreign="$(grep -ao 'url([^)]*)' "$css" | grep -v "^url([\"']\{0,1\}/ui/assets/" || true)"
+          if [ -n "$foreign" ]; then
+            echo "::error::The stylesheet loads something outside /ui/assets/: $foreign"
+            exit 1
+          fi
+          miss="$(curl -s -D - -o /dev/null --max-time 5 "$base/ui/assets/ceremony-smoke-missing-abcdefgh.css")"
+          if ! printf '%s' "$miss" | head -n 1 | grep -q ' 404'; then
+            echo "::error::A missing asset did not return 404."
+            exit 1
+          fi
+          if ! printf '%s' "$miss" | grep -qi '^cache-control:.*no-store'; then
+            echo "::error::A missing asset's 404 is not served no-store, so a cache may keep it."
+            exit 1
+          fi
+          echo "ceremony-app serves the start page, /health, $asset and a 404 for a missing asset."
+
+      # The app refuses a body declared over 1 MiB (src/server/handler.ts),
+      # and a QAuth cookie must never reach it: the proxy strips them.
+      - name: Check an oversized body and a QAuth cookie are refused
+        timeout-minutes: 2
+        run: |
+          set -uo pipefail
+          base=http://localhost:3000
+          body="$RUNNER_TEMP/oversized-body.bin"
+          head -c 2097152 /dev/zero > "$body"
+          status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -X POST \
+            --data-binary "@$body" "$base/ui/interaction/$INTERACTION_ID" || true)"
+          if [ "$status" != "413" ]; then
+            echo "::error::A 2 MiB POST returned ${status:-no response}, expected 413."
+            exit 1
+          fi
+          page="$RUNNER_TEMP/refused.html"
+          status="$(curl -s -o "$page" -w '%{http_code}' --max-time 5 \
+            -H 'Cookie: __Host-qauth_session=ceremony-smoke' "$base/ui/interaction/$INTERACTION_ID" || true)"
+          if [ "$status" != "400" ]; then
+            echo "::error::A request with __Host-qauth_session returned ${status:-no response}, expected 400."
+            exit 1
+          fi
+          if grep -aq 'data-step=' "$page"; then
+            echo "::error::The 400 answer to a QAuth cookie shows the start page."
+            exit 1
+          fi
+          if ! docker logs "$CONTAINER" 2>&1 | grep -q '"cookies":"__Host-qauth_session"'; then
+            echo "::error::The refused QAuth cookie was not logged."
+            exit 1
+          fi
+          if docker logs "$CONTAINER" 2>&1 | grep -q 'ceremony-smoke'; then
+            echo "::error::The log holds the refused cookie's value."
+            exit 1
+          fi
+          if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER")" != "true" ]; then
+            echo "::error::ceremony-app container stopped after these requests."
+            exit 1
+          fi
+          status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base/ui/interaction/$INTERACTION_ID" || true)"
+          if [ "$status" != "200" ]; then
+            echo "::error::GET /ui/interaction/{id} returned ${status:-no response} afterwards, expected 200."
+            exit 1
+          fi
+          echo "ceremony-app refused a 2 MiB body (413) and a QAuth cookie (400, logged by name) and still serves."
+
+      - name: Dump container diagnostics on failure
+        if: failure()
+        run: |
+          echo "--- docker ps -a ---"
+          docker ps -a
+          echo "--- ceremony-app logs ---"
+          docker logs "$CONTAINER" 2>&1 || true
+          echo "--- stub Interaction API logs ---"
+          docker logs "$STUB" 2>&1 || true
+
+      - name: Stop containers
+        if: always()
+        run: |
+          docker rm -f "$CONTAINER" "$STUB" || true
+          docker network rm "$NETWORK" || true

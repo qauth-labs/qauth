@@ -47,6 +47,22 @@
           ]
         }
       ]
+    },
+    {
+      "project": "ceremony-app",
+      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it. Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts).",
+      "server": {
+        "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
+        "cwd": "apps/ceremony-app",
+        "url": "http://127.0.0.1:4430"
+      },
+      "pages": [
+        { "id": "start", "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
+        {
+          "id": "error",
+          "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+        }
+      ]
     }
   ]
 }

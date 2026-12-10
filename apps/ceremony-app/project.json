@@ -1,0 +1,52 @@
+{
+  "name": "ceremony-app",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/ceremony-app/src",
+  "projectType": "application",
+  "tags": ["scope:app", "type:ceremony"],
+  "targets": {
+    "build": {
+      "outputs": ["{workspaceRoot}/dist/apps/ceremony-app"]
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["build"],
+      "metadata": {
+        "description": "Serve the production build, as the image does: `node server/index.mjs` (src/node-entry.ts, on srvx, with its dependencies bundled). Needs INTERACTION_API_URL; honours PORT (default 3000), HOST and CEREMONY_TRUST_PROXY."
+      },
+      "options": {
+        "command": "node dist/apps/ceremony-app/server/index.mjs"
+      }
+    },
+    "ui-checks": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/apps/ui-checks/**/*",
+        {
+          "externalDependencies": [
+            "@playwright/test",
+            "@axe-core/playwright",
+            "axe-core",
+            "vite",
+            "tailwindcss"
+          ]
+        }
+      ],
+      "options": {
+        "command": "pnpm exec playwright test",
+        "cwd": "apps/ui-checks",
+        "env": {
+          "UI_CHECKS_APP": "ceremony-app"
+        },
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "The UI checks of apps/ui-checks (#557, ADR-020 §5 criteria 6, 7 and 8) on the ceremony app's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, and the visual check against apps/ui-checks/snapshots/ceremony-app. Builds the app and serves it behind checks/serve.mts: a stub Interaction API and a front that sets the reference proxy's /ui/ headers, on 127.0.0.1:4430. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
+      }
+    }
+  }
+}

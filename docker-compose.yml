@@ -577,6 +577,53 @@ services:
         # alone (see `networks:` below).
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.10
 
+  # The reference ceremony app (#571): the sign-in pages under /ui/ of a realm
+  # origin. In a deployment the reverse proxy sends /ui/* of every realm host
+  # to it and strips QAuth's cookies (deploy/reference/proxy); a request that
+  # still carries one gets a 400 page. Its pages answer here too, on port
+  # 3002, without the proxy's headers.
+  ceremony-app:
+    build:
+      context: .
+      dockerfile: apps/ceremony-app/Dockerfile
+    container_name: qauth-ceremony-app
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      HOST: 0.0.0.0
+      # Where the pages read each step. The auth server answers a step read
+      # only on a realm's primary host, and `auth-server` is an endpoint host
+      # of the default realm here (DEFAULT_REALM_ENDPOINT_HOSTS), so with this
+      # default every read is refused with 421 and the page says sign-in is
+      # not available. A deployment sets the realm's public origin. No sign-in
+      # reaches this app in this file anyway: INTERACTION_UI_ENABLED is off.
+      INTERACTION_API_URL: ${CEREMONY_INTERACTION_API_URL:-http://auth-server:3000}
+      # The address of a reverse proxy in front of the app, whose
+      # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
+      # no proxy. Bare form: omitted when unset (see the auth-server's map).
+      CEREMONY_TRUST_PROXY:
+    # Bounded memory, and back up after a crash or an out-of-memory kill.
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - '3002:3000'
+    healthcheck:
+      # GET /health, outside /ui/: the server listens, without rendering a
+      # page or reaching the Interaction API.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    networks:
+      - qauth-network
+
 volumes:
   postgres_data:
   redis_data:

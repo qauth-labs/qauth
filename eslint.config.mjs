@@ -145,6 +145,13 @@ function dependencyChecksConfigs() {
       ignoredDependencies: ['@playwright/test', 'parse5'],
     },
     {
+      files: ['apps/ceremony-app/package.json'],
+      // The reference ceremony app (#571) writes React only as JSX, which
+      // compiles to imports of `react/jsx-runtime` that the rule does not
+      // read; its server renders with react-dom, which needs react.
+      ignoredDependencies: ['react'],
+    },
+    {
       files: ['apps/ui-checks/package.json'],
       // The browser checks of #557: a test harness that is never built,
       // published or deployed, so its src/ and e2e/ are test code whose

@@ -522,11 +522,88 @@ const noRequestAuthority = {
   },
 };
 
+/**
+ * What the ceremony app may not import from the design system: the
+ * interactive entry, its stylesheet, and any path into the library's sources.
+ */
+const NOT_THE_STATIC_ENTRY = /^@qauth-labs\/ui\/(?:interactive(?:[./]|$)|src(?:\/|$))/;
+
+/** The module a string literal or a template literal without expressions names. */
+function literalModule(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? undefined;
+  }
+  return undefined;
+}
+
+/**
+ * `ui-static-entry` (ADR-020 §6, issues #747 and #571): the ceremony app
+ * imports the static entry of `libs/ui` only. `@qauth-labs/ui` renders native
+ * elements that work with no script; `@qauth-labs/ui/interactive` wraps React
+ * Aria Components, which need hydration, and the ceremony app renders its
+ * pages on the server only. Reported, with a module path written as a literal:
+ * an import or re-export of `@qauth-labs/ui/interactive`, of
+ * `@qauth-labs/ui/interactive.css` or of a path under `@qauth-labs/ui/src/`,
+ * type-only ones included, a dynamic `import()`, a `require()`, a type's
+ * `import('…')` and an `import x = require('…')`.
+ *
+ * The Nx tag rule of `.oxlintrc.json` (`type:ceremony`) keeps the app to the
+ * `scope:ui` and `scope:shared` libraries and off the React Aria packages; it
+ * sees projects, not their entry points, so this rule holds the entry. A
+ * module path assembled at run time still passes: this keeps honest code
+ * honest. Takes no options. `apps/ceremony-app/src/ui-entry-rule.test.ts`
+ * lints samples with it.
+ */
+const uiStaticEntry = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Allow the ceremony app the static entry of libs/ui only' },
+    schema: [],
+    messages: {
+      entry:
+        "'{{source}}' is not the static entry of libs/ui. The ceremony app imports '@qauth-labs/ui' only: it renders its pages on the server and never hydrates, and the React Aria components of '@qauth-labs/ui/interactive' need script (ADR-020 §6).",
+    },
+  },
+  create(context) {
+    const check = (node, source) => {
+      if (typeof source === 'string' && NOT_THE_STATIC_ENTRY.test(source)) {
+        context.report({ node, messageId: 'entry', data: { source } });
+      }
+    };
+    return {
+      ImportDeclaration(node) {
+        check(node.source, node.source.value);
+      },
+      ExportNamedDeclaration(node) {
+        if (node.source) check(node.source, node.source.value);
+      },
+      ExportAllDeclaration(node) {
+        check(node.source, node.source.value);
+      },
+      ImportExpression(node) {
+        check(node.source, literalModule(node.source));
+      },
+      CallExpression(node) {
+        check(node, requiredModule(node));
+      },
+      TSImportType(node) {
+        const source = node.source ?? node.argument?.literal ?? node.argument;
+        check(node, literalModule(source));
+      },
+      TSExternalModuleReference(node) {
+        check(node, literalModule(node.expression));
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'qauth' },
   rules: {
     'no-restricted-syntax': noRestrictedSyntax,
     'no-direct-network': noDirectNetwork,
     'no-request-authority': noRequestAuthority,
+    'ui-static-entry': uiStaticEntry,
   },
 };
