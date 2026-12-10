@@ -189,6 +189,12 @@ describe('the request rules', () => {
       '/%5F%73%65%72%76%65%72%46%6E/abc',
       '/_serverFn%2Fabc',
       '/%5FserverFn%2F..%2F..%2Fsigned-out',
+      // Decoded, these are no path of the console: a tab, a line feed or a
+      // carriage return dropped leaves `//`, which names a host.
+      '/%09/',
+      '/%0A/',
+      '/%0D%0A/evil.example',
+      '/%09/evil.example/signed-out',
     ]) {
       const response = await handler(new Request(`https://account.example${path}`));
       expect(response.status, path).toBe(404);
@@ -210,6 +216,29 @@ describe('the request rules', () => {
     ]) {
       expect(reachesServerFunctions(path), path).toBe(false);
     }
+  });
+
+  it('answer a rule that throws with a 500 error page that carries the headers', async () => {
+    const logged: unknown[][] = [];
+    const handler = createConsoleHandler({
+      assets: () => {
+        throw new Error('the asset server failed');
+      },
+      render: () => new Response('<p>page</p>'),
+      log: (...line) => logged.push(line),
+      newTraceId: () => TRACE_ID,
+      newNonce: () => NONCE,
+    });
+    const response = await handler(new Request('https://account.example/assets/app-abcdefgh.css'));
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    for (const name of SECURITY_HEADERS) {
+      expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
+    }
+    expect(await response.text()).toContain(TRACE_ID);
+    expect(logged).toEqual([
+      ['error', 'a request failed', { traceId: TRACE_ID, error: 'Error: the asset server failed' }],
+    ]);
   });
 
   it('answer a renderer that throws with a 500 error page and a log line', async () => {

@@ -39,7 +39,7 @@ function decodeStretch(stretch: string): string {
  * between the `%25` and `%5C` escapes, which stay as they are, then the
  * result read again as a URL), so `/%5FserverFn/…` reaches `/_serverFn/…`.
  * This decodes the same way, and takes a path whose raw or decoded form
- * starts with `/_serverFn`.
+ * starts with `/_serverFn`, or whose decoded form is no path of this origin.
  */
 export function reachesServerFunctions(pathname: string): boolean {
   if (pathname.startsWith(SERVER_FN_PREFIX)) return true;
@@ -48,7 +48,16 @@ export function reachesServerFunctions(pathname: string): boolean {
     .map((part, index) => (index % 2 === 1 ? part : decodeStretch(part)))
     .join('')
     .replace(/^\/+/, '/');
-  return new URL(decoded, 'http://console.invalid').pathname.startsWith(SERVER_FN_PREFIX);
+  try {
+    const url = new URL(decoded, 'http://console.invalid');
+    // A decoded path the URL parser reads as another host (a tab, line feed or
+    // carriage return dropped from `/%0A/host` leaves `//host`) is no page of
+    // the console either.
+    return url.host !== 'console.invalid' || url.pathname.startsWith(SERVER_FN_PREFIX);
+  } catch {
+    // No URL has this path: no page of the console answers it.
+    return true;
+  }
 }
 
 /**
@@ -106,7 +115,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    line.
  *
  * Every answer, whichever rule gave it, carries the security headers of
- * `headers.ts`, with a nonce made for it alone. Each request runs in its own
+ * `headers.ts`, with a nonce made for it alone; a rule that throws gives the
+ * `500` error page and a log line. Each request runs in its own
  * request context (`request-context.ts`) with that nonce and a fresh trace
  * id, which an error page shows and the log lines carry.
  */
@@ -121,7 +131,18 @@ export function createConsoleHandler(
     const traceId = makeTraceId();
     const nonce = makeNonce();
     return runInRequest({ traceId, nonce, log }, async () => {
-      const response = await answer(request, traceId);
+      let response: Response;
+      try {
+        response = await answer(request, traceId);
+      } catch (error) {
+        // A fault of a rule itself, not of a page: the request still gets the
+        // error page, with the headers every answer carries.
+        log('error', 'a request failed', {
+          traceId,
+          error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
+        });
+        response = errorResponse('unavailable', 500, traceId);
+      }
       return withSecurityHeaders(response, nonce);
     });
   };
