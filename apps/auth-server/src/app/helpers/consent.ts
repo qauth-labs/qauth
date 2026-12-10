@@ -6,7 +6,7 @@ import {
 
 import { env } from '../../config/env';
 import { isAgentClient } from './client-resolution';
-import { isDangerousScope } from './step-up';
+import { isDangerousScope, isReservedAdminScope } from './step-up';
 
 /**
  * Minimal view of an oauth_clients row consumed by the consent-screen
@@ -145,7 +145,9 @@ export function administrativeConsentScopes(
  * set is then the whole request. Nothing else widens it: any client whose
  * profile does not resolve (no profile, a row that breaks the profile's
  * rules, a policy that does not parse) gets `null`, and a dangerous scope
- * gets `null` for every client, so the screen shows it.
+ * gets `null` for every client, so the screen shows it. Every reserved admin
+ * scope (`qauth:admin:*`) is dangerous (#959): the administrative consent
+ * never covers an admin sign-in.
  *
  * `prompt=consent` is not read here: `evaluateStepUp` turns it into
  * `requiresConsent`, which every caller checks before it skips the screen.
@@ -188,8 +190,9 @@ export type ConsentBasis = 'user' | 'administrative';
  * resolves now (fail-closed `resolveFirstPartyProfile`), and no scope is
  * dangerous (`isDangerousScope`) or a reserved admin scope (`qauth:admin:*`).
  * The maintainer's decision on #959 classes every reserved admin scope as
- * dangerous; this check refuses them itself, whatever `isDangerousScope` says,
- * so an admin token never gets a family without a stored consent.
+ * dangerous, and `isDangerousScope` holds it; this check refuses them itself
+ * as well, so a deployment that overrides `isDangerousScope` still never gives
+ * an admin token a family without a stored consent.
  *
  * `/oauth/token` asks it of a code minted under an administrative consent
  * before it starts a family without a stored consent, and the refresh grant
@@ -206,11 +209,6 @@ export function administrativeConsentStands(
   if (isAgentClient(client)) return false;
   if (resolveFirstPartyProfile(client) === null) return false;
   return !scopes.some((scope) => isDangerousScope(scope) || isReservedAdminScope(scope));
-}
-
-/** Whether `scope` is in the reserved admin namespace, `qauth:admin:*` (#959). */
-function isReservedAdminScope(scope: string): boolean {
-  return scope.startsWith('qauth:admin:');
 }
 
 /**
