@@ -58,7 +58,7 @@ x-qauth-shared-environment: &qauth-shared-environment
   # Seeds of the realm the first boot creates; the realm's row owns them after.
   ALLOW_SIGN_UP: ${ALLOW_SIGN_UP:-false}
   # The signing mode describes what the signer issues, so every node sets it.
-  # Hybrid signing is on by default since 0.3.0 (#1195): the signer generates a
+  # Hybrid signing is on by default since 0.2.11 (#1195): the signer generates a
   # P-384, ML-DSA-87 and SLH-DSA-SHA2-128f key set for the realm, and its access
   # tokens carry all three signatures. To sign classical tokens only, set
   # HYBRID_SIGNING_ENABLED=false and SIGNING_ALGORITHM_MODE=ecdsa-p384.

@@ -47,7 +47,7 @@ export const KEY_ROTATION_KEYS = defineKeys([
     digestRoles: ['signer'],
     owner: 'testing',
     default: null,
-    since: '0.3.0',
+    since: '0.2.11',
     developmentOnly: true,
     docs: "Test support for a test of the key rotation, refused unless `NODE_ENV` is `test`: the length in seconds (10 to 86400) of the day the three rotation windows count in, with the rotation job run four times such a day, while what a replaced key must outlive (a token's, a session's or a stored value's lifetime) stays in real time.",
   },

@@ -44,7 +44,7 @@ export const INTERNAL_LISTENER_KEYS = defineKeys([
     digest: 'node',
     owner: 'server',
     default: 'false',
-    since: '0.3.0',
+    since: '0.2.10',
     docs: 'A downgrade: let the internal listener and the internal client fall back to the classical X25519 key exchange with a peer that cannot do the hybrid post-quantum X25519MLKEM768, such as a metrics scraper built without ML-KEM; off, internal traffic is X25519MLKEM768 only and such a peer fails the handshake, and on, traffic recorded from that peer can be decrypted once X25519 is broken.',
   },
 ]);

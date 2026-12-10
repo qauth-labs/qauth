@@ -12,7 +12,7 @@ who run resource servers have the
 [PQC Verifier Guide](/operate/pqc-verifier-guide/); this page says where they
 have to act, and when.
 
-Hybrid signing is on by default since 0.3.0
+Hybrid signing is on by default since 0.2.11
 ([#1195](https://github.com/qauth-labs/qauth/issues/1195)). A realm's token
 keys are a set of three under one `pair_id`: an ECDSA P-384 key, an ML-DSA-87
 key and an SLH-DSA-SHA2-128f key, as the 2026-12-05 amendments to
@@ -101,7 +101,7 @@ SIGNING_ALGORITHM_MODE=ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f
 ```
 
 - `HYBRID_SIGNING_ENABLED` turns hybrid signing on. Its default is `true` since
-  0.3.0; it was `false` before.
+  0.2.11; it was `false` before.
 - `SIGNING_ALGORITHM_MODE` names the signature algorithms the deployment may
   use, and the ones a realm's new keys get. Unset, it follows the switch:
   `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` with hybrid signing on,
@@ -451,7 +451,7 @@ Two modes add the hash-based signature
 ([#1248](https://github.com/qauth-labs/qauth/issues/1248)):
 `ecdsa-p384+ml-dsa-87+slh-dsa-sha2-128f` and
 `ecdsa-p384+ml-dsa-65+slh-dsa-sha2-128f`. The first is the default since
-0.3.0 ([#1195](https://github.com/qauth-labs/qauth/issues/1195)). With hybrid
+0.2.11 ([#1195](https://github.com/qauth-labs/qauth/issues/1195)). With hybrid
 signing on and one of them in `SIGNING_ALGORITHM_MODE`, every new hybrid key
 set has three keys under one `pair_id`: the P-384 key, the ML-DSA key and an
 SLH-DSA-SHA2-128f key

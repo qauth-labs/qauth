@@ -41,7 +41,7 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     // ADR-022 §6 (#1232): every way a verifier gets the signature is always
     // on, so the setting no longer chooses anything.
     name: 'PQC_TOKEN_DELIVERY',
-    removedIn: '0.3.0',
+    removedIn: '0.2.11',
     replacement:
       "A hybrid token's ML-DSA-65 signature reaches a verifier through every way at once, and no setting chooses among them: introspection returns it as pqc_signature, and GET /pqc/signature on the realm's issuer serves it by the digest of the token's JWS Signing Input (ADR-022).",
   },

@@ -1,6 +1,6 @@
 ---
 title: PQC Verifier Guide
-description: How token verifiers behave with hybrid post-quantum signing (ADR-005), on by default since 0.3.0 — what changes, what doesn't, and what to do if you validate the PQC signatures.
+description: How token verifiers behave with hybrid post-quantum signing (ADR-005), on by default since 0.2.11 — what changes, what doesn't, and what to do if you validate the PQC signatures.
 sidebar:
   order: 6
 lastVerified: '2026-12-08'
@@ -14,7 +14,7 @@ off, how each realm moves to its key set, what to size and what to
 watch.
 
 > **TL;DR for existing integrators: accept `ES384`.** Hybrid signing is on by
-> default since 0.3.0, and a realm's tokens move from `EdDSA` to `ES384` once
+> default since 0.2.11, and a realm's tokens move from `EdDSA` to `ES384` once
 > (#1195). The bearer token stays an ordinary classical JWS that
 > stock JOSE libraries validate byte-for-byte, so a classical verifier keeps
 > working once its algorithm list holds `ES384`. Read on only if you want to
@@ -33,7 +33,7 @@ access tokens whenever it's on, each with its detached PQC signature beside it
 in the response (`access_token_pqc_signature`), and `POST /oauth/introspect`
 returns the detached PQC component for a hybrid token (see
 [OAuth 2.1 Flow → Introspection](/integrate/oauth-flow/#token-introspection-rfc-7662)).
-It is **on by default since 0.3.0** (`HYBRID_SIGNING_ENABLED=true`, #1195),
+It is **on by default since 0.2.11** (`HYBRID_SIGNING_ENABLED=true`, #1195),
 and an operator may turn it off. A realm's token keys are a set of three under
 one `pair_id`: an ECDSA P-384 key, an ML-DSA-87 key and an SLH-DSA-SHA2-128f
 key. Its access tokens are `ES384` JWSs with `pqc_ver`
@@ -147,7 +147,7 @@ libraries do: they select the `EC`/`ES384` key by `alg`/`kid`, skip the `AKP`
 entries, and ignore the `pqc_algs` member they do not know. Some refuse the
 whole JWKS instead. Test each classical-only verifier against a realm JWKS
 with its `AKP` keys before the server is upgraded: from the first boot of
-0.3.0 every realm publishes them. Once a verifier takes the JWKS, the `AKP`
+0.2.11 every realm publishes them. Once a verifier takes the JWKS, the `AKP`
 entries never affect the classical verification.
 
 The `AKP` entries carry **only** the public key (`pub`); they never contain
@@ -234,7 +234,7 @@ bench holds each number to. Accordingly:
 The server keeps each signature under that digest for the token's lifetime
 (`apps/auth-server/src/app/helpers/pqc-signature-store.ts`). No setting chooses
 how a verifier gets it: `PQC_TOKEN_DELIVERY`, whose only value was `reference`,
-was removed in 0.3.0, and `PQC_SELF_CONTAINED_ACK` in 0.2.4. Either one, set,
+was removed in 0.2.11, and `PQC_SELF_CONTAINED_ACK` in 0.2.4. Either one, set,
 stops the boot. Before 0.2.4 both were accepted and ignored: the signature was
 delivered by introspection whatever they said.
 
@@ -400,7 +400,7 @@ SLH-DSA-SHA2-128f (FIPS 205), over the same JWS signing-input. SLH-DSA rests on
 its hash function alone, so a token holds while either post-quantum signature
 holds. `@qauth-labs/core-crypto` signs and verifies it since #1247; the server
 signs it with every key set that has an SLH-DSA key (#1248), the default set
-since 0.3.0 (#1195).
+since 0.2.11 (#1195).
 
 - **The header.** Two more non-critical protected-header members name it:
   `pqc_hbs_alg`, the hash-based algorithm (`SLH-DSA-SHA2-128f`, the only one
@@ -448,7 +448,7 @@ to the individual `-prabel-` draft) — and would be pinned under its own consta
       JWKS. You will simply skip the `AKP` entries.
 - [ ] You pin the accepted algorithms (you should already — it blocks `alg`
       confusion). The bearer token's `alg` stays the realm's classical one
-      under hybrid: `ES384` by default since 0.3.0, or `EdDSA` for a realm
+      under hybrid: `ES384` by default since 0.2.11, or `EdDSA` for a realm
       that has not moved yet (#1245, #1195). Add `ES384` to your list before
       the server you trust upgrades: a realm's new key is published at once
       and signs 7 days later. `@qauth-labs/resource-guard` accepts both by

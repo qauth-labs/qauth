@@ -193,7 +193,7 @@ server → 200  ✅  (resource-guard verified signature, issuer, audience, scope
 ## ES384 tokens
 
 A QAuth realm signs its tokens with a P-384 key (`ES384`), the default since
-QAuth 0.3.0 (#1195), or with an Ed25519 key (`EdDSA`) until it moves to one. A hybrid token's classical signature is either one;
+QAuth 0.2.11 (#1195), or with an Ed25519 key (`EdDSA`) until it moves to one. A hybrid token's classical signature is either one;
 its post-quantum signature is checked the same way. This release accepts both
 by default, for access tokens and for security event tokens.
 
@@ -420,7 +420,7 @@ another way.
 ## Hybrid post-quantum tokens
 
 With hybrid signing on (`HYBRID_SIGNING_ENABLED`, ADR-005, on by default
-since QAuth 0.3.0, #1195), QAuth signs every access token with the realm's
+since QAuth 0.2.11, #1195), QAuth signs every access token with the realm's
 key set: an ordinary JWS, signed with the realm's classical key (P-384 by
 default, Ed25519 for a realm that has not moved yet), whose signed header
 carries `pqc_ver`, `pqc_alg` and `pqc_kid`, and a detached ML-DSA signature

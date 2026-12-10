@@ -34,7 +34,7 @@ export const SERVICE_ROLE_KEYS = defineKeys([
     digest: 'node',
     owner: 'key-custody',
     default: null,
-    since: '0.3.0',
+    since: '0.2.7',
     docs: "The subject alternative name the signer service's certificate must hold, a DNS name or a URI such as a SPIFFE ID, for a process that calls the signer at `SIGNER_URL`: the URL's host name when unset, and required when that host is an IP address; a call to a server whose certificate does not hold it is refused before any byte is sent.",
   },
   {

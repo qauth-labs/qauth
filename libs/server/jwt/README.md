@@ -428,7 +428,7 @@ isValidRefreshTokenFormat('invalid'); // false
 ### Hybrid post-quantum signing (ADR-005)
 
 Alongside the classical API above, this library exposes a hybrid surface,
-used while `HYBRID_SIGNING_ENABLED` is on, its default since 0.3.0 (#1195). A
+used while `HYBRID_SIGNING_ENABLED` is on, its default since 0.2.11 (#1195). A
 hybrid token **is** an ordinary classical compact JWS — the post-quantum
 signatures are detached and carried alongside it, never inside the compact
 string — so classical verifiers are unaffected. See the

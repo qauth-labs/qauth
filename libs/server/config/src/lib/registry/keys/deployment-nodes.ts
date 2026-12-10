@@ -12,7 +12,7 @@ export const DEPLOYMENT_NODE_KEYS = defineKeys([
     digest: 'node',
     owner: 'server',
     default: 'false',
-    since: '0.3.0',
+    since: '0.2.7',
     docs: "Let this node boot, with a warning in place of the refusal, when its configuration digest differs from a running node's of the same release, for the window of a planned change of a setting every node shares; turn it off once every node runs the new value.",
   },
 ]);

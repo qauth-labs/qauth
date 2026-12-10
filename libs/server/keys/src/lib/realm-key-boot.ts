@@ -517,7 +517,7 @@ async function moveKeySet<Tx>(
         ? `The key store does not hold this key yet: boot once with HYBRID_SIGNING_ENABLED=false, which imports it, then remove ${named} and boot again with hybrid signing on, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to (removing ${named} now would start the realm on new keys, and the tokens this key signed would stop verifying); `
         : `Remove ${named}, and the realm moves to a ${move.algorithm} hybrid key set it generates, published ahead for KEY_PREPUBLISH_DAYS and then switched to; `;
       throw new InvalidConfigurationError(
-        `${named} holds the realm's ${fromAlgorithm} token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.3.0). ` +
+        `${named} holds the realm's ${fromAlgorithm} token key, which has no ML-DSA partner, and hybrid signing is on (HYBRID_SIGNING_ENABLED, on by default since 0.2.11). ` +
           `QAuth moves a realm to a new hybrid key set only from keys it holds itself, never from a key a variable holds. ` +
           wayOut +
           `or set HYBRID_SIGNING_ENABLED=false to keep signing classical tokens with this key.`,

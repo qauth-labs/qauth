@@ -213,7 +213,7 @@ realm's own policies from the realm row (#528).
 
 Post-quantum hybrid signing ([ADR-005](../../../docs/adr/005-pqc-hybrid-signing.md),
 [ADR-022](../../../docs/adr/022-pqc-signature-delivery.md)). **On by default**
-since 0.3.0 (#1195): `HYBRID_SIGNING_ENABLED` is `true`, and
+since 0.2.11 (#1195): `HYBRID_SIGNING_ENABLED` is `true`, and
 `SIGNING_ALGORITHM_MODE`, unset, follows it.
 
 | Variable                 | Type    | Default                                                                   | Description                                                                                                                                         |
@@ -224,7 +224,7 @@ since 0.3.0 (#1195): `HYBRID_SIGNING_ENABLED` is `true`, and
 | `JWT_MLDSA_KID`          | string  | —                                                                         | `kid` for the ML-DSA key published in JWKS                                                                                                          |
 | `ML_DSA_BACKEND`         | enum    | `native`                                                                  | `native`, or `typescript` to let a signer start without the native binding                                                                          |
 
-`PQC_TOKEN_DELIVERY` (removed in 0.3.0) and `PQC_SELF_CONTAINED_ACK` (removed
+`PQC_TOKEN_DELIVERY` (removed in 0.2.11) and `PQC_SELF_CONTAINED_ACK` (removed
 in 0.2.4) are removed keys: set, they stop the boot (`registry/removed.ts`).
 
 ### federationEnvSchema
