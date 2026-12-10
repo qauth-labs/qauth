@@ -79,7 +79,7 @@ interface Sample {
   readonly code: string;
 }
 
-const HEAD = `declare const t: (key: string) => string;\ndeclare const ok: boolean;\ndeclare const Card: (props: { title?: string; label?: string; children?: unknown }) => null;\n`;
+const HEAD = `declare const t: (key: string) => string;\ndeclare const ok: boolean;\ndeclare const n: number;\ndeclare const Card: (props: Record<string, unknown>) => null;\ndeclare const ui: { Card: typeof Card };\n`;
 
 const SAMPLES: readonly Sample[] = [
   { kind: 'refused', what: 'text between tags', code: 'export const A = () => <p>Sign in</p>;\n' },
@@ -139,6 +139,41 @@ const SAMPLES: readonly Sample[] = [
     code: 'export const A = () => <><input placeholder="Email" /><img alt="Logo" src="/x.svg" /></>;\n',
   },
   {
+    kind: 'refused',
+    what: 'a side of a +',
+    code: "export const A = () => <p>{'Step ' + n}</p>;\n",
+  },
+  {
+    kind: 'refused',
+    what: 'prose as a prop of a component',
+    code: 'export const A = () => <Card description="It expired." action="Go back to the app" />;\n',
+  },
+  {
+    kind: 'refused',
+    what: 'a capitalized word as a prop of a component',
+    code: 'export const A = () => <ui.Card traceIdLabel="Trace" />;\n',
+  },
+  {
+    kind: 'refused',
+    what: 'the value of a submit button',
+    code: 'export const A = () => <input type="submit" value="Sign in" />;\n',
+  },
+  {
+    kind: 'allowed',
+    what: 'a prop of a component that names something',
+    code: 'export const A = () => <Card variant="primary" layout="phone-first" kind="not-found" as="span" />;\n',
+  },
+  {
+    kind: 'allowed',
+    what: 'styling, addresses and ids on a component',
+    code: 'export const A = () => <Card className="flex gap-4" href="/ui/Error page" id="Main" aria-labelledby="a b" data-note="Not text." />;\n',
+  },
+  {
+    kind: 'allowed',
+    what: 'the value of an input that is not a button',
+    code: 'export const A = () => <input type="hidden" name="step" value="Consent given" />;\n',
+  },
+  {
     kind: 'allowed',
     what: 'text from the catalog',
     code: "export const A = () => <p title={t('ceremony.title')}>{t('ceremony.title')}</p>;\n",
@@ -157,11 +192,6 @@ const SAMPLES: readonly Sample[] = [
     kind: 'allowed',
     what: 'a string outside the JSX',
     code: "export const title = 'Sign in';\nexport const A = () => <p>{title}</p>;\n",
-  },
-  {
-    kind: 'allowed',
-    what: 'another prop of a component, which the rule cannot tell from a value',
-    code: 'export const A = () => <Card label="primary" />;\n',
   },
 ];
 
