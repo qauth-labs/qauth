@@ -12,6 +12,7 @@ import {
   REDIRECT_URI,
 } from '../testing/fake-authorization-server.js';
 import { type ClientConfig, createClient, type Logger, type QAuthClient } from './client.js';
+import { dpopProof, generateDpopKey } from './dpop.js';
 import { ConfigurationError, LoginError, LogoutTokenError, TokenError } from './errors.js';
 
 /**
@@ -334,6 +335,18 @@ describe('DPoP', () => {
     );
     expect(error).toBeInstanceOf(LoginError);
     expect((error as LoginError).code).toBe('dpop_unsupported');
+  });
+
+  it('puts only the public key in a proof header', async () => {
+    const key = await generateDpopKey();
+    // A key a caller built with its private JWK as the public one too.
+    const proof = await dpopProof(
+      { ...key, publicJwk: key.privateJwk },
+      { method: 'POST', url: 'https://issuer.example.com/oauth/token' }
+    );
+    const { jwk } = decodeProtectedHeader(proof);
+    expect(jwk).toEqual(key.publicJwk);
+    expect(jwk).not.toHaveProperty('d');
   });
 
   it('refuses an algorithm it does not offer', async () => {

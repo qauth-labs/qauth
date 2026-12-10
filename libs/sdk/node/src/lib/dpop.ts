@@ -125,8 +125,10 @@ export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promis
     claims['ath'] = base64urlEncode(await sha256(request.accessToken));
   }
   if (request.nonce !== undefined) claims['nonce'] = request.nonce;
+  // Only the public members go into the header: a key a caller built with
+  // its private JWK in both places would otherwise send `d` with every proof.
   return new SignJWT(claims)
-    .setProtectedHeader({ typ: 'dpop+jwt', alg: key.algorithm, jwk: key.publicJwk })
+    .setProtectedHeader({ typ: 'dpop+jwt', alg: key.algorithm, jwk: publicPart(key.publicJwk) })
     .sign(await signingKeyOf(key));
 }
 
