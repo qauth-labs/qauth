@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { rfc3339 } from '../../api-conventions/time';
@@ -12,8 +12,11 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
-import { PERMISSION_REGISTRY } from '../../helpers/admin-permissions';
-import { BUILT_IN_ROLES, builtInRoleNameOf } from '../../helpers/admin-roles';
+import { callerPermissionsOnRealm } from '../../helpers/admin-authority';
+import { grantedPermissionIds, grantFitsRealmRule } from '../../helpers/admin-grant-rules';
+import { PERMISSION_REGISTRY, withinCallerRealm } from '../../helpers/admin-permissions';
+import { BUILT_IN_ROLES, builtInRoleNameOf, effectivePermissions } from '../../helpers/admin-roles';
+import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { AdministrationConflictError } from '../../helpers/administration-errors';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import type { AdminCaller } from '../pipeline';
@@ -126,6 +129,14 @@ async function readGrantRole(
         'The request names an admin role that does not exist.'
       );
     }
+    if (name === UNATTENDED_ROLE) {
+      // ADR-019 Decision 7 (amended 2026-11-16): the operator grants it on
+      // the host, on one named realm, as the service-accounts command does.
+      throw new UnprocessableContentError(
+        [{ pointer: '/role/builtIn', message: `${UNATTENDED_ROLE} is granted on the host only` }],
+        'The request names an admin role the admin API does not grant.'
+      );
+    }
     return { kind: 'built-in', name, permissions: [...BUILT_IN_ROLES[name].permissionIds] };
   }
   const role = await server.repositories.adminRoles.findById(realm.id, reference.customRoleId, tx);
@@ -142,8 +153,8 @@ async function readGrantRole(
 /**
  * The realm a grant covers, as the request names it, by the realm rule of
  * #510: an account of the realm holds grants on its own realm; an account of
- * the operator realm, on any realm or on every realm (`*`). `account-closer`
- * is granted on one realm, never on every realm (#1090).
+ * the operator realm, on any realm or on every realm (`*`). A custom role is
+ * its realm's: it is granted on that realm only.
  *
  * @throws UnprocessableContentError for a target the rule refuses, or a realm
  *   that does not exist
@@ -169,19 +180,178 @@ async function readGrantTarget(
       'an account of a realm other than the operator realm holds grants on its own realm only'
     );
   }
-  if (target === EVERY_REALM) {
-    if (role.kind === 'built-in' && role.name === UNATTENDED_ROLE) {
-      return refused(`${UNATTENDED_ROLE} is granted on one realm, never on every realm`);
-    }
-    return EVERY_REALM;
-  }
-  const other = await server.repositories.realms.findById(target, tx);
-  if (other === undefined) return refused('names no realm');
   if (role.kind === 'custom') {
     // A custom role is its realm's: it is granted for that realm only.
     return refused('a custom role is granted on its own realm only');
   }
+  if (target === EVERY_REALM) return EVERY_REALM;
+  const other = await server.repositories.realms.findById(target, tx);
+  if (other === undefined) return refused('names no realm');
   return other.id;
+}
+
+/**
+ * The caller whose own grants bound what an administration operation gives
+ * (#1320): an admin gives no one, itself included, more than it holds.
+ */
+export type Granter = Pick<AdminCaller, 'issuerRealm' | 'userId' | 'operator'>;
+
+/** A realm a grant covers, or every realm. */
+type GrantTarget = Pick<Realm, 'id' | 'isOperator'> | typeof EVERY_REALM;
+
+/**
+ * What `granter` holds through its own live grants on `target`: its roles'
+ * permissions, whatever its token's scopes. On every realm, only what its
+ * grants on every realm give.
+ */
+async function heldPermissions(
+  server: StateServer,
+  granter: Granter,
+  target: GrantTarget,
+  tx?: Transaction
+): Promise<ReadonlySet<string>> {
+  if (target !== EVERY_REALM) {
+    return callerPermissionsOnRealm(server, granter, target, ADMIN_SCOPE_LIST, { tx });
+  }
+  if (!granter.operator) return new Set<string>();
+  const live = await server.repositories.adminGrants.listLive(
+    granter.issuerRealm.id,
+    granter.userId,
+    tx
+  );
+  return effectivePermissions(
+    live
+      .filter(
+        (grant) =>
+          grant.grant.targetRealmId === null && grantFitsRealmRule(grant, granter.issuerRealm)
+      )
+      .flatMap((grant) => grantedPermissionIds(grant)),
+    ADMIN_SCOPE_LIST
+  );
+}
+
+/** The realm `targetRealmId` names, or every realm; `undefined` for one that is gone. */
+async function grantTargetOf(
+  server: StateServer,
+  realm: Realm,
+  targetRealmId: string | null,
+  tx?: Transaction
+): Promise<GrantTarget | undefined> {
+  if (targetRealmId === null || targetRealmId === EVERY_REALM) return EVERY_REALM;
+  if (targetRealmId === realm.id) return realm;
+  return server.repositories.realms.findById(targetRealmId, tx);
+}
+
+/**
+ * Refuse `permissions`, given to an account of `realm` on `target`, unless
+ * `granter` holds every one of them there. Only what the account could use
+ * counts: a grantable permission, and for an account outside the operator
+ * realm none of those only an operator-realm admin uses (#694).
+ *
+ * @throws ForbiddenError naming what the caller lacks
+ */
+async function refuseBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Pick<Realm, 'isOperator'>,
+  permissions: readonly string[],
+  target: GrantTarget | undefined,
+  tx: Transaction | undefined,
+  what: string
+): Promise<void> {
+  const given = withinCallerRealm(
+    new Set(permissions.filter((id) => PERMISSION_REGISTRY.isGrantable(id))),
+    realm.isOperator,
+    PERMISSION_REGISTRY
+  );
+  if (given.size === 0) return;
+  const held =
+    target === undefined ? new Set<string>() : await heldPermissions(server, granter, target, tx);
+  const lacking = [...given].filter((id) => !held.has(id)).sort();
+  if (lacking.length > 0) {
+    const where = target === EVERY_REALM ? 'on every realm' : 'on the realm it covers';
+    throw new ForbiddenError(
+      `${what} gives permissions the caller does not hold ${where}: ${lacking.join(', ')}`
+    );
+  }
+}
+
+/**
+ * Refuse a grant, of `admins.create` or `adminGrants.create`, that gives
+ * what `granter` does not hold on the realm it covers.
+ */
+export async function refuseGrantBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  state: AdminCreationState,
+  tx?: Transaction
+): Promise<void> {
+  const target = await grantTargetOf(server, realm, state.targetRealmId, tx);
+  await refuseBeyondGranter(
+    server,
+    granter,
+    realm,
+    state.role.permissions,
+    target,
+    tx,
+    'The grant'
+  );
+}
+
+/**
+ * Refuse a change of the credentials of an admin that holds more than
+ * `granter`: whoever replaces an admin's passkey can sign in as that admin,
+ * so the caller holds, on the realm each live grant of the account covers,
+ * everything that grant gives.
+ */
+export async function refuseCredentialsBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  accountId: string,
+  tx?: Transaction
+): Promise<void> {
+  const live = await server.repositories.adminGrants.listLive(realm.id, accountId, tx);
+  for (const grant of live) {
+    if (!grantFitsRealmRule(grant, realm)) continue;
+    const target = await grantTargetOf(server, realm, grant.grant.targetRealmId, tx);
+    await refuseBeyondGranter(
+      server,
+      granter,
+      realm,
+      grantedPermissionIds(grant),
+      target,
+      tx,
+      "A change of this admin's credentials"
+    );
+  }
+}
+
+/** A custom role as {@link refuseRoleBeyondGranter} compares it. */
+export interface RoleGives {
+  readonly permissions: readonly string[];
+  readonly disabled: boolean;
+}
+
+/**
+ * Refuse a custom role, created or changed, that gives what `granter` does
+ * not hold on the realm: every permission it lists that it did not give
+ * before (`before`: the role as it stands, `null` for a new one). Disabling
+ * a role gives nothing.
+ */
+export async function refuseRoleBeyondGranter(
+  server: StateServer,
+  granter: Granter,
+  realm: Realm,
+  before: RoleGives | null,
+  after: RoleGives,
+  tx?: Transaction
+): Promise<void> {
+  if (after.disabled) return;
+  const gave = new Set(before === null || before.disabled ? [] : before.permissions);
+  const added = after.permissions.filter((id) => !gave.has(id));
+  await refuseBeyondGranter(server, granter, realm, added, realm, tx, 'The role');
 }
 
 /** An account of the realm, as the approver of a change of its grants is shown it. */
@@ -645,13 +815,18 @@ function bodyOf<Body>(input: ClassifyInput): Body {
 // body name, in the realm the authority stage resolved, read in the
 // handler's transaction inside one (`approvals.create` files from its own).
 
-const loadAdminCreation = (request: FastifyRequest, input: ClassifyInput) =>
-  readAdminCreationState(
+const loadAdminCreation = async (request: FastifyRequest, input: ClassifyInput) => {
+  const caller = callerOf(request, IDS.createAdmin);
+  const tx = request.adminPipeline?.transaction;
+  const state = await readAdminCreationState(
     request.server,
-    callerOf(request, IDS.createAdmin).targetRealm,
+    caller.targetRealm,
     bodyOf<AdminCreationBody>(input),
-    request.adminPipeline?.transaction
+    tx
   );
+  await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  return state;
+};
 
 const loadAdminDeletion = (request: FastifyRequest, input: ClassifyInput) =>
   readAdminDeletionState(
@@ -661,23 +836,39 @@ const loadAdminDeletion = (request: FastifyRequest, input: ClassifyInput) =>
     request.adminPipeline?.transaction
   );
 
-const loadAdminCredentials = (request: FastifyRequest, input: ClassifyInput) =>
-  readAdminCredentialsState(
+const loadAdminCredentials = async (request: FastifyRequest, input: ClassifyInput) => {
+  const caller = callerOf(request, IDS.updateAdminCredentials);
+  const tx = request.adminPipeline?.transaction;
+  const state = await readAdminCredentialsState(
     request.server,
-    callerOf(request, IDS.updateAdminCredentials).targetRealm,
+    caller.targetRealm,
     pathParam(input, 'accountId'),
     bodyOf<AdminCredentialsBody>(input),
-    request.adminPipeline?.transaction
+    tx
   );
-
-const loadGrantCreation = (request: FastifyRequest, input: ClassifyInput) =>
-  readGrantCreationState(
+  await refuseCredentialsBeyondGranter(
     request.server,
-    callerOf(request, IDS.createGrant).targetRealm,
+    caller,
+    caller.targetRealm,
+    state.accountId,
+    tx
+  );
+  return state;
+};
+
+const loadGrantCreation = async (request: FastifyRequest, input: ClassifyInput) => {
+  const caller = callerOf(request, IDS.createGrant);
+  const tx = request.adminPipeline?.transaction;
+  const state = await readGrantCreationState(
+    request.server,
+    caller.targetRealm,
     pathParam(input, 'accountId'),
     bodyOf<GrantBody>(input),
-    request.adminPipeline?.transaction
+    tx
   );
+  await refuseGrantBeyondGranter(request.server, caller, caller.targetRealm, state, tx);
+  return state;
+};
 
 const loadGrantDeletion = (request: FastifyRequest, input: ClassifyInput) =>
   readGrantDeletionState(
@@ -688,13 +879,29 @@ const loadGrantDeletion = (request: FastifyRequest, input: ClassifyInput) =>
     request.adminPipeline?.transaction
   );
 
-const loadRole = (request: FastifyRequest, input: ClassifyInput) =>
-  readAdminRoleState(
+const loadRole = async (request: FastifyRequest, input: ClassifyInput) => {
+  const caller = callerOf(request, IDS.updateRole);
+  const tx = request.adminPipeline?.transaction;
+  const state = await readAdminRoleState(
     request.server,
-    callerOf(request, IDS.updateRole).targetRealm.id,
+    caller.targetRealm.id,
     pathParam(input, 'roleId'),
-    request.adminPipeline?.transaction
+    tx
   );
+  const body = bodyOf<{ permissions?: readonly string[]; disabled?: boolean }>(input);
+  await refuseRoleBeyondGranter(
+    request.server,
+    caller,
+    caller.targetRealm,
+    state,
+    {
+      permissions: body.permissions ?? state.permissions,
+      disabled: body.disabled ?? state.disabled,
+    },
+    tx
+  );
+  return state;
+};
 
 const loadRoleDeletion = (request: FastifyRequest, input: ClassifyInput) =>
   readAdminRoleDeletionState(

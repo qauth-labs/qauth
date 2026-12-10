@@ -266,12 +266,20 @@ custom role need a second admin wherever the realm makes any operation mandatory
   realm-local admin in its realm, an operator admin in the operator realm. A realm's path names
   only its own accounts, so an admin never reads or changes another realm's admins. A grant
   covers the realm of the path, another realm (`targetRealmId`, for an account of the operator
-  realm, with a built-in role), or every realm (`everyRealm: true`, never `account-closer`).
+  realm, with a built-in role), or every realm (`everyRealm: true`, with a built-in role). The
+  API never grants `account-closer`: the operator grants it on the host, on one named realm.
+- **No admin gives more than it holds.** A grant, a custom role it creates or widens, and a
+  change of another admin's credentials give nothing the caller's own grants do not give it on
+  the realm concerned, whatever its token's scopes; on every realm, only what its grants on every
+  realm give. Anything more is `403` when the operation runs, and already when its approval is
+  filed for every one but `adminRoles.create`. A disabled role, and the permissions only an
+  operator admin uses in a realm-local admin's role, count for nothing.
 - **An admin account has no password.** `admins.create` answers a one-time enrolment link, at
   which the person enrols a passkey; the link is in that answer alone, with
   `Cache-Control: no-store`, and no audit row, event or log keeps it.
   `admins.credentials.update` removes credentials and can issue a new link in place of any the
-  account had. A person's account that holds an admin grant changes its credentials through it.
+  account had; a removal ends every session of the account, as `admins.delete` does. A person's
+  account that holds an admin grant changes its credentials through it.
   Neither changes a sign-in or contact address yet.
 - **`approvesFrom`** says from when the admin may give another admin's request its second
   approval: 7 days after its account was created, a grant was given or a credential or role it

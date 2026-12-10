@@ -1,7 +1,8 @@
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
+import { BUILT_IN_ROLES } from '../../helpers/admin-roles';
 import { AdministrationConflictError } from '../../helpers/administration-errors';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import {
@@ -15,6 +16,9 @@ import {
   readAdminRoleDeletionState,
   readGrantCreationState,
   readGrantDeletionState,
+  refuseCredentialsBeyondGranter,
+  refuseGrantBeyondGranter,
+  refuseRoleBeyondGranter,
 } from './operations';
 
 /**
@@ -233,14 +237,22 @@ describe('what admins.create and adminGrants.create meet (#1320)', () => {
     ).toMatchObject({ targetRealmId: EVERY_REALM });
   });
 
-  it('refuses account-closer on every realm, a custom role on another realm, and an unknown realm', async () => {
+  it('refuses account-closer anywhere, a custom role on another realm or every realm, and an unknown realm', async () => {
     const server = serverWith({
       realms: [TENANT.id],
       role: { id: ROLE, name: 'auditor', permissionIds: ['events.read'], disabledAt: null },
     });
+    // ADR-019 Decision 7: the operator grants account-closer on the host.
+    for (const target of [{}, { targetRealmId: TENANT.id }, { everyRealm: true as const }]) {
+      expect(
+        await refusalOf(
+          readAdminCreationState(server, OPERATOR, { ...builtIn('account-closer'), ...target })
+        )
+      ).toEqual({ unprocessable: ['/role/builtIn'] });
+    }
     expect(
       await refusalOf(
-        readAdminCreationState(server, OPERATOR, { ...builtIn('account-closer'), everyRealm: true })
+        readAdminCreationState(server, OPERATOR, { role: { customRoleId: ROLE }, everyRealm: true })
       )
     ).toEqual({ unprocessable: ['/everyRealm'] });
     expect(
@@ -412,5 +424,135 @@ describe('service accounts (#1320)', () => {
   it('live in the operator realm alone: any other realm answers 404', () => {
     expect(() => assertOperatorRealm(TENANT)).toThrow(NotFoundError);
     expect(() => assertOperatorRealm(OPERATOR)).not.toThrow();
+  });
+});
+
+describe('no admin gives more than it holds (#1320)', () => {
+  const GRANTER = '0199fa20-5e1a-7000-8000-000000000002';
+
+  type HeldGrant = { builtInRole: string; targetRealmId: string | null };
+
+  /** A server whose `listLive` answers each account's live grants from `held`. */
+  function heldBy(held: Record<string, HeldGrant[]>) {
+    return {
+      repositories: {
+        adminGrants: {
+          listLive: async (_realmId: string, userId: string) =>
+            (held[userId] ?? []).map((grant) => ({
+              grant: { id: GRANT, roleId: null, createdAt: CREATED, revokedAt: null, ...grant },
+              role: null,
+            })),
+        },
+        realms: {
+          findById: async (id: string) =>
+            [OPERATOR, TENANT].find((realm) => realm.id === id) ?? undefined,
+        },
+      },
+    } as never;
+  }
+
+  const localGranter = { issuerRealm: TENANT, userId: GRANTER, operator: false };
+  const operatorGranter = { issuerRealm: OPERATOR, userId: GRANTER, operator: true };
+
+  const creation = (role: string, targetRealmId: string) =>
+    ({
+      realmId: TENANT.id,
+      role: {
+        kind: 'built-in' as const,
+        name: role,
+        permissions: [...BUILT_IN_ROLES[role as 'viewer'].permissionIds],
+      },
+      targetRealmId,
+    }) as Parameters<typeof refuseGrantBeyondGranter>[3];
+
+  it('refuses a grant of a role the granter does not hold on its realm', async () => {
+    const server = heldBy({ [GRANTER]: [{ builtInRole: 'viewer', targetRealmId: TENANT.id }] });
+    await expect(
+      refuseGrantBeyondGranter(server, localGranter, TENANT, creation('security-admin', TENANT.id))
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      refuseGrantBeyondGranter(server, localGranter, TENANT, creation('viewer', TENANT.id))
+    ).resolves.toBeUndefined();
+  });
+
+  it("lets a realm-local admin give its own role, without the operator realm's permissions", async () => {
+    const server = heldBy({
+      [GRANTER]: [{ builtInRole: 'security-admin', targetRealmId: TENANT.id }],
+    });
+    await expect(
+      refuseGrantBeyondGranter(server, localGranter, TENANT, creation('security-admin', TENANT.id))
+    ).resolves.toBeUndefined();
+  });
+
+  it('gives every realm only what the granter holds on every realm', async () => {
+    const onOne = heldBy({
+      [GRANTER]: [{ builtInRole: 'security-admin', targetRealmId: TENANT.id }],
+    });
+    const state = { ...creation('viewer', EVERY_REALM), realmId: OPERATOR.id };
+    await expect(
+      refuseGrantBeyondGranter(onOne, operatorGranter, OPERATOR, state)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    const onEvery = heldBy({
+      [GRANTER]: [{ builtInRole: 'security-admin', targetRealmId: null }],
+    });
+    await expect(
+      refuseGrantBeyondGranter(onEvery, operatorGranter, OPERATOR, state)
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a change of the credentials of an admin that holds more than the caller', async () => {
+    const server = heldBy({
+      [GRANTER]: [{ builtInRole: 'viewer', targetRealmId: TENANT.id }],
+      [ACCOUNT]: [{ builtInRole: 'security-admin', targetRealmId: TENANT.id }],
+    });
+    await expect(
+      refuseCredentialsBeyondGranter(server, localGranter, TENANT, ACCOUNT)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    const peer = heldBy({
+      [GRANTER]: [{ builtInRole: 'security-admin', targetRealmId: TENANT.id }],
+      [ACCOUNT]: [{ builtInRole: 'security-admin', targetRealmId: TENANT.id }],
+    });
+    await expect(
+      refuseCredentialsBeyondGranter(peer, localGranter, TENANT, ACCOUNT)
+    ).resolves.toBeUndefined();
+  });
+
+  it('refuses a custom role that gives what the caller does not hold, and only that', async () => {
+    const server = heldBy({ [GRANTER]: [{ builtInRole: 'viewer', targetRealmId: TENANT.id }] });
+    const viewer = [...BUILT_IN_ROLES.viewer.permissionIds];
+    const wider = { permissions: [...viewer, 'admins.security'], disabled: false };
+    // A new role, and one widened, give admins.security.
+    await expect(
+      refuseRoleBeyondGranter(server, localGranter, TENANT, null, wider)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      refuseRoleBeyondGranter(
+        server,
+        localGranter,
+        TENANT,
+        { permissions: viewer, disabled: false },
+        wider
+      )
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // Enabling a disabled role gives what it lists again.
+    await expect(
+      refuseRoleBeyondGranter(server, localGranter, TENANT, { ...wider, disabled: true }, wider)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    // Disabling it, and narrowing it, give nothing new.
+    await expect(
+      refuseRoleBeyondGranter(server, localGranter, TENANT, wider, { ...wider, disabled: true })
+    ).resolves.toBeUndefined();
+    await expect(
+      refuseRoleBeyondGranter(server, localGranter, TENANT, wider, {
+        permissions: ['admins.security'],
+        disabled: false,
+      })
+    ).resolves.toBeUndefined();
+    await expect(
+      refuseRoleBeyondGranter(server, localGranter, TENANT, null, {
+        permissions: viewer,
+        disabled: false,
+      })
+    ).resolves.toBeUndefined();
   });
 });

@@ -26,7 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `admins.credentials.update` removes credentials and issues a new link.
   `admins.delete` deletes only an account whose every grant is revoked. A
   grant covers the path's realm, another realm (`targetRealmId`) or every
-  realm (`everyRealm: true`) under the realm rule of [#510]. A custom role is
+  realm (`everyRealm: true`) under the realm rule of [#510], never with
+  `account-closer`, which the operator grants on the host, and a custom role
+  only on its own realm. No admin gives more than its own grants give it: a
+  grant, a role it creates or widens, or a change of another admin's
+  credentials beyond them is `403`. Removing an admin's credentials ends
+  every session of the account (`user.session_revoked`, reason
+  `credentials_removed`) and records `user.credential_removed`. A custom role is
   checked against the permission catalog, and one a grant ever named is
   disabled rather than deleted. A service account authenticates with
   `private_key_jwt` from public keys only: a JWK with a private member is

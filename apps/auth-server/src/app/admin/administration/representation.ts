@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
+import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
 import { MAX_ADMIN_ENROLMENT_MINUTES } from '../../helpers/admin-administration';
 import { BUILT_IN_ROLE_NAMES } from '../../helpers/admin-roles';
 import { approvesFromOf, loadApprover } from '../approvals/two-admin';
-import { PRIVATE_JWK_MEMBERS } from '../clients/representation';
 import type { AdminCaller, AdminTransaction } from '../pipeline';
 
 /**
@@ -53,7 +53,7 @@ const grantTargetShape = {
   }),
   everyRealm: z.literal(true).optional().meta({
     description:
-      'Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role other than account-closer.',
+      'Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role.',
   }),
 };
 
@@ -143,10 +143,15 @@ export const rolePatchBodySchema = z
  */
 const publicJwkSchema = z
   .record(z.string(), z.unknown())
-  .refine((key) => !Object.keys(key).some((member) => PRIVATE_JWK_MEMBERS.has(member)), {
-    message:
-      'a key holds a private member (d, p, q, dp, dq, qi, oth or k): send the public key only',
-  });
+  .refine(
+    (key) =>
+      !Object.keys(key).some((member) =>
+        (PRIVATE_JWK_MEMBERS as readonly string[]).includes(member)
+      ),
+    {
+      message: `a key holds a private member (${PRIVATE_JWK_MEMBERS.join(', ')}): send the public key only`,
+    }
+  );
 
 /** The body of `serviceAccounts.create`: public keys only, as a JWK Set or its URL. */
 export const serviceAccountCreateBodySchema = z
@@ -211,7 +216,7 @@ export const adminAccountSchema = z
       .meta({ description: 'Its grants not revoked, oldest first.' }),
     approvesFrom: isoTime.nullable().meta({
       description:
-        "From when it may approve another admin's request on the realm: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing: a service account, or one no grant gives approvals.approve.",
+        "From when it may approve another admin's request on the realm of the path: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing there: a service account, or one no grant on that realm gives approvals.approve. An operator admin whose grants cover other realms approves on those from the same time.",
     }),
   })
   .meta({ id: 'AdminAccount' });

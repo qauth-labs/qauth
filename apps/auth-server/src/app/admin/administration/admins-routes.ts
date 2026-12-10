@@ -1,3 +1,5 @@
+import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
+import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { PreconditionFailedError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -9,6 +11,7 @@ import { rfc3339 } from '../../api-conventions/time';
 import { adminEnrolmentUrl, createAdminAccount } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { recordAdminSecurityChange } from '../../helpers/admin-security-change';
+import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -18,7 +21,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
-import { deleteAccountOfRealm } from '../users/deletion';
+import { DELETION_SESSION_REASON, deleteAccountOfRealm } from '../users/deletion';
 import {
   ADMINISTRATION_OPERATION_IDS,
   administrationStateVersion,
@@ -31,6 +34,8 @@ import {
   readAdminDeletionState,
   readGrantCreationState,
   readGrantDeletionState,
+  refuseCredentialsBeyondGranter,
+  refuseGrantBeyondGranter,
 } from './operations';
 import {
   type AdminAccount,
@@ -252,6 +257,8 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
       if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
         throw new PreconditionFailedError({ operation: create.id });
       }
+      // No admin gives more than it holds, read again as the grant is written.
+      await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
       const createdAt = Date.now();
       const expiresAt =
         createdAt + (request.body.expiresInMinutes ?? DEFAULT_ENROLMENT_MINUTES) * 60_000;
@@ -383,7 +390,7 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
         ...common,
         summary: "Change an admin account's credentials",
         description:
-          "Removes the credentials named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. The account cannot approve another admin's request for 7 days from the change. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Its identifier and contact address are not changed here.",
+          "Removes the credentials named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Its identifier and contact address are not changed here.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: adminParams,
         headers: stateIfMatchHeaders,
@@ -392,7 +399,8 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       },
     },
     async (request, reply) => {
-      const realm = requestAdminCaller(request).targetRealm;
+      const caller = requestAdminCaller(request);
+      const realm = caller.targetRealm;
       const tx = adminTransaction(request);
       const { repositories } = request.server;
       const state = await readAdminCredentialsState(
@@ -405,7 +413,9 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
       if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
         throw new PreconditionFailedError({ operation: update.id });
       }
-      const removed = new Set<string>();
+      // Whoever replaces an admin's passkey can sign in as that admin.
+      await refuseCredentialsBeyondGranter(request.server, caller, realm, state.accountId, tx);
+      const removed = new Map<string, string>();
       for (const id of request.body.remove ?? []) {
         // Through `admin_credentials_remove` (migration 0096): only a
         // credential of an admin account of the realm.
@@ -416,7 +426,48 @@ function credentialsRoute(fastify: FastifyInstance, update: AdminOperation): voi
           tx
         );
         if (row === undefined) throw new PreconditionFailedError({ operation: update.id });
-        removed.add(row.id);
+        removed.set(row.id, row.providerType);
+      }
+      if (removed.size > 0) {
+        const events = {
+          tx,
+          realmId: realm.id,
+          userId: state.accountId,
+          actor: adminEventActor(caller),
+        };
+        for (const [credentialId, providerType] of removed) {
+          const type =
+            providerType === WEBAUTHN_PROVIDER_TYPE
+              ? ('passkey' as const)
+              : providerType === TOTP_PROVIDER_TYPE
+                ? ('totp' as const)
+                : undefined;
+          if (type === undefined) continue;
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:user.credential_removed:v1-rc.0',
+            { type, credentialId },
+            events
+          );
+        }
+        // A credential an admin removes is one nobody trusts any longer:
+        // every session of the account ends, as a deletion ends them, each
+        // queuing its back-channel logout notices.
+        const ended = await repositories.sessions.revokeForUser(
+          realm.id,
+          state.accountId,
+          DELETION_SESSION_REASON,
+          {},
+          tx
+        );
+        for (const { session } of ended) {
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:user.session_revoked:v1-rc.0',
+            { sid: session.id, reason: 'credentials_removed' },
+            events
+          );
+        }
       }
       let enrolment: { url: string; expiresAt: string } | undefined;
       if (request.body.enrolment !== undefined) {
@@ -490,12 +541,14 @@ function grantRoute(fastify: FastifyInstance, grant: AdminOperation): void {
       if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
         throw new PreconditionFailedError({ operation: grant.id });
       }
+      await refuseGrantBeyondGranter(request.server, caller, realm, state, tx);
       const row = await request.server.repositories.adminGrants.create(
         {
           userId: state.account.id,
           role: roleInputOf(state.role),
           targetRealmId: targetOf(state.targetRealmId),
           createdBy: caller.userId,
+          realmId: realm.id,
         },
         tx
       );

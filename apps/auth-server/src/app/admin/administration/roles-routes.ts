@@ -26,6 +26,7 @@ import {
   administrationStateVersion,
   readAdminRoleDeletionState,
   readAdminRoleState,
+  refuseRoleBeyondGranter,
 } from './operations';
 import {
   adminRoleOf,
@@ -190,9 +191,19 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
         },
       },
       async (request, reply) => {
-        const realmId = requestAdminCaller(request).targetRealm.id;
+        const caller = requestAdminCaller(request);
+        const realmId = caller.targetRealm.id;
         const tx = adminTransaction(request);
         assertCatalogPermissions(request.body.permissions);
+        // No admin writes a role that gives more than it holds on the realm.
+        await refuseRoleBeyondGranter(
+          request.server,
+          caller,
+          caller.targetRealm,
+          null,
+          { permissions: request.body.permissions, disabled: false },
+          tx
+        );
         const role = await request.server.repositories.adminRoles.create(
           { realmId, name: request.body.name, permissionIds: request.body.permissions },
           tx
@@ -235,7 +246,8 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
         },
       },
       async (request, reply) => {
-        const realmId = requestAdminCaller(request).targetRealm.id;
+        const caller = requestAdminCaller(request);
+        const realmId = caller.targetRealm.id;
         const tx = adminTransaction(request);
         const state = await readAdminRoleState(request.server, realmId, request.params.roleId, tx);
         if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
@@ -243,12 +255,23 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
         }
         const { permissions, disabled } = request.body;
         if (permissions !== undefined) assertCatalogPermissions(permissions);
+        await refuseRoleBeyondGranter(
+          request.server,
+          caller,
+          caller.targetRealm,
+          state,
+          { permissions: permissions ?? state.permissions, disabled: disabled ?? state.disabled },
+          tx
+        );
+        // The role as read above, under the function's lock: a change made
+        // since (the admin role cannot lock the row itself) answers 412.
         const updated = await request.server.repositories.adminRoles.update(
           realmId,
           state.id,
           {
             ...(permissions === undefined ? {} : { permissionIds: permissions }),
             ...(disabled === undefined ? {} : { disabled }),
+            expected: { permissionIds: state.permissions, disabled: state.disabled },
           },
           tx
         );

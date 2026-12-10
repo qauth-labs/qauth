@@ -10041,7 +10041,7 @@
       "post": {
         "operationId": "admins.credentials.update",
         "summary": "Change an admin account's credentials",
-        "description": "Removes the credentials named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. The account cannot approve another admin's request for 7 days from the change. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Its identifier and contact address are not changed here.",
+        "description": "Removes the credentials named, issues a new one-time enrolment link through which its person enrols a new passkey (it replaces any earlier link, used or not), or both. The answer carries the link, its only copy. A removal ends every session of the account, each client a session signed in to with a back-channel logout URI is sent a logout token, and records a user.credential_removed for each credential. The account cannot approve another admin's request for 7 days from the change. The caller holds, on the realm each of the account's grants covers, every permission that grant gives (403 otherwise): whoever enrols a passkey for an admin can sign in as that admin. A security operation: it needs admins.security and an approval; where the realm makes any operation mandatory, two admins approve. The approval binds the account's credentials as they stood when it was filed (412 or 403 approval_required once they change). A service account's account, and one that holds no admin grant, are refused (409): a user's own account changes through the account API. Its identifier and contact address are not changed here.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11335,7 +11335,7 @@
       "post": {
         "operationId": "serviceAccounts.create",
         "summary": "Create a service account",
-        "description": "Creates a service account of the operator realm for the admin API: its OAuth client, which signs in with private_key_jwt from the public keys given (a JWK Set, or an https jwksUri) and the client_credentials grant alone, DPoP-bound, and its account. Send public keys only: a key with a private member (d, p, q, dp, dq, qi, oth or k) is refused (400), and no secret is made. It holds no admin role until adminGrants.create grants one to its account. A security operation: it needs serviceAccounts.security and an approval. A name or client_id the realm holds already is 409. 404 for any realm but the operator realm.",
+        "description": "Creates a service account of the operator realm for the admin API: its OAuth client, which signs in with private_key_jwt from the public keys given (a JWK Set, or an https jwksUri) and the client_credentials grant alone, DPoP-bound, and its account. Send public keys only: a key with a private member (d, p, q, dp, dq, qi, oth, k or priv) is refused (400), and no secret is made. It holds no admin role until adminGrants.create grants one to its account. A security operation: it needs serviceAccounts.security and an approval. A name the realm holds already is 409; a client_id another client of the operator realm holds is 400. 404 for any realm but the operator realm.",
         "requestBody": {
           "required": true,
           "content": {
@@ -12033,7 +12033,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "everyRealm": {
-            "description": "Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role other than account-closer.",
+            "description": "Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role.",
             "type": "boolean",
             "const": true
           },
@@ -12062,7 +12062,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "everyRealm": {
-            "description": "Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role other than account-closer.",
+            "description": "Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role.",
             "type": "boolean",
             "const": true
           }
@@ -15668,7 +15668,7 @@
                 "type": "null"
               }
             ],
-            "description": "From when it may approve another admin's request on the realm: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing: a service account, or one no grant gives approvals.approve."
+            "description": "From when it may approve another admin's request on the realm of the path: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing there: a service account, or one no grant on that realm gives approvals.approve. An operator admin whose grants cover other realms approves on those from the same time."
           }
         },
         "required": [

@@ -182,7 +182,7 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
           ...common,
           summary: 'Create a service account',
           description:
-            'Creates a service account of the operator realm for the admin API: its OAuth client, which signs in with private_key_jwt from the public keys given (a JWK Set, or an https jwksUri) and the client_credentials grant alone, DPoP-bound, and its account. Send public keys only: a key with a private member (d, p, q, dp, dq, qi, oth or k) is refused (400), and no secret is made. It holds no admin role until adminGrants.create grants one to its account. A security operation: it needs serviceAccounts.security and an approval. A name or client_id the realm holds already is 409. 404 for any realm but the operator realm.',
+            'Creates a service account of the operator realm for the admin API: its OAuth client, which signs in with private_key_jwt from the public keys given (a JWK Set, or an https jwksUri) and the client_credentials grant alone, DPoP-bound, and its account. Send public keys only: a key with a private member (d, p, q, dp, dq, qi, oth, k or priv) is refused (400), and no secret is made. It holds no admin role until adminGrants.create grants one to its account. A security operation: it needs serviceAccounts.security and an approval. A name the realm holds already is 409; a client_id another client of the operator realm holds is 400. 404 for any realm but the operator realm.',
           'x-qauth-errors': [400, 401, 403, 404, 409],
           params: realmParams,
           body: serviceAccountCreateBodySchema,

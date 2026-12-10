@@ -31,7 +31,7 @@ describe('a service account’s keys (#1320)', () => {
   });
 
   it('refuses a key with any private member, naming why', () => {
-    for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k']) {
+    for (const member of ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv']) {
       const parsed = serviceAccountCreateBodySchema.safeParse(
         body([PUBLIC_KEY, { ...PUBLIC_KEY, kid: 'ci-2', [member]: 'c2VjcmV0' }])
       );
