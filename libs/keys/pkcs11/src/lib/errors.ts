@@ -120,6 +120,34 @@ export class Pkcs11KeyRefusedError extends Error {
   }
 }
 
+/** The token refused the PIN, and the PIN file has not changed since: no new login is tried. */
+export class Pkcs11LoginHeldError extends Error {
+  constructor(refused: Pkcs11CallError, variable: string) {
+    super(
+      `${refused.message}; no new login is tried until the file ${variable} names changes, so a wrong PIN cannot lock the token`
+    );
+    this.name = 'Pkcs11LoginHeldError';
+  }
+}
+
+/** Return values by which the token refuses the PIN itself. */
+const PIN_REFUSED: ReadonlySet<number> = new Set([
+  CKR.CKR_PIN_INCORRECT,
+  CKR.CKR_PIN_INVALID,
+  CKR.CKR_PIN_LEN_RANGE,
+  CKR.CKR_PIN_EXPIRED,
+  CKR.CKR_PIN_LOCKED,
+]);
+
+/** Whether `error` is a login the token refused for its PIN; another try would count against it. */
+export function isPinRefused(error: unknown): error is Pkcs11CallError {
+  return (
+    error instanceof Pkcs11CallError &&
+    error.returnValue !== undefined &&
+    PIN_REFUSED.has(error.returnValue)
+  );
+}
+
 const NAMES: ReadonlyMap<number, string> = new Map(
   Object.entries(CKR).map(([name, value]) => [value, name])
 );
@@ -179,6 +207,10 @@ const SESSION_LOST: ReadonlySet<number> = new Set([
   CKR.CKR_DEVICE_ERROR,
   CKR.CKR_TOKEN_NOT_PRESENT,
   CKR.CKR_CRYPTOKI_NOT_INITIALIZED,
+  // An operation the session never finished, such as a decryption whose
+  // last call failed on this side: every later one would return this, so
+  // the session is replaced.
+  CKR.CKR_OPERATION_ACTIVE,
 ]);
 
 /** Whether `error` says the session was dropped, so a new one may succeed. */
@@ -193,6 +225,8 @@ export function isSessionLost(error: unknown): boolean {
 /** Return values after which an operator has to act. */
 const ACCESS_DENIED: ReadonlySet<number> = new Set([
   CKR.CKR_SLOT_ID_INVALID,
+  // A library that cannot lock across threads: it cannot serve the signer.
+  CKR.CKR_CANT_LOCK,
   CKR.CKR_ATTRIBUTE_SENSITIVE,
   CKR.CKR_ATTRIBUTE_TYPE_INVALID,
   CKR.CKR_ATTRIBUTE_VALUE_INVALID,
@@ -236,8 +270,6 @@ const OUTAGE: ReadonlySet<number> = new Set([
   CKR.CKR_HOST_MEMORY,
   CKR.CKR_DEVICE_MEMORY,
   CKR.CKR_FUNCTION_CANCELED,
-  CKR.CKR_CANT_LOCK,
-  CKR.CKR_OPERATION_ACTIVE,
   CKR.CKR_SESSION_COUNT,
   CKR.CKR_BUFFER_TOO_SMALL,
 ]);
@@ -258,7 +290,11 @@ export function mayBeRefusedCiphertext(error: unknown): boolean {
 /** The key-custody error for a failed PKCS#11 call, a refused key or a refused setting. */
 export function toKeyCustodyError(error: unknown): KeyCustodyError {
   if (isKeyCustodyError(error)) return error;
-  if (error instanceof Pkcs11KeyRefusedError || error instanceof InvalidConfigurationError) {
+  if (
+    error instanceof Pkcs11KeyRefusedError ||
+    error instanceof Pkcs11LoginHeldError ||
+    error instanceof InvalidConfigurationError
+  ) {
     return new KekAccessDeniedError({ cause: error });
   }
   if (error instanceof Pkcs11CallError) {
@@ -277,6 +313,7 @@ export function describePkcs11Failure(error: unknown): string | undefined {
   if (
     error instanceof Pkcs11CallError ||
     error instanceof Pkcs11KeyRefusedError ||
+    error instanceof Pkcs11LoginHeldError ||
     error instanceof InvalidConfigurationError
   ) {
     return error.message;

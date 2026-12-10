@@ -11,11 +11,13 @@ import {
   CKR,
   ckrName,
   describePkcs11Failure,
+  isPinRefused,
   isSessionLost,
   mayBeRefusedCiphertext,
   Pkcs11CallError,
   pkcs11CallError,
   Pkcs11KeyRefusedError,
+  Pkcs11LoginHeldError,
   returned,
   toKeyCustodyError,
 } from './errors';
@@ -72,6 +74,7 @@ describe('the mapping onto key-custody errors', () => {
     ['CKR_DEVICE_REMOVED', true],
     ['CKR_TOKEN_NOT_PRESENT', true],
     ['CKR_CRYPTOKI_NOT_INITIALIZED', true],
+    ['CKR_OPERATION_ACTIVE', true],
     ['CKR_PIN_INCORRECT', false],
     ['CKR_GENERAL_ERROR', false],
   ] as const)('%s drops the session: %s', (name, lost) => {
@@ -88,6 +91,7 @@ describe('the mapping onto key-custody errors', () => {
     'CKR_KEY_FUNCTION_NOT_PERMITTED',
     'CKR_KEY_TYPE_INCONSISTENT',
     'CKR_USER_ANOTHER_ALREADY_LOGGED_IN',
+    'CKR_CANT_LOCK',
   ] as const)('%s is access denied', (name) => {
     const error = toKeyCustodyError(new Pkcs11CallError('C_Login', CKR[name]));
     expect(error).toBeInstanceOf(KekAccessDeniedError);
@@ -135,12 +139,38 @@ describe('the mapping onto key-custody errors', () => {
       new Pkcs11CallError('load', undefined, 'cannot open shared object file'),
       new Pkcs11KeyRefusedError('The token holds no secret key labelled qauth-kek.'),
       new InvalidConfigurationError('The file KEK_PKCS11_PIN_PATH names is empty.', {}),
+      new Pkcs11LoginHeldError(
+        new Pkcs11CallError('C_Login', CKR.CKR_PIN_INCORRECT),
+        'KEK_PKCS11_PIN_PATH'
+      ),
     ]) {
       const mapped = toKeyCustodyError(error);
       expect(mapped).toBeInstanceOf(KekAccessDeniedError);
       expect(mapped.cause).toBe(error);
       expect(describePkcs11Failure(error)).toBe(error.message);
     }
+  });
+
+  it.each([
+    ['CKR_PIN_INCORRECT', true],
+    ['CKR_PIN_INVALID', true],
+    ['CKR_PIN_LEN_RANGE', true],
+    ['CKR_PIN_EXPIRED', true],
+    ['CKR_PIN_LOCKED', true],
+    ['CKR_USER_PIN_NOT_INITIALIZED', false],
+    ['CKR_DEVICE_ERROR', false],
+  ] as const)('a login that returns %s is a refused PIN: %s', (name, refused) => {
+    expect(isPinRefused(new Pkcs11CallError('C_Login', CKR[name]))).toBe(refused);
+  });
+
+  it('says why no login is tried, naming the refusal and not the PIN', () => {
+    const held = new Pkcs11LoginHeldError(
+      new Pkcs11CallError('C_Login', CKR.CKR_PIN_INCORRECT),
+      'KEK_PKCS11_PIN_PATH'
+    );
+    expect(held.message).toBe(
+      'C_Login returned CKR_PIN_INCORRECT; no new login is tried until the file KEK_PKCS11_PIN_PATH names changes, so a wrong PIN cannot lock the token'
+    );
   });
 
   it('keeps a key-custody error, and maps anything else to unavailable', () => {

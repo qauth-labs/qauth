@@ -1,13 +1,17 @@
+import { statSync } from 'node:fs';
+
 import { KekUnavailableError } from '@qauth-labs/server-keys';
 import type { KekWarning } from '@qauth-labs/server-keys/custody';
 
 import type { Handle, Pkcs11, Pkcs11Binding, Template } from './binding';
 import {
   CKR,
+  isPinRefused,
   isSessionLost,
   Pkcs11CallError,
   pkcs11CallError,
   Pkcs11KeyRefusedError,
+  Pkcs11LoginHeldError,
   returned,
 } from './errors';
 import { formatKekRef, MAX_KEY_ID_BYTES } from './kek-ref';
@@ -155,6 +159,8 @@ export interface KeyVersion {
   readonly unusable: readonly string[];
   /** Why the key can leave the HSM; empty when it cannot. */
   readonly canLeave: readonly string[];
+  /** Why the key's value may have existed outside the HSM; empty when it has not. */
+  readonly copiedOut: readonly string[];
 }
 
 /** The versions of the KEK found in one scan. */
@@ -163,6 +169,16 @@ export interface KeyVersions {
   readonly latest: KeyVersion | undefined;
   readonly byVersion: ReadonlyMap<string, KeyVersion>;
   readonly scannedAt: number;
+}
+
+/** A `CK_BBOOL` that is true: any byte other than zero. */
+function isTrue(value: Buffer): boolean {
+  return value.some((byte) => byte !== 0);
+}
+
+/** A `CK_BBOOL` that is false; a missing value is not. */
+function isFalse(value: Buffer): boolean {
+  return value.length > 0 && value.every((byte) => byte === 0);
 }
 
 /** The key ID as a number, for ordering: `0x0002` and `0x02` are the same version. */
@@ -197,22 +213,56 @@ function scanKeys(
   }
 
   const read = handles.map((handle) => {
-    const values = call('C_GetAttributeValue', () =>
-      pkcs11.C_GetAttributeValue(session, handle, [
-        { type: binding.CKA_ID },
-        { type: binding.CKA_KEY_TYPE },
-        { type: binding.CKA_VALUE_LEN },
-        { type: binding.CKA_TOKEN },
-        { type: binding.CKA_SENSITIVE },
-        { type: binding.CKA_EXTRACTABLE },
-      ])
+    // The ID alone first: a key whose other attributes cannot be read is
+    // refused alone, not the whole label.
+    const id = Buffer.from(
+      call('C_GetAttributeValue', () =>
+        pkcs11.C_GetAttributeValue(session, handle, [{ type: binding.CKA_ID }])
+      )[0].value
     );
-    const [id, keyType, valueLength, token, sensitive, extractable] = values.map(
-      (attribute) => attribute.value
-    );
+    let values: Buffer[];
+    try {
+      values = call('C_GetAttributeValue', () =>
+        pkcs11.C_GetAttributeValue(session, handle, [
+          { type: binding.CKA_KEY_TYPE },
+          { type: binding.CKA_VALUE_LEN },
+          { type: binding.CKA_TOKEN },
+          { type: binding.CKA_PRIVATE },
+          { type: binding.CKA_SENSITIVE },
+          { type: binding.CKA_EXTRACTABLE },
+        ])
+      ).map((attribute) => attribute.value);
+    } catch (error) {
+      if (isSessionLost(error)) throw error;
+      return {
+        handle,
+        id,
+        unusable: [`has attributes the token does not give (${(error as Error).message})`],
+        canLeave: [],
+        copiedOut: [],
+      };
+    }
+    const [keyType, valueLength, token, isPrivate, sensitive, extractable] = values;
+    // Whether the value was ever outside the HSM. Not every token keeps
+    // these, so a token that does not give them only skips the warning.
+    let copiedOut: string[] = [];
+    try {
+      const [alwaysSensitive, neverExtractable] = call('C_GetAttributeValue', () =>
+        pkcs11.C_GetAttributeValue(session, handle, [
+          { type: binding.CKA_ALWAYS_SENSITIVE },
+          { type: binding.CKA_NEVER_EXTRACTABLE },
+        ])
+      ).map((attribute) => attribute.value);
+      copiedOut = [
+        ...(isTrue(alwaysSensitive) ? [] : ['CKA_ALWAYS_SENSITIVE is false']),
+        ...(isTrue(neverExtractable) ? [] : ['CKA_NEVER_EXTRACTABLE is false']),
+      ];
+    } catch (error) {
+      if (isSessionLost(error)) throw error;
+    }
     return {
       handle,
-      id: Buffer.from(id),
+      id,
       unusable: [
         ...(id.length === 0 ? ['has no CKA_ID'] : []),
         ...(id.length > MAX_KEY_ID_BYTES
@@ -220,12 +270,14 @@ function scanKeys(
           : []),
         ...(ulongOf(keyType) !== BigInt(binding.CKK_AES) ? ['is not an AES key'] : []),
         ...(ulongOf(valueLength) !== 32n ? ['is not 256 bits long'] : []),
-        ...(token[0] !== 1 ? ['is a session object, not a token object'] : []),
+        ...(isTrue(token) ? [] : ['is a session object, not a token object']),
+        ...(isTrue(isPrivate) ? [] : ['is a public object, usable without logging in']),
       ],
       canLeave: [
-        ...(extractable[0] === 1 ? ['CKA_EXTRACTABLE is true'] : []),
-        ...(sensitive[0] !== 1 ? ['CKA_SENSITIVE is false'] : []),
+        ...(isFalse(extractable) ? [] : ['CKA_EXTRACTABLE is true']),
+        ...(isTrue(sensitive) ? [] : ['CKA_SENSITIVE is false']),
       ],
+      copiedOut,
     };
   });
 
@@ -249,6 +301,7 @@ function scanKeys(
       handle: key.handle,
       unusable: Object.freeze(unusable),
       canLeave: Object.freeze(key.canLeave),
+      copiedOut: Object.freeze(key.copiedOut),
     });
     if (valid) byVersion.set(version, entry);
     if (latest === undefined || order > latest.order) latest = { order, key: entry };
@@ -266,6 +319,33 @@ export const KEY_SCAN_MAX_AGE_MS = 5 * 60 * 1000;
 export const UNKNOWN_VERSION_RESCAN_MS = 10 * 1000;
 /** How often the same warning about a key is repeated. */
 const WARN_EVERY_MS = 15 * 60 * 1000;
+/**
+ * After a session fails to open, the calls in the next `OPEN_BACKOFF_MS` fail
+ * at once with the same error, doubling up to `MAX_OPEN_BACKOFF_MS` while it
+ * keeps failing: opening calls the library on the event loop, and an HSM that
+ * does not answer would block the signer for the library's timeout at every
+ * call.
+ */
+export const OPEN_BACKOFF_MS = 1000;
+export const MAX_OPEN_BACKOFF_MS = 30 * 1000;
+
+/**
+ * Logins the token refused for the PIN, by library, slot and PIN file, with
+ * the state of the file then. No provider of the process logs in again until
+ * the file changes: each try counts against the token's retry limit, and a
+ * locked PIN needs the security officer.
+ */
+const refusedLogins = new Map<string, { readonly file: string; readonly error: Pkcs11CallError }>();
+
+/** What changes when the PIN file is rewritten or replaced. */
+function fileState(path: string): string {
+  try {
+    const stat = statSync(path, { bigint: true });
+    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+  } catch {
+    return 'missing';
+  }
+}
 
 /** What a call gets: the open session and the KEK's versions. */
 export interface SessionContext {
@@ -295,8 +375,11 @@ export interface HsmSession {
    * dropped, opens a new one and runs the task once more.
    */
   run<T>(task: (context: SessionContext) => Promise<T>): Promise<T>;
-  /** Close the session and give the library back. Later calls fail. */
-  close(): void;
+  /**
+   * Refuse new calls, wait for the ones already queued, then close the
+   * session and give the library back.
+   */
+  close(): Promise<void>;
 }
 
 export function createHsmSession(options: HsmSessionOptions): HsmSession {
@@ -306,9 +389,13 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   let session: Handle | undefined;
   let keys: KeyVersions | undefined;
   let reinitialize = false;
+  let closing = false;
   let closed = false;
   let tail: Promise<unknown> = Promise.resolve();
+  let openFailure: { error: unknown; delay: number; retryAt: number } | undefined;
+  let wrappingVersion: string | undefined;
   const warnedAt = new Map<string, number>();
+  const loginKey = `${options.modulePath}\0${options.slot}\0${options.pinPath}`;
 
   function warnOnce(message: string): void {
     const at = now();
@@ -326,17 +413,25 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
   }
 
   function login(pkcs11: Pkcs11, handle: Handle): void {
+    const file = fileState(options.pinPath);
+    const refused = refusedLogins.get(loginKey);
+    if (refused !== undefined && refused.file === file) {
+      throw new Pkcs11LoginHeldError(refused.error, PIN_PATH_VARIABLE);
+    }
     // Read at every login, so a rewritten file is used without a restart.
     const pin = readPinFile(options.pinPath, PIN_PATH_VARIABLE);
     try {
       // The binding takes the PIN as a string: it stays in the heap until
       // collected, and goes nowhere else.
       pkcs11.C_Login(handle, binding.CKU_USER, pin.toString('utf8'));
+      refusedLogins.delete(loginKey);
     } catch (error) {
       const callError = pkcs11CallError('C_Login', error);
       // The login is the application's, not the session's: another session
       // of this process may have logged in already.
-      if (!returned(callError, CKR.CKR_USER_ALREADY_LOGGED_IN)) throw callError;
+      if (returned(callError, CKR.CKR_USER_ALREADY_LOGGED_IN)) return;
+      if (isPinRefused(callError)) refusedLogins.set(loginKey, { file, error: callError });
+      throw callError;
     } finally {
       pin.fill(0);
     }
@@ -369,6 +464,26 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
     session = handle;
   }
 
+  /** Open a session unless one is open, failing at once while a failed open backs off. */
+  function ensureOpen(): void {
+    if (session !== undefined) return;
+    if (openFailure !== undefined && now() < openFailure.retryAt) throw openFailure.error;
+    try {
+      open();
+      openFailure = undefined;
+    } catch (error) {
+      // A library finalized under the provider is initialized again at once.
+      const finalized = returned(error, CKR.CKR_CRYPTOKI_NOT_INITIALIZED);
+      if (finalized) reinitialize = true;
+      const delay =
+        openFailure === undefined
+          ? OPEN_BACKOFF_MS
+          : Math.min(openFailure.delay * 2, MAX_OPEN_BACKOFF_MS);
+      openFailure = { error, delay, retryAt: finalized ? now() : now() + delay };
+      throw error;
+    }
+  }
+
   function drop(error: unknown): void {
     if (session !== undefined && lease !== undefined) {
       try {
@@ -380,6 +495,14 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
     session = undefined;
     keys = undefined;
     if (returned(error, CKR.CKR_CRYPTOKI_NOT_INITIALIZED)) reinitialize = true;
+  }
+
+  /** Warn about a key whose value has been outside the HSM: that copy is as secret as the KEK. */
+  function warnIfCopiedOut(key: KeyVersion): void {
+    if (key.copiedOut.length === 0) return;
+    warnOnce(
+      `The key labelled ${keyLabel} with CKA_ID ${key.version} has had its value outside the HSM (${key.copiedOut.join(', ')}): it was imported, or was once extractable or not sensitive. Any copy of that value opens every key it wraps, so it must be kept as safe as the KEK.`
+    );
   }
 
   function rescan(): KeyVersions {
@@ -411,6 +534,14 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
             `The newest key labelled ${keyLabel} (CKA_ID ${key.version}) can leave the HSM (${key.canLeave.join(', ')}): a KEK must not, so it wraps nothing.`
           );
         }
+        warnIfCopiedOut(key);
+        if (wrappingVersion !== undefined && wrappingVersion !== key.version) {
+          options.warn({
+            variable: KEY_LABEL_VARIABLE,
+            message: `New keys are now wrapped under the key labelled ${keyLabel} with CKA_ID ${key.version}, no longer ${wrappingVersion}: a new version of the KEK was added to the token. If no operator added it, treat the token as compromised.`,
+          });
+        }
+        wrappingVersion = key.version;
         return key;
       },
       unwrappingKey(version: string) {
@@ -434,19 +565,23 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
           warnOnce(
             `The key labelled ${keyLabel} with CKA_ID ${key.version} can leave the HSM (${key.canLeave.join(', ')}). Unwraps go on so the stored keys still open, but wraps are refused while it is the newest version: add a version that cannot leave and re-wrap the stored keys (the KEK rotation, #545).`
           );
+        } else {
+          warnIfCopiedOut(key);
         }
         return key;
       },
     };
   }
 
+  function closedError(): KekUnavailableError {
+    return new KekUnavailableError({ cause: new Error('The PKCS#11 KEK provider is closed') });
+  }
+
   async function execute<T>(task: (context: SessionContext) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      if (closed) {
-        throw new KekUnavailableError({ cause: new Error('The PKCS#11 KEK provider is closed') });
-      }
+      if (closed) throw closedError();
       try {
-        if (session === undefined) open();
+        ensureOpen();
         return await task(context());
       } catch (error) {
         if (!isSessionLost(error)) throw error;
@@ -458,6 +593,7 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
 
   return Object.freeze({
     run<T>(task: (context: SessionContext) => Promise<T>): Promise<T> {
+      if (closing) return Promise.reject(closedError());
       const result = tail.then(() => execute(task));
       tail = result.then(
         () => undefined,
@@ -465,8 +601,11 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
       );
       return result;
     },
-    close(): void {
-      if (closed) return;
+    async close(): Promise<void> {
+      if (closing) return;
+      closing = true;
+      // A call on the thread pool may still be inside the library.
+      await tail;
       closed = true;
       drop(undefined);
       lease?.release();

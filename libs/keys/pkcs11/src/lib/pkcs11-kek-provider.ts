@@ -161,9 +161,12 @@ export function createPkcs11KekProvider(options: Pkcs11KekProviderOptions): KekP
       }
     },
 
-    /** Close the session; the last provider of the library finalizes it. */
-    close(): void {
-      session.close();
+    /**
+     * Wait for the calls already made, then close the session; the last
+     * provider of the library finalizes it. Calls made after it fail.
+     */
+    close(): Promise<void> {
+      return session.close();
     },
   });
 }

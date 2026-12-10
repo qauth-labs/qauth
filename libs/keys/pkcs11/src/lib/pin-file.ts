@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer';
-import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 
 import type { KekWarning } from '@qauth-labs/server-keys/custody';
 import { InvalidConfigurationError } from '@qauth-labs/shared-errors';
@@ -38,7 +38,9 @@ export function readPinFile(
 ): Buffer {
   let fd: number;
   try {
-    fd = openSync(path, 'r');
+    // Non-blocking, so a FIFO at the path cannot hold the event loop until a
+    // writer comes; the check below refuses it. A regular file reads as usual.
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     throw new InvalidConfigurationError(

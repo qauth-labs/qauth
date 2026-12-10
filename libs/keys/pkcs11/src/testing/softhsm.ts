@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { type Handle, loadBinding, type Pkcs11Binding } from '../lib/binding';
+import { type Handle, loadBinding, type Pkcs11, type Pkcs11Binding } from '../lib/binding';
 import { CKR, pkcs11CallError, returned } from '../lib/errors';
 import { acquireModule, call, type ModuleLease, ulongOf } from '../lib/hsm';
 
@@ -49,12 +49,16 @@ export interface TestKey {
   readonly label: string;
   /** The `CKA_ID`, in hex. */
   readonly id: string;
-  /** `aes` (the default) or `generic`, a generic secret. */
-  readonly type?: 'aes' | 'generic';
-  /** The key's length in bytes; 32 by default. */
+  /** `aes` (the default), `generic`, a generic secret, or `des3`. */
+  readonly type?: 'aes' | 'generic' | 'des3';
+  /** The key's length in bytes; 32 by default. Not for `des3`. */
   readonly bytes?: number;
   readonly extractable?: boolean;
   readonly sensitive?: boolean;
+  /** `false` makes a public object, usable without logging in. */
+  readonly private?: boolean;
+  /** Import this value instead of generating the key in the token. AES only. */
+  readonly value?: Buffer;
 }
 
 /** An initialized token in a slot of its own. */
@@ -72,6 +76,8 @@ export interface TestToken {
 export interface SoftHsm {
   readonly modulePath: string;
   readonly binding: Pkcs11Binding;
+  /** The library instance every provider of this process shares, for counting its calls. */
+  readonly pkcs11: Pkcs11;
   readonly dir: string;
   createToken(label: string, userPin: string): TestToken;
   /** Write `content` to a new file in the SoftHSM directory, with mode `mode`. */
@@ -160,6 +166,7 @@ export function startSoftHsm(): SoftHsm | undefined {
   return {
     modulePath,
     binding,
+    pkcs11,
     dir,
     writeFile,
 
@@ -192,32 +199,45 @@ export function startSoftHsm(): SoftHsm | undefined {
         userPin,
         pinFile,
         generateKey(key: TestKey): void {
-          const aes = (key.type ?? 'aes') === 'aes';
+          const type = key.type ?? 'aes';
+          const keyType = {
+            aes: b.CKK_AES,
+            generic: b.CKK_GENERIC_SECRET,
+            des3: b.CKK_DES3,
+          }[type];
+          const common = [
+            { type: b.CKA_CLASS, value: b.CKO_SECRET_KEY },
+            { type: b.CKA_KEY_TYPE, value: keyType },
+            { type: b.CKA_TOKEN, value: true },
+            { type: b.CKA_PRIVATE, value: key.private ?? true },
+            { type: b.CKA_LABEL, value: key.label },
+            { type: b.CKA_ID, value: Buffer.from(key.id, 'hex') },
+            { type: b.CKA_SENSITIVE, value: key.sensitive ?? true },
+            { type: b.CKA_EXTRACTABLE, value: key.extractable ?? false },
+            ...(type === 'aes'
+              ? [
+                  { type: b.CKA_ENCRYPT, value: true },
+                  { type: b.CKA_DECRYPT, value: true },
+                  { type: b.CKA_WRAP, value: true },
+                  { type: b.CKA_UNWRAP, value: true },
+                ]
+              : []),
+          ];
           withSession(slot, (session) => {
             login(session, b.CKU_USER, userPin);
-            pkcs11.C_GenerateKey(
-              session,
-              { mechanism: aes ? b.CKM_AES_KEY_GEN : b.CKM_GENERIC_SECRET_KEY_GEN },
-              [
-                { type: b.CKA_CLASS, value: b.CKO_SECRET_KEY },
-                { type: b.CKA_KEY_TYPE, value: aes ? b.CKK_AES : b.CKK_GENERIC_SECRET },
-                { type: b.CKA_VALUE_LEN, value: key.bytes ?? 32 },
-                { type: b.CKA_TOKEN, value: true },
-                { type: b.CKA_PRIVATE, value: true },
-                { type: b.CKA_LABEL, value: key.label },
-                { type: b.CKA_ID, value: Buffer.from(key.id, 'hex') },
-                { type: b.CKA_SENSITIVE, value: key.sensitive ?? true },
-                { type: b.CKA_EXTRACTABLE, value: key.extractable ?? false },
-                ...(aes
-                  ? [
-                      { type: b.CKA_ENCRYPT, value: true },
-                      { type: b.CKA_DECRYPT, value: true },
-                      { type: b.CKA_WRAP, value: true },
-                      { type: b.CKA_UNWRAP, value: true },
-                    ]
-                  : []),
-              ]
-            );
+            if (key.value !== undefined) {
+              pkcs11.C_CreateObject(session, [...common, { type: b.CKA_VALUE, value: key.value }]);
+              return;
+            }
+            const mechanism = {
+              aes: b.CKM_AES_KEY_GEN,
+              generic: b.CKM_GENERIC_SECRET_KEY_GEN,
+              des3: b.CKM_DES3_KEY_GEN,
+            }[type];
+            pkcs11.C_GenerateKey(session, { mechanism }, [
+              ...common,
+              ...(type === 'des3' ? [] : [{ type: b.CKA_VALUE_LEN, value: key.bytes ?? 32 }]),
+            ]);
           });
         },
         dropSessions(): void {
