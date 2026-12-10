@@ -1498,13 +1498,13 @@ jobs:
           # Every file the page loads, asked for as a plain client asks (curl
           # sends no Accept-Encoding, so srvx streams the file as it is): each
           # answers 200, and the console still runs afterwards.
-          for file in $(grep -ao '/assets/[^"]*\.\(css\|js\)' "$page" | sort -u); do
+          while IFS= read -r file; do
             status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base$file" || true)"
             if [ "$status" != "200" ]; then
               echo "::error::GET $file returned ${status:-no response}, expected 200."
               exit 1
             fi
-          done
+          done < <(grep -ao '/assets/[^"]*\.\(css\|js\)' "$page" | sort -u)
           sleep 1
           if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER")" != "true" ]; then
             echo "::error::$APP container stopped after serving its assets."
