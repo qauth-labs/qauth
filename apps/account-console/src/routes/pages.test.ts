@@ -14,11 +14,17 @@ vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.c
 
 // Whether the test's browser has a session. The console has none to give yet
 // (src/session.ts); a test sets this only to show what the guard keeps shut.
-const session = vi.hoisted(() => ({ signedIn: false }));
-vi.mock('../session', () => ({ hasSession: () => session.signedIn }));
+const session = vi.hoisted(() => ({ signedIn: false, fails: false }));
+vi.mock('../session', () => ({
+  hasSession: () => {
+    if (session.fails) throw new Error('the session store is down: SECRET-DETAIL');
+    return session.signedIn;
+  },
+}));
 
 afterEach(() => {
   session.signedIn = false;
+  session.fails = false;
 });
 
 describe('the signed-out page', () => {
@@ -67,6 +73,30 @@ describe('a protected route', () => {
     const response = await createTestApp().fetch('/');
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(OVERVIEW_HEADING);
+  });
+});
+
+describe('a route that fails', () => {
+  it('gets the console’s error page in the document, and its cause stays in the log', async () => {
+    session.fails = true;
+    const app = createTestApp();
+    const response = await app.fetch('/');
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const html = await response.text();
+    expect(html).toContain(ERROR_TEXTS.unavailable.title);
+    expect(html).toContain(TRACE_ID);
+    expect(html).not.toContain('SECRET-DETAIL');
+    expect(html).not.toContain('session store');
+    expect(html.match(/<html/g)).toHaveLength(1);
+    const page = readPage(html);
+    expect(page.inlineStyles).toEqual([]);
+    for (const script of page.scripts) expect(script.nonce).toBe(NONCE);
+    expect(app.logged).toContainEqual({
+      level: 'error',
+      message: 'a route failed',
+      fields: { traceId: TRACE_ID, error: 'Error: the session store is down: SECRET-DETAIL' },
+    });
   });
 });
 

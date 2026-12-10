@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
+import { createRootRoute, HeadContent, Scripts } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
+import type { ReactNode } from 'react';
 
 import { ConsoleError, errorTitle } from '../components/console-error';
 import { CONSOLE_NAME } from '../components/console-shell';
@@ -24,7 +25,9 @@ export const Route = createRootRoute({
     ],
     links: [{ rel: 'stylesheet', href: STYLESHEET_URL }],
   }),
-  component: RootDocument,
+  // The document around every page, an error page included: the root's own
+  // error and not-found pages render inside it too.
+  shellComponent: RootDocument,
   notFoundComponent: NotFound,
   errorComponent: Failed,
 });
@@ -34,27 +37,35 @@ export const Route = createRootRoute({
  * build from `/assets/` and writes the router's state, each inline script
  * with the answer's nonce (`router.tsx`).
  */
-function RootDocument() {
+function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
         <HeadContent />
       </head>
       <body>
-        <Outlet />
+        {children}
         <Scripts />
       </body>
     </html>
   );
 }
 
-function NotFound() {
-  const { traceId } = Route.useLoaderData();
-  return <ConsoleError kind="not-found" traceId={traceId} />;
+/** The trace id of the request that rendered the page, which the root loaded. */
+function useTraceId(): string {
+  return Route.useMatch({ select: (match) => match.loaderData?.traceId }) ?? 'unknown';
 }
 
-/** A page whose loader threw: a fault of the app. The request handler logs it. */
-function Failed() {
-  const { traceId } = Route.useLoaderData();
-  return <ConsoleError kind="unavailable" traceId={traceId} />;
+/** The not-found page, for a path no route matches: the router's default too. */
+export function NotFound() {
+  return <ConsoleError kind="not-found" traceId={useTraceId()} />;
+}
+
+/**
+ * The error page, for a route whose guard or loader failed: the router's
+ * default too, so no route falls back to TanStack's own error block. The
+ * error itself is not shown (`router.tsx` keeps it out of the page).
+ */
+export function Failed() {
+  return <ConsoleError kind="unavailable" traceId={useTraceId()} />;
 }
