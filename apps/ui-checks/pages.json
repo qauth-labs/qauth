@@ -51,7 +51,8 @@
     },
     {
       "project": "ceremony-app",
-      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it, also in the test locale en-XA (accented and 30% longer, #574). Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts).",
+      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it, also in the test locale en-XA (accented and 30% longer, #574). Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off and against size-budget.json (#572).",
+      "ceremony": true,
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/ceremony-app",
