@@ -8,8 +8,14 @@
 /** An interaction id: 43 base64url characters, 32 random bytes (`ceremonyPagePath`'s check). */
 export const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-/** `TRACE_ID_PATTERN`: what a `trace_id` may hold, printable ASCII but space, `"`, `<` and `>`. */
-export const TRACE_ID_PATTERN = /^[!#-;=?-~]+$/;
+/**
+ * `TRACE_ID_PATTERN`: what a `trace_id` may hold, printable ASCII but space,
+ * `"`, `<` and `>`. The contract writes it with two ranges across
+ * punctuation (`#-;`, `?-~`); here each character is named, so the class
+ * reads without counting code points. The test compares the two on every
+ * character.
+ */
+export const TRACE_ID_PATTERN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\\\]^_`a-z{|}~]+$/;
 
 /** `TRACE_ID_MAX_LENGTH`. */
 export const TRACE_ID_MAX_LENGTH = 128;

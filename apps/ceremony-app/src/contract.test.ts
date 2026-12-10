@@ -35,7 +35,13 @@ describe('the ceremony app names the contract as it is', () => {
   });
 
   it('reads a trace id as the contract does', () => {
-    expect(TRACE_ID_PATTERN.source).toBe(contract.TRACE_ID_PATTERN);
+    const contractPattern = new RegExp(contract.TRACE_ID_PATTERN);
+    for (let codePoint = 0; codePoint <= 0x2ff; codePoint += 1) {
+      const character = String.fromCodePoint(codePoint);
+      expect(TRACE_ID_PATTERN.test(character), `U+${codePoint.toString(16)}`).toBe(
+        contractPattern.test(character)
+      );
+    }
     expect(TRACE_ID_MAX_LENGTH).toBe(contract.TRACE_ID_MAX_LENGTH);
     for (const value of [
       '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
