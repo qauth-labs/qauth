@@ -64,7 +64,13 @@ export function ErrorPage({
         {rich('ui.error-page.trace-id', {
           label: String(traceIdLabel ?? t('ui.error-page.trace-id-label')),
           traceId: String(traceId),
-          code: (chunks) => <code className="text-foreground select-all">{chunks}</code>,
+          // `data-trace-id` marks a value that is new on every request: the visual check
+          // (apps/ui-checks) masks it.
+          code: (chunks) => (
+            <code data-trace-id="" className="text-foreground select-all">
+              {chunks}
+            </code>
+          ),
         })}
       </Text>
     </section>

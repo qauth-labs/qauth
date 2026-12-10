@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/unknown-step",
+  "description": "An interaction at a step no ceremony app has a screen for (`urn:qauth:ia:not_a_step:v1-rc.0`): the page is the error page, in the realm's shell, and names the step for support (#618).",
+  "steps": [
+    { "goto": "/ui/interaction/dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM",
+        "heading": "This sign-in step cannot be shown",
+        "text": "Step: not_a_step"
+      }
+    }
+  ]
+}

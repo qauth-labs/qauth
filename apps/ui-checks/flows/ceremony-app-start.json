@@ -1,13 +1,13 @@
 {
   "page": "ceremony-app/start",
-  "description": "The start page at the contract's example interaction, which is at its identifier step. Until the sign-in screens come (#584) the page names the step and holds no form; the identifier step's screen extends this flow with its form.",
+  "description": "The start page at the contract's example interaction, which is at its identifier step, in the realm's shell. Until the identifier step's screen is registered (#619) the app has no screen for it, and the page is the error page of a step with no screen, naming the step; that screen extends this flow with its form.",
   "steps": [
     { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
     {
       "expect": {
         "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
-        "heading": "Sign in",
-        "text": "cannot show this step yet"
+        "heading": "This sign-in step cannot be shown",
+        "text": "Step: identifier"
       }
     }
   ]

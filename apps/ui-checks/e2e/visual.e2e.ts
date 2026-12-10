@@ -8,7 +8,8 @@ import { baselineName, TARGETS, VISUAL_WIDTHS } from './targets.js';
 // with the baseline in snapshots/. Any changed pixel fails: a token, a component or a library
 // update that moves the rendering shows here until the baselines are updated in the same pull
 // request (`nx run ui-checks:update-snapshots`, README). A state in another language has none
-// (`hasBaseline`).
+// (`hasBaseline`). A trace id (`[data-trace-id]`, libs/ui's ErrorPage) is new on each request: it
+// is masked, a box of its own size, so the page around it is still compared.
 for (const target of TARGETS.filter(hasBaseline)) {
   for (const scheme of COLOR_SCHEMES) {
     for (const width of VISUAL_WIDTHS) {
@@ -17,6 +18,7 @@ for (const target of TARGETS.filter(hasBaseline)) {
         await openPage(page, target.url, scheme);
         await expect(page).toHaveScreenshot(baselineName(target, scheme, width), {
           fullPage: true,
+          mask: [page.locator('[data-trace-id]')],
         });
       });
     }
