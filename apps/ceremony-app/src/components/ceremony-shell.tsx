@@ -50,16 +50,31 @@ export function CeremonyShell({ brand = DEFAULT_PAGE_BRAND, step, children }: Ce
 }
 
 /** The realm's logo, with its name as the text alternative, or its name as text. */
+/**
+ * `lang` and `dir="auto"` for the realm's strings when they are in a language
+ * other than the page's, so a screen reader reads them in it and a
+ * right-to-left one runs its own way.
+ */
+function stringsLanguage(brand: PageBrand): { lang?: string; dir?: 'auto' } {
+  return brand.stringsLang === undefined ? {} : { lang: brand.stringsLang, dir: 'auto' };
+}
+
 function BrandMark({ brand }: { brand: PageBrand }) {
   const { logo, name } = brand;
+  const language = stringsLanguage(brand);
   if (logo === undefined) {
-    return <Text className="font-semibold">{name}</Text>;
+    return (
+      <Text className="font-semibold" {...language}>
+        {name}
+      </Text>
+    );
   }
   return (
     <>
       {/* Lazy: the browser loads only the logo the page shows, not the hidden one. */}
       <img
         loading="lazy"
+        {...(language.lang === undefined ? {} : { lang: language.lang })}
         src={logo.light.src}
         width={logo.light.width}
         height={logo.light.height}
@@ -71,6 +86,7 @@ function BrandMark({ brand }: { brand: PageBrand }) {
       {logo.dark === undefined ? null : (
         <img
           loading="lazy"
+          {...(language.lang === undefined ? {} : { lang: language.lang })}
           src={logo.dark.src}
           width={logo.dark.width}
           height={logo.dark.height}
@@ -97,7 +113,7 @@ function ShellFooter({ brand, t }: { brand: PageBrand; t: Translator['t'] }) {
   return (
     <div className="flex flex-col items-start gap-3">
       {brand.footer === undefined ? null : (
-        <Text tone="muted" size="sm">
+        <Text tone="muted" size="sm" {...stringsLanguage(brand)}>
           {brand.footer}
         </Text>
       )}

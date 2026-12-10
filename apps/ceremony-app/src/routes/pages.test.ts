@@ -284,6 +284,8 @@ describe('the realm’s brand', () => {
     const html = await (await app.fetch(START_PAGE)).text();
     expect(html).toContain('Nom français');
     expect(html).not.toContain('English name');
+    // In a page shown in English, the French name is marked as French.
+    expect(html).toMatch(/<p[^>]* lang="fr" dir="auto"[^>]*>Nom français<\/p>/);
   });
 
   it('shows a logo of the realm origin, and none of another host', async () => {

@@ -46,6 +46,17 @@ describe('the brand a page shows', () => {
     expect(pageBrand(brand, { ...context, locale: 'ja' }).name).toBeUndefined();
   });
 
+  it('names the language of strings in one other than the page’s', () => {
+    const strings = { en: { name: 'English' }, 'fr-CA': { name: 'Québécois' }, 'x y': { name: 'Odd' } };
+    const brand = { font: 'system', darkMode: 'enabled', strings } as never;
+    expect(pageBrand(brand, { ...context, uiLocales: ['fr-ca'] }).stringsLang).toBe('fr-CA');
+    expect(pageBrand(brand, { ...context, uiLocales: ['EN'] }).stringsLang).toBeUndefined();
+    expect(pageBrand(brand, context).stringsLang).toBeUndefined();
+    // A key that is not a language tag is not written into `lang`.
+    expect(pageBrand(brand, { ...context, uiLocales: ['x y'] })).toMatchObject({ name: 'Odd' });
+    expect(pageBrand(brand, { ...context, uiLocales: ['x y'] }).stringsLang).toBeUndefined();
+  });
+
   it('leaves out an empty or over-long string', () => {
     const brand = {
       font: 'system',

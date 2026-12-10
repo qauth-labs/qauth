@@ -10,6 +10,13 @@ export interface PageBrand {
   readonly name?: string;
   /** A short notice at the foot of every page. */
   readonly footer?: string;
+  /**
+   * The language of the name and the footer, when the realm's strings are in
+   * one other than the page's (the interaction's `uiLocales` chose them): the
+   * shell marks them with `lang`, so a screen reader reads them in it (WCAG
+   * 2.2 SC 3.1.2).
+   */
+  readonly stringsLang?: string;
   /** The realm's logo, served from the realm origin, for light and, optionally, dark mode. */
   readonly logo?: { readonly light: PageImage; readonly dark?: PageImage };
   /** The footer's links, in this order, each an `http` or `https` URL. */
@@ -89,18 +96,21 @@ function text(value: unknown): string | undefined {
 function stringsFor(
   strings: unknown,
   candidates: readonly string[]
-): Partial<Record<keyof BrandStrings, unknown>> {
-  if (!isObject(strings)) return {};
+): { strings: Partial<Record<keyof BrandStrings, unknown>>; locale?: string } {
+  if (!isObject(strings)) return { strings: {} };
   const byLowerCase = new Map(Object.keys(strings).map((key) => [key.toLowerCase(), key]));
   for (const locale of candidates) {
     // The client checks no body: a member the contract types as a string may not be one.
     if (typeof locale !== 'string') continue;
     const key = byLowerCase.get(locale.toLowerCase());
     const found = key === undefined ? undefined : strings[key];
-    if (isObject(found)) return found;
+    if (key !== undefined && isObject(found)) return { strings: found, locale: key };
   }
-  return {};
+  return { strings: {} };
 }
+
+/** A language tag fit for `lang`: letters, then subtags of letters and digits. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
 
 function dimension(value: unknown): number | undefined {
   return typeof value === 'number' &&
@@ -181,9 +191,17 @@ export interface PageBrandContext {
  */
 export function pageBrand(brand: Brand | undefined, context: PageBrandContext): PageBrand {
   if (!isObject(brand)) return DEFAULT_PAGE_BRAND;
-  const strings = stringsFor(brand['strings'], [...(context.uiLocales ?? []), context.locale]);
-  const name = text(strings.name);
-  const footer = text(strings.footer);
+  const found = stringsFor(brand['strings'], [...(context.uiLocales ?? []), context.locale]);
+  const name = text(found.strings.name);
+  const footer = text(found.strings.footer);
+  const stringsLang =
+    (name !== undefined || footer !== undefined) &&
+    found.locale !== undefined &&
+    found.locale.length <= 35 &&
+    LANGUAGE_TAG.test(found.locale) &&
+    found.locale.toLowerCase() !== context.locale.toLowerCase()
+      ? found.locale
+      : undefined;
 
   const darkMode = brand['darkMode'] !== 'disabled';
   const logoBlock = isObject(brand['logo']) ? brand['logo'] : undefined;
@@ -213,6 +231,7 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
 
   return {
     ...(name === undefined ? {} : { name }),
+    ...(stringsLang === undefined ? {} : { stringsLang }),
     ...(footer === undefined ? {} : { footer }),
     ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
     links,
