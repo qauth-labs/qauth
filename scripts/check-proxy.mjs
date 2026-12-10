@@ -7,11 +7,14 @@
  * - every `/ui/*` answer carries the ceremony Content-Security-Policy,
  *   `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, whatever the
  *   app sent, and sets no cookie; a content-hashed asset under `/ui/assets/`
- *   may instead be `public, max-age=31536000, immutable`;
- * - no `__Host-qauth_*` cookie reaches the ceremony app. The reference
- *   ceremony app refuses a request that carries one with `400`, so a page
- *   that answers otherwise with such a cookie than without it shows the proxy
- *   passed the cookie on;
+ *   may instead be `public, max-age=31536000, immutable`, and the policy of
+ *   the interaction page (`/ui/interaction/*`, where a person signs in) may
+ *   add a hosted bot challenge's `https://` hosts to its script and frame
+ *   sources;
+ * - no `__Host-qauth_*` cookie reaches the ceremony app, on the error page or
+ *   the interaction page. The reference ceremony app refuses a request that
+ *   carries one with `400`, so a page that answers otherwise with such a
+ *   cookie than without it shows the proxy passed the cookie on;
  * - the proxy routes on the normalised path: a path variant of `/ui/error`
  *   is answered as `/ui/error`, one of discovery as discovery, and an encoded
  *   slash, a backslash, a case variant of `/ui` or a path parameter on it is
@@ -65,15 +68,30 @@ export const HASHED_ASSET =
 /** The page every probe compares with: the ceremony app's error page, which reads no step. */
 export const PAGE = '/ui/error';
 
+/**
+ * The interaction page, which the reference proxy serves from a location of
+ * its own (`qauth/realm.conf`), so its rules are checked on their own. The id
+ * is not an interaction id, so the reference app answers its "ended" page
+ * without asking the Interaction API.
+ */
+export const INTERACTION = '/ui/interaction/check-proxy';
+
+/**
+ * A hosted bot challenge's script host, which the interaction page's policy
+ * alone may add to its script and frame sources (`site/bot-challenge.conf`;
+ * the same pattern as `nginx.conf`'s).
+ */
+export const CHALLENGE_HOST =
+  /^https:\/\/(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?$/;
+
 /** A path the auth server answers on every realm host. */
 export const DISCOVERY = '/.well-known/openid-configuration';
 
 /** The cookies of the cookie probes: the issue's example, and a name in other case. */
 export const QAUTH_COOKIES = [
   '__Host-qauth_session=check-proxy; other=y',
-  // Browsers match the `__Host-` prefix without regard to case (RFC 6265bis),
-  // and the reference app refuses any spelling: a proxy that strips only one
-  // spelling fails here.
+  // The reference app refuses a QAuth cookie in any case, so a proxy that
+  // strips only one spelling fails here.
   '__HOST-QAUTH_flow=check-proxy',
 ];
 
@@ -255,24 +273,52 @@ function headerValues(answer, name) {
   return values;
 }
 
-/** A policy as a map of directive name to its sources, sorted, names in lower case. */
+/**
+ * A policy as a map of directive name, in lower case, to its sources. A
+ * browser applies the first directive of a name and ignores any later one, so
+ * a later one is listed in `repeated` rather than read: a weak first copy
+ * cannot hide behind a strict second.
+ */
 function directives(policy) {
   const map = new Map();
+  const repeated = [];
   for (const part of policy.split(';')) {
     const [name, ...sources] = part.trim().split(/\s+/);
-    if (name) map.set(name.toLowerCase(), sources.sort().join(' '));
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (map.has(key)) repeated.push(key);
+    else map.set(key, sources);
   }
-  return map;
+  return { map, repeated };
 }
 
-/** How `policy` differs from {@link CEREMONY_POLICY}, directive by directive. */
-function policyDifferences(policy) {
-  const want = directives(CEREMONY_POLICY);
-  const got = directives(policy);
-  const differences = [];
+const sorted = (sources) => [...sources].sort().join(' ');
+
+/**
+ * How `policy` differs from {@link CEREMONY_POLICY}, directive by directive.
+ * With `challenge`, the interaction page's, a {@link CHALLENGE_HOST} in its
+ * script and frame sources is allowed, and a `frame-src 'self'` with it.
+ */
+function policyDifferences(policy, challenge) {
+  const want = directives(CEREMONY_POLICY).map;
+  const { map: got, repeated } = directives(policy);
+  if (challenge) {
+    for (const name of ['script-src', 'frame-src']) {
+      const sources = got.get(name);
+      if (sources)
+        got.set(
+          name,
+          sources.filter((source) => !CHALLENGE_HOST.test(source))
+        );
+    }
+    if (sorted(got.get('frame-src') ?? []) === "'self'") got.delete('frame-src');
+  }
+  const differences = repeated.map((name) => `${name} given twice`);
   for (const [name, sources] of want) {
     if (!got.has(name)) differences.push(`no ${name}`);
-    else if (got.get(name) !== sources) differences.push(`${name} ${got.get(name)}`);
+    else if (sorted(got.get(name)) !== sorted(sources)) {
+      differences.push(`${name} ${sorted(got.get(name))}`);
+    }
   }
   for (const name of got.keys()) {
     if (!want.has(name)) differences.push(`an extra ${name}`);
@@ -305,7 +351,7 @@ export function ceremonyHeaderProblems(answer, path) {
     want.includes(value) ? undefined : `${value}, expected ${want.join(' or ')}`;
   const problems = [
     ...oneHeader(answer, 'content-security-policy', (value) => {
-      const differences = policyDifferences(value);
+      const differences = policyDifferences(value, path.startsWith('/ui/interaction/'));
       return differences.length === 0
         ? undefined
         : `content-security-policy is not the ceremony policy: ${differences.join(', ')}`;
@@ -389,20 +435,34 @@ export async function runChecks(target) {
     );
   }
 
-  for (const cookie of QAUTH_COOKIES) {
-    const name = cookie.slice(0, cookie.indexOf('='));
-    const { answer, problem } = await probe(PAGE, { cookie });
-    record(
-      `${name} stripped from GET ${PAGE}`,
-      problem
-        ? [problem]
-        : answer.status === page.status
-          ? []
-          : [
-              `it answered ${answer.status} with the cookie and ${page.status} without: ` +
-                'the ceremony app saw the QAuth cookie, so the proxy passes it on',
-            ]
-    );
+  const interaction = await probe(INTERACTION);
+  record(
+    `ceremony headers on GET ${INTERACTION}`,
+    interaction.problem
+      ? [interaction.problem]
+      : ceremonyHeaderProblems(interaction.answer, INTERACTION)
+  );
+
+  for (const [path, plain] of /** @type {const} */ ([
+    [PAGE, { answer: page }],
+    [INTERACTION, interaction],
+  ])) {
+    for (const cookie of QAUTH_COOKIES) {
+      const name = cookie.slice(0, cookie.indexOf('='));
+      const { answer, problem } = await probe(path, { cookie });
+      const failure = problem ?? plain.problem;
+      record(
+        `${name} stripped from GET ${path}`,
+        failure
+          ? [failure]
+          : answer.status === plain.answer.status
+            ? []
+            : [
+                `it answered ${answer.status} with the cookie and ${plain.answer.status} ` +
+                  'without: the ceremony app saw the QAuth cookie, so the proxy passes it on',
+              ]
+      );
+    }
   }
 
   const discovery = await probe(DISCOVERY);

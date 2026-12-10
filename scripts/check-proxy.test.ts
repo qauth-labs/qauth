@@ -21,8 +21,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
   CEREMONY_POLICY,
+  ceremonyHeaderProblems,
+  CHALLENGE_HOST,
   HASHED_ASSET,
   IMMUTABLE,
+  INTERACTION,
   PAGE,
   QAUTH_COOKIES,
   runChecks,
@@ -35,6 +38,15 @@ const PROXY_ROOT = join(import.meta.dirname, '..', 'deploy', 'reference', 'proxy
 /** The hashed file the fake app's pages link. */
 const ASSET = '/ui/assets/app-AbCd1234.css';
 
+/** A hosted bot challenge's script host, as `site/bot-challenge.conf` names one. */
+const CHALLENGE = 'https://challenges.example.com';
+
+/** The interaction page's policy with {@link CHALLENGE} named, as `nginx.conf` builds it. */
+const CHALLENGE_POLICY = CEREMONY_POLICY.replace(
+  "script-src 'self'",
+  `script-src 'self' ${CHALLENGE}`
+).replace('frame-ancestors', `frame-src 'self' ${CHALLENGE}; frame-ancestors`);
+
 /** The ways the fake proxy breaks a rule, by the host a request names. */
 type Fault =
   | 'follows-the-rules'
@@ -42,6 +54,10 @@ type Fault =
   | 'strips-one-spelling'
   | 'passes-the-app-policy'
   | 'adds-a-second-policy'
+  | 'repeats-a-directive'
+  | 'names-a-challenge-host'
+  | 'challenge-hosts-everywhere'
+  | 'forgets-the-interaction-page'
   | 'passes-the-app-cache-control'
   | 'passes-the-app-referrer-policy'
   | 'passes-set-cookie'
@@ -78,6 +94,8 @@ function ceremonyApp(path: string, cookie: string | undefined): Answer {
     return { ...page, headers: [...page.headers, 'set-cookie', 'theme=dark; Path=/'] };
   }
   if (path === ASSET) return html(200, 'body{}', IMMUTABLE);
+  // Like the reference app, an id that is not an interaction id is an ended sign-in.
+  if (path.startsWith('/ui/interaction/')) return html(410, '<h1>Ended</h1>');
   if (path.startsWith('/ui/')) return html(404, '<h1>Not found</h1>');
   return { status: 404, headers: ['content-type', 'text/plain'], body: 'Not found.' };
 }
@@ -98,7 +116,7 @@ function decodeAll(path: string): string {
   );
 }
 
-/** Repeated slashes merged and dot segments resolved (RFC 3986 §5.2.4). */
+/** Repeated slashes merged, then `.` and `..` segments resolved, as nginx does. */
 function normalise(path: string): string {
   const segments = path
     .replace(/\/{2,}/g, '/')
@@ -128,6 +146,12 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
     return authServer(path);
   }
 
+  const interactionPage = path.startsWith('/ui/interaction/');
+  // A proxy whose separate rule for the interaction page forgets every rule there.
+  if (fault === 'forgets-the-interaction-page' && interactionPage) {
+    return ceremonyApp(path, headers.cookie);
+  }
+
   let cookie = headers.cookie;
   if (fault === 'strips-one-spelling') {
     cookie = cookie
@@ -154,7 +178,16 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
   }
   const cacheable = app.status === 200 && !setsCookie && HASHED_ASSET.test(path);
   const set: string[] = [];
-  if (fault !== 'passes-the-app-policy') set.push('content-security-policy', CEREMONY_POLICY);
+  if (fault !== 'passes-the-app-policy') {
+    const policy =
+      fault === 'repeats-a-directive'
+        ? `script-src *; ${CEREMONY_POLICY}`
+        : fault === 'challenge-hosts-everywhere' ||
+            (fault === 'names-a-challenge-host' && interactionPage)
+          ? CHALLENGE_POLICY
+          : CEREMONY_POLICY;
+    set.push('content-security-policy', policy);
+  }
   if (fault !== 'passes-the-app-referrer-policy') set.push('referrer-policy', 'no-referrer');
   if (fault !== 'passes-the-app-cache-control') {
     set.push(
@@ -207,7 +240,10 @@ const PAGE_VARIANTS = variants('page').map((path) => `${path} routed as ${PAGE}`
 const HEADER_CHECKS = [
   `ceremony headers on GET ${PAGE}`,
   'ceremony headers on a /ui/ path no page has',
+  `ceremony headers on GET ${INTERACTION}`,
 ];
+/** Every check that runs when the page links an asset. */
+const TOTAL = 5 + 2 * QAUTH_COOKIES.length + VARIANTS.length;
 
 describe('check-proxy', () => {
   it('passes a deployment whose proxy follows every rule', async () => {
@@ -221,9 +257,15 @@ describe('check-proxy', () => {
         `ceremony headers on GET ${ASSET}`,
         `__Host-qauth_session stripped from GET ${PAGE}`,
         `__HOST-QAUTH_flow stripped from GET ${PAGE}`,
+        `__Host-qauth_session stripped from GET ${INTERACTION}`,
+        `__HOST-QAUTH_flow stripped from GET ${INTERACTION}`,
       ])
     );
-    expect(results).toHaveLength(4 + QAUTH_COOKIES.length + VARIANTS.length);
+    expect(results).toHaveLength(TOTAL);
+  });
+
+  it('passes an interaction page whose policy names a bot challenge host', async () => {
+    expect(await failing('names-a-challenge-host')).toEqual([]);
   });
 
   it.each<[Fault, string[]]>([
@@ -232,10 +274,18 @@ describe('check-proxy', () => {
       [
         `__Host-qauth_session stripped from GET ${PAGE}`,
         `__HOST-QAUTH_flow stripped from GET ${PAGE}`,
+        `__Host-qauth_session stripped from GET ${INTERACTION}`,
+        `__HOST-QAUTH_flow stripped from GET ${INTERACTION}`,
         ...PAGE_VARIANTS,
       ],
     ],
-    ['strips-one-spelling', [`__HOST-QAUTH_flow stripped from GET ${PAGE}`]],
+    [
+      'strips-one-spelling',
+      [
+        `__HOST-QAUTH_flow stripped from GET ${PAGE}`,
+        `__HOST-QAUTH_flow stripped from GET ${INTERACTION}`,
+      ],
+    ],
     [
       'passes-the-app-policy',
       [...HEADER_CHECKS, `ceremony headers on GET ${ASSET}`, ...PAGE_VARIANTS],
@@ -243,6 +293,29 @@ describe('check-proxy', () => {
     [
       'adds-a-second-policy',
       [...HEADER_CHECKS, `ceremony headers on GET ${ASSET}`, ...PAGE_VARIANTS],
+    ],
+    // A browser applies the first `script-src`, `*`, and ignores the ceremony one.
+    [
+      'repeats-a-directive',
+      [...HEADER_CHECKS, `ceremony headers on GET ${ASSET}`, ...PAGE_VARIANTS],
+    ],
+    // Only the interaction page may name a bot challenge's hosts.
+    [
+      'challenge-hosts-everywhere',
+      [
+        `ceremony headers on GET ${PAGE}`,
+        'ceremony headers on a /ui/ path no page has',
+        `ceremony headers on GET ${ASSET}`,
+        ...PAGE_VARIANTS,
+      ],
+    ],
+    [
+      'forgets-the-interaction-page',
+      [
+        `ceremony headers on GET ${INTERACTION}`,
+        `__Host-qauth_session stripped from GET ${INTERACTION}`,
+        `__HOST-QAUTH_flow stripped from GET ${INTERACTION}`,
+      ],
     ],
     // The app sends the asset `immutable` itself, which the rule allows there.
     ['passes-the-app-cache-control', [...HEADER_CHECKS, ...PAGE_VARIANTS]],
@@ -291,6 +364,11 @@ describe('check-proxy', () => {
     const page = results.find((result) => result.name === `ceremony headers on GET ${PAGE}`);
 
     expect(page?.detail).toContain('content-security-policy sent 2 times');
+
+    const repeated = await runChecks(deployment('repeats-a-directive'));
+    expect(
+      repeated.find((result) => result.name === `ceremony headers on GET ${PAGE}`)?.detail
+    ).toContain('script-src given twice');
   });
 
   it('skips the asset check when the page links no asset', async () => {
@@ -332,6 +410,32 @@ describe('the policy and the asset pattern', () => {
     // matches at the end of the input alone, as `\z` does.
     const pattern = /"~\^111(\/ui\/assets\/[^"]+)\\z"/.exec(nginx)?.[1];
     expect(`^${pattern}$`).toBe(HASHED_ASSET.source.replaceAll('\\/', '/'));
+    expect(nginx).toContain(CHALLENGE_HOST.source.replaceAll('\\/', '/').slice(1, -1));
+  });
+
+  it('allow the interaction policy nginx builds with a bot challenge host, there alone', () => {
+    const nginx = readFileSync(join(PROXY_ROOT, 'nginx.conf'), 'utf8');
+    const built = /default\s+"([^"]+\$qauth_bot_challenge_sources[^"]+)";/
+      .exec(nginx)?.[1]
+      ?.replaceAll('$qauth_bot_challenge_sources', CHALLENGE);
+    const answer = {
+      status: 410,
+      rawHeaders: [
+        'Content-Security-Policy',
+        built ?? '',
+        'Referrer-Policy',
+        'no-referrer',
+        'Cache-Control',
+        'no-store',
+      ],
+      body: '',
+    };
+
+    expect(built).toBe(CHALLENGE_POLICY);
+    expect(ceremonyHeaderProblems(answer, INTERACTION)).toEqual([]);
+    expect(ceremonyHeaderProblems(answer, PAGE)).toEqual([
+      expect.stringContaining(`script-src 'self' ${CHALLENGE}`),
+    ]);
   });
 });
 
@@ -360,8 +464,7 @@ describe('the command', () => {
     expect(run.code).toBe(0);
     expect(run.stdout).toMatch(/^check-proxy: http:\/\/follows-the-rules\.example\.test\n/);
     expect(run.stdout).not.toContain('FAIL');
-    const total = 4 + QAUTH_COOKIES.length + VARIANTS.length;
-    expect(run.stdout).toContain(`${total} checks: ${total} passed, 0 failed, 0 skipped.`);
+    expect(run.stdout).toContain(`${TOTAL} checks: ${TOTAL} passed, 0 failed, 0 skipped.`);
   });
 
   it('exits 1 and names each failed check when one fails', async () => {
