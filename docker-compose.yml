@@ -654,8 +654,12 @@ services:
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 128m
     restart: unless-stopped
+    # IPv4 alone, as the reference configuration listens: a client that Docker
+    # relays from IPv6 would reach nginx from the network's gateway, and every
+    # such client would share one address in TRUST_PROXY's forwarded chain, and
+    # so one rate limit.
     ports:
-      - '443:443'
+      - '0.0.0.0:443:443'
     # nginx resolves the upstream names once, at start.
     depends_on:
       auth-server:
