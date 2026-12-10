@@ -69,6 +69,8 @@ export interface TestToken {
   /** A file holding the user PIN, as `KEK_PKCS11_PIN_PATH` names it. */
   readonly pinFile: string;
   generateKey(key: TestKey): void;
+  /** Destroy the keys with this label and `CKA_ID` (hex). */
+  destroyKeys(label: string, id: string): void;
   /** Close every session of this process with the token, as an HSM that drops them. */
   dropSessions(): void;
 }
@@ -238,6 +240,18 @@ export function startSoftHsm(): SoftHsm | undefined {
               ...common,
               ...(type === 'des3' ? [] : [{ type: b.CKA_VALUE_LEN, value: key.bytes ?? 32 }]),
             ]);
+          });
+        },
+        destroyKeys(keyLabel: string, id: string): void {
+          withSession(slot, (session) => {
+            login(session, b.CKU_USER, userPin);
+            pkcs11.C_FindObjectsInit(session, [
+              { type: b.CKA_LABEL, value: keyLabel },
+              { type: b.CKA_ID, value: Buffer.from(id, 'hex') },
+            ]);
+            const found = pkcs11.C_FindObjects(session, 32);
+            pkcs11.C_FindObjectsFinal(session);
+            for (const handle of found) pkcs11.C_DestroyObject(session, handle);
           });
         },
         dropSessions(): void {

@@ -533,6 +533,91 @@ describe('the attributes of the KEK', () => {
   });
 });
 
+describe('a version read before', () => {
+  live(
+    'is read again after the scan interval, so a key fixed by an operator opens rows again',
+    async () => {
+      const token = freshToken();
+      const clock = { now: 0 };
+      const kek = providerAt(token, clock);
+      const dataKey = randomBytes(32);
+      const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
+
+      // The same version under a second key: neither can say which one a row needs.
+      token.generateKey({ label: KEY, id: '0001' });
+      clock.now += KEY_SCAN_MAX_AGE_MS;
+      const error = await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_ACCESS_DENIED');
+      expect(String(error.cause)).toMatch(/shares its CKA_ID with another key of the label/);
+
+      token.destroyKeys(KEY, '0001');
+      clock.now += KEY_SCAN_MAX_AGE_MS;
+      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+    }
+  );
+
+  live('is kept when a scan fails on the device, not marked unusable', async () => {
+    const clock = { now: 0 };
+    const kek = providerAt(main, clock);
+    const dataKey = randomBytes(32);
+    const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
+    const deviceMemory = Object.assign(new Error('CKR_DEVICE_MEMORY'), {
+      name: 'Pkcs11Error',
+      code: 0x31,
+    });
+    const pkcs11 = running().pkcs11;
+    const read = pkcs11.C_GetAttributeValue.bind(pkcs11);
+    // The key IDs read; the device fails on the attributes after them.
+    const reads = vi
+      .spyOn(pkcs11, 'C_GetAttributeValue')
+      .mockImplementation((session, handle, template) => {
+        if (template.length === 1) return read(session, handle, template);
+        throw deviceMemory;
+      });
+    try {
+      clock.now += KEY_SCAN_MAX_AGE_MS;
+      await expectCode(kek.unwrap(wrapped, AAD, kekRef), 'KEK_UNAVAILABLE');
+    } finally {
+      reads.mockRestore();
+    }
+    expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+  });
+});
+
+describe('a key-wrap object the token does not destroy', () => {
+  live('retires the session, and the call succeeds on a new one', async () => {
+    const kek = provider(main, { KEK_PKCS11_MECHANISM: 'aes-key-wrap' });
+    const dataKey = randomBytes(32);
+    const refused = Object.assign(new Error('CKR_ACTION_PROHIBITED'), {
+      name: 'Pkcs11Error',
+      code: 0x1b,
+    });
+    const destroys = vi.spyOn(running().pkcs11, 'C_DestroyObject');
+    const closes = vi.spyOn(running().pkcs11, 'C_CloseSession');
+    try {
+      destroys.mockImplementationOnce(() => {
+        throw refused;
+      });
+      const { wrapped, kekRef } = await kek.wrap(dataKey, AAD);
+      expect(closes).toHaveBeenCalledTimes(1);
+
+      destroys.mockImplementationOnce(() => {
+        throw refused;
+      });
+      expect(Buffer.from(await kek.unwrap(wrapped, AAD, kekRef))).toEqual(dataKey);
+      expect(closes).toHaveBeenCalledTimes(2);
+
+      destroys.mockImplementation(() => {
+        throw refused;
+      });
+      const error = await expectCode(kek.wrap(dataKey, AAD), 'KEK_UNAVAILABLE');
+      expect(String(error.cause)).toMatch(/^Pkcs11SessionRetiredError: C_DestroyObject returned/);
+    } finally {
+      destroys.mockRestore();
+      closes.mockRestore();
+    }
+  });
+});
+
 describe('closing', () => {
   live('waits for a call already made, and refuses the calls after it', async () => {
     const kek = provider(main);

@@ -171,6 +171,11 @@ export interface KeyVersions {
   readonly scannedAt: number;
 }
 
+/** Whether a failed attribute read says the attribute cannot be read, not that the token failed. */
+function unreadable(error: unknown): boolean {
+  return returned(error, CKR.CKR_ATTRIBUTE_TYPE_INVALID, CKR.CKR_ATTRIBUTE_SENSITIVE);
+}
+
 /** A `CK_BBOOL` that is true: any byte other than zero. */
 function isTrue(value: Buffer): boolean {
   return value.some((byte) => byte !== 0);
@@ -233,7 +238,9 @@ function scanKeys(
         ])
       ).map((attribute) => attribute.value);
     } catch (error) {
-      if (isSessionLost(error)) throw error;
+      // Only an attribute the token does not give refuses the key; a device
+      // or session failure fails the scan, and the last scan stays.
+      if (!unreadable(error)) throw error;
       return {
         handle,
         id,
@@ -258,7 +265,7 @@ function scanKeys(
         ...(isTrue(neverExtractable) ? [] : ['CKA_NEVER_EXTRACTABLE is false']),
       ];
     } catch (error) {
-      if (isSessionLost(error)) throw error;
+      if (!unreadable(error)) throw error;
     }
     return {
       handle,
@@ -546,9 +553,12 @@ export function createHsmSession(options: HsmSessionOptions): HsmSession {
       },
       unwrappingKey(version: string) {
         let current = keys ?? rescan();
+        const age = now() - current.scannedAt;
+        // A known version is read again as often as the wrapping one, so a
+        // key refused once opens rows again once an operator fixed it.
         if (
-          !current.byVersion.has(version) &&
-          now() - current.scannedAt >= UNKNOWN_VERSION_RESCAN_MS
+          age >= KEY_SCAN_MAX_AGE_MS ||
+          (!current.byVersion.has(version) && age >= UNKNOWN_VERSION_RESCAN_MS)
         ) {
           current = rescan();
         }

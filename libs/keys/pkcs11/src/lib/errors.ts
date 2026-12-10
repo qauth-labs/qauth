@@ -112,6 +112,19 @@ export class Pkcs11CallError extends Error {
   }
 }
 
+/**
+ * A call whose failure leaves the session holding what it must not, such as
+ * a session object with a data key in it: the session is closed, which
+ * destroys its session objects, and the call is made once more on a new one.
+ */
+export class Pkcs11SessionRetiredError extends Pkcs11CallError {
+  constructor(failed: Pkcs11CallError) {
+    super(failed.operation, failed.returnValue);
+    this.message = failed.message;
+    this.name = 'Pkcs11SessionRetiredError';
+  }
+}
+
 /** The token or its key cannot be the KEK, for example a key that can leave the HSM. */
 export class Pkcs11KeyRefusedError extends Error {
   constructor(reason: string) {
@@ -215,6 +228,7 @@ const SESSION_LOST: ReadonlySet<number> = new Set([
 
 /** Whether `error` says the session was dropped, so a new one may succeed. */
 export function isSessionLost(error: unknown): boolean {
+  if (error instanceof Pkcs11SessionRetiredError) return true;
   return (
     error instanceof Pkcs11CallError &&
     error.returnValue !== undefined &&

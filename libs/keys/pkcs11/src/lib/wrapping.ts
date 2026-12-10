@@ -9,6 +9,7 @@ import {
   mayBeRefusedCiphertext,
   type Pkcs11CallError,
   pkcs11CallError,
+  Pkcs11SessionRetiredError,
 } from './errors';
 import { call, callAsync, type KeyVersion, type SessionContext } from './hsm';
 import type { Pkcs11Mechanism } from './settings';
@@ -95,11 +96,16 @@ function payloadTemplate(context: SessionContext): Template {
   ];
 }
 
+/**
+ * Destroy a session object that holds a data key. When the token refuses,
+ * the session is retired: closing it destroys the object, and the call that
+ * made it does not succeed on a session that still holds it.
+ */
 function destroy(context: SessionContext, handle: Buffer): void {
   try {
     context.pkcs11.C_DestroyObject(context.session, handle);
-  } catch {
-    // A session object goes with its session at the latest.
+  } catch (error) {
+    throw new Pkcs11SessionRetiredError(pkcs11CallError('C_DestroyObject', error));
   }
 }
 
@@ -227,13 +233,20 @@ export async function unwrapDataKey(
   } catch (error) {
     throw refusal(context, pkcs11CallError('C_UnwrapKey', error));
   }
-  let payload: Buffer | undefined;
+  let payload: Buffer;
   try {
     payload = call('C_GetAttributeValue', () =>
       pkcs11.C_GetAttributeValue(session, object, [{ type: binding.CKA_VALUE }])
     )[0].value;
-  } finally {
+  } catch (error) {
     destroy(context, object);
+    throw error;
+  }
+  try {
+    destroy(context, object);
+  } catch (error) {
+    payload.fill(0);
+    throw error;
   }
   try {
     const expected = aadDigest(encodedAad);
