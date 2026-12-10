@@ -50,7 +50,7 @@ entities:
 actions:
   RefreshToken.revokeAllForUser:
     # internal: invoked by core.logout-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:473
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:490
     body:
       type: object
       required: [userId]
@@ -67,7 +67,7 @@ actions:
 
   RefreshToken.create:
     # internal: invoked by core.sign-in-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:153
+    source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:154
     body:
       type: object
       required: [userId, oauthClientId, tokenHash, familyCreatedAt, consentBasis, expiresAt]

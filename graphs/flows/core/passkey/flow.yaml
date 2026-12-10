@@ -240,7 +240,9 @@ effects:
   waitFloor: { set: { floorWaited: true } }
   # what the person, another transaction or the clock may have changed by the next answer
   moveOn: { havoc: [limits, assertion, assertionAccount, accountEnabled, password] }
-  answerRegistration: { havoc: [registration, authAge] }
+  # The answer's round reads the account again, and the binding decides by the account as it is then, never by what
+  # the offer's round read (ADR-017 Decision 8): an unclaimed account binds nothing however it came to be offered one.
+  answerRegistration: { havoc: [registration, authAge, accountVerified] }
   timePasses: { havoc: [authAge] }
 
 failures:

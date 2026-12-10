@@ -240,9 +240,9 @@ failures:
   # the mint transaction (MINT_TRANSACTION, READ COMMITTED): the code, the grant and the events commit together
   mintingCode:
     from: AuthorizationCode.mint
-    sessionEnded: [login_required]
-    server: [server_error]
-  savingConsent: { from: Consent.grant, server: [server_error] }
+    sessionEnded: [session_ended]
+    server: [5xx]
+  savingConsent: { from: Consent.grant, server: [5xx] }
   recordingGrant: { from: eventStore, server: [server_error] }
   continuingToSignIn:
     { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
@@ -746,7 +746,7 @@ states:
     type: final
     title: Send the browser to sign in afresh before the grant
     redirect: never
-    response: &signInContinues
+    response:
       status: '303 for a form post; 200 for a JSON answer'
       headers:
         Location: >-
@@ -760,13 +760,29 @@ states:
     type: final
     title: Send the browser to sign in, for an account disabled since the step was shown
     redirect: never
-    response: *signInContinues
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, the ceremony page of the new interaction on the realm's issuer: <issuer>/ui/interaction/<the
+          interaction id>
+        Set-Cookie: "__Host-qauth_flow with the new interaction's secret, and without the finished interaction's"
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
   sign_in_continues.session_ended:
     type: final
     title: Send the browser to sign in, for a session that ended under the request
     redirect: never
-    response: *signInContinues
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, the ceremony page of the new interaction on the realm's issuer: <issuer>/ui/interaction/<the
+          interaction id>
+        Set-Cookie: "__Host-qauth_flow with the new interaction's secret, and without the finished interaction's"
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
 
   # Exits: errors redirected to the client, once the person has used QAuth's pages
 
@@ -879,7 +895,7 @@ states:
     title: Show, rather than redirect, that error for a client no operator provisioned
     redirect: never
     code: invalid_scope
-    response: &shown
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -919,7 +935,14 @@ states:
     title: Show, rather than redirect, that error for a client no operator provisioned
     redirect: never
     code: invalid_target
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_target.consent_not_shown_at_finish:
     type: final
@@ -952,7 +975,14 @@ states:
     title: Show, rather than redirect, that error for a client no operator provisioned
     redirect: never
     code: invalid_target
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_target.audience_not_shown_at_finish:
     type: final
@@ -986,7 +1016,7 @@ states:
     title: Refuse a redirect URI the consent step cannot describe, at the finish of an interaction
     redirect: never
     code: invalid_request
-    response: &invalidRequestProblem
+    response:
       status: 400
       headers:
         Content-Type: application/problem+json
@@ -1015,7 +1045,16 @@ states:
     title: Refuse a next interaction too large to hold
     redirect: never
     code: invalid_request
-    response: *invalidRequestProblem
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-request
+        status: 400
+        code: invalid_request
+        trace_id: the request id
 
   server_error.interaction_store:
     type: final
@@ -1054,7 +1093,7 @@ states:
     description: The sweep reports the interaction expired; nothing is issued.
     redirect: never
     code: interaction_expired
-    response: &expired
+    response:
       status: 410
       headers:
         Content-Type: application/problem+json
@@ -1071,7 +1110,16 @@ states:
     description: Nothing is written; the turn is given back and the step stays (#963).
     redirect: never
     code: interaction_expired
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   invalid_request.client_changed:
     type: final
@@ -1079,7 +1127,16 @@ states:
     description: No redirect goes to a URI the client may no longer hold, whatever the decision was.
     redirect: never
     code: invalid_request
-    response: *invalidRequestProblem
+    response:
+      status: 400
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-request
+        status: 400
+        code: invalid_request
+        trace_id: the request id
 
   unauthorized_client.client_changed:
     type: final
@@ -1102,7 +1159,7 @@ states:
     title: Fail the answer when the interaction store fails
     redirect: never
     code: server_error
-    response: &problem500
+    response:
       status: 500
       headers:
         Content-Type: application/problem+json
@@ -1118,7 +1175,15 @@ states:
     description: 'The transaction rolls back: no code, no grant and no event of the grant is left.'
     redirect: never
     code: server_error
-    response: *problem500
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
 assertions:
   - id: step-only-for-a-request-it-can-show

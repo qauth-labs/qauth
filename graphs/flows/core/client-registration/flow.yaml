@@ -116,7 +116,7 @@ effects:
   create: { set: { created: true } }
 
 failures:
-  readingPrimary: { from: UserCredential.findPrimaryByUserId, server: [server_error] }
+  readingPrimary: { from: UserCredential.findPrimaryByUserId, server: [5xx] }
   readingProvider: { from: upstreamProviderCatalog, server: [server_error] }
   storingClient: { from: clientStore, server: [server_error] }
   recordingCreated: { from: eventStore, server: [server_error] }
@@ -277,7 +277,7 @@ states:
     title: Refuse an agent to an account with no primary identity
     description: user.agent_ownership_refused is recorded with the reason no_primary_identity and the identity none.
     source: apps/auth-server/src/app/helpers/verified-owner.ts:100
-    response: &ownerRefused
+    response:
       status: 403
       headers:
         Content-Type: application/json; charset=utf-8
@@ -293,7 +293,13 @@ states:
       password whose mailbox code was never entered, a passkey registered without user verification, an upstream
       identity its provider does not vouch for, or a type with no proof.
     source: apps/auth-server/src/app/helpers/verified-owner.ts:100
-    response: *ownerRefused
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: access_denied
+        error_description: 'Only a verified account can own an agent: confirm the identity this account was created with'
 
   access_denied.client_limit:
     type: final
@@ -310,7 +316,7 @@ states:
   server_error.primary:
     type: final
     title: Fail on a database error while the primary credential is read
-    response: &serverError
+    response:
       status: 500
       headers:
         Content-Type: application/json; charset=utf-8
@@ -320,17 +326,32 @@ states:
   server_error.provider:
     type: final
     title: Fail on a database error while the provider is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
 
   server_error.client_store:
     type: final
     title: Fail on a database error while the client is stored
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
 
   server_error.event:
     type: final
     title: Fail on an event store error
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
 
 assertions:
   - id: an-agent-owner-is-verified

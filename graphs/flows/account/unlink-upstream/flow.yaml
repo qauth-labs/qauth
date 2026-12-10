@@ -73,7 +73,7 @@ effects:
   unlink: { set: { unlinked: true } }
 
 failures:
-  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [temporarily_unavailable] }
+  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
   unlinking: { from: upstreamLinkStore, server: [server_error] }
 
 main:
@@ -152,7 +152,7 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink's transaction did
-    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:132
+    source: apps/auth-server/src/app/routes/account/linked-accounts.ts:123
     always:
       - guard: missingTarget
         target: not_found.linked_account

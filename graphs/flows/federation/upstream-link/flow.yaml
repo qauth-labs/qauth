@@ -155,7 +155,7 @@ effects:
 
 failures:
   startingProvider: { from: upstreamSignIn, unavailable: [upstream_unavailable] }
-  lookingUpHolder: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
+  lookingUpHolder: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   startingSignIn: { from: signInEngine, unavailable: [unavailable] }
   linking: { from: upstreamLinkStore, server: [server_error] }
 
@@ -561,7 +561,7 @@ states:
       proof finished the sign-in (#1080), and at the account page's finish.
     redirect: never
     source: apps/auth-server/src/app/routes/interaction-api.ts:898
-    response: &linkRefused
+    response:
       status: 303
       headers:
         Location: "the next interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<its id>"
@@ -573,14 +573,24 @@ states:
     title: Refuse a second identity of the provider for the account
     description: user.upstream_link_failed is recorded with the reason provider_linked.
     redirect: never
-    response: *linkRefused
+    response:
+      status: 303
+      headers:
+        Location: "the next interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<its id>"
+        Set-Cookie: '__Host-qauth_session, and __Host-qauth_flow with the next interaction'
+        Cache-Control: no-store
 
   link_refused.account_unavailable:
     type: final
     title: Refuse the link to an account deleted or disabled meanwhile
     description: user.upstream_link_failed is recorded with the reason account_unavailable.
     redirect: never
-    response: *linkRefused
+    response:
+      status: 303
+      headers:
+        Location: "the next interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<its id>"
+        Set-Cookie: '__Host-qauth_session, and __Host-qauth_flow with the next interaction'
+        Cache-Control: no-store
 
   # Exits: refusals of the provider's leg, as federation.upstream-sign-in answers them
 
@@ -605,7 +615,7 @@ states:
     title: Refuse a provider that is off or cannot start
     description: user.sign_in_failed is recorded with the reason upstream_unavailable or transaction_mismatch.
     redirect: never
-    response: &errorPage
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -619,7 +629,12 @@ states:
       user.sign_in_failed is recorded with the reason transaction_mismatch. No code is redeemed, nothing is linked,
       and the original browser may still complete.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   step_continues.provider_error:
     type: final
@@ -628,7 +643,7 @@ states:
       user.sign_in_failed is recorded with the method's reason (invalid_response, verification_refused, method_fault),
       and the upstream step's error is provider_error (#1106), as federation.upstream-sign-in's. Nothing is linked.
     redirect: never
-    response: &refusedStep
+    response:
       status: 303
       headers:
         Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
@@ -645,7 +660,11 @@ states:
       callback's trace id (#1106): the person may sign in another way.
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1098
-    response: *refusedStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   step_continues.service_unavailable:
     type: final
@@ -654,7 +673,11 @@ states:
       user.sign_in_failed is recorded with the reason unavailable, and the upstream step's error is
       service_unavailable (#1106). Nothing is linked.
     redirect: never
-    response: *refusedStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   error_page.transaction_mismatch:
     type: final

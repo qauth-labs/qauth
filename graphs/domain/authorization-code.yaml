@@ -25,7 +25,7 @@ actions:
     # internal: invoked by core.consent-page, core.consent and core.authorization (the consent skip of
     # /oauth/authorize, and the finish of its interaction), with no route and no actor policy; mintAuthorizationCode is
     # the one place every code is minted (ADR-017 Decision 10)
-    source: apps/auth-server/src/app/helpers/authorization-code.ts:130
+    source: apps/auth-server/src/app/helpers/authorization-code.ts:202
     body:
       type: object
       # every binding is required, null where the request has none, so no mint site can drop one
@@ -71,6 +71,19 @@ actions:
         # family only while the client's profile resolves, no scope is dangerous and the code's session is live
         consentBasis: { enum: [user, administrative] }
     result: { type: string } # the code sent to the client, 32 random bytes in base64url: a credential, in no example
+    refusals:
+      session_ended:
+        note: >-
+          The browser session the code would be issued under ended first: a sign-out committed before the mint took
+          the session's row FOR SHARE, so no live session records the client and no code is written. Its callers
+          answer login_required, or the sign-in.
+        source: apps/auth-server/src/app/helpers/authorization-code.ts:250
+      consent_withdrawn:
+        note: >-
+          Only the consent skip of /oauth/authorize refuses so. It reads the consent again FOR SHARE in the mint's
+          transaction, before the mint, and a revocation that committed first leaves none that covers the request, so
+          no code is written; it answers consent_required, or the consent page.
+        source: apps/auth-server/src/app/helpers/authorization-request.ts:697
     sideEffects:
       - >-
         a new AuthorizationCode, not used, with expiresAt AUTHORIZATION_CODE_TTL_MS (five minutes) after the mint, which

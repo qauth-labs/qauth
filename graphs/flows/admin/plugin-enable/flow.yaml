@@ -94,6 +94,8 @@ guards:
 effects:
   turnOn: { set: { enabled: true } }
   turnOff: { set: { enabled: false } }
+  # the disable is a request of its own: its caller, its approval, the plugin its path names and the version it read
+  disableRequest: { havoc: [caller, approval, plugin, stateMatch] }
 
 # The main story: a security admin enables the plugin with an approval, and the realm's sign-in reaches its callback.
 main:
@@ -181,6 +183,7 @@ states:
         source: apps/auth-server/src/app/routes/upstream.ts:71
       DISABLE:
         target: authorizingDisable
+        effect: [disableRequest]
         say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable'
 
   authorizingDisable:
@@ -352,12 +355,14 @@ states:
         code: bad_request
 
 assertions:
+  # The caller and the approval are the enabling request's at pluginOn, the one state a granted enable reaches; the
+  # disable that may follow is a request of its own (disableRequest).
   - id: write-scope-never-enables
-    never: 'enabled and scopeLacksSecurity'
+    never: "state == 'pluginOn' and scopeLacksSecurity"
     say: 'A token that carries qauth:admin:write but not qauth:admin:security never turns a plugin on'
     source: apps/auth-server/src/app/admin/plugins/operations.ts:136
   - id: no-enable-without-approval
-    never: 'enabled and noApproval'
+    never: "state == 'pluginOn' and noApproval"
     say: 'A plugin is turned on only by a request an approval was given for'
     source: apps/auth-server/src/app/admin/pipeline.ts:624
   - id: no-enable-of-another-plugins-state

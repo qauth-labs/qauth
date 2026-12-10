@@ -187,7 +187,7 @@ effects:
 failures:
   starting: { from: authMethodStart, rejected: [upstream_unavailable] }
   keepingPending: { from: upstreamSignInStore, store: [upstream_unavailable] }
-  lookingUpCredential: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
+  lookingUpCredential: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   creatingAccount: { from: accountStore, server: [server_error] }
   completingStep: { from: signInEngine, unavailable: [unavailable] }
 
@@ -583,7 +583,7 @@ states:
       interaction left: the realm's error page when it names one, else the auth server's (#1106).
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:840
-    response: &providerErrorStep
+    response:
       status: 303
       headers:
         Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
@@ -596,7 +596,11 @@ states:
       user.sign_in_failed is recorded with the reason provider_error (#1081), or with invalid_response,
       verification_refused or method_fault (#1106), and the upstream step's error is provider_error.
     redirect: never
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   step_continues.provider_unavailable:
     type: final
@@ -605,7 +609,11 @@ states:
       user.sign_in_failed is recorded with the reason upstream_unavailable, and the upstream step's error is
       provider_unavailable (#1106).
     redirect: never
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   # Exits: the sign-in's own refusals, on the ceremony page (#1106)
 
@@ -619,7 +627,11 @@ states:
       nothing is created and nothing goes to the client.
     redirect: never
     source: apps/auth-server/src/app/helpers/interaction-outcomes.ts:102
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   step_continues.too_many_requests:
     type: final
@@ -629,7 +641,11 @@ states:
       The 303 carries no Retry-After: the page says the sign-in was held back.
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1249
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   step_continues.service_unavailable:
     type: final
@@ -639,7 +655,11 @@ states:
       service_unavailable. A refused step the interaction store cannot take either gets the auth server's error page.
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:872
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   step_continues.transaction_ended:
     type: final
@@ -651,7 +671,11 @@ states:
       account, as an answer's restart does (#1081). Nobody signs in, and nothing goes to the client.
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:1234
-    response: *providerErrorStep
+    response:
+      status: 303
+      headers:
+        Location: "the interaction's ceremony page on the realm's issuer: <issuer>/ui/interaction/<the interaction id>"
+        Cache-Control: no-store
 
   provider_error.declined:
     type: final
@@ -661,7 +685,7 @@ states:
       the client's request, and may pick another way. Only the pages show it (INTERACTION_UI_ENABLED off), until the
       cut-over (#709).
     redirect: never
-    response: &providerErrorPage
+    response:
       status: 200
       headers:
         Content-Type: text/html; charset=utf-8
@@ -675,7 +699,14 @@ states:
     title: Show the provider-error page for an error the provider answered, on the pages
     description: user.sign_in_failed is recorded with the reason provider_error.
     redirect: never
-    response: *providerErrorPage
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        "Sign-in was not completed": the provider did not sign the person in, with "Choose another way to sign in", a
+        link to the first sign-in step
 
   # Exits: a callback with no interaction left, in a realm that names its ceremony app's error page (#1106)
 
@@ -687,7 +718,7 @@ states:
       created. The ceremony app shows its page; the auth server renders none.
     redirect: never
     source: apps/auth-server/src/app/helpers/upstream-sign-in.ts:899
-    response: &errorPageRedirect
+    response:
       status: 303
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=interaction_expired&trace_id=<the request id>"
@@ -698,7 +729,11 @@ states:
     title: Send a callback whose interaction expired or moved on to the realm's error page
     description: user.sign_in_failed is recorded with the reason interaction_expired. Nobody signs in.
     redirect: never
-    response: *errorPageRedirect
+    response:
+      status: 303
+      headers:
+        Location: "<issuer><the realm's ceremonyApp.errorPage>?code=interaction_expired&trace_id=<the request id>"
+        Cache-Control: no-store
 
   # Exits: refusals on the pages, or with no interaction left and no error page, all with the one error page
 
@@ -707,7 +742,7 @@ states:
     title: Refuse a provider that is off or cannot start
     description: user.sign_in_failed is recorded with the reason upstream_unavailable.
     redirect: never
-    response: &errorPage
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -721,7 +756,12 @@ states:
       user.sign_in_failed is recorded with the reason transaction_mismatch. No code is redeemed and no account is
       created.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.invalid_response:
     type: final
@@ -730,42 +770,72 @@ states:
       user.sign_in_failed is recorded with the method's reason: invalid_response, upstream_unavailable or
       verification_refused.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.method_fault:
     type: final
     title: Refuse the answer of a method that broke the contract, on the pages
     description: user.sign_in_failed is recorded with the reason method_fault.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.issuer_mismatch:
     type: final
     title: Refuse a known sub under another issuer, on the pages
     description: user.sign_in_failed is recorded with the reason issuer_mismatch and the credential's user.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.credential_disabled:
     type: final
     title: Refuse a disabled credential, on the pages
     description: user.sign_in_failed is recorded with the reason credential_disabled.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.sign_up_disabled:
     type: final
     title: Refuse an unknown identity in a realm that does not allow sign-up
     description: user.sign_in_failed is recorded with the reason sign_up_disabled. No account is created.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.verification_unavailable:
     type: final
     title: Refuse a new account nobody could verify
     description: user.sign_in_failed is recorded with the reason verification_unavailable. No account is created.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.refused:
     type: final
@@ -774,7 +844,12 @@ states:
       The engine records user.sign_in_failed with its own reason, transaction_ended among them: a transaction the
       engine ended is refused here, and started again only on the ceremony page.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.step_not_available:
     type: final
@@ -783,21 +858,36 @@ states:
       user.sign_in_failed is recorded with the reason step_not_available. The account's passkey, or QAuth's own
       verification, is asked only on the ceremony page.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.unavailable:
     type: final
     title: Refuse the callback when a store cannot answer, on the pages
     description: user.sign_in_failed is recorded with the reason unavailable.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.throttled:
     type: final
     title: Refuse a throttled callback, on the pages
     description: user.sign_in_failed is recorded with the reason throttled.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   bad_request.interaction_expired:
     type: final
@@ -806,7 +896,12 @@ states:
       user.sign_in_failed is recorded with the reason interaction_expired. On the ceremony page only in a realm that
       names no error page.
     redirect: never
-    response: *errorPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: '"We could not sign you in", the same text for every failure, and the trace id: the request id'
 
   server_error.store:
     type: final

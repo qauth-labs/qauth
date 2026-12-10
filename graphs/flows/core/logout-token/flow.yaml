@@ -110,8 +110,8 @@ effects:
 failures:
   # each effect fails only on a store error; the catch block records user.sign_out_failed and rethrows
   endingSessions: { from: browserSessionStore, server: [server_error] }
-  invalidatingCodes: { from: AuthorizationCode.invalidateForUser, server: [server_error] }
-  revokingRefreshTokens: { from: RefreshToken.revokeAllForUser, server: [server_error] }
+  invalidatingCodes: { from: AuthorizationCode.invalidateForUser, server: [5xx] }
+  revokingRefreshTokens: { from: RefreshToken.revokeAllForUser, server: [5xx] }
   revokingAccessToken: { from: accessTokenDenylist, server: [server_error] }
   recordingSignOut: { from: eventStore, server: [server_error] }
 

@@ -67,15 +67,20 @@ holds a `flow.yaml` or a `nav.yaml` is loaded and checked, and every `flow.yaml`
 `nav.yaml` and `catalog/*.json` is checked against its kind's JSON Schema (the `schema` rule). The
 `kind: domain` files of `domain/` are read as one domain, `qauth`, merged key by key, and checked
 against the domain schema; a plain value or a list, such as an entity's `examples`, is given in one
-file only. It
-reads graph files only, so it needs no server, no database and no network, and Nx caches it on
-`graphs/**` and the pinned version. A finding is a line
+file only. It needs no server, no database and no network. It does read the code the graphs cite:
+every `source:` anchor is resolved from the repository root, and a file that is not there or a line
+past its end is a finding (`source-unresolved`). So Nx caches it on `graphs/**`, the code trees the
+anchors name (`apps/auth-server/` and `libs/`) and the pinned version; a test of `docs-checks`
+fails when an anchor names a file outside those trees, and the tree is then added to the inputs in
+`project.json`. A finding is a line
 `<file>:<line>:<column>: error: <message> [<rule id>]`, followed by `note:` lines where it has a
 path to show, such as the events that break an assertion. The exit code is `0` when every graph is
-clean, `1` when a graph cannot be loaded (such as a YAML error, an unknown state, an unknown name in
-an expression, an `always` list that does not cover every context, a nested state, or a graph
-written for a newer format), and `2` for a finding under `--strict` (such as a key the schema does
-not know, a state that is not an exit and not named in camelCase, a broken assertion or a main story
+clean, `1` when a graph cannot be loaded (such as a YAML error, a YAML anchor or alias, an unknown
+state, an unknown name in an expression, an `always` list that does not cover every context, a
+nested state, or a graph written for a newer format), and `2` for a finding under `--strict` (such
+as a key the schema does not know, a state that is not an exit and not named in camelCase, a state
+no situation reaches, a state that is not an exit and has no way out, an invoked action or a failure
+code the domain does not have, an anchor that does not resolve, a broken assertion or a main story
 that cannot be walked).
 
 To read a flow as a page, with its diagram, every way it ends and its guarantees:
@@ -110,8 +115,18 @@ An effect is a state with `invoke`: a domain action (`{ action: Consent.revoke }
 
 - `DONE`, its success;
 - `FAIL.<class>`, its failure. The class is a key under `failures.<state>`, which names the action
-  (`from:`) and lists the refusal codes the class stands for. A state with one way to fail has one
-  class, such as `server` for a store error that the error handler answers with 500.
+  (`from:`) and lists the codes the class stands for. A state with one way to fail has one class,
+  such as `server` for a store error that the error handler answers with 500.
+
+Where the effect invokes a domain action, delurio holds each code to that action (delurio's SPEC.md
+§5): it is one of the action's `refusals`, an outcome the action answers itself, such as
+`session_ended` from `AuthorizationCode.mint`, or one of the transport codes `network`, `timeout`
+and `5xx`. A store error that the action throws rather than answers is `5xx`:
+`savingConsent: { from: Consent.grant, server: [5xx] }`. A refusal is never folded into `5xx`
+when the code answers it otherwise: `User.updateLastLogin`'s `NOT_FOUND` is answered with its own
+404, so the sign-in flows give it a class of its own, `gone`, to `not_found.account_gone`. An
+`external` effect is not held to the domain, and its class names the error the endpoint answers,
+such as `server_error`.
 
 Every effect has both: a `DONE` transition and at least one `FAIL.<class>` transition. A failure
 the code answers like one of the successes still has its own transition, to that exit: the resume
@@ -182,7 +197,9 @@ each exit where the response sends it: `redirect: success`, `redirect: error` (t
 `redirect_uri` with `error`, `error_description`, `state` and `iss`) or `redirect: never` (a page
 or an answer of QAuth's own), with the OAuth `code` on an error redirect and what a success
 `carries`, all three on the state itself. A value that changes per request is written in
-words (`the request id`); a value a client branches on is written exactly.
+words (`the request id`); a value a client branches on is written exactly. Each exit writes its
+response out in full, even where another exit's is the same: delurio reads YAML without anchors,
+aliases or tags (its SPEC.md §1), and a graph that uses one does not load.
 
 From `flows/core/logout-token`, with three of its body fields left out:
 
@@ -206,15 +223,23 @@ invalid_token.missing_token:
 
 Every flow graph is complete:
 
-- every state is reachable from a starting situation;
+- every state is reachable from a starting situation (delurio's rule `state-unreachable`);
 - every transition is taken in some reachable situation;
-- every state that is not final has a way out;
+- every state that is not final has a way out (`state-no-way-out`);
 - every effect has a failure path (above);
 - no two exits give the same response for the same cause (above).
 
-delurio's checker does not fail on any of these yet: delurio-labs/delurio#2 adds the five rules.
-Until a pinned delurio version enforces a rule, it is a review item (ADR-021 Decision 2), and every
-flow graph under `flows/` meets all five.
+delurio fails the first and the third under `--strict` since its 0.9.0, so `graphs:check` enforces
+them. The other three are delurio-labs/delurio#2. Until a pinned delurio version enforces a rule, it
+is a review item (ADR-021 Decision 2), and every flow graph under `flows/` meets all five.
+
+A value the code reads again may have changed since it was last read, and the graph says so with a
+`havoc` on the transition that reads it again; otherwise the branch the code takes when it changed
+is drawn but never reached. The approval page reads the session and the approval again when the
+ceremony page fetches the operation (`readAgain` in `flows/core/approval`), and the passkey binding
+reads the account again on the round that takes the answer (`answerRegistration` in
+`flows/core/passkey`). A branch kept only as a defence is drawn the same way, never left
+unreachable.
 
 ## Writing a graph
 
