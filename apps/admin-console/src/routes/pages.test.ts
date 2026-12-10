@@ -1,11 +1,9 @@
+import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ERROR_TEXTS } from '../components/console-error';
 import { securityHeaders } from '../server/headers';
 import { readPage } from '../testing/page-code';
 import { CONSOLE_ORIGIN, createTestApp, NONCE, TRACE_ID } from '../testing/render';
-import { OVERVIEW_HEADING } from './_signed-in/index';
-import { SIGNED_OUT_HEADING } from './signed-out';
 
 // Vitest builds no stylesheet and reads a CSS import as an empty string, so
 // the pages get the URL the build gives it: a file under /assets/ named by a
@@ -22,6 +20,9 @@ vi.mock('../session', () => ({
   },
 }));
 
+/** The console's English, the one locale it ships. */
+const en = translatorFor('en');
+
 afterEach(() => {
   session.signedIn = false;
   session.fails = false;
@@ -34,9 +35,9 @@ describe('the signed-out page', () => {
     expect(response.headers.get('content-type')).toMatch(/^text\/html; charset=utf-8$/i);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html.startsWith('<!DOCTYPE html><html lang="en">')).toBe(true);
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
     expect(html).toContain('<title>Signed out · Admin console</title>');
-    expect(html).toContain(SIGNED_OUT_HEADING);
+    expect(html).toContain(en.t('admin.signed-out.heading'));
     expect(html).toContain('data-layout="desktop-first"');
     expect(html).toContain('<main id="main-content"');
     expect(html).not.toContain('<nav');
@@ -52,7 +53,7 @@ describe('a protected route', () => {
     expect(response.headers.get('content-security-policy')).toBe(
       securityHeaders(NONCE)['content-security-policy']
     );
-    expect(await response.text()).not.toContain(OVERVIEW_HEADING);
+    expect(await response.text()).not.toContain(en.t('admin.overview.heading'));
   });
 
   it('leads nowhere a query names', async () => {
@@ -72,7 +73,7 @@ describe('a protected route', () => {
     session.signedIn = true;
     const response = await createTestApp().fetch('/');
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain(OVERVIEW_HEADING);
+    expect(await response.text()).toContain(en.t('admin.overview.heading'));
   });
 });
 
@@ -84,7 +85,7 @@ describe('a route that fails', () => {
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain(ERROR_TEXTS.unavailable.title);
+    expect(html).toContain(en.t('admin.error.unavailable.title'));
     expect(html).toContain(TRACE_ID);
     expect(html).not.toContain('SECRET-DETAIL');
     expect(html).not.toContain('session store');
@@ -106,7 +107,7 @@ describe('a path no route matches', () => {
     expect(response.status).toBe(404);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain(`<title>${ERROR_TEXTS['not-found'].title}</title>`);
+    expect(html).toContain(`<title>${en.t('admin.error.not-found.title')}</title>`);
     expect(html).toContain(TRACE_ID);
   });
 });
@@ -137,5 +138,36 @@ describe('the server-rendered HTML', () => {
     const inline = page.scripts.filter((script) => script.src === undefined);
     expect(inline.length).toBeGreaterThan(0);
     expect(page.metaNonce).toBe(NONCE);
+  });
+});
+
+describe('the page’s language', () => {
+  it('falls back to English for a language that is not installed, and says so in lang', async () => {
+    const html = await (
+      await createTestApp().fetch('/signed-out', { headers: { 'accept-language': 'de' } })
+    ).text();
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
+    expect(html).toContain('<title>Signed out · Admin console</title>');
+  });
+
+  it('is the first installed language of Accept-Language, in every text of the page', async () => {
+    const app = createTestApp({ locales: ['en', PSEUDO_LOCALE] });
+    const pseudo = translatorFor(PSEUDO_LOCALE);
+    const headers = { 'accept-language': `de, ${PSEUDO_LOCALE};q=0.9` };
+    const html = await (await app.fetch('/signed-out', { headers })).text();
+    expect(html.startsWith(`<!DOCTYPE html><html lang="${PSEUDO_LOCALE}" dir="ltr">`)).toBe(true);
+    const title = pseudo.t('admin.page-title', {
+      page: pseudo.t('admin.signed-out.title'),
+      console: pseudo.t('admin.name'),
+    });
+    expect(html).toContain(`<title>${title}</title>`);
+    expect(html).toContain(pseudo.t('admin.signed-out.heading'));
+    expect(html).not.toContain(en.t('admin.signed-out.status'));
+
+    const missing = await (await app.fetch('/somewhere/else', { headers })).text();
+    expect(missing).toContain(`<title>${pseudo.t('admin.error.not-found.title')}</title>`);
+    const asset = await (await app.fetch('/assets/missing-abcdefgh.css', { headers })).text();
+    expect(asset).toContain(`<html lang="${PSEUDO_LOCALE}" dir="ltr">`);
+    expect(asset).toContain(pseudo.t('admin.error.not-found.title'));
   });
 });

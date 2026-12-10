@@ -33,9 +33,10 @@ export interface TestApp {
  * plugin's virtual modules. The router, its routes and their guards are the
  * app's own; `createServerOnlyFn` is the identity outside the plugin, and
  * `createIsomorphicFn` runs its server side. No file is served under
- * `/assets/`.
+ * `/assets/`. `locales` are the installed locales, the shipped ones by
+ * default.
  */
-export function createTestApp(): TestApp {
+export function createTestApp(options: { readonly locales?: readonly string[] } = {}): TestApp {
   const logged: LoggedLine[] = [];
   const log: Logger = (level, message, fields = {}) => logged.push({ level, message, fields });
 
@@ -46,6 +47,7 @@ export function createTestApp(): TestApp {
     log,
     newTraceId: () => TRACE_ID,
     newNonce: () => NONCE,
+    locales: options.locales,
   });
 
   return {

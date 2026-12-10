@@ -1,11 +1,12 @@
 import { ErrorPage } from '@qauth-labs/ui';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 import { ConsoleShell } from './console-shell';
 
 /** The error pages of the account console, each with its own text. */
 export type ConsoleErrorKind = 'not-found' | 'unavailable';
 
-interface ErrorText {
+export interface ErrorText {
   readonly title: string;
   readonly description: string;
   readonly action: string;
@@ -13,32 +14,37 @@ interface ErrorText {
 
 /**
  * What each error page says (ADR-020 §3: what happened, what to do, and the
- * trace id). None names a cause a visitor could use.
+ * trace id), from the message catalog (`account.error.*`) in the page's
+ * locale. None names a cause a visitor could use.
  */
-export const ERROR_TEXTS: Readonly<Record<ConsoleErrorKind, ErrorText>> = {
-  'not-found': {
-    title: 'Page not found',
-    description: 'There is no page of the account console at this address.',
-    action: 'Check the address, or go back to the app you came from.',
-  },
-  unavailable: {
-    title: 'Something went wrong',
-    description: 'The account console could not show this page.',
-    action:
-      'Try again in a few minutes. If it keeps happening, give the trace ID below to support.',
-  },
-};
+export function errorText(t: Translator['t'], kind: ConsoleErrorKind): ErrorText {
+  switch (kind) {
+    case 'not-found':
+      return {
+        title: t('account.error.not-found.title'),
+        description: t('account.error.not-found.description'),
+        action: t('account.error.not-found.action'),
+      };
+    case 'unavailable':
+      return {
+        title: t('account.error.unavailable.title'),
+        description: t('account.error.unavailable.description'),
+        action: t('account.error.unavailable.action'),
+      };
+  }
+}
 
 /** The page title of an error page: its heading. */
-export function errorTitle(kind: ConsoleErrorKind): string {
-  return ERROR_TEXTS[kind].title;
+export function errorTitle(translator: Translator, kind: ConsoleErrorKind): string {
+  return errorText(translator.t, kind).title;
 }
 
 /** One error page of the console: `libs/ui`'s `ErrorPage` in the console's shell. */
 export function ConsoleError({ kind, traceId }: { kind: ConsoleErrorKind; traceId: string }) {
+  const { t } = useTranslator();
   return (
     <ConsoleShell>
-      <ErrorPage {...ERROR_TEXTS[kind]} traceId={traceId} />
+      <ErrorPage {...errorText(t, kind)} traceId={traceId} />
     </ConsoleShell>
   );
 }

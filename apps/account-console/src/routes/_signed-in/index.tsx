@@ -1,10 +1,8 @@
 import { Heading, Text } from '@qauth-labs/ui';
+import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 
-import { ConsoleShell, pageTitle } from '../../components/console-shell';
-
-/** The start page's heading. */
-export const OVERVIEW_HEADING = 'Your account';
+import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
 
 /**
  * The console's start page, `/`, for a signed-in person. No session exists
@@ -12,15 +10,19 @@ export const OVERVIEW_HEADING = 'Your account';
  * the account API.
  */
 export const Route = createFileRoute('/_signed-in/')({
-  head: () => ({ meta: [{ title: pageTitle('Overview') }] }),
+  head: ({ matches }) => {
+    const translator = headTranslator(matches);
+    return { meta: [{ title: pageTitle(translator, translator.t('account.overview.title')) }] };
+  },
   component: OverviewPage,
 });
 
 function OverviewPage() {
+  const { t } = useTranslator();
   return (
     <ConsoleShell>
-      <Heading level={1}>{OVERVIEW_HEADING}</Heading>
-      <Text>The sections of your account come in a later version.</Text>
+      <Heading level={1}>{t('account.overview.heading')}</Heading>
+      <Text>{t('account.overview.body')}</Text>
     </ConsoleShell>
   );
 }
