@@ -107,6 +107,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jsx-a11y` rules. In `libs/ui`, `Button` wraps a label too long for its
   container instead of running past it, and `code`, `kbd` and `samp` break a
   long identifier instead of widening the page.
+- **The reference ceremony app, first version** ([#571], ADR-019 Decisions
+  5 and 6, ADR-020 §1 and §6). A new app, `apps/ceremony-app`, serves the
+  sign-in pages under `/ui/` of a realm origin. It is a TanStack Start app
+  that renders on the server only: no hydration, no framework script and no
+  inline script, under the proxy's `script-src 'self'`. Its start page,
+  `/ui/interaction/{id}`, reads the current step from the Interaction API at
+  `INTERACTION_API_URL` with the interaction id alone, through the generated
+  client, and ignores every query parameter; it names the step and holds no
+  form yet. Its error page, `/ui/error`, shows the trace id the auth server
+  sent, as text. A request that carries a `__Host-qauth_*` cookie gets a
+  `400` page and a log line, since the proxy must strip them; a body over
+  1 MiB gets `413`; any method but `GET` and `HEAD` gets `405`; hashed files
+  under `/ui/assets/` are served `immutable` and a missing one is a `404`
+  nothing caches; `/health` answers outside `/ui/`. The app holds no secret
+  and no key, and its server honours `CEREMONY_TRUST_PROXY`. It has an
+  image, a `ceremony-app` service in `docker-compose.yml` and a CI boot
+  smoke job (`ceremony-smoke`), and its two pages are registered with the
+  browser checks. A new lint rule, `qauth/ui-static-entry`, with the Nx tag
+  `type:ceremony`, keeps it on the static entry of `libs/ui`. Not shipped:
+  no sign-in reaches it until the cut-over, and the auth server goes on
+  serving its own `/ui` pages.
 - **`@qauth-labs/node`: redirect login for server-side apps** ([#598],
   ADR-018 §6). A new SDK for server-side apps and backends for frontends.
   `createClient` takes the issuer, the client, its redirect URI, scopes, a
@@ -6705,6 +6726,7 @@ It adds migrations 0068 and 0069.
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
+[#571]: https://github.com/qauth-labs/qauth/issues/571
 [#577]: https://github.com/qauth-labs/qauth/issues/577
 [#578]: https://github.com/qauth-labs/qauth/issues/578
 [#589]: https://github.com/qauth-labs/qauth/issues/589
