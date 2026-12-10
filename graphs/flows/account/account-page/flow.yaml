@@ -114,7 +114,7 @@ failures:
   startingSignIn: { from: interactionStore, server: [server_error] }
   resolvingPostSession: { from: browserSessionStore, server: [server_error] }
   readingCsrf: { from: sessionSideRecord, server: [server_error] }
-  readingTotp: { from: UserCredential.findAllByUserId, server: [server_error] }
+  readingTotp: { from: UserCredential.findAllByUserId, server: [5xx] }
   readingProviders: { from: upstreamProviderCatalog, server: [server_error] }
   startingCeremony: { from: interactionStore, server: [server_error] }
 

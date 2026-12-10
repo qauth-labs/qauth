@@ -271,9 +271,9 @@ failures:
   # the session's row FOR SHARE, then the events, one transaction
   mintingCode:
     from: AuthorizationCode.mint
-    sessionEnded: [login_required]
-    consentWithdrawn: [consent_required]
-    server: [server_error]
+    sessionEnded: [session_ended]
+    consentWithdrawn: [consent_withdrawn]
+    server: [5xx]
   parkingRequest: { from: pendingAuthorizationStore, tooLarge: [invalid_request] }
   startingSignIn: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }
   startingConsent: { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }

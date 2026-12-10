@@ -116,7 +116,7 @@ effects:
   create: { set: { created: true } }
 
 failures:
-  readingPrimary: { from: UserCredential.findPrimaryByUserId, server: [server_error] }
+  readingPrimary: { from: UserCredential.findPrimaryByUserId, server: [5xx] }
   readingProvider: { from: upstreamProviderCatalog, server: [server_error] }
   storingClient: { from: clientStore, server: [server_error] }
   recordingCreated: { from: eventStore, server: [server_error] }

@@ -156,12 +156,12 @@ effects:
 failures:
   # each step fails only on a store error; the catch block records user.sign_in_failed with the reason
   # internal_error, waits out the floor and rethrows, and the error handler answers 500
-  checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
-  findingUser: { from: User.findById, server: [server_error] }
+  checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
+  findingUser: { from: User.findById, server: [5xx] }
   issuingAccessToken: { from: tokenSigner, server: [server_error] }
-  storingRefreshToken: { from: RefreshToken.create, server: [server_error] }
+  storingRefreshToken: { from: RefreshToken.create, server: [5xx] }
   recordingSignIn: { from: eventStore, server: [server_error] }
-  updatingLastLogin: { from: User.updateLastLogin, server: [server_error] }
+  updatingLastLogin: { from: User.updateLastLogin, server: [NOT_FOUND, 5xx] }
 
 # The main story: the portal's server signs a verified user in with the right password.
 main:

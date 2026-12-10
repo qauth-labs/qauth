@@ -240,9 +240,9 @@ failures:
   # the mint transaction (MINT_TRANSACTION, READ COMMITTED): the code, the grant and the events commit together
   mintingCode:
     from: AuthorizationCode.mint
-    sessionEnded: [login_required]
-    server: [server_error]
-  savingConsent: { from: Consent.grant, server: [server_error] }
+    sessionEnded: [session_ended]
+    server: [5xx]
+  savingConsent: { from: Consent.grant, server: [5xx] }
   recordingGrant: { from: eventStore, server: [server_error] }
   continuingToSignIn:
     { from: interactionStore, tooLarge: [invalid_request], server: [server_error] }

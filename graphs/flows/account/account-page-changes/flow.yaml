@@ -182,10 +182,10 @@ failures:
   resolvingSession: { from: browserSessionStore, server: [server_error] }
   readingCsrf: { from: sessionSideRecord, server: [server_error] }
   recordingTooOld: { from: eventStore, server: [server_error] }
-  readingFactors: { from: UserCredential.findAllByUserId, server: [server_error] }
+  readingFactors: { from: UserCredential.findAllByUserId, server: [5xx] }
   readingSessionRow: { from: sessionStore, server: [server_error] }
   recordingWeakFactor: { from: eventStore, server: [server_error] }
-  readingPassword: { from: UserCredential.findByUserIdAndType, server: [server_error] }
+  readingPassword: { from: UserCredential.findByUserIdAndType, server: [5xx] }
   reservingAttempt: { from: failureLadder, unavailable: [store_unavailable] }
   verifyingCurrent: { from: passwordVerifier, server: [server_error] }
   checkingBreachList: { from: breachedPasswords, unreachable: [failed] }
@@ -194,7 +194,7 @@ failures:
   renaming: { from: accountStore, server: [server_error] }
   removing: { from: accountStore, server: [server_error] }
   endingOpened: { from: browserSessionStore, server: [server_error] }
-  readingSecondFactors: { from: UserCredential.findAllByUserId, server: [server_error] }
+  readingSecondFactors: { from: UserCredential.findAllByUserId, server: [5xx] }
   regeneratingCodes: { from: recoveryCodeStore, server: [server_error] }
   recordingRegeneration: { from: eventStore, server: [server_error] }
   confirming: { from: recoveryCodeStore, server: [server_error] }

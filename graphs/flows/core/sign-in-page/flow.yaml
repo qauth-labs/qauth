@@ -222,10 +222,10 @@ effects:
 
 failures:
   # each step fails only on a store error, which the error handler answers with 500
-  checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
-  findingUser: { from: User.findById, server: [server_error] }
+  checkingPassword: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
+  findingUser: { from: User.findById, server: [5xx] }
   creatingSession: { from: browserSessionStore, server: [server_error] }
-  updatingLastLogin: { from: User.updateLastLogin, server: [server_error] }
+  updatingLastLogin: { from: User.updateLastLogin, server: [NOT_FOUND, 5xx] }
   recordingSignIn: { from: eventStore, server: [server_error] }
   # consumePendingAuthorization swallows a store error, and the resume handler answers the spent handle's 400 page
   consumingHandle: { from: pendingAuthorizationStore, store: [bad_request] }

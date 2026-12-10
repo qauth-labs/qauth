@@ -73,7 +73,7 @@ effects:
   unlink: { set: { unlinked: true } }
 
 failures:
-  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [temporarily_unavailable] }
+  readingFactors: { from: UserCredential.findAllByUserId, unavailable: [5xx] }
   unlinking: { from: upstreamLinkStore, server: [server_error] }
 
 main:

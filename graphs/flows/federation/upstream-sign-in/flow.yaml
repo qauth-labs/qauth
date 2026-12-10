@@ -187,7 +187,7 @@ effects:
 failures:
   starting: { from: authMethodStart, rejected: [upstream_unavailable] }
   keepingPending: { from: upstreamSignInStore, store: [upstream_unavailable] }
-  lookingUpCredential: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
+  lookingUpCredential: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   creatingAccount: { from: accountStore, server: [server_error] }
   completingStep: { from: signInEngine, unavailable: [unavailable] }
 

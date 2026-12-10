@@ -312,8 +312,8 @@ failures:
   # each step fails only on a store error, which the error handler answers with 500
   bindingScopes: { from: sessionSideRecord, server: [server_error] }
   burningCsrf: { from: sessionSideRecord, server: [server_error] }
-  savingConsent: { from: Consent.grant, server: [server_error] }
-  mintingCode: { from: AuthorizationCode.mint, server: [server_error] }
+  savingConsent: { from: Consent.grant, server: [5xx] }
+  mintingCode: { from: AuthorizationCode.mint, server: [5xx] }
   recordingGrant: { from: eventStore, server: [server_error] }
 
 # The main story: a signed-in user is shown the page, presses Allow with "Remember this decision" ticked, and the

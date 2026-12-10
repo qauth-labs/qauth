@@ -155,7 +155,7 @@ effects:
 
 failures:
   startingProvider: { from: upstreamSignIn, unavailable: [upstream_unavailable] }
-  lookingUpHolder: { from: UserCredential.findByRealmProviderSub, server: [server_error] }
+  lookingUpHolder: { from: UserCredential.findByRealmProviderSub, server: [5xx] }
   startingSignIn: { from: signInEngine, unavailable: [unavailable] }
   linking: { from: upstreamLinkStore, server: [server_error] }
 
