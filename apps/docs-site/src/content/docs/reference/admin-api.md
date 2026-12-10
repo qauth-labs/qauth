@@ -277,13 +277,14 @@ custom role need a second admin wherever the realm makes any operation mandatory
 - **An admin account has no password.** `admins.create` answers a one-time enrolment link, at
   which the person enrols a passkey; the link is in that answer alone, with
   `Cache-Control: no-store`, and no audit row, event or log keeps it.
-  `admins.credentials.update` removes credentials and can issue a new link in place of any the
-  account had; a removal ends every session of the account, as `admins.delete` does. A person's
-  account that holds an admin grant changes its credentials through it.
-  Neither changes a sign-in or contact address yet.
+  `admins.credentials.update` removes passkeys and authenticator apps and can issue a new link in
+  place of any the account had (not for a disabled account); a removal ends every session of the
+  account, as `admins.delete` does. A person's account that holds an admin grant changes its
+  passkeys and authenticator apps through it; a password, which holds the sign-in address, is
+  refused. Neither changes a sign-in or contact address yet.
 - **`approvesFrom`** says from when the admin may give another admin's request its second
   approval: 7 days after its account was created, a grant was given or a credential or role it
-  holds changed, or `null` when no grant lets it approve.
+  holds changed, or `null` while it is disabled or no grant lets it approve.
 - **`admins.delete`** deletes an account whose every grant is revoked, so revoking
   `qauth:admin:security` always goes through the self-protecting `adminGrants.delete`; an
   account that still holds a grant is `409`.

@@ -8,17 +8,20 @@ import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import {
   ADMINISTRATION_OPERATION_DEFINITIONS,
   ADMINISTRATION_OPERATION_IDS,
+  administrationStateVersion,
   assertOperatorRealm,
   EVERY_REALM,
   readAdminCreationState,
   readAdminCredentialsState,
   readAdminDeletionState,
   readAdminRoleDeletionState,
+  readAdminRoleState,
   readGrantCreationState,
   readGrantDeletionState,
   refuseCredentialsBeyondGranter,
   refuseGrantBeyondGranter,
   refuseRoleBeyondGranter,
+  roleDeletionVersion,
 } from './operations';
 
 /**
@@ -356,7 +359,7 @@ describe('what admins.delete meets (#1320)', () => {
 });
 
 describe('what admins.credentials.update meets (#1320)', () => {
-  const credentials = [{ id: CREDENTIAL, providerType: 'passkey' }];
+  const credentials = [{ id: CREDENTIAL, providerType: 'webauthn' }];
 
   it('changes the credentials of an admin only', async () => {
     expect(
@@ -393,6 +396,41 @@ describe('what admins.credentials.update meets (#1320)', () => {
       )
     ).toEqual({ conflict: 'no_issuer' });
   });
+
+  it('issues no enrolment link for a disabled account, and still removes its passkeys', async () => {
+    const server = serverWith({
+      user: { id: ACCOUNT, createdAt: CREATED, enabled: false, isServiceAccount: false },
+      grants: [liveGrant()],
+      credentials,
+    });
+    expect(
+      await refusalOf(readAdminCredentialsState(server, TENANT, ACCOUNT, { enrolment: {} }))
+    ).toEqual({ conflict: 'account_disabled' });
+    expect(
+      await readAdminCredentialsState(server, TENANT, ACCOUNT, { remove: [CREDENTIAL] })
+    ).toMatchObject({ accountId: ACCOUNT });
+  });
+
+  it('removes a passkey or an authenticator app, never a password', async () => {
+    const PASSWORD = '0199fa20-5e1a-7000-8000-0000000000d1';
+    const TOTP = '0199fa20-5e1a-7000-8000-0000000000d2';
+    const server = serverWith({
+      grants: [liveGrant()],
+      credentials: [
+        ...credentials,
+        { id: PASSWORD, providerType: 'password' },
+        { id: TOTP, providerType: 'totp' },
+      ],
+    });
+    expect(
+      await refusalOf(
+        readAdminCredentialsState(server, TENANT, ACCOUNT, { remove: [TOTP, PASSWORD] })
+      )
+    ).toEqual({ unprocessable: ['/remove/1'] });
+    expect(
+      await readAdminCredentialsState(server, TENANT, ACCOUNT, { remove: [CREDENTIAL, TOTP] })
+    ).toMatchObject({ accountId: ACCOUNT });
+  });
 });
 
 describe('what adminRoles.delete meets (#1320)', () => {
@@ -417,6 +455,24 @@ describe('what adminRoles.delete meets (#1320)', () => {
       roleId: ROLE,
       role: null,
     });
+  });
+
+  it("takes the role's ETag, the version adminRoles.update checks, as its If-Match", async () => {
+    const server = serverWith({ role });
+    const etag = administrationStateVersion(await readAdminRoleState(server, TENANT.id, ROLE));
+    expect(roleDeletionVersion(await readAdminRoleDeletionState(server, TENANT.id, ROLE))).toBe(
+      etag
+    );
+    const deletion = ADMINISTRATION_OPERATION_DEFINITIONS.find(
+      (operation) => operation.id === 'adminRoles.delete'
+    );
+    expect(
+      deletion?.stateVersion?.(await readAdminRoleDeletionState(server, TENANT.id, ROLE))
+    ).toBe(etag);
+    // An id the realm does not hold has a version of its own.
+    expect(
+      roleDeletionVersion(await readAdminRoleDeletionState(serverWith(), TENANT.id, ROLE))
+    ).not.toBe(etag);
   });
 });
 

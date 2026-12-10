@@ -279,7 +279,7 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
               before: {
                 ...serviceAccountAuditState(state.account, state.account.enabled),
                 clientId: state.account.clientId,
-                liveGrants: state.account.liveGrants,
+                liveGrants: state.account.grants.length,
               },
               after: null,
             },

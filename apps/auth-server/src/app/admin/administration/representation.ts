@@ -216,7 +216,7 @@ export const adminAccountSchema = z
       .meta({ description: 'Its grants not revoked, oldest first.' }),
     approvesFrom: isoTime.nullable().meta({
       description:
-        "From when it may approve another admin's request on the realm of the path: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing there: a service account, or one no grant on that realm gives approvals.approve. An operator admin whose grants cover other realms approves on those from the same time.",
+        "From when it may approve another admin's request on the realm of the path: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing there: a disabled account, a service account, or one no grant on that realm gives approvals.approve. An operator admin whose grants cover other realms approves on those from the same time.",
     }),
   })
   .meta({ id: 'AdminAccount' });
@@ -363,7 +363,9 @@ export async function adminAccountOf(
     realm,
     { tx }
   );
-  const approvesFrom = approver === undefined ? null : approvesFromOf(approver.record, Date.now());
+  // A disabled account approves nothing, as the eligibility reader holds.
+  const approvesFrom =
+    !row.enabled || approver === undefined ? null : approvesFromOf(approver.record, Date.now());
   return {
     id: row.id,
     realmId: realm.id,

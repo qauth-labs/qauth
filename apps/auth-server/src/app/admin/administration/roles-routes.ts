@@ -27,6 +27,7 @@ import {
   readAdminRoleDeletionState,
   readAdminRoleState,
   refuseRoleBeyondGranter,
+  roleDeletionVersion,
 } from './operations';
 import {
   adminRoleOf,
@@ -340,7 +341,7 @@ export function adminRoleRoutes(fastify: FastifyInstance): void {
           request.params.roleId,
           tx
         );
-        if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+        if (roleDeletionVersion(state) !== requestClassification(request).stateVersion) {
           throw new PreconditionFailedError({ operation: deleteRole.id });
         }
         if (state.role !== null) {

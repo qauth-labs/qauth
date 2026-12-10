@@ -29,6 +29,8 @@
  *   which the two-admin rule reads: the role is disabled instead.
  * - `role_disabled`: the custom role is disabled, so a grant of it gives
  *   nothing.
+ * - `account_disabled`: the account is disabled, so its person could not
+ *   sign in through a new enrolment link.
  */
 export type AdministrationRefusal =
   | 'no_issuer'
@@ -38,7 +40,8 @@ export type AdministrationRefusal =
   | 'holds_grants'
   | 'grant_exists'
   | 'role_in_use'
-  | 'role_disabled';
+  | 'role_disabled'
+  | 'account_disabled';
 
 const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze({
   no_issuer: 'The realm has no issuer, so no enrolment link can be built for it.',
@@ -53,6 +56,8 @@ const MESSAGES: Readonly<Record<AdministrationRefusal, string>> = Object.freeze(
   role_in_use:
     'A grant names this role, a revoked one included, and the two-admin rule reads it: disable the role instead.',
   role_disabled: 'The role is disabled: a grant of it gives nothing until it is enabled.',
+  account_disabled:
+    'The account is disabled: enable it before its person enrols through a new link.',
 });
 
 /**

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
+import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
+import { TOTP_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -557,6 +559,13 @@ export interface AdminCredentialsState {
 }
 
 /** The body of `admins.credentials.update`. */
+/**
+ * The credentials `admins.credentials.update` removes: an admin's passkeys
+ * and authenticator apps, the ones migration 0096's `admin_credentials_remove`
+ * deletes.
+ */
+const REMOVABLE_CREDENTIAL_TYPES: readonly string[] = [WEBAUTHN_PROVIDER_TYPE, TOTP_PROVIDER_TYPE];
+
 export interface AdminCredentialsBody {
   /** The ids of credentials to remove. */
   readonly remove?: readonly string[];
@@ -570,8 +579,10 @@ export interface AdminCredentialsBody {
  *
  * @throws NotFoundError when the realm holds no such account
  * @throws AdministrationConflictError for a service account, an account that
- *   holds no live grant, and a new enrolment in a realm that cannot enrol
- * @throws UnprocessableContentError for a credential the account does not hold
+ *   holds no live grant, and a new enrolment in a realm that cannot enrol or
+ *   for a disabled account
+ * @throws UnprocessableContentError for a credential the account does not
+ *   hold, or one that is neither a passkey nor an authenticator app
  */
 export async function readAdminCredentialsState(
   server: StateServer,
@@ -588,6 +599,9 @@ export async function readAdminCredentialsState(
   if (body.enrolment !== undefined) {
     if (realm.issuer === null) throw new AdministrationConflictError('no_issuer');
     if (!realm.enabled) throw new AdministrationConflictError('realm_disabled');
+    // Its person could not sign in through the link: the enrolment page
+    // refuses a disabled account.
+    if (!user.enabled) throw new AdministrationConflictError('account_disabled');
   }
   const credentials = await readMaskedCredentials(server, realm.id, user.id, tx);
   const held = new Set(credentials.map((credential) => credential.id));
@@ -600,6 +614,20 @@ export async function readAdminCredentialsState(
     throw new UnprocessableContentError(
       unknown,
       'The request removes a credential the account does not hold.'
+    );
+  }
+  // A password holds the account's sign-in address, and an upstream or
+  // wallet credential its identity: none of them is changed here (#690).
+  const types = new Map(credentials.map((credential) => [credential.id, credential.type]));
+  const other = (body.remove ?? []).flatMap((id, index) =>
+    REMOVABLE_CREDENTIAL_TYPES.includes(types.get(id.toLowerCase()) ?? '')
+      ? []
+      : [{ pointer: `/remove/${index}`, message: 'is neither a passkey nor an authenticator app' }]
+  );
+  if (other.length > 0) {
+    throw new UnprocessableContentError(
+      other,
+      'The request removes a credential other than a passkey or an authenticator app.'
     );
   }
   return { accountId: user.id, createdAt: user.createdAt, credentials };
@@ -738,6 +766,15 @@ export async function readAdminRoleDeletionState(
   return { roleId: read.state.id, role: read.state };
 }
 
+/**
+ * The version of what `adminRoles.delete` meets. A role's is the version of
+ * its own state, the one its `ETag` and `adminRoles.update` carry, so the
+ * `ETag` a write answered is an `If-Match` for its deletion as for its change.
+ */
+export function roleDeletionVersion(state: AdminRoleDeletionState): string {
+  return administrationStateVersion(state.role ?? state);
+}
+
 /** A service account, as the approver of its change is shown it. */
 export interface ServiceAccountState {
   readonly id: string;
@@ -746,8 +783,20 @@ export interface ServiceAccountState {
   /** The `client_id` it signs in with. */
   readonly clientId: string;
   readonly enabled: boolean;
-  /** How many admin grants not revoked it holds. */
-  readonly liveGrants: number;
+  /**
+   * The admin grants not revoked it holds, by id: an approval of its
+   * enabling binds what the account is given back, not only how many (#1320).
+   */
+  readonly grants: readonly ServiceAccountGrant[];
+}
+
+/** A grant not revoked of a service account, as its approver is shown it. */
+export interface ServiceAccountGrant {
+  readonly id: string;
+  /** `built-in:<name>` or `custom:<role id>`. */
+  readonly role: string;
+  /** The realm it covers; `null` for every realm. */
+  readonly targetRealmId: string | null;
 }
 
 /** What a service account's operation meets: `account: null` when the realm holds none with that id. */
@@ -786,7 +835,14 @@ export async function readServiceAccountState(
       userId: account.userId,
       clientId: client?.clientId ?? '',
       enabled: account.enabled,
-      liveGrants: grants.filter((grant) => grant.revokedAt === null).length,
+      grants: grants
+        .filter((grant) => grant.revokedAt === null)
+        .map((grant) => ({
+          id: grant.id,
+          role: grant.roleId === null ? `built-in:${grant.builtInRole}` : `custom:${grant.roleId}`,
+          targetRealmId: grant.targetRealmId,
+        }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
     },
   };
 }
@@ -1062,10 +1118,20 @@ function renderCredentialsUpdate(input: RenderInput): RenderedOperation {
     { label: 'account', value: state.accountId },
     { label: 'created', value: rfc3339(state.createdAt) },
   ];
-  for (const credential of state.credentials.slice(0, 30)) {
+  // Every credential removed is shown, then as many kept as the rest of 30.
+  const removing = state.credentials.filter((credential) => removed.has(credential.id));
+  const keeping = state.credentials.filter((credential) => !removed.has(credential.id));
+  const shown = [...removing, ...keeping.slice(0, Math.max(0, 30 - removing.length))];
+  for (const credential of shown) {
     fields.push({
       label: `${removed.has(credential.id) ? 'remove' : 'keep'} credential ${credential.type}`,
       value: `${credential.id}${credential.maskedIdentifier === null ? '' : `, identifier ${credential.maskedIdentifier}`}`,
+    });
+  }
+  if (state.credentials.length > shown.length) {
+    fields.push({
+      label: 'kept credentials',
+      value: `${state.credentials.length - shown.length} more`,
     });
   }
   if (state.credentials.length === 0) fields.push({ label: 'credentials', value: 'none' });
@@ -1230,7 +1296,12 @@ function serviceAccountFields(state: ServiceAccountOperationState): RenderedFiel
     { label: 'service account', value: `${state.account.name} (${state.account.id})` },
     { label: 'client_id', value: state.account.clientId },
     { label: 'now', value: state.account.enabled ? 'enabled' : 'disabled' },
-    { label: 'grants', value: `${state.account.liveGrants} not revoked` },
+    ...(state.account.grants.length === 0
+      ? [{ label: 'grants', value: 'none not revoked' }]
+      : state.account.grants.map((grant) => ({
+          label: 'grant',
+          value: `${grant.role} on ${grant.targetRealmId ?? 'every realm'} (${grant.id})`,
+        }))),
   ];
 }
 
@@ -1358,7 +1429,7 @@ export const ADMINISTRATION_OPERATION_DEFINITIONS: readonly AdminOperationDefini
       description:
         'Delete a custom admin role no grant names, a revoked one included. Idempotent by id; a role a grant names is refused: disable it instead.',
       loadState: loadRoleDeletion,
-      stateVersion,
+      stateVersion: (state: unknown) => roleDeletionVersion(state as AdminRoleDeletionState),
       render: renderRoleDeletion,
     } as AdminOperationDefinition,
     {

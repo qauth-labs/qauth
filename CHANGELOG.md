@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   operation mandatory ([#521]). An admin account has no password:
   `admins.create` answers a one-time enrolment link, in that answer alone
   (`Cache-Control: no-store`), never in an audit row, an event or a log, and
-  `admins.credentials.update` removes credentials and issues a new link.
+  `admins.credentials.update` removes the named passkeys and authenticator
+  apps, issues a new link, or both.
   `admins.delete` deletes only an account whose every grant is revoked. A
   grant covers the path's realm, another realm (`targetRealmId`) or every
   realm (`everyRealm: true`) under the realm rule of [#510], never with
