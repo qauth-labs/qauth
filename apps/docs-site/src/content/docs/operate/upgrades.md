@@ -2488,6 +2488,45 @@ family's bounds:
 
 Keep the rollout of the nodes that serve `/oauth/token` short.
 
+### Administering admins needs migration 0096's grants
+
+The admin API now creates and deletes admin accounts, grants and removes
+admin roles, changes an admin's credentials, and manages custom admin roles
+and service accounts
+([#1320](https://github.com/qauth-labs/qauth/issues/1320),
+[Admin API](/reference/admin-api/#admins-admin-roles-and-service-accounts)).
+Migration 0096 adds the eleven `SECURITY DEFINER` functions those operations
+write through. The `admin` role keeps `SELECT` alone on `users`,
+`admin_grants`, `admin_roles` and `service_accounts`, and nothing on
+`admin_enrolments` or `user_credentials`: each function checks the realm and
+the kind of account it acts on, so an admin call writes nothing else. The
+host's `break-glass enrol-admin` and `service-accounts` commands write
+through the same functions, as the tables' owner. The migration adds no
+column and takes no lock a request waits for.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_credentials_remove"(uuid, uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_grants_insert"(uuid, text, uuid, uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_grants_revoke"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_roles_create"(uuid, text, jsonb) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_roles_update"(uuid, uuid, jsonb, boolean) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_roles_delete"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "service_accounts_bind"(uuid, text, uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "service_accounts_set_enabled"(uuid, uuid, boolean) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "service_accounts_delete"(uuid, uuid) TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them each of these operations
+fails with `500` and logs `permission denied`, and changes nothing; no other
+route needs them.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID

@@ -70,6 +70,16 @@ remove the old one.
 `list` shows the operator realm's service accounts; `disable --name <name>`
 and `enable --name <name>` switch one.
 
+An operator-realm admin does the same through the admin API
+([Admin API](/reference/admin-api/#admins-admin-roles-and-service-accounts)):
+`serviceAccounts.create` takes the name, the `client_id` and the public keys
+as `jwks` or `jwksUri`, and every operation that changes a service account is
+a security operation that needs `serviceAccounts.security` and an approval.
+Through the API a service account is created with no grant: give it its roles
+with `adminGrants.create`, a self-protecting operation, which needs a second
+admin wherever the realm makes any operation mandatory
+([The 7-day wait](/operate/break-glass/#the-7-day-wait)).
+
 ## Get a token
 
 The service account asks the token endpoint of the operator realm's issuer
@@ -164,8 +174,10 @@ for a person.
 
 A service account's client is not deleted while the service account binds it:
 the admin API's `clients.delete` answers `409`, and the database refuses the
-deletion from anywhere else. There is no removal of a service account yet, so
-disable it. Being a service account is a lasting fact of its account, which a
+deletion from anywhere else. The admin API's `serviceAccounts.delete` removes
+a service account: its binding, its client and its account, with the grants
+the account held, in one transaction. The command line has no removal, so
+disable it there. Being a service account is a lasting fact of its account, which a
 later change never clears: an account so marked whose binding is gone gets no
 token and makes no admin call, and is never taken for a person's.
 

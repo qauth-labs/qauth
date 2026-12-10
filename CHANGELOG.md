@@ -9,6 +9,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Admins, admin roles and service accounts in the admin API** ([#1320],
+  the API half of [#679], ADR-019 Decision 7, ADR-020 §3 and §4). Under
+  `/admin/v1-rc.0/realms/{realmId}/`: `admins.list`, `admins.create`,
+  `admins.delete`, `admins.credentials.update`, `adminGrants.create` and
+  `adminGrants.delete` (`…/admins`), `adminRoles.list`, `create`, `update`
+  and `delete` (`…/admin-roles`), and `serviceAccounts.list`, `create`,
+  `delete`, `disable` and `enable` (`…/service-accounts`, the operator realm
+  only). Each change is a security operation with the effect
+  `administration`, registered as its reserved entry says, so
+  `qauth:admin:write` reaches none of them whatever a custom role lists; the
+  self-protecting ones need a second admin wherever the realm makes any
+  operation mandatory ([#521]). An admin account has no password:
+  `admins.create` answers a one-time enrolment link, in that answer alone
+  (`Cache-Control: no-store`), never in an audit row, an event or a log, and
+  `admins.credentials.update` removes credentials and issues a new link.
+  `admins.delete` deletes only an account whose every grant is revoked. A
+  grant covers the path's realm, another realm (`targetRealmId`) or every
+  realm (`everyRealm: true`) under the realm rule of [#510]. A custom role is
+  checked against the permission catalog, and one a grant ever named is
+  disabled rather than deleted. A service account authenticates with
+  `private_key_jwt` from public keys only: a JWK with a private member is
+  refused. Every answer about an admin carries `approvesFrom`, from when the
+  two-admin rule lets it approve. New permissions `admins.read`,
+  `admins.security`, `adminRoles.read`, `adminRoles.security`,
+  `serviceAccounts.read` and `serviceAccounts.security` (the last two
+  operator-realm only); viewer and editor gain the read ones. Migration 0096
+  adds the `SECURITY DEFINER` functions these operations, the break-glass
+  `enrol-admin` command and the `service-accounts` command write through, so
+  the `admin` role reads those tables and writes none of them; a deployment
+  that applies grants by hand needs the new ones
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#administering-admins-needs-migration-0096s-grants)).
+  Changing an admin's sign-in or contact address waits for [#690].
+
 - **Signed webhooks in the Standard Webhooks format** ([#538], ADR-018 §3,
   ADR-019 Decisions 8 and 9, ADR-020 §4). The `delivery` role now sends each
   event a webhook subscription takes to its URL: a `POST` of the event
@@ -7618,6 +7651,9 @@ token carries; see Changed.
   _verified_ address for that user, not that the user has no address.
 
 [#229]: https://github.com/qauth-labs/qauth/issues/229
+[#1320]: https://github.com/qauth-labs/qauth/issues/1320
+[#679]: https://github.com/qauth-labs/qauth/issues/679
+[#690]: https://github.com/qauth-labs/qauth/issues/690
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's
