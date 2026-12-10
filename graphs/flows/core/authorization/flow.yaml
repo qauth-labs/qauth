@@ -1390,7 +1390,7 @@ states:
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: &shown
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -1418,7 +1418,14 @@ states:
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_request.registration_not_offered:
     type: final
@@ -1439,7 +1446,14 @@ states:
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   unauthorized_client.registration_not_allowed:
     type: final
@@ -1460,7 +1474,14 @@ states:
     redirect: never
     code: unauthorized_client
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_request.create_with_max_age:
     type: final
@@ -1481,7 +1502,14 @@ states:
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   login_required.no_session:
     type: final
@@ -1503,7 +1531,14 @@ states:
     redirect: never
     code: login_required
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_scope.agent_scope_mode_exceeded:
     type: final
@@ -1524,7 +1559,14 @@ states:
     redirect: never
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_target.unlisted_reserved_audience:
     type: final
@@ -1545,7 +1587,14 @@ states:
     redirect: never
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   login_required.fresh_login:
     type: final
@@ -1566,7 +1615,14 @@ states:
     redirect: never
     code: login_required
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   consent_required.prompt_none:
     type: final
@@ -1587,7 +1643,14 @@ states:
     redirect: never
     code: consent_required
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   login_required.session_ended:
     type: final
@@ -1608,7 +1671,14 @@ states:
     redirect: never
     code: login_required
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   consent_required.consent_withdrawn:
     type: final
@@ -1629,7 +1699,14 @@ states:
     redirect: never
     code: consent_required
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_scope.consent_not_shown:
     type: final
@@ -1650,7 +1727,14 @@ states:
     redirect: never
     code: invalid_scope
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   invalid_target.consent_not_shown:
     type: final
@@ -1671,7 +1755,14 @@ states:
     redirect: never
     code: invalid_target
     source: apps/auth-server/src/app/helpers/authorization-error.ts:104
-    response: *shown
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        a page titled "Sign-in not completed" that names the error with its description and the host of redirect_uri,
+        and, for an http(s) redirect URI, a link "Continue to <host>" carrying the whole error response
 
   # Exits: errors of the endpoint itself, the RFC 6749 body
 
@@ -1681,7 +1772,7 @@ states:
     redirect: never
     code: invalid_request
     source: apps/auth-server/src/app/plugins/error-handler.ts:406
-    response: &oauthError
+    response:
       status: 400
       headers:
         Content-Type: application/json; charset=utf-8
@@ -1825,7 +1916,7 @@ states:
     redirect: never
     code: server_error
     source: apps/auth-server/src/app/helpers/session-cookie.ts:337
-    response: &serverError
+    response:
       status: 500
       headers:
         Content-Type: application/json; charset=utf-8
@@ -1838,7 +1929,12 @@ states:
     redirect: never
     code: server_error
     source: apps/auth-server/src/app/plugins/error-handler.ts:620
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
 
   server_error.interaction_store:
     type: final
@@ -1846,7 +1942,12 @@ states:
     redirect: never
     code: server_error
     source: apps/auth-server/src/app/plugins/error-handler.ts:620
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
 
 assertions:
   - id: interaction-only-for-a-checked-request

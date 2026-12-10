@@ -904,7 +904,7 @@ states:
     type: final
     title: Refuse every start while the server has no factor
     source: apps/auth-server/src/app/helpers/approval-page.ts:521
-    response: &refusedPage
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -918,28 +918,73 @@ states:
   bad_request.malformed_id:
     type: final
     title: Refuse an id that is no UUID
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This approval link cannot be used": the request may be unknown, decided already, expired or not yours to
+        approve, or this server may not take approvals yet; ask the admin who sent you the link. No cookie is set, and
+        nothing of the request is repeated.
 
   bad_request.not_found:
     type: final
     title: Refuse an approval that is unknown, of another realm, or not this account's to read
     description: 'The same answer as every other refusal, as the issue asks: the ids cannot be probed'
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This approval link cannot be used": the request may be unknown, decided already, expired or not yours to
+        approve, or this server may not take approvals yet; ask the admin who sent you the link. No cookie is set, and
+        nothing of the request is repeated.
 
   bad_request.not_pending:
     type: final
     title: Refuse an approval that is no longer pending or has expired
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This approval link cannot be used": the request may be unknown, decided already, expired or not yours to
+        approve, or this server may not take approvals yet; ask the admin who sent you the link. No cookie is set, and
+        nothing of the request is repeated.
 
   bad_request.not_allowed:
     type: final
     title: Refuse an account that may not give or decline this approval now
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This approval link cannot be used": the request may be unknown, decided already, expired or not yours to
+        approve, or this server may not take approvals yet; ask the admin who sent you the link. No cookie is set, and
+        nothing of the request is repeated.
 
   bad_request.display:
     type: final
     title: Refuse an approval whose stored display data cannot be shown
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This approval link cannot be used": the request may be unknown, decided already, expired or not yours to
+        approve, or this server may not take approvals yet; ask the admin who sent you the link. No cookie is set, and
+        nothing of the request is repeated.
 
   approval_refused.no_session:
     type: final
@@ -1061,7 +1106,7 @@ states:
   interaction_expired.answered_late:
     type: final
     title: Refuse an answer to an interaction that is gone
-    response: &expired
+    response:
       status: 410
       headers:
         Content-Type: application/problem+json
@@ -1078,30 +1123,75 @@ states:
     description: >-
       The browser is told the interaction expired, though the decision may have committed: the approval then holds its
       approval, or is declined, and the link is refused or asks nothing more from then on.
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   interaction_expired.cancelled_late:
     type: final
     title: Refuse a cancel of an interaction that is gone
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   interaction_expired.session_changed:
     type: final
     title: Show nothing of the operation to a session that did not start the interaction
     source: apps/auth-server/src/app/helpers/approval-page.ts:285
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   interaction_expired.not_a_reader:
     type: final
     title: Show nothing of an approval the account may no longer read
     source: apps/auth-server/src/app/admin/approvals/engine.ts:717
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   interaction_expired.approval_gone:
     type: final
     title: Show nothing of an approval that is gone or no longer pending
     source: apps/auth-server/src/app/helpers/approval-page.ts:293
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   # Exits: the status page
 
@@ -1148,7 +1238,7 @@ states:
   status.refused:
     type: final
     title: Say that the approval link cannot be used
-    response: &refusedStatus
+    response:
       status: 200
       headers:
         Content-Type: text/html; charset=utf-8
@@ -1159,7 +1249,13 @@ states:
   status.not_a_result:
     type: final
     title: Read a value that is no result as refused
-    response: *refusedStatus
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"This approval link cannot be used", as the refused start says it'
 
   status.error_page_approved:
     type: final
@@ -1218,7 +1314,7 @@ states:
   server_error.session_store:
     type: final
     title: Fail on a session service error at the start
-    response: &serverError
+    response:
       status: 500
       headers:
         Content-Type: application/problem+json
@@ -1232,32 +1328,86 @@ states:
   server_error.session_store_at_status:
     type: final
     title: Fail on a session service error at the status page
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_store:
     type: final
     title: Fail on a database error while the approval is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_factor:
     type: final
     title: Fail on a factor error while the challenge is made
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store:
     type: final
     title: Fail on an interaction store error at the start
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.session_store_at_personal:
     type: final
     title: Fail on a session service error while the operation is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_store_at_personal:
     type: final
     title: Fail on a database error while the operation is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.display_at_personal:
     type: final
@@ -1265,59 +1415,158 @@ states:
     description: >-
       Unlike the start, which refuses such an approval like any other, the read of the operation does not map the render
       error: a 500, and the person sees no operation to decide.
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_answer:
     type: final
     title: Fail on an interaction store error at the answer
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.session_store_at_answer:
     type: final
     title: Fail on a session service error at the answer
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_store_at_answer:
     type: final
     title: Fail on a database error while the answer is judged
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_factor_at_answer:
     type: final
     title: Fail on a factor error while the assertion is verified
     description: The turn is given back; nothing is approved, and the step can be answered again.
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_factor_at_credential:
     type: final
     title: Fail on an error while the credential is judged
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_write:
     type: final
     title: Fail on a database error while the decision is written
     description: The transaction rolls back; the approval is as it was and the step can be answered again.
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_store_at_retry:
     type: final
     title: Fail on a database error while the step is asked again
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.approval_factor_at_retry:
     type: final
     title: Fail on a factor error while a new challenge is made
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_finish:
     type: final
     title: Fail on an interaction store error at the finish
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_cancel:
     type: final
     title: Fail on an interaction store error at the cancel
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
 assertions:
   - id: no-approval-without-a-verified-assertion

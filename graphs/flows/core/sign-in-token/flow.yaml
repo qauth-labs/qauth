@@ -517,7 +517,7 @@ states:
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/auth/login.ts:236
-    response: &invalidCredentials
+    response:
       status: 401
       body:
         type: https://docs.qauth.dev/reference/problem-types/#invalid-credentials
@@ -535,7 +535,16 @@ states:
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/auth/login.ts:236
-    response: *invalidCredentials
+    response:
+      status: 401
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-credentials
+        title: Invalid credentials
+        status: 401
+        detail: Invalid email or password
+        instance: /auth/login
+        code: invalid_credentials
+        trace_id: the request id
 
   invalid_credentials.account_not_verified:
     type: final
@@ -545,7 +554,16 @@ states:
       says account_not_verified; the metric's label stays invalid_credentials, since /metrics is not authenticated. The
       attempt stays counted, and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/auth/login.ts:236
-    response: *invalidCredentials
+    response:
+      status: 401
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-credentials
+        title: Invalid credentials
+        status: 401
+        detail: Invalid email or password
+        instance: /auth/login
+        code: invalid_credentials
+        trace_id: the request id
 
   invalid_credentials.account_disabled:
     type: final
@@ -554,7 +572,16 @@ states:
       The password was right. user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The
       attempt stays counted, and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/auth/login.ts:236
-    response: *invalidCredentials
+    response:
+      status: 401
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-credentials
+        title: Invalid credentials
+        status: 401
+        detail: Invalid email or password
+        instance: /auth/login
+        code: invalid_credentials
+        trace_id: the request id
 
   validation_error.body:
     type: final

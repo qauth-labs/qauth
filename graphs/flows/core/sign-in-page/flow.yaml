@@ -846,7 +846,7 @@ states:
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/ui/login.ts:488
-    response: &invalidCredentials
+    response:
       status: 401
       headers:
         Content-Type: text/html; charset=utf-8
@@ -863,7 +863,15 @@ states:
       user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The attempt stays counted,
       and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/ui/login.ts:488
-    response: *invalidCredentials
+    response:
+      status: 401
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        the sign-in form again, with the typed address, return_to (/ when unsafe), the CSRF value of the cookie, which
+        stays set, and the error "Invalid email or password." While the realm's accounts.requireVerifiedAccount is on,
+        the error goes on: "If you have just registered, confirm your email address first with the link we sent you."
 
   invalid_credentials.account_not_verified:
     type: final
@@ -873,7 +881,15 @@ states:
       the wrong password's (it was a 403 of its own until ANT-2026-SPEMY9GU, which let anyone tell a free address from a
       registered one). The attempt stays counted, and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/ui/login.ts:488
-    response: *invalidCredentials
+    response:
+      status: 401
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        the sign-in form again, with the typed address, return_to (/ when unsafe), the CSRF value of the cookie, which
+        stays set, and the error "Invalid email or password." While the realm's accounts.requireVerifiedAccount is on,
+        the error goes on: "If you have just registered, confirm your email address first with the link we sent you."
 
   invalid_credentials.account_disabled:
     type: final
@@ -882,7 +898,15 @@ states:
       The password was right. user.sign_in_failed is recorded with the reason invalid_credentials and no subject. The
       attempt stays counted, and the answer waits out the 500 ms floor.
     source: apps/auth-server/src/app/routes/ui/login.ts:488
-    response: *invalidCredentials
+    response:
+      status: 401
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+      body: >-
+        the sign-in form again, with the typed address, return_to (/ when unsafe), the CSRF value of the cookie, which
+        stays set, and the error "Invalid email or password." While the realm's accounts.requireVerifiedAccount is on,
+        the error goes on: "If you have just registered, confirm your email address first with the link we sent you."
 
   bad_request.handle_spent:
     type: final

@@ -551,7 +551,7 @@ states:
       The same account and user handle, a new challenge, invalid_credentials on the step; the turn is given back and
       the enrolment stays unspent.
     source: apps/auth-server/src/app/routes/interaction-api.ts:378
-    response: &askAgain
+    response:
       status: 303
       headers:
         Location: '<issuer>/ui/interaction/<the interaction id>'
@@ -563,7 +563,11 @@ states:
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
-    response: *askAgain
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id>'
+        Cache-Control: no-store
     on:
       READ:
         target: showingStep
@@ -571,7 +575,11 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
-    response: *askAgain
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id>'
+        Cache-Control: no-store
     on:
       READ:
         target: showingStep
@@ -652,7 +660,7 @@ states:
     type: final
     title: Refuse every start while passkeys are off
     source: apps/auth-server/src/app/helpers/admin-enrolment.ts:459
-    response: &refusedPage
+    response:
       status: 400
       headers:
         Content-Type: text/html; charset=utf-8
@@ -666,44 +674,107 @@ states:
   bad_request.no_token:
     type: final
     title: Refuse a post with no token
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.damaged_token:
     type: final
     title: Refuse a damaged token
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.unknown_token:
     type: final
     title: Refuse a token no enrolment holds
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.used_token:
     type: final
     title: Refuse a used token
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.expired_token:
     type: final
     title: Refuse an expired token
     description: The same answer as an unknown token's, as the issue asks.
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.account_unusable:
     type: final
     title: Refuse a token whose account is gone or disabled
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   bad_request.realm_unusable:
     type: final
     title: Refuse a token of a realm disabled or deleted since the resolver read it
-    response: *refusedPage
+    response:
+      status: 400
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: >-
+        "This enrolment link is no longer valid": the link registered no passkey; it may have expired, been used
+        already or be incomplete, or the server may not accept passkeys yet; ask the operator who enrolled you. No
+        cookie is set, and nothing of the post is repeated.
 
   admin_enrolment_refused.at_start:
     type: final
     title: Send a refused start to the realm's error page
     source: apps/auth-server/src/app/helpers/admin-enrolment.ts:468
-    response: &refusedErrorPage
+    response:
       status: 303
       headers:
         Location: "<issuer><the realm's ceremonyApp.errorPage>?code=admin_enrolment_refused&trace_id=<the request id>"
@@ -788,7 +859,7 @@ states:
   interaction_expired.answered_late:
     type: final
     title: Refuse an answer to an interaction that is gone
-    response: &expired
+    response:
       status: 410
       headers:
         Content-Type: application/problem+json
@@ -805,12 +876,30 @@ states:
     description: >-
       The browser is told the interaction expired, though the passkey's transaction may have committed: the account
       then holds the passkey and its enrolment is spent, and the URL is refused from then on.
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   interaction_expired.cancelled_late:
     type: final
     title: Refuse a cancel of an interaction that is gone
-    response: *expired
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
 
   # Exits: the status page
 
@@ -842,7 +931,7 @@ states:
   status.refused:
     type: final
     title: Say that the link enrolled nothing
-    response: &refusedStatus
+    response:
       status: 200
       headers:
         Content-Type: text/html; charset=utf-8
@@ -853,7 +942,13 @@ states:
   status.not_a_result:
     type: final
     title: Read a value that is no result as refused
-    response: *refusedStatus
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"This enrolment link is no longer valid", as the refused start says it'
 
   status.error_page_enrolled:
     type: final
@@ -889,7 +984,7 @@ states:
   server_error.enrolment_store:
     type: final
     title: Fail on a database error while the enrolment is read
-    response: &serverError
+    response:
       status: 500
       headers:
         Content-Type: application/problem+json
@@ -903,49 +998,130 @@ states:
   server_error.account_store:
     type: final
     title: Fail on a database error while the account is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.realm_store:
     type: final
     title: Fail on a database error while the realm is read
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.challenge_store:
     type: final
     title: Fail on a Redis error while the ceremony starts
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store:
     type: final
     title: Fail on an interaction store error at the start
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_answer:
     type: final
     title: Fail on an interaction store error at the answer
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.challenge_store_at_answer:
     type: final
     title: Fail on a Redis error while the registration is verified
     description: The turn is given back; the step stays and can be answered again.
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.credential_store:
     type: final
     title: Fail on a database error while the passkey is stored
     description: The transaction rolls back; the enrolment stays unspent and the step can be answered again.
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_finish:
     type: final
     title: Fail on an interaction store error at the finish
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
   server_error.interaction_store_at_cancel:
     type: final
     title: Fail on an interaction store error at the cancel
-    response: *serverError
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
 
 assertions:
   - id: no-password-ever
