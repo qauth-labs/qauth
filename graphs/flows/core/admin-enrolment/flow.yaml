@@ -206,6 +206,7 @@ initial: idle
 states:
   idle:
     title: Wait for the enrolment page's post, or a browser at the status page
+    source: apps/auth-server/src/app/routes/auth/admin-enrolment.ts:45
     on:
       START:
         target: checkingOrigin
@@ -380,6 +381,7 @@ states:
     description: >-
       The creation options, which hold no personal data; the user entity is in the personal data. The step has no
       alternative: it cannot be declined, and there is no password to fall back on.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:737
     response:
       status: 200
       headers:
@@ -409,6 +411,7 @@ states:
   showingPersonal:
     title: Return the step's user entity
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:756
     response:
       status: 200
       headers:
@@ -432,6 +435,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
+    source: apps/auth-server/src/app/helpers/interaction.ts:1200
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -563,6 +567,7 @@ states:
 
   askingAfterHeldCredential:
     title: Show the step again for a credential id the realm holds
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:375
     response:
       status: 303
       headers:
@@ -575,6 +580,7 @@ states:
 
   askingUnderNewRpId:
     title: Show the step again under the realm's new RP ID
+    source: apps/auth-server/src/app/helpers/admin-enrolment.ts:376
     response:
       status: 303
       headers:

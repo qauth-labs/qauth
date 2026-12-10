@@ -261,7 +261,7 @@ states:
       RESUME:
         target: resumeResolvingRealm
         say: 'GET /ui/resume/<handle> arrives for a handle this walk did not sign in for'
-        source: apps/auth-server/src/app/routes/ui/resume.ts:100
+        source: apps/auth-server/src/app/routes/ui/resume.ts:67
 
   # GET /ui/login
 
@@ -657,7 +657,7 @@ states:
       RESUME:
         target: resumeResolvingRealm
         say: 'the browser follows the redirect to GET /ui/resume/<handle>'
-        source: apps/auth-server/src/app/routes/ui/resume.ts:100
+        source: apps/auth-server/src/app/routes/ui/resume.ts:67
 
   # GET /ui/resume/{handle}
 
@@ -699,14 +699,14 @@ states:
       be this server's own /oauth/authorize URL. Every miss that reaches the handler, a store failure included, is the
       same 400 page: a distinct answer would tell which handles ever existed, and there is no safe place to redirect
       to.
-    source: apps/auth-server/src/app/routes/ui/resume.ts:115
+    source: apps/auth-server/src/app/routes/ui/resume.ts:82
     invoke: { external: pendingAuthorizationStore }
     on:
       DONE:
         - guard: handleSpent
           target: bad_request.handle_spent
           say: 'the handle names no live authorization request'
-          source: apps/auth-server/src/app/routes/ui/resume.ts:118
+          source: apps/auth-server/src/app/routes/ui/resume.ts:85
         - target: authorization_resumed
           effect: [burnHandle]
           say: 'the handle is deleted, and its authorize URL read back'
@@ -724,7 +724,7 @@ states:
     description: >-
       /oauth/authorize then checks the client, the redirect URI, the scopes, PKCE and the step-up from scratch, as on
       a first visit, now with the new session: resuming grants nothing a fresh request would not.
-    source: apps/auth-server/src/app/routes/ui/resume.ts:129
+    source: apps/auth-server/src/app/routes/ui/resume.ts:96
     response:
       status: 302
       headers:
@@ -915,7 +915,7 @@ states:
       Unknown, malformed (of 1 to 100 characters), expired and already resumed handles answer the same, and so does a
       store that cannot read or delete the handle, with no link and no redirect: the user starts again from the
       application, which still holds the PKCE verifier.
-    source: apps/auth-server/src/app/routes/ui/resume.ts:123
+    source: apps/auth-server/src/app/routes/ui/resume.ts:90
     response:
       status: 400
       headers:

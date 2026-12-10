@@ -240,6 +240,7 @@ initial: idle
 states:
   idle:
     title: Wait for the approval link, or a browser at the status page
+    source: apps/auth-server/src/app/routes/approvals.ts:34
     on:
       START:
         target: readingSession
@@ -518,6 +519,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB. A failure after this gives the turn back.
+    source: apps/auth-server/src/app/helpers/interaction.ts:1200
     invoke: { external: interactionStore }
     on:
       DONE:

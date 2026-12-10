@@ -321,23 +321,23 @@ states:
 
   checkingRule:
     title: Ask for a fresh sign-in where the contract asks one
-    source: apps/auth-server/src/app/helpers/account-changes.ts:162
+    source: apps/auth-server/src/app/helpers/account-changes.ts:154
     always:
       - guard: needsNoFreshSignIn
         target: choosingChange
         say: 'renaming a passkey, ending a session, signing out everywhere or confirming a code set'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:162
+        source: apps/auth-server/src/app/helpers/account-changes.ts:154
       - guard: stale
         target: recordingTooOld
         say: 'a sign-in older than five minutes'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:184
+        source: apps/auth-server/src/app/helpers/account-changes.ts:176
       - target: readingFactors
         say: 'a sign-in of the last five minutes'
 
   recordingTooOld:
     title: Record the refusal of a stale sign-in
     description: request.account_operation_refused, with the operation, the reason authentication_too_old and max_age 300.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:170
+    source: apps/auth-server/src/app/helpers/account-changes.ts:162
     invoke: { external: eventStore }
     on:
       DONE:
@@ -349,7 +349,7 @@ states:
 
   readingFactors:
     title: Read the account's bound factors
-    source: apps/auth-server/src/app/helpers/account-changes.ts:163
+    source: apps/auth-server/src/app/helpers/account-changes.ts:155
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -365,7 +365,7 @@ states:
       A new credential is not the strongest factor. Where the account holds a new one of the factor's kind, the
       session's row names the new credentials its sign-in bound or proved, and a factor proved only through one of
       them does not count.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:201
+    source: apps/auth-server/src/app/helpers/account-changes.ts:193
     always:
       - guard: strongest
         target: choosingChange
@@ -373,11 +373,11 @@ states:
       - guard: passwordRemovesNew
         target: choosingChange
         say: 'it does not, but the removal names a new credential, and the password alone removes one'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:185
+        source: apps/auth-server/src/app/helpers/account-changes.ts:178
       - guard: recoveryCodeTakes
         target: readingSessionRow
         say: 'it does not, and the removal takes a recovery code in its place'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:213
+        source: apps/auth-server/src/app/helpers/account-changes.ts:205
       - target: recordingWeakFactor
         say: 'it does not'
 
@@ -395,7 +395,7 @@ states:
 
   checkingRecoveryCode:
     title: Take a recovery code in place of the lost factor
-    source: apps/auth-server/src/app/helpers/account-changes.ts:214
+    source: apps/auth-server/src/app/helpers/account-changes.ts:206
     always:
       - guard: recoveryCodeSignIn
         target: choosingChange
@@ -408,7 +408,7 @@ states:
     description: >-
       request.account_operation_refused, with the operation, the reason strongest_factor_missing, the factor required
       and max_age 0.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:216
+    source: apps/auth-server/src/app/helpers/account-changes.ts:208
     invoke: { external: eventStore }
     on:
       DONE:
@@ -449,7 +449,7 @@ states:
 
   readingPassword:
     title: Read the account's password credential
-    source: apps/auth-server/src/app/helpers/account-changes.ts:502
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:110
     invoke: { action: UserCredential.findByUserIdAndType }
     on:
       DONE:
@@ -461,7 +461,7 @@ states:
 
   checkingPassword:
     title: Change only a password the account has
-    source: apps/auth-server/src/app/helpers/account-changes.ts:506
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:114
     always:
       - guard: noPassword
         target: not_found.no_password
@@ -471,7 +471,7 @@ states:
 
   reservingAttempt:
     title: Reserve the current password's check on the failure ladder
-    source: apps/auth-server/src/app/helpers/account-changes.ts:513
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:121
     invoke: { external: failureLadder }
     on:
       DONE:
@@ -483,7 +483,7 @@ states:
 
   checkingReservation:
     title: Hold the check back while the ladder asks to wait
-    source: apps/auth-server/src/app/helpers/account-changes.ts:523
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:131
     always:
       - guard: ladderWaits
         target: too_many_requests.ladder_wait
@@ -496,7 +496,7 @@ states:
     description: >-
       A credential the ladder marked counts as wrong while the realm's hard action is armed; a wrong password counts on
       the ladder, a right one settles it.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:530
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:138
     invoke: { external: passwordVerifier }
     on:
       DONE:
@@ -508,22 +508,22 @@ states:
 
   checkingNewPassword:
     title: Hold the new password to the realm's one password policy
-    source: apps/auth-server/src/app/helpers/account-changes.ts:540
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:149
     always:
       - guard: wrongCurrent
         target: bad_request.wrong_password
         say: 'the current password is wrong'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:534
+        source: apps/auth-server/src/app/helpers/account-password-change.ts:142
       - guard: breaksPolicy
         target: bad_request.password_policy
         say: 'the new password breaks the policy (#634): its minimum length and strength'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:548
+        source: apps/auth-server/src/app/helpers/account-password-change.ts:156
       - target: checkingBreachList
         say: 'it meets the policy'
 
   checkingBreachList:
     title: Look the new password up on the realm's breach list
-    source: apps/auth-server/src/app/helpers/account-changes.ts:549
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:159
     invoke: { external: breachedPasswords }
     on:
       DONE:
@@ -532,11 +532,11 @@ states:
       FAIL.unreachable:
         target: writingPassword
         say: 'the list cannot be read: user.password_breach_check_failed is recorded, and the change goes on'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:551
+        source: apps/auth-server/src/app/helpers/account-password-change.ts:163
 
   decidingBreach:
     title: Refuse a password on the breach list
-    source: apps/auth-server/src/app/helpers/account-changes.ts:550
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:160
     always:
       - guard: breached
         target: bad_request.breached_password
@@ -550,7 +550,7 @@ states:
       In one transaction: the new hash, the account's update_password action cleared, its unredeemed authorization
       codes and every refresh token revoked (a refresh family names no session, so none is this session's to keep), and
       user.password_changed.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:561
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:173
     invoke: { external: accountStore }
     on:
       DONE:
@@ -564,7 +564,7 @@ states:
   endingOtherSessions:
     title: End every other session of the account
     description: Each ended session that served a relying party with a back-channel logout URI queues a logout token.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:584
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:210
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -573,14 +573,14 @@ states:
       FAIL.server:
         target: password_changed
         say: 'the store fails: it is logged, and the change stands'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:588
+        source: apps/auth-server/src/app/helpers/account-password-change.ts:215
 
   # Passkeys and the authenticator app
 
   renaming:
     title: Rename the passkey under the user's row lock
     description: The name is tidied as an enrolment tidies it; an empty one removes it. The write and user.passkey_renamed commit together.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:757
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:320
     invoke: { external: accountStore }
     on:
       DONE:
@@ -613,7 +613,7 @@ states:
       it; user.credential_removed says whileNew. The event names the
       authenticator, and goes to the user's Shared Signals streams as a CAEP credential-change. After the commit, the
       owner is mailed at the password's address, when the account has one.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:667
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:157
     invoke: { external: accountStore }
     on:
       DONE:
@@ -630,22 +630,22 @@ states:
       - guard: missingTarget
         target: not_found.credential
         say: 'the account holds no such passkey, or no authenticator app'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:675
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:165
       - guard: lastWayIn
         target: conflict.last_credential
         say: 'nothing that signs in on its own would remain: an authenticator app is a second factor, never a way in'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:679
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:171
       - guard: lastSecondFactor
         target: conflict.second_factor_required
         say: "no second factor would remain, and the realm's MFA policy requires one of the account"
-        source: apps/auth-server/src/app/helpers/account-changes.ts:680
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:174
       - guard: removingNew
         target: endingOpened
         effect: [removeNew]
         say: >-
           removed while new: the codes and refresh families its sign-ins opened are revoked with it, and the account's
           recovery codes deleted
-        source: apps/auth-server/src/app/helpers/account-changes.ts:686
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:180
       - target: credential_removed
         effect: [makeChange]
         say: 'removed: it no longer signs the person in'
@@ -658,7 +658,7 @@ states:
       session still live ends with the reason reset, which queues a back-channel logout to each of its clients; then
       their codes and families are swept once more, for one a session minted meanwhile. This browser's session is
       among them only if its own sign-in bound or proved the credential.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:719
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:213
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -673,7 +673,7 @@ states:
 
   readingSecondFactors:
     title: Read whether the account holds a second factor
-    source: apps/auth-server/src/app/helpers/account-changes.ts:834
+    source: apps/auth-server/src/app/helpers/account-factors.ts:523
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -685,7 +685,7 @@ states:
 
   checkingSecondFactor:
     title: Issue a set only where it stands in for a second factor
-    source: apps/auth-server/src/app/helpers/account-changes.ts:837
+    source: apps/auth-server/src/app/helpers/account-factors.ts:526
     always:
       - guard: noSecondFactor
         target: conflict.no_second_factor
@@ -696,7 +696,7 @@ states:
   regeneratingCodes:
     title: Replace the code set with a new one
     description: Ten codes, stored as salted hashes; every code of the old set stops working, and the owner is mailed.
-    source: apps/auth-server/src/app/helpers/account-changes.ts:838
+    source: apps/auth-server/src/app/helpers/account-factors.ts:528
     invoke: { external: recoveryCodeStore }
     on:
       DONE:
@@ -709,7 +709,7 @@ states:
 
   recordingRegeneration:
     title: Record the new set
-    source: apps/auth-server/src/app/helpers/account-changes.ts:842
+    source: apps/auth-server/src/app/helpers/account-factors.ts:532
     invoke: { external: eventStore }
     on:
       DONE:
@@ -718,7 +718,7 @@ states:
       FAIL.server:
         target: recovery_codes_shown
         say: 'the record fails: it is logged, and the codes are still shown, as the old set is gone either way'
-        source: apps/auth-server/src/app/helpers/account-changes.ts:849
+        source: apps/auth-server/src/app/helpers/account-factors.ts:539
 
   confirming:
     title: Confirm the set the page showed
@@ -1107,55 +1107,55 @@ assertions:
   - id: no-change-on-a-stale-sign-in
     never: 'changed and stale and not needsNoFreshSignIn'
     say: 'A sign-in older than five minutes makes no change that asks for a fresh one'
-    source: apps/auth-server/src/app/helpers/account-changes.ts:184
+    source: apps/auth-server/src/app/helpers/account-changes.ts:176
   - id: no-change-without-the-strongest-factor
     never: "changed and signIn == 'freshWeaker' and not needsNoFreshSignIn"
     say: "Only a sign-in with the account's strongest factor makes a change that asks for a fresh one"
-    source: apps/auth-server/src/app/helpers/account-changes.ts:201
+    source: apps/auth-server/src/app/helpers/account-changes.ts:193
   - id: the-password-removes-only-a-new-factor
     never: "changed and signIn == 'freshPassword' and not needsNoFreshSignIn and not (removingCredential and removingNew)"
     say: >-
       A sign-in with the password but not the strongest factor changes nothing that asks for a fresh one, but the
       removal of a new passkey or authenticator app
-    source: apps/auth-server/src/app/helpers/account-changes.ts:185
+    source: apps/auth-server/src/app/helpers/account-changes.ts:178
   - id: a-new-factor-takes-what-it-opened
     never: 'changed and removingCredential and removingNew and not openedRevoked'
     say: >-
       A credential removed while new never leaves the codes or refresh families of the sign-ins that bound or proved
       it
-    source: apps/auth-server/src/app/helpers/account-changes.ts:686
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:180
   - id: a-new-factor-takes-the-recovery-codes
     never: 'changed and removingCredential and removingNew and not codesDeleted'
     say: >-
       A credential removed while new never leaves the account's recovery codes, which its binding may have shown to
       whoever bound it
-    source: apps/auth-server/src/app/helpers/account-changes.ts:696
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:190
   - id: a-recovery-code-only-for-a-removal
     never: "changed and recoveryCodeSignIn and change in ['password', 'recoveryCodes', 'unlink']"
     say: 'A recovery code stands in for the lost factor only to remove a passkey or the authenticator app'
-    source: apps/auth-server/src/app/helpers/account-changes.ts:213
+    source: apps/auth-server/src/app/helpers/account-changes.ts:205
   - id: the-last-way-in-stays
     never: "changed and lastWayIn and change in ['passkeyRemove', 'totpRemove', 'unlink']"
     say: 'A removal never leaves the account without a way to sign in'
-    source: apps/auth-server/src/app/helpers/account-changes.ts:679
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:171
   - id: the-required-second-factor-stays
     never: 'changed and lastSecondFactor and removingCredential'
     say: "A removal never leaves the account without the second factor the realm's policy requires"
-    source: apps/auth-server/src/app/helpers/account-changes.ts:680
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:174
   - id: only-the-accounts-own
     never: "changed and missingTarget and change in ['passkeyRename', 'passkeyRemove', 'totpRemove', 'unlink']"
     say: "A change touches only a credential of the session's own account"
-    source: apps/auth-server/src/app/helpers/account-changes.ts:675
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:165
   - id: the-password-meets-the-policy
     never: "changed and changingPassword and password in ['noPassword', 'ladderWaits', 'wrongCurrent', 'breaksPolicy']"
     say: >-
       A password changes only with the right current one, to a new one that meets the policy. The breach list is the
       one check that fails open: a list that cannot be read is recorded, and the change goes on
-    source: apps/auth-server/src/app/helpers/account-changes.ts:548
+    source: apps/auth-server/src/app/helpers/account-password-change.ts:156
   - id: a-set-only-for-a-second-factor
     never: 'changed and regenerating and noSecondFactor'
     say: 'No recovery code set is issued to an account with no passkey and no authenticator app'
-    source: apps/auth-server/src/app/helpers/account-changes.ts:837
+    source: apps/auth-server/src/app/helpers/account-factors.ts:526
   - id: only-the-accounts-own-sessions
     never: 'sessionsEnded and endingSession and missingSession'
     say: "Ending a session ends only one of the session's own account"
