@@ -117,8 +117,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client, and ignores every query parameter; it names the step and holds no
   form yet. Its error page, `/ui/error`, shows the trace id the auth server
   sent, as text. A request that carries a `__Host-qauth_*` cookie gets a
-  `400` page and a log line, since the proxy must strip them; a body over
-  1 MiB gets `413`; any method but `GET` and `HEAD` gets `405`; hashed files
+  `400` page and a log line, since the proxy must strip them; a body declared
+  over 1 MiB gets `413`; any method but `GET` and `HEAD` gets `405`; hashed files
   under `/ui/assets/` are served `immutable` and a missing one is a `404`
   nothing caches; `/health` answers outside `/ui/`. The app holds no secret
   and no key, and its server honours `CEREMONY_TRUST_PROXY`. It has an

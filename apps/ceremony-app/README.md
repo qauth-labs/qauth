@@ -28,7 +28,9 @@ too.
 1. A request that carries a `__Host-qauth_*` cookie gets a `400` error page and a log line (the
    cookie's name, never its value). The proxy strips QAuth's cookies from `/ui/*`; one that reaches
    the app means the proxy in front of it does not.
-2. A body declared larger than 1 MiB gets `413`; srvx stops one that streams past it.
+2. A body declared larger than 1 MiB (`Content-Length`) gets `413`, and the connection closes. The
+   app reads no request body: one with no declared length is never read, so a `POST` gets `405`
+   and a `GET`'s body is discarded unread, within the request time limit below.
 3. Any method but `GET` and `HEAD` gets `405`.
 4. `GET /health` answers `200`, outside `/ui/`, for the container's health check.
 5. A path outside `/ui/` gets `404`.

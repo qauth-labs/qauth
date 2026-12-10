@@ -21,9 +21,11 @@ export const HEALTH_PATH = '/health';
 export const SERVER_FN_PREFIX = '/ui/_serverFn';
 
 /**
- * The largest request body the app reads: 1 MiB. It reads none today (its
- * pages answer `GET` and `HEAD`, and every form posts to the auth server), so
- * the cap only bounds what a client can make the server buffer.
+ * The largest request body the app accepts: 1 MiB. It reads none today (its
+ * pages answer `GET` and `HEAD`, and every form posts to the auth server). A
+ * body declared larger gets `413` and the connection closes; one with no
+ * declared length is never read: a `POST` gets `405`, and a `GET`'s body is
+ * discarded unread.
  */
 export const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 

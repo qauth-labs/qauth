@@ -58,8 +58,10 @@ const handler = createCeremonyHandler({
 
 serve({
   trustProxy,
-  // srvx counts the bytes as the body streams in, with or without a
-  // Content-Length, and stops reading at the limit.
+  // srvx counts the bytes of a body the app reads, and the app reads none
+  // (its pages answer GET and HEAD). A body declared larger gets 413 from the
+  // handler; one with no declared length is never read, and the request
+  // timeout below bounds how long its bytes are taken in and discarded.
   maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
   // A request must arrive in full within 30 s, its headers within 15 s
   // (Node's defaults: 300 s and 60 s), so a slow client does not hold a
