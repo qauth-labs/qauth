@@ -9,7 +9,8 @@
  *   Referrer-Policy and Cache-Control that `deploy/reference/proxy` sets
  *   (ADR-019 Decision 5); the policy is read from `qauth/realm.conf` itself,
  *   so the checks run under the policy a deployment sends. `/` answers `200`
- *   so Playwright knows the server is up.
+ *   once the app's own `/health` does, and `503` until then, so Playwright
+ *   starts the checks only when the app listens.
  * - `127.0.0.1:4431`, the stub Interaction API (`interaction-stub.mts`): the
  *   contract's example interaction is at its identifier step; any other id
  *   has ended (`410`).
@@ -90,8 +91,21 @@ function forwardedHeaders(request: IncomingMessage): Record<string, string | str
 const front = createServer((request, response) => {
   const path = new URL(request.url ?? '/', `http://${HOST}`).pathname;
   if (path === '/') {
-    response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
-    response.end('The ceremony app, for the browser checks: its pages are under /ui/.\n');
+    const probe = httpRequest({ host: HOST, port: APP_PORT, path: '/health' }, (answer) => {
+      answer.resume();
+      const up = answer.statusCode === 200;
+      response.writeHead(up ? 200 : 503, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end(
+        up
+          ? 'The ceremony app, for the browser checks: its pages are under /ui/.\n'
+          : 'The ceremony app is not ready.\n'
+      );
+    });
+    probe.on('error', () => {
+      response.writeHead(503, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('The ceremony app is not listening yet.\n');
+    });
+    probe.end();
     return;
   }
   if (!path.startsWith('/ui/')) {
