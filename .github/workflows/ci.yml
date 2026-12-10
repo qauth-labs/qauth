@@ -1243,13 +1243,13 @@ jobs:
             echo "::error::A missing asset did not return 404."
             exit 1
           fi
-          if printf '%s' "$miss" | grep -qi '^cache-control:.*immutable'; then
-            echo "::error::A missing asset's 404 is marked immutable and would be cached for a year."
+          if ! printf '%s' "$miss" | grep -qi '^cache-control:.*no-store'; then
+            echo "::error::A missing asset's 404 is not served no-store, so a cache may keep it."
             exit 1
           fi
           echo "ceremony-app serves the start page, /health, $asset and a 404 for a missing asset."
 
-      # The app reads at most 1 MiB of a request body (src/server/handler.ts),
+      # The app refuses a body declared over 1 MiB (src/server/handler.ts),
       # and a QAuth cookie must never reach it: the proxy strips them.
       - name: Check an oversized body and a QAuth cookie are refused
         timeout-minutes: 2
