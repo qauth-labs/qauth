@@ -95,6 +95,23 @@ describe('refresh', () => {
     expect((await tokenError(client.refresh(login.tokens.refreshToken as string))).code).toBe(code);
   });
 
+  it('hands out no ID token of the answer, in raw either', async () => {
+    const { server, client, login } = await setup();
+    server.failNextToken(200, {
+      access_token: 'access',
+      token_type: 'Bearer',
+      refresh_token: 'refresh',
+      id_token: 'header.payload.signature',
+    });
+    const tokens = await client.refresh(login.tokens.refreshToken as string);
+    expect(tokens.idToken).toBeUndefined();
+    expect(tokens.raw).toEqual({
+      access_token: 'access',
+      token_type: 'Bearer',
+      refresh_token: 'refresh',
+    });
+  });
+
   it('refuses an answer that is not a token response', async () => {
     const { server, client, login } = await setup();
     server.failNextToken(200, { access_token: 1 });

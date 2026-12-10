@@ -152,7 +152,7 @@ export interface TokenSet {
    */
   readonly idToken?: string;
   readonly scope?: string;
-  /** Every member of the answer, as the server sent it. */
+  /** Every member of the answer, as the server sent it, but a refresh answer's `id_token`, which is not validated. */
   readonly raw: Readonly<Record<string, unknown>>;
 }
 
@@ -956,9 +956,11 @@ export function createClient(config: ClientConfig): QAuthClient {
       const response = await tokenCall(metadata, params, options.dpopKey);
       if (response.status !== 200) throw tokenRefusal(response);
       const answer = objectOf(response.body);
-      // An ID token in a refresh answer is not validated, so not handed out
-      // (openid-connect-core-1_0@live §12.2 has its own rules).
-      const tokens = answer === undefined ? undefined : tokenSetOf(answer, false);
+      // An ID token in a refresh answer is not validated, so not handed out,
+      // in `raw` either (openid-connect-core-1_0@live §12.2 has its own rules).
+      const unverified = answer === undefined ? undefined : { ...answer };
+      if (unverified !== undefined) delete unverified['id_token'];
+      const tokens = unverified === undefined ? undefined : tokenSetOf(unverified, false);
       if (
         tokens === undefined ||
         (options.dpopKey !== undefined && !isDpopTokenType(tokens.tokenType))
