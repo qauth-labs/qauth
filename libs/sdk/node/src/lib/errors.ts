@@ -295,7 +295,9 @@ export class SessionError extends Error {
   override readonly cause?: TokenError;
 
   constructor(code: SessionErrorCode, cause?: TokenError) {
-    super(cause === undefined ? SESSION_MESSAGES[code] : `${SESSION_MESSAGES[code]} (${cause.code})`);
+    super(
+      cause === undefined ? SESSION_MESSAGES[code] : `${SESSION_MESSAGES[code]} (${cause.code})`
+    );
     this.code = code;
     if (cause !== undefined) this.cause = cause;
   }

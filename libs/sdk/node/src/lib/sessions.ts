@@ -1,6 +1,6 @@
 import type {
-  LoginCallbackResult,
   Logger,
+  LoginCallbackResult,
   QAuthClient,
   TokenExchangeRequest,
   TokenExchangeResult,
@@ -274,8 +274,7 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     throw new ConfigurationError('invalid_config', 'the session and login cookies need two names');
   }
   const cookie: LoginCookie = { name: cookieName, secure };
-  const fetchImpl: FetchLike =
-    options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchImpl: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const nonces = new DpopNonces();
   /** The refresh each session has under way in this process. */
   const inFlight = new Map<string, Promise<SessionRecord>>();
@@ -459,7 +458,10 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     };
   }
 
-  async function create(login: LoginCallbackResult, request?: Request): Promise<SessionStartResult> {
+  async function create(
+    login: LoginCallbackResult,
+    request?: Request
+  ): Promise<SessionStartResult> {
     if (
       typeof login !== 'object' ||
       login === null ||

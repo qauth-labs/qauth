@@ -372,9 +372,7 @@ const MAX_TOKEN_LENGTH = 16_384;
 
 /** Whether `value` is a token the client may send: printable ASCII, no space, bounded. */
 const isTokenValue = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  value.length <= MAX_TOKEN_LENGTH &&
-  /^[\x21-\x7e]+$/.test(value);
+  typeof value === 'string' && value.length <= MAX_TOKEN_LENGTH && /^[\x21-\x7e]+$/.test(value);
 
 /** `body` when it is a JSON object, otherwise `undefined`. */
 const objectOf = (body: unknown): Record<string, unknown> | undefined =>
@@ -902,7 +900,8 @@ export function createClient(config: ClientConfig): QAuthClient {
 
       // A key for this sign-in alone, made only once every check of the
       // response has passed.
-      const dpopKey = dpopAlgorithm === undefined ? undefined : await generateDpopKey(dpopAlgorithm);
+      const dpopKey =
+        dpopAlgorithm === undefined ? undefined : await generateDpopKey(dpopAlgorithm);
       const tokens = await redeem(metadata, pending, code, dpopKey);
       let claims: IdTokenClaims | undefined;
       if (openid) {
