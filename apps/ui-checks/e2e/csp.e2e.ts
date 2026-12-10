@@ -24,7 +24,8 @@ for (const target of CEREMONY.size) {
       // once its script has run: a hidden one means the script did not.
       const toggle = page.locator('button[data-theme-toggle]');
       const offersSwitch = (await page.locator('html[data-theme-switch]').count()) > 0;
-      if (offersSwitch && (await toggle.count()) > 0) {
+      if (offersSwitch) {
+        await expect(toggle, 'a page that offers the switch has one').toHaveCount(1);
         await expect(toggle, 'the dark mode switch shows once its script runs').toBeVisible();
         const pressed = await toggle.getAttribute('aria-pressed');
         await toggle.click();
