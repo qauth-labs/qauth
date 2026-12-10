@@ -47,7 +47,11 @@ describe('the brand a page shows', () => {
   });
 
   it('names the language of strings in one other than the page’s', () => {
-    const strings = { en: { name: 'English' }, 'fr-CA': { name: 'Québécois' }, 'x y': { name: 'Odd' } };
+    const strings = {
+      en: { name: 'English' },
+      'fr-CA': { name: 'Québécois' },
+      'x y': { name: 'Odd' },
+    };
     const brand = { font: 'system', darkMode: 'enabled', strings } as never;
     expect(pageBrand(brand, { ...context, uiLocales: ['fr-ca'] }).stringsLang).toBe('fr-CA');
     expect(pageBrand(brand, { ...context, uiLocales: ['EN'] }).stringsLang).toBeUndefined();
