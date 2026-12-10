@@ -82,7 +82,10 @@ without a restart. A row that names a version the provider has not seen yet make
 at most once every 10 seconds: such a row, wrapped by another signer just after the version was
 created, can fail with `KEK_UNKNOWN_REF` for those seconds, and opens on the next try.
 Rows wrapped under the old version keep opening; `auth-server:keys:rewrap` re-wraps them to the
-new one (the KEK rotation, #545). Delete the old key only once no row names it.
+new one (the KEK rotation, #545). Start it at least 5 minutes after creating the new version, or
+after restarting every signer, so that no signer still wraps under the old one. Delete the old key
+only once the command reports that every stored key is on the new version and opens; if a signer
+wrapped a key under the old version in the meantime, run it again first.
 
 ## Mechanisms
 
