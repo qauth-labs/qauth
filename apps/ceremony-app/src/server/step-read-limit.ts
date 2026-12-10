@@ -21,6 +21,7 @@
  * The counts live in this process's memory: each replica of the app counts
  * its own requests.
  */
+import { canonicalAddress } from './ip-address';
 
 /** The reads a browser may make in a window: the authorization endpoint's default budget. */
 export const STEP_READS_PER_WINDOW = 60;
@@ -36,35 +37,28 @@ const UNKNOWN_ADDRESS = 'unknown';
 
 /**
  * The key a browser's reads count under: an IPv4 address as it is (an
- * IPv4-mapped IPv6 one in its IPv4 form), an IPv6 address by its first 64
- * bits, anything else as it is.
+ * IPv4-mapped IPv6 one, in either written form, as its IPv4 address), an IPv6
+ * address by its first 64 bits, anything else as it is.
  */
 export function browserKey(address: string | undefined): string {
   if (address === undefined || address === '') return UNKNOWN_ADDRESS;
   const lower = address.toLowerCase();
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
-  if (mapped?.[1] !== undefined) return mapped[1];
-  if (!lower.includes(':')) return lower;
-  const prefix = ipv6Prefix(lower.split('%')[0] ?? lower);
-  return prefix === undefined ? lower : `${prefix}::/64`;
+  // A zone id (`fe80::1%eth0`) names an interface of this host, not the browser.
+  const canonical = canonicalAddress(lower.split('%')[0] ?? lower);
+  if (canonical === undefined) return lower;
+  if (!canonical.includes(':')) return canonical;
+  return `${ipv6Prefix(canonical)}::/64`;
 }
 
-/** The first four groups of an IPv6 address, written short, or none if it is not one. */
-function ipv6Prefix(address: string): string | undefined {
-  const halves = address.split('::');
-  if (halves.length > 2) return undefined;
+/** The first four groups of an IPv6 address in canonical form (`canonicalAddress`). */
+function ipv6Prefix(canonical: string): string {
   const groups = (part: string | undefined) =>
     part === undefined || part === '' ? [] : part.split(':');
-  const head = groups(halves[0]);
-  const tail = groups(halves[1]);
-  // A dotted IPv4 tail, at the end of either half, fills the last two groups.
-  const last = (tail.length > 0 ? tail : head).at(-1);
-  const missing = 8 - head.length - tail.length - (last?.includes('.') ? 1 : 0);
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return undefined;
-  const all = [...head, ...Array<string>(halves.length === 1 ? 0 : missing).fill('0'), ...tail];
-  const first = all.slice(0, 4);
-  if (first.length < 4 || !first.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return undefined;
-  return first.map((group) => group.replace(/^0+(?=.)/, '')).join(':');
+  const [head, tail] = canonical.split('::');
+  const headGroups = groups(head);
+  const tailGroups = groups(tail);
+  const zeros = tail === undefined ? 0 : 8 - headGroups.length - tailGroups.length;
+  return [...headGroups, ...Array<string>(zeros).fill('0'), ...tailGroups].slice(0, 4).join(':');
 }
 
 export type StepReadDecision =

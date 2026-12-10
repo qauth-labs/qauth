@@ -55,10 +55,21 @@ describe('the step-read limit', () => {
     expect(allow('2001:db8:1:3::1')).toEqual({ allowed: true });
   });
 
+  it('counts an IPv4-mapped client by its IPv4 address, in either written form', () => {
+    const allow = createStepReadLimit({ limit: 1 });
+    expect(allow('::ffff:c000:201')).toEqual({ allowed: true });
+    // Another IPv4 address in the same form is another browser, not one /64.
+    expect(allow('::ffff:c000:202')).toEqual({ allowed: true });
+    expect(allow('::ffff:192.0.2.1').allowed).toBe(false);
+    expect(allow('192.0.2.2').allowed).toBe(false);
+  });
+
   it('keys a browser by its IPv4 address, its IPv6 /64, or as given', () => {
     expect(browserKey('192.0.2.7')).toBe('192.0.2.7');
     expect(browserKey('::ffff:192.0.2.7')).toBe('192.0.2.7');
     expect(browserKey('::FFFF:192.0.2.7')).toBe('192.0.2.7');
+    expect(browserKey('::ffff:c000:207')).toBe('192.0.2.7');
+    expect(browserKey('0:0:0:0:0:FFFF:C000:0207')).toBe('192.0.2.7');
     expect(browserKey('2001:DB8:0:0:1::1')).toBe('2001:db8:0:0::/64');
     expect(browserKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
     expect(browserKey('fe80::1%eth0')).toBe('fe80:0:0:0::/64');
