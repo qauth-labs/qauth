@@ -24,6 +24,7 @@ from any other project. Every other component signs, encrypts and reads keys thr
 KEK adapter packages are on that rule's list too, since they implement `KekProvider` and run in the
 signer's process: [`@qauth-labs/keys-aws-kms`](../../keys/aws-kms/README.md) (#577) and
 [`@qauth-labs/keys-vault`](../../keys/vault/README.md) (#578).
+[`@qauth-labs/keys-pkcs11`](../../keys/pkcs11/README.md) (#579) is the third.
 
 ## Overview
 
@@ -131,7 +132,8 @@ An adapter is an optional package named `@qauth-labs/keys-<name>`, selected with
 configuration warnings through `context.warn`. It lives under `libs/keys/<name>`, is tagged
 `type:kek-adapter` (no project may depend on it) and is added to the key custody guard's
 `excludeFiles` in `.oxlintrc.json`. [`@qauth-labs/keys-aws-kms`](../../keys/aws-kms/README.md) and
-[`@qauth-labs/keys-vault`](../../keys/vault/README.md) are two.
+[`@qauth-labs/keys-vault`](../../keys/vault/README.md) are two, and
+[`@qauth-labs/keys-pkcs11`](../../keys/pkcs11/README.md) a third.
 
 - Bind the associated data. A byte-oriented backend can authenticate `encodeKeyAad(aad)`.
 - Return a fresh buffer from every `unwrap`. The caller zeroes it, so never hand out a cached data
