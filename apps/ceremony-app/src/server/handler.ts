@@ -6,6 +6,7 @@ import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
 import { runInRequest } from './request-context';
+import { createStepReadLimit, type StepReadLimit } from './step-read-limit';
 
 /** The ceremony app's path prefix on the realm origin (ADR-019 Decision 5). */
 export const UI_PREFIX = '/ui/';
@@ -49,6 +50,12 @@ export interface CeremonyHandlerOptions {
    * ships (`installedLocales()`), English alone in 1.0.
    */
   readonly locales?: readonly string[];
+  /**
+   * The limit on the step reads the app makes for each browser
+   * (`step-read-limit.ts`). Default: a limit of this handler's own, 60 reads a
+   * minute per browser address.
+   */
+  readonly stepReadLimit?: StepReadLimit;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -91,10 +98,11 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
- * fresh trace id, which an error page shows and the log lines carry, and the
- * locale its pages are shown in: the first language of its `Accept-Language`
- * the app has installed, else English. The step read carries no realm default
- * locale yet, so none is consulted.
+ * fresh trace id, which an error page shows and the log lines carry, the
+ * locale its pages are shown in (the first language of its `Accept-Language`
+ * the app has installed, else English; the step read carries no realm default
+ * locale yet, so none is consulted), its host and the browser's address, and
+ * the handler's step-read limit, which the start page's loader consults.
  */
 export function createCeremonyHandler(
   options: CeremonyHandlerOptions
@@ -102,6 +110,7 @@ export function createCeremonyHandler(
   const log = options.log ?? consoleLogger;
   const newTraceId = options.newTraceId ?? randomUUID;
   const locales = options.locales ?? installedLocales();
+  const stepReadLimit = options.stepReadLimit ?? createStepReadLimit();
 
   return (request) => {
     const traceId = newTraceId();
@@ -109,9 +118,17 @@ export function createCeremonyHandler(
       acceptLanguage: request.headers.get('accept-language'),
       installed: locales,
     });
-    return runInRequest({ traceId, locale, log }, async () => {
-      const { pathname } = new URL(request.url);
-
+    const { pathname, host } = new URL(request.url);
+    const client = clientAddress(request);
+    const context = {
+      traceId,
+      locale,
+      host,
+      log,
+      stepReadLimit,
+      ...(client === undefined ? {} : { client }),
+    };
+    return runInRequest(context, async () => {
       const cookies = qauthCookieNames(request.headers.get('cookie'));
       if (cookies.length > 0) {
         log(
@@ -122,7 +139,7 @@ export function createCeremonyHandler(
             cookies: cookies.join(','),
             method: request.method,
             route: routeOf(pathname),
-            client: clientAddress(request),
+            client,
           }
         );
         return errorResponse('qauth-cookie', 400, traceId, locale);

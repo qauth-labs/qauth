@@ -14,7 +14,8 @@ import { currentRequest } from './request-context';
  * result"). Start's handler (`src/server.tsx`) calls it in production, the
  * router's own handler in the tests (`src/testing/render.ts`).
  *
- * The status is the one a loader set (`server/pages.ts`), or the router's:
+ * The status, and any header such as `Retry-After`, are the ones a loader set
+ * (`server/pages.ts`); otherwise the status is the router's:
  * `404` for a path no route matches, `500` for a loader that threw, which is
  * logged. Every page is `no-store`: it may carry a step's CSRF value later,
  * and the proxy sends `no-store` on it anyway (ADR-019 Decision 5).
@@ -29,6 +30,9 @@ export const renderServerOnly = defineHandlerCallback(({ request, router, respon
       status,
       route: routeOf(new URL(request.url).pathname),
     });
+  }
+  for (const [name, value] of Object.entries(context.headers ?? {})) {
+    responseHeaders.set(name, value);
   }
   responseHeaders.set('content-type', 'text/html; charset=utf-8');
   responseHeaders.set('cache-control', 'no-store');

@@ -1,9 +1,12 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { type Translator, translatorFor } from '@qauth-labs/ui/i18n';
 
+import { type PageBrand, pageBrand } from '../brand';
 import type { CeremonyErrorKind } from '../components/ceremony-error';
-import { isTraceId } from '../contract';
-import { readStep, type StepRead } from './interaction-api';
+import { INTERACTION_ID_PATTERN, isTraceId } from '../contract';
+import { screenFor } from '../screens/registry';
+import { interactionApiUrl } from './config';
+import { createStepReader, type StepRead } from './interaction-api';
 import { currentRequest } from './request-context';
 
 /**
@@ -20,10 +23,20 @@ export interface ErrorPageData {
   readonly traceId: string;
 }
 
+/** What the start page renders from a step read. */
+export interface StepPageData {
+  readonly kind: 'step';
+  /** The interaction id of the page's path, which the step read accepted. */
+  readonly interactionId: string;
+  readonly interaction: Interaction;
+  /** What the page shows of the step read's brand block. */
+  readonly brand: PageBrand;
+  /** The request's trace id, for the error page of a step with no screen. */
+  readonly traceId: string;
+}
+
 /** What the start page renders: the current step, or an error page. */
-export type StartPageData =
-  | { readonly kind: 'step'; readonly interaction: Interaction }
-  | ErrorPageData;
+export type StartPageData = StepPageData | ErrorPageData;
 
 /**
  * The root route's data: the request's trace id, for the not-found and error
@@ -42,6 +55,14 @@ export function requestTranslator(): Translator {
   return translatorFor(currentRequest().locale);
 }
 
+/**
+ * Read the current step of `interactionId` from the Interaction API at
+ * `INTERACTION_API_URL`.
+ */
+export function readStep(interactionId: string): Promise<StepRead> {
+  return createStepReader({ baseUrl: interactionApiUrl() })(interactionId);
+}
+
 function errorPage(error: CeremonyErrorKind, status: number): ErrorPageData {
   const request = currentRequest();
   request.status = status;
@@ -53,16 +74,53 @@ function errorPage(error: CeremonyErrorKind, status: number): ErrorPageData {
  * the interaction id from the page's path and nothing else (ADR-019 Decision
  * 5). Its query is never read, so `return_to`, `redirect_uri`, `client_id` or
  * any other parameter cannot change what the page shows or where it leads.
+ *
+ * Each read the app sends is counted against the browser's step-read limit
+ * first (`step-read-limit.ts`); a browser past it gets the rate-limited page,
+ * with `Retry-After`, and no read. A step the app has no screen for is logged,
+ * once per page, so an operator sees an app older than its auth server.
  */
 export async function loadStartPage(
   interactionId: string,
   read: (interactionId: string) => Promise<StepRead> = readStep
 ): Promise<StartPageData> {
-  const { log, traceId } = currentRequest();
+  const request = currentRequest();
+  const { log, traceId } = request;
+  if (INTERACTION_ID_PATTERN.test(interactionId)) {
+    const decision = request.stepReadLimit(request.client);
+    if (!decision.allowed) {
+      if (decision.firstRefusal) {
+        log('warn', 'refused a step read: the browser has spent its step reads for now', {
+          traceId,
+          client: request.client,
+        });
+      }
+      request.headers = { ...request.headers, 'retry-after': String(decision.retryAfterSeconds) };
+      return errorPage('rate-limited', 429);
+    }
+  }
   const result = await read(interactionId);
   switch (result.kind) {
-    case 'step':
-      return { kind: 'step', interaction: result.interaction };
+    case 'step': {
+      const { interaction } = result;
+      if (screenFor(interaction.step) === undefined) {
+        log('warn', 'the current step has no screen in this ceremony app', {
+          traceId,
+          step: interaction.step,
+        });
+      }
+      return {
+        kind: 'step',
+        interactionId,
+        interaction,
+        brand: pageBrand(interaction.brand, {
+          locale: request.locale,
+          host: request.host,
+          ...(Array.isArray(interaction.uiLocales) ? { uiLocales: interaction.uiLocales } : {}),
+        }),
+        traceId,
+      };
+    }
     case 'ended':
       return errorPage('ended', 410);
     case 'refused':

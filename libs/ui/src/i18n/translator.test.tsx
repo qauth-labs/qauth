@@ -63,12 +63,13 @@ describe('a translator', () => {
   });
 
   it('writes values as text, never as HTML', () => {
-    const node = translatorFor('en').rich('ceremony.start.step', {
-      step: '<img src=x onerror=alert(1)>',
+    const node = translatorFor('en').rich('ui.error-page.trace-id', {
+      label: 'Trace ID',
+      traceId: '<img src=x onerror=alert(1)>',
       code: (chunks) => <code>{chunks}</code>,
     });
     expect(renderToStaticMarkup(<p>{node}</p>)).toBe(
-      '<p>Step: <code>&lt;img src=x onerror=alert(1)&gt;</code></p>'
+      '<p>Trace ID: <code>&lt;img src=x onerror=alert(1)&gt;</code></p>'
     );
   });
 

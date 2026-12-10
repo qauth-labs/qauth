@@ -10,7 +10,8 @@
  * cookie refusal, the body cap, the health route, the hashed files under
  * `/ui/assets/`, then Start for the pages.
  *
- * Settings, from the environment:
+ * Settings, from the environment (`server/config.ts`, the one place the app
+ * reads it):
  * - `INTERACTION_API_URL` (required): the origin of the Interaction API the
  *   pages read each step from. The app holds no secret and no key.
  * - `CEREMONY_TRUST_PROXY`: the proxies whose `X-Forwarded-*` headers srvx
@@ -27,18 +28,13 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
+import { type CeremonyConfig, readCeremonyConfig } from './server/config';
 import { ASSET_PREFIX, createCeremonyHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
-import { parseInteractionApiUrl } from './server/interaction-api';
-import { parseCeremonyLocales } from './server/locales';
 import { consoleLogger } from './server/log';
-import { parseCeremonyTrustProxy } from './server/trust-proxy';
 
-let trustProxy: false | string[];
-let locales: readonly string[];
+let config: CeremonyConfig;
 try {
-  parseInteractionApiUrl(process.env['INTERACTION_API_URL']);
-  trustProxy = parseCeremonyTrustProxy(process.env['CEREMONY_TRUST_PROXY']);
-  locales = parseCeremonyLocales(process.env['CEREMONY_PSEUDO_LOCALE']);
+  config = readCeremonyConfig();
 } catch (error) {
   consoleLogger('error', error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -59,11 +55,11 @@ const handler = createCeremonyHandler({
     const stripped = new URL(url.pathname.slice(uiBase.length) + url.search, url);
     return hashedAssets(new Request(stripped, request), next);
   },
-  locales,
+  locales: config.locales,
 });
 
 serve({
-  trustProxy,
+  trustProxy: config.trustProxy,
   // srvx counts the bytes of a body the app reads, and the app reads none
   // (its pages answer GET and HEAD). A body declared larger gets 413 from the
   // handler; one with no declared length is never read, and the request
