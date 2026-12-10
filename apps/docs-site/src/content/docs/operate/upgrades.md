@@ -1892,23 +1892,27 @@ you mean to cut off, once every node runs this release, run
 `db:suspend-oauth-client` and then `db:suspend-oauth-client --lift`: that
 records the time now and ends everything the client holds.
 
-### Migration 0086 and access tokens for a resource that verifies RSA only
+### Migrations 0086 and 0087: a resource's access-token algorithm
 
 Migration 0086 ([#1177](https://github.com/qauth-labs/qauth/issues/1177))
 adds `protected_resources.access_token_signing_alg`, the algorithm a
 registered resource's access tokens are signed with: empty for the realm's own
-algorithm, or `RS256`
+algorithm, or `RS256` for a resource that verifies RSA only
 ([Keys](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only)).
-Every resource reads empty after the upgrade and keeps the tokens it got. The
-column is nullable with no default, so the migration changes the catalog only,
-and no grant changes: `web` and `api` read the table and `admin` writes it, as
+Migration 0087 ([#1241](https://github.com/qauth-labs/qauth/issues/1241))
+widens its `CHECK` to `ML-DSA-44`, `ML-DSA-65` and `ML-DSA-87` as well, for a
+resource that asks for plain ML-DSA access tokens. Every resource reads empty
+after the upgrade and keeps the tokens it got. The column is nullable with no
+default, so neither migration rewrites a row, but each validates its `CHECK`
+by reading `protected_resources` under the table's lock: a few rows per realm.
+No grant changes: `web` and `api` read the table and `admin` writes it, as
 before.
 
 During a rolling upgrade a node of the previous release does not read the
 column: it signs a resource's access tokens with the realm's own key whatever
 the resource registered, and its admin API, seed manifest and realm file do
-not take the algorithm. Register `RS256` for a resource once every node runs
-this release.
+not take the algorithm. Register an algorithm for a resource once every node
+runs this release.
 
 ### The post-quantum signature store moves to the token's digest
 
@@ -2336,8 +2340,10 @@ that client's own budget:
   0092 adds its column, `oauth_clients.introspection_rate_limit`, empty for
   every client, so each takes the deployment's budget.
 - **`INTROSPECT_RATE_LIMIT`**, 30 by default, now counts per address only the
-  requests whose client authentication fails. Past it, the address is refused
-  with `429` before any secret is checked.
+  introspection requests whose client authentication fails. Past it, the
+  address is refused with `429` before any secret is checked. It still bounds
+  every revocation request per address too, so lowering it also slows
+  `/oauth/revoke`.
 
 A deployment that raised `INTROSPECT_RATE_LIMIT` for its resource servers
 moves that value to `INTROSPECT_CLIENT_RATE_LIMIT`, or to each client's
