@@ -32,10 +32,13 @@
 -- times a revocation sets (migration 0043's admin_grants_revoke_only); never a
 -- grant of another realm's account, the realm it covers included.
 --
--- admin_credentials_remove: remove one credential of an admin account of the
--- realm. Its guard: the account is a person's and holds an admin grant not
--- revoked. A credential of any other account goes through the account API or
--- the hosted pages, never through here.
+-- admin_credentials_remove: remove one passkey or authenticator app of an
+-- admin account of the realm. Its guard: the account is a person's and holds
+-- an admin grant not revoked. A credential of any other account, and any other
+-- credential (a password holds the sign-in address), goes through the account
+-- API or the hosted pages, never through here. Of a passkey it returns the
+-- transports and the backup flag its event names the authenticator from;
+-- nothing secret.
 --
 -- service_accounts_bind: make a client the operator realm's service account:
 -- its account (a user with no credential, marked a service account's for good)
@@ -174,7 +177,7 @@ AS $$
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "admin_grants_revoke"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "admin_credentials_remove"(p_realm_id uuid, p_user_id uuid, p_credential_id uuid)
-RETURNS TABLE ("id" uuid, "provider_type" text)
+RETURNS TABLE ("id" uuid, "provider_type" text, "passkey" jsonb)
 LANGUAGE sql
 VOLATILE
 SECURITY DEFINER
@@ -184,6 +187,7 @@ AS $$
    WHERE c."id" = p_credential_id
      AND c."user_id" = p_user_id
      AND c."realm_id" = p_realm_id
+     AND c."provider_type" IN ('webauthn', 'totp')
      AND EXISTS (
        SELECT 1 FROM public."users" u
         WHERE u."id" = p_user_id
@@ -195,7 +199,11 @@ AS $$
              WHERE g."user_id" = u."id" AND g."revoked_at" IS NULL
           )
      )
-  RETURNING c."id", c."provider_type"
+  RETURNING c."id", c."provider_type",
+            CASE WHEN c."provider_type" = 'webauthn' THEN jsonb_build_object(
+              'transports', c."credential_data" -> 'transports',
+              'backup_eligible', c."credential_data" -> 'backup_eligible'
+            ) END
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "admin_credentials_remove"(uuid, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "service_accounts_bind"(

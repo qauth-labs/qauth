@@ -151,6 +151,10 @@ describe('migration 0096 (the administration of admins)', () => {
     expect(remove).toContain('c."user_id" = p_user_id');
     expect(remove).toContain('NOT u."is_service_account"');
     expect(remove).toContain('g."user_id" = u."id" AND g."revoked_at" IS NULL');
+    // A passkey or an authenticator app only: a password holds the address.
+    expect(remove).toContain(`c."provider_type" IN ('webauthn', 'totp')`);
+    // Nothing secret leaves it: of a passkey, its transports and backup flag.
+    expect(remove).not.toMatch(/'public_key'|'secret'/);
   });
 
   it('writes a grant only for an account of the realm the call names', () => {
