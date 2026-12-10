@@ -69,8 +69,10 @@ holds a `flow.yaml` or a `nav.yaml` is loaded and checked, and every `flow.yaml`
 against the domain schema; a plain value or a list, such as an entity's `examples`, is given in one
 file only. It needs no server, no database and no network. It does read the code the graphs cite:
 every `source:` anchor is resolved from the repository root, and a file that is not there or a line
-past its end is a finding (`source-unresolved`). So Nx caches it on `graphs/**`, the files under
-`apps/` and `libs/`, and the pinned version. A finding is a line
+past its end is a finding (`source-unresolved`). So Nx caches it on `graphs/**`, the code trees the
+anchors name (`apps/auth-server/` and `libs/`) and the pinned version; a test of `docs-checks`
+fails when an anchor names a file outside those trees, and the tree is then added to the inputs in
+`project.json`. A finding is a line
 `<file>:<line>:<column>: error: <message> [<rule id>]`, followed by `note:` lines where it has a
 path to show, such as the events that break an assertion. The exit code is `0` when every graph is
 clean, `1` when a graph cannot be loaded (such as a YAML error, a YAML anchor or alias, an unknown
