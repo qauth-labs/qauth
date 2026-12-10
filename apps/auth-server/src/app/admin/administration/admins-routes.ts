@@ -271,7 +271,9 @@ function createRoute(fastify: FastifyInstance, create: AdminOperation): void {
         repositories,
         {
           realm,
-          accountId: repositories.adminEnrolments.newAccountId(),
+          // No id first: the enrolment makes it. Inside the handler every
+          // repository call takes its transaction, and the audit row follows
+          // the write in it.
           role: roleInputOf(state.role),
           targetRealmId: targetOf(state.targetRealmId),
           createdBy: caller.userId,

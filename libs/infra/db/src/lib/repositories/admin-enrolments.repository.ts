@@ -44,10 +44,13 @@ export interface NewAdminEnrolment {
   readonly realmId: string;
   /**
    * The id of the admin account to create, from
-   * {@link AdminEnrolmentsRepository.newAccountId}: known before anything is
-   * written, so the record of the run that writes it can name it first.
+   * {@link AdminEnrolmentsRepository.newAccountId}, when the caller must know
+   * it before anything is written: the host's command records its run first.
+   * Without it {@link AdminEnrolmentsRepository.issue} makes one: an admin
+   * API handler, which audits after the write in the same transaction, calls
+   * nothing that does not take its transaction.
    */
-  readonly accountId: string;
+  readonly accountId?: string;
   /** Epoch ms: when the token is made. */
   readonly createdAt: number;
   /** Epoch ms: from this moment the token is refused. After `createdAt`. */
@@ -262,9 +265,15 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       if (!(enrolment.expiresAt > enrolment.createdAt)) {
         throw new RangeError('An admin enrolment expires after it is made');
       }
-      if (!UUID.test(enrolment.realmId) || !UUID.test(enrolment.accountId)) {
+      if (
+        !UUID.test(enrolment.realmId) ||
+        (enrolment.accountId !== undefined && !UUID.test(enrolment.accountId))
+      ) {
         throw new RangeError('An admin enrolment names its realm and account by id');
       }
+      // As the database stores them: a UUID reads back in lower case.
+      const realmId = enrolment.realmId.toLowerCase();
+      const accountId = enrolment.accountId?.toLowerCase() ?? uuidv7();
       const { token, tokenHash } = newToken();
       // No credential row: the account cannot sign in until the enrolment
       // step registers its first passkey (#621). Through the function of
@@ -274,20 +283,20 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
         enrolment_id: string;
         account_created_at: number | string;
       }>(
-        sql`select "enrolment_id", "account_created_at" from "admin_enrolments_issue"(${enrolment.realmId}::uuid, ${enrolment.accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint)`
+        sql`select "enrolment_id", "account_created_at" from "admin_enrolments_issue"(${realmId}::uuid, ${accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint)`
       );
       const [row] = rows;
       if (row === undefined) throw new Error('The admin enrolment was not written');
       return {
         account: {
-          id: enrolment.accountId,
-          realmId: enrolment.realmId,
+          id: accountId,
+          realmId,
           createdAt: Number(row.account_created_at),
         },
         enrolment: {
           id: row.enrolment_id,
-          realmId: enrolment.realmId,
-          userId: enrolment.accountId,
+          realmId,
+          userId: accountId,
           tokenHash,
           createdAt: enrolment.createdAt,
           expiresAt: enrolment.expiresAt,

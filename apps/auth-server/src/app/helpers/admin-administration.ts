@@ -48,8 +48,12 @@ type EnrolmentRealm = Parameters<typeof buildRealmUrl>[0] & { readonly id: strin
 export interface NewAdminAccount {
   /** The realm the account lives in, whose issuer the enrolment URL starts at. */
   readonly realm: EnrolmentRealm;
-  /** The account's id, known before anything is written (`adminEnrolments.newAccountId`). */
-  readonly accountId: string;
+  /**
+   * The account's id, when the caller knows it before anything is written
+   * (`adminEnrolments.newAccountId`): the host's command records it first.
+   * Without it the enrolment makes one.
+   */
+  readonly accountId?: string;
   readonly role: AdminGrantRoleInput;
   /** The realm the grant covers, or `null` for every realm (an operator-realm account only). */
   readonly targetRealmId: string | null;
@@ -107,7 +111,7 @@ export async function createAdminAccount(
   const issued = await repositories.adminEnrolments.issue(
     {
       realmId: input.realm.id,
-      accountId: input.accountId,
+      ...(input.accountId === undefined ? {} : { accountId: input.accountId }),
       createdAt: input.createdAt,
       expiresAt: input.expiresAt,
     },
