@@ -53,6 +53,7 @@ import {
   ClientManagedByDocumentError,
   ClientOfServiceAccountError,
 } from '../helpers/admin-client-errors';
+import { AdministrationConflictError } from '../helpers/administration-errors';
 import {
   CursorExpiredError,
   InvalidCursorError,
@@ -301,6 +302,13 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // that holds an admin grant (#681).
   {
     errorClass: AccountDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // The administration of admins refused as the realm, the account or the
+  // role stands (#1320).
+  {
+    errorClass: AdministrationConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

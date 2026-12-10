@@ -345,6 +345,23 @@ function deletableCredentialOf(credential: AccountCredentialState): DeletableCre
 }
 
 /**
+ * The realm's credentials of the account, by id, each with the proof it holds
+ * and its identifier masked: never a whole identifier. `users.delete` and
+ * the administration of admins (#1320) show an approver these.
+ */
+export async function readMaskedCredentials(
+  server: StateServer,
+  realmId: string,
+  userId: string,
+  tx?: Transaction
+): Promise<DeletableCredentialState[]> {
+  const rows = await server.repositories.userCredentials.findProofsByUserId(realmId, userId, tx);
+  return rows
+    .map((row) => deletableCredentialOf(credentialStateOf(row)))
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
  * What `users.delete` meets: the account the path names, or `null` when the
  * realm holds no account with that id. An unknown id, an account deleted
  * already and another realm's account read alike, so the call, its approval
@@ -397,12 +414,9 @@ export async function readAccountDeletionState(
   // The stored form of an id is lower case; the path's may not be.
   if (user === undefined) return { userId: userId.toLowerCase(), account: null };
   await refuseUndeletableAccount(server, realmId, user, tx);
-  const rows = await server.repositories.userCredentials.findProofsByUserId(realmId, user.id, tx);
   // Masked before the state is versioned: the approval binds, and keeps the
   // digest of, what its approver is shown, never a whole identifier.
-  const credentials = rows
-    .map((row) => deletableCredentialOf(credentialStateOf(row)))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const credentials = await readMaskedCredentials(server, realmId, user.id, tx);
   return {
     userId: user.id,
     account: { createdAt: user.createdAt, enabled: user.enabled, credentials },

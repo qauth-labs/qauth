@@ -34,6 +34,7 @@ import { DEFAULT_ADMIN_RATE_LIMIT } from '../plugins/admin-operations';
 import errorHandler from '../plugins/error-handler';
 import { requestIdPlugin } from '../plugins/request-id';
 import { securityHeadersPlugin } from '../plugins/security-headers';
+import { administrationRoutes } from './administration/routes';
 import { approvalRoutes } from './approvals/routes';
 import { clientRoutes } from './clients/routes';
 import { eventRoutes } from './events/routes';
@@ -85,8 +86,9 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * client-assertion key routes (#1073), the account routes (#1052), the
  * client routes (#632), the resource server routes (#1087), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
- * subscription routes (#537), the event read (#539) and the realm lifecycle
- * routes (#694), whose operations `ADMIN_OPERATIONS` holds.
+ * subscription routes (#537), the event read (#539), the realm lifecycle
+ * routes (#694) and the administration of admins (#1320), whose operations
+ * `ADMIN_OPERATIONS` holds.
  */
 export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze([
   approvalRoutes,
@@ -102,6 +104,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   exportRoutes,
   webhookRoutes,
   eventRoutes,
+  administrationRoutes,
 ]);
 
 /**

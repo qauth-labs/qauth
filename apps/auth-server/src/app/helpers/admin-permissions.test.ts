@@ -36,6 +36,12 @@ describe('the admin permission catalog (#507)', () => {
       ['secrets.seal', 'write'],
       ['users.security', 'security'],
       ['users.delete', 'security'],
+      ['admins.read', 'read'],
+      ['admins.security', 'security'],
+      ['adminRoles.read', 'read'],
+      ['adminRoles.security', 'security'],
+      ['serviceAccounts.read', 'read'],
+      ['serviceAccounts.security', 'security'],
       ['clients.read', 'read'],
       ['clients.write', 'write'],
       ['clients.security', 'security'],
@@ -58,6 +64,9 @@ describe('the admin permission catalog (#507)', () => {
       'plugins.security',
       'users.security',
       'users.delete',
+      'admins.security',
+      'adminRoles.security',
+      'serviceAccounts.security',
       'clients.security',
       'resourceServers.security',
       'webhooks.security',
@@ -239,12 +248,18 @@ describe('definePermission', () => {
 });
 
 describe('the operator-realm permissions (#694)', () => {
-  it('are the realm lifecycle permissions, and no other', () => {
+  it('are the realm lifecycle and service-account permissions, and no other', () => {
     expect(
       PERMISSION_REGISTRY.active
         .filter((permission) => PERMISSION_REGISTRY.isOperatorRealmOnly(permission.id))
         .map((permission) => permission.id)
-    ).toEqual(['realms.write', 'realms.security']);
+    ).toEqual([
+      'realms.write',
+      'realms.security',
+      // Service accounts live in the operator realm only (#522, #1320).
+      'serviceAccounts.read',
+      'serviceAccounts.security',
+    ]);
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.read')).toBe(false);
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('no.such.permission')).toBe(false);
   });

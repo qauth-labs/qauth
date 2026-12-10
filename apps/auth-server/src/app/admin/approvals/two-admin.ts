@@ -419,6 +419,27 @@ export function grantGivesApprove(
   );
 }
 
+/**
+ * From when `approver` may approve another admin's request on its realm by
+ * rules 1 to 3 (#1320), as an epoch-ms time: the latest of its creation, any
+ * grant's creation, a revoked one's included, and any live grant's last
+ * security change, plus the window. A request made at or after it meets rule
+ * 3; rule 4 is judged with the passkey the approval is given with. `null`
+ * when the account approves nothing however long it waits: a service account
+ * (rule 1), or one no live grant gives `approvals.approve` (rule 2). Pure.
+ */
+export function approvesFromOf(approver: ApproverRecord, now: number): number | null {
+  if (approver.kind !== 'human') return null;
+  const live = (grant: ApproverGrantRecord) => grant.revokedAt === null || grant.revokedAt > now;
+  if (!approver.grants.some((grant) => grant.givesApprove && live(grant))) return null;
+  let latest = approver.createdAt;
+  for (const grant of approver.grants) {
+    latest = Math.max(latest, grant.createdAt);
+    if (live(grant)) latest = Math.max(latest, grant.lastSecurityChangeAt);
+  }
+  return latest + TWO_ADMIN_WINDOW_MS;
+}
+
 /** A stored admin grant, as the repositories read it. */
 type StoredGrant = Awaited<
   ReturnType<FastifyInstance['repositories']['adminGrants']['listByUser']>

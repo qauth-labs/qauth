@@ -309,7 +309,11 @@ export const userEnabled = defineEventType({
 });
 
 /** Why an operator's or an admin's action ended a session (#893, #681). The set may grow. */
-export const SESSION_REVOCATION_REASONS = ['account_disabled', 'account_deleted'] as const;
+export const SESSION_REVOCATION_REASONS = [
+  'account_disabled',
+  'account_deleted',
+  'credentials_removed',
+] as const;
 
 /**
  * One browser session an operator's or an admin's action on the account
@@ -323,7 +327,7 @@ export const userSessionRevoked = defineEventType({
   version: 1,
   rc: 0,
   description:
-    "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, or an admin deleted it, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.",
+    "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.",
   category: 'admin',
   severity: 'info',
   since: 'v0.2.4',
@@ -331,7 +335,7 @@ export const userSessionRevoked = defineEventType({
   data: z.strictObject({
     sid: recordId('The session that ended: the `sid` its ID tokens carry (#549).'),
     reason: extensibleEnum(SESSION_REVOCATION_REASONS).describe(
-      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. The set may grow in a minor release.'
+      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). The set may grow in a minor release.'
     ),
   }),
   security: true,
@@ -347,6 +351,9 @@ export const userSessionRevoked = defineEventType({
           },
           account_deleted: {
             en: 'The account was deleted; every session it held was revoked.',
+          },
+          credentials_removed: {
+            en: 'An admin removed credentials of the account; every session it held was revoked.',
           },
         },
       },
@@ -544,7 +551,7 @@ export const userCredentialRemoved = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it.',
+    'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,

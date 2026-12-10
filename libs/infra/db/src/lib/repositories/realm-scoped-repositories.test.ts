@@ -232,7 +232,6 @@ const CALLS: readonly RealmScopedCall[] = [
     'adminGrants.listLiveOnTarget (every realm)',
     (db) => createAdminGrantsRepository(db).listLiveOnTarget(REALM_ID, null),
   ],
-  ['adminGrants.revoke', (db) => createAdminGrantsRepository(db).revoke(REALM_ID, ID)],
   ['adminRoles.findById', (db) => createAdminRolesRepository(db).findById(REALM_ID, ID)],
   ['adminRoles.listByRealm', (db) => createAdminRolesRepository(db).listByRealm(REALM_ID)],
   [
@@ -497,9 +496,12 @@ describe('adminGrants.revoke (#489, #510)', () => {
 
     await createAdminGrantsRepository(db).revoke(REALM_ID, ID);
 
+    // One call of migration 0096's function, which revokes only a grant of
+    // an account that lives in the realm it is given (#1320): never one the
+    // realm is merely the target of.
     expect(queries).toHaveLength(1);
-    expect(queries[0].text).not.toContain('"target_realm_id" =');
-    expect(queries[0].text).toMatch(/"users"\."realm_id" = \$\d+/);
+    expect(queries[0].text).toBe('select "id" from "admin_grants_revoke"($1::uuid, $2::uuid)');
+    expect(queries[0].values).toEqual([REALM_ID, ID]);
   });
 
   it('reads from the realm a grant covers too', async () => {

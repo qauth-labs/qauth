@@ -233,6 +233,73 @@ runs, and what each answer means.
 
 [Accounts](/operate/accounts/) explains both.
 
+## Admins, admin roles and service accounts
+
+| Operation                                                                          | `operationId`               | What it does                                                                   |
+| ---------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/admins`                                       | `admins.list`               | List the realm's admins, each with its grants and from when it may approve.    |
+| `POST /admin/v1-rc.0/realms/{realmId}/admins`                                      | `admins.create`             | Create an admin account with one grant. The answer carries its enrolment link. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}`                        | `admins.delete`             | Delete an admin account whose every grant is revoked.                          |
+| `POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/credentials`              | `admins.credentials.update` | Remove an admin's credentials, issue it a new enrolment link, or both.         |
+| `POST /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants`                   | `adminGrants.create`        | Grant an account of the realm an admin role.                                   |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}`       | `adminGrants.delete`        | Revoke a grant.                                                                |
+| `GET /admin/v1-rc.0/realms/{realmId}/admin-roles`                                  | `adminRoles.list`           | List the realm's custom admin roles.                                           |
+| `POST /admin/v1-rc.0/realms/{realmId}/admin-roles`                                 | `adminRoles.create`         | Create a custom role from the permission catalog.                              |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}`                       | `adminRoles.update`         | Change a custom role's permissions, or disable or enable it.                   |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}`                      | `adminRoles.delete`         | Delete a custom role no grant ever named.                                      |
+| `GET /admin/v1-rc.0/realms/{realmId}/service-accounts`                             | `serviceAccounts.list`      | List the operator realm's service accounts.                                    |
+| `POST /admin/v1-rc.0/realms/{realmId}/service-accounts`                            | `serviceAccounts.create`    | Create a service account and its `private_key_jwt` client, from public keys.   |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}`       | `serviceAccounts.delete`    | Delete a service account, its client and its account.                          |
+| `POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/disable` | `serviceAccounts.disable`   | Disable a service account, ending every token issued to it.                    |
+| `POST /admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/enable`  | `serviceAccounts.enable`    | Enable a service account again.                                                |
+
+Listing needs `admins.read`, `adminRoles.read` or `serviceAccounts.read`, which `viewer`,
+`editor` and `security-admin` hold. Every other operation changes who administers, so it is a security operation with
+the effect `administration`: it needs `admins.security`, `adminRoles.security` or
+`serviceAccounts.security` under `qauth:admin:security`, and an approval. A token with
+`qauth:admin:write` alone reaches none of them, whatever a custom role lists.
+[Security operations](/reference/security-operations/) lists which are self-protecting: creating
+an admin, changing its credentials, granting and revoking a role, and changing and deleting a
+custom role need a second admin wherever the realm makes any operation mandatory.
+
+- **An admin of a realm** is an account that lives in it and holds an admin grant: a
+  realm-local admin in its realm, an operator admin in the operator realm. A realm's path names
+  only its own accounts, so an admin never reads or changes another realm's admins. A grant
+  covers the realm of the path, another realm (`targetRealmId`, for an account of the operator
+  realm, with a built-in role), or every realm (`everyRealm: true`, with a built-in role). The
+  API never grants `account-closer`: the operator grants it on the host, on one named realm.
+- **No admin gives more than it holds.** A grant, a custom role it creates or widens, and a
+  change of another admin's credentials give nothing the caller's own grants do not give it on
+  the realm concerned, whatever its token's scopes; on every realm, only what its grants on every
+  realm give. Anything more is `403` when the operation runs, and already when its approval is
+  filed for every one but `adminRoles.create`. A disabled role, and the permissions only an
+  operator admin uses in a realm-local admin's role, count for nothing.
+- **An admin account has no password.** `admins.create` answers a one-time enrolment link, at
+  which the person enrols a passkey; the link is in that answer alone, with
+  `Cache-Control: no-store`, and no audit row, event or log keeps it.
+  `admins.credentials.update` removes passkeys and authenticator apps and can issue a new link in
+  place of any the account had (not for a disabled account); a removal ends every session of the
+  account, as `admins.delete` does. A person's account that holds an admin grant changes its
+  passkeys and authenticator apps through it; a password, which holds the sign-in address, is
+  refused. Neither changes a sign-in or contact address yet.
+- **`approvesFrom`** says from when the admin may give another admin's request its second
+  approval: 7 days after its account was created, a grant was given or a credential or role it
+  holds changed, or `null` while it is disabled or no grant lets it approve.
+- **`admins.delete`** deletes an account whose every grant is revoked, so revoking
+  `qauth:admin:security` always goes through the self-protecting `adminGrants.delete`; an
+  account that still holds a grant is `409`.
+- **A custom role** lists permissions of the catalog ([Admin permissions](/reference/admin-permissions/)),
+  checked as the role is saved. A security permission in it still needs `qauth:admin:security`
+  on the token that uses it. A role a grant ever named, a revoked one included, is disabled
+  rather than deleted.
+- **Service accounts** live in the operator realm; any other realm's path answers `404`. Their
+  client authenticates with `private_key_jwt` alone, from public keys: a JWK with a private
+  member is refused with `400`. A service account is created with no grant. Its security
+  operations, like any service account's, run only after a human approves them.
+
+[Service accounts](/operate/service-accounts/) and [Break-glass](/operate/break-glass/) describe
+the host's commands for the same accounts.
+
 ## AuthMethod plugins and secrets
 
 | Operation                                                             | `operationId`           | What it does                                                               |

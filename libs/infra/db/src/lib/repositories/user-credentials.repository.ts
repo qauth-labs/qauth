@@ -268,6 +268,20 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       }));
     },
 
+    async removeAdminCredential(realmId, userId, credentialId, tx) {
+      const { rows } = await (tx ?? defaultDb).execute<{
+        id: string;
+        provider_type: string;
+        passkey: Record<string, unknown> | null;
+      }>(
+        sql`select "id", "provider_type", "passkey" from "admin_credentials_remove"(${realmId}::uuid, ${userId}::uuid, ${credentialId}::uuid)`
+      );
+      const [row] = rows;
+      return row === undefined
+        ? undefined
+        : { id: row.id, providerType: row.provider_type, passkey: row.passkey };
+    },
+
     /**
      * Replace `credential_data` wholesale (#238).
      *

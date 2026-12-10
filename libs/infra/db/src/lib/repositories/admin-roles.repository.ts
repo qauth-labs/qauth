@@ -4,16 +4,14 @@ import {
   isUniqueConstraintError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, asc, eq, type InferSelectModel, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, type InferSelectModel, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import {
   ADMIN_ROLE_NAME_MAX_LENGTH,
   ADMIN_ROLE_NAME_PATTERN,
-  adminGrants,
   adminRoles,
 } from '../schema/admin-grants';
-import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 
 /** A stored custom admin role (issue #510). */
 export type AdminRole = InferSelectModel<typeof adminRoles>;
@@ -75,6 +73,12 @@ export interface AdminRoleChanges {
   readonly permissionIds?: readonly string[];
   /** `true` disables the role, `false` enables it again. */
   readonly disabled?: boolean;
+  /**
+   * The role as the caller read it (#1320): when given, nothing changes, and
+   * `update` answers `undefined`, unless the role still lists exactly these
+   * permissions, in this order, and is disabled as this says, under the lock.
+   */
+  readonly expected?: { readonly permissionIds: readonly string[]; readonly disabled: boolean };
 }
 
 /**
@@ -105,7 +109,7 @@ export interface AdminRolesRepository {
    * whether it is disabled. Takes effect on the next request.
    *
    * @returns the role as stored, or `undefined` when the realm has no role
-   *   with this id
+   *   with this id, or it is no longer the `expected` one
    * @throws BadRequestError when a permission id is unknown or retired, or
    *   when the repository has no catalog
    */
@@ -115,6 +119,15 @@ export interface AdminRolesRepository {
     changes: AdminRoleChanges,
     tx?: DbClient
   ): Promise<AdminRole | undefined>;
+
+  /**
+   * Delete a custom role of the realm that no grant names, a revoked one
+   * included (#1320).
+   *
+   * @returns the deleted role, or `undefined` when the realm has no role with
+   *   this id or a grant names it
+   */
+  delete(realmId: string, roleId: string, tx?: DbClient): Promise<AdminRole | undefined>;
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -160,10 +173,6 @@ function checkedPermissionIds(
   throw new BadRequestError(`An admin role lists permissions it cannot hold (${parts.join('; ')})`);
 }
 
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
 /**
  * Factory for custom admin roles (issue #510). See
  * {@link AdminRolesRepository} for the guarantees.
@@ -190,11 +199,17 @@ export function createAdminRolesRepository(
         throw new BadRequestError(`"${role.name}" is the name of a built-in admin role`);
       }
       const permissionIds = checkedPermissionIds(catalog, role.permissionIds);
+      const db = tx ?? defaultDb;
       try {
-        const [row] = await (tx ?? defaultDb)
-          .insert(adminRoles)
-          .values({ realmId: role.realmId, name: role.name, permissionIds: [...permissionIds] })
-          .returning();
+        // Through the function of migration 0096: the admin role writes no
+        // role through a table grant.
+        const { rows } = await db.execute<{ id: string }>(
+          sql`select "id" from "admin_roles_create"(${role.realmId}::uuid, ${role.name}::text, ${JSON.stringify(permissionIds)}::jsonb)`
+        );
+        const id = rows[0]?.id;
+        const [row] =
+          id === undefined ? [] : await db.select().from(adminRoles).where(eq(adminRoles.id, id));
+        if (row === undefined) throw new Error('The admin role was not written');
         return row;
       } catch (error) {
         if (isUniqueConstraintError(error)) {
@@ -233,40 +248,39 @@ export function createAdminRolesRepository(
           ? undefined
           : checkedPermissionIds(catalog, changes.permissionIds);
 
-      return (tx ?? defaultDb).transaction(async (inner) => {
-        const [current] = await inner
-          .select()
-          .from(adminRoles)
-          .where(and(eq(adminRoles.id, roleId), eq(adminRoles.realmId, realmId)))
-          .for('update');
-        if (current === undefined) return undefined;
+      const db = tx ?? defaultDb;
+      // Through the function of migration 0096, which locks the role, writes
+      // only what changes, and, when what the role gives changes (its
+      // permission set, or whether it is disabled), moves every live grant's
+      // last_security_change_at in the same transaction (the two-admin rule
+      // reads it, ADR-019 Decision 7). Revoked grants give nothing, so they
+      // keep the time of their revocation.
+      const { rows } = await db.execute<{ id: string }>(
+        sql`select "id" from "admin_roles_update"(${realmId}::uuid, ${roleId}::uuid, ${permissionIds === undefined ? null : JSON.stringify(permissionIds)}::jsonb, ${changes.disabled ?? null}::boolean, ${changes.expected === undefined ? null : JSON.stringify(changes.expected.permissionIds)}::jsonb, ${changes.expected?.disabled ?? null}::boolean)`
+      );
+      if (rows[0] === undefined) return undefined;
+      const [row] = await db
+        .select()
+        .from(adminRoles)
+        .where(and(eq(adminRoles.id, roleId), eq(adminRoles.realmId, realmId)));
+      return row;
+    },
 
-        const permissionsChange =
-          permissionIds !== undefined && !sameIds(permissionIds, current.permissionIds);
-        const disabledChange =
-          changes.disabled !== undefined && changes.disabled !== (current.disabledAt !== null);
-        if (!permissionsChange && !disabledChange) return current;
-
-        const [row] = await inner
-          .update(adminRoles)
-          .set({
-            ...(permissionsChange ? { permissionIds: [...(permissionIds ?? [])] } : {}),
-            ...(disabledChange ? { disabledAt: changes.disabled ? EPOCH_MS_NOW : null } : {}),
-            updatedAt: EPOCH_MS_NOW,
-          })
-          .where(eq(adminRoles.id, roleId))
-          .returning();
-        // What every grant of the role gives changed with it (the two-admin
-        // rule reads this, ADR-019 Decision 7). Revoked grants give nothing,
-        // so they keep the time of their revocation.
-        await inner
-          .update(adminGrants)
-          .set({
-            lastSecurityChangeAt: sql`greatest(${EPOCH_MS_NOW}, ${adminGrants.lastSecurityChangeAt})`,
-          })
-          .where(and(eq(adminGrants.roleId, roleId), isNull(adminGrants.revokedAt)));
-        return row;
-      });
+    async delete(realmId, roleId, tx) {
+      if (!isAdminRecordId(realmId) || !isAdminRecordId(roleId)) return undefined;
+      const db = tx ?? defaultDb;
+      const [current] = await db
+        .select()
+        .from(adminRoles)
+        .where(and(eq(adminRoles.id, roleId), eq(adminRoles.realmId, realmId)));
+      if (current === undefined) return undefined;
+      // Only while no grant names it, a revoked one included: the two-admin
+      // rule reads every grant an account held, so none is deleted, and the
+      // foreign key keeps the role it names.
+      const { rows } = await db.execute<{ id: string }>(
+        sql`select "id" from "admin_roles_delete"(${realmId}::uuid, ${roleId}::uuid)`
+      );
+      return rows[0] === undefined ? undefined : current;
     },
   };
 }

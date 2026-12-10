@@ -321,6 +321,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
+    id: 'admin-administration',
+    feature: 'Admins, admin roles and service accounts',
+    state: 'partial',
+    summary:
+      "Admins of a realm create and delete admin accounts, grant and revoke admin roles, change an admin's credentials, and manage custom admin roles and, in the operator realm, service accounts through the admin API (#1320, ADR-019 Decision 7). Each change is a security operation that needs `qauth:admin:security` and an approval, and the self-protecting ones need a second admin wherever the realm makes any operation mandatory. An admin account has no password: it enrols a passkey at a one-time link shown once. Every answer about an admin says from when the two-admin rule lets it approve. A service account signs in with `private_key_jwt` from public keys only. The host's `break-glass` and `service-accounts` commands write through the same database functions. Open: the admin console's screens for them (#679), and changing an admin's sign-in or contact address (#690).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
     id: 'node-sdk',
     feature: 'Node SDK',
     state: 'partial',

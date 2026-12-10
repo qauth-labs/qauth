@@ -14,11 +14,10 @@ import { ifMatchHeadersSchema } from '../../api-conventions/conditional-requests
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
+import { adminEnrolmentUrl } from '../../helpers/admin-administration';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
-import { ADMIN_ENROLMENT_PAGE_PATH } from '../../helpers/break-glass';
 import { RealmLifecycleConflictError } from '../../helpers/realm-lifecycle-errors';
-import { buildRealmUrl } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { createSandboxRealm, type SandboxRealmTransaction } from '../../helpers/sandbox-realm';
 import { requestClassification } from '../../plugins/admin-operations';
@@ -1162,7 +1161,7 @@ export const realmLifecycleRoutes: FastifyPluginAsync = async (fastify) => {
         formerOperatorRealm: { id: former.id, name: former.name },
         enrolment: {
           ...enrolment,
-          url: buildRealmUrl(operator, `${ADMIN_ENROLMENT_PAGE_PATH}#token=${issued.token}`),
+          url: adminEnrolmentUrl(operator, issued.token),
         },
         revokedGrants,
         stoppedServiceAccounts,

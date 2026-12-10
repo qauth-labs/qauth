@@ -1,8 +1,9 @@
 /**
  * The host's `service-accounts` command (ADR-019 Decision 7, issue #522):
  * create a service account for the admin API, list them, and disable or
- * enable one, on a host that holds the database credentials. The admin API's
- * own `serviceAccounts.create` arrives with the admin console work (#679).
+ * enable one, on a host that holds the database credentials. The admin API
+ * serves the same operations to an operator-realm admin (#1320), and writes
+ * alike (`admin-administration.ts`).
  *
  * ```console
  * pnpm nx run auth-server:service-accounts -- create --name ci-realm-import \
@@ -35,13 +36,14 @@
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import { switchServiceAccount } from './admin-administration';
 import { BUILT_IN_ROLE_NAMES } from './admin-roles';
 
 /**
  * The operations the command's audit rows name, by what it was asked to do.
  * Each is reserved for the admin API too (`admin-operations-reserved.ts`,
  * #508), with the effect `administration`, so the admin API's own operation
- * of the same id, once it ships (#679), writes rows a reader takes alike.
+ * of the same id (#1320) writes rows a reader takes alike.
  */
 export const SERVICE_ACCOUNT_OPERATIONS = Object.freeze({
   create: 'serviceAccounts.create',
@@ -368,16 +370,8 @@ async function setEnabled(
     if (operator === undefined || account === undefined) {
       throw new Refusal(`The operator realm holds no service account "${command.name}"`);
     }
-    const switched =
-      account.enabled === enabled
-        ? undefined
-        : await repositories.serviceAccounts.setEnabled(operator.id, account.id, enabled, tx);
-    const state = (enabledNow: boolean) => ({
-      id: account.id,
-      name: account.name,
-      userId: account.userId,
-      enabled: enabledNow,
-    });
+    // The admin API's serviceAccounts.disable and .enable switch alike (#1320).
+    const { change } = await switchServiceAccount(repositories, operator.id, account, enabled, tx);
     // Disabling or enabling a service account changes who administers
     // (ADR-019 Decision 7): the operator realm's chain records each run, a
     // run that changed nothing included, with who ran the command.
@@ -391,15 +385,12 @@ async function setEnabled(
       operationClass: 'security',
       effects: [...SERVICE_ACCOUNT_EFFECTS],
       outcome: 'succeeded',
-      diff:
-        switched === undefined
-          ? null
-          : { change: { before: state(account.enabled), after: state(enabled) }, annotations: {} },
+      diff: change === null ? null : { change, annotations: {} },
       approvals: [],
       requestDigest: null,
       traceId: null,
     });
-    return { name: account.name, changed: switched !== undefined };
+    return { name: account.name, changed: change !== null };
   });
   if (!changed) {
     deps.out(`The service account "${name}" is already ${command.kind}d; nothing changed.`);
