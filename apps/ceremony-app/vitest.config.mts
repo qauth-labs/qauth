@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, mergeConfig } from 'vitest/config';
@@ -16,6 +16,16 @@ export default mergeConfig(
   baseConfig,
   defineConfig({
     root: projectRoot,
+    resolve: {
+      // Vitest reads a CSS import as an empty string; the pages link the
+      // stylesheet by its URL, so the tests give them one.
+      alias: [
+        {
+          find: /^\.\/app\.css\?url$/,
+          replacement: resolve(projectRoot, 'src/testing/stylesheet-url.ts'),
+        },
+      ],
+    },
     test: {
       include: ['{src,checks}/**/*.test.{ts,tsx}'],
     },
