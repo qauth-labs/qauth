@@ -1495,6 +1495,21 @@ jobs:
             echo "::error::GET $asset carries no X-Content-Type-Options: nosniff."
             exit 1
           fi
+          # Every file the page loads, asked for as a plain client asks (curl
+          # sends no Accept-Encoding, so srvx streams the file as it is): each
+          # answers 200, and the console still runs afterwards.
+          for file in $(grep -ao '/assets/[^"]*\.\(css\|js\)' "$page" | sort -u); do
+            status="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base$file" || true)"
+            if [ "$status" != "200" ]; then
+              echo "::error::GET $file returned ${status:-no response}, expected 200."
+              exit 1
+            fi
+          done
+          sleep 1
+          if [ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER")" != "true" ]; then
+            echo "::error::$APP container stopped after serving its assets."
+            exit 1
+          fi
           # Every url() of the stylesheet is a file of its own under /assets/
           # (the self-hosted fonts): nothing from another origin.
           foreign="$(grep -ao 'url([^)]*)' "$css" | grep -v "^url([\"']\{0,1\}/assets/" || true)"

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { errorResponse } from './error-document';
-import { newNonce, withSecurityHeaders } from './headers';
+import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
 
@@ -130,12 +130,6 @@ export function createConsoleHandler(
     if (response.status >= 500) {
       log('error', 'a page failed to render', { traceId, path: pathname, status: response.status });
     }
-    const headers = new Headers(response.headers);
-    headers.set('cache-control', 'no-store');
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
+    return withHeaders(response, { 'cache-control': 'no-store' });
   }
 }

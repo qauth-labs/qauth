@@ -48,16 +48,31 @@ export function securityHeaders(nonce: string): Readonly<Record<string, string>>
 }
 
 /**
- * `response` with the security headers set, replacing any of the same name.
- * The answer is copied, so a response whose headers cannot change (one
- * `fetch` returned) gets them too.
+ * `response` with `headers` set, replacing any of the same name. They are set
+ * on the answer itself, which is never copied: srvx's static middleware
+ * answers with a Node stream that breaks the process when another
+ * `Response` takes it over. An answer whose headers cannot change
+ * (`Response.redirect`, an answer `fetch` returned) is copied instead.
  */
+export function withHeaders(
+  response: Response,
+  headers: Readonly<Record<string, string>>
+): Response {
+  try {
+    for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+    return response;
+  } catch {
+    const copied = new Headers(response.headers);
+    for (const [name, value] of Object.entries(headers)) copied.set(name, value);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: copied,
+    });
+  }
+}
+
+/** `response` with the security headers set, replacing any of the same name. */
 export function withSecurityHeaders(response: Response, nonce: string): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(securityHeaders(nonce))) headers.set(name, value);
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+  return withHeaders(response, securityHeaders(nonce));
 }

@@ -75,6 +75,22 @@ describe('the security headers', () => {
     expect(newNonce()).not.toBe(newNonce());
   });
 
+  it('are set on a redirect, whose headers cannot change, by a copy of it', async () => {
+    const handler = createConsoleHandler({
+      assets: (_request, next) => next(),
+      render: () => Response.redirect('https://admin.example/signed-out', 307),
+      log: () => undefined,
+      newNonce: () => NONCE,
+    });
+    const response = await handler(new Request('https://admin.example/'));
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://admin.example/signed-out');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    for (const name of SECURITY_HEADERS) {
+      expect(response.headers.get(name)).toBe(securityHeaders(NONCE)[name]);
+    }
+  });
+
   it('replace any the renderer or the asset server set', async () => {
     const handler = createConsoleHandler({
       assets: () =>
