@@ -473,7 +473,7 @@ An operator enabled a disabled account again. The person signs in again: what wa
 
 ### user.session_revoked v1-rc.0
 
-An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, or an admin deleted it, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.
+An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.
 
 - Identifier: `urn:qauth:event:user.session_revoked:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.4
@@ -481,10 +481,10 @@ An operator's or an admin's action on an account ended one of its sessions, not 
 - Schema: [user.session_revoked.v1-rc.0.json](/schemas/events/user.session_revoked.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/session-revoked` ([SSF events](/reference/ssf-events/))
 
-| Member   | Type                                                           | Required | Meaning                                                                                                                             |
-| -------- | -------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `sid`    | UUID                                                           | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                       |
-| `reason` | one of `account_disabled`, `account_deleted`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. The set may grow in a minor release. |
+| Member   | Type                                                                                  | Required | Meaning                                                                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sid`    | UUID                                                                                  | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                                                                                                   |
+| `reason` | one of `account_disabled`, `account_deleted`, `credentials_removed`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). The set may grow in a minor release. |
 
 ### user.upstream_linked v1-rc.0
 
@@ -561,7 +561,7 @@ A passkey or an authenticator app (TOTP) was bound to a person’s account, in a
 
 ### user.credential_removed v1-rc.0
 
-A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it.
+A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin.
 
 - Identifier: `urn:qauth:event:user.credential_removed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
