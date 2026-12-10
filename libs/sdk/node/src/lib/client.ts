@@ -425,7 +425,10 @@ function tokenExchangeBody(request: TokenExchangeRequest): URLSearchParams {
   try {
     resources = listOf(request.resource);
     audiences = listOf(request.audience);
-    scopes = typeof request.scope === 'string' ? request.scope.split(' ') : listOf(request.scope);
+    scopes =
+      typeof request.scope === 'string'
+        ? request.scope.split(/\s+/).filter((scope) => scope !== '')
+        : listOf(request.scope);
   } catch {
     throw notSent('invalid_parameter');
   }

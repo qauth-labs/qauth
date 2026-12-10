@@ -9,7 +9,7 @@ import {
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance } from 'fastify';
-import { decodeJwt, generateKeyPair, SignJWT } from 'jose';
+import { decodeJwt, decodeProtectedHeader, generateKeyPair, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -140,6 +140,7 @@ interface SdkSessions {
     options?: Record<string, string>
   ): Promise<{ readonly url?: string; readonly revoked: boolean }>;
   backchannelLogout(request: Request): Promise<Response>;
+  verifyLogoutToken(token: string): Promise<Record<string, unknown>>;
   exchangeToken(
     session: SdkSession,
     request?: Record<string, unknown>
@@ -528,8 +529,15 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
     it('refuses a logout token not signed by the realm', async () => {
       const client = clientOf(WEB_CLIENT_ID, WEB_CLIENT_SECRET);
       const sessions = sessionsOf(client);
-      const { session } = await signIn(client, sessions, await signInWithPassword(app(), EMAIL));
-      const { privateKey } = await generateKeyPair('ES384');
+      const { login, session } = await signIn(
+        client,
+        sessions,
+        await signInWithPassword(app(), EMAIL)
+      );
+      // Signed with a fresh key under the realm's ID token algorithm and key
+      // id, so it reaches the signature check against the realm's JWKS.
+      const realmHeader = decodeProtectedHeader(login.tokens.idToken as string);
+      const { privateKey } = await generateKeyPair(realmHeader.alg as string);
       const now = Math.floor(Date.now() / 1000);
       const forged = await new SignJWT({
         iss: ISSUER,
@@ -541,7 +549,11 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
         sub: userId,
         sid: session.sid,
       })
-        .setProtectedHeader({ alg: 'ES384', typ: 'logout+jwt', kid: 'forged-key' })
+        .setProtectedHeader({
+          alg: realmHeader.alg as string,
+          typ: 'logout+jwt',
+          ...(realmHeader.kid === undefined ? {} : { kid: realmHeader.kid }),
+        })
         .sign(privateKey);
 
       const response = await sessions.backchannelLogout(
@@ -551,6 +563,10 @@ describe('@qauth-labs/node sessions (#676, real containers)', () => {
           body: new URLSearchParams({ logout_token: forged }).toString(),
         })
       );
+      await expect(sessions.verifyLogoutToken(forged)).rejects.toMatchObject({
+        code: 'logout_token_invalid',
+        reason: 'signature',
+      });
       expect(response.status).toBe(400);
       expect(await sessions.load(session.id)).toBeDefined();
     });

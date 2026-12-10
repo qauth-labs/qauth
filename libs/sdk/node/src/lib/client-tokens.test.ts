@@ -180,6 +180,18 @@ describe('exchangeToken', () => {
     ]);
   });
 
+  it('reads a scope string split by any run of spaces', async () => {
+    const { server, client, login } = await setup();
+    await client.exchangeToken({
+      subjectToken: login.tokens.accessToken,
+      scope: ' openid  email ',
+    });
+    await client.exchangeToken({ subjectToken: login.tokens.accessToken, scope: '' });
+    const [first, second] = server.tokenCalls('urn:ietf:params:oauth:grant-type:token-exchange');
+    expect(new URLSearchParams(first?.body).get('scope')).toBe('openid email');
+    expect(new URLSearchParams(second?.body).has('scope')).toBe(false);
+  });
+
   it.each([
     ['invalid_target', { audience: 'https://elsewhere.example.com' }],
     ['invalid_scope', { scope: 'admin' }],

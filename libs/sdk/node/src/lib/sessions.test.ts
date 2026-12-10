@@ -329,6 +329,17 @@ describe('logout', () => {
     );
   });
 
+  it('refuses a post-logout URI or state it cannot send before it revokes or drops anything', async () => {
+    const setup_ = await setup();
+    const { login, session } = await signIn(setup_);
+    await expect(
+      setup_.sessions.logout(session, { postLogoutRedirectUri: 'http://app.example.com/out' })
+    ).rejects.toThrow();
+    await expect(setup_.sessions.logout(session, { state: 'a\nb' })).rejects.toThrow(TypeError);
+    expect(await setup_.sessions.load(session.id)).toBeDefined();
+    expect(setup_.server.familyRevoked(login.tokens.refreshToken as string)).toBe(false);
+  });
+
   it('drops the session even when the revocation is refused, and says it was not revoked', async () => {
     const setup_ = await setup({ client: { clientAuthentication: { method: 'none' } } });
     const { session } = await signIn(setup_);
@@ -484,6 +495,17 @@ describe('session.fetch', () => {
     expect(await response.json()).toEqual({ token: login.tokens.accessToken, scheme: 'Bearer' });
   });
 
+  it('presents an exchanged token in its place when asked', async () => {
+    const setup_ = await setup();
+    const { session } = await signIn(setup_);
+    const exchanged = await setup_.sessions.exchangeToken(session, { scope: 'openid' });
+    const response = await session.fetch(RESOURCE_URL, {}, { accessToken: exchanged.accessToken });
+    expect(await response.json()).toEqual({ token: exchanged.accessToken, scheme: 'Bearer' });
+    await expect(session.fetch(RESOURCE_URL, {}, { accessToken: 'two words' })).rejects.toThrow(
+      TypeError
+    );
+  });
+
   it('refreshes a stale token before the call', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const setup_ = await setup();
@@ -531,11 +553,14 @@ describe('DPoP', () => {
     await expect(signIn(setup_)).rejects.toMatchObject({ code: 'dpop_unsupported' });
   });
 
-  it('signs the exchange with the session key', async () => {
+  it('signs the exchange with the session key, and presents the exchanged token with it', async () => {
     const setup_ = await setup({ client: { dpop: true } });
     const { session } = await signIn(setup_);
     const result = await setup_.sessions.exchangeToken(session, { audience: EXCHANGE_AUDIENCE });
     expect(result.tokenType).toBe('DPoP');
+    const response = await session.fetch(RESOURCE_URL, {}, { accessToken: result.accessToken });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ token: result.accessToken, scheme: 'DPoP' });
   });
 });
 

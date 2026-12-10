@@ -53,6 +53,7 @@ else.
 - `SESSION_RECORD_FORMAT`
 - `SessionError`
 - `SessionErrorCode` (type)
+- `SessionFetchOptions` (type)
 - `SessionManager` (type)
 - `SessionManagerOptions` (type)
 - `SessionRecord` (type)

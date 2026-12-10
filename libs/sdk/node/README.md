@@ -97,7 +97,9 @@ await app.register(qauthLogin, {
 ```
 
 It serves `GET /login` and the path of the redirect URI, and redirects to
-`returnTo` after `onLogin`. Rate-limit both routes: the app's global
+`returnTo` after `onLogin`. `sessions.create` takes a Web `Request` only to
+read the cookie of a session the browser held before; without it, that older
+session is not dropped, and simply expires. Rate-limit both routes: the app's global
 `@fastify/rate-limit` covers them, and `routeConfig` (for example
 `{ rateLimit: { max: 10, timeWindow: '1 minute' } }`) sets a tighter limit on
 them alone. To answer otherwise, send the reply in `onLogin`
@@ -262,7 +264,9 @@ const delegated = await sessions.exchangeToken(current, {
 
 The session's access token is the subject token unless you pass
 `subjectToken`; `qauth.exchangeToken(request)` does the same without a
-session. A refusal throws a `TokenError` whose `code` is the server's error
+session. With DPoP, the exchanged token is bound to the session's key: present
+it with `session.fetch(url, init, { accessToken: delegated.accessToken })`. A
+refusal throws a `TokenError` whose `code` is the server's error
 (`invalid_target`, `invalid_scope`, `invalid_grant`, `invalid_client`, …),
 and a request RFC 8693 forbids is not sent (`code` `invalid_request`, with a
 `reason` such as `missing_actor_token_type`). QAuth exchanges tokens for

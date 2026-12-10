@@ -65,6 +65,7 @@ export {
   type LogoutOptions,
   type LogoutResult,
   type Session,
+  type SessionFetchOptions,
   type SessionManager,
   type SessionManagerOptions,
   type SessionStartResult,

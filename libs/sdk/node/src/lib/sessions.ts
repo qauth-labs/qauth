@@ -98,8 +98,20 @@ export interface Session {
    * an `https` URL, or `http` on localhost, and redirects are not followed
    * unless `init.redirect` says so. The token goes wherever the URL points:
    * build it from your own configuration, never from a request.
+   * `options.accessToken` presents another token of the session in its place,
+   * such as one {@link SessionManager.exchangeToken} returned, which is bound
+   * to the same DPoP key.
    */
-  fetch(input: string | URL, init?: RequestInit): Promise<Response>;
+  fetch(input: string | URL, init?: RequestInit, options?: SessionFetchOptions): Promise<Response>;
+}
+
+/** Options of {@link Session.fetch}. */
+export interface SessionFetchOptions {
+  /**
+   * The token to present instead of the session's access token: one obtained
+   * for this session, such as an exchanged token. It is not refreshed.
+   */
+  readonly accessToken?: string;
 }
 
 /** What {@link SessionManager.create} returns. */
@@ -412,14 +424,25 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
   async function sessionFetch(
     id: string,
     input: string | URL,
-    init: RequestInit = {}
+    init: RequestInit = {},
+    fetchOptions: SessionFetchOptions = {}
   ): Promise<Response> {
     const url = new URL(input instanceof URL ? input.href : String(input));
     if (url.protocol !== 'https:' && !isPlainLoopback(url)) {
       throw new TypeError('session.fetch sends the access token over https only');
     }
-    const record = await currentRecord(id);
-    const { accessToken } = record.tokens;
+    const given = fetchOptions.accessToken;
+    if (
+      given !== undefined &&
+      (typeof given !== 'string' || !/^[\x21-\x7e]{1,16384}$/.test(given))
+    ) {
+      throw new TypeError('accessToken must be a token');
+    }
+    // A token of the session's own: its record is read (and refreshed) only
+    // for the session's token, but always for its DPoP key.
+    const record = given === undefined ? await currentRecord(id) : await read(id);
+    if (record === undefined) throw new SessionError('session_not_found');
+    const accessToken = given ?? record.tokens.accessToken;
     const method = (init.method ?? 'GET').toUpperCase();
     const send = async (nonce: string | undefined): Promise<Response> => {
       const headers = new Headers(init.headers);
@@ -468,7 +491,7 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
       expiresAt: record.expiresAt,
       dpopBound: record.dpop !== undefined,
       getAccessToken: () => getAccessToken(id),
-      fetch: (input, init) => sessionFetch(id, input, init),
+      fetch: (input, init, fetchOptions) => sessionFetch(id, input, init, fetchOptions),
     };
   }
 
@@ -528,6 +551,20 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
     const record = typeof id === 'string' ? await read(id) : undefined;
     let revoked = false;
     let url: string | undefined;
+    // The URL first: a postLogoutRedirectUri or a state it cannot send throws
+    // here, before anything is revoked or dropped.
+    try {
+      url = await client.endSessionUrl({
+        ...(record?.tokens.idToken === undefined ? {} : { idTokenHint: record.tokens.idToken }),
+        ...(logoutOptions.postLogoutRedirectUri === undefined
+          ? {}
+          : { postLogoutRedirectUri: logoutOptions.postLogoutRedirectUri }),
+        ...(logoutOptions.state === undefined ? {} : { state: logoutOptions.state }),
+      });
+    } catch (error) {
+      if (!(error instanceof LoginError)) throw error;
+      logger?.warn('qauth end-session endpoint unavailable at logout', { code: error.code });
+    }
     try {
       if (record !== undefined) {
         const { refreshToken, accessToken } = record.tokens;
@@ -541,18 +578,6 @@ export function createSessionManager(options: SessionManagerOptions): SessionMan
           if (!(error instanceof TokenError)) throw error;
           logger?.warn('qauth revocation failed at logout', { code: error.code });
         }
-      }
-      try {
-        url = await client.endSessionUrl({
-          ...(record?.tokens.idToken === undefined ? {} : { idTokenHint: record.tokens.idToken }),
-          ...(logoutOptions.postLogoutRedirectUri === undefined
-            ? {}
-            : { postLogoutRedirectUri: logoutOptions.postLogoutRedirectUri }),
-          ...(logoutOptions.state === undefined ? {} : { state: logoutOptions.state }),
-        });
-      } catch (error) {
-        if (!(error instanceof LoginError)) throw error;
-        logger?.warn('qauth end-session endpoint unavailable at logout', { code: error.code });
       }
     } finally {
       if (record !== undefined) await store.delete(id);
