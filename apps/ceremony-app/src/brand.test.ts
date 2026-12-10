@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+
+import { DEFAULT_PAGE_BRAND, pageBrand, safeLink, sameOriginImage } from './brand';
+
+const HOST = 'realm.example';
+const context = { locale: 'en', host: HOST };
+
+describe('the brand a page shows', () => {
+  it('is the app’s default for a step read with no brand block', () => {
+    expect(pageBrand(undefined, context)).toEqual(DEFAULT_PAGE_BRAND);
+    expect(pageBrand({ font: 'system', darkMode: 'enabled' }, context)).toEqual({
+      links: [],
+      darkMode: true,
+    });
+  });
+
+  it('turns dark mode off only for `disabled`', () => {
+    expect(pageBrand({ font: 'system', darkMode: 'disabled' }, context).darkMode).toBe(false);
+    for (const darkMode of ['enabled', 'off', 'DISABLED', undefined]) {
+      const brand = { font: 'system', darkMode } as never;
+      expect(pageBrand(brand, context).darkMode, String(darkMode)).toBe(true);
+    }
+  });
+
+  it('takes the strings of the first ui_locale it has, then the page’s locale', () => {
+    const strings = {
+      en: { name: 'English', footer: 'Footer' },
+      'FR-ca': { name: 'Québécois' },
+      de: 'not strings',
+    };
+    const brand = { font: 'system', darkMode: 'enabled', strings } as never;
+    expect(pageBrand(brand, { ...context, uiLocales: ['de', 'fr-CA', 'en'] })).toMatchObject({
+      name: 'Québécois',
+    });
+    expect(pageBrand(brand, { ...context, uiLocales: ['de', 'fr-CA'] }).footer).toBeUndefined();
+    expect(pageBrand(brand, { ...context, uiLocales: ['ja'] })).toMatchObject({
+      name: 'English',
+      footer: 'Footer',
+    });
+    expect(pageBrand(brand, { ...context, locale: 'ja' }).name).toBeUndefined();
+  });
+
+  it('leaves out an empty or over-long string', () => {
+    const brand = {
+      font: 'system',
+      darkMode: 'enabled',
+      strings: { en: { name: '   ', footer: 'x'.repeat(501) } },
+    } as never;
+    expect(pageBrand(brand, context)).toEqual({ links: [], darkMode: true });
+  });
+
+  it('keeps the footer links in their order, http and https only', () => {
+    const brand = {
+      font: 'system',
+      darkMode: 'enabled',
+      links: {
+        help: 'https://help.example/',
+        privacy: 'javascript:alert(1)',
+        terms: 'http://example.com/terms',
+      },
+    } as never;
+    expect(pageBrand(brand, context).links).toEqual([
+      { kind: 'terms', href: 'http://example.com/terms' },
+      { kind: 'help', href: 'https://help.example/' },
+    ]);
+  });
+
+  it('shows the dark logo only beside a light one', () => {
+    const dark = { url: '/logo-dark.svg', width: 10, height: 10 };
+    expect(
+      pageBrand({ font: 'system', darkMode: 'enabled', logo: { dark } } as never, context).logo
+    ).toBeUndefined();
+    expect(
+      pageBrand(
+        {
+          font: 'system',
+          darkMode: 'enabled',
+          logo: { light: { url: '/logo.svg', width: 10, height: 10 }, dark },
+        },
+        context
+      ).logo
+    ).toEqual({
+      light: { src: '/logo.svg', width: 10, height: 10 },
+      dark: { src: '/logo-dark.svg', width: 10, height: 10 },
+    });
+  });
+});
+
+describe('a brand image', () => {
+  it('is written as a path of the page’s own host', () => {
+    expect(sameOriginImage({ url: 'https://realm.example/a/logo.svg?v=2' }, HOST)).toEqual({
+      src: '/a/logo.svg?v=2',
+    });
+    expect(sameOriginImage({ url: '/a/logo.svg', width: 64, height: 32 }, HOST)).toEqual({
+      src: '/a/logo.svg',
+      width: 64,
+      height: 32,
+    });
+    expect(sameOriginImage({ url: 'https://REALM.example/logo.svg' }, HOST)?.src).toBe('/logo.svg');
+  });
+
+  it('is dropped when it is of another host, scheme or form', () => {
+    for (const url of [
+      'https://cdn.example/logo.svg',
+      '//cdn.example/logo.svg',
+      'https://realm.example.attacker.example/logo.svg',
+      'https://realm.example:8443/logo.svg',
+      'https://user:pass@realm.example/logo.svg',
+      'data:image/svg+xml,<svg/>',
+      'javascript:alert(1)',
+      '/\\cdn.example/logo.svg',
+      'http://[::1/',
+    ]) {
+      expect(sameOriginImage({ url }, HOST), url).toBeUndefined();
+    }
+    expect(sameOriginImage({ src: '/logo.svg' }, HOST)).toBeUndefined();
+    expect(sameOriginImage('/logo.svg', HOST)).toBeUndefined();
+  });
+
+  it('passes on only a sane width and height', () => {
+    for (const side of [0, -1, 1.5, 5000, '64', Number.NaN]) {
+      expect(sameOriginImage({ url: '/l.svg', width: side, height: side }, HOST)).toEqual({
+        src: '/l.svg',
+      });
+    }
+  });
+});
+
+describe('a brand link', () => {
+  it('is an http or https URL with no credentials', () => {
+    expect(safeLink('https://example.com/terms')).toBe('https://example.com/terms');
+    expect(safeLink('http://example.com')).toBe('http://example.com/');
+    for (const value of [
+      'javascript:alert(1)',
+      'data:text/html,x',
+      '/relative',
+      'https://user@example.com/',
+      'mailto:help@example.com',
+      42,
+      undefined,
+    ]) {
+      expect(safeLink(value), String(value)).toBeUndefined();
+    }
+  });
+});

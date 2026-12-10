@@ -1,0 +1,176 @@
+import type { Asset, Brand, BrandStrings } from '@qauth-labs/shared-interaction-client';
+
+/**
+ * What a page shows of the realm's brand block (the step read's `brand`):
+ * checked and reduced to what the page shell draws. Computed on the server,
+ * from the step read alone; the page's URL chooses none of it.
+ */
+export interface PageBrand {
+  /** The service's name, in the header and as the logo's text alternative. */
+  readonly name?: string;
+  /** A short notice at the foot of every page. */
+  readonly footer?: string;
+  /** The realm's logo, served from the realm origin, for light and, optionally, dark mode. */
+  readonly logo?: { readonly light: PageImage; readonly dark?: PageImage };
+  /** The footer's links, in this order, each an `http` or `https` URL. */
+  readonly links: readonly PageLink[];
+  /** `false`: the realm turned dark mode off on its sign-in pages, which stay light. */
+  readonly darkMode: boolean;
+}
+
+/** An image of the realm origin: a root-relative path, so `img-src 'self'` allows it. */
+export interface PageImage {
+  readonly src: string;
+  readonly width?: number;
+  readonly height?: number;
+}
+
+export type PageLinkKind = 'terms' | 'privacy' | 'help';
+
+export interface PageLink {
+  readonly kind: PageLinkKind;
+  readonly href: string;
+}
+
+/** The brand of a page with no step read: the ceremony app's own defaults. */
+export const DEFAULT_PAGE_BRAND: PageBrand = { links: [], darkMode: true };
+
+/** The longest name or footer a page shows; the contract bounds them, this is a second fence. */
+const MAX_TEXT_LENGTH = 500;
+
+/** The largest image dimension the page passes on to `width` and `height`. */
+const MAX_IMAGE_SIDE = 4096;
+
+const LINK_KINDS: readonly PageLinkKind[] = ['terms', 'privacy', 'help'];
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function text(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed === '' || trimmed.length > MAX_TEXT_LENGTH ? undefined : trimmed;
+}
+
+/**
+ * The realm's strings for the page: those of the first of the interaction's
+ * `uiLocales` the realm has strings for, then those of the page's own locale
+ * (the contract's `BrandStrings` rule). Locale keys compare without regard to
+ * case.
+ */
+function stringsFor(
+  strings: unknown,
+  candidates: readonly string[]
+): Partial<Record<keyof BrandStrings, unknown>> {
+  if (!isObject(strings)) return {};
+  const byLowerCase = new Map(Object.keys(strings).map((key) => [key.toLowerCase(), key]));
+  for (const locale of candidates) {
+    // The client checks no body: a member the contract types as a string may not be one.
+    if (typeof locale !== 'string') continue;
+    const key = byLowerCase.get(locale.toLowerCase());
+    const found = key === undefined ? undefined : strings[key];
+    if (isObject(found)) return found;
+  }
+  return {};
+}
+
+function dimension(value: unknown): number | undefined {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value > 0 &&
+    value <= MAX_IMAGE_SIDE
+    ? value
+    : undefined;
+}
+
+/**
+ * An image of the brand block as the page may load it: a URL on the page's own
+ * host, written as a root-relative path, or none. The proxy's policy allows
+ * images of the realm origin alone (`img-src 'self'`), and the contract serves
+ * every brand image there; a URL of any other host, a protocol-relative one,
+ * or one that is not `http` or `https`, is dropped rather than refused by the
+ * browser on every page load.
+ */
+export function sameOriginImage(asset: unknown, host: string): PageImage | undefined {
+  if (!isObject(asset) || typeof asset['url'] !== 'string') return undefined;
+  let url: URL;
+  try {
+    // The scheme of the base does not matter: only the host is compared, and
+    // the page writes a path, which the browser resolves against its origin.
+    url = new URL(asset['url'], `https://${host}/`);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+  if (url.host.toLowerCase() !== host.toLowerCase()) return undefined;
+  if (url.username !== '' || url.password !== '') return undefined;
+  // `//other.example/x` as a path would be read as another host's URL.
+  if (url.pathname.startsWith('//')) return undefined;
+  const width = dimension(asset['width']);
+  const height = dimension(asset['height']);
+  return {
+    src: `${url.pathname}${url.search}`,
+    ...(width === undefined ? {} : { width }),
+    ...(height === undefined ? {} : { height }),
+  };
+}
+
+/** A link of the brand block as the page may write it: an `http` or `https` URL, or none. */
+export function safeLink(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return undefined;
+    if (url.username !== '' || url.password !== '') return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface PageBrandContext {
+  /** The page's locale. */
+  readonly locale: string;
+  /** The interaction's `uiLocales`, in order. */
+  readonly uiLocales?: readonly string[];
+  /** The page's host (`realm.example`, with a port when it has one). */
+  readonly host: string;
+}
+
+/**
+ * The brand a page shows, from the step read's brand block (ADR-019 Decision
+ * 5, the theme tier; the contract's `Brand`). A value the page cannot use is
+ * left out, and the page shows its default for it: a missing name shows no
+ * name, a logo of another host no logo, a link that is not `http` or `https`
+ * no link, and a `darkMode` other than `disabled` keeps dark mode on.
+ *
+ * Not applied yet: the colours, and the fonts the contract lists beside
+ * `system`. The ceremony app's pages use the platform's interface font, which
+ * the contract's `system` names and which a page that does not know a font
+ * uses (`styles/app.css`).
+ */
+export function pageBrand(brand: Brand | undefined, context: PageBrandContext): PageBrand {
+  if (!isObject(brand)) return DEFAULT_PAGE_BRAND;
+  const strings = stringsFor(brand['strings'], [...(context.uiLocales ?? []), context.locale]);
+  const name = text(strings.name);
+  const footer = text(strings.footer);
+
+  const logoBlock = isObject(brand['logo']) ? brand['logo'] : undefined;
+  const light = sameOriginImage(logoBlock?.['light'] as Asset | undefined, context.host);
+  const dark = light && sameOriginImage(logoBlock?.['dark'] as Asset | undefined, context.host);
+
+  const linkBlock = isObject(brand['links']) ? brand['links'] : {};
+  const links: PageLink[] = [];
+  for (const kind of LINK_KINDS) {
+    const href = safeLink(linkBlock[kind]);
+    if (href !== undefined) links.push({ kind, href });
+  }
+
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(footer === undefined ? {} : { footer }),
+    ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
+    links,
+    darkMode: brand['darkMode'] !== 'disabled',
+  };
+}
