@@ -100,12 +100,16 @@ function ceremonyApp(path: string, cookie: string | undefined): Answer {
   return { status: 404, headers: ['content-type', 'text/plain'], body: 'Not found.' };
 }
 
-/** The fake auth server: like the container suite's stub, it answers every path. */
-function authServer(path: string): Answer {
+/**
+ * The fake auth server: like the container suite's stub, it answers every
+ * path, with one body, since the script compares discovery by status and
+ * content type alone.
+ */
+function authServer(): Answer {
   return {
     status: 200,
     headers: ['content-type', 'application/json', 'cache-control', 'public, max-age=60'],
-    body: JSON.stringify({ upstream: 'auth-server', path }),
+    body: '{"upstream":"auth-server"}',
   };
 }
 
@@ -143,7 +147,7 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
   const path = fault === 'routes-the-raw-path' ? raw : normalise(decodeAll(raw));
   if (!path.startsWith('/ui/')) {
     if (fault !== 'routes-look-alikes' && /^\/ui(?:$|[^a-z0-9_-])/i.test(path)) return refused;
-    return authServer(path);
+    return authServer();
   }
 
   const interactionPage = path.startsWith('/ui/interaction/');
@@ -375,7 +379,7 @@ describe('check-proxy', () => {
     const noAsset = createServer((request, response) => {
       const answer = proxy('follows-the-rules', request.url ?? '/', request.headers);
       response.writeHead(answer.status, answer.headers);
-      response.end(answer.body.replace(/<link[^>]*>/, ''));
+      response.end(answer.body.replace(`<link rel="stylesheet" href="${ASSET}">`, ''));
     });
     await new Promise<void>((resolve) => noAsset.listen(0, '127.0.0.1', resolve));
     try {
