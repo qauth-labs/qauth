@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./interactive": "./src/interactive/index.ts",
+    "./i18n": "./src/i18n/index.ts",
+    "./i18n/testing": "./src/testing/i18n-check.ts",
     "./styles.css": "./src/styles/index.css",
     "./theme.css": "./src/styles/theme.css",
     "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
@@ -22,8 +24,10 @@
     "@fontsource-variable/dm-sans": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
     "@fontsource/instrument-serif": "catalog:",
+    "@formatjs/icu-messageformat-parser": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
+    "intl-messageformat": "catalog:",
     "react-aria-components": "catalog:",
     "tailwind-merge": "catalog:",
     "tslib": "catalog:"

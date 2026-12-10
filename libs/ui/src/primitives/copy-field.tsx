@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { useTranslator } from '../i18n/context';
 import { cn } from '../lib/utils';
 import { Button } from './button';
 
 export interface CopyFieldProps {
   /** The value to display and copy. */
   value: string;
-  /** The field's heading, and the name of its copy button ("Copy <label>"). */
+  /** The field's heading, and the name of its copy button ("Copy <label>", from the catalog). */
   label: string;
   /** Render the value in the monospace font (default). */
   mono?: boolean;
@@ -34,6 +35,7 @@ export function CopyField({ value, label, mono = true }: CopyFieldProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const labelId = useId();
+  const { t } = useTranslator();
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -68,13 +70,13 @@ export function CopyField({ value, label, mono = true }: CopyFieldProps) {
           type="button"
           variant="outline"
           onClick={() => void copy()}
-          aria-label={`Copy ${label}`}
+          aria-label={t('ui.copy-field.copy-label', { label })}
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('ui.copy-field.copied') : t('ui.copy-field.copy')}
         </Button>
       </div>
       <span role="status" className="sr-only">
-        {copied ? `${label} copied` : ''}
+        {copied ? t('ui.copy-field.copied-status', { label }) : ''}
       </span>
     </div>
   );

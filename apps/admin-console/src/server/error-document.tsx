@@ -1,3 +1,4 @@
+import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
 import { renderToString } from 'react-dom/server';
 
 import { ConsoleError, type ConsoleErrorKind, errorTitle } from '../components/console-error';
@@ -7,20 +8,29 @@ import { STYLESHEET_URL } from '../styles/stylesheet';
  * An error page the request handler answers before the router runs: a
  * missing asset, a request for a server function, a page that threw. The same
  * shell as the router's pages (`routes/__root.tsx`), with the app's
- * stylesheet and no script. `no-store`, so no cache keeps it.
+ * stylesheet and no script, in the request's locale, with its `lang` and
+ * `dir`. `no-store`, so no cache keeps it.
  */
-export function errorResponse(kind: ConsoleErrorKind, status: number, traceId: string): Response {
+export function errorResponse(
+  kind: ConsoleErrorKind,
+  status: number,
+  traceId: string,
+  locale: string
+): Response {
+  const translator = translatorFor(locale);
   const html = renderToString(
-    <html lang="en">
+    <html lang={translator.locale} dir={translator.dir}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex" />
-        <title>{errorTitle(kind)}</title>
+        <title>{errorTitle(translator, kind)}</title>
         <link rel="stylesheet" href={STYLESHEET_URL} />
       </head>
       <body>
-        <ConsoleError kind={kind} traceId={traceId} />
+        <I18nProvider locale={translator.locale}>
+          <ConsoleError kind={kind} traceId={traceId} />
+        </I18nProvider>
       </body>
     </html>
   );

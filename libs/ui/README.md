@@ -23,6 +23,9 @@ them, and the React primitives styled with them.
 - **Interactive components** (`@qauth-labs/ui/interactive`) — built on
   [React Aria Components](https://react-spectrum.adobe.com/react-aria/): `Checkbox`, `Switch`,
   `Select`, `Dialog` and `SecretReveal`.
+- **Translation** (`@qauth-labs/ui/i18n`) — the message catalog every page takes its text from
+  (`locales/en.json`), the locale a request is shown in, realm overrides and `LanguagePicker`.
+  See [Translation](#translation).
 - **Gallery** — `gallery/`, every export in every state, in light and dark (`nx run ui:gallery`).
 
 The visual language is the qauth.dev website's: square corners, flat surfaces with hairline
@@ -46,7 +49,51 @@ points, so a page that never hydrates still gets controls that work:
 | `@qauth-labs/ui/interactive` | The components built on React Aria Components. Apps import them from here, never the library itself. | Apps that hydrate: the consoles and the portal.    |
 
 A test (`src/entries.test.ts`) follows the static entry's imports and fails if it reaches
-`react-aria-components` or any other component library.
+`react-aria-components` or any other component library. The translation entry,
+`@qauth-labs/ui/i18n`, imports none either, so the ceremony app uses it too.
+
+## Translation
+
+1.0 ships in English only, with the translation machinery in place
+([ADR-020](../../docs/adr/020-ui-surfaces-and-acceptance-criteria.md) fork F). Every text of
+`libs/ui`, the ceremony app and the consoles is a message of `locales/en.json`: a stable key
+(`ceremony.error.ended.title`), an ICU MessageFormat message, and a description for translators.
+FormatJS's `intl-messageformat` formats the messages on the server, with no client script.
+
+```tsx
+import { I18nProvider, resolveLocale, textDirection, useTranslator } from '@qauth-labs/ui/i18n';
+
+// On the server, per request: Accept-Language, then the realm's default, then English.
+const locale = resolveLocale({ acceptLanguage: request.headers.get('accept-language') });
+
+<html lang={locale} dir={textDirection(locale)}>
+  <I18nProvider locale={locale} overrides={realmStrings}>
+    <Page />
+  </I18nProvider>
+</html>;
+
+function Page() {
+  const { t, rich, formatDate } = useTranslator();
+  return <h1>{t('ceremony.title')}</h1>;
+}
+```
+
+- `t(key, values)` gives a message as text; `rich(key, { tag: (chunks) => … })` renders its
+  tags as elements. Keys are typed from `en.json`.
+- `formatDate` and `formatNumber` use `Intl` in the page's locale.
+- `resolveMessages(locale, overrides)` puts a realm's per-locale overrides over the catalog, as
+  plain text: tags stripped, unknown keys ignored, 500 characters at most.
+- `LanguagePicker` renders a link per installed locale, and nothing while one is installed.
+- `en-XA`, the test locale, is English accented and 30% longer; an app installs it for its
+  checks only (`installedLocales({ pseudo: true })`).
+- Outside an `I18nProvider`, components show English, so an app that has not moved to the
+  catalog renders as before.
+
+`@qauth-labs/ui/i18n/testing` holds the checks: the catalog's validity, the comparison of a
+translation with English, and the extraction of the keys code uses. The lint rule
+`qauth/jsx-no-literals` fails text written into the JSX of `libs/ui`, the ceremony app and the
+consoles. The docs' [Add a language](https://docs.qauth.dev/extend/add-a-language/) guide walks
+through a second language.
 
 Every component renders on the server: a form control shows its label, its value and its error
 in the HTML, with no effect running. Validation is the server's: an invalid control is marked

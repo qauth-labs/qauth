@@ -2,9 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
-import { loadErrorPage } from '../server/pages';
+import { loadErrorPage, requestTranslator } from '../server/pages';
 
 const errorPageData = createServerOnlyFn(loadErrorPage);
+const translator = createServerOnlyFn(requestTranslator);
 
 /**
  * The error page, `/ui/error`: the page a realm may name in its
@@ -15,7 +16,7 @@ const errorPageData = createServerOnlyFn(loadErrorPage);
  */
 export const Route = createFileRoute('/error')({
   loader: ({ location }) => errorPageData(location.searchStr),
-  head: () => ({ meta: [{ title: errorTitle('nothing-to-continue') }] }),
+  head: () => ({ meta: [{ title: errorTitle(translator(), 'nothing-to-continue') }] }),
   component: ErrorRoute,
 });
 

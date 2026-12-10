@@ -51,7 +51,7 @@
     },
     {
       "project": "ceremony-app",
-      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it. Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts).",
+      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it, also in the test locale en-XA (accented and 30% longer, #574). Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/ceremony-app",
@@ -61,7 +61,14 @@
         { "id": "start", "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
         {
           "id": "error",
-          "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+          "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b",
+          "states": [
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b",
+              "locale": "en-XA"
+            }
+          ]
         }
       ]
     },

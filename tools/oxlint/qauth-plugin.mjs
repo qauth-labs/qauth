@@ -598,6 +598,198 @@ const uiStaticEntry = {
   },
 };
 
+/** Text a reader sees: anything with a letter or a digit. Space and punctuation alone pass. */
+const READABLE = /[\p{L}\p{N}]/u;
+
+/**
+ * JSX text as written, with its character references read: a numeric one as its character, a
+ * named one (`&middot;`, `&nbsp;`) as a space, since the names spell no text of the page.
+ */
+function jsxText(raw) {
+  return raw
+    .replace(/&#x([0-9a-f]{1,6});/giu, (_, hex) => safeCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#([0-9]{1,7});/gu, (_, decimal) => safeCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&[a-z][a-z0-9]{1,31};/giu, ' ');
+}
+
+function safeCodePoint(code) {
+  return code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
+}
+
+/**
+ * The attributes whose value a person reads or hears: a tooltip or a title, a placeholder, an
+ * image's text alternative, an accessible name or description. A component that takes one of
+ * these names (`<Dialog title=…>`) shows it as well.
+ */
+const READABLE_ATTRIBUTES = new Set([
+  'alt',
+  'aria-description',
+  'aria-label',
+  'aria-placeholder',
+  'aria-roledescription',
+  'aria-valuetext',
+  'placeholder',
+  'title',
+]);
+
+/**
+ * The texts an expression can render as written: a string or template literal, and each branch
+ * of a `?:`, `&&`, `||` or `??` (`{copied ? 'Copied' : 'Copy'}`). Empty for any other expression.
+ */
+function literalTexts(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return [node.value];
+  if (node?.type === 'TemplateLiteral') {
+    return [node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' ')];
+  }
+  if (node?.type === 'ConditionalExpression') {
+    return [...literalTexts(node.consequent), ...literalTexts(node.alternate)];
+  }
+  if (node?.type === 'LogicalExpression') {
+    return [...literalTexts(node.left), ...literalTexts(node.right)];
+  }
+  if (node?.type === 'BinaryExpression' && node.operator === '+') {
+    return [...literalTexts(node.left), ...literalTexts(node.right)];
+  }
+  return [];
+}
+
+/**
+ * The props of a component that hold no text: its styling, addresses, ids and data. Any other
+ * prop holding prose is reported (`<ErrorPage description="It expired." />`).
+ */
+const NON_TEXT_PROPS = new Set([
+  'aria-controls',
+  'aria-describedby',
+  'aria-details',
+  'aria-errormessage',
+  'aria-labelledby',
+  'aria-owns',
+  'class',
+  'className',
+  'href',
+  'id',
+  'src',
+  'srcSet',
+  'style',
+]);
+
+/**
+ * Whether a prop's value reads as text rather than as a name of something (`primary`,
+ * `phone-first`, `not-found`): it starts with a capital, holds two words, or ends a sentence.
+ */
+const PROSE = /^\s*\p{Lu}|\p{L}\s+\p{L}|[.!?…:]\s*$/u;
+
+/** The input types whose `value` is the button's text. */
+const BUTTON_INPUT_TYPES = new Set(['button', 'reset', 'submit']);
+
+/** The element an attribute belongs to: its name and whether it is a component. */
+function elementOf(attribute) {
+  const opening = attribute.parent;
+  const name = opening?.name;
+  if (name?.type === 'JSXIdentifier') {
+    return { name: name.name, component: /^[A-Z]/.test(name.name), opening };
+  }
+  // `<ui.Button>`: a component; `<svg:title>`: an element.
+  return { name: '', component: name?.type === 'JSXMemberExpression', opening };
+}
+
+/** The literal value of another attribute of the same element, such as an input's `type`. */
+function siblingValue(opening, wanted) {
+  const attribute = opening?.attributes?.find(
+    (candidate) => candidate.type === 'JSXAttribute' && attributeName(candidate) === wanted
+  );
+  return attribute?.value?.type === 'Literal' ? attribute.value.value : undefined;
+}
+
+/** The attribute's name, `aria-label` or `xlink:title`, as written. */
+function attributeName(node) {
+  const name = node.name;
+  if (name?.type === 'JSXNamespacedName') return `${name.namespace.name}:${name.name.name}`;
+  return name?.name;
+}
+
+/**
+ * `jsx-no-literals` (ADR-020 fork F, #574): the text of a page comes from the message catalog
+ * (`libs/ui/locales/en.json`, through `useTranslator()` of `@qauth-labs/ui/i18n`), never from a
+ * literal in the JSX, so a language can be added without touching the page. Reported, where it
+ * holds a letter or a digit:
+ *
+ * - text between tags (`<p>Sign in</p>`);
+ * - a string or template literal as a child (`{'Sign in'}`, `` {`Step ${n}`} ``), a branch of a
+ *   `?:`, `&&`, `||` or `??` included (`{copied ? 'Copied' : 'Copy'}`), and a side of a `+`
+ *   or `+` (`{'Step ' + n}`);
+ * - such a literal as the value of an attribute a person reads: `alt`,
+ *   `aria-description`, `aria-label`, `aria-placeholder`, `aria-roledescription`,
+ *   `aria-valuetext`, `placeholder` and `title` (`aria-label="Close"`, `<Dialog title="…">`),
+ *   and the `value` of a button input (`<input type="submit" value="Sign in">`);
+ * - such a literal as any other prop of a component that reads as prose: one that starts with a
+ *   capital, holds two words or ends a sentence (`<ErrorPage description="It expired." />`,
+ *   `<CopyField label="Client ID" />`). A value that names something (`variant="primary"`,
+ *   `layout="phone-first"`) passes, and so do styling, addresses and ids (`NON_TEXT_PROPS`).
+ *
+ * Space and punctuation alone pass (`{' '}`, `:`), and so do expressions: `{t('…')}` is the
+ * point. Takes no options.
+ * `.oxlintrc.json` turns it on as an error for libs/ui, the ceremony app and the consoles, and
+ * as a warning for the developer portal; `apps/ceremony-app/src/jsx-literal-rule.test.ts` lints
+ * samples with it.
+ */
+const jsxNoLiterals = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Disallow text literals in JSX: take text from the message catalog' },
+    schema: [],
+    messages: {
+      literal:
+        "'{{text}}' is text written into the JSX. Put it in the message catalog (libs/ui/locales/en.json) and render it with t('…') of useTranslator() from '@qauth-labs/ui/i18n' (ADR-020 fork F).",
+    },
+  },
+  create(context) {
+    const report = (node, text) => {
+      const shown = text.trim().replace(/\s+/g, ' ');
+      context.report({
+        node,
+        messageId: 'literal',
+        data: { text: shown.length > 40 ? `${shown.slice(0, 39)}…` : shown },
+      });
+    };
+    const isChild = (node) =>
+      node.parent?.type === 'JSXElement' || node.parent?.type === 'JSXFragment';
+    return {
+      JSXText(node) {
+        if (READABLE.test(jsxText(node.value))) report(node, node.value);
+      },
+      JSXExpressionContainer(node) {
+        if (!isChild(node)) return;
+        for (const text of literalTexts(node.expression)) {
+          if (READABLE.test(text)) report(node, text);
+        }
+      },
+      JSXAttribute(node) {
+        const name = attributeName(node);
+        const element = elementOf(node);
+        const read =
+          READABLE_ATTRIBUTES.has(name) ||
+          (name === 'value' &&
+            element.name === 'input' &&
+            BUTTON_INPUT_TYPES.has(siblingValue(element.opening, 'type')));
+        // Any other prop of a component, when its value reads as prose.
+        const prose =
+          !read &&
+          element.component &&
+          typeof name === 'string' &&
+          !NON_TEXT_PROPS.has(name) &&
+          !name.startsWith('data-');
+        if (!read && !prose) return;
+        const value =
+          node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value;
+        for (const text of literalTexts(value)) {
+          if (READABLE.test(text) && (read || PROSE.test(text))) report(node, text);
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'qauth' },
   rules: {
@@ -605,5 +797,6 @@ export default {
     'no-direct-network': noDirectNetwork,
     'no-request-authority': noRequestAuthority,
     'ui-static-entry': uiStaticEntry,
+    'jsx-no-literals': jsxNoLiterals,
   },
 };

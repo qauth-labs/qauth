@@ -1,4 +1,5 @@
 import { ErrorPage, PageShell } from '@qauth-labs/ui';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
 /** The error pages of the ceremony app, each with its own text. */
 export type CeremonyErrorKind =
@@ -9,7 +10,7 @@ export type CeremonyErrorKind =
   | 'unavailable'
   | 'nothing-to-continue';
 
-interface ErrorText {
+export interface ErrorText {
   readonly title: string;
   readonly description: string;
   readonly action: string;
@@ -17,59 +18,69 @@ interface ErrorText {
 
 /**
  * What each error page says (ADR-020 §3: what happened, what to do, and the
- * trace id). None names a cause a visitor could use: no internal name, no
- * status of another service.
+ * trace id), from the message catalog (`ceremony.error.*`) in the page's
+ * locale. None names a cause a visitor could use: no internal name, no status
+ * of another service.
  */
-export const ERROR_TEXTS: Readonly<Record<CeremonyErrorKind, ErrorText>> = {
-  // A QAuth cookie reached the app: the proxy in front of it does not strip
-  // them (ADR-019 Decision 5), so sign-in cannot work until the operator
-  // fixes it.
-  'qauth-cookie': {
-    title: 'Sign-in is not available',
-    description: 'This site is set up in a way that stops sign-in from working.',
-    action: 'Tell the site’s operator, and give them the trace ID below.',
-  },
-  'not-found': {
-    title: 'Page not found',
-    description: 'There is no sign-in page at this address.',
-    action: 'Go back to the app you came from and sign in from there.',
-  },
-  ended: {
-    title: 'This sign-in has ended',
-    description: 'It expired or was finished, or it was started in another browser.',
-    action: 'Go back to the app you came from and sign in again.',
-  },
-  'rate-limited': {
-    title: 'Too many attempts',
-    description: 'This sign-in page was opened too many times in a short time.',
-    action: 'Wait a minute, then reload this page.',
-  },
-  unavailable: {
-    title: 'Sign-in is not available right now',
-    description: 'The sign-in service did not answer.',
-    action: 'Try again in a few minutes.',
-  },
-  // The realm's error page (`/ui/error`), for an ending that leaves no
-  // interaction to show. The contract's codes get their own texts with the
-  // sign-in screens; until then every code shows this general one, as the
-  // contract allows for a code a page does not know.
-  'nothing-to-continue': {
-    title: 'There is nothing to continue here',
-    description: 'The sign-in or sign-out that brought you here has ended.',
-    action: 'Go back to the app you came from.',
-  },
-};
+export function errorText(t: Translator['t'], kind: CeremonyErrorKind): ErrorText {
+  switch (kind) {
+    // A QAuth cookie reached the app: the proxy in front of it does not strip
+    // them (ADR-019 Decision 5), so sign-in cannot work until the operator
+    // fixes it.
+    case 'qauth-cookie':
+      return {
+        title: t('ceremony.error.qauth-cookie.title'),
+        description: t('ceremony.error.qauth-cookie.description'),
+        action: t('ceremony.error.qauth-cookie.action'),
+      };
+    case 'not-found':
+      return {
+        title: t('ceremony.error.not-found.title'),
+        description: t('ceremony.error.not-found.description'),
+        action: t('ceremony.error.not-found.action'),
+      };
+    case 'ended':
+      return {
+        title: t('ceremony.error.ended.title'),
+        description: t('ceremony.error.ended.description'),
+        action: t('ceremony.error.ended.action'),
+      };
+    case 'rate-limited':
+      return {
+        title: t('ceremony.error.rate-limited.title'),
+        description: t('ceremony.error.rate-limited.description'),
+        action: t('ceremony.error.rate-limited.action'),
+      };
+    case 'unavailable':
+      return {
+        title: t('ceremony.error.unavailable.title'),
+        description: t('ceremony.error.unavailable.description'),
+        action: t('ceremony.error.unavailable.action'),
+      };
+    // The realm's error page (`/ui/error`), for an ending that leaves no
+    // interaction to show. The contract's codes get their own texts with the
+    // sign-in screens; until then every code shows this general one, as the
+    // contract allows for a code a page does not know.
+    case 'nothing-to-continue':
+      return {
+        title: t('ceremony.error.nothing-to-continue.title'),
+        description: t('ceremony.error.nothing-to-continue.description'),
+        action: t('ceremony.error.nothing-to-continue.action'),
+      };
+  }
+}
 
 /** The page title of an error page: its heading. */
-export function errorTitle(kind: CeremonyErrorKind): string {
-  return ERROR_TEXTS[kind].title;
+export function errorTitle(translator: Translator, kind: CeremonyErrorKind): string {
+  return errorText(translator.t, kind).title;
 }
 
 /** One error page of the ceremony app: `libs/ui`'s `ErrorPage` in a `PageShell`. */
 export function CeremonyError({ kind, traceId }: { kind: CeremonyErrorKind; traceId: string }) {
+  const { t } = useTranslator();
   return (
     <PageShell>
-      <ErrorPage {...ERROR_TEXTS[kind]} traceId={traceId} />
+      <ErrorPage {...errorText(t, kind)} traceId={traceId} />
     </PageShell>
   );
 }

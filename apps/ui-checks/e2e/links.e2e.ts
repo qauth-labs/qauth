@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { openPage } from '../src/page.js';
 import { targetsOf } from '../src/registry.js';
-import { APPS } from './targets.js';
+import { APPS, askForLocale } from './targets.js';
 
 // A page the checks do not know is a page they never check. Every link on a registered page
 // to the app's own origin must lead to a registered page or state: its path and query as
@@ -20,6 +20,7 @@ for (const app of APPS) {
     const origin = new URL(app.server.url).origin;
     const unregistered = new Map<string, string>();
     for (const target of targets) {
+      await askForLocale(page, target);
       await openPage(page, target.url);
       const hrefs = await page.$$eval('a[href]', (links) =>
         links.map((link) => (link as HTMLAnchorElement).href)

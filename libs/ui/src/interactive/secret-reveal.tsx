@@ -1,3 +1,4 @@
+import { useTranslator } from '../i18n/context';
 import { Alert } from '../primitives/alert';
 import { Button } from '../primitives/button';
 import { CopyField } from '../primitives/copy-field';
@@ -31,6 +32,7 @@ export interface SecretRevealProps {
  * **States:** with a secret (a confidential client); without (a public client).
  */
 export function SecretReveal({ clientId, clientSecret, title, onDone }: SecretRevealProps) {
+  const { t, rich } = useTranslator();
   return (
     <Dialog
       title={title}
@@ -38,25 +40,24 @@ export function SecretReveal({ clientId, clientSecret, title, onDone }: SecretRe
       onClose={onDone}
       footer={
         <Button type="button" onClick={onDone}>
-          I&apos;ve stored the secret
+          {t('ui.secret-reveal.done')}
         </Button>
       }
     >
       {clientSecret ? (
         <Alert variant="warning">
           <p>
-            Copy this secret now. For your security, it will <strong>not</strong> be shown again. If
-            you lose it you will have to regenerate it.
+            {rich('ui.secret-reveal.warning', { strong: (chunks) => <strong>{chunks}</strong> })}
           </p>
         </Alert>
       ) : (
-        <Text size="sm">
-          This is a public client, so it has no secret. Use PKCE for the authorization code flow.
-        </Text>
+        <Text size="sm">{t('ui.secret-reveal.public-client')}</Text>
       )}
 
-      <CopyField label="Client ID" value={clientId} />
-      {clientSecret ? <CopyField label="Client secret" value={clientSecret} /> : null}
+      <CopyField label={t('ui.secret-reveal.client-id')} value={clientId} />
+      {clientSecret ? (
+        <CopyField label={t('ui.secret-reveal.client-secret')} value={clientSecret} />
+      ) : null}
     </Dialog>
   );
 }

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
+import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
+
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
@@ -83,6 +85,11 @@ export interface ConsoleHandlerOptions {
   readonly newTraceId?: () => string;
   /** Makes each answer's script nonce. Defaults to {@link newNonce}. */
   readonly newNonce?: () => string;
+  /**
+   * The locales the pages can be shown in. Default: the catalogs libs/ui
+   * ships (`installedLocales()`), English alone in 1.0.
+   */
+  readonly locales?: readonly string[];
 }
 
 const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
@@ -117,8 +124,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * Every answer, whichever rule gave it, carries the security headers of
  * `headers.ts`, with a nonce made for it alone; a rule that throws gives the
  * `500` error page and a log line. Each request runs in its own
- * request context (`request-context.ts`) with that nonce and a fresh trace
- * id, which an error page shows and the log lines carry.
+ * request context (`request-context.ts`) with that nonce, a fresh trace
+ * id, which an error page shows and the log lines carry, and the locale its
+ * pages are shown in: the first language of its `Accept-Language` the console
+ * has installed, else English.
  */
 export function createConsoleHandler(
   options: ConsoleHandlerOptions
@@ -126,14 +135,19 @@ export function createConsoleHandler(
   const log = options.log ?? consoleLogger;
   const makeTraceId = options.newTraceId ?? randomUUID;
   const makeNonce = options.newNonce ?? newNonce;
+  const locales = options.locales ?? installedLocales();
 
   return (request) => {
     const traceId = makeTraceId();
     const nonce = makeNonce();
-    return runInRequest({ traceId, nonce, log }, async () => {
+    const locale = resolveLocale({
+      acceptLanguage: request.headers.get('accept-language'),
+      installed: locales,
+    });
+    return runInRequest({ traceId, locale, nonce, log }, async () => {
       let response: Response;
       try {
-        response = await answer(request, traceId);
+        response = await answer(request, traceId, locale);
       } catch (error) {
         // A fault of a rule itself, not of a page: the request still gets the
         // error page, with the headers every answer carries.
@@ -141,13 +155,13 @@ export function createConsoleHandler(
           traceId,
           error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
         });
-        response = errorResponse('unavailable', 500, traceId);
+        response = errorResponse('unavailable', 500, traceId, locale);
       }
       return withSecurityHeaders(response, nonce);
     });
   };
 
-  async function answer(request: Request, traceId: string): Promise<Response> {
+  async function answer(request: Request, traceId: string, locale: string): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     const declaredLength = Number(request.headers.get('content-length'));
@@ -164,11 +178,11 @@ export function createConsoleHandler(
     if (pathname === HEALTH_PATH) return plain(200, 'ok');
 
     if (pathname.startsWith(ASSET_PREFIX)) {
-      return options.assets(request, () => errorResponse('not-found', 404, traceId));
+      return options.assets(request, () => errorResponse('not-found', 404, traceId, locale));
     }
 
     if (reachesServerFunctions(pathname)) {
-      return errorResponse('not-found', 404, traceId);
+      return errorResponse('not-found', 404, traceId, locale);
     }
 
     let response: Response;
@@ -180,7 +194,7 @@ export function createConsoleHandler(
         path: pathname,
         error: error instanceof Error ? `${error.name}: ${error.message}` : 'a non-error value',
       });
-      return errorResponse('unavailable', 500, traceId);
+      return errorResponse('unavailable', 500, traceId, locale);
     }
     if (response.status >= 500) {
       log('error', 'a page failed to render', { traceId, path: pathname, status: response.status });

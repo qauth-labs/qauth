@@ -674,6 +674,38 @@
       }
     },
 
+    // Text comes from the message catalog (ADR-020 fork F, #574):
+    // `qauth/jsx-no-literals` reports a word written into JSX, so a language
+    // is added by adding a catalog, never by editing a page. An error in the
+    // design system and in the apps built on the translation layer: the
+    // ceremony app and the two consoles. Their tests and test helpers render
+    // sample text and are left out, as is the component gallery
+    // (libs/ui/gallery), a dev page whose sample text is never shipped. Two
+    // blocks, since a second block setting a rule replaces its severity for
+    // the files both match. apps/ceremony-app/src/jsx-literal-rule.test.ts
+    // lints samples with them.
+    {
+      "files": [
+        "libs/ui/src/**",
+        "apps/ceremony-app/src/**",
+        "apps/account-console/src/**",
+        "apps/admin-console/src/**"
+      ],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      "rules": {
+        "qauth/jsx-no-literals": "error"
+      }
+    },
+    // The developer portal's pages predate the catalog: their text is
+    // reported as warnings until each page moves to it.
+    {
+      "files": ["apps/developer-portal/src/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "**/testing/**"],
+      "rules": {
+        "qauth/jsx-no-literals": "warn"
+      }
+    },
+
     // Oxlint 1.88's `no-unused-private-class-members` does not count a
     // `#field in value` brand check as a use, so it reports `#validated`,
     // which `ValidatedIssuer.isValidated` reads exactly that way. ESLint

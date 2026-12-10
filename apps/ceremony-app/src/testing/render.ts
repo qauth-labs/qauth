@@ -54,9 +54,13 @@ export function json(status: number, body: unknown): Response {
  * the app's own; `createServerOnlyFn` is the identity outside the plugin.
  *
  * The Interaction API is a stub `fetch` (`answer`) at {@link API_ORIGIN},
- * and no file is served under `/ui/assets/`.
+ * and no file is served under `/ui/assets/`. `locales` are the installed
+ * locales, the shipped ones by default.
  */
-export function createTestApp(answer: ApiAnswer = () => json(410, {})): TestApp {
+export function createTestApp(
+  answer: ApiAnswer = () => json(410, {}),
+  options: { readonly locales?: readonly string[] } = {}
+): TestApp {
   const logged: LoggedLine[] = [];
   const apiCalls: Request[] = [];
   const log: Logger = (level, message, fields = {}) => logged.push({ level, message, fields });
@@ -74,6 +78,7 @@ export function createTestApp(answer: ApiAnswer = () => json(410, {})): TestApp 
     assets: (_request, next) => next(),
     log,
     newTraceId: () => TRACE_ID,
+    locales: options.locales,
   });
 
   return {

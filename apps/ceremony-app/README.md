@@ -21,6 +21,11 @@ alone; the browser posts every answer to the auth server itself.
 Every error page is `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
 too.
 
+Each page is shown in the request's language: the first language of its `Accept-Language` the app
+has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter chooses it.
+The document's `lang` and `dir` name it, and every text comes from the catalog,
+`libs/ui/locales/en.json`. 1.0 installs English alone.
+
 ## Request rules
 
 `src/server/handler.ts`, in this order:
@@ -44,11 +49,12 @@ A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable               | Default          | What it does                                                                                                                                              |
-| ---------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INTERACTION_API_URL`  | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.    |
-| `CEREMONY_TRUST_PROXY` | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. |
-| `PORT`, `HOST`         | `3000`, every IP | Where the server listens.                                                                                                                                 |
+| Variable                 | Default          | What it does                                                                                                                                              |
+| ------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERACTION_API_URL`    | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.    |
+| `CEREMONY_TRUST_PROXY`   | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. |
+| `CEREMONY_PSEUDO_LOCALE` | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.               |
+| `PORT`, `HOST`           | `3000`, every IP | Where the server listens.                                                                                                                                 |
 
 An invalid setting stops the server before it listens.
 

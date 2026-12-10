@@ -3,9 +3,10 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
-import { loadStartPage } from '../server/pages';
+import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
+const translator = createServerOnlyFn(requestTranslator);
 
 /**
  * The start page, `/ui/interaction/{id}`: the one URL the authorization
@@ -20,8 +21,8 @@ export const Route = createFileRoute('/interaction/$interactionId')({
       {
         title:
           loaderData === undefined || loaderData.kind === 'step'
-            ? 'Sign in'
-            : errorTitle(loaderData.error),
+            ? translator().t('ceremony.title')
+            : errorTitle(translator(), loaderData.error),
       },
     ],
   }),

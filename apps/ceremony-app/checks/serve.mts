@@ -15,7 +15,9 @@
  *   contract's example interaction is at its identifier step; any other id
  *   has ended (`410`).
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
- *   which the command in `pages.json` builds first.
+ *   which the command in `pages.json` builds first, with the test locale
+ *   `en-XA` installed (`CEREMONY_PSEUDO_LOCALE=on`), so a page registered with
+ *   that locale is shown in it.
  *
  * Node built-ins only, run with Node's type stripping: `node checks/serve.mts`
  * from apps/ceremony-app. It stops the app and its servers on SIGTERM or
@@ -75,6 +77,8 @@ const app = spawn(process.execPath, ['../../dist/apps/ceremony-app/server/index.
     PORT: String(APP_PORT),
     HOST,
     INTERACTION_API_URL: `http://${HOST}:${API_PORT}`,
+    // The test locale, for the page pages.json registers in it.
+    CEREMONY_PSEUDO_LOCALE: 'on',
   },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
