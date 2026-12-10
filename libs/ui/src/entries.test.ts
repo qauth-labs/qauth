@@ -50,13 +50,23 @@ describe('the entry points of @qauth-labs/ui', () => {
     expect(staticEntry.files.filter((f) => f.startsWith('interactive'))).toEqual([]);
   });
 
-  it('the static entry reaches only React and the styling helpers', () => {
+  it('the static entry reaches only React, the styling helpers and the message format', () => {
+    // FormatJS's message formatter and its parser (#574): every component takes its text from
+    // the catalog through the i18n entry. Neither is a component library.
     expect([...staticEntry.packages].sort()).toEqual([
+      '@formatjs/icu-messageformat-parser',
       'class-variance-authority',
       'clsx',
+      'intl-messageformat',
       'react',
       'tailwind-merge',
     ]);
+  });
+
+  it('the i18n entry imports no component library either, so the ceremony app may use it', () => {
+    const i18nEntry = moduleGraph(join(__dirname, 'i18n/index.ts'));
+    expect([...i18nEntry.packages].filter((p) => COMPONENT_LIBRARIES.test(p))).toEqual([]);
+    expect(i18nEntry.files.filter((f) => f.startsWith('interactive'))).toEqual([]);
   });
 
   it('the interactive entry wraps react-aria-components (so the check above can fail)', () => {
@@ -70,5 +80,6 @@ describe('the entry points of @qauth-labs/ui', () => {
     expect(manifest.exports['.']).toBe('./src/index.ts');
     expect(manifest.exports['./interactive']).toBe('./src/interactive/index.ts');
     expect(manifest.exports['./interactive.css']).toBe('./src/styles/interactive.css');
+    expect(manifest.exports['./i18n']).toBe('./src/i18n/index.ts');
   });
 });

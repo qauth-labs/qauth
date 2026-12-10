@@ -1,0 +1,258 @@
+{
+  "ui.app-shell.navigation-label": {
+    "message": "Main",
+    "description": "The name screen readers give the main navigation of a console page."
+  },
+  "ui.app-shell.skip-link": {
+    "message": "Skip to content",
+    "description": "A link at the top of every console page, shown when the keyboard reaches it: it jumps past the header and the navigation to the page's content."
+  },
+  "ui.copy-field.copy": {
+    "message": "Copy",
+    "description": "The button beside a value, such as a client ID, that copies the value to the clipboard."
+  },
+  "ui.copy-field.copied": {
+    "message": "Copied",
+    "description": "The same button for two seconds after a copy worked."
+  },
+  "ui.copy-field.copy-label": {
+    "message": "Copy {label}",
+    "description": "The name screen readers give the copy button. {label} is the name of the value, such as \"Client ID\"."
+  },
+  "ui.copy-field.copied-status": {
+    "message": "{label} copied",
+    "description": "What a screen reader announces after a copy worked. {label} is the name of the value, such as \"Client ID\"."
+  },
+  "ui.error-page.trace-id-label": {
+    "message": "Trace ID",
+    "description": "The label in front of an error page's trace ID, the code support uses to find the request. A colon and the code follow it."
+  },
+  "ui.language-picker.label": {
+    "message": "Language",
+    "description": "The name screen readers give the list of languages a page can be shown in."
+  },
+  "ui.secret-reveal.client-id": {
+    "message": "Client ID",
+    "description": "The heading of an app's public identifier in the dialog that shows a new app's credentials."
+  },
+  "ui.secret-reveal.client-secret": {
+    "message": "Client secret",
+    "description": "The heading of an app's secret in the same dialog. The secret is shown only this once."
+  },
+  "ui.secret-reveal.warning": {
+    "message": "Copy this secret now. For your security, it will <strong>not</strong> be shown again. If you lose it you will have to regenerate it.",
+    "description": "The warning above a new app's secret. Keep the <strong> tags around the word that carries the stress: they make it bold."
+  },
+  "ui.secret-reveal.public-client": {
+    "message": "This is a public client, so it has no secret. Use PKCE for the authorization code flow.",
+    "description": "Shown instead of a secret for an app that runs where it cannot keep one, such as a browser or a phone app. PKCE is the name of a protocol extension: keep it as it is."
+  },
+  "ui.secret-reveal.done": {
+    "message": "I've stored the secret",
+    "description": "The button that closes the dialog once the developer has copied the secret somewhere safe."
+  },
+  "ceremony.title": {
+    "message": "Sign in",
+    "description": "The heading of a sign-in page, and the title of its browser tab."
+  },
+  "ceremony.start.unsupported-step": {
+    "message": "This version of the sign-in pages cannot show this step yet.",
+    "description": "Shown on a sign-in page for a step this version of the pages has no screen for."
+  },
+  "ceremony.start.step": {
+    "message": "Step: <code>{step}</code>",
+    "description": "Names the sign-in step the page cannot show, for support. {step} is its internal name, such as \"password\": keep the <code> tags around it."
+  },
+  "ceremony.error.qauth-cookie.title": {
+    "message": "Sign-in is not available",
+    "description": "Heading of the error page shown when the site in front of the sign-in pages is set up wrongly, so no one can sign in until its operator fixes it."
+  },
+  "ceremony.error.qauth-cookie.description": {
+    "message": "This site is set up in a way that stops sign-in from working.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.qauth-cookie.action": {
+    "message": "Tell the site’s operator, and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.not-found.title": {
+    "message": "Page not found",
+    "description": "Heading of the error page for an address that has no sign-in page."
+  },
+  "ceremony.error.not-found.description": {
+    "message": "There is no sign-in page at this address.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.not-found.action": {
+    "message": "Go back to the app you came from and sign in from there.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.ended.title": {
+    "message": "This sign-in has ended",
+    "description": "Heading of the error page for a sign-in that expired, was finished, or was started in another browser."
+  },
+  "ceremony.error.ended.description": {
+    "message": "It expired or was finished, or it was started in another browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.ended.action": {
+    "message": "Go back to the app you came from and sign in again.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.rate-limited.title": {
+    "message": "Too many attempts",
+    "description": "Heading of the error page shown when a sign-in page was opened too often in a short time."
+  },
+  "ceremony.error.rate-limited.description": {
+    "message": "This sign-in page was opened too many times in a short time.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.rate-limited.action": {
+    "message": "Wait a minute, then reload this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.unavailable.title": {
+    "message": "Sign-in is not available right now",
+    "description": "Heading of the error page shown when the sign-in service did not answer."
+  },
+  "ceremony.error.unavailable.description": {
+    "message": "The sign-in service did not answer.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.unavailable.action": {
+    "message": "Try again in a few minutes.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.nothing-to-continue.title": {
+    "message": "There is nothing to continue here",
+    "description": "Heading of the error page a sign-in or sign-out that has ended leads to."
+  },
+  "ceremony.error.nothing-to-continue.description": {
+    "message": "The sign-in or sign-out that brought you here has ended.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.nothing-to-continue.action": {
+    "message": "Go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "account.name": {
+    "message": "Account",
+    "description": "The account console's name: the place where a person manages their own account. In the header of every page and after each page's title in the browser tab."
+  },
+  "account.page-title": {
+    "message": "{page} · {console}",
+    "description": "The title of an account console page in the browser tab. {page} is the page's own title, {console} the console's name (\"Account\")."
+  },
+  "account.overview.title": {
+    "message": "Overview",
+    "description": "The title of the account console's start page."
+  },
+  "account.overview.heading": {
+    "message": "Your account",
+    "description": "The heading of the account console's start page."
+  },
+  "account.overview.body": {
+    "message": "The sections of your account come in a later version.",
+    "description": "The start page's text while the console has no sections yet."
+  },
+  "account.signed-out.title": {
+    "message": "Signed out",
+    "description": "The title of the page a person sees when they are not signed in to the account console."
+  },
+  "account.signed-out.heading": {
+    "message": "Sign-in is not set up yet",
+    "description": "The heading of the same page, which says why nothing else opens."
+  },
+  "account.signed-out.status": {
+    "message": "You are signed out.",
+    "description": "The first line of the same page."
+  },
+  "account.signed-out.explanation": {
+    "message": "This version of the account console cannot sign you in, so none of its pages open yet.",
+    "description": "The second line of the same page."
+  },
+  "account.error.not-found.title": {
+    "message": "Page not found",
+    "description": "Heading of the account console's error page for an address that has no page."
+  },
+  "account.error.not-found.description": {
+    "message": "There is no page of the account console at this address.",
+    "description": "What happened, on the same page."
+  },
+  "account.error.not-found.action": {
+    "message": "Check the address, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "account.error.unavailable.title": {
+    "message": "Something went wrong",
+    "description": "Heading of the account console's error page for a page that failed."
+  },
+  "account.error.unavailable.description": {
+    "message": "The account console could not show this page.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "account.error.unavailable.action": {
+    "message": "Try again in a few minutes. If it keeps happening, give the trace ID below to support.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "admin.name": {
+    "message": "Admin console",
+    "description": "The admin console's name: the place where administrators manage a realm. In the header of every page and after each page's title in the browser tab."
+  },
+  "admin.page-title": {
+    "message": "{page} · {console}",
+    "description": "The title of an admin console page in the browser tab. {page} is the page's own title, {console} the console's name (\"Admin console\")."
+  },
+  "admin.overview.title": {
+    "message": "Overview",
+    "description": "The title of the admin console's start page."
+  },
+  "admin.overview.heading": {
+    "message": "Overview",
+    "description": "The heading of the admin console's start page."
+  },
+  "admin.overview.body": {
+    "message": "The sections of the admin console come in a later version.",
+    "description": "The start page's text while the console has no sections yet."
+  },
+  "admin.signed-out.title": {
+    "message": "Signed out",
+    "description": "The title of the page an administrator sees when they are not signed in to the admin console."
+  },
+  "admin.signed-out.heading": {
+    "message": "Sign-in is not set up yet",
+    "description": "The heading of the same page, which says why nothing else opens."
+  },
+  "admin.signed-out.status": {
+    "message": "You are signed out.",
+    "description": "The first line of the same page."
+  },
+  "admin.signed-out.explanation": {
+    "message": "This version of the admin console cannot sign you in, so none of its pages open yet.",
+    "description": "The second line of the same page."
+  },
+  "admin.error.not-found.title": {
+    "message": "Page not found",
+    "description": "Heading of the admin console's error page for an address that has no page."
+  },
+  "admin.error.not-found.description": {
+    "message": "There is no page of the admin console at this address.",
+    "description": "What happened, on the same page."
+  },
+  "admin.error.not-found.action": {
+    "message": "Check the address, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "admin.error.unavailable.title": {
+    "message": "Something went wrong",
+    "description": "Heading of the admin console's error page for a page that failed."
+  },
+  "admin.error.unavailable.description": {
+    "message": "The admin console could not show this page.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "admin.error.unavailable.action": {
+    "message": "Try again in a few minutes. If it keeps happening, give the trace ID below to support.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  }
+}

@@ -776,6 +776,19 @@ catalog:
   # The ceremony app stack spike (#471, apps/ceremony-spike) renders it under
   # the proxy's CSP. 1.22.1 is the newest release a week old.
   react-aria-components: '^1.22.1'
+  # FormatJS, the message format of libs/ui's translation layer
+  # (`@qauth-labs/ui/i18n`, #574; ADR-020 fork F): ICU messages with plurals,
+  # selects, number and date arguments, formatted with the platform's `Intl`
+  # on the server or in the browser, no React binding and no client script of
+  # its own. The parser gives the catalog check its validity test and the
+  # test locale its message trees. Both use `Intl` only and depend on two
+  # other FormatJS packages (fast-memoize, icu-skeleton-parser). No advisory
+  # names intl-messageformat, @formatjs/icu-messageformat-parser,
+  # @formatjs/icu-skeleton-parser or @formatjs/fast-memoize (GHSA advisory
+  # database, checked 2026-12-10). 12.2.1 and 3.5.23 are the newest releases
+  # a week old.
+  intl-messageformat: '^12.2.1'
+  '@formatjs/icu-messageformat-parser': '^3.5.23'
   # Test only (libs/ui, #556): the jsdom tests of the components find each
   # control by its role and accessible name, as a screen reader does
   # (@testing-library/dom, through dom-accessibility-api), and press keys the

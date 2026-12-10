@@ -1,0 +1,156 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+
+import { MESSAGE_KEYS, type MessageKey } from './catalog';
+import { PSEUDO_LOCALE } from './locales';
+import { pseudoLocalize } from './pseudo';
+import { type Messages, resolveMessages } from './resolve-messages';
+import { createTranslator, type RichValues, type Translator, translatorFor } from './translator';
+
+/** English, with `key` set to `message`. */
+const withMessage = (key: MessageKey, message: string): Messages => ({
+  ...resolveMessages('en'),
+  [key]: message,
+});
+
+describe('a translator', () => {
+  it('fills a message’s arguments', () => {
+    expect(translatorFor('en').t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
+      'Copy Client ID'
+    );
+  });
+
+  it('formats a plural by the locale’s rules', () => {
+    const plural = '{count, plural, =0 {no codes} one {# code} other {# codes}} left';
+    const en = createTranslator('en', withMessage('ceremony.title', plural));
+    expect(en.t('ceremony.title', { count: 0 })).toBe('no codes left');
+    expect(en.t('ceremony.title', { count: 1 })).toBe('1 code left');
+    expect(en.t('ceremony.title', { count: 1200 })).toBe('1,200 codes left');
+    // Another locale's plural rules and digits: Polish has a "few" form, and groups with a space.
+    const pl = createTranslator(
+      'pl',
+      withMessage(
+        'ceremony.title',
+        '{count, plural, one {# kod} few {# kody} many {# kodów} other {# kodu}}'
+      )
+    );
+    expect(pl.t('ceremony.title', { count: 3 })).toBe('3 kody');
+    expect(pl.t('ceremony.title', { count: 5 })).toBe('5 kodów');
+  });
+
+  it('formats dates and numbers with Intl in its locale', () => {
+    const when = new Date(Date.UTC(2026, 11, 10, 9, 30));
+    const options = { dateStyle: 'long', timeZone: 'UTC' } as const;
+    expect(translatorFor('en').formatDate(when, options)).toBe('December 10, 2026');
+    expect(createTranslator('de').formatDate(when, options)).toBe('10. Dezember 2026');
+    expect(translatorFor('en').formatNumber(1234567.891)).toBe('1,234,567.891');
+    expect(createTranslator('de').formatNumber(1234567.891)).toBe('1.234.567,891');
+    expect(createTranslator('fr').formatNumber(0.25, { style: 'percent' })).toBe('25 %');
+    // A date or number argument of a message is formatted the same way.
+    const de = createTranslator('de', withMessage('ceremony.title', 'Bis {when, date, long}'));
+    expect(de.t('ceremony.title', { when })).toBe('Bis 10. Dezember 2026');
+  });
+
+  it('keeps a message’s tags as text in t(), and renders them as elements in rich()', () => {
+    const translator = translatorFor('en');
+    expect(translator.t('ui.secret-reveal.warning')).toContain('<strong>not</strong>');
+    const node = translator.rich('ui.secret-reveal.warning', {
+      strong: (chunks) => <strong>{chunks}</strong>,
+    });
+    expect(renderToStaticMarkup(<p>{node}</p>)).toBe(
+      '<p>Copy this secret now. For your security, it will <strong>not</strong> be shown again. If you lose it you will have to regenerate it.</p>'
+    );
+  });
+
+  it('writes values as text, never as HTML', () => {
+    const node = translatorFor('en').rich('ceremony.start.step', {
+      step: '<img src=x onerror=alert(1)>',
+      code: (chunks) => <code>{chunks}</code>,
+    });
+    expect(renderToStaticMarkup(<p>{node}</p>)).toBe(
+      '<p>Step: <code>&lt;img src=x onerror=alert(1)&gt;</code></p>'
+    );
+  });
+
+  it('falls back to the English message when a translation fails to format', () => {
+    // A translated message that names an argument the page does not pass.
+    const broken = createTranslator(
+      'de',
+      withMessage('ui.copy-field.copy-label', '{nicht} kopieren')
+    );
+    expect(broken.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe('Copy Client ID');
+  });
+
+  it('throws when the English message itself cannot take the values', () => {
+    expect(() => translatorFor('en').t('ui.copy-field.copy-label')).toThrow();
+  });
+
+  it('names its locale and direction', () => {
+    expect(translatorFor('en')).toMatchObject({ locale: 'en', dir: 'ltr' });
+    expect(createTranslator('ar')).toMatchObject({ locale: 'ar', dir: 'rtl' });
+  });
+
+  it('is made once per installed locale, and anew for any other', () => {
+    expect(translatorFor('en')).toBe(translatorFor('en'));
+    expect(translatorFor(PSEUDO_LOCALE)).toBe(translatorFor(PSEUDO_LOCALE));
+    expect(translatorFor('de')).not.toBe(translatorFor('de'));
+  });
+});
+
+describe('the test locale', () => {
+  const pseudo = translatorFor(PSEUDO_LOCALE);
+
+  it('accents every letter and keeps the message’s shape', () => {
+    expect(pseudo.t('ui.copy-field.copy-label', { label: 'Client ID' })).toBe(
+      '[Çöþý Client ID öñé]'
+    );
+    expect(pseudo.t('ceremony.title')).toBe('[Šîĝñ îñ öñé]');
+  });
+
+  it('maps each ASCII letter to one other character', () => {
+    const [literal] = pseudoLocalize('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ');
+    const text = (
+      pseudoLocalize('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')[1] as {
+        value: string;
+      }
+    ).value;
+    expect(literal).toMatchObject({ value: '[' });
+    expect(Array.from(text)).toHaveLength(52);
+    expect(text).not.toMatch(/[A-Za-z]/);
+  });
+
+  it('makes every message of the catalog at least 30% longer, with the same values', () => {
+    const values: RichValues = {
+      label: 'L',
+      step: 's',
+      page: 'P',
+      console: 'C',
+      strong: (chunks) => chunks,
+      code: (chunks) => chunks,
+    };
+    // The text a reader sees, character references read as one character.
+    const shownText = (translator: Translator, key: MessageKey) =>
+      renderToStaticMarkup(<>{translator.rich(key, values)}</>).replace(/&[^;]+;/g, '_');
+    for (const key of MESSAGE_KEYS) {
+      const english = shownText(translatorFor('en'), key);
+      const accented = shownText(pseudo, key);
+      expect(english, key).not.toBe('');
+      expect(Array.from(accented).length, key).toBeGreaterThanOrEqual(
+        Math.ceil(Array.from(english).length * 1.3)
+      );
+      expect(accented, key).toMatch(/^\[.*\]$/su);
+    }
+  });
+
+  it('keeps plural and select branches, with their keys and #', () => {
+    const translator = createTranslator(PSEUDO_LOCALE, {
+      ...resolveMessages(PSEUDO_LOCALE),
+      'ceremony.title': pseudoLocalize(
+        '{count, plural, one {# code} other {# codes}} for {who, select, admin {an admin} other {you}}'
+      ),
+    });
+    expect(translator.t('ceremony.title', { count: 2, who: 'admin' })).toBe(
+      '[2 çöðéš ƒöŕ áñ áðɱîñ öñé ţŵö]'
+    );
+  });
+});
