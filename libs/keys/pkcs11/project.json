@@ -26,13 +26,10 @@
         "{workspaceRoot}/.oxlintrc.json",
         {
           "env": "SOFTHSM2_MODULE"
-        },
-        {
-          "env": "SOFTHSM2_UTIL"
         }
       ],
       "metadata": {
-        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared. The SoftHSM suite skips without SoftHSM or the built binding outside CI, so where SoftHSM is (`SOFTHSM2_MODULE`, `SOFTHSM2_UTIL`) is an input too."
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared. The SoftHSM suite skips without SoftHSM or the built binding outside CI, so where SoftHSM is (`SOFTHSM2_MODULE`) is an input too."
       }
     },
     "binding": {
