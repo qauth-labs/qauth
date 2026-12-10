@@ -3,7 +3,7 @@ title: Security operations
 description: What makes an admin operation a security operation, the effect tags, every admin operation with its class and effects, and the reserved operation ids, generated from the registry in apps/auth-server.
 sidebar:
   order: 7
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-10'
 ---
 
 <!-- Generated from apps/auth-server/src/app/helpers/admin-operations.ts by its tests. Do not edit by hand: change the registry and run `pnpm nx test auth-server -- -u`. -->
@@ -130,6 +130,30 @@ These are not security operations:
 - Anything outside the admin API. The developer API's changes to a client the caller owns
   ([ADR-012](/reference/records/adr/012-dynamic-client-ownership/)) and the account API's changes
   to the caller's own account keep their own rules.
+
+## Fresh sign-in
+
+A person runs a security operation only right after signing in
+([#959](https://github.com/qauth-labs/qauth/issues/959)). The admin API refuses a request
+classified `security`, filing and withdrawing an approval included, whose token's sign-in
+(`auth_time`) is more than 300 seconds old, the window the account API gives its own sensitive
+changes. It answers 401 `insufficient_user_authentication` with `max_age` 300 and the
+challenge `DPoP error="insufficient_user_authentication", max_age="300"`, before the approval
+gate, and the call does not run. The client sends the admin to the authorization endpoint for a
+new sign-in and repeats the call with the new token; an approval the refused call named was not
+used, and serves the repeated call while it lasts.
+
+- The check reads the token alone, never the client that obtained it or its consent. A token
+  refreshed from an older sign-in keeps that sign-in's `auth_time`. A token that names no
+  sign-in, or carries an act chain, never counts as fresh.
+- A service account has no sign-in, and the check passes it: its security operation runs only on
+  a human admin's fresh approval, which stands in for its own, or unattended as below.
+- Every reserved admin scope (`qauth:admin:*`) is a dangerous scope at the authorization
+  endpoint too: a code for one needs a sign-in of the last two minutes, unless the client's
+  environment profile is `development`, and no first-party client's administrative consent
+  covers it ([Hosted UI](/integrate/hosted-ui/#a-first-party-client)). The admin API's own check
+  holds whatever the client's profile.
+- The passkey approval of each operation comes on top of it.
 
 ## Two-admin approval
 

@@ -388,9 +388,20 @@ Flow").
 The classification is conservative and **server-side only** — never driven by a
 client signal:
 
-- any `write:*` scope (mutating access), and
+- any `write:*` scope (mutating access),
 - the higher agent modes **`agent:admin`** and **`agent:exec`** (both are
-  action-taking). `agent:readonly` is **not** dangerous.
+  action-taking). `agent:readonly` is **not** dangerous, and
+- every reserved admin scope, **`qauth:admin:*`** (#959): `qauth:admin:read`
+  as much as `qauth:admin:security`. The account and developer APIs' scopes
+  (`qauth:account:*`, `qauth:developer:*`) are not dangerous.
+
+A dangerous scope steps up by the rules below in every environment profile
+but `development`, which relaxes only this automatic step-up
+([Environment-aware authorization](/operate/environment-authorization/)).
+For the admin scopes the authorization endpoint is not the only gate: the admin
+API runs a security operation only on a token whose sign-in is at most 300
+seconds old, whatever the client or its environment profile
+([Security operations](/reference/security-operations/#fresh-sign-in)).
 
 ### The decision
 
@@ -411,7 +422,8 @@ plus the standard OIDC `prompt` / `max_age` request parameters:
 
 For an operator-flagged first-party client the prior consent is its
 administrative consent, the requested scopes minus the dangerous ones, so a
-dangerous scope always asks for re-consent; a `native_backend` client's request
+dangerous scope, an admin scope included, always asks for re-consent and a
+fresh login on a stale session; a `native_backend` client's request
 counts as `prompt=login` whatever it says
 ([Hosted UI](/integrate/hosted-ui/#a-first-party-client)).
 

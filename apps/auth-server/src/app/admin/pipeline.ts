@@ -24,6 +24,11 @@ import type {
 } from 'fastify';
 
 import { DPOP_SECURITY_SCHEME } from '../api-conventions/family-documents';
+import { InsufficientUserAuthenticationError } from '../helpers/account-operation-errors';
+import {
+  FRESH_AUTHENTICATION_MAX_AGE_SECONDS,
+  isFreshSignIn,
+} from '../helpers/account-operation-guard';
 import {
   type AdminAuthority,
   adminAuthorityError,
@@ -100,14 +105,18 @@ import { secretMemberSchemaProblem } from './secrets/secret-members';
  * 6. Classification and permission check (#508, `adminOperationsPlugin`).
  *    An operation that reads state first needs a caller that holds at least
  *    one of its permissions, before the state is read (review of #887).
- * 7. Approval gate: a request classified `security` runs only with the
- *    approval its `QAuth-Approval` header names, filed for exactly this
- *    request by this caller, approved and unexpired (#512, `./approvals`);
- *    every other one answers `approval_required` and never runs. Filing and
- *    withdrawing an approval, the engine's own security operations, pass, and
- *    so does `users.delete` by a service account that holds `account-closer`
- *    on the realm, where the realm needs one approval for it
- *    (`./approvals/unattended.ts`, #1090).
+ * 7. Fresh sign-in and approval gate. A person's request classified
+ *    `security` first needs a token whose sign-in (`auth_time`) is at most
+ *    `FRESH_AUTHENTICATION_MAX_AGE_SECONDS` old (#959, see
+ *    {@link freshSignInGate}); any other answers 401
+ *    `insufficient_user_authentication` and never runs. Then it runs only
+ *    with the approval its `QAuth-Approval` header names, filed for exactly
+ *    this request by this caller, approved and unexpired (#512,
+ *    `./approvals`); every other one answers `approval_required` and never
+ *    runs. Filing and withdrawing an approval, the engine's own security
+ *    operations, pass the approval gate, and so does `users.delete` by a
+ *    service account that holds `account-closer` on the realm, where the
+ *    realm needs one approval for it (`./approvals/unattended.ts`, #1090).
  * 8. Handler, inside one database transaction (`adminTransaction`), its
  *    answer serialized before the commit. The transaction first consumes the
  *    approval stage 7 checked, with one conditional update: a call that
@@ -873,6 +882,61 @@ function refusedApproval(
 }
 
 /**
+ * Whether the sign-in behind a person's admin token counts as fresh at `now`
+ * (#959): its `auth_time` at most {@link FRESH_AUTHENTICATION_MAX_AGE_SECONDS}
+ * old and not ahead of the server's clock beyond the leeway
+ * (`isFreshSignIn`). A token that names no sign-in, or carries an act chain
+ * (RFC 8693 `act`), never counts as fresh.
+ */
+export function adminSignInIsFresh(
+  claims: Pick<JWTPayload, 'authTime' | 'act'> | undefined,
+  now: number
+): boolean {
+  if (claims === undefined) return false;
+  if (claims.act !== undefined && claims.act !== null) return false;
+  return isFreshSignIn(claims.authTime, now);
+}
+
+/**
+ * Stage 7's first check, the fresh sign-in (#959, ADR-019 Decision 7). A
+ * request classified `security`, the approval engine's own filing and
+ * withdrawing included, runs only on a token whose sign-in is fresh: its
+ * `auth_time` at most {@link FRESH_AUTHENTICATION_MAX_AGE_SECONDS} old, the
+ * window the account API gives its own sensitive changes (`isFreshSignIn`).
+ * Any other gets the RFC 9470 §3 challenge, 401
+ * `insufficient_user_authentication` with `max_age="300"`: the client sends
+ * the admin to the authorization endpoint for a new sign-in and repeats the
+ * call with the new token. A refused call consumes no approval, so the same
+ * approval still serves the repeated call while it is unexpired.
+ *
+ * It reads the token alone, never the client that obtained it or its consent:
+ * a token refreshed from an old sign-in keeps that sign-in's `auth_time`, and
+ * a token that says nothing of its sign-in, or carries an act chain (RFC 8693
+ * `act`, which the token guard refuses before), never counts as fresh.
+ *
+ * A service account has no sign-in: it gets its token through
+ * `client_credentials` with its key, and runs a security operation only on a
+ * human admin's fresh approval, which ADR-019 Decision 7 has stand in for its
+ * own, or unattended where the operator gave it `account-closer` (#1090). The
+ * authority stage tells it apart from the database (`kind`), never from the
+ * token, so this check passes it. The passkey approval for each operation
+ * (ADR-014 §14, #623) comes on top of this check, at the approval gate.
+ */
+function freshSignInGate() {
+  return async function adminFreshSignInGate(request: FastifyRequest): Promise<void> {
+    const classification = requestClassification(request);
+    if (classification.class !== 'security') return;
+    if (requestAdminCaller(request).kind === 'service_account') return;
+    if (adminSignInIsFresh(request.jwtPayload, Date.now())) return;
+    request.log.info(
+      { operation: classification.operationId, maxAge: FRESH_AUTHENTICATION_MAX_AGE_SECONDS },
+      'A security operation was refused: the sign-in behind the token is not fresh'
+    );
+    throw new InsufficientUserAuthenticationError(FRESH_AUTHENTICATION_MAX_AGE_SECONDS);
+  };
+}
+
+/**
  * Stage 7, the approval gate (ADR-019 Decision 7, #512). A request classified
  * `security` runs only with a fresh approval bound to it: the one its
  * `QAuth-Approval` header names, in the realm it acts on, whose `op_hash`
@@ -1612,7 +1676,9 @@ export async function adminPipeline(
       preauthorizeAdminRequest(request, operation, registry.permissions),
   });
 
-  // Stage 7, after stage 6's `preHandler`.
+  // Stage 7, after stage 6's `preHandler`: the fresh sign-in, then the
+  // approval.
+  fastify.addHook('preHandler', freshSignInGate());
   fastify.addHook('preHandler', approvalGate(registry));
 
   // The stages are in place: no route module may add a hook that would run

@@ -53,12 +53,27 @@ export function parsePromptMode(value: string | undefined): PromptMode | null {
  *   - the higher agent scope modes `agent:admin` and `agent:exec` (Admin can
  *     administer; Exec takes actions — both are action-taking per
  *     scope-modes.ts). `agent:readonly` is NOT dangerous.
+ *   - every reserved admin scope, `qauth:admin:*` ({@link isReservedAdminScope},
+ *     #959): `qauth:admin:read` as much as `qauth:admin:security`, and any
+ *     admin scope added later.
+ *
+ * Dangerousness decides two things. A token carrying a dangerous scope is
+ * issued only right after a fresh authentication ({@link evaluateStepUp}),
+ * and an operator-flagged first-party client's administrative consent
+ * (ADR-017 Decision 9) never covers one, so such a client shows the consent
+ * screen for it (`administrativeConsentFor` in `consent.ts`). For the admin
+ * scopes the maintainer decided both on #959: no admin sign-in through a
+ * first-party client waives the screen or rides an old session. The admin API
+ * checks the sign-in behind a `security` request's token itself as well
+ * (`admin/pipeline.ts`), whatever the client or its consent.
  *
  * This is the single policy hook for "what counts as dangerous": extend
  * {@link DANGEROUS_EXACT_SCOPES} or {@link DANGEROUS_SCOPE_PREFIXES} here and
  * every step-up decision picks it up. Deployments that need a different policy
  * override this one function rather than sprinkling scope checks across routes.
  */
+const RESERVED_ADMIN_SCOPE_PREFIX = 'qauth:admin:';
+
 const DANGEROUS_SCOPE_PREFIXES: readonly string[] = ['write:'];
 
 const DANGEROUS_EXACT_SCOPES: ReadonlySet<string> = new Set<string>([
@@ -94,9 +109,24 @@ export function exceedsMaxAge(
   return Math.floor((nowMs - authTimeMs) / 1000) > maxAgeSeconds;
 }
 
-/** True iff `scope` is classified dangerous (see {@link DANGEROUS_SCOPE_PREFIXES}). */
+/**
+ * Whether `scope` is in the reserved admin namespace, `qauth:admin:*` (#959).
+ * Case-insensitive, as the reserved `qauth:` namespace is
+ * (`isReservedQauthScope`): the admin API matches its scopes exactly, so a
+ * scope that differs only in case grants nothing there, and classing it with
+ * them costs no more than a consent screen and a fresh sign-in.
+ */
+export function isReservedAdminScope(scope: string): boolean {
+  return scope.toLowerCase().startsWith(RESERVED_ADMIN_SCOPE_PREFIX);
+}
+
+/**
+ * True iff `scope` is classified dangerous: see {@link DANGEROUS_SCOPE_PREFIXES},
+ * {@link DANGEROUS_EXACT_SCOPES} and {@link isReservedAdminScope}.
+ */
 export function isDangerousScope(scope: string): boolean {
   if (DANGEROUS_EXACT_SCOPES.has(scope)) return true;
+  if (isReservedAdminScope(scope)) return true;
   return DANGEROUS_SCOPE_PREFIXES.some((prefix) => scope.startsWith(prefix));
 }
 
@@ -179,7 +209,7 @@ export interface StepUpDecision {
   elevated: string[];
   /**
    * The requested scopes classified dangerous (`write:*` / `agent:admin` /
-   * `agent:exec`). NB: computed over ALL requested scopes, NOT just elevated
+   * `agent:exec` / `qauth:admin:*`). NB: computed over ALL requested scopes, NOT just elevated
    * ones — a dangerous scope already covered by a prior "remembered" consent
    * still requires fresh auth, so the skip-consent fast path can never mint a
    * dangerous-scope code off a stale grant (see rule 3).

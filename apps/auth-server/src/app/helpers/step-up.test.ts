@@ -4,6 +4,7 @@ import {
   elevatedScopes,
   evaluateStepUp,
   isDangerousScope,
+  isReservedAdminScope,
   parsePromptMode,
   type StepUpDecision,
   stepUpErrorForPromptNone,
@@ -41,6 +42,33 @@ describe('isDangerousScope', () => {
     expect(isDangerousScope('mcp:read')).toBe(false);
     expect(isDangerousScope('agent:readonly')).toBe(false);
     expect(isDangerousScope('openid')).toBe(false);
+  });
+
+  // The maintainer's decision on #959: every reserved admin scope is dangerous.
+  it('classifies every reserved admin scope (qauth:admin:*) as dangerous (#959)', () => {
+    expect(isDangerousScope('qauth:admin:read')).toBe(true);
+    expect(isDangerousScope('qauth:admin:write')).toBe(true);
+    expect(isDangerousScope('qauth:admin:security')).toBe(true);
+    // One added later, and one that differs only in case, are classed with them.
+    expect(isDangerousScope('qauth:admin:unknown')).toBe(true);
+    expect(isDangerousScope('QAuth:Admin:Security')).toBe(true);
+  });
+
+  it("does NOT classify the account and developer APIs' scopes, or other servers' admin scopes", () => {
+    expect(isDangerousScope('qauth:account:read')).toBe(false);
+    expect(isDangerousScope('qauth:developer:read')).toBe(false);
+    expect(isDangerousScope('admin:org')).toBe(false);
+    expect(isDangerousScope('qauth:administrator')).toBe(false);
+  });
+});
+
+describe('isReservedAdminScope', () => {
+  it('holds for the qauth:admin: namespace only, in any case', () => {
+    expect(isReservedAdminScope('qauth:admin:security')).toBe(true);
+    expect(isReservedAdminScope('QAUTH:ADMIN:READ')).toBe(true);
+    expect(isReservedAdminScope('qauth:admin')).toBe(false);
+    expect(isReservedAdminScope('qauth:account:write')).toBe(false);
+    expect(isReservedAdminScope('x-qauth:admin:read')).toBe(false);
   });
 });
 
@@ -200,6 +228,70 @@ describe('evaluateStepUp', () => {
   // ADR-008 §5 (#197): `enforceDangerousStepUp` gates ONLY the automatic
   // dangerous-scope fresh-login. Explicit client requests (prompt/max_age) are
   // always honoured. Defaults to true (strict) when omitted.
+  // #959: an admin scope steps up by the same rules as every other dangerous
+  // scope.
+  describe('a reserved admin scope (#959)', () => {
+    const STALE = NOW - 10 * 60 * 1000; // outside the 2 min window
+
+    it('forces a fresh login on a stale session, and asks for consent when it is new', () => {
+      const d = evaluateStepUp({
+        ...base,
+        requestedScopes: ['openid', 'qauth:admin:security'],
+        priorConsentScopes: ['openid'],
+        authTimeMs: STALE,
+      });
+      expect(d.elevated).toEqual(['qauth:admin:security']);
+      expect(d.dangerous).toEqual(['qauth:admin:security']);
+      expect(d.requiresFreshLogin).toBe(true);
+      expect(d.requiresConsent).toBe(true);
+    });
+
+    it('still forces a fresh login when a remembered consent already covers it', () => {
+      const d = evaluateStepUp({
+        ...base,
+        requestedScopes: ['qauth:admin:read'],
+        priorConsentScopes: ['qauth:admin:read'],
+        authTimeMs: STALE,
+      });
+      expect(d.elevated).toEqual([]);
+      expect(d.dangerous).toEqual(['qauth:admin:read']);
+      expect(d.requiresFreshLogin).toBe(true);
+    });
+
+    it('is satisfied by a sign-in inside the window, so the return trip ends', () => {
+      const d = evaluateStepUp({
+        ...base,
+        requestedScopes: ['qauth:admin:security'],
+        priorConsentScopes: ['qauth:admin:security'],
+        authTimeMs: NOW - 30 * 1000,
+      });
+      expect(d.requiresFreshLogin).toBe(false);
+    });
+
+    it('answers login_required under prompt=none on a stale session', () => {
+      const d = evaluateStepUp({
+        ...base,
+        requestedScopes: ['qauth:admin:write'],
+        priorConsentScopes: ['qauth:admin:write'],
+        prompt: 'none',
+        authTimeMs: STALE,
+      });
+      expect(stepUpErrorForPromptNone(d)).toBe('login_required');
+    });
+
+    it('follows the environment profile as every dangerous scope does', () => {
+      const d = evaluateStepUp({
+        ...base,
+        requestedScopes: ['qauth:admin:security'],
+        priorConsentScopes: ['qauth:admin:security'],
+        authTimeMs: STALE,
+        enforceDangerousStepUp: false,
+      });
+      expect(d.dangerous).toEqual(['qauth:admin:security']);
+      expect(d.requiresFreshLogin).toBe(false);
+    });
+  });
+
   describe('enforceDangerousStepUp (environment-gated automatic step-up)', () => {
     const staleDangerous: StepUpInput = {
       ...base,

@@ -22,6 +22,7 @@ import {
   type OAuthConsentLike,
   standardScopeText,
 } from './consent';
+import { evaluateStepUp } from './step-up';
 
 function client(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
   return {
@@ -231,6 +232,21 @@ describe('administrativeConsentFor', () => {
     expect(administrativeConsentFor(nativeBackend(), ['email', 'write:foo'])).toBeNull();
   });
 
+  // The maintainer's decision on #959: the waiver never covers an admin sign-in.
+  it('never covers a reserved admin scope (#959), for either profile', () => {
+    const admin = { scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'] };
+    expect(administrativeConsentFor(webRedirect(admin), ['openid', 'qauth:admin:read'])).toBeNull();
+    expect(administrativeConsentFor(webRedirect(admin), ['qauth:admin:security'])).toBeNull();
+    expect(
+      administrativeConsentFor(nativeBackend(admin), ['openid', 'qauth:admin:security'])
+    ).toBeNull();
+    // The rest of the client's list is still waived.
+    expect(administrativeConsentFor(webRedirect(admin), ['openid'])).toEqual({
+      basis: 'web_redirect',
+      scopes: ['openid'],
+    });
+  });
+
   it("never covers a registered resource's scope the client's own list does not hold (#1087)", () => {
     expect(
       administrativeConsentFor(webRedirect(), ['email', 'files:read'], ['files:read'])
@@ -275,6 +291,16 @@ describe('administrativeConsentScopes', () => {
       'email',
     ]);
     expect(administrativeConsentScopes(nativeBackend(), ['write:foo'])).toEqual([]);
+  });
+
+  it('leaves every reserved admin scope out (#959)', () => {
+    expect(
+      administrativeConsentScopes(webRedirect(), [
+        'openid',
+        'qauth:admin:read',
+        'qauth:admin:security',
+      ])
+    ).toEqual(['openid']);
   });
 
   it('is empty for a client whose profile does not resolve', () => {
@@ -374,6 +400,16 @@ describe('canSkipConsent with an administrative consent (ADR-017 Decision 9)', (
     expect(canSkipConsent(covering, client(), ['read:foo', 'write:foo'], [])).toBe(true);
   });
 
+  it('never skips a reserved admin scope, with or without a stored consent that covers it (#959)', () => {
+    const admin = { scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'] };
+    const covering = consent({ scopes: ['openid', 'qauth:admin:read', 'qauth:admin:security'] });
+    for (const scopes of [['openid', 'qauth:admin:read'], ['qauth:admin:security']]) {
+      expect(canSkipConsent(undefined, webRedirect(admin), scopes, [])).toBe(false);
+      expect(canSkipConsent(covering, webRedirect(admin), scopes, [])).toBe(false);
+      expect(canSkipConsent(covering, nativeBackend(admin), scopes, [])).toBe(false);
+    }
+  });
+
   it("leaves a registered resource's scope the client's list does not hold to a stored consent (#1087)", () => {
     const rs = 'https://rs.example/';
     expect(canSkipConsent(undefined, webRedirect(), ['files:read'], [rs], ['files:read'])).toBe(
@@ -391,6 +427,47 @@ describe('canSkipConsent with an administrative consent (ADR-017 Decision 9)', (
       canSkipConsent(undefined, client({ tokenEndpointAuthMethod: 'private_key_jwt' }), [], [])
     ).toBe(false);
     expect(canSkipConsent(consent({ scopes: ['email'] }), client(), ['email'], [])).toBe(true);
+  });
+});
+
+// #959, as `/oauth/authorize` combines the two helpers for a first-party
+// client: the administrative consent set is its prior consent, so an admin
+// scope is an elevation, shown on the screen and stepped up on a stale session.
+describe('a first-party client asking for a reserved admin scope (#959)', () => {
+  const NOW = 1_000_000_000_000;
+  const admin = { scopes: ['openid', 'email', 'qauth:admin:security'] };
+
+  function decide(client: OAuthClientLike, requested: string[], authTimeMs: number) {
+    return evaluateStepUp({
+      requestedScopes: requested,
+      priorConsentScopes: administrativeConsentScopes(client, requested),
+      prompt: null,
+      maxAgeSeconds: null,
+      authTimeMs,
+      nowMs: NOW,
+      freshAuthWindowMs: 120_000,
+    });
+  }
+
+  it('shows the screen and asks for a fresh sign-in on a stale session', () => {
+    for (const row of [webRedirect(admin), nativeBackend(admin)]) {
+      const d = decide(row, ['openid', 'qauth:admin:security'], NOW - 10 * 60 * 1000);
+      expect(d.elevated).toEqual(['qauth:admin:security']);
+      expect(d.requiresConsent).toBe(true);
+      expect(d.requiresFreshLogin).toBe(true);
+    }
+  });
+
+  it('still shows the screen right after a sign-in, which satisfies the step-up', () => {
+    const d = decide(webRedirect(admin), ['openid', 'qauth:admin:security'], NOW - 30 * 1000);
+    expect(d.requiresConsent).toBe(true);
+    expect(d.requiresFreshLogin).toBe(false);
+  });
+
+  it('waives the rest of its list as before', () => {
+    const d = decide(webRedirect(admin), ['openid', 'email'], NOW - 10 * 60 * 1000);
+    expect(d.requiresConsent).toBe(false);
+    expect(d.requiresFreshLogin).toBe(false);
   });
 });
 
