@@ -330,6 +330,17 @@
                   "@react-stately/*"
                 ]
               },
+              // The account console and the admin console (ADR-020 §1, #573)
+              // are also `scope:app`, and this narrows them: they reach the
+              // design system and no other workspace library. Each is a
+              // separate, replaceable client of public APIs (ADR-019
+              // Decision 5): no server library, no key, no shared code with
+              // another app. Their pages hydrate, so the interactive entry of
+              // libs/ui is theirs to use.
+              {
+                "sourceTag": "type:console",
+                "onlyDependOnLibsWithTags": ["scope:ui"]
+              },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no
               // private key and must not be able to load one. It is also
               // `scope:server`, and this narrows it: it reaches only the

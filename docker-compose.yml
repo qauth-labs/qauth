@@ -624,6 +624,92 @@ services:
     networks:
       - qauth-network
 
+  # The account console (#573): the console of a signed-in person's own account. Sign-in
+  # is not set up yet, so every page but the signed-out one redirects to it.
+  # It holds no key; its only secret is its own session secret, and it
+  # refuses to start without one (32 characters or more, e.g.
+  # `openssl rand -base64 48` in `.env`).
+  account-console:
+    # Started only with `docker compose --profile consoles up -d`: the
+    # console has no screens yet, and needs its session secret first.
+    profiles: ['consoles']
+    build:
+      context: .
+      dockerfile: apps/account-console/Dockerfile
+    container_name: qauth-account-console
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      HOST: 0.0.0.0
+      ACCOUNT_CONSOLE_SESSION_SECRET: ${ACCOUNT_CONSOLE_SESSION_SECRET:-}
+      # The address of a reverse proxy in front of the console, whose
+      # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
+      # no proxy. Bare form: omitted when unset (see the auth-server's map).
+      ACCOUNT_CONSOLE_TRUST_PROXY:
+    # Bounded memory, and back up after a crash or an out-of-memory kill.
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - '3003:3000'
+    healthcheck:
+      # GET /health: the server listens, without rendering a page.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    networks:
+      - qauth-network
+
+  # The admin console (#573): the console of a realm's administration. Sign-in
+  # is not set up yet, so every page but the signed-out one redirects to it.
+  # It holds no key; its only secret is its own session secret, and it
+  # refuses to start without one (32 characters or more, e.g.
+  # `openssl rand -base64 48` in `.env`).
+  admin-console:
+    # Started only with `docker compose --profile consoles up -d`: the
+    # console has no screens yet, and needs its session secret first.
+    profiles: ['consoles']
+    build:
+      context: .
+      dockerfile: apps/admin-console/Dockerfile
+    container_name: qauth-admin-console
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      HOST: 0.0.0.0
+      ADMIN_CONSOLE_SESSION_SECRET: ${ADMIN_CONSOLE_SESSION_SECRET:-}
+      # The address of a reverse proxy in front of the console, whose
+      # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
+      # no proxy. Bare form: omitted when unset (see the auth-server's map).
+      ADMIN_CONSOLE_TRUST_PROXY:
+    # Bounded memory, and back up after a crash or an out-of-memory kill.
+    mem_limit: 256m
+    restart: unless-stopped
+    ports:
+      - '3004:3000'
+    healthcheck:
+      # GET /health: the server listens, without rendering a page.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+    networks:
+      - qauth-network
+
 volumes:
   postgres_data:
   redis_data:

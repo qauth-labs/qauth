@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+/*
+ * The QAuth design system: its self-hosted fonts, tokens and base rules
+ * (libs/ui). It also scans libs/ui for the classes its components use. Every
+ * file it names is bundled under /assets/: the page loads nothing from
+ * another origin.
+ */
+@import '@qauth-labs/ui/styles.css';

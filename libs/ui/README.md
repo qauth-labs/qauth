@@ -19,7 +19,7 @@ them, and the React primitives styled with them.
   stylesheet with them applied.
 - **Static components** (`@qauth-labs/ui`) — native elements only: `Button`, the `Card` family,
   `Input`, `Label`, `FormField`, `Alert`, `ErrorPage`, `Link`, `VisuallyHidden`, `Heading`,
-  `Text`, `PageShell` and `CopyField`.
+  `Text`, `PageShell`, `AppShell` and `CopyField`.
 - **Interactive components** (`@qauth-labs/ui/interactive`) — built on
   [React Aria Components](https://react-spectrum.adobe.com/react-aria/): `Checkbox`, `Switch`,
   `Select`, `Dialog` and `SecretReveal`.
@@ -299,6 +299,49 @@ centred on a larger screen; the content is the `main` landmark. `Heading` takes 
 (`level`, 1–6), never a size; 1–3 use the display serif. A `Link` with `target="_blank"` gets
 `rel="noopener noreferrer"`.
 
+### AppShell
+
+```tsx
+import { AppShell, Button, Heading } from '@qauth-labs/ui';
+
+<AppShell
+  layout="desktop-first"
+  header={<span className="font-semibold">Admin console</span>}
+  headerActions={
+    <Button variant="ghost" size="sm">
+      Sign out
+    </Button>
+  }
+  navigationLabel="Admin"
+  navigation={
+    <ul>
+      <li>
+        <a href="/realms">Realms</a>
+      </li>
+      <li>
+        <a href="/clients" aria-current="page">
+          Clients
+        </a>
+      </li>
+    </ul>
+  }
+>
+  <Heading level={1}>Clients</Heading>
+</AppShell>;
+```
+
+The page around a console's screens (ADR-020 §5, criterion 7): a skip link, the header
+(`banner`), the navigation (a `nav` named by `navigationLabel`, `Main` by default), the content
+(`main`) and an optional footer. Tab reaches the skip link first; it stays clipped out of sight
+until it has focus, and Enter moves focus to the content. `layout="phone-first"` (the default, for the
+account console) is one column at most `max-w-2xl` wide, the navigation a row of links under the
+header. `layout="desktop-first"` (the admin console) puts the navigation in a column beside the
+content from the `lg` breakpoint and above it on a phone, so the page still works at 360 px. The
+navigation is a list of links: its items wrap, each link is at least 40 px tall, and the current
+page's (`aria-current="page"`) is bold. A page with nothing to navigate, such as a signed-out
+page, leaves `navigation` out and gets no `nav`. Use `PageShell` for a single screen, such as a
+ceremony page.
+
 ### CopyField
 
 ```tsx
@@ -387,6 +430,7 @@ Each component's TSDoc says its role, its keyboard behaviour and its states. In 
 | `Select`                                                                                 | Tab; Enter, Space or the arrows open; arrows, a letter, Enter, Escape | yes   | yes      | yes     | —       |
 | `Dialog`, `SecretReveal`                                                                 | Tab and Shift+Tab cycle inside; Escape closes while dismissible       | —     | —        | —       | —       |
 | `Alert`, `ErrorPage`, `Heading`, `Text`, `VisuallyHidden`, `PageShell`, `Card*`, `Label` | none: not focusable                                                   | —     | —        | —       | —       |
+| `AppShell`                                                                               | Tab reaches its skip link first; Enter moves focus to the content     | —     | —        | —       | —       |
 
 ## Gallery
 

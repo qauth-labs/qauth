@@ -1,0 +1,76 @@
+# Build-context ignore for apps/account-console/Dockerfile.
+#
+# BuildKit prefers a `<dockerfile>.dockerignore` over the root `.dockerignore`
+# when one exists, so this file applies ONLY to the account console image.
+# It deliberately does NOT exclude `apps/account-console` (the root
+# `.dockerignore` does, so the app stays out of the auth-server image
+# graph) — the account console image needs its own source to build.
+
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs (will be built inside Docker)
+dist
+.nx
+coverage
+.nitro
+.output
+
+# Testing
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+.vitest
+
+# Git
+.git
+.gitignore
+.github
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.test
+
+# Secrets at any depth, as the root `.dockerignore` keeps them out: a
+# pattern here matches only at the context's root unless it starts with
+# `**/`.
+**/.npmrc
+**/.env
+**/.env.*
+!**/.env.example
+**/qauth-kek
+**/qauth-kek-previous
+
+# Documentation (except READMEs in libs/apps)
+*.md
+!apps/**/README.md
+!libs/**/README.md
+local-docs
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+.cache
+.temp
+tmp

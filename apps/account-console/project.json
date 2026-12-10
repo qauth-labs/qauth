@@ -1,0 +1,52 @@
+{
+  "name": "account-console",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/account-console/src",
+  "projectType": "application",
+  "tags": ["scope:app", "type:console"],
+  "targets": {
+    "build": {
+      "outputs": ["{workspaceRoot}/dist/apps/account-console"]
+    },
+    "start": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "dependsOn": ["build"],
+      "metadata": {
+        "description": "Serve the production build, as the image does: `node server/index.mjs` (src/node-entry.ts, on srvx, with its dependencies bundled). Needs ACCOUNT_CONSOLE_SESSION_SECRET (32 characters or more); honours PORT (default 3000), HOST and ACCOUNT_CONSOLE_TRUST_PROXY."
+      },
+      "options": {
+        "command": "node dist/apps/account-console/server/index.mjs"
+      }
+    },
+    "ui-checks": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "inputs": [
+        "default",
+        "^default",
+        "{workspaceRoot}/apps/ui-checks/**/*",
+        {
+          "externalDependencies": [
+            "@playwright/test",
+            "@axe-core/playwright",
+            "axe-core",
+            "vite",
+            "tailwindcss"
+          ]
+        }
+      ],
+      "options": {
+        "command": "pnpm exec playwright test",
+        "cwd": "apps/ui-checks",
+        "env": {
+          "UI_CHECKS_APP": "account-console"
+        },
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "The UI checks of apps/ui-checks (#557, ADR-020 §5 criteria 6, 7 and 8) on the account console's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, and the visual check against apps/ui-checks/snapshots/account-console. Builds the app and serves it with checks/serve.mts on 127.0.0.1:4440, under the app's own headers. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
+      }
+    }
+  }
+}

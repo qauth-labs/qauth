@@ -84,6 +84,9 @@ apps/developer-portal
 # imports the TanStack Start and Tailwind plugins. It has its own image and
 # its own Dockerfile.dockerignore.
 apps/ceremony-app
+# The account console and the admin console (#573), for the same reason.
+apps/account-console
+apps/admin-console
 
 # A native ML-DSA binding built on the host (crypto-native:build-native) is
 # for the host's platform; the image builds its own for the image's platform
