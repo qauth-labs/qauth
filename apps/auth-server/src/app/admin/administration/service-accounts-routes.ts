@@ -1,5 +1,5 @@
 import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
@@ -23,9 +23,9 @@ import {
   readServiceAccountState,
 } from './operations';
 import {
-  type ServiceAccountRepresentation,
   serviceAccountCreateBodySchema,
   serviceAccountOf,
+  type ServiceAccountRepresentation,
   serviceAccountSchema,
 } from './representation';
 
@@ -51,6 +51,8 @@ import {
 
 const SERVICE_ACCOUNTS_PATH = '/admin/v1-rc.0/realms/:realmId/service-accounts';
 const SERVICE_ACCOUNT_PATH = `${SERVICE_ACCOUNTS_PATH}/:serviceAccountId`;
+const DISABLE_PATH = `${SERVICE_ACCOUNT_PATH}/disable`;
+const ENABLE_PATH = `${SERVICE_ACCOUNT_PATH}/enable`;
 
 /** The name the cursors of the list carry. */
 const SERVICE_ACCOUNT_LIST = 'admin.serviceAccounts';
@@ -290,61 +292,66 @@ export function serviceAccountRoutes(fastify: FastifyInstance): void {
     );
   }
 
-  for (const [kind, operation] of [
-    ['disable', operations.disable],
-    ['enable', operations.enable],
-  ] as const) {
-    if (operation === undefined) continue;
-    const enabled = kind === 'enable';
-    typed.post(
-      `${SERVICE_ACCOUNT_PATH}/${kind}`,
-      {
-        config: { operation: operation.id },
-        schema: {
-          ...operationSchemaExtensions(operation),
-          ...common,
-          summary: enabled ? 'Enable a service account' : 'Disable a service account',
-          description: enabled
-            ? 'Enables a disabled service account again: it gets tokens again, with the admin roles it holds; no token issued before it was disabled comes back. One enabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.'
-            : 'Disables a service account and its account: it gets no token, and its tokens make no admin call, from the next request on. One disabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.',
-          'x-qauth-errors': [400, 401, 403, 404, 412, 428],
-          params: serviceAccountParams,
-          headers: stateIfMatchHeaders,
-          body: noBody(
-            enabled ? 'AdminServiceAccountEnableRequest' : 'AdminServiceAccountDisableRequest'
-          ),
-          response: { 200: serviceAccountSchema },
-        },
-      },
-      async (request, reply) => {
-        const realm = requestAdminCaller(request).targetRealm;
-        const tx = adminTransaction(request);
-        const state = await readServiceAccountState(
-          request.server,
-          realm,
-          request.params.serviceAccountId,
-          tx
-        );
-        if (state.account === null) {
-          throw new NotFoundError('ServiceAccount', request.params.serviceAccountId);
-        }
-        if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
-          throw new PreconditionFailedError({ operation: operation.id });
-        }
-        // The host's service-accounts command switches alike.
-        const { change } = await switchServiceAccount(
-          request.server.repositories,
-          realm.id,
-          state.account,
-          enabled,
-          tx
-        );
-        if (change !== null) {
-          recordAdminChange(request, { change, annotations: {} } as AdminChange);
-        }
-        reply.header('cache-control', 'no-store');
-        return serviceAccountById(request, realm.id, state.id, tx);
-      }
+  /**
+   * `serviceAccounts.disable` and `serviceAccounts.enable`: the same
+   * switch, the host's service-accounts command's too, one way or the other.
+   */
+  const switchOptions = (operation: AdminOperation, enabled: boolean) => ({
+    config: { operation: operation.id },
+    schema: {
+      ...operationSchemaExtensions(operation),
+      ...common,
+      summary: enabled ? 'Enable a service account' : 'Disable a service account',
+      description: enabled
+        ? 'Enables a disabled service account again: it gets tokens again, with the admin roles it holds; no token issued before it was disabled comes back. One enabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.'
+        : 'Disables a service account and its account: it gets no token, and its tokens make no admin call, from the next request on. One disabled already is answered as it is. A security operation: it needs serviceAccounts.security and an approval. 404 for a service account the operator realm does not hold, and for any realm but the operator realm.',
+      'x-qauth-errors': [400, 401, 403, 404, 412, 428],
+      params: serviceAccountParams,
+      headers: stateIfMatchHeaders,
+      body: noBody(
+        enabled ? 'AdminServiceAccountEnableRequest' : 'AdminServiceAccountDisableRequest'
+      ),
+      response: { 200: serviceAccountSchema },
+    },
+  });
+
+  const switchAccount = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+    serviceAccountId: string,
+    operation: AdminOperation,
+    enabled: boolean
+  ): Promise<ServiceAccountRepresentation> => {
+    const realm = requestAdminCaller(request).targetRealm;
+    const tx = adminTransaction(request);
+    const state = await readServiceAccountState(request.server, realm, serviceAccountId, tx);
+    if (state.account === null) throw new NotFoundError('ServiceAccount', serviceAccountId);
+    if (administrationStateVersion(state) !== requestClassification(request).stateVersion) {
+      throw new PreconditionFailedError({ operation: operation.id });
+    }
+    const { change } = await switchServiceAccount(
+      request.server.repositories,
+      realm.id,
+      state.account,
+      enabled,
+      tx
+    );
+    if (change !== null) recordAdminChange(request, { change, annotations: {} } as AdminChange);
+    reply.header('cache-control', 'no-store');
+    return serviceAccountById(request, realm.id, state.id, tx);
+  };
+
+  if (operations.disable !== undefined) {
+    const disable = operations.disable;
+    typed.post(DISABLE_PATH, switchOptions(disable, false), (request, reply) =>
+      switchAccount(request, reply, request.params.serviceAccountId, disable, false)
+    );
+  }
+
+  if (operations.enable !== undefined) {
+    const enable = operations.enable;
+    typed.post(ENABLE_PATH, switchOptions(enable, true), (request, reply) =>
+      switchAccount(request, reply, request.params.serviceAccountId, enable, true)
     );
   }
 }

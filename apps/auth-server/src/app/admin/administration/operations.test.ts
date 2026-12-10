@@ -2,8 +2,8 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import { describe, expect, it } from 'vitest';
 
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
-import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { AdministrationConflictError } from '../../helpers/administration-errors';
+import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import {
   ADMINISTRATION_OPERATION_DEFINITIONS,
   ADMINISTRATION_OPERATION_IDS,
@@ -25,25 +25,29 @@ import {
  * `admin-administration.integration.test.ts`.
  */
 
-const OPERATOR = {
+type Realm = Parameters<typeof readAdminCreationState>[1];
+
+/** A realm as the state readers take it: the members they read. */
+const realmOf = (members: Pick<Realm, 'id' | 'isOperator' | 'issuer' | 'enabled'>): Realm =>
+  members as unknown as Realm;
+
+const OPERATOR = realmOf({
   id: '0199fa20-0000-7000-8000-00000000aaaa',
   isOperator: true,
   issuer: 'https://ops.example.com',
   enabled: true,
-};
-const TENANT = {
+});
+const TENANT = realmOf({
   id: '0199fa20-0000-7000-8000-00000000bbbb',
   isOperator: false,
   issuer: 'https://alpha.example.com',
   enabled: true,
-};
+});
 const ACCOUNT = '0199fa20-5e1a-7000-8000-000000000001';
 const ROLE = '0199fa20-5e1a-7000-8000-0000000000e1';
 const GRANT = '0199fa20-5e1a-7000-8000-0000000000f1';
 const CREDENTIAL = '0199fa20-5e1a-7000-8000-0000000000c1';
 const CREATED = Date.UTC(2026, 10, 1);
-
-type Realm = Parameters<typeof readAdminCreationState>[1];
 
 interface Fakes {
   user?: { id: string; createdAt: number; enabled: boolean; isServiceAccount: boolean } | undefined;
@@ -406,7 +410,7 @@ describe('what adminRoles.delete meets (#1320)', () => {
 
 describe('service accounts (#1320)', () => {
   it('live in the operator realm alone: any other realm answers 404', () => {
-    expect(() => assertOperatorRealm(TENANT as Realm)).toThrow(NotFoundError);
-    expect(() => assertOperatorRealm(OPERATOR as Realm)).not.toThrow();
+    expect(() => assertOperatorRealm(TENANT)).toThrow(NotFoundError);
+    expect(() => assertOperatorRealm(OPERATOR)).not.toThrow();
   });
 });
