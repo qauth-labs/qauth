@@ -21,7 +21,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
-import { DELETION_SESSION_REASON, deleteAccountOfRealm } from '../users/deletion';
+import { deleteAccountOfRealm, DELETION_SESSION_REASON } from '../users/deletion';
 import {
   ADMINISTRATION_OPERATION_IDS,
   administrationStateVersion,

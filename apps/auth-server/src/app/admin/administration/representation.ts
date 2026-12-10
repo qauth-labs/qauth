@@ -1,5 +1,5 @@
-import type { FastifyInstance } from 'fastify';
 import { PRIVATE_JWK_MEMBERS } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
