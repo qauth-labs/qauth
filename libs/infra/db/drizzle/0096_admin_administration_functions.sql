@@ -3,7 +3,10 @@
 -- It runs as the admin role's database user, which writes no account,
 -- enrolment, credential, admin grant, custom admin role or service account
 -- through a table grant (the grants map holds that). The functions below give each operation what it
--- writes and no more, each with its own guard, whoever calls it. The host's
+-- writes and no more. Each keeps a call to the realm it names and, where the
+-- operation acts on one kind of account, to that kind; the rest of a grant's
+-- rules (the realm rule, the times) stay with migration 0043's triggers, and a
+-- role's catalog check with the caller. The host's
 -- commands (`break-glass enrol-admin`, `service-accounts`), which run as the
 -- tables' owner, write through the same functions (the repositories call them), so the two paths write
 -- alike. Nothing runs now: the migration only creates them, so it rewrites no
@@ -20,9 +23,10 @@
 -- account's) and holds an admin grant not revoked, and the enrolment lasts as
 -- above.
 --
--- admin_grants_insert: write a grant, live, at the database's time. The
--- triggers of migration 0043 keep the realm rule and the times, as for any
--- insert.
+-- admin_grants_insert: write a grant, live, at the database's time, for an
+-- account of the realm the call names; for any other account it writes
+-- nothing. The triggers of migration 0043 keep the realm rule and the times,
+-- as for any insert.
 --
 -- admin_grants_revoke: revoke a live grant of an account of the realm, at the
 -- times a revocation sets (migration 0043's admin_grants_revoke_only); never a
@@ -51,8 +55,10 @@
 -- realm's custom admin roles. The catalog checks of the permission ids and the
 -- name are the caller's (the repository's, against the auth server's catalog);
 -- the table's own constraints hold the name's grammar and the ids' form. An
--- update locks the role and, when what it gives changes (its permissions, or
--- whether it is disabled), moves last_security_change_at of every live grant
+-- update locks the role, changes nothing when the role no longer is what the
+-- caller read (the permissions and the disabled flag its approval bound), and,
+-- when what it gives changes (its permissions, or whether it is disabled),
+-- moves last_security_change_at of every live grant
 -- that names it to the database's time, never back, so the two-admin rule's
 -- 7-day window (#521) moves with it. A deletion removes only a role no grant
 -- names, a revoked one included: the two-admin rule reads every grant an
@@ -131,6 +137,7 @@ END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "admin_grants_insert"(
+  p_realm_id uuid,
   p_user_id uuid,
   p_built_in_role text,
   p_role_id uuid,
@@ -144,10 +151,12 @@ SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
   INSERT INTO public."admin_grants" ("user_id", "built_in_role", "role_id", "target_realm_id", "created_by")
-  VALUES (p_user_id, p_built_in_role, p_role_id, p_target_realm_id, p_created_by)
+  SELECT u."id", p_built_in_role, p_role_id, p_target_realm_id, p_created_by
+    FROM public."users" u
+   WHERE u."id" = p_user_id AND u."realm_id" = p_realm_id
   RETURNING public."admin_grants"."id"
 $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION "admin_grants_insert"(uuid, text, uuid, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "admin_grants_insert"(uuid, uuid, text, uuid, uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "admin_grants_revoke"(p_realm_id uuid, p_grant_id uuid)
 RETURNS TABLE ("id" uuid)
 LANGUAGE sql
@@ -294,7 +303,9 @@ CREATE FUNCTION "admin_roles_update"(
   p_realm_id uuid,
   p_role_id uuid,
   p_permission_ids jsonb,
-  p_disabled boolean
+  p_disabled boolean,
+  p_expected_permission_ids jsonb,
+  p_expected_disabled boolean
 )
 RETURNS TABLE ("id" uuid)
 LANGUAGE plpgsql
@@ -313,6 +324,14 @@ BEGIN
    WHERE ar."id" = p_role_id AND ar."realm_id" = p_realm_id
      FOR UPDATE;
   IF NOT FOUND THEN
+    RETURN;
+  END IF;
+  -- The role the caller read, under the lock: a change made since then is
+  -- never overwritten or merged into this one.
+  IF (p_expected_permission_ids IS NOT NULL
+        AND p_expected_permission_ids IS DISTINCT FROM v_current."permission_ids")
+     OR (p_expected_disabled IS NOT NULL
+        AND p_expected_disabled IS DISTINCT FROM (v_current."disabled_at" IS NOT NULL)) THEN
     RETURN;
   END IF;
   v_permissions_change := p_permission_ids IS NOT NULL
@@ -336,7 +355,7 @@ BEGIN
   RETURN QUERY SELECT p_role_id;
 END;
 $$;--> statement-breakpoint
-REVOKE ALL ON FUNCTION "admin_roles_update"(uuid, uuid, jsonb, boolean) FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "admin_roles_update"(uuid, uuid, jsonb, boolean, jsonb, boolean) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "admin_roles_delete"(p_realm_id uuid, p_role_id uuid)
 RETURNS TABLE ("id" uuid)
 LANGUAGE sql

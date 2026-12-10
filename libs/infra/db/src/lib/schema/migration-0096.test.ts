@@ -24,14 +24,14 @@ const MIGRATION_IDX = 96;
 const SIGNATURES = {
   admin_enrolments_issue: '"admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint)',
   admin_enrolments_reissue: '"admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint)',
-  admin_grants_insert: '"admin_grants_insert"(uuid, text, uuid, uuid, uuid)',
+  admin_grants_insert: '"admin_grants_insert"(uuid, uuid, text, uuid, uuid, uuid)',
   admin_grants_revoke: '"admin_grants_revoke"(uuid, uuid)',
   admin_credentials_remove: '"admin_credentials_remove"(uuid, uuid, uuid)',
   service_accounts_bind: '"service_accounts_bind"(uuid, text, uuid, uuid)',
   service_accounts_set_enabled: '"service_accounts_set_enabled"(uuid, uuid, boolean)',
   service_accounts_delete: '"service_accounts_delete"(uuid, uuid)',
   admin_roles_create: '"admin_roles_create"(uuid, text, jsonb)',
-  admin_roles_update: '"admin_roles_update"(uuid, uuid, jsonb, boolean)',
+  admin_roles_update: '"admin_roles_update"(uuid, uuid, jsonb, boolean, jsonb, boolean)',
   admin_roles_delete: '"admin_roles_delete"(uuid, uuid)',
 } as const;
 
@@ -139,7 +139,9 @@ describe('migration 0096 (the administration of admins)', () => {
     }
     const reissue = functionNamed('admin_enrolments_reissue');
     expect(reissue).toContain('NOT u."is_service_account"');
-    expect(reissue).toContain('SELECT 1 FROM public."service_accounts" s WHERE s."user_id" = u."id"');
+    expect(reissue).toContain(
+      'SELECT 1 FROM public."service_accounts" s WHERE s."user_id" = u."id"'
+    );
     expect(reissue).toContain('g."user_id" = u."id" AND g."revoked_at" IS NULL');
   });
 
@@ -151,7 +153,12 @@ describe('migration 0096 (the administration of admins)', () => {
     expect(remove).toContain('g."user_id" = u."id" AND g."revoked_at" IS NULL');
   });
 
-  it("revokes only a grant of an account of the realm, at the times a revocation sets", () => {
+  it('writes a grant only for an account of the realm the call names', () => {
+    const insert = functionNamed('admin_grants_insert');
+    expect(insert).toContain('WHERE u."id" = p_user_id AND u."realm_id" = p_realm_id');
+  });
+
+  it('revokes only a grant of an account of the realm, at the times a revocation sets', () => {
     const revoke = functionNamed('admin_grants_revoke');
     expect(revoke).toContain('g."revoked_at" IS NULL');
     expect(revoke).toContain(
@@ -163,6 +170,13 @@ describe('migration 0096 (the administration of admins)', () => {
   it("moves a role's live grants when what it gives changes, and deletes only a role no grant names", () => {
     const update = functionNamed('admin_roles_update');
     expect(update).toContain('FOR UPDATE');
+    // Nothing changes when the role moved since the caller read it.
+    expect(update).toContain(
+      'p_expected_permission_ids IS DISTINCT FROM v_current."permission_ids"'
+    );
+    expect(update).toContain(
+      'p_expected_disabled IS DISTINCT FROM (v_current."disabled_at" IS NOT NULL)'
+    );
     expect(update).toMatch(
       /UPDATE public\."admin_grants" g\s+SET "last_security_change_at" = greatest\(v_now, g\."last_security_change_at"\)\s+WHERE g\."role_id" = p_role_id AND g\."revoked_at" IS NULL/
     );
@@ -172,7 +186,7 @@ describe('migration 0096 (the administration of admins)', () => {
     );
   });
 
-  it("binds a service account only to an operator-made private_key_jwt client of the operator realm", () => {
+  it('binds a service account only to an operator-made private_key_jwt client of the operator realm', () => {
     const bind = functionNamed('service_accounts_bind');
     expect(bind).toContain('r."is_operator"');
     expect(bind).toContain('c."provisioned_by_operator"');

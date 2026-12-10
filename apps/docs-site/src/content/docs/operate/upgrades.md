@@ -2498,8 +2498,10 @@ and service accounts
 Migration 0096 adds the eleven `SECURITY DEFINER` functions those operations
 write through. The `admin` role keeps `SELECT` alone on `users`,
 `admin_grants`, `admin_roles` and `service_accounts`, and nothing on
-`admin_enrolments` or `user_credentials`: each function checks the realm and
-the kind of account it acts on, so an admin call writes nothing else. The
+`admin_enrolments` or `user_credentials`. Each function keeps a call to the
+realm it names and, where the operation acts on one kind of account (a
+person's or a service account's), to that kind; the realm rule of a grant
+stays with the triggers of migration 0043. The
 host's `break-glass enrol-admin` and `service-accounts` commands write
 through the same functions, as the tables' owner. The migration adds no
 column and takes no lock a request waits for.
@@ -2513,10 +2515,10 @@ applies the grants by hand applies, before the new version starts:
 GRANT EXECUTE ON FUNCTION "admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "admin_credentials_remove"(uuid, uuid, uuid) TO <admin_role>;
-GRANT EXECUTE ON FUNCTION "admin_grants_insert"(uuid, text, uuid, uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_grants_insert"(uuid, uuid, text, uuid, uuid, uuid) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "admin_grants_revoke"(uuid, uuid) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "admin_roles_create"(uuid, text, jsonb) TO <admin_role>;
-GRANT EXECUTE ON FUNCTION "admin_roles_update"(uuid, uuid, jsonb, boolean) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "admin_roles_update"(uuid, uuid, jsonb, boolean, jsonb, boolean) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "admin_roles_delete"(uuid, uuid) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "service_accounts_bind"(uuid, text, uuid, uuid) TO <admin_role>;
 GRANT EXECUTE ON FUNCTION "service_accounts_set_enabled"(uuid, uuid, boolean) TO <admin_role>;

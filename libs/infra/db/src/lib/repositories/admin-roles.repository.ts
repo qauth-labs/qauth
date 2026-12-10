@@ -73,6 +73,12 @@ export interface AdminRoleChanges {
   readonly permissionIds?: readonly string[];
   /** `true` disables the role, `false` enables it again. */
   readonly disabled?: boolean;
+  /**
+   * The role as the caller read it (#1320): when given, nothing changes, and
+   * `update` answers `undefined`, unless the role still lists exactly these
+   * permissions, in this order, and is disabled as this says, under the lock.
+   */
+  readonly expected?: { readonly permissionIds: readonly string[]; readonly disabled: boolean };
 }
 
 /**
@@ -103,7 +109,7 @@ export interface AdminRolesRepository {
    * whether it is disabled. Takes effect on the next request.
    *
    * @returns the role as stored, or `undefined` when the realm has no role
-   *   with this id
+   *   with this id, or it is no longer the `expected` one
    * @throws BadRequestError when a permission id is unknown or retired, or
    *   when the repository has no catalog
    */
@@ -250,7 +256,7 @@ export function createAdminRolesRepository(
       // reads it, ADR-019 Decision 7). Revoked grants give nothing, so they
       // keep the time of their revocation.
       const { rows } = await db.execute<{ id: string }>(
-        sql`select "id" from "admin_roles_update"(${realmId}::uuid, ${roleId}::uuid, ${permissionIds === undefined ? null : JSON.stringify(permissionIds)}::jsonb, ${changes.disabled ?? null}::boolean)`
+        sql`select "id" from "admin_roles_update"(${realmId}::uuid, ${roleId}::uuid, ${permissionIds === undefined ? null : JSON.stringify(permissionIds)}::jsonb, ${changes.disabled ?? null}::boolean, ${changes.expected === undefined ? null : JSON.stringify(changes.expected.permissionIds)}::jsonb, ${changes.expected?.disabled ?? null}::boolean)`
       );
       if (rows[0] === undefined) return undefined;
       const [row] = await db

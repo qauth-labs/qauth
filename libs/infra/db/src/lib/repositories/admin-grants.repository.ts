@@ -43,6 +43,11 @@ export interface NewAdminGrant {
   readonly targetRealmId: string | null;
   /** The admin who creates it; `null` for the operator CLI or QAuth itself. */
   readonly createdBy: string | null;
+  /**
+   * The realm the caller acts in (#1320): the account must live in it, or
+   * nothing is written. Absent, the account's own realm.
+   */
+  readonly realmId?: string;
 }
 
 /** A grant that gives its role's permissions now, with the custom role it names. */
@@ -254,6 +259,9 @@ export function createAdminGrantsRepository(
       if (account === undefined) {
         throw new BadRequestError('An admin grant is for an account that exists');
       }
+      if (grant.realmId !== undefined && grant.realmId.toLowerCase() !== account.realmId) {
+        throw new BadRequestError('An admin grant is for an account of the realm it is written in');
+      }
       if (grant.targetRealmId === null) {
         if (!account.isOperator) {
           throw new BadRequestError(
@@ -309,7 +317,7 @@ export function createAdminGrantsRepository(
         // grant through a table grant. The triggers of migration 0043 keep
         // the realm rule and the times whoever writes.
         const { rows } = await db.execute<{ id: string }>(
-          sql`select "id" from "admin_grants_insert"(${grant.userId}::uuid, ${role.builtInRole}::text, ${role.roleId}::uuid, ${grant.targetRealmId}::uuid, ${grant.createdBy}::uuid)`
+          sql`select "id" from "admin_grants_insert"(${account.realmId}::uuid, ${grant.userId}::uuid, ${role.builtInRole}::text, ${role.roleId}::uuid, ${grant.targetRealmId}::uuid, ${grant.createdBy}::uuid)`
         );
         const id = rows[0]?.id;
         const [row] =
