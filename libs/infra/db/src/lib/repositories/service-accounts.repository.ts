@@ -9,7 +9,7 @@ import { and, asc, eq, type InferSelectModel, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { DbClient } from '../../types';
-import { oauthClients, realms, users } from '../schema/core';
+import { oauthClients, realms } from '../schema/core';
 import {
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_PATTERN,
@@ -149,6 +149,14 @@ export interface ServiceAccountsRepository {
    * client no service account binds.
    */
   endTokensOfClient(realmId: string, clientRowId: string, tx?: DbClient): Promise<number>;
+
+  /**
+   * Delete the service account, its OAuth client and its account, with
+   * everything that hangs off them (its admin grants among them), through
+   * `service_accounts_delete` (migration 0096). `false` when the realm holds
+   * no such service account.
+   */
+  delete(realmId: string, id: string, tx?: DbClient): Promise<boolean>;
 }
 
 /** A uuid, as Postgres prints and takes it; anything else names no row. */
@@ -266,12 +274,6 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
           );
         }
         try {
-          // The account: no credential, so it signs in nowhere, and marked a
-          // service account's for good.
-          const [user] = await db
-            .insert(users)
-            .values({ realmId: realm.id, isServiceAccount: true })
-            .returning({ id: users.id });
           const [client] = await db
             .insert(oauthClients)
             .values({
@@ -294,17 +296,20 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
               enabled: true,
             })
             .returning({ id: oauthClients.id, clientId: oauthClients.clientId });
-          const [serviceAccount] = await db
-            .insert(serviceAccounts)
-            .values({
-              realmId: realm.id,
-              name: input.name,
-              userId: user.id,
-              clientId: client.id,
-              createdBy: input.createdBy,
-            })
-            .returning();
-          return { serviceAccount, userId: user.id, client };
+          // The account (no credential, so it signs in nowhere, and marked a
+          // service account's for good) and the row that binds it to the
+          // client, through the function of migration 0096: the admin role
+          // writes no account and no service account through a table grant.
+          const { rows } = await db.execute<{ id: string; user_id: string }>(
+            sql`select "id", "user_id" from "service_accounts_bind"(${realm.id}::uuid, ${input.name}::text, ${client.id}::uuid, ${input.createdBy}::uuid)`
+          );
+          const bound = rows[0];
+          const serviceAccount =
+            bound === undefined ? undefined : await findOne(db, realm.id, eq(serviceAccounts.id, bound.id));
+          if (bound === undefined || serviceAccount === undefined) {
+            throw new Error('The service account was not written');
+          }
+          return { serviceAccount, userId: bound.user_id, client };
         } catch (error) {
           if (isUniqueConstraintError(error)) {
             throw new UniqueConstraintError(
@@ -349,23 +354,24 @@ export function createServiceAccountsRepository(defaultDb: DbClient): ServiceAcc
 
     async setEnabled(realmId, id, enabled, tx) {
       if (!isId(realmId) || !isId(id)) return undefined;
-      const write = async (db: DbClient): Promise<ServiceAccount | undefined> => {
-        const [row] = await db
-          .update(serviceAccounts)
-          .set({ enabled })
-          .where(and(eq(serviceAccounts.realmId, realmId), eq(serviceAccounts.id, id)))
-          .returning();
-        if (row === undefined) return undefined;
-        // The account goes with it: disabling it ends what it was issued
-        // (`users.not_valid_before`, migration 0044's triggers), and nothing
-        // issued before comes back when it is enabled again.
-        await db
-          .update(users)
-          .set({ enabled })
-          .where(and(eq(users.realmId, realmId), eq(users.id, row.userId)));
-        return row;
-      };
-      return tx === undefined ? defaultDb.transaction(write) : write(tx);
+      const db = tx ?? defaultDb;
+      // The account goes with it, through the function of migration 0096:
+      // disabling it ends what it was issued (`users.not_valid_before`,
+      // migration 0044's triggers), and nothing issued before comes back when
+      // it is enabled again.
+      const { rows } = await db.execute<{ id: string }>(
+        sql`select "id" from "service_accounts_set_enabled"(${realmId}::uuid, ${id}::uuid, ${enabled}::boolean)`
+      );
+      if (rows[0] === undefined) return undefined;
+      return findOne(db, realmId, eq(serviceAccounts.id, id));
+    },
+
+    async delete(realmId, id, tx) {
+      if (!isId(realmId) || !isId(id)) return false;
+      const { rows } = await (tx ?? defaultDb).execute<{ id: string }>(
+        sql`select "id" from "service_accounts_delete"(${realmId}::uuid, ${id}::uuid)`
+      );
+      return rows[0] !== undefined;
     },
 
     async endTokensOfClient(realmId, clientRowId, tx) {

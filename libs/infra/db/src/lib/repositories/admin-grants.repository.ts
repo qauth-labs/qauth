@@ -19,7 +19,6 @@ import {
 import type { DbClient } from '../../types';
 import { adminGrants, adminRoles } from '../schema/admin-grants';
 import { realms, users } from '../schema/core';
-import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 import {
   type AdminRole,
   type AdminRolesRepositoryOptions,
@@ -149,6 +148,25 @@ export interface AdminGrantsRepository {
    *   account of `realmId` has this id
    */
   revoke(realmId: string, grantId: string, tx?: DbClient): Promise<AdminGrant | undefined>;
+
+  /**
+   * The live grants held by the accounts of `realmId`, on any target, oldest
+   * first (#1320): the realm's admins, as the admin API lists them. Read as
+   * {@link listLive} reads them (a grant naming a disabled custom role gives
+   * nothing, so it is not listed), with the account's state; a grant another
+   * realm's account holds on `realmId` is not one of them.
+   */
+  listHeldInRealm(realmId: string, tx?: DbClient): Promise<TargetAdminGrant[]>;
+
+  /**
+   * How many grants name the custom role `roleId`, live and revoked (#1320):
+   * a role a grant names, a revoked one included, is kept, since the
+   * two-admin rule reads every grant an account held.
+   */
+  countByRole(
+    roleId: string,
+    tx?: DbClient
+  ): Promise<{ readonly live: number; readonly revoked: number }>;
 
   /**
    * Record that the account's credentials, identifier or contact address
@@ -286,15 +304,16 @@ export function createAdminGrantsRepository(
       }
 
       try {
-        const [row] = await db
-          .insert(adminGrants)
-          .values({
-            userId: grant.userId,
-            ...role,
-            targetRealmId: grant.targetRealmId,
-            createdBy: grant.createdBy,
-          })
-          .returning();
+        // Through the function of migration 0096: the admin role writes no
+        // grant through a table grant. The triggers of migration 0043 keep
+        // the realm rule and the times whoever writes.
+        const { rows } = await db.execute<{ id: string }>(
+          sql`select "id" from "admin_grants_insert"(${grant.userId}::uuid, ${role.builtInRole}::text, ${role.roleId}::uuid, ${grant.targetRealmId}::uuid, ${grant.createdBy}::uuid)`
+        );
+        const id = rows[0]?.id;
+        const [row] =
+          id === undefined ? [] : await db.select().from(adminGrants).where(eq(adminGrants.id, id));
+        if (row === undefined) throw new Error('The admin grant was not written');
         return row;
       } catch (error) {
         if (isUniqueConstraintError(error)) {
@@ -388,19 +407,60 @@ export function createAdminGrantsRepository(
     async revoke(realmId, grantId, tx) {
       if (!isAdminRecordId(realmId) || !isAdminRecordId(grantId)) return undefined;
       const db = tx ?? defaultDb;
-      // `greatest` keeps both times at or after the last change, which is at
-      // or after the creation time; the epoch-ms default rounds to the second,
-      // and the trigger `admin_grants_revoke_only` refuses a time that moves
-      // back.
-      const now = sql`greatest(${EPOCH_MS_NOW}, ${adminGrants.lastSecurityChangeAt})`;
-      const [row] = await db
-        .update(adminGrants)
-        .set({ revokedAt: now, lastSecurityChangeAt: now })
-        .where(
-          and(eq(adminGrants.id, grantId), isNull(adminGrants.revokedAt), heldInRealm(db, realmId))
-        )
-        .returning();
+      // Through the function of migration 0096, which sets both times to
+      // `greatest(now, last_security_change_at)`, at or after the last change:
+      // the trigger `admin_grants_revoke_only` refuses a time that moves back.
+      // Only a grant of an account of `realmId`.
+      const { rows } = await db.execute<{ id: string }>(
+        sql`select "id" from "admin_grants_revoke"(${realmId}::uuid, ${grantId}::uuid)`
+      );
+      const id = rows[0]?.id;
+      if (id === undefined) return undefined;
+      const [row] = await db.select().from(adminGrants).where(eq(adminGrants.id, id));
       return row;
+    },
+
+    async listHeldInRealm(realmId, tx) {
+      if (!isAdminRecordId(realmId)) return [];
+      const db = tx ?? defaultDb;
+      const rows = await db
+        .select({
+          grant: getTableColumns(adminGrants),
+          role: getTableColumns(adminRoles),
+          account: {
+            realmId: users.realmId,
+            enabled: users.enabled,
+            notValidBefore: users.notValidBefore,
+            createdAt: users.createdAt,
+            isServiceAccount: users.isServiceAccount,
+          },
+        })
+        .from(adminGrants)
+        .innerJoin(users, eq(users.id, adminGrants.userId))
+        .leftJoin(adminRoles, eq(adminRoles.id, adminGrants.roleId))
+        .where(
+          and(
+            eq(users.realmId, realmId),
+            isNull(adminGrants.revokedAt),
+            or(isNull(adminGrants.roleId), isNull(adminRoles.disabledAt))
+          )
+        )
+        .orderBy(asc(adminGrants.createdAt), asc(adminGrants.id));
+      return rows.map((row) => ({
+        grant: row.grant,
+        role: row.grant.roleId === null ? null : row.role,
+        account: row.account,
+      }));
+    },
+
+    async countByRole(roleId, tx) {
+      if (!isAdminRecordId(roleId)) return { live: 0, revoked: 0 };
+      const rows = await (tx ?? defaultDb)
+        .select({ revokedAt: adminGrants.revokedAt })
+        .from(adminGrants)
+        .where(eq(adminGrants.roleId, roleId));
+      const live = rows.filter((row) => row.revokedAt === null).length;
+      return { live, revoked: rows.length - live };
     },
 
     async recordSecurityChange(realmId, userId, tx) {

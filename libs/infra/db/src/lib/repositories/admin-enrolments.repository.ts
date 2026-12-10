@@ -5,7 +5,6 @@ import { and, eq, gt, type InferSelectModel, isNull, lte, sql } from 'drizzle-or
 import type { DbClient } from '../../types';
 import { uuidv7 } from '../events/uuidv7';
 import { adminEnrolments } from '../schema/admin-enrolments';
-import { users } from '../schema/core';
 
 /** A stored admin enrolment (issue #602): never its token, only the token's hash. */
 export type AdminEnrolment = InferSelectModel<typeof adminEnrolments>;
@@ -94,6 +93,27 @@ export interface IssuedAdminEnrolment {
   readonly token: string;
 }
 
+/** A new enrolment for an admin account that exists, as {@link AdminEnrolmentsRepository.reissue} takes it. */
+export interface ReissuedAdminEnrolmentInput {
+  /** The realm the account lives in. */
+  readonly realmId: string;
+  /** The admin account: a person's account of the realm that holds an admin grant not revoked. */
+  readonly userId: string;
+  /** Epoch ms: when the token is made. */
+  readonly createdAt: number;
+  /** Epoch ms: from this moment the token is refused. After `createdAt`, within a day. */
+  readonly expiresAt: number;
+}
+
+/** What {@link AdminEnrolmentsRepository.reissue} wrote, and the token it made. */
+export interface ReissuedAdminEnrolment {
+  /** The new enrolment's id. */
+  readonly enrolmentId: string;
+  readonly expiresAt: number;
+  /** The token, base64url: the only copy. Put it in the enrolment URL and keep it nowhere. */
+  readonly token: string;
+}
+
 /**
  * An enrolment whose token may still be redeemed, as
  * {@link AdminEnrolmentsRepository.findRedeemable} reads it: never its hash.
@@ -134,6 +154,18 @@ export interface AdminEnrolmentsRepository {
    * is written. Pass a transaction to write both with the account's grant.
    */
   issue(enrolment: NewAdminEnrolment, tx?: DbClient): Promise<IssuedAdminEnrolment>;
+
+  /**
+   * Replace the enrolment of an admin account that exists with a new one
+   * (#1320): a token of {@link ADMIN_ENROLMENT_TOKEN_BYTES} random bytes, of
+   * which only the hash is written, through `admin_enrolments_reissue`
+   * (migration 0096). The account's earlier enrolment, used or not, is gone.
+   *
+   * @throws a check violation (`admin_enrolments_reissue`) when the account
+   *   is not a person's account of the realm holding an admin grant not
+   *   revoked, or the enrolment does not expire within a day after it is made
+   */
+  reissue(input: ReissuedAdminEnrolmentInput, tx?: DbClient): Promise<ReissuedAdminEnrolment>;
 
   /**
    * The operator-realm split's database side (#694, ADR-019 Decision 1), in
@@ -210,6 +242,15 @@ export interface AdminEnrolmentsRepository {
   findByUser(realmId: string, userId: string, tx?: DbClient): Promise<AdminEnrolment | undefined>;
 }
 
+/** A fresh token and its stored hash; the token's bytes are wiped once hashed. */
+function newToken(): { token: string; tokenHash: Buffer } {
+  const bytes = randomBytes(ADMIN_ENROLMENT_TOKEN_BYTES);
+  const token = bytes.toString('base64url');
+  const tokenHash = createHash('sha256').update(bytes).digest();
+  bytes.fill(0);
+  return { token, tokenHash };
+}
+
 /**
  * @param defaultDb - the database a call without a transaction runs on
  */
@@ -224,38 +265,52 @@ export function createAdminEnrolmentsRepository(defaultDb: DbClient): AdminEnrol
       if (!UUID.test(enrolment.realmId) || !UUID.test(enrolment.accountId)) {
         throw new RangeError('An admin enrolment names its realm and account by id');
       }
-      const bytes = randomBytes(ADMIN_ENROLMENT_TOKEN_BYTES);
-      const token = bytes.toString('base64url');
-      const tokenHash = createHash('sha256').update(bytes).digest();
-      bytes.fill(0);
-      const write = async (db: DbClient): Promise<IssuedAdminEnrolment> => {
-        // No credential row: the account cannot sign in until the enrolment
-        // step registers its first passkey (#621).
-        const [account] = await db
-          .insert(users)
-          .values({
-            id: enrolment.accountId,
-            realmId: enrolment.realmId,
-            createdAt: enrolment.createdAt,
-            updatedAt: enrolment.createdAt,
-          })
-          .returning({ id: users.id, realmId: users.realmId, createdAt: users.createdAt });
-        const [row] = await db
-          .insert(adminEnrolments)
-          .values({
-            realmId: enrolment.realmId,
-            userId: enrolment.accountId,
-            tokenHash,
-            createdAt: enrolment.createdAt,
-            expiresAt: enrolment.expiresAt,
-          })
-          .returning();
-        if (account === undefined || row === undefined) {
-          throw new Error('The admin enrolment was not written');
-        }
-        return { account, enrolment: row, token };
+      const { token, tokenHash } = newToken();
+      // No credential row: the account cannot sign in until the enrolment
+      // step registers its first passkey (#621). Through the function of
+      // migration 0096, which the admin role executes and the host's command
+      // runs as the owner, so both write alike.
+      const { rows } = await (tx ?? defaultDb).execute<{
+        enrolment_id: string;
+        account_created_at: number | string;
+      }>(
+        sql`select "enrolment_id", "account_created_at" from "admin_enrolments_issue"(${enrolment.realmId}::uuid, ${enrolment.accountId}::uuid, ${tokenHash}, ${enrolment.createdAt}::bigint, ${enrolment.expiresAt}::bigint)`
+      );
+      const [row] = rows;
+      if (row === undefined) throw new Error('The admin enrolment was not written');
+      return {
+        account: {
+          id: enrolment.accountId,
+          realmId: enrolment.realmId,
+          createdAt: Number(row.account_created_at),
+        },
+        enrolment: {
+          id: row.enrolment_id,
+          realmId: enrolment.realmId,
+          userId: enrolment.accountId,
+          tokenHash,
+          createdAt: enrolment.createdAt,
+          expiresAt: enrolment.expiresAt,
+          usedAt: null,
+        },
+        token,
       };
-      return tx === undefined ? defaultDb.transaction(write) : write(tx);
+    },
+
+    async reissue(input, tx) {
+      if (!(input.expiresAt > input.createdAt)) {
+        throw new RangeError('An admin enrolment expires after it is made');
+      }
+      if (!UUID.test(input.realmId) || !UUID.test(input.userId)) {
+        throw new RangeError('An admin enrolment names its realm and account by id');
+      }
+      const { token, tokenHash } = newToken();
+      const { rows } = await (tx ?? defaultDb).execute<{ enrolment_id: string }>(
+        sql`select "enrolment_id" from "admin_enrolments_reissue"(${input.realmId}::uuid, ${input.userId}::uuid, ${tokenHash}, ${input.createdAt}::bigint, ${input.expiresAt}::bigint)`
+      );
+      const [row] = rows;
+      if (row === undefined) throw new Error('The admin enrolment was not written');
+      return { enrolmentId: row.enrolment_id, expiresAt: input.expiresAt, token };
     },
 
     async splitOperatorRealm(split, tx) {

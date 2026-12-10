@@ -114,16 +114,20 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   admin_audit_log: { admin: SI },
   admin_audit_log_checkpoints: { admin: S },
   // One-time admin enrolments (#602): written by the host's break-glass
-  // command as the owner. `web`, which serves the enrolment step of the
+  // command as the owner, and by the admin API through migration 0096's
+  // functions alone (#1320). `web`, which serves the enrolment step of the
   // Interaction API (#621), reads whether a token may still be redeemed and
   // redeems it, once, through the conditional update the trigger
   // `admin_enrolments_use_once` guards. It inserts and deletes nothing.
   admin_enrolments: { web: SU },
   // Who administers (#510): read on every admin request and at sign-in and
-  // token issuance, written by no role yet. A security change of an account
-  // moves its grants' last_security_change_at through migration 0074's
-  // function, never through UPDATE (#521).
+  // token issuance. A security change of an account moves its grants'
+  // last_security_change_at through migration 0074's function, never through
+  // UPDATE (#521). The admin API grants and revokes through migration 0096's
+  // functions alone (#1320, FUNCTION_GRANTS below), and holds no write here.
   admin_grants: { web: S, api: S, admin: S },
+  // Custom admin roles (#510): the admin API creates, changes and deletes a
+  // realm's through migration 0096's functions alone (#1320).
   admin_roles: { web: S, api: S, admin: S },
   // The developer API's client API keys.
   api_keys: { api: SIU },
@@ -203,7 +207,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // request, and the admin API, on `admin`, reads a caller's on every call.
   // `web` reads it too, as it reads `admin_grants`: the approval page (#617)
   // resolves its approver as the admin API resolves a caller. Written by no
-  // role: the host's `service-accounts` command writes it as the owner.
+  // role through a table grant: the host's `service-accounts` command writes
+  // it as the owner, and the admin API (#1320) through migration 0096's
+  // functions alone, as the command does.
   service_accounts: { web: S, api: S, admin: S },
   // An account's deletion through the admin API (#681) ends its sessions as
   // every revocation does: it deletes and returns their registry rows.
@@ -390,6 +396,26 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // DELETE on `users`.
   '"users_lock_for_deletion"(uuid, uuid)': ['admin'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
+  // The administration of admins through the admin API (migration 0096,
+  // #1320): an admin account with its one-time enrolment, a new enrolment for
+  // one, the removal of one of its credentials, a grant written and one
+  // revoked, a custom admin role created, changed and deleted (a change of
+  // what it gives moves its live grants' last_security_change_at, #521), and a
+  // service account bound to its client, switched and deleted. Each refuses
+  // what its own guard does not hold, whoever calls it. `admin` writes no
+  // account, enrolment, credential, grant, role or service account through a
+  // table grant.
+  '"admin_enrolments_issue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
+  '"admin_enrolments_reissue"(uuid, uuid, bytea, bigint, bigint)': ['admin'],
+  '"admin_credentials_remove"(uuid, uuid, uuid)': ['admin'],
+  '"admin_grants_insert"(uuid, text, uuid, uuid, uuid)': ['admin'],
+  '"admin_grants_revoke"(uuid, uuid)': ['admin'],
+  '"admin_roles_create"(uuid, text, jsonb)': ['admin'],
+  '"admin_roles_update"(uuid, uuid, jsonb, boolean)': ['admin'],
+  '"admin_roles_delete"(uuid, uuid)': ['admin'],
+  '"service_accounts_bind"(uuid, text, uuid, uuid)': ['admin'],
+  '"service_accounts_set_enabled"(uuid, uuid, boolean)': ['admin'],
+  '"service_accounts_delete"(uuid, uuid)': ['admin'],
   // The realm lifecycle operations of the admin API (migration 0088, #694):
   // a realm's deletion, never the operator realm's; the removal of a realm's
   // endpoint host, never its issuer host; and the operator-realm split, only
