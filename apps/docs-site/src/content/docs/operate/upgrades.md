@@ -2009,8 +2009,13 @@ previous release ignored the member. This release refuses a value the realm
 does not sign ID tokens with, at dynamic registration with
 `invalid_client_metadata`: a client library that sends its default, such as
 `RS256` to a realm without an RS256 key, registered before and is now refused.
-Such a client registers without the member, or with an algorithm that the
-realm's discovery document lists in `id_token_signing_alg_values_supported`.
+Such a client registers without the member, or with an algorithm the realm
+signs ID tokens with now: that of one of its active `token_signing` keys, or
+an ML-DSA set it holds an active key of. The realm's discovery document lists
+each of these in `id_token_signing_alg_values_supported`, but it also lists
+the algorithm of a retired key that still verifies, such as `EdDSA` while a
+realm that moved to P-384 still publishes its Ed25519 key, and registration
+refuses that one.
 A client registered before the upgrade holds no value and gets the ID tokens
 it got before. During a rolling upgrade, a node of the previous release still
 registers such a client and ignores the member.
@@ -2496,8 +2501,9 @@ you upgrade:
 - **Client authentication.** It comes from
   `token_endpoint_auth_methods_supported`, else `token_endpoint_auth_method`,
   else `none`, and QAuth picks `private_key_jwt` when the document offers it;
-  the document must then publish `jwks` or `jwks_uri`. A document that
-  declares `private_key_jwt` without keys, offers only methods QAuth does not
+  the document must then publish `jwks`, or a `jwks_uri` that is an absolute
+  `https` URL. A document that declares `private_key_jwt` with neither `jwks`
+  nor an `https` `jwks_uri`, offers only methods QAuth does not
   support (such as `client_secret_basic`), or names a
   `token_endpoint_auth_method` its `token_endpoint_auth_methods_supported`
   does not list, is refused with `invalid_client`; the previous release made
@@ -2550,10 +2556,14 @@ sees:
   `account_selection_required`, and a hint that names no signed-in account
   `login_required`. `prompt=select_account` is accepted and leads to the
   sign-in page; discovery does not list it.
-- **A sign-out ends only the accounts it names.** RP-initiated logout with a
-  valid `id_token_hint`, the hosted account page, `POST /auth/logout` and "Not
-  you?" end that account's sessions, and the session cookie is cleared only
-  when no account is left on it.
+- **A sign-out ends only the sessions it names.** RP-initiated logout with a
+  valid `id_token_hint` ends the one session the hint names by its `sid`; the
+  account's sessions in other browsers stay signed in. The hosted account
+  page and "Not you?" each end one session too.
+  `POST /auth/logout` ends every hosted session of the account, in every
+  browser, and revokes its refresh tokens. The browser's other accounts stay
+  signed in, and the session cookie is cleared only when no account is left
+  on it.
 - **A sign-in asked for again** (`prompt=login`, a `max_age` or a dangerous
   scope) to an account the browser holds ends its older session as `reset`,
   which sends a back-channel logout to each app that session signed in to.
@@ -2594,7 +2604,9 @@ RS256 token key, and the RS256 event, federation, trust anchor and upstream
 keys it makes. A configured or imported RSA key still needs 2048 bits. At
 every boot the signer logs a warning for each published RSA key under 3072
 bits that is `active` or `next`, in every realm, with its realm, purpose,
-`kid` and length, and its variable when a key variable set it. Nothing needs
+`kid` and length, and its variable when a key variable set it. The first 20
+such keys get a line each, and one more line counts the rest, so a
+deployment with more than 20 does not see every `kid` in the log. Nothing needs
 doing for the upgrade. To clear a warning, rotate the key, which makes a
 3072-bit one, or configure or import a key of at least 3072 bits; the
 `token_signing` keys rotate on their own.
