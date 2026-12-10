@@ -8,8 +8,9 @@ import { loadPages, selectApps, WORKSPACE_ROOT } from './src/registry.js';
  * The UI checks (#557). `UI_CHECKS_APP` names the projects whose registered pages
  * (`pages.json`) a run checks; each UI project's `ui-checks` target sets its own name, so CI's
  * `nx affected -t ui-checks` checks the projects a change reaches. Each named app's server is
- * started, and five suites run on its pages: `a11y`, `keyboard`, `phone`, `visual` and `links`.
- * With no app named, the run is the checks' own tests (`self-test`), on the pages in fixtures/.
+ * started, and seven suites run on its pages: `a11y`, `keyboard`, `phone`, `visual` and `links`
+ * on every page, `no-js` and `size` on its ceremony pages (ADR-020 §5 criterion 5). With no app
+ * named, the run is the checks' own tests (`self-test`), on the pages in fixtures/.
  *
  * Chromium only, at the version `@playwright/test` pins. No retries: a check that passes only on
  * a second try is a flaky check, and CI should say so.
@@ -24,7 +25,15 @@ const OUTPUT = join(
   apps.length > 0 ? apps.map((app) => app.project).join('+') : 'self-test'
 );
 
-export const PAGE_SUITES = ['a11y', 'keyboard', 'phone', 'visual', 'links'] as const;
+export const PAGE_SUITES = [
+  'a11y',
+  'keyboard',
+  'phone',
+  'visual',
+  'links',
+  'no-js',
+  'size',
+] as const;
 
 export default defineConfig({
   testDir: './e2e',
@@ -63,7 +72,7 @@ export default defineConfig({
   projects:
     apps.length > 0
       ? PAGE_SUITES.map((name) => ({ name, testMatch: `${name}.e2e.ts` }))
-      : [{ name: 'self-test', testMatch: 'self-test.e2e.ts' }],
+      : [{ name: 'self-test', testMatch: /self-test(?:-[a-z-]+)?\.e2e\.ts$/ }],
   webServer: apps.map((app) => ({
     name: app.project,
     command: app.server.command,
