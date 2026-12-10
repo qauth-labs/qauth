@@ -155,9 +155,14 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
   const name = text(strings.name);
   const footer = text(strings.footer);
 
+  const darkMode = brand['darkMode'] !== 'disabled';
   const logoBlock = isObject(brand['logo']) ? brand['logo'] : undefined;
   const light = sameOriginImage(logoBlock?.['light'] as Asset | undefined, context.host);
-  const dark = light && sameOriginImage(logoBlock?.['dark'] as Asset | undefined, context.host);
+  // A page that stays light never shows the dark logo, so it does not load it.
+  const dark =
+    light && darkMode
+      ? sameOriginImage(logoBlock?.['dark'] as Asset | undefined, context.host)
+      : undefined;
 
   const linkBlock = isObject(brand['links']) ? brand['links'] : {};
   const links: PageLink[] = [];
@@ -171,6 +176,6 @@ export function pageBrand(brand: Brand | undefined, context: PageBrandContext): 
     ...(footer === undefined ? {} : { footer }),
     ...(light === undefined ? {} : { logo: dark === undefined ? { light } : { light, dark } }),
     links,
-    darkMode: brand['darkMode'] !== 'disabled',
+    darkMode,
   };
 }

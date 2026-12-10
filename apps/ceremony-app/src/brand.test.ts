@@ -65,6 +65,16 @@ describe('the brand a page shows', () => {
     ]);
   });
 
+  it('shows no dark logo in a realm with dark mode off', () => {
+    const logo = {
+      light: { url: '/logo.svg', width: 10, height: 10 },
+      dark: { url: '/logo-dark.svg', width: 10, height: 10 },
+    };
+    expect(pageBrand({ font: 'system', darkMode: 'disabled', logo }, context).logo).toEqual({
+      light: { src: '/logo.svg', width: 10, height: 10 },
+    });
+  });
+
   it('shows the dark logo only beside a light one', () => {
     const dark = { url: '/logo-dark.svg', width: 10, height: 10 };
     expect(
