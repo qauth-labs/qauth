@@ -37,7 +37,9 @@ export type LoginErrorCode =
   /** The ID token failed a check; `reason` says which. */
   | 'id_token_invalid'
   /** The issuer's keys could not be read to verify the ID token. */
-  | 'jwks_unavailable';
+  | 'jwks_unavailable'
+  /** The client asks for DPoP-bound tokens, and the token endpoint issued unbound ones. */
+  | 'dpop_unsupported';
 
 /** The check an ID token failed (`test-vectors/client/id-token.json`). */
 export type IdTokenFailure =
@@ -72,6 +74,7 @@ const MESSAGES: Record<LoginErrorCode, string> = {
   invalid_token_response: 'the token endpoint answer is not a valid token response',
   id_token_invalid: 'the ID token is not valid',
   jwks_unavailable: "the issuer's signing keys could not be read",
+  dpop_unsupported: 'the token endpoint did not bind the tokens to the DPoP key',
 };
 
 /**
@@ -140,6 +143,215 @@ export class LoginError extends Error {
     if (oauthError !== undefined) this.oauthError = oauthError;
     if (options.upstreamStatus !== undefined) this.upstreamStatus = options.upstreamStatus;
     this.status = REQUEST_SIDE.has(code) ? 400 : 502;
+  }
+}
+
+/**
+ * Why a call to the token or revocation endpoint failed (#676): a refresh, a
+ * token exchange, a revocation. The OAuth error codes are the server's
+ * (RFC 6749 §5.2, RFC 8693 §2.2.2, RFC 8707 §2, RFC 9449 §7.1); the others are
+ * the SDK's own.
+ */
+export type TokenErrorCode =
+  /** The server refused the request as malformed, or the SDK did before sending it; `reason` says why for the SDK's own. */
+  | 'invalid_request'
+  /** The server did not accept the client's authentication. */
+  | 'invalid_client'
+  /** The refresh token, or the grant, is no longer valid: expired, revoked or used. */
+  | 'invalid_grant'
+  /** The client may not use this grant. */
+  | 'unauthorized_client'
+  /** The server does not support this grant. */
+  | 'unsupported_grant_type'
+  /** The scope asked for is wider than the grant, or unknown. */
+  | 'invalid_scope'
+  /** The resource or audience asked for is not one the token may be for. */
+  | 'invalid_target'
+  /** The DPoP proof was refused, also after a retry with the server's nonce. */
+  | 'invalid_dpop_proof'
+  /** Any other refusal; `oauthError` holds the server's code when it sent a well-formed one. */
+  | 'server_error'
+  /** A call to the authorization server did not complete. */
+  | 'network_error'
+  /** The authorization server's metadata could not be read, or lacks the endpoint. */
+  | 'discovery_failed'
+  /** The answer is not a valid token response. */
+  | 'invalid_token_response';
+
+/** What the SDK refused before sending a token request (`invalid_request`). */
+export type TokenRequestProblem =
+  /** RFC 8693 §2.1: `actor_token` without `actor_token_type`. */
+  | 'missing_actor_token_type'
+  /** RFC 8693 §2.1: `actor_token_type` without `actor_token`. */
+  | 'actor_token_type_without_actor_token'
+  /** A token, a token type, a scope or a target that cannot be sent. */
+  | 'invalid_parameter';
+
+const TOKEN_MESSAGES: Record<TokenErrorCode, string> = {
+  invalid_request: 'the token request is not valid',
+  invalid_client: 'the authorization server did not accept the client authentication',
+  invalid_grant: 'the grant is no longer valid',
+  unauthorized_client: 'the client may not use this grant',
+  unsupported_grant_type: 'the authorization server does not support this grant',
+  invalid_scope: 'the requested scope is not valid for this grant',
+  invalid_target: 'the requested resource or audience is not valid for this grant',
+  invalid_dpop_proof: 'the authorization server refused the DPoP proof',
+  server_error: 'the authorization server refused the request',
+  network_error: 'a call to the authorization server did not complete',
+  discovery_failed: "the authorization server's metadata could not be used",
+  invalid_token_response: 'the token endpoint answer is not a valid token response',
+};
+
+/** The server's codes that keep their own {@link TokenErrorCode}; any other is `server_error`. */
+const KNOWN_TOKEN_ERRORS: ReadonlySet<string> = new Set([
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unauthorized_client',
+  'unsupported_grant_type',
+  'invalid_scope',
+  'invalid_target',
+  'invalid_dpop_proof',
+]);
+
+/** The {@link TokenErrorCode} of an OAuth error code the server sent. */
+export function tokenErrorCodeOf(oauthError: string | undefined): TokenErrorCode {
+  // A nonce asked for again after the retry with one (RFC 9449 §8): the proof
+  // could not be made acceptable.
+  if (oauthError === 'use_dpop_nonce') return 'invalid_dpop_proof';
+  return oauthError !== undefined && KNOWN_TOKEN_ERRORS.has(oauthError)
+    ? (oauthError as TokenErrorCode)
+    : 'server_error';
+}
+
+/** Options of a {@link TokenError}. */
+export interface TokenErrorOptions {
+  /** For an `invalid_request` the SDK refused itself: what it refused. */
+  readonly reason?: TokenRequestProblem;
+  /** The server's OAuth error code, when it sent a well-formed one. */
+  readonly oauthError?: string;
+  /** The endpoint's HTTP status. */
+  readonly upstreamStatus?: number;
+}
+
+/**
+ * A refresh, token exchange or revocation that failed (#676). The server's
+ * `error_description` is never kept, nor any token: the message is fixed text.
+ */
+export class TokenError extends Error {
+  override readonly name = 'TokenError';
+  /** Why, as a stable code. */
+  readonly code: TokenErrorCode;
+  /** For an `invalid_request` the SDK refused before sending: what it refused. */
+  readonly reason?: TokenRequestProblem;
+  /** The server's OAuth error code, when it sent a well-formed one. */
+  readonly oauthError?: string;
+  /** The endpoint's HTTP status, when it answered. */
+  readonly upstreamStatus?: number;
+
+  constructor(code: TokenErrorCode, options: TokenErrorOptions = {}) {
+    const oauthError = oauthErrorCode(options.oauthError);
+    const detail = [
+      options.reason === undefined ? undefined : `refused: ${options.reason}`,
+      oauthError === undefined ? undefined : `error: ${oauthError}`,
+    ].filter((part) => part !== undefined);
+    super(
+      detail.length === 0 ? TOKEN_MESSAGES[code] : `${TOKEN_MESSAGES[code]} (${detail.join(', ')})`
+    );
+    this.code = code;
+    if (options.reason !== undefined) this.reason = options.reason;
+    if (oauthError !== undefined) this.oauthError = oauthError;
+    if (options.upstreamStatus !== undefined) this.upstreamStatus = options.upstreamStatus;
+  }
+}
+
+/** Why a session could not give an access token (#676). */
+export type SessionErrorCode =
+  /** The session is gone: signed out, ended by back-channel logout, or past its life. */
+  | 'session_not_found'
+  /**
+   * The session was ended now: its refresh token was refused (`invalid_grant`,
+   * revoked or replayed), or its access token expired with no refresh token.
+   * The user signs in again.
+   */
+  | 'session_ended'
+  /** A refresh failed for a reason that may pass (`cause` holds the token error); the session is kept. */
+  | 'refresh_failed'
+  /** Another request held the session's refresh lock past the wait; the session is kept. */
+  | 'refresh_busy';
+
+const SESSION_MESSAGES: Record<SessionErrorCode, string> = {
+  session_not_found: 'the session does not exist',
+  session_ended: 'the session ended: its tokens can no longer be refreshed',
+  refresh_failed: "the session's tokens could not be refreshed",
+  refresh_busy: "another request is refreshing the session's tokens",
+};
+
+/** A session that could not give a token (#676). */
+export class SessionError extends Error {
+  override readonly name = 'SessionError';
+  readonly code: SessionErrorCode;
+  /** For `session_ended` and `refresh_failed`: the token error behind it, if any. */
+  override readonly cause?: TokenError;
+
+  constructor(code: SessionErrorCode, cause?: TokenError) {
+    super(cause === undefined ? SESSION_MESSAGES[code] : `${SESSION_MESSAGES[code]} (${cause.code})`);
+    this.code = code;
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+/** The check a back-channel logout token failed (`test-vectors/client/logout-token.json`). */
+export type LogoutTokenFailure =
+  | 'malformed'
+  | 'alg'
+  | 'typ'
+  | 'signature'
+  | 'iss'
+  | 'aud'
+  | 'iat'
+  | 'exp'
+  | 'jti'
+  | 'events'
+  | 'sub_or_sid'
+  | 'nonce';
+
+/** Why a back-channel logout token was not accepted (#676). */
+export type LogoutTokenErrorCode =
+  /** The token failed a check; `reason` says which. */
+  | 'logout_token_invalid'
+  /** The issuer's keys could not be read to verify it: no verdict on the token. */
+  | 'jwks_unavailable'
+  /** The authorization server's metadata could not be read. */
+  | 'discovery_failed'
+  /** A call to the authorization server did not complete. */
+  | 'network_error';
+
+const LOGOUT_TOKEN_MESSAGES: Record<LogoutTokenErrorCode, string> = {
+  logout_token_invalid: 'the logout token is not valid',
+  jwks_unavailable: "the issuer's signing keys could not be read",
+  discovery_failed: "the authorization server's metadata could not be used",
+  network_error: 'a call to the authorization server did not complete',
+};
+
+/** A back-channel logout token that was not accepted (#676). */
+export class LogoutTokenError extends Error {
+  override readonly name = 'LogoutTokenError';
+  readonly code: LogoutTokenErrorCode;
+  /** For `logout_token_invalid`: the check the token failed. */
+  readonly reason?: LogoutTokenFailure;
+  /** `400` when the token is at fault, as Back-Channel Logout 1.0 §2.6 answers; `502` otherwise. */
+  readonly status: 400 | 502;
+
+  constructor(code: LogoutTokenErrorCode, reason?: LogoutTokenFailure) {
+    super(
+      reason === undefined
+        ? LOGOUT_TOKEN_MESSAGES[code]
+        : `${LOGOUT_TOKEN_MESSAGES[code]} (failed check: ${reason})`
+    );
+    this.code = code;
+    if (reason !== undefined) this.reason = reason;
+    this.status = code === 'logout_token_invalid' ? 400 : 502;
   }
 }
 

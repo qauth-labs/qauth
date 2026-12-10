@@ -13,6 +13,10 @@ export interface AuthorizationServerMetadata {
   readonly authorization_endpoint: string;
   readonly token_endpoint: string;
   readonly jwks_uri?: string;
+  /** Where to revoke a token (RFC 7009). */
+  readonly revocation_endpoint?: string;
+  /** Where to send the browser to sign out (openid-connect-rpinitiated-1_0@live §2.1). */
+  readonly end_session_endpoint?: string;
   /** Whether the server sends `iss` in every authorization response (RFC 9207). */
   readonly authorization_response_iss_parameter_supported?: boolean;
   readonly code_challenge_methods_supported?: readonly string[];
@@ -76,6 +80,11 @@ export function parseMetadata(
   if (!isEndpoint(metadata['token_endpoint'], issuerUrl)) throw fail();
   if (metadata['jwks_uri'] !== undefined || requireJwks) {
     if (!isEndpoint(metadata['jwks_uri'], issuerUrl)) throw fail();
+  }
+  // Optional; when present, held to the same rules as the other endpoints
+  // (#676): the client sends a token or an ID token hint to each.
+  for (const member of ['revocation_endpoint', 'end_session_endpoint']) {
+    if (metadata[member] !== undefined && !isEndpoint(metadata[member], issuerUrl)) throw fail();
   }
   const iss = metadata['authorization_response_iss_parameter_supported'];
   if (iss !== undefined && typeof iss !== 'boolean') throw fail();

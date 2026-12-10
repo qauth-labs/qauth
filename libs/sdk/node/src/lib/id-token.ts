@@ -75,10 +75,10 @@ export interface IdTokenExpectations {
   readonly clockTolerance: number;
 }
 
-const JWS_PART = /^[A-Za-z0-9_-]+$/;
+export const JWS_PART = /^[A-Za-z0-9_-]+$/;
 
 /** A JSON object decoded from UTF-8 `bytes`, or `undefined`. */
-function parseObject(bytes: Uint8Array): Record<string, unknown> | undefined {
+export function parseObject(bytes: Uint8Array): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -90,7 +90,7 @@ function parseObject(bytes: Uint8Array): Record<string, unknown> | undefined {
 }
 
 /** A JSON object decoded from a base64url segment, or `undefined`. */
-function decodeObject(segment: string): Record<string, unknown> | undefined {
+export function decodeObject(segment: string): Record<string, unknown> | undefined {
   if (!JWS_PART.test(segment)) return undefined;
   try {
     return parseObject(base64url.decode(segment));
@@ -106,10 +106,13 @@ export function isForbiddenAlgorithm(alg: string): boolean {
   return alg === 'none' || /^HS\d+$/i.test(alg);
 }
 
-/** Verify the signature, trying each candidate key when the JWKS offers several. */
-async function verifySignature(
+/**
+ * Verify the signature, trying each candidate key when the JWKS offers
+ * several. Shared with the logout token (#676), signed by the same keys.
+ */
+export async function verifySignature(
   token: string,
-  expected: IdTokenExpectations
+  expected: Pick<IdTokenExpectations, 'algorithms' | 'keys'>
 ): Promise<CompactVerifyResult> {
   const options = { algorithms: [...expected.algorithms] };
   try {

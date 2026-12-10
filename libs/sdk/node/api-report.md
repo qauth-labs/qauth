@@ -10,6 +10,7 @@ public API always changes this file in the same pull request. A name marked
 The framework-agnostic core (`src/index.ts`). It imports `jose` and nothing
 else.
 
+- `ACCESS_TOKEN_TYPE`
 - `AuthorizationServerMetadata` (type)
 - `ClientAuthentication` (type)
 - `ClientConfig` (type)
@@ -17,6 +18,13 @@ else.
 - `ConfigurationError`
 - `createClient`
 - `createMemoryPendingLoginStore`
+- `createMemorySessionStore`
+- `createRedisSessionStore`
+- `createSessionManager`
+- `DpopAlgorithm` (type)
+- `DpopCallOptions` (type)
+- `DpopKey` (type)
+- `EndSessionOptions` (type)
 - `FetchLike` (type)
 - `generateCodeVerifier`
 - `IdTokenClaims` (type)
@@ -27,11 +35,36 @@ else.
 - `Logger` (type)
 - `LoginStartOptions` (type)
 - `LoginStartResult` (type)
+- `LogoutOptions` (type)
+- `LogoutResult` (type)
+- `LogoutTokenClaims` (type)
+- `LogoutTokenError`
+- `LogoutTokenErrorCode` (type)
+- `LogoutTokenFailure` (type)
 - `MemoryPendingLoginStoreOptions` (type)
+- `MemorySessionStoreOptions` (type)
 - `PendingLogin` (type)
 - `PendingLoginStore` (type)
 - `Prompt` (type)
 - `QAuthClient` (type)
+- `RedisSessionStoreOptions` (type)
+- `RevokeOptions` (type)
+- `Session` (type)
+- `SESSION_RECORD_FORMAT`
+- `SessionError`
+- `SessionErrorCode` (type)
+- `SessionManager` (type)
+- `SessionManagerOptions` (type)
+- `SessionRecord` (type)
+- `SessionRedisClient` (type)
+- `SessionStartResult` (type)
+- `SessionStore` (type)
+- `SessionTokens` (type)
+- `TokenError`
+- `TokenErrorCode` (type)
+- `TokenExchangeRequest` (type)
+- `TokenExchangeResult` (type)
+- `TokenRequestProblem` (type)
 - `TokenSet` (type)
 
 ## `@qauth-labs/node/fastify`
