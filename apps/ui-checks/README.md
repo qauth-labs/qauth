@@ -59,7 +59,10 @@ An app adds itself to `pages.json`:
     {
       "id": "client",
       "path": "/clients/demo",
-      "states": [{ "name": "deleted", "path": "/clients/demo?deleted" }],
+      "states": [
+        { "name": "deleted", "path": "/clients/demo?deleted" },
+        { "name": "german", "path": "/clients/demo", "locale": "de" }, // asked for as Accept-Language
+      ],
     },
   ],
 }
@@ -67,7 +70,12 @@ An app adds itself to `pages.json`:
 
 Then it adds a `ui-checks` target like `libs/ui/project.json`'s, with its own name in
 `UI_CHECKS_APP`, and runs `nx run ui-checks:update-snapshots` for its baselines. A state is a URL
-that opens the page in that state, so every check reaches it without a script. delurio's state
+that opens the page in that state, so every check reaches it without a script. A state with a
+`locale` is the page asked for in that language: the checks send it as `Accept-Language`, and an
+app that has the locale installed shows the page in it. The ceremony app's error page is
+registered in its test locale `en-XA` (accented and 30% longer, #574), so the phone check shows
+that its text comes from the catalog and still fits 360 px. Such a state has no visual baseline:
+its text is machine-made. delurio's state
 gallery (UIP-06, #572) reads the same file.
 
 ## Known exceptions

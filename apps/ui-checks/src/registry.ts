@@ -31,12 +31,25 @@ const sitePath = z
   .refine((path) => !path.includes('\\'), 'must not hold a backslash')
   .refine((path) => !path.split(/[/?#]/).includes('..'), 'must not hold a `..` segment');
 
+/** A BCP 47 language tag, such as `de`, `pt-BR` or `en-XA`. */
+const languageTag = z
+  .string()
+  .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/, 'must be a BCP 47 language tag, such as de-CH');
+
 const stateSchema = z
   .object({
     /** The state's name, unique on its page. */
     name: kebab,
     /** The URL that shows the page in this state, on the app's origin. */
     path: sitePath,
+    /**
+     * The language the checks ask for, as the browser's `Accept-Language`: the app shows the
+     * page in it when it has the locale installed. The ceremony app's test locale `en-XA`
+     * (accented and 30% longer, #574) shows that a page's text comes from the catalog and still
+     * fits a phone. Such a state has no visual baseline: its text is machine-made, and the phone
+     * check is what it is for.
+     */
+    locale: languageTag.optional(),
   })
   .strict();
 
@@ -139,7 +152,12 @@ const pagesFileSchema = z
         ['apps', a, 'pages']
       );
       unique(
-        app.pages.flatMap((page) => [page.path, ...page.states.map((state) => state.path)]),
+        app.pages.flatMap((page) => [
+          page.path,
+          ...page.states.map((state) =>
+            state.locale === undefined ? state.path : `${state.path} in ${state.locale}`
+          ),
+        ]),
         'registers the path',
         ['apps', a, 'pages']
       );
@@ -171,6 +189,8 @@ export interface PageTarget {
   url: string;
   /** The path on the app's origin. */
   path: string;
+  /** The language the browser asks for (`Accept-Language`); none sets the browser's own. */
+  locale?: string;
 }
 
 /** Parses the text of `pages.json`; throws a message naming every problem. */
@@ -188,11 +208,17 @@ export function loadPages(file = PAGES_FILE): PagesFile {
 export function targetsOf(app: RegisteredApp): PageTarget[] {
   return app.pages.flatMap((page) => [
     target(app, page.id, 'default', page.path),
-    ...page.states.map((state) => target(app, page.id, state.name, state.path)),
+    ...page.states.map((state) => target(app, page.id, state.name, state.path, state.locale)),
   ]);
 }
 
-function target(app: RegisteredApp, page: string, state: string, path: string): PageTarget {
+function target(
+  app: RegisteredApp,
+  page: string,
+  state: string,
+  path: string,
+  locale?: string
+): PageTarget {
   return {
     app: app.project,
     page,
@@ -200,7 +226,17 @@ function target(app: RegisteredApp, page: string, state: string, path: string): 
     id: state === 'default' ? `${app.project}/${page}` : `${app.project}/${page}/${state}`,
     url: new URL(path, app.server.url).href,
     path,
+    ...(locale === undefined ? {} : { locale }),
   };
+}
+
+/**
+ * Whether the visual check compares the target with a baseline: every page and state but one
+ * shown in another language, whose text is machine-made (the test locale's) and is checked by
+ * the phone, keyboard and accessibility checks instead.
+ */
+export function hasBaseline(target: PageTarget): boolean {
+  return target.locale === undefined;
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   type AllowlistEntry,
   applyAllowlist,
   entriesAt,
+  hasBaseline,
   loadAllowlist,
   loadPages,
   parseAllowlist,
@@ -111,6 +112,28 @@ describe('pages.json', () => {
     expect(() => parsePages(file(app(), app({ project: 'other' })))).toThrow(/port 4410 twice/);
   });
 
+  it('takes a state in another language, and a path once per language', () => {
+    const page = {
+      id: 'error',
+      path: '/ui/error',
+      states: [{ name: 'pseudo-locale', path: '/ui/error', locale: 'en-XA' }],
+    };
+    const [target, inLocale] = targetsOf(parsePages(file(app({ pages: [page] }))).apps[0]!);
+    expect(target).not.toHaveProperty('locale');
+    expect(hasBaseline(target!)).toBe(true);
+    expect(inLocale).toMatchObject({ id: 'gallery/error/pseudo-locale', locale: 'en-XA' });
+    expect(hasBaseline(inLocale!)).toBe(false);
+
+    const twice = { ...page, states: [...page.states, { ...page.states[0], name: 'again' }] };
+    expect(() => parsePages(file(app({ pages: [twice] })))).toThrow(
+      /registers the path \/ui\/error in en-XA twice/
+    );
+    for (const locale of ['', 'english', 'en_US', 'en-', '<b>']) {
+      const bad = { ...page, states: [{ ...page.states[0], locale }] };
+      expect(() => parsePages(file(app({ pages: [bad] }))), locale).toThrow(/BCP 47/);
+    }
+  });
+
   it('selects the apps UI_CHECKS_APP names, none when it is unset, and refuses an unknown one', () => {
     const pages = parsePages(
       file(
@@ -194,6 +217,7 @@ describe('the baselines', () => {
   it('are exactly one per page, state, colour scheme and width', () => {
     const expected = loadPages()
       .apps.flatMap(targetsOf)
+      .filter(hasBaseline)
       .flatMap((target) =>
         ['light', 'dark'].flatMap((scheme) =>
           [360, 1280].map((width) => {
