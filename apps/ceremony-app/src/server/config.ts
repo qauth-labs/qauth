@@ -25,6 +25,12 @@ export const CEREMONY_SETTINGS = [
   'CEREMONY_PSEUDO_LOCALE',
 ] as const;
 
+/**
+ * Whether this is Vite's dev server (`nx dev ceremony-app`), which Vite fixes
+ * when it builds the code; `false` in the built server.
+ */
+export const DEV_SERVER: boolean = import.meta.env.DEV;
+
 /** The settings srvx reads itself when the server starts: where it listens. */
 export const SERVER_SETTINGS = ['PORT', 'HOST'] as const;
 
