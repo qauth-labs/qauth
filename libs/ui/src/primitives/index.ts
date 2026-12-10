@@ -1,4 +1,5 @@
 export * from './alert';
+export * from './app-shell';
 export * from './button';
 export * from './card';
 export * from './copy-field';

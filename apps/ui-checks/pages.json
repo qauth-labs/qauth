@@ -12,6 +12,7 @@
       "pages": [
         { "id": "index", "path": "/" },
         { "id": "alert", "path": "/alert" },
+        { "id": "app-shell", "path": "/app-shell" },
         { "id": "button", "path": "/button" },
         { "id": "card", "path": "/card" },
         { "id": "copy-field", "path": "/copy-field" },

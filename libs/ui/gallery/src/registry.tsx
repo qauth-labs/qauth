@@ -8,6 +8,8 @@ import { type ReactNode, useId, useState } from 'react';
 import {
   Alert,
   applyBrand,
+  AppShell,
+  type AppShellLayout,
   BRAND_FONTS,
   BrandError,
   Button,
@@ -100,6 +102,70 @@ function FormFieldSample({ error }: { error?: string }) {
           aria-invalid={error ? 'true' : undefined}
         />
       </FormField>
+    </div>
+  );
+}
+
+/**
+ * A console page in a shell: the account console's sections (phone first) or the admin
+ * console's (desktop first), or a signed-out page with no navigation. Each shell has its own
+ * content id, as two panels show it.
+ */
+function AppShellSample({
+  layout,
+  signedOut = false,
+}: {
+  layout: AppShellLayout;
+  signedOut?: boolean;
+}) {
+  const id = useId();
+  const sections =
+    layout === 'phone-first'
+      ? ['Overview', 'Security', 'Sessions', 'Authorized apps']
+      : ['Realms', 'Clients', 'Users', 'Events'];
+  return (
+    // The shell is a page's outermost box; here a bordered box stands for the browser's window.
+    <div className="border-border overflow-hidden border">
+      <AppShell
+        className="min-h-0"
+        layout={layout}
+        mainId={`app-shell-${id}`}
+        header={
+          <Text as="span" className="font-semibold">
+            {layout === 'phone-first' ? 'Account' : 'Admin console'}
+          </Text>
+        }
+        headerActions={
+          signedOut ? undefined : (
+            <Button type="button" variant="ghost" size="sm">
+              Sign out
+            </Button>
+          )
+        }
+        navigation={
+          signedOut ? undefined : (
+            <ul>
+              {sections.map((section, index) => (
+                <li key={section}>
+                  <a href="#app-shell" aria-current={index === 1 ? 'page' : undefined}>
+                    {section}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+        footer={<Link href="#app-shell">Terms</Link>}
+      >
+        <Heading level={1}>{signedOut ? 'You are signed out' : sections[1]}</Heading>
+        <Text>
+          {signedOut
+            ? 'No navigation and no header actions: only the content.'
+            : layout === 'phone-first'
+              ? 'One column, the width of a phone first.'
+              : 'The navigation beside the content on a wide screen, above it on a phone.'}
+        </Text>
+      </AppShell>
     </div>
   );
 }
@@ -262,6 +328,22 @@ export const REGISTRY: readonly GalleryEntry[] = [
         </Alert>
       ),
     })),
+  },
+  {
+    id: 'app-shell',
+    title: 'AppShell',
+    entry: 'static',
+    exports: ['AppShell'],
+    notes:
+      'The page around a console: it has no focus, disabled, invalid or loading state. Tab from a panel’s top reaches its skip link, which shows while it has focus.',
+    states: [
+      { name: 'phone-first', render: () => <AppShellSample layout="phone-first" /> },
+      { name: 'desktop-first', render: () => <AppShellSample layout="desktop-first" /> },
+      {
+        name: 'signed-out',
+        render: () => <AppShellSample layout="desktop-first" signedOut />,
+      },
+    ],
   },
   {
     id: 'button',

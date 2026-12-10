@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Alert } from './alert';
+import { AppShell } from './app-shell';
 import { Button } from './button';
 import { Heading } from './heading';
 import { Link } from './link';
@@ -184,5 +185,105 @@ describe('PageShell', () => {
     expect(html).toContain('mx-auto');
     expect(html).not.toContain('<header');
     expect(html).not.toContain('<footer');
+  });
+});
+
+describe('AppShell', () => {
+  const navigation = (
+    <ul>
+      <li>
+        <a href="/overview" aria-current="page">
+          Overview
+        </a>
+      </li>
+      <li>
+        <a href="/sessions">Sessions</a>
+      </li>
+    </ul>
+  );
+
+  it('puts each part in its landmark: banner, named navigation, main and content info', () => {
+    render(
+      <AppShell
+        header={<span>Account</span>}
+        headerActions={<button type="button">Sign out</button>}
+        navigation={navigation}
+        navigationLabel="Account"
+        footer={<a href="/terms">Terms</a>}
+      >
+        <h1>Overview</h1>
+      </AppShell>
+    );
+    expect(screen.getByRole('banner').textContent).toBe('AccountSign out');
+    const nav = screen.getByRole('navigation', { name: 'Account' });
+    expect(nav.querySelectorAll('a')).toHaveLength(2);
+    expect(screen.getByRole('main').textContent).toBe('Overview');
+    expect(screen.getByRole('contentinfo').textContent).toBe('Terms');
+  });
+
+  it('starts with a skip link that leads to the content, which can take focus', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppShell header={<a href="/">Account</a>} navigation={navigation}>
+        <p>Content</p>
+      </AppShell>
+    );
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    const main = screen.getByRole('main');
+    expect(skip.getAttribute('href')).toBe(`#${main.id}`);
+    expect(main.id).toBe('main-content');
+    expect(main.tabIndex).toBe(-1);
+    await user.tab();
+    expect(document.activeElement).toBe(skip);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Account' }));
+  });
+
+  it('takes the skip link’s text and the content id', () => {
+    render(
+      <AppShell header="Admin" skipLinkLabel="Zum Inhalt" mainId="inhalt">
+        <p>Inhalt</p>
+      </AppShell>
+    );
+    expect(screen.getByRole('link', { name: 'Zum Inhalt' }).getAttribute('href')).toBe('#inhalt');
+    expect(screen.getByRole('main').id).toBe('inhalt');
+  });
+
+  it('renders no navigation, header actions or footer it is not given', () => {
+    const html = renderToString(<AppShell header="Account">Content</AppShell>);
+    expect(html).not.toContain('<nav');
+    expect(html).not.toContain('<footer');
+    expect(html.match(/<header/g)).toHaveLength(1);
+    expect(html.match(/<main/g)).toHaveLength(1);
+  });
+
+  it('is one column a phone wide by default, and puts the navigation beside the content on a desktop-first shell', () => {
+    const phone = renderToString(
+      <AppShell header="Account" navigation={navigation}>
+        Content
+      </AppShell>
+    );
+    expect(phone).toContain('data-layout="phone-first"');
+    expect(phone).toContain('max-w-2xl');
+    expect(phone).not.toContain('lg:grid-cols');
+
+    const desktop = renderToString(
+      <AppShell header="Admin" layout="desktop-first" navigation={navigation}>
+        Content
+      </AppShell>
+    );
+    expect(desktop).toContain('data-layout="desktop-first"');
+    expect(desktop).toContain('lg:grid-cols-');
+    expect(desktop).not.toContain('max-w-2xl');
+  });
+
+  it('renders on the server with no inline style or script', () => {
+    const html = renderToString(
+      <AppShell header="Admin" layout="desktop-first" navigation={navigation} footer="v0">
+        Content
+      </AppShell>
+    );
+    expect(html).not.toContain('style=');
+    expect(html).not.toContain('<script');
   });
 });
