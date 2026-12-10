@@ -71,7 +71,7 @@ pnpm nx build ceremony-app          # dist/apps/ceremony-app: server/index.mjs a
 INTERACTION_API_URL=http://127.0.0.1:3000 pnpm nx start ceremony-app
 pnpm nx test ceremony-app           # the routes and loaders, rendered behind the request handler
 pnpm nx lint ceremony-app
-pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links and visual (apps/ui-checks)
+pnpm nx ui-checks ceremony-app      # axe, keyboard, phone, links, visual, no-js and size (apps/ui-checks)
 ```
 
 The unit tests render the app's own routes through the router's server renderer, behind the same
@@ -82,6 +82,11 @@ The browser checks build the app and serve it with `checks/serve.mts`: a front t
 reference proxy's `/ui/` headers (the policy is read from `deploy/reference/proxy/qauth/realm.conf`)
 and a stub Interaction API (`checks/interaction-stub.mts`). CI's `ceremony-smoke` job builds the
 image and checks its answers against the same stub.
+
+Its pages are ceremony pages to the checks (ADR-020 §5 criterion 5, #572): each is opened with
+JavaScript off, each flow in `apps/ui-checks/flows/` is run so, and each is held to its budget in
+`apps/ui-checks/size-budget.json`. A screen registers its page, its flow and its budget there in
+the pull request that builds it (`apps/ui-checks/README.md`, "Ceremony pages").
 
 ## Imports
 

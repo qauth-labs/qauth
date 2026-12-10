@@ -45,7 +45,7 @@
         "forwardAllArgs": true
       },
       "metadata": {
-        "description": "The UI checks of apps/ui-checks (#557, ADR-020 §5 criteria 6, 7 and 8) on the ceremony app's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, and the visual check against apps/ui-checks/snapshots/ceremony-app. Builds the app and serves it behind checks/serve.mts: a stub Interaction API and a front that sets the reference proxy's /ui/ headers, on 127.0.0.1:4430. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
+        "description": "The UI checks of apps/ui-checks (#557, #572, ADR-020 §5 criteria 5, 6, 7 and 8) on the ceremony app's pages, as apps/ui-checks/pages.json registers them: axe-core's WCAG 2.2 A and AA rules in light and dark, the keyboard check, the phone check at 360 and 320 px, the visual check against apps/ui-checks/snapshots/ceremony-app, and on these ceremony pages the no-JavaScript check with the flows of apps/ui-checks/flows and the size check against apps/ui-checks/size-budget.json. Builds the app and serves it behind checks/serve.mts: a stub Interaction API and a front that sets the reference proxy's /ui/ headers, on 127.0.0.1:4430. CI runs it in the Playwright container (the `ui-checks` job); the visual check passes only there, where the baselines were made. Never cached: the result depends on the browser, which Nx does not hash."
       }
     }
   }

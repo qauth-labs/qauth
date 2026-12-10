@@ -147,6 +147,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jsx-a11y` rules. In `libs/ui`, `Button` wraps a label too long for its
   container instead of running past it, and `code`, `kbd` and `samp` break a
   long identifier instead of widening the page.
+- **Ceremony pages checked without JavaScript and against a size budget**
+  ([#572], ADR-020 §5 criterion 5, ADR-019 Decisions 5 and 6). Two new
+  suites of `apps/ui-checks` run on the pages of an app `pages.json` marks
+  `ceremony`. `no-js` opens each page with JavaScript off, and runs the
+  flows of `apps/ui-checks/flows/*.json` (goto, fill, submit and expect
+  steps) so: every page must show its heading, and every form must post to
+  the page's origin with `method="post"`, URL-encoded, carrying exactly one
+  hidden input of the Interaction API's CSRF member, whose name and shape
+  are read from its published contract. `size` loads each page with
+  JavaScript on and a cold cache and holds its bytes (as a compressing
+  proxy sends them), script bytes and requests to its budget in
+  `apps/ui-checks/size-budget.json`; a failure names the page, the size and
+  the budget. Both fail a page that requests another origin or holds
+  inline script. A page marked `requiresJs`, allowed only for a passkey or
+  the wallet's QR code, skips `no-js` and is still measured. The ceremony
+  app's two pages are budgeted at what they measure plus 20%: 125 KiB and,
+  for the error page, whose `en-XA` state loads the fonts' Latin Extended
+  subsets, 160 KiB, in at most 6 and 9 requests, with 1 KiB of script. The
+  checks' own tests run a fixture password step against a stub Interaction
+  API.
 - **The reference ceremony app, first version** ([#571], ADR-019 Decisions
   5 and 6, ADR-020 §1 and §6). A new app, `apps/ceremony-app`, serves the
   sign-in pages under `/ui/` of a realm origin. It is a TanStack Start app
@@ -6834,6 +6854,7 @@ It adds migrations 0068 and 0069.
 [#560]: https://github.com/qauth-labs/qauth/issues/560
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#571]: https://github.com/qauth-labs/qauth/issues/571
+[#572]: https://github.com/qauth-labs/qauth/issues/572
 [#573]: https://github.com/qauth-labs/qauth/issues/573
 [#577]: https://github.com/qauth-labs/qauth/issues/577
 [#578]: https://github.com/qauth-labs/qauth/issues/578
