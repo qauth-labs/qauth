@@ -150,11 +150,12 @@ export interface AdminGrantsRepository {
   revoke(realmId: string, grantId: string, tx?: DbClient): Promise<AdminGrant | undefined>;
 
   /**
-   * The live grants held by the accounts of `realmId`, on any target, oldest
-   * first (#1320): the realm's admins, as the admin API lists them. Read as
-   * {@link listLive} reads them (a grant naming a disabled custom role gives
-   * nothing, so it is not listed), with the account's state; a grant another
-   * realm's account holds on `realmId` is not one of them.
+   * The grants not revoked that the accounts of `realmId` hold, on any
+   * target, oldest first, each with its custom role and the account's state
+   * (#1320): the realm's admins, as the admin API lists them. A grant naming
+   * a disabled custom role is one of them, its role's `disabledAt` set: it
+   * gives nothing while the role is disabled, and gives again once it is
+   * enabled. A grant another realm's account holds on `realmId` is not.
    */
   listHeldInRealm(realmId: string, tx?: DbClient): Promise<TargetAdminGrant[]>;
 
@@ -438,13 +439,7 @@ export function createAdminGrantsRepository(
         .from(adminGrants)
         .innerJoin(users, eq(users.id, adminGrants.userId))
         .leftJoin(adminRoles, eq(adminRoles.id, adminGrants.roleId))
-        .where(
-          and(
-            eq(users.realmId, realmId),
-            isNull(adminGrants.revokedAt),
-            or(isNull(adminGrants.roleId), isNull(adminRoles.disabledAt))
-          )
-        )
+        .where(and(eq(users.realmId, realmId), isNull(adminGrants.revokedAt)))
         .orderBy(asc(adminGrants.createdAt), asc(adminGrants.id));
       return rows.map((row) => ({
         grant: row.grant,

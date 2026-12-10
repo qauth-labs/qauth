@@ -241,8 +241,10 @@ export function withinCallerRealm(
  * an account (#1052), the client operations (#632), an admin's deletion
  * of an account (#681), a permission of its own so that a role can grant it
  * alone, as a relying party's account closing needs (#1090), the
- * resource server operations (#1087), and the realm lifecycle and hosts,
- * for operator-realm admins only (#694).
+ * resource server operations (#1087), the realm lifecycle and hosts, for
+ * operator-realm admins only (#694), and the administration of admins: admin
+ * accounts and their grants, custom admin roles, and service accounts, the
+ * last for operator-realm admins only (#1320).
  */
 export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
   definePermission({
@@ -336,6 +338,49 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     resource: 'users',
     description:
       'Delete an account at once, with its credentials, consents and sessions, each session ending with its back-channel logouts; never a service account or an admin (#681).',
+  }),
+  definePermission({
+    id: 'admins.read',
+    class: 'read',
+    resource: 'admins',
+    description:
+      "List a realm's admins: each account of the realm that holds an admin grant, with its grants, the id and type of each credential, and from when it may approve; never an enrolment link (#1320).",
+  }),
+  definePermission({
+    id: 'admins.security',
+    class: 'security',
+    resource: 'admins',
+    description:
+      'Create and delete an admin account, change its credentials (remove one, or issue a new one-time enrolment link), and grant and remove admin roles: each changes who administers (#1320).',
+  }),
+  definePermission({
+    id: 'adminRoles.read',
+    class: 'read',
+    resource: 'adminRoles',
+    description: "List a realm's custom admin roles and the permissions each lists (#1320).",
+  }),
+  definePermission({
+    id: 'adminRoles.security',
+    class: 'security',
+    resource: 'adminRoles',
+    description:
+      "Create, change, disable and delete a realm's custom admin roles: a role's permissions decide what every grant of it gives (#1320).",
+  }),
+  definePermission({
+    id: 'serviceAccounts.read',
+    class: 'read',
+    resource: 'serviceAccounts',
+    description:
+      "List the operator realm's service accounts, each with its client and whether it is enabled, never a key (#1320).",
+    operatorRealmOnly: true,
+  }),
+  definePermission({
+    id: 'serviceAccounts.security',
+    class: 'security',
+    resource: 'serviceAccounts',
+    description:
+      'Create a service account for the admin API from public keys alone, and disable, enable and delete one: each changes who administers (#1320).',
+    operatorRealmOnly: true,
   }),
   definePermission({
     id: 'clients.read',

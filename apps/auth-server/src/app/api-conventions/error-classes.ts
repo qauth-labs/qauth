@@ -49,6 +49,7 @@ import {
   SecondFactorRequiredError,
 } from '../helpers/account-operation-errors';
 import { AccountVerificationConflictError } from '../helpers/account-verification-errors';
+import { AdministrationConflictError } from '../helpers/administration-errors';
 import {
   ClientManagedByDocumentError,
   ClientOfServiceAccountError,
@@ -301,6 +302,13 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // that holds an admin grant (#681).
   {
     errorClass: AccountDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // The administration of admins refused as the realm, the account or the
+  // role stands (#1320).
+  {
+    errorClass: AdministrationConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

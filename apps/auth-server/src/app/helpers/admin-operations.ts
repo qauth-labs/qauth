@@ -82,6 +82,7 @@ import {
 } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 
+import { ADMINISTRATION_OPERATION_DEFINITIONS } from '../admin/administration/operations';
 import { approvalOperationDefinitions } from '../admin/approvals/operations';
 import { CLIENT_OPERATION_DEFINITIONS } from '../admin/clients/operations';
 import { EVENT_OPERATION_DEFINITIONS } from '../admin/events/operations';
@@ -1137,8 +1138,10 @@ export function createAdminOperationRegistry(
  * and their client-assertion key operations (#1073), an operator's verification of an account (#1052), the client
  * operations (#632), the resource server operations (#1087), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
- * subscription operations (#537), the event read (#539), and the realm
- * lifecycle, its hosts and its sandbox pairing (#694).
+ * subscription operations (#537), the event read (#539), the realm
+ * lifecycle, its hosts and its sandbox pairing (#694), and the
+ * administration of admins: admin accounts and their grants, custom admin
+ * roles and service accounts (#1320).
  */
 export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
   [
@@ -1154,6 +1157,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...EXPORT_OPERATION_DEFINITIONS,
     ...WEBHOOK_OPERATION_DEFINITIONS,
     ...EVENT_OPERATION_DEFINITIONS,
+    ...ADMINISTRATION_OPERATION_DEFINITIONS,
   ].map((operation) => defineOperation(operation))
 );
 

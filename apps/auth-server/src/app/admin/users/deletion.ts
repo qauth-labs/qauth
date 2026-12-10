@@ -59,17 +59,44 @@ import {
  */
 
 /** What a deletion did. */
-export type AccountDeletionOutcome =
+export type AccountDeletionOutcome<Account extends DeletableAccount = DeletableAccount> =
   /** The realm holds no account with that id: nothing changed. */
   | { readonly kind: 'absent' }
   | {
       readonly kind: 'deleted';
       readonly userId: string;
       /** The account as it stood under the lock, before the deletion. */
-      readonly account: DeletableAccount;
+      readonly account: Account;
       /** The ids of the sessions it ended, in id order. */
       readonly endedSessions: readonly string[];
     };
+
+/**
+ * How a deletion reads the account under its lock (step 2): `users.delete`'s
+ * own reading, or `admins.delete`'s (#1320), which deletes an admin account
+ * once its grants are revoked. Each refuses what it does not delete.
+ */
+export interface AccountDeletionReader<Account extends DeletableAccount> {
+  /** The operation a 412 names. */
+  readonly operation: string;
+  readonly read: (
+    server: FastifyRequest['server'],
+    realmId: string,
+    userId: string,
+    tx: AdminTransaction
+  ) => Promise<{ readonly userId: string; readonly account: Account | null }>;
+  readonly version: (state: {
+    readonly userId: string;
+    readonly account: Account | null;
+  }) => string;
+}
+
+/** `users.delete`'s reading. */
+const USER_DELETION_READER: AccountDeletionReader<DeletableAccount> = {
+  operation: USER_OPERATION_IDS.delete,
+  read: readAccountDeletionState,
+  version: (state) => accountDeletionStateVersion(state as AccountDeletionState),
+};
 
 /** What {@link deleteAccountOfRealm} acts on and records. */
 export interface AccountDeletionInput {
@@ -91,13 +118,14 @@ export interface AccountDeletionInput {
 export const DELETION_SESSION_REASON = 'admin';
 
 /** Delete the account, as the module comment says. */
-export async function deleteAccountOfRealm(
+export async function deleteAccountOfRealm<Account extends DeletableAccount = DeletableAccount>(
   request: FastifyRequest,
-  input: AccountDeletionInput
-): Promise<AccountDeletionOutcome> {
+  input: AccountDeletionInput,
+  reader: AccountDeletionReader<Account> = USER_DELETION_READER as unknown as AccountDeletionReader<Account>
+): Promise<AccountDeletionOutcome<Account>> {
   const { repositories } = request.server;
   const { realmId, tx, actor } = input;
-  const operation = USER_OPERATION_IDS.delete;
+  const { operation } = reader;
 
   // 1. The lock, or no account: nothing changes.
   if (!(await repositories.users.lockForDeletion(realmId, input.userId, tx))) {
@@ -105,15 +133,10 @@ export async function deleteAccountOfRealm(
   }
 
   // 2. The account under the lock, as it was classified and approved.
-  const state: AccountDeletionState = await readAccountDeletionState(
-    request.server,
-    realmId,
-    input.userId,
-    tx
-  );
+  const state = await reader.read(request.server, realmId, input.userId, tx);
   const { userId, account } = state;
   if (account === null) return { kind: 'absent' };
-  if (accountDeletionStateVersion(state) !== input.stateVersion) {
+  if (reader.version(state) !== input.stateVersion) {
     throw new PreconditionFailedError({ operation });
   }
 
