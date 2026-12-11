@@ -292,6 +292,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
   },
   {
+    id: 'ceremony-sign-out-and-error-pages',
+    feature: 'Sign-out and error pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the confirmation of an RP-initiated logout, "Sign out of this account?", with "Sign out", "Sign out of all accounts on this browser" and "Stay signed in" in one form that works without JavaScript; the app that asked is named only by the domain the server verified for it (#708, ADR-020 §3). Every error and info page is one design: a heading, one sentence, one next action and a trace id the person can copy, which equals the id the auth server logged the request under, the Interaction API\'s included. A realm that names its error page (`ceremonyApp.errorPage`) gets it for an expired sign-in, an authorization request refused for its client or its redirect URI (never redirected to the client), a refused sign-out, signed out, signed out of all accounts and still signed in; the page builds no link, form or redirect from its query. Open: the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
     id: 'passkey-sign-in',
     feature: 'Passkey sign-in',
     state: 'partial',
