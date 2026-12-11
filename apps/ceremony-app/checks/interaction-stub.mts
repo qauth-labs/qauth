@@ -24,13 +24,14 @@
  *   beside it: `CONSENT_ID`, a client of a Client ID Metadata Document with a
  *   sensitive and a dangerous scope and a resource the request named;
  *   `CONSENT_UNVERIFIED_ID`, an unverified, newly registered client whose
- *   code goes to this device, asking for no scope, whose declared name holds
- *   markup and a bidirectional override (which the auth server strips: the
- *   screen must show it as plain text all the same); `CONSENT_SHARED_ID`, a
- *   homograph host under a shared-hosting suffix, with a native app's
+ *   code goes to the host it names, asking for no scope, whose declared name
+ *   holds markup and a bidirectional override (which the auth server strips:
+ *   the screen must show it as plain text all the same); `CONSENT_SHARED_ID`,
+ *   a homograph host under a shared-hosting suffix, with a native app's
  *   redirect, the operator's audience and the remember box unchecked;
- *   `CONSENT_AGENT_ID`, an AI agent an admin registered, with a lifespan; and
- *   `CONSENT_FEDERATION_ID`, a federation client with a trust mark.
+ *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
+ *   this device, with a lifespan; and `CONSENT_FEDERATION_ID`, a federation
+ *   client with a trust mark.
  *
  * Any other id has ended (`410`), as the API answers it.
  *
@@ -210,7 +211,7 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
     consentRead(
       {
         kind: 'unverified',
-        redirect: { target: 'this_device' },
+        redirect: { target: 'host', host: 'notes-helper.example.net' },
         // What the auth server never sends (it strips both): the screen shows it as plain text.
         declaredName: '<b>Notes Helper</b>\u202Eexe.txt',
         newClient: true,
@@ -252,7 +253,7 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
           registrableDomain: 'example.com',
           sharedHosting: false,
         },
-        redirect: { target: 'host', host: 'agent.example.com' },
+        redirect: { target: 'this_device' },
         declaredName: 'Example Agent',
         newClient: false,
       },
