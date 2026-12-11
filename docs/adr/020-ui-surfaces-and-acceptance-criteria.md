@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -38,6 +38,12 @@
 > needs inline script, which the proxy's policy refuses, and React Router's framework mode needs it
 > too, so the ceremony app does not move: it stays on TanStack Start and renders its pages on the
 > server only, without hydration.
+>
+> **Amended 2026-12-11** (the maintainer's decision of that day, #572): a ceremony page's size
+> budget (§6, "Spike result"). The 52 KiB recorded on 2026-12-08 is the spike's password page plus
+> 20%, and that page loads one font. The ceremony app's pages load the design system's three fonts
+> and measure 106 KB, so their budget starts from that measurement: 125 KiB, at most 1 KiB of it
+> script, in at most 6 requests. The fonts stay.
 
 ## Context
 
@@ -533,9 +539,26 @@ poller) as module files from the realm origin.
 cache with JavaScript on. That counts the bodies of its answers, compressed as a proxy sends them
 (gzip; the font as it is), and leaves out headers and the browser's favicon request, which the
 fixture answers with a 404. It is 1.2 KB of HTML, 5.4 KB of CSS, 0.6 KB of script, one 36.9 KB
-font file and the 0.1 KB read of who is signing in, in 5 requests. The budget is **52 KiB (53,248
-bytes), at most 1 KiB of it script, in at most 6 requests**: the measured numbers plus 20%, as
-#572 sets its budgets. Start's hydrating copy measured 167 KB, 123 KB of it script.
+font file and the 0.1 KB read of who is signing in, in 5 requests. Those numbers plus 20%, as
+#572 sets its budgets, are 52 KiB (53,248 bytes), at most 1 KiB of it script, in at most 6
+requests. Start's hydrating copy measured 167 KB, 123 KB of it script.
+
+The spike's 52 KiB is not the ceremony app's budget (amended 2026-12-11, the maintainer's
+decision). The spike's page loads one font file. The ceremony app's pages (#571) load the three
+fonts of the design system in `libs/ui`: DM Sans for text, Instrument Serif for headings and
+JetBrains Mono for code and trace ids, 98 KB together. Measured the same way, its start page and
+its error page are 106 KB in 5 requests, with no script. Their budget starts from that
+measurement plus 20%: **125 KiB (128,000 bytes), at most 1 KiB of it script, in at most 6
+requests**. A state of a page that loads more than the page does has a budget of its own: the
+error page in a locale that needs the fonts' Latin Extended subsets measures 136 KB in 7 requests
+and is budgeted at 160 KiB (163,840 bytes) and 9 requests. #572 keeps the budgets in
+`apps/ui-checks/size-budget.json`, and a pull request that changes one says why.
+
+The fonts stay. Which fonts a page loads is the design system's choice and a realm's brand
+setting, and cutting them to fit 52 KiB would change how every ceremony page looks. The cost is
+about 60 KB more on a first visit than the spike's page. The font files carry a hash in their
+names and are served as immutable for a year, so the pages after the first do not fetch them
+again.
 
 Follow-ups:
 
