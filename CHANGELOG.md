@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-11
+
+Hybrid signing is on by default from this release: once a realm has moved to
+its new key set, every token it signs carries an ML-DSA-87 and an
+SLH-DSA-SHA2-128f signature beside the classical ES384 one. The release also
+brings the administration of admins, admin roles and service accounts in the
+admin API, the realm lifecycle and the paired sandbox, signed webhooks, the
+approval page, several accounts in one browser, the first versions of the
+reference ceremony app and of the account and admin consoles, the `qauth`
+operator command line, and `@qauth-labs/node`, the SDK for server-side apps,
+in its first release. It has migrations 0085 to 0096. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- **Breaking**: hybrid signing is on by default (`HYBRID_SIGNING_ENABLED`).
+  Before you upgrade the server, update every `@qauth-labs/resource-guard`,
+  and every verifier of your own, to a release that verifies ES384, ML-DSA-87
+  and SLH-DSA-SHA2-128f: the first boot publishes the new keys. A host that
+  sets `allowedAlgorithms` adds `ES384`. Each realm moves to the new key set
+  once, `KEY_PREPUBLISH_DAYS` (7 days) after it is published. A
+  `JWT_PRIVATE_KEY` that holds the realm's only token key stops the boot.
+  Every process that signs needs the native ML-DSA binding, which the image
+  ships; a build from source sets `ML_DSA_BACKEND=typescript`. Size Redis for
+  about 29 KB per live access token. To keep classical tokens, set
+  `HYBRID_SIGNING_ENABLED=false`.
+- **Breaking** only with hybrid signing on: ID tokens, logout tokens, ID-JAGs
+  and Security Event Tokens are hybrid too, and the RS256 key and the event
+  keys get key sets of their own. The token response and the back-channel
+  logout request grow by about 29 KB, and an expired `id_token_hint` no
+  longer skips the logout confirmation.
+- **Breaking** for an operator's first-party client whose users remembered a
+  consent for it: its refresh tokens now end with the browser session
+  (migration 0095).
+- `PQC_TOKEN_DELIVERY` is removed. Set to any value that is not blank, it
+  stops the boot: unset it.
+- Where the previous release ran with hybrid signing on, its nodes refuse
+  the access tokens a new node issues, since the signature store moves to the
+  token's digest: replace every node at once, or keep the rollout short. The
+  guide lists, migration by migration, what else a rolling upgrade meets.
+- A deployment that applies grants by hand adds, before the new version
+  starts, the grants of migrations 0087, 0088, 0093, 0094 and 0096 that the
+  guide lists. The migration runner applies them for every other deployment.
+- Each client has its own introspection budget, `INTROSPECT_CLIENT_RATE_LIMIT`
+  (600 a window). `INTROSPECT_RATE_LIMIT` now counts only failed client
+  authentication: a deployment that raised it for its resource servers moves
+  that value to the new setting.
+- A person's admin API security operation needs a sign-in of the last five
+  minutes, so admin tooling that refreshes an older token signs in again.
+- CIMD clients are read by draft `-03`: a document that declares
+  `private_key_jwt` without keys, or only methods QAuth does not support, is
+  refused. A redirect URI whose query carries an authorization response
+  parameter is refused; `db:list-unshowable-redirect-uris` names the stored
+  clients that hold one.
+- An import plan or an import approval made before the upgrade is made again.
+
 ### Added
 
 - **Admins, admin roles and service accounts in the admin API** ([#1320],
@@ -7861,7 +7915,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.10...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.11...HEAD
+[0.2.11]: https://github.com/qauth-labs/qauth/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/qauth-labs/qauth/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/qauth-labs/qauth/compare/v0.2.8...v0.2.9
 [0.2.8]: https://github.com/qauth-labs/qauth/compare/v0.2.7...v0.2.8
