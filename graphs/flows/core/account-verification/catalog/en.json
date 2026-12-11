@@ -1,0 +1,18 @@
+{
+  "Verify.task": "Verify your account",
+  "Verify.changes": "Entering the code mailed to your account's address marks the address as yours, and the sign-in continues. Nothing else about the account changes.",
+  "Verify.heading": "Check your email",
+  "Verify.lead": "Your account is not verified yet. Enter the code we sent to your email address to verify it and finish signing in.",
+  "Verify.sentTo": "Sent to {identifier}",
+  "Verify.label": "Code",
+  "Verify.hint": "{length} digits. The code works for {minutes} minutes.",
+  "Verify.submit": "Verify",
+  "Verify.resend": "Send a new code",
+  "Verify.resendWait": "You can ask for a new code in {seconds} seconds.",
+  "Verify.error.invalid": "That code is not right. Check it and try again.",
+  "Verify.error.expired": "That code has expired. Send a new code and enter it instead.",
+  "Verify.throttled.title": "Too many attempts",
+  "Verify.throttled.wait": "You can try again {wait}.",
+  "Verify.unavailable.title": "Sign-in is not available right now",
+  "Verify.unavailable.description": "Try again in a few minutes."
+}

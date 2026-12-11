@@ -31,6 +31,7 @@ kind: flow
 id: core.sign-up
 status: proposed
 domain: qauth
+ui: core.sign-up
 title: Register a password account, the mailbox first
 summary: >-
   A registration interaction asks for an address. The realm and the client must both allow sign-up, on every round.
