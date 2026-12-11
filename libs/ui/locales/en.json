@@ -231,6 +231,18 @@
     "message": "You can close this page. To use an app again, sign in from that app.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.signed-out-one.title": {
+    "message": "You are signed out of this account",
+    "description": "Heading of the page shown after the person chose to sign out of one account while another account stays signed in on this browser."
+  },
+  "ceremony.error.signed-out-one.description": {
+    "message": "Your other accounts are still signed in here on this browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out-one.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.error.signed-in.title": {
     "message": "You are still signed in",
     "description": "Heading of the page a sign-out ends on when this browser is still signed in, such as after the person chose to stay signed in."

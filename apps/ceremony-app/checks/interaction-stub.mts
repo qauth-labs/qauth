@@ -101,8 +101,10 @@
  *   other decision, or a `remember` other than `true`, is refused (`400`).
  * - The sign-out: each decision leads to the realm's error page as the auth
  *   server sends a sign-out with nowhere to return (`logout_finished`):
- *   `logout` signed out, `logout_all` signed out of all accounts, `stay`
- *   still signed in; any other decision is refused (`400`).
+ *   `logout` signed out of this account while the other stays (`LOGOUT_ID`,
+ *   two accounts) or signed out (`LOGOUT_ONE_ID`, one), `logout_all` signed
+ *   out of all accounts, `stay` still signed in; any other decision is
+ *   refused (`400`).
  *
  * Its personal read (`/personal`) answers the password and consent steps with
  * the account `alice@example.com`, the sign-out with the accounts on the
@@ -677,10 +679,22 @@ function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>):
   }
   if (type === LOGOUT_CONFIRM) {
     const decision = answer['decision'];
-    if (decision === 'logout') return { kind: 'go', location: SIGNED_OUT_PAGE };
-    if (decision === 'logout_all') return { kind: 'go', location: `${SIGNED_OUT_PAGE}&accounts=all` };
+    if (decision === 'logout') {
+      // The auth server says which: another account stays on LOGOUT_ID's browser.
+      return id === LOGOUT_ID
+        ? {
+            kind: 'go',
+            location: `${SIGNED_OUT_PAGE.replace('signed_out=true', 'signed_out=false')}&accounts=one`,
+          }
+        : { kind: 'go', location: SIGNED_OUT_PAGE };
+    }
+    if (decision === 'logout_all')
+      return { kind: 'go', location: `${SIGNED_OUT_PAGE}&accounts=all` };
     if (decision === 'stay') {
-      return { kind: 'go', location: SIGNED_OUT_PAGE.replace('signed_out=true', 'signed_out=false') };
+      return {
+        kind: 'go',
+        location: SIGNED_OUT_PAGE.replace('signed_out=true', 'signed_out=false'),
+      };
     }
     return { kind: 'problem', status: 400 };
   }

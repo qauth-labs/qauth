@@ -479,6 +479,8 @@ describe('the error page’s codes (#708)', () => {
     ['code=logout_finished&signed_out=true&accounts=some', 'signed-out'],
     ['code=logout_finished&signed_out=false', 'signed-in'],
     ['code=logout_finished&signed_out=false&accounts=all', 'signed-in'],
+    ['code=logout_finished&signed_out=false&accounts=one', 'signed-out-one'],
+    ['code=logout_finished&signed_out=true&accounts=one', 'signed-out'],
     ['code=logout_finished', 'nothing-to-continue'],
     ['code=logout_finished&signed_out=maybe', 'nothing-to-continue'],
     ['code=admin_enrolment_finished&enrolled=true', 'nothing-to-continue'],

@@ -103,6 +103,7 @@ nodes:
       - nothing_to_end.error_page
       - status.error_page_signed_out
       - signed_out.confirmed_all_error_page
+      - signed_out.confirmed_one_error_page
       - status.error_page_signed_in
       - invalid_request.error_page
     script: optional
@@ -146,6 +147,25 @@ nodes:
     component: Text
     text: { key: Logout.signedOutAll.action }
     in: [signed_out.confirmed_all_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.signedOutOne.title }
+    in: [signed_out.confirmed_one_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneDescription:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutOne.description }
+    in: [signed_out.confirmed_one_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneAction:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutOne.action }
+    in: [signed_out.confirmed_one_error_page]
     source: apps/ceremony-app/src/components/ceremony-error.tsx
   signedInHeading:
     type: text
@@ -194,6 +214,7 @@ nodes:
       - nothing_to_end.error_page
       - status.error_page_signed_out
       - signed_out.confirmed_all_error_page
+      - signed_out.confirmed_one_error_page
       - status.error_page_signed_in
       - invalid_request.error_page
     source: libs/ui/src/primitives/error-page.tsx

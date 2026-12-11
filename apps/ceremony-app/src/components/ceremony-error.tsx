@@ -24,6 +24,7 @@ export type CeremonyErrorKind =
   | 'logout-refused'
   | 'signed-out'
   | 'signed-out-all'
+  | 'signed-out-one'
   | 'signed-in';
 
 export interface ErrorText {
@@ -132,6 +133,12 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.signed-out-all.title'),
         description: t('ceremony.error.signed-out-all.description'),
         action: t('ceremony.error.signed-out-all.action'),
+      };
+    case 'signed-out-one':
+      return {
+        title: t('ceremony.error.signed-out-one.title'),
+        description: t('ceremony.error.signed-out-one.description'),
+        action: t('ceremony.error.signed-out-one.action'),
       };
     case 'signed-in':
       return {

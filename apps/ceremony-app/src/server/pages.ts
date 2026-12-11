@@ -188,9 +188,10 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
       return 'logout-refused';
     case ERROR_PAGE_CODE.logoutFinished: {
       const signedOut = query.get(ERROR_PAGE_PARAMETER.signedOut);
-      if (signedOut === 'false') return 'signed-in';
+      const accounts = query.get(ERROR_PAGE_PARAMETER.accounts);
+      if (signedOut === 'false') return accounts === 'one' ? 'signed-out-one' : 'signed-in';
       if (signedOut !== 'true') return 'nothing-to-continue';
-      return query.get(ERROR_PAGE_PARAMETER.accounts) === 'all' ? 'signed-out-all' : 'signed-out';
+      return accounts === 'all' ? 'signed-out-all' : 'signed-out';
     }
     default:
       return 'nothing-to-continue';
