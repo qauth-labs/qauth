@@ -668,6 +668,11 @@ states:
         - guard: canReturnAtFinish
           target: signed_out.confirmed_returned
           say: 'the client still registers the return URI'
+        - guard: "decision == 'logoutAll' and errorPageNamed"
+          target: signed_out.confirmed_all_error_page
+          say: >-
+            there is nowhere to return, the person signed out of every account, and the realm names its error page
+            (#708)
         - target: signed_out.confirmed_page
           say: 'there is nowhere to return, or no longer'
       FAIL.server:
@@ -923,6 +928,24 @@ states:
         Set-Cookie: >-
           __Host-qauth_session cleared when it names the ended session; __Host-qauth_flow without the finished
           interaction's secret
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  signed_out.confirmed_all_error_page:
+    type: final
+    title: Send the browser to the realm's error page after the person signed out of every account
+    description: >-
+      The status page takes no parameter, so it cannot tell a sign-out of every account from one of the browser's only
+      account (#708): the ceremony app's page says every account on the browser is signed out.
+    redirect: never
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer><the realm's ceremonyApp.errorPage>?code=logout_finished&trace_id=<the request
+          id>&signed_out=true&accounts=all
+        Set-Cookie: >-
+          __Host-qauth_session cleared; __Host-qauth_flow without the finished interaction's secret
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 

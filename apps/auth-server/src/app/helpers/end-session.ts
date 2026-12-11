@@ -22,7 +22,11 @@ import {
   resolveBrowserSession,
   signOutAllBrowserAccounts,
 } from './browser-session';
-import { ceremonyErrorPageOf, sendToCeremonyErrorPage } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+  sendToCeremonyErrorPage,
+} from './ceremony-error-page';
 import { clientDisplay } from './client-display';
 import { resolveClient, type ResolvedClient } from './client-resolution';
 import { isClientUsable } from './client-status';
@@ -716,7 +720,7 @@ export async function finishLogout(
     }
     for (const session of ended) await recordSignedOut(request, realm.id, session, clientId);
     if (failure !== undefined) throw failure;
-    return location;
+    return everyAccountLocation(fastify, request, realm, location);
   }
   const live =
     carried === undefined
@@ -730,6 +734,30 @@ export async function finishLogout(
   await forgetEnded(fastify, request, reply, [carried.sid]);
   await recordSignedOut(request, realm.id, carried, clientId);
   return location;
+}
+
+/**
+ * Where a logout of every account sends the browser (#708): with nowhere to
+ * return and a realm that names its ceremony app's error page, that page with
+ * `logout_finished`, `signed_out=true` and `accounts=all`, so it can say that
+ * every account on the browser is signed out, which the status page, taking
+ * no parameter, cannot tell from a logout of the one account the browser
+ * held. Otherwise `location`, as for the other decisions.
+ */
+function everyAccountLocation(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realm: RealmRow,
+  location: string
+): string {
+  if (location !== statusPageUrl(realm)) return location;
+  const errorPage = ceremonyErrorPageOf(fastify, realm);
+  return errorPage === null
+    ? location
+    : ceremonyErrorPageUrl(request, errorPage, 'logout_finished', {
+        signedOut: true,
+        accounts: 'all',
+      });
 }
 
 /**

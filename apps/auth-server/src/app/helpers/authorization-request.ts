@@ -22,6 +22,7 @@ import {
   subjectEnforcesDangerousStepUp,
   subjectGrant,
 } from './authorization-subject';
+import { withRefusalReason } from './ceremony-error-page';
 import { findExceedingAgentScopesForClient, unlistedReservedAudiences } from './client-auth';
 import {
   isAgentClient,
@@ -141,6 +142,10 @@ export type CheckedAuthorizationRequest =
  * @throws TemporarilyUnavailableError for a CIMD client whose metadata
  *   document could not be fetched now (CIMD -03 §6.1)
  * @throws UnauthorizedClientError for a client that may not use the endpoint
+ *
+ * Every refusal but the transient one is marked with what the realm's error
+ * page says of it (`withRefusalReason`, #708): the authorization endpoint
+ * sends the browser there when the realm names one.
  */
 export async function checkAuthorizationRequest(
   fastify: FastifyInstance,
@@ -173,7 +178,7 @@ export async function checkAuthorizationRequest(
       { error: unresolvedClientErrorCode(failure), reason: unresolvedClientReason(reason) },
       { realmId: realm.id, actor: 'client' }
     );
-    throw unresolvedClientError(failure);
+    throw unresolvedClientRefusal(failure);
   }
 
   const clientEvent: UserEventOptions = {
@@ -196,7 +201,7 @@ export async function checkAuthorizationRequest(
       { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
       clientEvent
     );
-    throw unregisteredRedirectUriError();
+    throw withRefusalReason(unregisteredRedirectUriError(), 'request');
   }
 
   // ADR-008 §5/§7 (#197): resolve the effective environment policy now that
@@ -226,7 +231,7 @@ export async function checkAuthorizationRequest(
       },
       clientEvent
     );
-    throw redirectUriNotPermittedError();
+    throw withRefusalReason(redirectUriNotPermittedError(), 'request');
   }
 
   // A client that may not use this endpoint at all (disabled, or not
@@ -257,7 +262,7 @@ export async function checkAuthorizationRequest(
       { error: 'unauthorized_client' },
       clientEvent
     );
-    throw unauthorized;
+    throw withRefusalReason(unauthorized, 'client');
   }
 
   // RFC 9449 §10 (#480): `dpop_jkt` binds the code to a DPoP key, whose
@@ -815,4 +820,17 @@ export async function decideAuthorization(
     kind: 'code',
     location: buildRedirectUrl(redirectUri, { code: outcome.code, state: state ?? undefined, iss }),
   };
+}
+
+/**
+ * The refusal of a `client_id` that resolves to no client
+ * (`unresolvedClientError`), marked for the error page as the client's fault
+ * (#708), save a CIMD document that could not be fetched now: a `503` the
+ * person can retry, which no page answers in its place.
+ */
+function unresolvedClientRefusal(
+  failure: Parameters<typeof unresolvedClientError>[0]
+): ReturnType<typeof unresolvedClientError> {
+  const error = unresolvedClientError(failure);
+  return failure === 'transient' ? error : withRefusalReason(error, 'client');
 }

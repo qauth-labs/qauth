@@ -228,7 +228,7 @@ states:
         say: >-
           an authorization request that needs a sign-in names a provider with qauth_upstream; a hidden provider is
           reached this way only
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:166
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:168
 
   resolvingProvider:
     title: Find the provider among the realm's
