@@ -1,5 +1,7 @@
 import type { StepName } from '@qauth-labs/shared-interaction-client';
 
+import { CONSENT_STEP } from '../consent/steps';
+
 /**
  * The steps the sign-in screens show or offer, by their full step name. The
  * generated client's `StepName` holds each one to the contract.
@@ -51,6 +53,12 @@ export function methodAlternatives(alternatives: readonly string[]): StepName[] 
 
 /**
  * The steps whose pages load the sign-in script (`enhance/sign-in.js`): the
- * start page's route names it in its head for these alone.
+ * sign-in screens', and the consent's (#630), whose page names the signed-in
+ * account once the script has read it. The start page's route names it in
+ * its head for these alone.
  */
-export const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([IDENTIFIER_STEP, PASSWORD_STEP]);
+export const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
+  IDENTIFIER_STEP,
+  PASSWORD_STEP,
+  CONSENT_STEP,
+]);

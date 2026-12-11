@@ -18,6 +18,7 @@ const PERSONAL = `/interaction/v1-rc.0/${ID}/personal`;
 const isPersonal = (request: Request) => new URL(request.url).pathname === PERSONAL;
 const IDENTIFIER = 'urn:qauth:ia:identifier:v1-rc.0';
 const PASSWORD = 'urn:qauth:ia:password:v1-rc.0';
+const CONSENT = 'urn:qauth:ia:consent:v1-rc.0';
 
 const ALERTS = `
   <div role="alert" data-answer-alert="429" hidden>Too many attempts
@@ -42,6 +43,22 @@ const PASSWORD_PAGE = `
     <input type="password" name="password">
     ${ALERTS}
     <button type="submit">Sign in</button>
+  </form>`;
+
+/** The consent page: its decision form posts as a plain form, never as JSON. */
+const CONSENT_PAGE = `
+  <p data-personal-line hidden>Signed in as <strong data-personal="identifier"></strong></p>
+  <form method="post" action="${ANSWER}">
+    <input type="hidden" name="type" value="${IDENTIFIER}">
+    <input type="hidden" name="csrf" value="csrf-1">
+    <button type="submit">Not you? Sign out</button>
+  </form>
+  <form method="post" action="${ANSWER}">
+    <input type="hidden" name="type" value="${CONSENT}">
+    <input type="hidden" name="csrf" value="csrf-1">
+    <input type="checkbox" name="remember" value="true" checked>
+    <button type="submit" name="decision" value="deny">Deny</button>
+    <button type="submit" name="decision" value="allow">Allow</button>
   </form>`;
 
 type Answer = (request: Request) => Response | Promise<Response>;
@@ -127,6 +144,24 @@ describe('the sign-in script', () => {
       expect((document.querySelector('[autocomplete=username]') as HTMLInputElement).value).toBe(
         'alice@example.com'
       );
+    });
+
+    it('names the signed-in account on the consent page, and leaves its forms to post', async () => {
+      run(CONSENT_PAGE, {
+        step: CONSENT,
+        data: { [CONSENT]: { identifier: 'alice@example.com' } },
+      });
+      await settle();
+      expect(new URL(calls[0]?.url ?? '').pathname).toBe(PERSONAL);
+      const line = document.querySelector('[data-personal-line]') as HTMLElement;
+      expect(line.hidden).toBe(false);
+      expect(line.textContent).toBe('Signed in as alice@example.com');
+      // No form is marked data-answer: a press is the browser's own post.
+      const form = document.querySelectorAll('form')[1] as HTMLFormElement;
+      const event = new Event('submit', { cancelable: true });
+      form.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(calls).toHaveLength(1);
     });
 
     it('leaves the page as it is when the read is refused or is another step’s', async () => {

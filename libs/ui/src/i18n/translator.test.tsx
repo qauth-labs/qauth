@@ -131,6 +131,13 @@ describe('the test locale', () => {
       code: (chunks) => chunks,
       account: (chunks) => chunks,
       wait: (chunks) => chunks,
+      duration: 'D',
+      host: (chunks) => chunks,
+      scheme: (chunks) => chunks,
+      name: (chunks) => chunks,
+      id: (chunks) => chunks,
+      issuer: (chunks) => chunks,
+      resource: (chunks) => chunks,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
