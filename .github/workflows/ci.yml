@@ -1218,26 +1218,34 @@ jobs:
             echo "::error::GET /ui/interaction/{id} returned 200 but not the start page at its step."
             exit 1
           fi
-          # The one script is the dark mode switch's file under /ui/assets/
-          # (src/enhance/theme.js); the pages render on the server only, so no
-          # other <script>, and none inline.
+          # The scripts are files under /ui/assets/: the dark mode switch's
+          # (src/enhance/theme.js) and, at the identifier step, the sign-in
+          # screens' (src/enhance/sign-in.js, #619); the pages render on the
+          # server only, so no other <script>, and none inline.
           script="$(grep -ao '<script src="/ui/assets/theme-[A-Za-z0-9_-]*\.js"></script>' "$page" | head -n 1)"
           if [ -z "$script" ]; then
             echo "::error::The start page does not name the dark mode switch's script file."
             exit 1
           fi
-          if sed "s#$script##" "$page" | grep -aqi '<script'; then
-            echo "::error::The start page holds a <script> other than the dark mode switch's file."
+          sign_in="$(grep -ao '<script src="/ui/assets/sign-in-[A-Za-z0-9_-]*\.js" defer=""></script>' "$page" | head -n 1)"
+          if [ -z "$sign_in" ]; then
+            echo "::error::The identifier step's page does not name the sign-in screens' script file."
             exit 1
           fi
-          script_url="$(printf '%s' "$script" | grep -o '/ui/assets/[^"]*')"
-          hit="$(curl -s -D - -o /dev/null --max-time 5 "$base$script_url")"
-          if ! printf '%s' "$hit" | head -n 1 | grep -q ' 200' \
-            || ! printf '%s' "$hit" | grep -qi '^content-type:.*javascript' \
-            || ! printf '%s' "$hit" | grep -qi '^cache-control:.*immutable'; then
-            echo "::error::GET $script_url is not served as an immutable JavaScript file."
+          if sed -e "s#$script##" -e "s#$sign_in##" "$page" | grep -aqi '<script'; then
+            echo "::error::The start page holds a <script> other than the dark mode switch's and the sign-in screens' files."
             exit 1
           fi
+          for tag in "$script" "$sign_in"; do
+            script_url="$(printf '%s' "$tag" | grep -o '/ui/assets/[^"]*')"
+            hit="$(curl -s -D - -o /dev/null --max-time 5 "$base$script_url")"
+            if ! printf '%s' "$hit" | head -n 1 | grep -q ' 200' \
+              || ! printf '%s' "$hit" | grep -qi '^content-type:.*javascript' \
+              || ! printf '%s' "$hit" | grep -qi '^cache-control:.*immutable'; then
+              echo "::error::GET $script_url is not served as an immutable JavaScript file."
+              exit 1
+            fi
+          done
           health="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base/health" || true)"
           if [ "$health" != "200" ]; then
             echo "::error::GET /health returned ${health:-no response}, expected 200."

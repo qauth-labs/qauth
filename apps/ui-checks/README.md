@@ -152,7 +152,9 @@ name and waits for the page the post leads to, and `expect` checks the path (and
 has one), a heading and a text; at least one. A page on another origin, such as the client the
 last answer redirects to, is not checked. What a flow posts is answered by the stub Interaction
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
-reads steps today, and the screen that adds a form adds the answer its flow posts.
+answers the sign-in screens' posts (#619), and a screen that adds a form adds the answer its flow
+posts. A flow that ends at the client expects its heading only: `url` names a path on the app's
+origin.
 
 **Its budget**, in [`size-budget.json`](./size-budget.json), by page: it holds for the page and
 for each of its states, save a state that has a budget of its own, `<app>/<page>/<state>`.

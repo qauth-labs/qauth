@@ -6,15 +6,21 @@
       "scriptBytes": 1024,
       "requests": 9
     },
-    "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 },
-    "ceremony-app/start/dark-mode-off": {
-      "transferBytes": 128000,
-      "scriptBytes": 1024,
-      "requests": 6
+    "ceremony-app/password": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/password/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
     },
+    "ceremony-app/password/refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
     "ceremony-app/start/pseudo-locale": {
       "transferBytes": 163840,
-      "scriptBytes": 1024,
+      "scriptBytes": 2120,
       "requests": 9
     },
     "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 }

@@ -14,9 +14,14 @@
  *   realm's logos, which the stub's brand block names, as the realm origin
  *   serves a brand's images.
  * - `127.0.0.1:4431`, the stub Interaction API (`interaction-stub.mts`): the
- *   contract's example interaction is at its identifier step, with two more
- *   interactions (a realm with dark mode off, a step with no screen); any
- *   other id has ended (`410`).
+ *   contract's example interaction is at its identifier step, with more
+ *   interactions (a realm with dark mode off, a step with no screen, the
+ *   sign-in screens' steps and states); any other id has ended (`410`). The
+ *   front sends `/interaction/` to it, as the reference proxy sends it to the
+ *   auth server, so a form's post and the sign-in script's reads reach it
+ *   from the page's origin.
+ * - `127.0.0.1:4433`, the client a finished sign-in sends the browser to, on
+ *   an origin of its own: one page that says so.
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
  *   which the command in `pages.json` builds first, with the test locale
  *   `en-XA` installed (`CEREMONY_PSEUDO_LOCALE=on`), so a page registered with
@@ -39,6 +44,7 @@ import { createInteractionStub, DARK_LOGO_PATH, LOGO_PATH } from './interaction-
 const FRONT_PORT = 4430;
 const API_PORT = 4431;
 const APP_PORT = 4432;
+const CLIENT_PORT = 4433;
 const HOST = '127.0.0.1';
 
 const WORKSPACE_ROOT = join(import.meta.dirname, '../../..');
@@ -159,6 +165,28 @@ const front = createServer((request, response) => {
     response.end(brandImage);
     return;
   }
+  if (path.startsWith('/interaction/')) {
+    // The Interaction API, as the reference proxy routes it to the auth server.
+    const toApi = httpRequest(
+      {
+        host: HOST,
+        port: API_PORT,
+        method: request.method,
+        path: request.url,
+        headers: request.headers,
+      },
+      (answer) => {
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(response);
+      }
+    );
+    toApi.on('error', () => {
+      response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('The stub Interaction API did not answer.\n');
+    });
+    request.pipe(toApi);
+    return;
+  }
   if (!path.startsWith('/ui/')) {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('Not found.\n');
@@ -195,14 +223,28 @@ const front = createServer((request, response) => {
   request.pipe(upstream);
 });
 
+/** The client a finished sign-in sends the browser to: a page that says so, and nothing else. */
+const client = createServer((_request, response) => {
+  response.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': "default-src 'none'",
+  });
+  response.end(
+    '<!DOCTYPE html><html lang="en"><title>Example client</title><h1>Signed in to the example client</h1></html>'
+  );
+});
+
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
+client.listen(CLIENT_PORT, HOST);
 
 function closeServers(): void {
   api.close();
   front.close();
+  client.close();
   api.closeAllConnections();
   front.closeAllConnections();
+  client.closeAllConnections();
 }
 
 function stop(code: number): void {
