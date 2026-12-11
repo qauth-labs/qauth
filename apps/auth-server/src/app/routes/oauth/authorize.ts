@@ -24,10 +24,12 @@ import {
   type AuthorizationOutcome,
   type AuthorizationTarget,
   checkAuthorizationRequest,
+  type CheckedAuthorizationRequest,
   decideAuthorization,
 } from '../../helpers/authorization-request';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { resolveBrowserSession } from '../../helpers/browser-session';
+import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
@@ -198,8 +200,15 @@ export default async function (fastify: FastifyInstance) {
     // The checks that need no user: the client, its redirect URI, the
     // environment policy, the grant and response type, then `dpop_jkt`
     // (helpers/authorization-request.ts). A failure of the first four throws
-    // a 400 that never redirects.
-    const checked = await checkAuthorizationRequest(fastify, request, query);
+    // a 400 that never redirects: the realm's error page shows it to the
+    // person when the realm names one (#708), and the error handler answers
+    // it otherwise.
+    let checked: CheckedAuthorizationRequest;
+    try {
+      checked = await checkAuthorizationRequest(fastify, request, query);
+    } catch (error) {
+      return sendAuthorizationRefusal(fastify, request, reply, error);
+    }
     if (checked.kind === 'refused') {
       return sendAuthorizationError(reply, checked.client, query.redirect_uri, checked.params);
     }

@@ -4,7 +4,9 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
+import { COPY_SCRIPT_URL } from '../enhance/scripts';
 import { CONSENT_STEP } from '../screens/consent/steps';
+import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
 import { pageScripts } from '../screens/page-scripts';
 import { screenFor } from '../screens/registry';
 import { isRegistrationStep } from '../screens/sign-up/steps';
@@ -33,9 +35,11 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                 ? errorTitle(translator(), 'unknown-step')
                 : loaderData.interaction.step === CONSENT_STEP
                   ? translator().t('ceremony.consent.title')
-                  : isRegistrationStep(loaderData.interaction)
-                    ? translator().t('ceremony.sign-up.title')
-                    : translator().t('ceremony.title'),
+                  : loaderData.interaction.step === LOGOUT_CONFIRM_STEP
+                    ? translator().t('ceremony.logout.title')
+                    : isRegistrationStep(loaderData.interaction)
+                      ? translator().t('ceremony.sign-up.title')
+                      : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -45,11 +49,14 @@ export const Route = createFileRoute('/interaction/$interactionId')({
         ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
         : [],
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
-    // consent and sign-up pages, the bot challenge's on its page; none on the error page.
+    // consent and sign-up pages, the bot challenge's on its page, the sign-out script on the
+    // sign-out page; the copy script on an error page (#708).
     scripts:
-      loaderData?.kind === 'step' && showsScreen(loaderData.interaction)
-        ? [...pageScripts(loaderData.interaction.step)]
-        : [],
+      loaderData === undefined
+        ? []
+        : loaderData.kind === 'step' && showsScreen(loaderData.interaction)
+          ? [...pageScripts(loaderData.interaction.step)]
+          : [{ src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: StartRoute,
 });

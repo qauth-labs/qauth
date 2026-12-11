@@ -124,12 +124,12 @@ initial: idle
 states:
   idle:
     title: Wait for an authorization request that asks for a passkey set-up
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:167
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
     on:
       AUTHORIZE:
         target: checkingAction
         say: 'GET or POST /oauth/authorize with qauth_action=setup_passkey, past the checks that need no user'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:171
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:173
 
   checkingAction:
     title: Refuse a set-up the request cannot ask for
@@ -157,7 +157,7 @@ states:
       - guard: promptNone
         target: login_required.set_up
         say: 'prompt=none: the request is decided as one with no session, and a set-up always signs in'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:214
       - target: startingInteraction
         say: 'the set-up may run'
 
@@ -167,13 +167,13 @@ states:
       The request is decided as one with no browser session, so it signs in. The interaction holds the request with its
       qauth_action, which every round of its sign-in reads: a fresh sign-in, the passkey enrolment asked for, and no
       switch to a registration. The browser is sent to the ceremony page with the interaction id.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:319
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:328
     invoke: { external: interactionStore }
     on:
       DONE:
         target: signingIn
         say: 'the interaction starts: 302 to the ceremony page'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:365
       FAIL.server:
         target: server_error.interaction_store
         say: 'the interaction store fails'
@@ -244,7 +244,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_prompt_create.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:183
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:185
     response:
       status: 302
       headers:
@@ -258,7 +258,7 @@ states:
     description: authorization.failed is recorded with the reason action_with_link.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:183
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:185
     response:
       status: 302
       headers:
@@ -272,7 +272,7 @@ states:
     description: authorization.failed is recorded with the reason action_not_allowed_for_client.
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:183
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:185
     response:
       status: 302
       headers:
@@ -288,7 +288,7 @@ states:
       set-up done, so the request is refused rather than run without the enrolment.
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:183
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:185
     response:
       status: 302
       headers:
@@ -301,7 +301,7 @@ states:
     title: Tell the client prompt=none cannot set up a passkey
     redirect: error
     code: login_required
-    source: apps/auth-server/src/app/helpers/authorization-request.ts:354
+    source: apps/auth-server/src/app/helpers/authorization-request.ts:359
     response:
       status: 302
       headers:
@@ -390,7 +390,7 @@ assertions:
   - id: no-passkey-without-a-fresh-sign-in
     never: 'bound and not signedInFresh'
     say: 'A set-up binds a passkey only after a sign-in in its own interaction'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:214
   - id: only-a-client-of-the-account-api
     never: 'bound and otherAudience'
     say: 'Only a client whose audience lists the account API sets up a passkey'

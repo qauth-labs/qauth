@@ -3,6 +3,8 @@ import type { ComponentType } from 'react';
 
 import { ConsentScreen } from './consent/consent-screen';
 import { CONSENT_STEP } from './consent/steps';
+import { LogoutConfirmScreen } from './logout/logout-confirm-screen';
+import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -46,7 +48,7 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * screens (#644): the email code, the new password and the bot challenge,
  * which a sign-in, a verification and a reset show too, and a registration's
  * passkey-first offer (`webauthn_create`), whose passkey control the passkey
- * screens add (#652).
+ * screens add (#652). The confirmation of an RP-initiated logout (#708).
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -56,6 +58,7 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [NEW_PASSWORD_STEP, NewPasswordScreen],
   [CAPTCHA_STEP, ChallengeScreen],
   [WEBAUTHN_CREATE_STEP, PasskeyOfferScreen],
+  [LOGOUT_CONFIRM_STEP, LogoutConfirmScreen],
 ]);
 
 /**

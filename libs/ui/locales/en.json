@@ -167,6 +167,94 @@
     "message": "Go back to the app you came from.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.invalid-request.title": {
+    "message": "This sign-in request is not valid",
+    "description": "Heading of the error page for a sign-in request an app sent that this service cannot carry out, such as one that names a return address the app never registered. The person is not sent back to the app."
+  },
+  "ceremony.error.invalid-request.description": {
+    "message": "The app that sent you here asked for something this service cannot do, so you were not signed in and were not sent back to it.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.invalid-request.action": {
+    "message": "Go back to the app and start again from there. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.client.title": {
+    "message": "This app cannot sign you in here",
+    "description": "Heading of the error page for a sign-in request from an app this service does not know, or one its operator turned off. The page must not say which of the two it is."
+  },
+  "ceremony.error.client.description": {
+    "message": "The app that sent you here is not set up to sign in with this service, or it has been turned off.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.client.action": {
+    "message": "Go back to the app. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.logout-refused.title": {
+    "message": "This sign-out request is not valid",
+    "description": "Heading of the page shown when an app asked to sign the person out with a request this service cannot carry out, such as one that names a return address the app never registered. Nothing was signed out, and the person is not sent back to the app."
+  },
+  "ceremony.error.logout-refused.description": {
+    "message": "The app sent a sign-out request that cannot be carried out. Nothing was signed out: if you were signed in, you still are.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.logout-refused.action": {
+    "message": "Go back to the app and sign out from there again. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.signed-out.title": {
+    "message": "You are signed out",
+    "description": "Heading of the page a sign-out ends on when there is no app to go back to: this browser is now signed out of this service."
+  },
+  "ceremony.error.signed-out.description": {
+    "message": "You are no longer signed in here on this browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-out.action-host": {
+    "message": "You were not sent back to {site}, because the operator of this service did not set that app up. Go back to it yourself only if you were using it.",
+    "description": "What to do, on the same page, when the app that asked for the sign-out was not set up by the service's operator, so the page does not send the person back to it. {site} is the app's web address, such as \"notes.example.com\", shown as text and never as a link."
+  },
+  "ceremony.error.signed-out-all.title": {
+    "message": "You are signed out of all accounts",
+    "description": "Heading of the page shown after the person chose to sign out of every account signed in on this browser."
+  },
+  "ceremony.error.signed-out-all.description": {
+    "message": "No account is signed in here on this browser any more.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out-all.action": {
+    "message": "You can close this page. To use an app again, sign in from that app.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-out-one.title": {
+    "message": "You are signed out of this account",
+    "description": "Heading of the page shown after the person chose to sign out of one account while another account stays signed in on this browser."
+  },
+  "ceremony.error.signed-out-one.description": {
+    "message": "Your other accounts are still signed in here on this browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out-one.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-in.title": {
+    "message": "You are still signed in",
+    "description": "Heading of the page a sign-out ends on when this browser is still signed in, such as after the person chose to stay signed in."
+  },
+  "ceremony.error.signed-in.description": {
+    "message": "This browser is still signed in here.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-in.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.sign-in.identifier.heading": {
     "message": "Sign in",
     "description": "The heading of the first sign-in page, which asks for the account's email address."
@@ -558,6 +646,42 @@
   "ceremony.consent.deny": {
     "message": "Deny",
     "description": "The button that refuses the app any access. It is as plain a choice as \"Allow\"."
+  },
+  "ceremony.logout.title": {
+    "message": "Sign out",
+    "description": "The title of the browser tab of the page that asks the person to confirm signing out."
+  },
+  "ceremony.logout.heading": {
+    "message": "Sign out of this account?",
+    "description": "The heading of the page that asks the person to confirm signing out, after an app asked for it."
+  },
+  "ceremony.logout.asked-by-domain": {
+    "message": "<host></host> asked to sign you out.",
+    "description": "Under the heading: which app asked for the sign-out, by the web address this service verified for it. The page puts the address between the <host> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.logout.asked-by-app": {
+    "message": "An app asked to sign you out.",
+    "description": "Under the heading, when the app that asked for the sign-out has no verified address and no name."
+  },
+  "ceremony.logout.asked": {
+    "message": "A sign-out was asked for on this browser.",
+    "description": "Under the heading, when the request did not say which app asked for the sign-out."
+  },
+  "ceremony.logout.account": {
+    "message": "Signed in as <account></account>",
+    "description": "Which account the sign-out is for. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language. Shown only when JavaScript runs."
+  },
+  "ceremony.logout.sign-out": {
+    "message": "Sign out",
+    "description": "The main button: it signs this browser out of the account the page names."
+  },
+  "ceremony.logout.sign-out-all": {
+    "message": "Sign out of all accounts on this browser",
+    "description": "A button shown when more than one account is signed in on this browser: it signs every one of them out."
+  },
+  "ceremony.logout.stay": {
+    "message": "Stay signed in",
+    "description": "A button that keeps the account signed in: nothing is signed out."
   },
   "account.name": {
     "message": "Account",

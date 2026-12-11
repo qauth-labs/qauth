@@ -18,7 +18,7 @@ alone; the browser posts every answer to the auth server itself.
 | Path                   | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/ui/interaction/{id}` | The start page: the current step of the interaction, read with the id of its path and nothing else, shown by the screen registered for it. `return_to`, `redirect_uri`, `client_id` and every other parameter are ignored. A step with no screen gets the error page (`200`, and a log line naming the step); an ended interaction (`410`), a rate limit (`429`, the auth server's or the app's own, below) or an API failure gets an error page. |
-| `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: a general message and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link or a redirect.                                                                                                                                                                                                                                                                |
+| `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: the page its `code` and facts name (below), and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link, a form or a redirect.                                                                                                                                                                                                                              |
 
 Every error page is `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
 too.
@@ -278,6 +278,39 @@ Every value from the read is shown as text: a control, format or bidirectional c
 out as `\u{…}`, so a name cannot reorder what is shown around it. A read without the step's params
 shows the "cannot be shown" page.
 
+### Sign-out ([#708])
+
+The confirm step of an RP-initiated logout (`src/screens/logout/`), whose UI graph is
+`graphs/flows/core/logout/ui.yaml`: "Sign out of this account?", with who asked under it, by the
+domain the server verified for the app alone ("An app asked to sign you out." otherwise, and "A
+sign-out was asked for on this browser." when the request named no app; the name an app gives
+itself would stand alone here, so it is never shown). "Sign out", "Sign out of all accounts on
+this browser" and "Stay signed in" are three submit buttons of one plain form. Its script
+(`src/enhance/sign-out.js`) names the account from the personal read and hides "all accounts" when
+the read lists one; without it the button stays, and on a browser with one account it signs out
+that one.
+
+### Error and info pages ([#708])
+
+Every error and info page is `CeremonyError` (`src/components/ceremony-error.tsx`): `libs/ui`'s
+`ErrorPage` in the page shell, a heading, one sentence, one next action and the trace id, with a
+copy button that `src/enhance/copy.js` shows where the Clipboard API is; without it the trace id
+is still selected whole by one click. A page shows the trace id the Interaction API's problem
+carried, the id the auth server logged the read under, or else its own request's, which the app
+logs. `/ui/error` reads its page from the query alone, as text:
+
+| Query                                       | Page                                                       |
+| ------------------------------------------- | ---------------------------------------------------------- |
+| `code=interaction_expired`                  | This sign-in has ended: go back to the app and start again |
+| `code=authorization_refused&reason=client`  | This app cannot sign you in here                           |
+| `code=authorization_refused&reason=request` | This sign-in request is not valid                          |
+| `code=logout_refused`                       | This sign-out request is not valid; nothing was signed out |
+| `code=logout_finished&signed_out=true`      | You are signed out; with `host`, the app's host as text    |
+| `…&signed_out=true&accounts=all`            | You are signed out of all accounts                         |
+| `…&signed_out=false&accounts=one`           | You are signed out of this account; the others are not     |
+| `code=logout_finished&signed_out=false`     | You are still signed in                                    |
+| any other code, or facts it does not know   | There is nothing to continue here                          |
+
 ## Imports
 
 The app imports the **static entry** of `libs/ui` only (`@qauth-labs/ui`), never
@@ -300,3 +333,4 @@ which a tag rule cannot tell from the static one.
 [#652]: https://github.com/qauth-labs/qauth/issues/652
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#661]: https://github.com/qauth-labs/qauth/issues/661
+[#708]: https://github.com/qauth-labs/qauth/issues/708

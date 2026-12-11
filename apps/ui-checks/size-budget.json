@@ -40,11 +40,16 @@
       "scriptBytes": 2120,
       "requests": 8
     },
-    "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 },
+    "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 },
     "ceremony-app/error/pseudo-locale": {
       "transferBytes": 163840,
-      "scriptBytes": 1024,
-      "requests": 9
+      "scriptBytes": 1440,
+      "requests": 10
+    },
+    "ceremony-app/error/signed-out-pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1440,
+      "requests": 10
     },
     "ceremony-app/new-password": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
     "ceremony-app/new-password/blocklisted": {
@@ -83,6 +88,12 @@
       "scriptBytes": 2120,
       "requests": 10
     },
+    "ceremony-app/sign-out": { "transferBytes": 128000, "scriptBytes": 1560, "requests": 8 },
+    "ceremony-app/sign-out/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1560,
+      "requests": 9
+    },
     "ceremony-app/sign-up": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
     "ceremony-app/sign-up/pseudo-locale": {
       "transferBytes": 163840,
@@ -95,6 +106,6 @@
       "scriptBytes": 2120,
       "requests": 9
     },
-    "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 }
+    "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 }
   }
 }

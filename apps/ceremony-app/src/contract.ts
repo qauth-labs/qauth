@@ -52,3 +52,25 @@ export function isTraceId(value: unknown): value is string {
     typeof value === 'string' && value.length <= TRACE_ID_MAX_LENGTH && TRACE_ID_PATTERN.test(value)
   );
 }
+
+/**
+ * The error page's codes (`ERROR_PAGE_CODES`) that `/ui/error` has a page of
+ * its own for (#708). Any other code shows the general page, as the contract
+ * allows.
+ */
+export const ERROR_PAGE_CODE = {
+  interactionExpired: 'interaction_expired',
+  authorizationRefused: 'authorization_refused',
+  logoutRefused: 'logout_refused',
+  logoutFinished: 'logout_finished',
+} as const;
+
+/** The members of the error page's query (`ERROR_PAGE_PARAMETERS`) that `/ui/error` reads. */
+export const ERROR_PAGE_PARAMETER = {
+  code: 'code',
+  traceId: 'trace_id',
+  signedOut: 'signed_out',
+  host: 'host',
+  accounts: 'accounts',
+  reason: 'reason',
+} as const;

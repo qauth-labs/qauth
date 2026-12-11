@@ -151,6 +151,7 @@ import {
 } from '../../testing/browser-sessions';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
+import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
@@ -270,6 +271,8 @@ async function buildApp(
     readonly carriedSession?: { readonly userId: string; readonly sid: string };
     /** Who the interaction is for, such as a consent's signed-in user (#629). */
     readonly transaction?: { readonly userId: string; readonly sid: string };
+    /** The realm's ceremony app error page (`ceremonyApp.errorPage`, #1106); none by default. */
+    readonly errorPage?: string;
   } = {}
 ): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
@@ -286,6 +289,13 @@ async function buildApp(
   );
   instance.decorate('sessionService', sessions.service);
   instance.decorate('sessionEpochs', sessions.epochs);
+  instance.decorate(
+    'policyStore',
+    testPolicyStore(
+      {},
+      { ceremonyApp: { errorPage: options.errorPage ?? null } }
+    ) as unknown as FastifyInstance['policyStore']
+  );
   instance.decorate('signer', sessions.signer as unknown as FastifyInstance['signer']);
   updateLastLogin = vi.fn(async () => undefined);
   instance.decorate('repositories', {
@@ -1158,6 +1168,36 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
       expect(eventData('urn:qauth:event:user.signed_out:v1-rc.0')).toEqual({ sid: LOGOUT_SID });
     });
 
+    it('a confirmed logout of one account without a return URI goes to the error page: signed out of it, the other stays (#708)', async () => {
+      await app.close();
+      app = await buildApp({ logout: {}, errorPage: '/ui/error' });
+      const { browser, id, csrf, other } = await atConfirmWithAnother();
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+
+      expect(response.statusCode).toBe(303);
+      const location = new URL(String(response.headers['location']));
+      expect(location.origin + location.pathname).toBe(`${ORIGIN}/ui/error`);
+      expect([...location.searchParams].filter(([name]) => name !== 'trace_id')).toEqual([
+        ['code', 'logout_finished'],
+        ['signed_out', 'false'],
+        ['accounts', 'one'],
+      ]);
+      expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
+      expect(sessions.service.sessions.has(other.sid)).toBe(true);
+    });
+
+    it('a confirmed logout of one account without a return URI or an error page goes to the status page', async () => {
+      await app.close();
+      app = await buildApp({ logout: {} });
+      const { browser, id, csrf } = await atConfirmWithAnother();
+
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe(STATUS_PAGE);
+    });
+
     it('a confirmed logout_all ends every account on the browser, each its own sign-out, and clears the cookie', async () => {
       const { browser, id, csrf, other } = await atConfirmWithAnother();
 
@@ -1231,6 +1271,64 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     app = await buildApp({ logout: {} });
     const { browser, id, csrf } = await atConfirm();
     const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+
+    expect(response.statusCode).toBe(303);
+    expect(response.headers.location).toBe(STATUS_PAGE);
+    expectEnded(browser);
+  });
+
+  describe("with the realm's error page (#1106, #708)", () => {
+    const ERROR_PAGE = '/ui/error';
+
+    /** The query of the error page a response sends the browser to. */
+    function errorPageQuery(response: { statusCode: number; headers: Record<string, unknown> }) {
+      expect(response.statusCode).toBe(303);
+      const location = new URL(String(response.headers['location']));
+      expect(location.origin + location.pathname).toBe(`${ORIGIN}${ERROR_PAGE}`);
+      return [...location.searchParams].filter(([name]) => name !== 'trace_id');
+    }
+
+    it('a confirmed logout_all without a return URI goes to it: signed out of every account', async () => {
+      await app.close();
+      app = await buildApp({ logout: {}, errorPage: ERROR_PAGE });
+      const { browser, id, csrf } = await atConfirm();
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      expect(errorPageQuery(response)).toEqual([
+        ['code', 'logout_finished'],
+        ['signed_out', 'true'],
+        ['accounts', 'all'],
+      ]);
+      expectEnded(browser);
+    });
+
+    it('a confirmed logout of the only account still goes to the status page, which says what this browser holds', async () => {
+      await app.close();
+      app = await buildApp({ logout: {}, errorPage: ERROR_PAGE });
+      const { browser, id, csrf } = await atConfirm();
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
+
+      expect(response.statusCode).toBe(303);
+      expect(response.headers.location).toBe(STATUS_PAGE);
+      expectEnded(browser);
+    });
+
+    it('a confirmed logout_all with a registered return URI still goes back to the app', async () => {
+      await app.close();
+      app = await buildApp({ logout: LOGOUT_REQUEST, errorPage: ERROR_PAGE });
+      const { browser, id, csrf } = await atConfirm();
+      const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
+
+      expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
+      expectEnded(browser);
+    });
+  });
+
+  it('a confirmed logout_all without a return URI and no error page goes to the status page', async () => {
+    await app.close();
+    app = await buildApp({ logout: {} });
+    const { browser, id, csrf } = await atConfirm();
+    const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
 
     expect(response.statusCode).toBe(303);
     expect(response.headers.location).toBe(STATUS_PAGE);

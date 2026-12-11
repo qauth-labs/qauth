@@ -5,7 +5,7 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { DEFAULT_PAGE_BRAND, type PageBrand } from '../brand';
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
-import { THEME_SCRIPT_URL } from '../enhance/scripts';
+import { COPY_SCRIPT_URL, THEME_SCRIPT_URL } from '../enhance/scripts';
 import { loadRoot, requestTranslator } from '../server/pages';
 import { STYLESHEET_URL } from '../styles/stylesheet';
 
@@ -30,7 +30,12 @@ export const Route = createRootRoute({
     links: [{ rel: 'stylesheet', href: STYLESHEET_URL }],
     // The dark mode switch, a file of the realm origin: in the head, so a
     // stored choice applies before the page is drawn (`enhance/theme.js`).
-    scripts: [{ src: THEME_SCRIPT_URL }],
+    // The not-found page, which the root alone draws, also copies its trace
+    // id (`enhance/copy.js`, #708).
+    scripts:
+      matches.length > 1
+        ? [{ src: THEME_SCRIPT_URL }]
+        : [{ src: THEME_SCRIPT_URL }, { src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: RootDocument,
   notFoundComponent: NotFound,

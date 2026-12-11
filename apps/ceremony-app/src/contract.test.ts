@@ -8,6 +8,8 @@ import {
   answerPath,
   cancelPath,
   CSRF_MEMBER,
+  ERROR_PAGE_CODE,
+  ERROR_PAGE_PARAMETER,
   FORM_ENCODING,
   INTERACTION_API_PREFIX,
   INTERACTION_ID_PATTERN,
@@ -64,6 +66,15 @@ describe('the ceremony app names the contract as it is', () => {
       undefined,
     ]) {
       expect(isTraceId(value), String(value)).toBe(contract.isTraceId(value));
+    }
+  });
+
+  it('reads the error page’s codes and query members of the contract (#708)', () => {
+    for (const code of Object.values(ERROR_PAGE_CODE)) {
+      expect(Object.keys(contract.ERROR_PAGE_CODES), code).toContain(code);
+    }
+    for (const member of Object.values(ERROR_PAGE_PARAMETER)) {
+      expect(Object.keys(contract.ERROR_PAGE_PARAMETERS), member).toContain(member);
     }
   });
 

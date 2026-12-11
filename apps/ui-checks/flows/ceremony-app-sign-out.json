@@ -1,0 +1,21 @@
+{
+  "page": "ceremony-app/sign-out",
+  "description": "Sign out of one of two accounts with JavaScript off (#708): the confirmation names the app by its verified domain and offers to sign out of this account or of all of them; \"Sign out\" posts the step, and the stub Interaction API sends the browser to the realm's error page as the auth server does when another account stays, which says this account is signed out and shows the trace id.",
+  "steps": [
+    { "goto": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU" },
+    {
+      "expect": {
+        "heading": "Sign out of this account?",
+        "text": "notes.example.com asked to sign you out."
+      }
+    },
+    { "submit": "Sign out" },
+    {
+      "expect": {
+        "url": "/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false&accounts=one",
+        "heading": "You are signed out of this account",
+        "text": "stub-api-trace"
+      }
+    }
+  ]
+}

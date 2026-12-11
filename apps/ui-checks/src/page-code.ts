@@ -281,6 +281,42 @@ export function readInlineCode(html: string | null): string[] {
   return found;
 }
 
+// --- What a page shows ------------------------------------------------------------------------
+
+/**
+ * What a ceremony page must never show (#708, ADR-020 §3): detail an attacker could use. Each is a
+ * pattern of the text the page shows, and what it is. A pattern is narrow on purpose: SQL only in
+ * capitals, an error only by its class name and colon, a stack frame only with a file and line.
+ */
+const LEAKS: readonly (readonly [RegExp, string])[] = [
+  [
+    /\bat (?:async )?(?:[\w$.<>[\]]+ )?\(?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+\)?/,
+    'a stack frame',
+  ],
+  [/\b(?:[A-Z][A-Za-z]*)?(?:Error|Exception): \S/, "an error's raw message"],
+  [/\b(?:SELECT\b[^\n]{0,200}?\bFROM|INSERT INTO|DELETE FROM|UPDATE \S+ SET|DROP TABLE)\b/, 'SQL'],
+  [
+    /\b(?:violates (?:unique|foreign key|not-null|check) constraint|duplicate key value|relation "[^"]*" does not exist)/,
+    'a database error',
+  ],
+  [/\bclient_secret\b/i, 'a client secret'],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
+  [/\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]*/, 'a token (a JWT)'],
+];
+
+/**
+ * What `text`, the text a page shows, holds that no ceremony page may show: a stack frame, an
+ * error's raw message, SQL, a database error, a client secret, a private key or a token. One line
+ * per kind found, with what matched.
+ */
+export function leakProblems(text: string): string[] {
+  const snippet = (match: string) => JSON.stringify(match.replace(/\s+/g, ' ').trim().slice(0, 60));
+  return LEAKS.flatMap(([pattern, what]) => {
+    const match = pattern.exec(text);
+    return match === null ? [] : [`shows ${what}: ${snippet(match[0])}`];
+  });
+}
+
 // --- Requests -----------------------------------------------------------------------------------
 
 /** A request as the origin check needs it. */

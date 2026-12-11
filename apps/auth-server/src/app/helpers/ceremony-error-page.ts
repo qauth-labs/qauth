@@ -29,20 +29,35 @@ export function ceremonyErrorPageOf(
 }
 
 /**
+ * Why an authorization request was refused before any sign-in began, as the
+ * error page's `reason` (#708): the client, or the request's redirect URI.
+ */
+export type AuthorizationRefusalReason = 'client' | 'request';
+
+/**
  * What an ending adds to the query: a logout's, the facts its own page
- * showed (#1106); an admin enrolment's, whether it stored the passkey (#621).
+ * showed (#1106); an admin enrolment's, whether it stored the passkey (#621);
+ * a refused authorization request's, what it was refused for (#708).
  */
 export interface ErrorPageFacts {
   /** Whether this browser holds no session of the realm now. */
   readonly signedOut?: boolean;
   /** The host of the app the person would go back to, as text. */
   readonly host?: string;
+  /**
+   * Which accounts the person chose to sign out of at the confirm step (#708):
+   * `all` of the browser's, or `one`, the account it showed, while another
+   * stays signed in.
+   */
+  readonly accounts?: 'all' | 'one';
   /** Whether the admin enrolment stored the account's first passkey. */
   readonly enrolled?: boolean;
   /** For a refused approval (#617): whether the browser held a session of the realm. */
   readonly signedIn?: boolean;
   /** How an approval ended (#617). */
   readonly result?: 'approved' | 'denied' | 'cancelled';
+  /** What a refused authorization request was refused for (#708). */
+  readonly reason?: AuthorizationRefusalReason;
 }
 
 /**
@@ -60,9 +75,11 @@ export function ceremonyErrorPageUrl(
   if (isTraceId(request.id)) query.set('trace_id', request.id);
   if (facts.signedOut !== undefined) query.set('signed_out', String(facts.signedOut));
   if (facts.host !== undefined) query.set('host', facts.host);
+  if (facts.accounts !== undefined) query.set('accounts', facts.accounts);
   if (facts.enrolled !== undefined) query.set('enrolled', String(facts.enrolled));
   if (facts.signedIn !== undefined) query.set('signed_in', String(facts.signedIn));
   if (facts.result !== undefined) query.set('result', facts.result);
+  if (facts.reason !== undefined) query.set('reason', facts.reason);
   return buildRealmUrl(requestRealm(request), `${path}?${query.toString()}`);
 }
 
@@ -80,4 +97,51 @@ export function sendToCeremonyErrorPage(
 ): FastifyReply {
   reply.header('Cache-Control', 'no-store');
   return reply.redirect(ceremonyErrorPageUrl(request, path, code, facts), 303);
+}
+
+/** Where {@link withRefusalReason} keeps a refusal's reason: no member of the error's own. */
+const REFUSAL_REASON = Symbol('authorizationRefusalReason');
+
+/**
+ * Mark a refusal of an authorization request that is answered in place and
+ * never by redirect (RFC 6749 §4.1.2.1) with what the error page says of it
+ * (#708). The error is otherwise unchanged: a caller that does not look for
+ * the mark answers it as before.
+ */
+export function withRefusalReason<E extends object>(
+  error: E,
+  reason: AuthorizationRefusalReason
+): E {
+  Object.defineProperty(error, REFUSAL_REASON, { value: reason });
+  return error;
+}
+
+/** The reason {@link withRefusalReason} marked `error` with, if any. */
+export function refusalReasonOf(error: unknown): AuthorizationRefusalReason | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const reason: unknown = (error as Record<symbol, unknown>)[REFUSAL_REASON];
+  return reason === 'client' || reason === 'request' ? reason : undefined;
+}
+
+/**
+ * An authorization request refused before any sign-in began, whose answer
+ * cannot go back to the client (#708): `303` to the realm's error page with
+ * `authorization_refused` and the refusal's `reason`, when the realm names
+ * one and the refusal is marked ({@link withRefusalReason}). The page says
+ * that the request or the client was refused, and nothing more: no client
+ * id, no URI, no error text.
+ *
+ * @throws the error itself when it is not marked, or the realm names no
+ *   error page: the error handler answers it as before (the RFC 6749 body)
+ */
+export function sendAuthorizationRefusal(
+  fastify: Pick<FastifyInstance, 'policyStore'>,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  error: unknown
+): FastifyReply {
+  const reason = refusalReasonOf(error);
+  const page = reason === undefined ? null : ceremonyErrorPageOf(fastify, requestRealm(request));
+  if (reason === undefined || page === null) throw error;
+  return sendToCeremonyErrorPage(request, reply, page, 'authorization_refused', { reason });
 }

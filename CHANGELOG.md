@@ -74,6 +74,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bot-challenge page need JavaScript (`requiresJsFor: "bot-challenge"`).
   The code page's size budget allows 2,912 bytes of script (three files)
   and the challenge's 1,752 (two).
+- **The ceremony app's sign-out confirmation, and its error and info pages
+  with a trace id** ([#708], ADR-020 §3 and §5). The confirm step of an
+  RP-initiated logout asks "Sign out of this account?", names the app only by
+  the domain the server verified for it, and offers "Sign out", "Sign out of
+  all accounts on this browser" and "Stay signed in" in one plain form; a
+  script fills in the account from the personal read and hides "all accounts"
+  on a browser with one. Every error and info page is one design: a heading,
+  one sentence, one next action and the trace id, which a copy button copies
+  where the browser allows it. The step pages show the trace id the
+  Interaction API's problem carried, the id the auth server logged the request
+  under. `/ui/error` gets a page for each code the auth server sends: an
+  expired sign-in (go back to the app and start again), a refused
+  authorization request (the client, or the request), a refused sign-out,
+  signed out, signed out of all accounts and still signed in. It shows every
+  member of its query as text, a `host` only when it is a host, and builds no
+  link, form or redirect from any of them. The flow graph `core.logout` gets
+  its UI graph, and ui-checks now fails a ceremony page that shows a stack
+  frame, an error's raw message, SQL, a client secret, a private key or a
+  token. The error and unknown-step pages' size budget allows 1,440 bytes of
+  script (the theme switch and the copy button).
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -103,6 +123,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. A result that
   stays on the realm origin keeps the `303`, and a JSON answer is unchanged.
   A page built on the Interaction API that posts forms needs no change.
+
+- **An authorization request refused before any sign-in, whose answer
+  cannot go back to the client, goes to the realm's error page when it names
+  one** ([#708], RFC 6749 §4.1.2.1). A `client_id` that names no client this
+  realm lets use the authorization endpoint (unknown, a refused Client ID
+  Metadata Document, disabled, suspended, or not registered for the code flow)
+  and a `redirect_uri` the client did not register, or that its environment
+  does not permit, got the JSON error body; with `ceremonyApp.errorPage` set
+  they now get a `303` to that page with `code=authorization_refused`, the
+  request's `trace_id` and `reason=client` or `reason=request`. Nothing is
+  redirected to the client either way, a realm with no error page keeps the
+  JSON answer, and a client whose metadata document cannot be fetched now
+  keeps its `503`. A confirmed sign-out that has no app to go back to ends on
+  the error page in place of the status page when it says more than the
+  status page can: `accounts=all`, the new member of its query, for every
+  account on the browser, and `signed_out=false&accounts=one` for one account
+  while another stays signed in, which the status page showed as "still
+  signed in".
 
 - **The Redis client moves to ioredis 6** ([#799]). Each connection now opens
   with `HELLO 3`, which carries the password, and speaks RESP3. It falls
@@ -7186,6 +7224,7 @@ It adds migrations 0068 and 0069.
 [#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#740]: https://github.com/qauth-labs/qauth/issues/740
