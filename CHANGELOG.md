@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the
+  workspace to Vite 8.4.1** ([#797]). Astro 7.4.14 fixes three medium
+  advisories that the advisory database does not carry yet:
+  GHSA-r7x2-725f-h4m9 (object values rendered unescaped in JSX and MDX
+  elements), GHSA-c335-jqf9-8wmc (a data URI with an allow-listed host
+  passing the image endpoint's check, in astro and
+  `@astrojs/internal-helpers`) and GHSA-3285-4h5r-3q5x (middleware sees
+  another action than the one that runs when the action's name is
+  percent-encoded twice). `@astrojs/markdown-remark` moves to 7.3.10, so
+  every copy of `@astrojs/internal-helpers` is the fixed 0.13.3 and
+  `@astrojs/prism` the fixed 4.1.2 (GHSA-ff38-p3qj-4pmf). None is reachable
+  from the docs site, a static build with no server adapter, image endpoint
+  or actions, and none is in the auth-server image. Astro 7.4.14 asks for
+  Vite 8.4, so the workspace's one Vite moves from 8.3.8 to 8.4.1, with
+  Rolldown 1.3.4; Vite builds the developer portal and the ceremony app and
+  runs vitest.
+
 ## [0.2.11] - 2026-12-11
 
 Hybrid signing is on by default from this release: once a realm has moved to
@@ -7055,6 +7074,7 @@ It adds migrations 0068 and 0069.
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
 [#750]: https://github.com/qauth-labs/qauth/issues/750
+[#797]: https://github.com/qauth-labs/qauth/issues/797
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
