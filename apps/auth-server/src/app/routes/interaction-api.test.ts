@@ -151,6 +151,7 @@ import {
 } from '../../testing/browser-sessions';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
+import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
@@ -166,7 +167,6 @@ import { createPeerAddressList } from '../helpers/peer-address-list';
 import { answerRouteNotFound } from '../helpers/request-bounds';
 import { readSessionCookie, SESSION_COOKIE_NAME } from '../helpers/session-cookie';
 import { emitUserEvent } from '../helpers/user-events';
-import { testPolicyStore } from '../../testing/realm-policies';
 import { corsPlugin } from '../plugins/cors';
 import errorHandler from '../plugins/error-handler';
 import interactionApi, {
