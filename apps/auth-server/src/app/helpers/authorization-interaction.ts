@@ -91,11 +91,11 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * (`carriedSession`, #964): "Not you?" ends it when the screen shows its
  * account, as it ends a session a sign-in during the interaction started
  * (#896), and the account chooser's "Use another account" does not
- * (`switchInteractionUser`). Such a sign-in offers "Use another account"
- * (`add_account`) beside every step, which ends no session; every sign-in
- * offers "Not you?" (`identifier`) once its screen shows an account
- * (`interaction-switch.ts`). The new interaction a switch starts begins at
- * {@link switchedSignInStep}.
+ * (`switchInteractionUser`). Such a sign-in, and a consent for a signed-in
+ * browser, offer "Use another account" (`add_account`) beside every step,
+ * which ends no session; every step offers "Not you?" (`identifier`) once its
+ * screen shows an account, the consent included (`interaction-switch.ts`).
+ * The new interaction a switch starts begins at {@link switchedSignInStep}.
  *
  * When the interaction finishes, {@link finishAuthorization} decides the
  * request again, as the endpoint does, for the session the interaction holds,
@@ -179,13 +179,24 @@ export function identifierPrefill(loginHint: string | undefined): InteractionPer
  * reads it), as the identifier field's prefill when the step's personal data
  * can hold it, and nothing otherwise. Personal data: only the browser holding
  * the flow cookie reads it.
+ *
+ * A convenience, never a condition of the sign-in: a side record that cannot
+ * be read (Redis down) pre-fills nothing, as the account chooser lists an
+ * account without its identifier then (`candidatesOf`), and the warning
+ * carries no identifier.
  */
 async function carriedSessionPrefill(
   fastify: FastifyInstance,
   session: BrowserSession
 ): Promise<InteractionPersonalData> {
-  const { identifier } = await readSessionSideRecord(fastify, session);
-  return identifier === undefined ? {} : identifierPrefill(identifier);
+  const side = await readSessionSideRecord(fastify, session).catch((error: unknown) => {
+    fastify.log.warn(
+      { err: error, realmId: session.realmId },
+      'the carried session could not be read; the sign-in asked for again pre-fills nothing'
+    );
+    return null;
+  });
+  return side?.identifier === undefined ? {} : identifierPrefill(side.identifier);
 }
 
 /**

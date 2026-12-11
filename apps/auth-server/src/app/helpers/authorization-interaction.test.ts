@@ -167,6 +167,7 @@ const fastify = {
     // The realm's upstream providers (#639): none.
     realmUpstreamProviders: { listByRealm: async () => [], find: async () => undefined },
   },
+  log: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() },
 } as unknown as FastifyInstance;
 const request = {} as FastifyRequest;
 const reply = {} as FastifyReply;
@@ -451,6 +452,32 @@ describe('authorizationInteractionStart', () => {
         carriedSession: { userId: 'user-1', sid: 'sid-1' },
       });
       expect(readSessionSideRecord).toHaveBeenCalledWith(fastify, SESSION);
+    });
+
+    it('pre-fills nothing when the side record cannot be read, and warns without the identifier', async () => {
+      const failure = new Error('redis down');
+      readSessionSideRecord.mockRejectedValueOnce(failure);
+      const warn = vi.mocked(fastify.log.warn);
+
+      const start = await authorizationInteractionStart(
+        fastify,
+        { kind: 'sign_in' },
+        { ...REQUEST, prompt: 'login' } as InteractionRequest,
+        TARGET as never,
+        SESSION as never
+      );
+
+      // The sign-in still starts: no prefill, the session still carried in.
+      expect(start).toMatchObject({
+        personal: {},
+        carriedSession: { userId: 'user-1', sid: 'sid-1' },
+      });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0]).toEqual([
+        { err: failure, realmId: SESSION.realmId },
+        expect.any(String),
+      ]);
+      expect(JSON.stringify(warn.mock.calls[0])).not.toContain('@');
     });
 
     it('pre-fills the request’s own login_hint instead, and reads no side record', async () => {
