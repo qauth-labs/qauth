@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { describeViolations, watchPolicy } from '../src/csp.js';
 import { CEREMONY, TARGETS } from './targets.js';
@@ -115,5 +115,166 @@ test.describe('the sign-in script', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'Signed in to the example client'
     );
+  });
+});
+
+// #644: the sign-up screens, with JavaScript on, under the same enforced policy. The stub
+// Interaction API answers a registration's address with the code step: `alice@example.com`, an
+// address an account holds, with one interaction, and any other address with another, whose
+// reads are the same. Its code step's `resend_after` is 60 seconds; `12345678` is the code, and a
+// new password goes to the client unless it is short, `password1234567890` (listed) or
+// `aaaaaaaaaaaaaaaa` (weak). Its bot challenge is the built-in proof of work at difficulty 12.
+const SIGN_UP = TARGETS.find((target) => target.id === 'ceremony-app/sign-up');
+const CODE = TARGETS.find((target) => target.id === 'ceremony-app/code');
+const CHALLENGE = TARGETS.find((target) => target.id === 'ceremony-app/challenge');
+const CHALLENGE_HOSTED = TARGETS.find((target) => target.id === 'ceremony-app/challenge/hosted');
+const ALL_PATHS = TARGETS.find((target) => target.id === 'ceremony-app/start/all-paths');
+
+/** A registration the realm or the client no longer allows: the stub has ended it (`410`). */
+const REGISTRATION_CLOSED = '/ui/interaction/cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
+
+/**
+ * The code page's markup once its script has run, with what may differ between two
+ * transactions taken out: the interaction id (in each form's action) and the personal data the
+ * script filled in (the address the person typed).
+ */
+async function codePageMarkup(page: Page): Promise<string> {
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check your email');
+  await expect(page.locator('[data-personal-line]')).toBeVisible();
+  const id = new URL(page.url()).pathname.split('/').pop() ?? '';
+  const markup = await page.locator('main').evaluate((main) => {
+    const copy = main.cloneNode(true) as HTMLElement;
+    for (const element of copy.querySelectorAll('[data-personal]')) {
+      element.textContent = '';
+      element.removeAttribute('value');
+    }
+    return copy.outerHTML;
+  });
+  return markup.replaceAll(id, '{interactionId}');
+}
+
+test.describe('the sign-up screens', () => {
+  test.skip(
+    [SIGN_UP, CODE, CHALLENGE, CHALLENGE_HOSTED, ALL_PATHS].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const signUp = SIGN_UP as NonNullable<typeof SIGN_UP>;
+  const code = CODE as NonNullable<typeof CODE>;
+
+  test('take a new and a held address to the same code page', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    const pages: string[] = [];
+    for (const address of ['new@example.com', 'alice@example.com']) {
+      await page.goto(signUp.url, { waitUntil: 'networkidle' });
+      await page.getByLabel('Email address').fill(address);
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByText(`Sent to ${address}`)).toBeVisible();
+      pages.push(await codePageMarkup(page));
+    }
+    expect(pages[1], 'the code page is the same for a new and a held address').toBe(pages[0]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('keep "Send a new code" disabled until resend_after, then send it', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.clock.install();
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    const resend = page.getByRole('button', { name: 'Send a new code' });
+    const wait = page.getByText('You can ask for a new code in 60 seconds.');
+    await expect(resend).toBeDisabled();
+    await expect(wait).toBeVisible();
+    await page.clock.runFor(55_000);
+    await expect(resend).toBeDisabled();
+    await page.clock.runFor(5_000);
+    await expect(resend).toBeEnabled();
+    await expect(wait).toBeHidden();
+    // A resend answers the step with no code: the stub brings the same step back, waiting again.
+    await resend.click();
+    await expect(page).toHaveURL(code.url);
+    await expect(wait).toBeVisible();
+    await expect(resend).toBeDisabled();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('sign up through the code and new-password pages to the client', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(signUp.url, { waitUntil: 'networkidle' });
+    await page.getByLabel('Email address').fill('new@example.com');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByLabel('Code', { exact: true }).fill('12345678');
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Choose a password');
+    await expect(page.getByText('For new@example.com')).toBeVisible();
+    const field = page.getByLabel('New password', { exact: true });
+    for (const [password, reason] of [
+      ['too short', 'It is shorter than 15 characters.'],
+      ['password1234567890', 'It is a common password'],
+      ['aaaaaaaaaaaaaaaa', 'It is too easy to guess.'],
+    ] as const) {
+      await field.fill(password);
+      await page.getByRole('button', { name: 'Create account' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: reason })).toBeVisible();
+    }
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await field.fill('correct horse battery staple');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Signed in to the example client'
+    );
+  });
+
+  test('solve the bot challenge under the policy, then pass it', async ({ page }) => {
+    const challenge = CHALLENGE as NonNullable<typeof CHALLENGE>;
+    const policy = await watchPolicy(page);
+    await page.goto(challenge.url, { waitUntil: 'networkidle' });
+    const next = page.getByRole('button', { name: 'Continue' });
+    await expect(page.getByRole('status')).toHaveText('Done. Press Continue.');
+    await expect(next).toBeEnabled();
+    await expect(page.locator('[data-challenge-broken]')).toBeHidden();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await next.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create your account');
+  });
+
+  test('let nobody pass the bot challenge without a token', async ({ browser, page }) => {
+    const challenge = CHALLENGE as NonNullable<typeof CHALLENGE>;
+    const hosted = CHALLENGE_HOSTED as NonNullable<typeof CHALLENGE_HOSTED>;
+    // A provider the app cannot run: the error state, and Continue stays disabled.
+    await page.goto(hosted.url, { waitUntil: 'networkidle' });
+    await expect(page.locator('[data-challenge-broken]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    // Without JavaScript: the page says the check needs it, and Continue stays disabled.
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const off = await context.newPage();
+      await off.goto(challenge.url);
+      await expect(off.getByText('This check needs JavaScript.')).toBeVisible();
+      await expect(off.getByRole('button', { name: 'Continue' })).toBeDisabled();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('offer no sign-up the read does not offer, and end a closed registration', async ({
+    page,
+  }) => {
+    const allPaths = ALL_PATHS as NonNullable<typeof ALL_PATHS>;
+    // Sign-up off: the sign-in's read offers no register path, so no "Create account".
+    await page.goto(
+      new URL(signUp.url).origin + '/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU'
+    );
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0);
+    // Sign-up on: the read offers it.
+    await page.goto(allPaths.url);
+    await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(1);
+    // A registration (prompt=create) the realm or the client no longer allows has ended.
+    const response = await page.goto(new URL(REGISTRATION_CLOSED, signUp.url).href);
+    expect(response?.status()).toBe(410);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('This sign-in has ended');
   });
 });
