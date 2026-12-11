@@ -268,6 +268,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A person signs in, or signs up when the realm allows it (`ALLOW_SIGN_UP`, off by default), through one of the realm's upstream OpenID Connect providers (#639): a button per listed provider on the sign-in page and the `upstream` step of the Interaction API, or `qauth_upstream=<type>` on the authorization request, hidden providers included. The account is found by `(realm, provider type, sub)` and tied to the ID token's issuer, never matched by email; a new one gets the provider's claims as attributes, verified unless the provider's verified switch is off. On the ceremony page an unknown identity first asks whether it starts a new account or joins an existing one, which links it only after a fresh sign-in to that account; a signed-in person links one with `qauth_link=<type>`, and the account API lists and unlinks them (#670). Open: the admin API that manages the providers (#714), which are rows of `realm_upstream_providers` until then; provider icons; and the review-your-details page. An account that holds a passkey is asked for it while passkeys are on (`WEBAUTHN_ENABLED`) and refused otherwise, and while `INTERACTION_UI_ENABLED` is off an unverified account is refused rather than verified inline.",
   },
   {
+    id: 'ceremony-sign-in',
+    feature: 'Sign-in pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app (#618) shows the sign-in the Interaction API runs: the identifier step, then the password (#619, ADR-020 §3). Every address, known or not, gets the same page and the same markup, and a wrong password the same message (ADR-017 Decision 4). Both pages work without JavaScript; a small script from the realm origin fills in the request\'s `login_hint` and the account the password page names, and shows a throttled answer\'s wait or an unavailable service in place. A sign-in the app asked for again has its own copy, "Not you? Sign out" and "Use another account" switch the account, and "Create account", "Forgot password?" and "Try another way" show only while the step offers them. Open: the passkey, TOTP and recovery-code screens that "Try another way" lists (#652, #654, #650); the password reset screens (#645); the wallet button (#620); the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
     id: 'passkey-sign-in',
     feature: 'Passkey sign-in',
     state: 'partial',

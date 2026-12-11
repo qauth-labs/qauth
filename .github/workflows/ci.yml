@@ -1147,7 +1147,8 @@ jobs:
   # Like portal-smoke: the app's server is our own srvx entry
   # (apps/ceremony-app/src/node-entry.ts) in front of TanStack Start's server
   # entry, so this job builds the real image and checks real answers. The start
-  # page renders under /ui/ from a stub Interaction API, with no script; a
+  # page renders under /ui/ from a stub Interaction API, with no script but its
+  # own two files (the theme switch and the sign-in screens'); a
   # hashed asset is immutable and a missing one is a 404 nothing may cache; a
   # 2 MiB body is refused with 413; a QAuth cookie gets the 400 page and a log
   # line; and the stylesheet loads nothing from another origin. Not
