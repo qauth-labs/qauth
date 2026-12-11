@@ -8,6 +8,8 @@ vi.mock('../../enhance/scripts', () => ({
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
+  SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
+  COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
@@ -156,7 +158,8 @@ describe('the sign-up start', () => {
     const html = await page(read('webauthn_create', { alternatives: [urn('password')] }));
     expect(formsAnswering(html, 'identifier')).toEqual([]);
     expect(html).not.toContain('Create your account');
-    expect(scripts(html)).toEqual([]);
+    // The error page's own copy button, and none of the step's scripts.
+    expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
   });
 
   it('logs a missing screen for a passkey creation only when it is no registration', async () => {
@@ -372,6 +375,7 @@ describe('the bot challenge', () => {
   it('shows the error page for a read without its params', async () => {
     const html = await page(read('captcha'));
     expect(formsAnswering(html, 'captcha')).toEqual([]);
-    expect(scripts(html)).toEqual([]);
+    // The error page's own copy button, and none of the step's scripts.
+    expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
   });
 });
