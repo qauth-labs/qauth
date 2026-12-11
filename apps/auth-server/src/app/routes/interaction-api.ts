@@ -67,8 +67,8 @@ import {
   readInteractionPersonalData,
   readInteractionStep,
   readRecoveryCodes,
-  type ShownOnceRead,
   refuseForbidden,
+  type ShownOnceRead,
   switchInteractionUser,
 } from '../helpers/interaction';
 import {
