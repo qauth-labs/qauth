@@ -16,5 +16,9 @@
   "SignIn.throttled.title": "Too many attempts",
   "SignIn.throttled.wait": "You can try again {wait}.",
   "SignIn.unavailable.title": "Sign-in is not available right now",
-  "SignIn.unavailable.description": "Try again in a few minutes."
+  "SignIn.unavailable.description": "Try again in a few minutes.",
+  "SignIn.challenge.heading": "A quick check",
+  "SignIn.challenge.working": "Solving the puzzle…",
+  "SignIn.challenge.done": "Done. Press Continue.",
+  "SignIn.challenge.submit": "Continue"
 }

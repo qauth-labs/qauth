@@ -284,6 +284,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
   },
   {
+    id: 'ceremony-sign-up',
+    feature: 'Sign-up and verification pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the steps of a registration (#640), of an unverified account\'s verification after its first right password (#638) and the bot challenge (#643) (#644, ADR-020 §3, ADR-017 Decision 8). Sign-up stays off until a realm and its client allow it; the sign-up start then links the realm\'s terms of service and "I have an account". The email-code page asks for the 6 or 8 digits the step names (`autocomplete="one-time-code"`) and offers "Send a new code", disabled until the step\'s `resend_after`; a new address and one an account holds get the same page. The new-password page shows the length rule and the reasons the engine refused a password for (too short, too long, listed, too weak). Both work without JavaScript. The bot challenge\'s built-in proof of work is solved by a script of the realm origin under the strict policy, and nobody passes it without a token. Open: the passkey control of a registration that starts with a passkey (#652); the reset and forced-update screens that reuse these pages (#645); the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
     id: 'passkey-sign-in',
     feature: 'Passkey sign-in',
     state: 'partial',

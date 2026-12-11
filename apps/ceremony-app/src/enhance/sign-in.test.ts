@@ -328,4 +328,23 @@ describe('the sign-in script', () => {
     await settle();
     expect(calls).toEqual([]);
   });
+  it("sends the code page's resend, an answer with no code, as JSON once", async () => {
+    const CODE = 'urn:qauth:ia:email_code:v1-rc.0';
+    run(
+      `<form method="post" action="${ANSWER}" data-answer>
+        <input type="hidden" name="type" value="${CODE}">
+        <input type="hidden" name="csrf" value="csrf-1">
+        ${ALERTS}
+        <button type="submit">Send a new code</button>
+      </form>`,
+      undefined,
+      () => Response.json({ result: 'interaction', interaction: {} })
+    );
+    submit();
+    await settle();
+    const answer = calls.find((request) => !isPersonal(request));
+    expect(answer?.headers.get('content-type')).toBe('application/json');
+    expect(await answer?.json()).toEqual({ type: CODE, csrf: 'csrf-1' });
+    expect(location.reload).toHaveBeenCalled();
+  });
 });

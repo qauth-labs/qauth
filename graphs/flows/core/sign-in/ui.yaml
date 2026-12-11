@@ -16,6 +16,10 @@
 #   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the upstream
 #   providers' and the wallet's slots, and the notice that says why the sign-in started again. The screens draw each
 #   of them only while the read offers it; the heading's words say which copy it may show.
+# - botChallengeDue ends a round with the bot challenge (#643): the challenge's page (#644,
+#   apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx), the same as a registration's (flows/core/sign-up),
+#   drawn on the server but passed only with JavaScript (script: actions): its own script solves the built-in proof
+#   of work and only then enables Continue, whose answer starts the next round.
 # - throttled, lockedOut and unavailable are refusals of a round: the page that sent the answer stays, with the
 #   message the script shows. Without JavaScript the browser shows the auth server's problem document instead.
 schema: delurio-graph/0
@@ -134,6 +138,37 @@ nodes:
     emits: PASSWORD
     in: [offeringPassword, passwordRefused]
     source: apps/ceremony-app/src/screens/sign-in/password-form.tsx
+
+  challengePage:
+    type: page
+    component: Page
+    in: [botChallengeDue]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.challenge.heading }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeStatus:
+    type: status
+    component: Status
+    role: status
+    text: { oneOf: [SignIn.challenge.working, SignIn.challenge.done] }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignIn.challenge.submit }
+    text: { key: SignIn.challenge.submit }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
 
   throttledAlert:
     type: alert

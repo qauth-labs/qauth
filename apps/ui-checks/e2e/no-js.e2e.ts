@@ -5,7 +5,8 @@ import { APPS, CEREMONY } from './targets.js';
 // is opened with JavaScript off, and each flow in flows/ is run so; every page they reach must
 // show its heading, post each form to the origin with the step's CSRF input, request nothing
 // from another origin and hold no inline script. A page that needs JavaScript (`requiresJs`, a
-// passkey or the wallet's QR code) is skipped here; the size suite still measures it.
+// passkey, the wallet's QR code or a bot challenge) is skipped here; the size suite still
+// measures it.
 for (const target of CEREMONY.noJs) {
   test.describe(() => {
     // The context's own locale: a page's Accept-Language header loses to it.

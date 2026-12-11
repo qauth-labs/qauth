@@ -22,6 +22,7 @@ kind: flow
 id: core.account-verification
 status: proposed
 domain: qauth
+ui: core.account-verification
 title: Verify an account's address after its correct password
 summary: >-
   A correct password proved an account whose address is not proved yet. The engine mails a 6-digit code to the

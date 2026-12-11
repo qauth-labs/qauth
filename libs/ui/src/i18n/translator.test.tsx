@@ -138,6 +138,12 @@ describe('the test locale', () => {
       id: (chunks) => chunks,
       issuer: (chunks) => chunks,
       resource: (chunks) => chunks,
+      terms: (chunks) => chunks,
+      length: 8,
+      minutes: 10,
+      seconds: 60,
+      min: 15,
+      max: 256,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

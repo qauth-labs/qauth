@@ -1,3 +1,5 @@
+import challengeScript from './challenge.js?url';
+import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
 import themeScript from './theme.js?url';
 
@@ -31,8 +33,10 @@ export const THEME_SCRIPT_URL: string = themeScript;
 
 /**
  * The URL of the sign-in screens' script (`sign-in.js`), named in the head of
- * the identifier, password and consent pages alone (`loadsSignInScript`,
- * `screens/registry.ts`), the same way as the theme's. What it does:
+ * the pages of the steps `SIGN_IN_SCRIPT_STEPS` lists
+ * (`screens/sign-in/steps.ts`): the identifier, password and consent pages,
+ * and the sign-up screens' (#644) but the bot challenge's, the same way as the
+ * theme's. What it does:
  *
  * - It reads the current step's personal data from the Interaction API
  *   (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie the
@@ -40,19 +44,51 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   in the elements marked `data-personal`: the identifier field with the
  *   request's `login_hint` while it is empty, and, on the password and
  *   consent pages, the account they name and, on the password page, the
- *   hidden `username` input a password manager reads. Without JavaScript the
- *   page cannot say who is signing in (ADR-020 §6, "Spike result").
- * - It sends the answer of a form marked `data-answer` (the identifier and the
- *   password) as JSON, once: a second press while one is on its way does
+ *   hidden `username` input a password manager reads; on the code and
+ *   new-password pages, the address the code went to and the account the
+ *   password is for. Without JavaScript the page cannot say who is signing
+ *   in (ADR-020 §6, "Spike result").
+ * - It sends the answer of a form marked `data-answer` (the identifier, the
+ *   password, the code, the code's resend and the new password) as JSON, once: a second press while one is on its way does
  *   nothing, as `answerInteraction` asks of a credential step. A redirect
  *   result goes to its `location`; a throttled answer (`429`) shows the
  *   form's throttled message with the wait its `Retry-After` names, and a
  *   `503` or no answer at all shows the unavailable one, both keeping what
  *   was typed; anything else (the next step, an ended interaction, a stale
  *   view) reloads the page, which reads the step as it now is.
- *
  * Without it every form still posts as a plain HTML form, and the auth server
  * answers with a `303`. A throttled or unavailable answer is then the auth
  * server's problem document, with no page of the app's own.
  */
 export const SIGN_IN_SCRIPT_URL: string = signInScript;
+
+/**
+ * The URL of the bot challenge's script (`challenge.js`), named in the head of
+ * the `captcha` step's page alone, the same way as the theme's (#644). It
+ * solves the built-in proof of work (`provider` `pow`, #643) as the contract
+ * states its rule (`PROOF_OF_WORK_RULE`, the reference solver
+ * `solveProofOfWork` of `libs/shared/interaction-client`): it hashes
+ * `<challenge>:<nonce>` with SHA-256 through Web Crypto, for the nonces 0, 1,
+ * 2 and so on, 256 at a time, until a digest starts with at least
+ * `difficulty` zero bits. It reads the puzzle from the form's `data-pow` and
+ * `data-difficulty`, puts the nonce in the form's `captcha_token`, shows the
+ * status line's done text (`data-done`) and enables the form's submit button,
+ * which the person presses: the answer posts as a plain form. Without Web
+ * Crypto, or on any error, it shows the page's error state
+ * (`data-challenge-broken`) and leaves the button disabled. It is a file of
+ * the realm origin, so the proxy's `script-src 'self'` runs it, and it asks
+ * nothing of any other host (ADR-019 Decision 5).
+ */
+export const CHALLENGE_SCRIPT_URL: string = challengeScript;
+
+/**
+ * The URL of the code page's resend script (`resend.js`), named in the head of
+ * the `email_code` step's page alone, after the sign-in script (#644). It
+ * keeps the button marked `data-resend-after` ("Send a new code") disabled for
+ * that many seconds, the read's `resend_after`, then enables it, drops its
+ * `aria-describedby` and hides the line that says when it works
+ * (`data-resend-wait`). A file of its own, so the sign-in pages that have no
+ * code do not load it. Without JavaScript the button stays enabled, and the
+ * engine answers a resend that is not due with the same step and no mail.
+ */
+export const RESEND_SCRIPT_URL: string = resendScript;

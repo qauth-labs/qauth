@@ -51,6 +51,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   characters written out. The device grant reuses the screen ([#661]). The
   consent page's size budget is that of the sign-in pages, and the flow
   graph `core.consent` gets its UI graph.
+- **The ceremony app's sign-up, email-code, new-password and bot-challenge
+  screens** ([#644], ADR-020 §3, ADR-017 Decision 8). The steps of a
+  registration ([#640]), of an unverified account's verification after its
+  first right password ([#638]) and the bot challenge ([#643]) get their
+  pages. Sign-up stays off by default: the sign-up start is the identifier
+  screen when the step read offers "I have an account" beside it, and it
+  adds a line that links the realm's terms of service. The email-code page
+  asks for the 6 or 8 digits the step names (`autocomplete="one-time-code"`)
+  and offers "Send a new code", which a script of its own keeps disabled
+  until the step's `resend_after`; a new address and one an account holds
+  get the same page. The new-password page, which [#645] reuses for the
+  reset and the forced update, shows the length rule and the reasons the
+  engine refused a password for (too short, too long, listed, too weak),
+  and checks nothing itself. Both work without JavaScript. The bot
+  challenge's built-in proof of work is solved by a script of the realm
+  origin, so the strict policy needs no exception, and Continue stays
+  disabled until it has a token: without JavaScript nobody passes. A
+  registration that starts with a passkey shows the same start with a slot
+  for the passkey control ([#652]). The flow graphs `core.sign-up` and
+  `core.account-verification` get their UI graphs; ui-checks lets a
+  bot-challenge page need JavaScript (`requiresJsFor: "bot-challenge"`).
+  The code page's size budget allows 2,912 bytes of script (three files)
+  and the challenge's 1,752 (two).
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -7140,9 +7163,11 @@ It adds migrations 0068 and 0069.
 [#641]: https://github.com/qauth-labs/qauth/issues/641
 [#642]: https://github.com/qauth-labs/qauth/issues/642
 [#643]: https://github.com/qauth-labs/qauth/issues/643
+[#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
 [#649]: https://github.com/qauth-labs/qauth/issues/649
 [#651]: https://github.com/qauth-labs/qauth/issues/651
+[#652]: https://github.com/qauth-labs/qauth/issues/652
 [#653]: https://github.com/qauth-labs/qauth/issues/653
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#657]: https://github.com/qauth-labs/qauth/issues/657

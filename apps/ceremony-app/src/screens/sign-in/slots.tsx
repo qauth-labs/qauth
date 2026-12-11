@@ -8,11 +8,15 @@ import type { ScreenProps } from '../registry';
  * - `wallet`: the button that starts a sign-in with a wallet, above the
  *   identifier form, once wallet sign-in moves onto the ceremony app (#620);
  * - `upstream`: the realm's upstream identity providers, one button each,
- *   under the form, while the read offers the `upstream` step.
+ *   under the form, while the read offers the `upstream` step;
+ * - `passkey`: the control that creates the account with a passkey, above
+ *   the address form of a registration's passkey-first offer (#655), which
+ *   the passkey screens add (#652). Until then that page offers the address
+ *   alone.
  *
  * A slot with no component renders nothing.
  */
-export type SignInSlotName = 'wallet' | 'upstream';
+export type SignInSlotName = 'wallet' | 'upstream' | 'passkey';
 
 export const SIGN_IN_SLOTS: ReadonlyMap<SignInSlotName, ComponentType<ScreenProps>> = new Map<
   SignInSlotName,

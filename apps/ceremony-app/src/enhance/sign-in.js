@@ -1,4 +1,4 @@
-// The sign-in and consent screens' script: see scripts.ts. Shipped as written, so kept small.
+// The sign-in, consent and sign-up screens' script: see scripts.ts. Shipped as written, so kept small.
 (() => {
   const forms = document.querySelectorAll('form[data-answer]');
   const first = document.querySelector('form[action$="/answer"]');
