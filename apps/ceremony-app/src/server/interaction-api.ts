@@ -140,13 +140,3 @@ export function createStepReader(
     };
   };
 }
-
-/**
- * Read the current step of `interactionId` from the Interaction API at
- * `INTERACTION_API_URL`.
- */
-export function readStep(interactionId: string): Promise<StepRead> {
-  return createStepReader({
-    baseUrl: parseInteractionApiUrl(process.env['INTERACTION_API_URL']),
-  })(interactionId);
-}

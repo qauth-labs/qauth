@@ -5,6 +5,7 @@ import { getRouter } from '../router';
 import { createCeremonyHandler } from '../server/handler';
 import type { LogFields, Logger, LogLevel } from '../server/log';
 import { renderServerOnly } from '../server/render';
+import type { StepReadLimit } from '../server/step-read-limit';
 
 /** The interaction id of the contract's examples: 43 base64url characters. */
 export const INTERACTION_ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
@@ -25,8 +26,11 @@ export interface LoggedLine {
 }
 
 export interface TestApp {
-  /** Answer one request, as the server would. */
-  readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
+  /**
+   * Answer one request, as the server would; `ip` is the browser's address
+   * srvx would report (none by default).
+   */
+  readonly fetch: (path: string, init?: RequestInit, ip?: string) => Promise<Response>;
   /** What the app logged, in order. */
   readonly logged: LoggedLine[];
   /** The requests made to the Interaction API, in order. */
@@ -59,7 +63,7 @@ export function json(status: number, body: unknown): Response {
  */
 export function createTestApp(
   answer: ApiAnswer = () => json(410, {}),
-  options: { readonly locales?: readonly string[] } = {}
+  options: { readonly locales?: readonly string[]; readonly stepReadLimit?: StepReadLimit } = {}
 ): TestApp {
   const logged: LoggedLine[] = [];
   const apiCalls: Request[] = [];
@@ -79,10 +83,15 @@ export function createTestApp(
     log,
     newTraceId: () => TRACE_ID,
     locales: options.locales,
+    ...(options.stepReadLimit === undefined ? {} : { stepReadLimit: options.stepReadLimit }),
   });
 
   return {
-    fetch: (path, init) => handler(new Request(new URL(path, REALM_ORIGIN), init)),
+    fetch: (path, init, ip) => {
+      const request = new Request(new URL(path, REALM_ORIGIN), init);
+      if (ip !== undefined) Object.defineProperty(request, 'ip', { value: ip });
+      return handler(request);
+    },
     logged,
     apiCalls,
   };

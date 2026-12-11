@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import { brandStylesheet } from './brand-stylesheet';
 import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
 import { runInRequest } from './request-context';
+import { createStepReadLimit, type StepReadLimit } from './step-read-limit';
 
 /** The ceremony app's path prefix on the realm origin (ADR-019 Decision 5). */
 export const UI_PREFIX = '/ui/';
@@ -49,6 +51,12 @@ export interface CeremonyHandlerOptions {
    * ships (`installedLocales()`), English alone in 1.0.
    */
   readonly locales?: readonly string[];
+  /**
+   * The limit on the step reads the app makes for each browser
+   * (`step-read-limit.ts`). Default: a limit of this handler's own, 60 reads a
+   * minute per browser address.
+   */
+  readonly stepReadLimit?: StepReadLimit;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -87,14 +95,24 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `no-store`, never a cached miss.
  * 7. A path under `/ui/_serverFn` gets the `404` page: the app has no server
  *    function, and Start's endpoint for them is left unreached.
- * 8. Everything else is a page: `render` answers it, `no-store`. Should it
+ * 8. A brand stylesheet's path (`/ui/brand/<light>-<dark>.css`,
+ *    `brand-stylesheet.ts`) gets the realm's colours as CSS, made from the
+ *    path alone, `no-store` as the proxy sends everything outside
+ *    `/ui/assets/`.
+ * 9. A page answers a navigation only. A request whose `Sec-Fetch-Dest`
+ *    names anything but `document` (an image, a frame, a fetch: what another
+ *    site can make a browser send) gets `400` and no page, so it spends none
+ *    of the browser's step reads. A browser that sends no `Sec-Fetch-Dest`
+ *    is answered as a navigation.
+ * 10. Everything else is a page: `render` answers it, `no-store`. Should it
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
- * fresh trace id, which an error page shows and the log lines carry, and the
- * locale its pages are shown in: the first language of its `Accept-Language`
- * the app has installed, else English. The step read carries no realm default
- * locale yet, so none is consulted.
+ * fresh trace id, which an error page shows and the log lines carry, the
+ * locale its pages are shown in (the first language of its `Accept-Language`
+ * the app has installed, else English; the step read carries no realm default
+ * locale yet, so none is consulted), its host and the browser's address, and
+ * the handler's step-read limit, which the start page's loader consults.
  */
 export function createCeremonyHandler(
   options: CeremonyHandlerOptions
@@ -102,6 +120,7 @@ export function createCeremonyHandler(
   const log = options.log ?? consoleLogger;
   const newTraceId = options.newTraceId ?? randomUUID;
   const locales = options.locales ?? installedLocales();
+  const stepReadLimit = options.stepReadLimit ?? createStepReadLimit();
 
   return (request) => {
     const traceId = newTraceId();
@@ -109,9 +128,17 @@ export function createCeremonyHandler(
       acceptLanguage: request.headers.get('accept-language'),
       installed: locales,
     });
-    return runInRequest({ traceId, locale, log }, async () => {
-      const { pathname } = new URL(request.url);
-
+    const { pathname, host } = new URL(request.url);
+    const client = clientAddress(request);
+    const context = {
+      traceId,
+      locale,
+      host,
+      log,
+      stepReadLimit,
+      ...(client === undefined ? {} : { client }),
+    };
+    return runInRequest(context, async () => {
       const cookies = qauthCookieNames(request.headers.get('cookie'));
       if (cookies.length > 0) {
         log(
@@ -122,7 +149,7 @@ export function createCeremonyHandler(
             cookies: cookies.join(','),
             method: request.method,
             route: routeOf(pathname),
-            client: clientAddress(request),
+            client,
           }
         );
         return errorResponse('qauth-cookie', 400, traceId, locale);
@@ -148,6 +175,19 @@ export function createCeremonyHandler(
 
       if (pathname.startsWith(SERVER_FN_PREFIX)) {
         return errorResponse('not-found', 404, traceId, locale);
+      }
+
+      const brandCss = brandStylesheet(pathname);
+      if (brandCss !== undefined) {
+        return new Response(request.method === 'HEAD' ? null : brandCss, {
+          status: 200,
+          headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+
+      const fetchDest = request.headers.get('sec-fetch-dest');
+      if (fetchDest !== null && fetchDest !== 'document') {
+        return plain(400, 'A page is answered to a navigation only.');
       }
 
       let response: Response;

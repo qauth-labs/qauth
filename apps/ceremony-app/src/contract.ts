@@ -8,6 +8,32 @@
 /** An interaction id: 43 base64url characters, 32 random bytes (`ceremonyPagePath`'s check). */
 export const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+/** `INTERACTION_API_PREFIX`: where the operations of this version of the API are. */
+export const INTERACTION_API_PREFIX = '/interaction/v1-rc.0';
+
+/** The step read's member, and the answer's, that carries the step's CSRF value (`Csrf`). */
+export const CSRF_MEMBER = 'csrf';
+
+/** The answer's member that names the step it answers (`AnswerRequest.type`). */
+export const ANSWER_TYPE_MEMBER = 'type';
+
+/** How a page without JavaScript posts an answer or a cancel: a plain HTML form post. */
+export const FORM_ENCODING = 'application/x-www-form-urlencoded';
+
+/**
+ * Where a form posts the answer to the current step of `interactionId`
+ * (`interactions.answer`): the auth server, on the realm origin the page was
+ * served from, so the browser sends the flow cookie with it.
+ */
+export function answerPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/answer`;
+}
+
+/** Where a form posts the cancel of `interactionId` (`interactions.cancel`). */
+export function cancelPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/cancel`;
+}
+
 /**
  * `TRACE_ID_PATTERN`: what a `trace_id` may hold, printable ASCII but space,
  * `"`, `<` and `>`. The contract writes it with two ranges across

@@ -59,13 +59,25 @@
     "message": "Sign in",
     "description": "The heading of a sign-in page, and the title of its browser tab."
   },
-  "ceremony.start.unsupported-step": {
-    "message": "This version of the sign-in pages cannot show this step yet.",
-    "description": "Shown on a sign-in page for a step this version of the pages has no screen for."
+  "ceremony.shell.links-label": {
+    "message": "About this service",
+    "description": "The name screen readers give the list of links at the foot of a sign-in page: the terms of service, the privacy notice and help."
   },
-  "ceremony.start.step": {
-    "message": "Step: <code>{step}</code>",
-    "description": "Names the sign-in step the page cannot show, for support. {step} is its internal name, such as \"password\": keep the <code> tags around it."
+  "ceremony.shell.terms": {
+    "message": "Terms of service",
+    "description": "A link at the foot of a sign-in page to the service's terms, which the site's operator set."
+  },
+  "ceremony.shell.privacy": {
+    "message": "Privacy notice",
+    "description": "A link at the foot of a sign-in page to the service's privacy notice, which the site's operator set."
+  },
+  "ceremony.shell.help": {
+    "message": "Help",
+    "description": "A link at the foot of a sign-in page to where the service gives help, which the site's operator set."
+  },
+  "ceremony.shell.dark-mode": {
+    "message": "Dark mode",
+    "description": "A button at the foot of a sign-in page that turns dark colours on or off; screen readers say whether it is on. Shown only when JavaScript runs."
   },
   "ceremony.error.qauth-cookie.title": {
     "message": "Sign-in is not available",
@@ -126,6 +138,22 @@
   "ceremony.error.unavailable.action": {
     "message": "Try again in a few minutes.",
     "description": "What to do, on the same page."
+  },
+  "ceremony.error.unknown-step.title": {
+    "message": "This sign-in step cannot be shown",
+    "description": "Heading of the error page shown when the sign-in has reached a step these sign-in pages have no screen for, such as after the service was updated."
+  },
+  "ceremony.error.unknown-step.description": {
+    "message": "These sign-in pages cannot show the step your sign-in has reached.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.unknown-step.action": {
+    "message": "Go back to the app you came from and try again later. If it happens again, tell the site’s operator and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.unknown-step.detail": {
+    "message": "Step: {step}",
+    "description": "Names the sign-in step the page cannot show, for support. {step} is its internal name, such as \"password\"."
   },
   "ceremony.error.nothing-to-continue.title": {
     "message": "There is nothing to continue here",

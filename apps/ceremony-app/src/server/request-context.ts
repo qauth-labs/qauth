@@ -1,11 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import type { Logger } from './log';
+import type { StepReadLimit } from './step-read-limit';
 
 /**
  * What the server knows of the request it is answering, for the code that
  * TanStack Start runs on its behalf (route loaders and the render callback):
- * the request's trace id, its locale, the log, and the HTTP status a loader
+ * the request's trace id, its locale, its host and the browser's address,
+ * the log, the step-read limit, and the HTTP status and headers a loader
  * chose for the page.
  *
  * It lives in an AsyncLocalStorage that the request handler
@@ -22,10 +24,22 @@ export interface RequestContext {
    * parameter chooses it.
    */
   readonly locale: string;
+  /**
+   * The page's host (`realm.example`, with its port when it has one), as srvx
+   * reports it: the `Host` header, or a trusted proxy's `X-Forwarded-Host`.
+   * A brand image is shown only from it.
+   */
+  readonly host: string;
+  /** The browser's address, as srvx reports it; none when it does not know it. */
+  readonly client?: string;
   /** Where the request's events are logged; each line names `traceId` itself. */
   readonly log: Logger;
+  /** Counts a step read of this browser, and says whether it may be made. */
+  readonly stepReadLimit: StepReadLimit;
   /** The status a loader set for the page, when it is not the router's own. */
   status?: number;
+  /** Headers a loader set for the page's answer, such as `Retry-After`. */
+  headers?: Record<string, string>;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

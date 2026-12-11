@@ -315,7 +315,11 @@ and ships a reference nginx configuration. In short:
   from: every caller from a listed address counts per interaction. The
   auth server cannot tell apart the browsers behind a listed address, so the
   ceremony app's server must itself limit the step reads it makes for each
-  browser.
+  browser. The reference ceremony app makes at most 60 a minute for each
+  browser address in each of its replicas, which count apart, and answers the
+  rest with its rate-limited page; set its
+  `CEREMONY_TRUST_PROXY` to the proxy's address, or every browser shares the
+  proxy's one count.
 
 The reference ceremony app has not shipped: until it does, the auth server
 renders `/ui/*` itself and needs its session cookie there, so the reference

@@ -3,6 +3,7 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
+import { screenFor } from '../screens/registry';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
@@ -20,11 +21,21 @@ export const Route = createFileRoute('/interaction/$interactionId')({
     meta: [
       {
         title:
-          loaderData === undefined || loaderData.kind === 'step'
+          loaderData === undefined
             ? translator().t('ceremony.title')
-            : errorTitle(translator(), loaderData.error),
+            : loaderData.kind === 'error'
+              ? errorTitle(translator(), loaderData.error)
+              : screenFor(loaderData.interaction.step) === undefined
+                ? errorTitle(translator(), 'unknown-step')
+                : translator().t('ceremony.title'),
       },
     ],
+    // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
+    // `html`, so they win over the app's stylesheet wherever the link lands.
+    links:
+      loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
+        ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
+        : [],
   }),
   component: StartRoute,
 });
@@ -32,7 +43,12 @@ export const Route = createFileRoute('/interaction/$interactionId')({
 function StartRoute() {
   const data = Route.useLoaderData();
   return data.kind === 'step' ? (
-    <StartPage interaction={data.interaction} />
+    <StartPage
+      interactionId={data.interactionId}
+      interaction={data.interaction}
+      brand={data.brand}
+      traceId={data.traceId}
+    />
   ) : (
     <CeremonyError kind={data.error} traceId={data.traceId} />
   );
