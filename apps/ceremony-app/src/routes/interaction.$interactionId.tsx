@@ -1,12 +1,13 @@
+import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
-import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { CONSENT_STEP } from '../screens/consent/steps';
+import { pageScripts } from '../screens/page-scripts';
 import { screenFor } from '../screens/registry';
-import { SIGN_IN_SCRIPT_STEPS } from '../screens/sign-in/steps';
+import { isRegistrationStep } from '../screens/sign-up/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
@@ -28,11 +29,13 @@ export const Route = createFileRoute('/interaction/$interactionId')({
             ? translator().t('ceremony.title')
             : loaderData.kind === 'error'
               ? errorTitle(translator(), loaderData.error)
-              : screenFor(loaderData.interaction.step, loaderData.interaction.params) === undefined
+              : !showsScreen(loaderData.interaction)
                 ? errorTitle(translator(), 'unknown-step')
                 : loaderData.interaction.step === CONSENT_STEP
                   ? translator().t('ceremony.consent.title')
-                  : translator().t('ceremony.title'),
+                  : isRegistrationStep(loaderData.interaction)
+                    ? translator().t('ceremony.sign-up.title')
+                    : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -41,14 +44,20 @@ export const Route = createFileRoute('/interaction/$interactionId')({
       loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
         ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
         : [],
-    // The sign-in screens' script (`enhance/sign-in.js`), on their pages and the consent's alone.
+    // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
+    // consent and sign-up pages, the bot challenge's on its page; none on the error page.
     scripts:
-      loaderData?.kind === 'step' && SIGN_IN_SCRIPT_STEPS.has(loaderData.interaction.step)
-        ? [{ src: SIGN_IN_SCRIPT_URL, defer: true }]
+      loaderData?.kind === 'step' && showsScreen(loaderData.interaction)
+        ? [...pageScripts(loaderData.interaction.step)]
         : [],
   }),
   component: StartRoute,
 });
+
+/** Whether the app has a screen for the read, rather than its error page. */
+function showsScreen(interaction: Interaction): boolean {
+  return screenFor(interaction.step, interaction.params, interaction.alternatives) !== undefined;
+}
 
 function StartRoute() {
   const data = Route.useLoaderData();

@@ -1,0 +1,44 @@
+import { CHALLENGE_SCRIPT_URL, SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
+import { CONSENT_STEP } from './consent/steps';
+import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
+import {
+  CAPTCHA_STEP,
+  EMAIL_CODE_STEP,
+  NEW_PASSWORD_STEP,
+  WEBAUTHN_CREATE_STEP,
+} from './sign-up/steps';
+
+/**
+ * The steps whose pages load the sign-in script (`enhance/sign-in.js`): the
+ * sign-in screens' (#619); the consent's (#630), whose page names the
+ * signed-in account once the script has read it; and the sign-up screens'
+ * (#644): the passkey-first offer's address form, the code (its address, its
+ * resend's wait) and the new password (its account).
+ */
+const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
+  IDENTIFIER_STEP,
+  PASSWORD_STEP,
+  CONSENT_STEP,
+  WEBAUTHN_CREATE_STEP,
+  EMAIL_CODE_STEP,
+  NEW_PASSWORD_STEP,
+]);
+
+/** A script the page names in its head: a file of the realm origin, deferred. */
+export interface PageScript {
+  readonly src: string;
+  readonly defer: true;
+}
+
+/**
+ * The scripts the page of `step` names in its head, beside the theme's, which
+ * every page names: the sign-in script for the steps above, the bot
+ * challenge's (`enhance/challenge.js`) for the `captcha` step, and none for
+ * any other. The start page's route asks for them only when the app shows a
+ * screen for the step; its error page loads neither.
+ */
+export function pageScripts(step: string): readonly PageScript[] {
+  if (SIGN_IN_SCRIPT_STEPS.has(step)) return [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
+  if (step === CAPTCHA_STEP) return [{ src: CHALLENGE_SCRIPT_URL, defer: true }];
+  return [];
+}

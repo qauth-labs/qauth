@@ -8,6 +8,7 @@ import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
 vi.mock('../../enhance/scripts', () => ({
   THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
+  CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;

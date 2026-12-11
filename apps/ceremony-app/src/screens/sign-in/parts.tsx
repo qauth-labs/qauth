@@ -114,24 +114,36 @@ export function AnswerAlerts() {
 /**
  * The step's error, from its closed set, with the trace id the server logged
  * the refusal under (ADR-020 §3). `invalid_credentials` says the same for any
- * account, known, unknown or disabled (ADR-017 Decision 4).
+ * account, known, unknown or disabled (ADR-017 Decision 4). A screen whose
+ * step has words of its own for an error passes them as `text`; `title` and
+ * `children`, when given, come before and after them.
  */
 export function StepError({
   id,
   interaction,
+  text,
+  title,
+  children,
 }: {
   readonly id: string;
   readonly interaction: Pick<Interaction, 'error' | 'trace_id'>;
+  readonly text?: string;
+  readonly title?: string;
+  readonly children?: ReactNode;
 }) {
   const { t, rich } = useTranslator();
   if (interaction.error === undefined) return null;
   return (
-    <Alert variant="error" id={id}>
-      <span>
-        {interaction.error === 'invalid_credentials'
-          ? t('ceremony.sign-in.error.invalid-credentials')
-          : t('ceremony.sign-in.error.other')}
-      </span>
+    <Alert variant="error" id={id} {...(title === undefined ? {} : { title })}>
+      {text === undefined && children !== undefined ? null : (
+        <span>
+          {text ??
+            (interaction.error === 'invalid_credentials'
+              ? t('ceremony.sign-in.error.invalid-credentials')
+              : t('ceremony.sign-in.error.other'))}
+        </span>
+      )}
+      {children}
       {interaction.trace_id === undefined ? null : (
         <span className="text-xs">
           {rich('ui.error-page.trace-id', {
