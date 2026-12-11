@@ -54,8 +54,11 @@
  *   cannot run.
  *
  * Any other id has ended (`410`), as the API answers it, among them
- * `REGISTRATION_CLOSED_ID`: a registration whose realm or client no longer
- * allows sign-up, which the auth server ends (`interaction_expired`).
+ * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
+ * allowed, which the engine ends (`interaction_expired`) once the realm or
+ * the client stops allowing it. A `prompt=create` they do not allow never
+ * starts an interaction: `/oauth/authorize` answers the client with an OAuth
+ * error.
  *
  * It answers what the sign-in screens post, as a stateless stand-in: a form
  * post gets a `303`, and a JSON answer the `redirect` result to the same
@@ -185,7 +188,7 @@ export const CHALLENGE_FAILED_ID = 'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24'
 /** An interaction at a bot challenge of a hosted provider. */
 export const CHALLENGE_HOSTED_ID = 'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
 
-/** A registration the realm or the client no longer allows: ended, as any unknown id. */
+/** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
 export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
 /** Where the realm origin serves the stub's logos (`serve.mts`). */

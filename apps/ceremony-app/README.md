@@ -218,8 +218,10 @@ The steps of a registration ([#640]), of an account's verification after its fir
   registration's address step, #1079): "Create your account", the address, a line that links the
   realm's terms of service (the brand block's `links.terms`, `http` or `https` only; 1.0 does
   nothing else with terms) and "I have an account". The engine offers it only while the realm and
-  the client allow sign-up, which is off by default (ADR-017 Decision 8); a registration they no
-  longer allow has ended, and the app shows its error page. A registration that starts with a
+  the client allow sign-up, which is off by default (ADR-017 Decision 8). A `prompt=create` they
+  do not allow never reaches the app: `/oauth/authorize` answers the client with an OAuth error. A
+  registration that started while they allowed it, and that the engine ended once they stopped,
+  shows the app's error page. A registration that starts with a
   passkey (`webauthn_create` with `identifier` beside it, [#655]) shows the same start, with the
   `passkey` slot above the address form for the passkey screens ([#652]).
 - **Email code**: "Check your email" and why the code was sent, by the read's `purpose` and

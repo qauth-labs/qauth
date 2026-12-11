@@ -130,7 +130,10 @@ const CHALLENGE = TARGETS.find((target) => target.id === 'ceremony-app/challenge
 const CHALLENGE_HOSTED = TARGETS.find((target) => target.id === 'ceremony-app/challenge/hosted');
 const ALL_PATHS = TARGETS.find((target) => target.id === 'ceremony-app/start/all-paths');
 
-/** A registration the realm or the client no longer allows: the stub has ended it (`410`). */
+/**
+ * A registration that started while the realm and the client allowed sign-up, and that the engine
+ * ended once either stopped allowing it (`interaction_expired`, `410`), as the stub answers it.
+ */
 const REGISTRATION_CLOSED = '/ui/interaction/cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
 /**
@@ -259,7 +262,12 @@ test.describe('the sign-up screens', () => {
     }
   });
 
-  test('offer no sign-up the read does not offer, and end a closed registration', async ({
+  // A `prompt=create` the realm or the client does not allow never reaches this app:
+  // `/oauth/authorize` answers the client with an OAuth error before any interaction starts
+  // (apps/auth-server/src/app/registration.integration.test.ts, "refuses prompt=create while the
+  // realm does not allow sign-up"). What this app shows of a sign-up that is off is a sign-in
+  // with no "Create account", and its error page for a registration the engine ended.
+  test('offer no "Create account" while sign-up is off, and end a closed registration', async ({
     page,
   }) => {
     const allPaths = ALL_PATHS as NonNullable<typeof ALL_PATHS>;
@@ -272,7 +280,7 @@ test.describe('the sign-up screens', () => {
     // Sign-up on: the read offers it.
     await page.goto(allPaths.url);
     await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(1);
-    // A registration (prompt=create) the realm or the client no longer allows has ended.
+    // A registration whose realm or client stopped allowing sign-up has ended: the error page.
     const response = await page.goto(new URL(REGISTRATION_CLOSED, signUp.url).href);
     expect(response?.status()).toBe(410);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This sign-in has ended');
