@@ -91,12 +91,13 @@ const SHOWN_ONLY: ReadonlyMap<string, (alternatives: readonly string[]) => boole
  * The screen registered for `step`, or none: none also for a step whose
  * screen needs its params (`NEEDS_PARAMS`) when the read's `params` hold none
  * for it, and for a step a screen shows in one use alone (`SHOWN_ONLY`) when
- * the read's `alternatives` say it is another.
+ * the read's `alternatives` say it is another. Both are required, so the
+ * loader, the route and the renderer, which each ask, decide alike.
  */
 export function screenFor(
   step: string,
-  params?: StepParams,
-  alternatives: readonly string[] = []
+  params: StepParams | undefined,
+  alternatives: readonly string[]
 ): CeremonyScreen | undefined {
   if (NEEDS_PARAMS.has(step) && params?.[step as keyof StepParams] === undefined) return undefined;
   if (SHOWN_ONLY.get(step)?.(alternatives) === false) return undefined;

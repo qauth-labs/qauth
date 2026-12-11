@@ -158,6 +158,18 @@ describe('the sign-up start', () => {
     expect(html).not.toContain('Create your account');
     expect(scripts(html)).toEqual([]);
   });
+
+  it('logs a missing screen for a passkey creation only when it is no registration', async () => {
+    const logged = async (alternatives: string[]) => {
+      const app = createTestApp(() => json(200, read('webauthn_create', { alternatives })));
+      await app.fetch(START_PAGE);
+      return app.logged.map(({ message }) => message);
+    };
+    expect(await logged([urn('identifier'), urn('sign_in')])).toEqual([]);
+    expect(await logged([urn('password')])).toEqual([
+      'the current step has no screen in this ceremony app',
+    ]);
+  });
 });
 
 describe('the email-code screen', () => {
