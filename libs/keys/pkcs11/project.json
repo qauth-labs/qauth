@@ -1,0 +1,46 @@
+{
+  "name": "keys-pkcs11",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/keys/pkcs11/src",
+  "projectType": "library",
+  "tags": ["scope:server", "type:kek-adapter"],
+  "targets": {
+    "test": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest", "oxlint", "@nx/oxlint", "nx", "typescript", "pkcs11js"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/.oxlintrc.json",
+        {
+          "env": "SOFTHSM2_MODULE"
+        }
+      ],
+      "metadata": {
+        "description": "Overrides the @nx/vitest-inferred target's `inputs`, which only cover this project's own files. `boundaries.test.ts` runs Nx's module-boundaries rule through Oxlint with the options of `.oxlintrc.json`, so a change to `.oxlintrc.json`, to Oxlint, @nx/oxlint, Nx or TypeScript must re-run it. Setting `inputs` REPLACES the inferred array, so the first six entries are the inferred defaults re-declared. The SoftHSM suite skips without SoftHSM or the built binding outside CI, so where SoftHSM is (`SOFTHSM2_MODULE`) is an input too."
+      }
+    },
+    "binding": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node libs/keys/pkcs11/scripts/build-binding.mjs",
+        "cwd": "{workspaceRoot}"
+      },
+      "cache": false,
+      "description": "Compile the pkcs11js native addon for this Node, which the workspace's install leaves unbuilt (`allowBuilds` in pnpm-workspace.yaml). Needs python3, make and a C++ compiler. The provider and the SoftHSM suite need it; nothing else does."
+    }
+  },
+  "// targets": "to see all targets run: nx show project keys-pkcs11 --web"
+}

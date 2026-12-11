@@ -349,6 +349,17 @@ jobs:
       # runs on every PR rather than affected-scoped.
       - run: pnpm exec nx run test-vectors:validate
 
+      # The PKCS#11 KEK adapter's suite (#579) runs the KEK provider contract
+      # against SoftHSM, a software token, through the pkcs11js binding, which
+      # the install leaves unbuilt (`allowBuilds` in pnpm-workspace.yaml). On
+      # CI the suite fails, never skips, without either. The runner has the
+      # compiler and Python the binding's build needs.
+      - name: Install SoftHSM and build the PKCS#11 binding
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends softhsm2
+          pnpm exec nx run keys-pkcs11:binding
+
       # `--reporter=default --reporter=json` keeps the human output AND emits the
       # machine report the conformance matrix joins against, so the suite is not
       # run twice (#400).

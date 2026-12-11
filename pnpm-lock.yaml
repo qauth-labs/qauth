@@ -277,6 +277,9 @@ catalogs:
     pino-pretty:
       specifier: ^13.2.0
       version: 13.2.0
+    pkcs11js:
+      specifier: 2.1.7
+      version: 2.1.7
     prom-client:
       specifier: ^15.1.3
       version: 15.1.3
@@ -1700,6 +1703,31 @@ importers:
       '@qauth-labs/shared-errors':
         specifier: workspace:*
         version: link:../../shared/errors
+      tslib:
+        specifier: 'catalog:'
+        version: 2.8.1
+    devDependencies:
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      '@vitest/ui':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.8(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+
+  libs/keys/pkcs11:
+    dependencies:
+      '@qauth-labs/server-keys':
+        specifier: workspace:*
+        version: link:../../server/keys
+      '@qauth-labs/shared-errors':
+        specifier: workspace:*
+        version: link:../../shared/errors
+      pkcs11js:
+        specifier: 'catalog:'
+        version: 2.1.7
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -9821,6 +9849,10 @@ packages:
   pirates@4.0.7:
     resolution: {integrity: sha512-TfySrs/5nm8fQJDcBDuUng3VOUKsd7S+zqvbOTiGXHfxX4wK31ard+hoNuvkicM/2YFzlpDgABOevKSsB4G/FA==}
     engines: {node: '>= 6'}
+
+  pkcs11js@2.1.7:
+    resolution: {integrity: sha512-hstUuhkFoISF8BmTVRtaZzbF09WjE39K3gzZzUrI8WtRu4cYl4gakkd06I4Kq36kR/mkwVw2T2y3kHXk6JvuHQ==}
+    engines: {node: '>=18.0.0'}
 
   playwright-core@1.65.1:
     resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
@@ -19449,6 +19481,8 @@ snapshots:
       thread-stream: 3.1.0
 
   pirates@4.0.7: {}
+
+  pkcs11js@2.1.7: {}
 
   playwright-core@1.65.1: {}
 

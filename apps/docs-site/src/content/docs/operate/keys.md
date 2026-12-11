@@ -142,7 +142,7 @@ wrapped under `KEK`. A key wrapped under the previous KEK opens only while
 to the new KEK.
 
 **A key management service.** An optional adapter package can keep the KEK
-in a key service instead. Two ship. For example, `KEK_PROVIDER=aws-kms` with
+in a key service or an HSM. Three ship. For example, `KEK_PROVIDER=aws-kms` with
 `@qauth-labs/keys-aws-kms`, which sends data keys to AWS KMS to be wrapped and
 unwrapped, while signing stays in QAuth. Its
 [guide](https://github.com/qauth-labs/qauth/blob/main/libs/keys/aws-kms/README.md)
@@ -151,9 +151,13 @@ KMS is unavailable. `KEK_PROVIDER=vault` with `@qauth-labs/keys-vault` keeps it
 in a Vault Transit key, logging in with a token file or AppRole; its
 [guide](https://github.com/qauth-labs/qauth/blob/main/libs/keys/vault/README.md)
 gives the settings, the Vault policy of the signer role and the token renewal.
-The auth-server image holds neither package: install the one you need into
-your image. Choose the provider before the first boot that stores keys: a key
-wrapped under one KEK does not open under another.
+`KEK_PROVIDER=pkcs11` with `@qauth-labs/keys-pkcs11` keeps it in a hardware
+security module, through the vendor's PKCS#11 library, which the signer loads.
+Its [guide](https://github.com/qauth-labs/qauth/blob/main/libs/keys/pkcs11/README.md)
+gives the settings, the key and its versions, the mechanisms and the fallback,
+and SoftHSM for tests. The auth-server image holds none of the packages:
+install the one you need into your image. Choose the provider before the first
+boot that stores keys: a key wrapped under one KEK does not open under another.
 
 ## The key boot step
 
@@ -1173,7 +1177,7 @@ the reviewed behavior and the pre-default-on checklist.
 Verified against `libs/server/config/src/lib/schemas/jwt.ts`,
 `libs/server/config/src/lib/schemas/crypto.ts`,
 `libs/server/config/src/lib/schemas/key-rotation.ts`, the KEK keys of the
-configuration registry and the two adapters' settings.
+configuration registry and the three adapters' settings.
 
 | Variable                          | Default                                                                        | What it is                                                                       |
 | --------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
@@ -1191,6 +1195,11 @@ configuration registry and the two adapters' settings.
 | `KEK_VAULT_ROLE_ID`               | none                                                                           | AppRole login: the role ID                                                       |
 | `KEK_VAULT_SECRET_ID_FILE`        | none                                                                           | AppRole login: a file holding a secret ID                                        |
 | `KEK_VAULT_APPROLE_MOUNT`         | `approle`                                                                      | The path the AppRole auth method is mounted at                                   |
+| `KEK_PKCS11_MODULE`               | none; required with `pkcs11`                                                   | The absolute path of the HSM vendor's PKCS#11 library                            |
+| `KEK_PKCS11_SLOT`                 | none; required with `pkcs11`                                                   | The ID of the slot that holds the token                                          |
+| `KEK_PKCS11_KEY_LABEL`            | none; required with `pkcs11`                                                   | The label of the AES-256 key that is the KEK                                     |
+| `KEK_PKCS11_PIN_PATH`             | none; required with `pkcs11`                                                   | A file holding the token's user PIN                                              |
+| `KEK_PKCS11_MECHANISM`            | `aes-gcm`                                                                      | `aes-gcm`, or `aes-key-wrap` for an HSM without AES-GCM                          |
 | `JWT_PRIVATE_KEY` / `_PATH`       | none                                                                           | EdDSA or ES384: imported into the key store when set                             |
 | `JWT_PUBLIC_KEY` / `_PATH`        | derived from the private key                                                   | EdDSA or ES384: checked when set; verifies tokens without a `kid`                |
 | `JWT_RS256_PRIVATE_KEY` / `_PATH` | none                                                                           | RS256: imported when set                                                         |

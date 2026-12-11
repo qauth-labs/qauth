@@ -4185,6 +4185,26 @@ It adds migrations 0068 and 0069.
   gives the exact Vault policy of the signer role, which the new container suite
   applies to a Vault dev server.
 
+- **The KEK in an HSM, through PKCS#11** ([#579], ADR-019 Decision 9). The
+  optional package `@qauth-labs/keys-pkcs11` keeps the key-encryption key in a
+  hardware security module: `KEK_PROVIDER=pkcs11` makes the signer load the
+  vendor's PKCS#11 library (`KEK_PKCS11_MODULE`), log in to the token in
+  `KEK_PKCS11_SLOT` with the PIN from `KEK_PKCS11_PIN_PATH`, and wrap data keys
+  with the AES-256 key labelled `KEK_PKCS11_KEY_LABEL`, which never leaves the
+  HSM. It wraps with `CKM_AES_GCM` and the key's associated data;
+  `KEK_PKCS11_MECHANISM=aes-key-wrap` uses `CKM_AES_KEY_WRAP` for an HSM without
+  AES-GCM, binding the associated data with a digest wrapped beside the data
+  key. Unwraps read both formats. Each version of the KEK is a key with the
+  label and its own `CKA_ID`; the highest wraps, and `kekRef` is
+  `pkcs11:<label>#<CKA_ID>`. A key that is not AES-256 or can leave the HSM wraps
+  nothing. The PIN is never read from a variable and never logged. Each provider
+  keeps one session and reopens it, logging in again, when the HSM drops it. The
+  binding, pkcs11js, is compiled by the package's `binding` target rather than
+  at install. HSMs that draw the AES-GCM IV themselves in FIPS mode are not
+  supported yet. The auth server does not depend on the package and its image
+  does not carry it; the package's README covers SoftHSM for tests and a real
+  HSM, and CI runs the KEK provider contract against SoftHSM.
+
 - **Schema**: migration 0025 gives every realm an issuer and hosts ([#470],
   ADR-019 Decision 1). `realms.issuer` holds the realm's issuer: an `https`
   URL (plain `http` only on `localhost`, for development) without a trailing
@@ -6935,6 +6955,7 @@ It adds migrations 0068 and 0069.
 [#575]: https://github.com/qauth-labs/qauth/issues/575
 [#577]: https://github.com/qauth-labs/qauth/issues/577
 [#578]: https://github.com/qauth-labs/qauth/issues/578
+[#579]: https://github.com/qauth-labs/qauth/issues/579
 [#589]: https://github.com/qauth-labs/qauth/issues/589
 [#590]: https://github.com/qauth-labs/qauth/issues/590
 [#591]: https://github.com/qauth-labs/qauth/issues/591
