@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/start",
+  "description": "The start page at the contract's example interaction, which is at its identifier step. Until the sign-in screens come (#584) the page names the step and holds no form; the identifier step's screen extends this flow with its form.",
+  "steps": [
+    { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in",
+        "text": "cannot show this step yet"
+      }
+    }
+  ]
+}

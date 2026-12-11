@@ -1,0 +1,11 @@
+{
+  "pages": {
+    "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 },
+    "ceremony-app/error/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1024,
+      "requests": 9
+    },
+    "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 }
+  }
+}

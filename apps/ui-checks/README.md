@@ -1,8 +1,8 @@
 # ui-checks
 
-The browser checks of QAuth's user interfaces (#557, ADR-020 §5 criteria 6, 7 and 8; ADR-021
-§3). Each UI project registers its pages in [`pages.json`](./pages.json), and five suites run on
-every page and state there, in Chromium:
+The browser checks of QAuth's user interfaces (#557, #572; ADR-020 §5 criteria 5, 6, 7 and 8;
+ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and five suites
+run on every page and state there, in Chromium, and two more on the ceremony pages:
 
 | Suite      | What fails it                                                                                                                                                                                          |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -11,6 +11,8 @@ every page and state there, in Chromium:
 | `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size. |
 | `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                            |
 | `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                              |
+| `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work, and every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below).                 |
+| `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                       |
 
 The project imports no workspace code and nothing imports it (`scope:ui-checks` in
 `.oxlintrc.json`): it judges what a browser gets, not how the code behind it is written. The lint
@@ -34,7 +36,13 @@ pnpm nx run ui-checks:ui-checks                         # the checks' own tests
 `nx run ui-checks:ui-checks` checks the checks: each one must fail on a page in
 [`fixtures/`](./fixtures) that has its defect (a field with no label and text at 2:1, a 400 px
 element, 16 px buttons, a badge that cuts its text, a keyboard trap, a hidden focus ring, a
-`role="button"` Tab cannot reach) and pass a page without it.
+`role="button"` Tab cannot reach) and pass a page without it. The ceremony checks run on a
+fixture realm origin (`e2e/ceremony-fixture.ts`): a password step that posts to a stub
+Interaction API, whose flow (`fixtures/flows/password.json`) passes with JavaScript off and fails
+once the form loses its `action`, its CSRF input or its method, posts anywhere but the
+Interaction API, or its answer fails; and pages in [`fixtures/ceremony/`](./fixtures/ceremony) that request another
+origin, send the browser to one, run inline script, are drawn or shown by a script, or need
+JavaScript and hide a form that posts elsewhere in a `<noscript>`.
 
 The `visual` suite passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
@@ -77,6 +85,101 @@ registered in its test locale `en-XA` (accented and 30% longer, #574), so the ph
 that its text comes from the catalog and still fits 360 px. Such a state has no visual baseline:
 its text is machine-made. delurio's state
 gallery (UIP-06, #572) reads the same file.
+
+## Ceremony pages
+
+ADR-020 §5 criterion 5: the password, TOTP and email-code steps work without JavaScript, each form
+carries the step's CSRF value (ADR-019 Decision 6), and each ceremony page has a size budget.
+Passkeys and the wallet's QR code are the only steps that may need JavaScript. A ceremony screen
+registers three things, in the pull request that builds it.
+
+**Its page**, in `pages.json`, in an app marked `"ceremony": true` (the ceremony app is). A page
+that needs JavaScript says so, and why; nothing but a passkey or a wallet page may:
+
+```jsonc
+{ "id": "passkey", "path": "/ui/interaction/…", "requiresJs": true, "requiresJsFor": "passkey" }
+```
+
+The `no-js` suite opens every other ceremony page and state with JavaScript off, in a context of
+its own (the `noJs` fixture of [`src/no-js.ts`](./src/no-js.ts)), and fails it when:
+
+- it answers anything but 2xx (a page a form's answer leads to included), lands on another
+  origin (a redirect, a refresh), or shows no visible `<h1>` (a page a script draws, or one it
+  hides until a script shows it, shows nothing);
+- a form has no `action`, or posts anywhere but an operation of the Interaction API that takes a
+  form post, on the page's origin: `/interaction/v1-rc.0/{interactionId}/answer` or `…/cancel`
+  today, with an interaction id and no query. It has no `method` or one other than `post` (a
+  CSRF value never goes in a URL), or an `enctype` other than `application/x-www-form-urlencoded`;
+  a submit button's `formaction`, `formmethod` and `formenctype` are held to the same;
+- a form does not carry exactly one hidden, enabled input named as the Interaction API's CSRF
+  member, with a value of its shape;
+- it requests anything from another origin, or holds inline script: a `<script>` with code (or a
+  `data:`, `blob:` or `javascript:` source), an event-handler attribute, a `javascript:` URL. A
+  `data:` URL is no request: a `data:` image or font is allowed by the proxy's policy and counted
+  in the file that holds it.
+
+The operations, the CSRF member's name and the shape of its value come from the API's published
+contract, `apps/docs-site/public/interaction/v1-rc.0/openapi.json`: every `POST` that takes
+`application/x-www-form-urlencoded`, each path parameter matched by its schema's pattern, and the
+member of the step read whose schema is `Csrf` (`csrf` today).
+
+A page with `requiresJs` is skipped there. The `size` suite measures it like any other, and holds
+its forms to the same rules, in the HTML the server sent (a form in a `<noscript>` included) and
+once its scripts ran.
+
+**Its flow**, in [`flows/`](./flows), one file per flow, when the screen does more than show
+itself: `flows/<name>.json`, run with JavaScript off. A flow names its page and starts there; each
+`goto` opens a path `pages.json` registers in that app. After each `goto` and `submit`, the page it
+lands on is checked as above, and the flow stops at the first page that fails. Only a `submit` may
+lead off the origin.
+
+```json
+{
+  "page": "ceremony-app/start",
+  "description": "What the flow walks through, and why.",
+  "steps": [
+    { "goto": "/ui/interaction/…" },
+    { "fill": { "label": "Password", "value": "correct horse battery staple" } },
+    { "submit": "Sign in" },
+    { "expect": { "url": "/ui/interaction/…", "heading": "Enter your code", "text": "…" } }
+  ]
+}
+```
+
+`fill` types into the field with that label, `submit` presses the form's submit button with that
+name and waits for the page the post leads to, and `expect` checks the path (and query, when it
+has one), a heading and a text; at least one. A page on another origin, such as the client the
+last answer redirects to, is not checked. What a flow posts is answered by the stub Interaction
+API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
+reads steps today, and the screen that adds a form adds the answer its flow posts.
+
+**Its budget**, in [`size-budget.json`](./size-budget.json), by page: it holds for the page and
+for each of its states, save a state that has a budget of its own, `<app>/<page>/<state>`.
+
+```json
+{
+  "pages": { "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 } }
+}
+```
+
+The `size` suite loads the page with JavaScript on and an empty cache, counts every request until
+the network is idle, the page's own included, and adds up the bodies as a compressing proxy sends
+them: gzip at level 9 for text, script, JSON and SVG, fonts and images as they are, headers left
+out. `scriptBytes` counts the responses the browser loads as script. A page over any number fails
+with a line that names the page, what it measured and the budget; the test's `size` attachment
+lists each response. It fails a request to another origin, a page that sends the browser to one,
+a form the rules above refuse and inline script too, in the HTML the server sent or added by the
+page's scripts, with the page's Content-Security-Policy bypassed so that what the proxy would
+refuse is still requested, and seen.
+
+A new page starts at what it measures plus 20%, as ADR-020 §6 started the spike's password page
+(44.3 KB in 5 requests, budgeted at 52 KiB, 1 KiB of script and 6 requests). The ceremony app's
+pages load the design system's three fonts (98 KB of them) and measure 106 KB in 5 requests,
+budgeted at 128,000 bytes and 6 requests. The error page in the test locale `en-XA` loads the
+Latin Extended subsets of two of them too, 136 KB in 7 requests, as a page in Turkish or German
+would; that state has a budget of its own, 163,840 bytes and 9 requests, so the English page's
+stays tight. Raising a budget is a pull request that edits the file, and says why. The reference proxy does not compress its answers yet; the budget is what
+a page costs once it does.
 
 ## Known exceptions
 

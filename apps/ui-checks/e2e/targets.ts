@@ -1,12 +1,32 @@
 import type { Page } from '@playwright/test';
 
+import {
+  budgetProblems,
+  ceremonyPlan,
+  flowProblems,
+  loadBudgets,
+  loadFlows,
+} from '../src/ceremony.js';
 import { loadPages, type PageTarget, selectApps, targetsOf } from '../src/registry.js';
 
+const PAGES = loadPages();
+
 /** The apps this run checks (`UI_CHECKS_APP`; see playwright.config.ts). */
-export const APPS = selectApps(loadPages(), process.env['UI_CHECKS_APP']);
+export const APPS = selectApps(PAGES, process.env['UI_CHECKS_APP']);
 
 /** Every registered page and state of those apps. */
 export const TARGETS: readonly PageTarget[] = APPS.flatMap(targetsOf);
+
+/** The size budgets; a ceremony page without one, or a budget for no such page, throws. */
+export const BUDGETS = loadBudgets();
+
+const FLOWS = loadFlows();
+
+const problems = [...budgetProblems(BUDGETS, PAGES), ...flowProblems(FLOWS, PAGES)];
+if (problems.length > 0) throw new Error(problems.join('\n'));
+
+/** What the `no-js` and `size` suites run on: the ceremony pages and flows of those apps. */
+export const CEREMONY = ceremonyPlan(APPS, FLOWS);
 
 /**
  * Asks for the target's language on every request the page makes from now on, as the browser's

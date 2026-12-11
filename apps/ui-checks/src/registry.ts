@@ -1,6 +1,7 @@
 /**
- * The two files the checks read: `pages.json`, where each UI project registers the pages it
+ * The two files every check reads: `pages.json`, where each UI project registers the pages it
  * serves, and `a11y-allowlist.json`, the known accessibility exceptions, each with its reason.
+ * The ceremony pages' own files (flows, size budgets) are read by `ceremony.ts`.
  * Pure: no browser and no Playwright, so the unit tests and the Playwright configuration share it.
  */
 import { readFileSync } from 'node:fs';
@@ -18,12 +19,12 @@ export const WORKSPACE_ROOT = join(UI_CHECKS_ROOT, '../..');
 export const PAGES_FILE = join(UI_CHECKS_ROOT, 'pages.json');
 export const ALLOWLIST_FILE = join(UI_CHECKS_ROOT, 'a11y-allowlist.json');
 
-const kebab = z
+export const kebab = z
   .string()
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be kebab-case: lower-case letters, digits and dashes');
 
 /** A path on the app's own origin: no scheme, no host, no `..` segment. */
-const sitePath = z
+export const sitePath = z
   .string()
   .regex(/^\/[^\s]*$/, 'must start with `/`')
   .refine((path) => !path.startsWith('//'), 'must not start with `//`')
@@ -53,6 +54,14 @@ const stateSchema = z
   })
   .strict();
 
+/**
+ * What a ceremony page may need JavaScript for: a passkey and the wallet's QR code. Every other
+ * step (password, TOTP, email code) works without it (ADR-020 §5 criterion 5, ADR-019
+ * Decision 5).
+ */
+export const REQUIRES_JS_FOR = ['passkey', 'wallet'] as const;
+export type RequiresJsFor = (typeof REQUIRES_JS_FOR)[number];
+
 const pageSchema = z
   .object({
     /** The page's id, unique in its app. */
@@ -61,8 +70,19 @@ const pageSchema = z
     path: sitePath,
     /** Further states, each with a URL of its own. */
     states: z.array(stateSchema).default([]),
+    /**
+     * The page needs JavaScript: the no-JavaScript suite skips it, and the size suite still
+     * measures it. Only on a ceremony page, and only with `requiresJsFor`.
+     */
+    requiresJs: z.literal(true).optional(),
+    /** What it needs JavaScript for: a passkey or the wallet's QR code, nothing else. */
+    requiresJsFor: z.enum(REQUIRES_JS_FOR).optional(),
   })
-  .strict();
+  .strict()
+  .refine((page) => (page.requiresJs === undefined) === (page.requiresJsFor === undefined), {
+    message: `requiresJs and requiresJsFor go together: a page needs JavaScript only for ${REQUIRES_JS_FOR.join(' or ')}`,
+    path: ['requiresJs'],
+  });
 
 /** A loopback origin: the checks start the app's server and drive it on this machine only. */
 const loopbackOrigin = z.url().refine((value) => {
@@ -104,6 +124,12 @@ const appSchema = z
      * control to be reachable, and no trap.
      */
     staticFocusRing: z.string().min(1).optional(),
+    /**
+     * Its pages are ceremony pages (ADR-020 §5 criterion 5): each is checked with JavaScript off
+     * and against its size budget, and may request nothing from another origin and run no inline
+     * script (`no-js` and `size` suites).
+     */
+    ceremony: z.literal(true).optional(),
   })
   .strict();
 
@@ -151,6 +177,15 @@ const pagesFileSchema = z
         'lists the page',
         ['apps', a, 'pages']
       );
+      app.pages.forEach((page, p) => {
+        if (page.requiresJs && !app.ceremony) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `marks ${page.id} requiresJs, but ${app.project} has no ceremony pages`,
+            path: ['apps', a, 'pages', p, 'requiresJs'],
+          });
+        }
+      });
       unique(
         app.pages.flatMap((page) => [
           page.path,
@@ -191,6 +226,10 @@ export interface PageTarget {
   path: string;
   /** The language the browser asks for (`Accept-Language`); none sets the browser's own. */
   locale?: string;
+  /** Whether it is a ceremony page: its app sets `ceremony`. */
+  ceremony: boolean;
+  /** What the page needs JavaScript for, when it does (`requiresJsFor`). */
+  requiresJsFor?: RequiresJsFor;
 }
 
 /** Parses the text of `pages.json`; throws a message naming every problem. */
@@ -207,26 +246,28 @@ export function loadPages(file = PAGES_FILE): PagesFile {
 /** Every page and state of one app, each with its absolute URL. */
 export function targetsOf(app: RegisteredApp): PageTarget[] {
   return app.pages.flatMap((page) => [
-    target(app, page.id, 'default', page.path),
-    ...page.states.map((state) => target(app, page.id, state.name, state.path, state.locale)),
+    target(app, page, 'default', page.path),
+    ...page.states.map((state) => target(app, page, state.name, state.path, state.locale)),
   ]);
 }
 
 function target(
   app: RegisteredApp,
-  page: string,
+  page: RegisteredApp['pages'][number],
   state: string,
   path: string,
   locale?: string
 ): PageTarget {
   return {
     app: app.project,
-    page,
+    page: page.id,
     state,
-    id: state === 'default' ? `${app.project}/${page}` : `${app.project}/${page}/${state}`,
+    id: state === 'default' ? `${app.project}/${page.id}` : `${app.project}/${page.id}/${state}`,
     url: new URL(path, app.server.url).href,
     path,
     ...(locale === undefined ? {} : { locale }),
+    ceremony: app.ceremony === true,
+    ...(page.requiresJsFor === undefined ? {} : { requiresJsFor: page.requiresJsFor }),
   };
 }
 
