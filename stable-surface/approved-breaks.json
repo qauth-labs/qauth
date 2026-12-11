@@ -1,15 +1,3 @@
 {
-  "approvals": [
-    {
-      "surface": "openapi",
-      "change": {
-        "rule": "response-body-any-of-added",
-        "operation": "POST /oauth/token",
-        "fingerprint": "611234023048",
-        "text": "added `subschema #1, subschema #2` to the response body `anyOf` list for the response status `200`"
-      },
-      "ref": "#1235",
-      "release": "v0.2.11"
-    }
-  ]
+  "approvals": []
 }
