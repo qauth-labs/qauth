@@ -2037,12 +2037,12 @@ describe('the user switch (#619)', () => {
         login_hint: 'mallory@example.com',
       });
       expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toEqual({
-        result: 'redirect',
-        location: expect.stringMatching(
-          new RegExp(`^${ORIGIN}${CEREMONY_PAGE_PREFIX}[A-Za-z0-9_-]+$`)
-        ),
-      });
+      const body = response.json();
+      expect(body).toEqual({ result: 'redirect', location: expect.any(String) });
+      // The new interaction's page on the realm origin, compared as text.
+      const page = `${ORIGIN}${CEREMONY_PAGE_PREFIX}`;
+      expect(body.location.startsWith(page), body.location).toBe(true);
+      expect(body.location.slice(page.length)).toMatch(/^[A-Za-z0-9_-]+$/);
     });
 
     it('"Not you?" beside a consent signs out its user; "Use another account" there ends no session', async () => {
