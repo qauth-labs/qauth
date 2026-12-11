@@ -12,17 +12,21 @@ import {
   TRACE_ID,
 } from '../testing/render';
 
-// The app registers no screen of its own yet: the tests register one, for the
-// password step (`testing/screens.tsx`).
+// The tests register a screen of their own for the password step
+// (`testing/screens.tsx`), so the page's tests hold whatever a screen draws.
 vi.mock('../screens/registry', async () => {
   const { TEST_SCREENS } = await import('../testing/screens');
   return { SCREENS: TEST_SCREENS, screenFor: (step: string) => TEST_SCREENS.get(step) };
 });
 
-// Vitest builds no asset: the pages get the URL the build gives the theme
-// script, a file under /ui/assets/ named by a hash of its content.
-vi.mock('../enhance/scripts', () => ({ THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js' }));
+// Vitest builds no asset: the pages get the URLs the build gives the scripts,
+// files under /ui/assets/ named by a hash of their content.
+vi.mock('../enhance/scripts', () => ({
+  THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
+  SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
+}));
 const THEME_SCRIPT = '/ui/assets/theme-T3sTHa5h.js';
+const SIGN_IN_SCRIPT = '/ui/assets/sign-in-S1gN1nHa.js';
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
 
@@ -72,6 +76,17 @@ describe('the start page', () => {
     expect(html).toContain(`<script src="${THEME_SCRIPT}"></script>`);
     expect(html).toMatch(/<html lang="en" dir="ltr" data-theme-switch="">/);
     expect(html).toMatch(/<button[^>]* hidden=""[^>]*data-theme-toggle=""/);
+    // A sign-in step's page names the sign-in screens' script too, deferred.
+    expect(html).toContain(`<script src="${SIGN_IN_SCRIPT}" defer=""></script>`);
+  });
+
+  it('names the sign-in script on the sign-in steps’ pages alone', async () => {
+    const app = createTestApp(() =>
+      json(200, { ...STEP, step: 'urn:qauth:ia:not_a_step:v1-rc.0' })
+    );
+    const html = await (await app.fetch(START_PAGE)).text();
+    expect(html).toContain(`<script src="${THEME_SCRIPT}"></script>`);
+    expect(html).not.toContain(SIGN_IN_SCRIPT);
   });
 
   it('ignores return_to, redirect_uri, client_id and every other parameter', async () => {

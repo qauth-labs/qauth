@@ -1,3 +1,4 @@
+import signInScript from './sign-in.js?url';
 import themeScript from './theme.js?url';
 
 /**
@@ -27,3 +28,30 @@ import themeScript from './theme.js?url';
  * its own file the same way.
  */
 export const THEME_SCRIPT_URL: string = themeScript;
+
+/**
+ * The URL of the sign-in screens' script (`sign-in.js`), named in the head of
+ * the identifier and password pages alone (`screens/sign-in/steps.ts`), the
+ * same way as the theme's. What it does:
+ *
+ * - It reads the current step's personal data from the Interaction API
+ *   (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie the
+ *   app never sees), and fills in the elements marked `data-personal`: the
+ *   identifier field with the request's `login_hint` while it is empty, and,
+ *   on the password page, the account it names and the hidden `username`
+ *   input a password manager reads. Without JavaScript the page cannot say
+ *   who is signing in (ADR-020 §6, "Spike result").
+ * - It sends the answer of a form marked `data-answer` (the identifier and the
+ *   password) as JSON, once: a second press while one is on its way does
+ *   nothing, as `answerInteraction` asks of a credential step. A redirect
+ *   result goes to its `location`; a throttled answer (`429`) shows the
+ *   form's throttled message with the wait its `Retry-After` names, and a
+ *   `503` or no answer at all shows the unavailable one, both keeping what
+ *   was typed; anything else (the next step, an ended interaction, a stale
+ *   view) reloads the page, which reads the step as it now is.
+ *
+ * Without it every form still posts as a plain HTML form, and the auth server
+ * answers with a `303`. A throttled or unavailable answer is then the auth
+ * server's problem document, with no page of the app's own.
+ */
+export const SIGN_IN_SCRIPT_URL: string = signInScript;
