@@ -35,8 +35,9 @@ import {
  *
  * Neither is offered on an interaction of another purpose, nor beside the
  * account chooser (which offers "Use another account" as its own
- * `identifier` alternative), the `upstream_link` choice or the bot challenge
- * (which the step grammar offers alone), nor on a sign-in
+ * `identifier` alternative), the `upstream_link` choice, the bot challenge
+ * (which the step grammar offers alone) or the passkey creation (where
+ * `identifier` is a passkey sign-up's email path), nor on a sign-in
  * to link an upstream account (#670), a request that asks for a set-up
  * (`qauth_action`, #1108) or a registration (`prompt=create`, #640): a
  * switch starts the request's sign-in again from nothing, and would drop what
@@ -80,12 +81,17 @@ const CONSENT_STEP = stepUrn('consent');
  * which only an interaction that holds an upstream link shows, and the bot
  * challenge (#643), which the step grammar offers alone (ADR-017 Decision 4,
  * `bot_challenge_not_alone`): the step it interrupts resumes after it, and
- * offers the switch again.
+ * offers the switch again. And the passkey creation (#651, #655): beside it
+ * an `identifier` alternative is a passkey sign-up's way back to an email
+ * address, and the pages read it so (`routes/ui/passkey.ts`), so a switch
+ * there would turn the enrolment after a sign-in, or the passkey a recovery
+ * code binds, into a sign-up page.
  */
 const NO_SWITCH_STEPS: readonly string[] = Object.freeze([
   SELECT_ACCOUNT_STEP,
   stepUrn('upstream_link'),
   stepUrn('captcha'),
+  stepUrn('webauthn_create'),
 ]);
 
 /** The signal an answer's `type` names, if it names one. */

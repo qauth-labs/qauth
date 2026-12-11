@@ -552,8 +552,7 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     expect(flow.jar.header() ?? '').not.toContain(SESSION_COOKIE);
     const owed = await read(flow.id);
     expect(owed.step).toBe(WEBAUTHN_CREATE);
-    // Nothing skips it: beside it only "Not you?", which signs out (#619).
-    expect(owed.alternatives ?? []).toEqual([IDENTIFIER]);
+    expect(owed.alternatives ?? []).toEqual([]);
     expect(owed.params?.[WEBAUTHN_CREATE]).toMatchObject({ optional: false });
 
     const rebind = await page(flow, 'passkey-enrolment');

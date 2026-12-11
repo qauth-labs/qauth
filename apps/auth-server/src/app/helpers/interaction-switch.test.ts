@@ -90,6 +90,15 @@ describe('the switch signals (#619)', () => {
     ).toEqual([]);
   });
 
+  it('offers nothing beside a passkey creation, where identifier is a sign-up’s email path (#655)', () => {
+    const owed = record({
+      step: { name: stepUrn('webauthn_create'), params: {}, alternatives: [] },
+      transaction: { userId: '11111111-1111-4111-8111-111111111111', amr: ['pwd'] },
+    });
+    expect(withSwitchAlternatives(owed).alternatives).toEqual([]);
+    expect(offeredSwitchSignals(owed)).toEqual([]);
+  });
+
   it('offers nothing on a sign-in to link an upstream account (#670)', () => {
     const linking = record({ upstreamLink: { state: 'requested', provider: 'oidc_corp' } });
     expect(withSwitchAlternatives(linking).alternatives).toEqual([]);
