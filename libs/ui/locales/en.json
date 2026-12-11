@@ -283,6 +283,158 @@
     "message": "The sign-in took too long, so it started again.",
     "description": "Shown on the first sign-in page after a sign-in ran out of time."
   },
+  "ceremony.sign-up.title": {
+    "message": "Create account",
+    "description": "The title of the browser tab on the pages that create a new account."
+  },
+  "ceremony.sign-up.terms": {
+    "message": "Before you create an account, read the <terms>terms of service</terms>.",
+    "description": "Under the email address field of the page that starts creating an account. The words between the <terms> tags become a link to the service's terms, which the site's operator set; keep the tags around the words that name the terms."
+  },
+  "ceremony.code.heading": {
+    "message": "Check your email",
+    "description": "The heading of the page that asks for the code this service just sent to the person's email address."
+  },
+  "ceremony.code.lead.register": {
+    "message": "Enter the code we sent to your email address. It shows that the address is yours before your account is created.",
+    "description": "Under that heading, while a new account is being created. It must read the same whether or not the address already has an account."
+  },
+  "ceremony.code.lead.verify": {
+    "message": "Your account is not verified yet. Enter the code we sent to your email address to verify it and finish signing in.",
+    "description": "Under that heading, after a right password, for an account whose email address was never confirmed. Keep the words \"verified account\" or their usual translation."
+  },
+  "ceremony.code.lead.recovery": {
+    "message": "Enter the code we sent to your email address to set a new password.",
+    "description": "Under that heading, when the person forgot their password. It must read the same whether or not the address has an account."
+  },
+  "ceremony.code.lead.confirm": {
+    "message": "Enter the code we sent to your email address to finish signing in.",
+    "description": "Under that heading, when a sign-in asks for a code after the password."
+  },
+  "ceremony.code.sent-to": {
+    "message": "Sent to <account></account>",
+    "description": "Under the heading: the email address the code went to. The page puts the address between the <account> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.code.label": {
+    "message": "Code",
+    "description": "The label of the field where the person types the code from the email."
+  },
+  "ceremony.code.hint": {
+    "message": "{length} digits. The code works for {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "Under the code field: how many digits the code has ({length}, 6 or 8) and how long it stays valid ({minutes})."
+  },
+  "ceremony.code.submit": {
+    "message": "Verify",
+    "description": "The button under the code field that sends the code."
+  },
+  "ceremony.code.resend": {
+    "message": "Send a new code",
+    "description": "A button that asks this service to email a new code. It works once a short wait has passed."
+  },
+  "ceremony.code.resend-wait.seconds": {
+    "message": "You can ask for a new code in {seconds, plural, one {# second} other {# seconds}}.",
+    "description": "Beside that button while it waits: when it works ({seconds} from now)."
+  },
+  "ceremony.code.resend-wait.minutes": {
+    "message": "You can ask for a new code in {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "Beside that button while it waits: when it works ({minutes} from now)."
+  },
+  "ceremony.code.error.invalid": {
+    "message": "That code is not right. Check it and try again.",
+    "description": "Shown when the code the person typed is wrong. It must be the same whether or not the address has an account."
+  },
+  "ceremony.code.error.expired": {
+    "message": "That code has expired. Send a new code and enter it instead.",
+    "description": "Shown when the code the person typed is too old to use."
+  },
+  "ceremony.new-password.heading.register": {
+    "message": "Choose a password",
+    "description": "The heading of the page that asks for the password of a new account."
+  },
+  "ceremony.new-password.heading.reset": {
+    "message": "Set a new password",
+    "description": "The heading of the page that asks for a new password after the person forgot theirs."
+  },
+  "ceremony.new-password.heading.update": {
+    "message": "Update your password",
+    "description": "The heading of the page that asks for a new password before the person may go on, because the old one must be changed."
+  },
+  "ceremony.new-password.lead.update": {
+    "message": "You need a new password before you continue.",
+    "description": "Under that heading. Do not say why: the page does not know whether an admin asked for it or the old password appeared in a data breach."
+  },
+  "ceremony.new-password.account": {
+    "message": "For <account></account>",
+    "description": "Under the heading: the account the new password is for. The page puts the address between the <account> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.new-password.label": {
+    "message": "New password",
+    "description": "The label of the field where the person types the new password."
+  },
+  "ceremony.new-password.rule": {
+    "message": "Use at least {min} characters, and at most {max}.",
+    "description": "Under the new password field: the shortest ({min}) and the longest ({max}) password this service accepts, in characters."
+  },
+  "ceremony.new-password.refused": {
+    "message": "Choose another password",
+    "description": "The first line of the message shown when this service refused the new password. The reasons are listed under it."
+  },
+  "ceremony.new-password.reason.too-short": {
+    "message": "It is shorter than {min} characters.",
+    "description": "One reason the new password was refused: it has fewer than {min} characters."
+  },
+  "ceremony.new-password.reason.too-long": {
+    "message": "It is longer than {max} characters.",
+    "description": "One reason the new password was refused: it has more than {max} characters."
+  },
+  "ceremony.new-password.reason.blocklisted": {
+    "message": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+    "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
+  },
+  "ceremony.new-password.reason.too-weak": {
+    "message": "It is too easy to guess. Add more words or characters.",
+    "description": "One reason the new password was refused: it would be guessed quickly."
+  },
+  "ceremony.new-password.submit.register": {
+    "message": "Create account",
+    "description": "The button under the password field of a new account: it creates the account."
+  },
+  "ceremony.new-password.submit": {
+    "message": "Save password",
+    "description": "The button under the new password field: it saves the new password."
+  },
+  "ceremony.challenge.heading": {
+    "message": "A quick check",
+    "description": "The heading of the page where the browser solves a puzzle that keeps automated programs out, before signing in or creating an account."
+  },
+  "ceremony.challenge.lead": {
+    "message": "Your browser solves a short puzzle that keeps automated sign-ups and sign-ins out. It takes a few seconds.",
+    "description": "Under that heading: what happens on the page. The person does nothing but wait and press Continue."
+  },
+  "ceremony.challenge.working": {
+    "message": "Solving the puzzle…",
+    "description": "Shown while the browser solves the puzzle."
+  },
+  "ceremony.challenge.done": {
+    "message": "Done. Press Continue.",
+    "description": "Shown once the browser solved the puzzle: the Continue button now works."
+  },
+  "ceremony.challenge.needs-script": {
+    "message": "This check needs JavaScript. Turn on JavaScript in your browser, then reload this page.",
+    "description": "Shown on the check's page when the browser runs no JavaScript: the check cannot be done without it."
+  },
+  "ceremony.challenge.failed": {
+    "message": "The check did not pass. Your browser is solving a new puzzle; press Continue when it is done.",
+    "description": "Shown when this service refused the answer to the puzzle. A new puzzle is solved on the same page."
+  },
+  "ceremony.challenge.broken": {
+    "message": "The check cannot run in this browser. Try another browser, or try again later.",
+    "description": "Shown when the browser could not solve the puzzle, or the page cannot show the check at all."
+  },
+  "ceremony.challenge.submit": {
+    "message": "Continue",
+    "description": "The button under the check. It works once the browser solved the puzzle."
+  },
   "ceremony.consent.title": {
     "message": "Allow access",
     "description": "The title of the browser tab on the page where the person allows or denies an app access to their account."
