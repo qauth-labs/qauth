@@ -20,6 +20,12 @@
 #   apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx), the same as a registration's (flows/core/sign-up),
 #   drawn on the server but passed only with JavaScript (script: actions): its own script solves the built-in proof
 #   of work and only then enables Continue, whose answer starts the next round.
+# - The forced password update (#635, #645): the new_password step with the purpose update_required, the new-password
+#   page of the sign-up screens (#644). Its lead says why the update is due, from the read's cause: the password the
+#   person signed in with is on the realm's breach list, an admin asked, or the person reported a sign-in that was not
+#   theirs. Nothing on it skips the update: the step is offered alone, and the engine completes no sign-in while an
+#   update is due. "Not you? Sign out" leaves the account and starts the sign-in again; it skips nothing. The code that
+#   proves the mailbox first, on an account whose only factor is its password, is flows/core/account-verification's.
 # - throttled, lockedOut and unavailable are refusals of a round: the page that sent the answer stays, with the
 #   message the script shows. Without JavaScript the browser shows the auth server's problem document instead.
 schema: delurio-graph/0
@@ -33,6 +39,8 @@ locales: [en]
 samples:
   identifier: alice@example.com
   wait: in 30 seconds
+  min: '15'
+  max: '64'
 task: { key: SignIn.task }
 changes: { key: SignIn.changes }
 
@@ -170,6 +178,113 @@ nodes:
     in: [botChallengeDue]
     source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
 
+  updatePage:
+    type: page
+    component: Page
+    in: [offeringNewPassword, newPasswordRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  updateHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.update.heading }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # Why the update is due, from the read's cause: one line, the listed password first.
+  breachedLine:
+    type: text
+    component: Text
+    text: { key: SignIn.update.cause.breached }
+    in: [offeringNewPassword, newPasswordRefused]
+    when: updateForBreach
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  adminLine:
+    type: text
+    component: Text
+    text: { key: SignIn.update.cause.admin }
+    in: [offeringNewPassword, newPasswordRefused]
+    when: updateForAdmin
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  reportLine:
+    type: text
+    component: Text
+    text: { key: SignIn.update.cause.userReport }
+    in: [offeringNewPassword, newPasswordRefused]
+    when: updateForReport
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # Shown once the script has read the account the password is for.
+  updateAccountLine:
+    type: text
+    component: Text
+    text: { key: SignIn.update.account, params: { identifier: identifier } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # The account switch beside the step (#964): it signs out and starts the sign-in again, and skips nothing.
+  updateNotYouButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignIn.notYou }
+    text: { key: SignIn.notYou }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  updateRefusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignIn.update.refused }
+    text: { key: SignIn.update.refused }
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  updateReasonList:
+    type: list
+    component: List
+    role: list
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # One per reason of the read, in the engine's words for it; blocklisted covers the realm's breach list.
+  updateReasonItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text:
+      oneOf:
+        - SignIn.update.reason.tooShort
+        - SignIn.update.reason.tooLong
+        - SignIn.update.reason.blocklisted
+        - SignIn.update.reason.tooWeak
+      params: { min: min, max: max }
+    repeat: params.reasons
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  updateField:
+    type: field
+    component: TextField
+    name: { key: SignIn.update.label }
+    text: { key: SignIn.update.label }
+    value: { literal: '' }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  updateRule:
+    type: text
+    component: Text
+    text: { key: SignIn.update.rule, params: { min: min, max: max } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  updateButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignIn.update.submit }
+    text: { key: SignIn.update.submit }
+    emits: NEW_PASSWORD
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+
   throttledAlert:
     type: alert
     component: Alert
@@ -191,12 +306,17 @@ edges:
   - { triggers: [continueButton, readingPolicy] }
   - { triggers: [signInButton, readingPolicy] }
   - { triggers: [registerButton, readingPolicy] }
+  - { triggers: [updateButton, checkingNewPassword] }
 
 rules:
   - id: same-for-every-account
     rule: >-
       Until a factor succeeds, the pages show the same nodes with the same words for every identifier, known or
       unknown: nothing on them comes from an account (ADR-017 Decision 4).
+  - id: no-skipping-the-update
+    rule: >-
+      While a password update is due, no node of the update page leads past it: the save is its only action that
+      goes on, and its lead names the cause the read gives (ADR-020 §3).
   - id: works-without-javascript
     rule: >-
       Every action posts a plain HTML form with the step's CSRF value; the page's script only fills in personal data
