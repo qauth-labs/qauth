@@ -5,6 +5,9 @@ import { ConsentScreen } from './consent/consent-screen';
 import { CONSENT_STEP } from './consent/steps';
 import { LogoutConfirmScreen } from './logout/logout-confirm-screen';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
+import { RecoveryCodeScreen } from './recovery/recovery-code-screen';
+import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
+import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -49,6 +52,7 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * which a sign-in, a verification and a reset show too, and a registration's
  * passkey-first offer (`webauthn_create`), whose passkey control the passkey
  * screens add (#652). The confirmation of an RP-initiated logout (#708).
+ * "Use a recovery code" and "Save your recovery codes" (#650).
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -59,6 +63,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [CAPTCHA_STEP, ChallengeScreen],
   [WEBAUTHN_CREATE_STEP, PasskeyOfferScreen],
   [LOGOUT_CONFIRM_STEP, LogoutConfirmScreen],
+  [RECOVERY_CODE_STEP, RecoveryCodeScreen],
+  [RECOVERY_CODES_STEP, RecoveryCodesScreen],
 ]);
 
 /**

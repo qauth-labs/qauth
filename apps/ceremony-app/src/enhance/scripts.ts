@@ -1,5 +1,6 @@
 import challengeScript from './challenge.js?url';
 import copyScript from './copy.js?url';
+import recoveryCodesScript from './recovery-codes.js?url';
 import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
 import signOutScript from './sign-out.js?url';
@@ -121,3 +122,25 @@ export const SIGN_OUT_SCRIPT_URL: string = signOutScript;
  * and the trace id is still selected whole by one click.
  */
 export const COPY_SCRIPT_URL: string = copyScript;
+
+/**
+ * The URL of the recovery codes page's script (`recovery-codes.js`), named in
+ * the head of the `recovery_codes` step's page alone (#650), the same way as
+ * the theme's. It reads the step's personal data from the Interaction API
+ * (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie),
+ * which takes the set's codes: the auth server shows them once. It fills the
+ * list marked `data-codes` and shows it; shows "Copy the codes"
+ * (`data-copy-codes`), where the browser has the Clipboard API, which writes
+ * the codes one per line and says so in the `data-codes-status` region, and
+ * "Print the codes" (`data-print-codes`), which prints the codes alone (the
+ * app stylesheet's print rule); and points "Download the codes"
+ * (`data-download-codes`) at a file of the codes it read, since the server's
+ * download would find them taken. When its read is refused with
+ * `already_shown` (another tab, or a download first), it draws the page as a
+ * reload would: the parts marked `data-codes-unshown` hidden and those marked
+ * `data-codes-shown` shown. Leaving the page drops the codes from it, so a
+ * page the browser keeps for "back" holds none. The form still posts as a
+ * plain HTML form. Without JavaScript the page shows no code and no copy or
+ * print; its download link reads them from the server instead.
+ */
+export const RECOVERY_CODES_SCRIPT_URL: string = recoveryCodesScript;

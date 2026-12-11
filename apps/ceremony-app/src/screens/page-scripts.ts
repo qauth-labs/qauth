@@ -1,11 +1,13 @@
 import {
   CHALLENGE_SCRIPT_URL,
+  RECOVERY_CODES_SCRIPT_URL,
   RESEND_SCRIPT_URL,
   SIGN_IN_SCRIPT_URL,
   SIGN_OUT_SCRIPT_URL,
 } from '../enhance/scripts';
 import { CONSENT_STEP } from './consent/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
+import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
 import {
   CAPTCHA_STEP,
@@ -19,7 +21,11 @@ import {
  * sign-in screens' (#619); the consent's (#630), whose page names the
  * signed-in account once the script has read it; and the sign-up screens'
  * (#644): the passkey-first offer's address form, the code (its address, its
- * resend's wait) and the new password (its account).
+ * resend's wait) and the new password (its account); and "use a recovery
+ * code" (#650): its account, and a throttled answer's wait.
+ *
+ * Never the `recovery_codes` step's: the sign-in script reads the personal
+ * data, which there takes the set's codes. Its page loads its own script.
  */
 const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   IDENTIFIER_STEP,
@@ -28,6 +34,7 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   WEBAUTHN_CREATE_STEP,
   EMAIL_CODE_STEP,
   NEW_PASSWORD_STEP,
+  RECOVERY_CODE_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */
@@ -41,8 +48,9 @@ export interface PageScript {
  * every page names: the sign-in script for the steps above, and after it the
  * resend timer (`enhance/resend.js`) on the `email_code` page; the bot
  * challenge's (`enhance/challenge.js`) for the `captcha` step; the sign-out
- * script (`enhance/sign-out.js`) for the `logout_confirm` step; and none for
- * any other. The start page's route asks for them only when the app shows a
+ * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
+ * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
+ * step (#650); and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
 export function pageScripts(step: string): readonly PageScript[] {
@@ -55,5 +63,6 @@ export function pageScripts(step: string): readonly PageScript[] {
   if (SIGN_IN_SCRIPT_STEPS.has(step)) return [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
   if (step === CAPTCHA_STEP) return [{ src: CHALLENGE_SCRIPT_URL, defer: true }];
   if (step === LOGOUT_CONFIRM_STEP) return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
+  if (step === RECOVERY_CODES_STEP) return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];
   return [];
 }

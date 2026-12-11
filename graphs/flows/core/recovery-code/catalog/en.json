@@ -6,7 +6,7 @@
   "RecoveryCode.once": "Each code works once: this one stops working when you use it, and we email you that it was used. If you lost your second factor, you may be asked to set up a new one before you go on.",
   "RecoveryCode.label": "Recovery code",
   "RecoveryCode.format": "It looks like {example}: four groups of four letters and digits. Capitals, spaces and dashes do not matter.",
-  "RecoveryCode.submit": "Continue",
+  "RecoveryCode.submit": "Use this code",
   "RecoveryCode.error": "That code did not work. Check it, or try another of your codes.",
   "RecoveryCode.throttled.title": "Too many attempts",
   "RecoveryCode.throttled.wait": "You can try again {wait}.",

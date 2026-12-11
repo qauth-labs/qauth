@@ -19,3 +19,23 @@ html:root {
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
+
+/*
+ * The recovery codes page prints its codes alone (#650): "Print the codes"
+ * prints the area marked `data-print-area`, the list and its label, and
+ * nothing else of the page, at the top of the sheet.
+ */
+@media print {
+  body:has([data-print-area]:not([hidden])) * {
+    visibility: hidden;
+  }
+  body:has([data-print-area]:not([hidden])) [data-print-area],
+  body:has([data-print-area]:not([hidden])) [data-print-area] * {
+    visibility: visible;
+  }
+  [data-print-area] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+}
