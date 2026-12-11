@@ -19,6 +19,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 import { sessionIdOfCookie } from '../testing/session-cookie-value';
 
 /**
@@ -626,8 +627,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
 
       const answered = await answerConfirm(jar, form, 'logout');
 
-      expect(answered.statusCode, answered.body).toBe(303);
-      expect(answered.headers['location']).toBe(`${RETURN_URI}?state=confirm-state`);
+      expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=confirm-state`);
       expectSessionCookieCleared(answered);
       await expectSessionEnded(oldCookie, sid);
       expect(await eventsOf(SIGNED_OUT)).toEqual([
@@ -667,8 +667,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
 
       const answered = await answerConfirm(jar, form, 'stay');
 
-      expect(answered.statusCode, answered.body).toBe(303);
-      expect(answered.headers['location']).toBe(`${RETURN_URI}?state=stay-state`);
+      expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=stay-state`);
       expectSessionCookieUntouched(answered);
       await expectSessionLive(jar, sid);
       expect(await registryOf(sid)).toEqual([{ oauth_client_id: clientRowId }]);
@@ -699,8 +698,7 @@ describe('RP-initiated logout at /oauth/end-session (#675, real containers)', ()
       });
       jar.absorb(cancelled.headers['set-cookie']);
 
-      expect(cancelled.statusCode, cancelled.body).toBe(303);
-      expect(cancelled.headers['location']).toBe(`${RETURN_URI}?state=cancel-state`);
+      expect(leavePageTarget(cancelled)).toBe(`${RETURN_URI}?state=cancel-state`);
       expectSessionCookieUntouched(cancelled);
       await expectSessionLive(jar, sid);
     });

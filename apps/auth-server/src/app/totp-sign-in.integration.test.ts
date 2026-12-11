@@ -30,6 +30,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 
@@ -510,7 +511,8 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     const code = codeAt(secret, now, -1);
     const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
     const done = await answer(signIn, TOTP, { otp: code });
-    expect(done.statusCode, done.body).toBe(303);
+    // The consent is stored: the sign-in leaves for the client at once.
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
     expect(decided.mock.results.map((result) => result.value)).toEqual([
       {
         kind: 'authenticated',
@@ -584,7 +586,8 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     // After it the same right code is taken, and the count is gone.
     now += 2_000;
     const done = await answer(c, TOTP, { otp: right });
-    expect(done.statusCode, done.body).toBe(303);
+    // The consent is stored: the sign-in leaves for the client at once.
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
     expect(await failures(userId)).toBeNull();
     // The code names the step it was read at, which the wait may have left
     // behind by one: that step, within the tolerance, is the one taken.
@@ -630,10 +633,10 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     await mailedWith(EMAIL, 'second_factor_disabled', 1);
 
     // Disabled, it still counts as bound: after the password only a
-    // recovery code is offered.
+    // recovery code is offered, beside "Not you?", which signs out (#619).
     const next = await afterPassword(IP_C);
     expect(await read(next.id)).toMatchObject({ step: RECOVERY_CODE });
-    expect((await read(next.id)).alternatives ?? []).toEqual([]);
+    expect((await read(next.id)).alternatives ?? []).toEqual([IDENTIFIER]);
   });
 
   it('never disables the TOTP at the ceiling with the hosted pages off', async () => {
@@ -700,7 +703,8 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     expect((await read(signIn.id)).step).toBe(RECOVERY_CODES);
     const decided = vi.spyOn(await import('./helpers/interaction-engines'), 'decisionOf');
     const done = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
-    expect(done.statusCode, done.body).toBe(303);
+    // The consent is stored: the sign-in leaves for the client at once.
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
     expect(decided.mock.results.map((result) => result.value)).toEqual([
       {
         kind: 'authenticated',

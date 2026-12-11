@@ -36,7 +36,7 @@ export interface Interaction {
   uiLocales?: string[];
   /** When the interaction expires. */
   expiresAt: string;
-  /** The CSP source a page that answers this interaction with a form must allow in `form-action`, beside its own origin: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`). An answer that finishes the authorization is a `303` to that URI, and Chromium and WebKit apply `form-action` to the redirects after a form post, so a page whose policy allows only `'self'` would block it. Present on an authorization’s interaction; absent when every answer stays on the realm origin. */
+  /** Where an answer that finishes the authorization leads: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`), as a CSP source. A page that answers this interaction with a form need not allow it in `form-action`: a JSON answer’s page navigates there itself, and a form answer whose redirect leaves the realm origin gets a page of the realm origin that leads on there (#619), since Chromium and WebKit apply `form-action` to the redirects after a form post, so a policy that allows only `'self'` works. A page may still allow it. Present on an authorization’s interaction; absent when every answer stays on the realm origin. */
   formAction?: string;
   /** The upstream identity this sign-in links, while the person signs in to their existing account to link it (#670): the screen says so ("Sign in to link Example Corp"). Present from the answer `link` to the `upstream_link` step, or from the provider’s callback when the authorization request asked for the link (`qauth_link`), until the interaction ends; absent on any other interaction. It names the provider only, never the identity or the account. */
   upstreamLink?: {
@@ -148,7 +148,7 @@ export type AnswerRequest =
   | AdminEnrolmentAnswer
   | ApprovalAnswer;
 
-/** What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616). */
+/** What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616), or, for a final redirect that leaves the realm origin, a page of the realm origin that leads on to it (#619). */
 export type AnswerResult = NextStepResult | RedirectResult;
 
 /** The next step: the same as a step read now returns. A refused answer gets the same step back, with its `error` set and a new CSRF value. */
@@ -350,13 +350,13 @@ export interface Problem {
 
 export type IdentifierParams = Record<string, never>;
 
-/** An answer to `urn:qauth:ia:identifier:v1-rc.0`. */
+/** An answer to `urn:qauth:ia:identifier:v1-rc.0`. An answer to the step itself carries `login_hint`, or is refused with `invalid_answer`. Offered as an alternative of another step, it is the account switch (#619), whose answer carries only `type` and `csrf`, as a button that needs no JavaScript sends it; a `login_hint` is ignored. */
 export interface IdentifierAnswer {
   /** The step this request answers. */
   type: 'urn:qauth:ia:identifier:v1-rc.0';
   csrf: Csrf;
   /** The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use. */
-  login_hint: string;
+  login_hint?: string;
 }
 
 /** What the screen pre-fills the identifier field with. */

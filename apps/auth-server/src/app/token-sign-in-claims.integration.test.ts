@@ -24,6 +24,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE, sessionIdOfCookie } from '../testing/session-cookie-value';
 
 /**
@@ -180,10 +181,16 @@ describe('amr and auth_time on the tokens of a browser sign-in (#662, real conta
     return id;
   }
 
-  /** The code of a redirect back to the client. */
+  /**
+   * The code of a way back to the client: the authorization endpoint's
+   * redirect, or the page a form answer leaves the realm origin by (#619).
+   */
   function codeOf(response: LightMyRequestResponse): string {
-    expect([302, 303], response.body).toContain(response.statusCode);
-    const callback = new URL(String(response.headers['location']));
+    const callback = new URL(
+      response.statusCode === 302
+        ? String(response.headers['location'])
+        : formAnswerTarget(response)
+    );
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     const code = callback.searchParams.get('code');
     if (code === null) throw new Error(`no code at ${callback.toString()}`);

@@ -51,7 +51,7 @@
     },
     {
       "project": "ceremony-app",
-      "description": "The reference ceremony app (#571, #618): its start page at the contract's example interaction, in a realm with a full brand block, also with dark mode turned off and in the test locale en-XA (accented and 30% longer, #574); a step it has no screen for; and its error page as the auth server sends a browser to it, also in en-XA. Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off, under the proxy's policy, and against size-budget.json (#572). Until the first screen is registered (#584), the start page shows the error page of a step with no screen.",
+      "description": "The reference ceremony app (#571, #618): its start page at the contract's example interaction, at the identifier step (#619), in a realm with a full brand block, also with dark mode turned off, in the test locale en-XA (accented and 30% longer, #574), on a sign-in the app asked for again, and with every path the screen may show beside it; the password step, also after a wrong password and in en-XA; a step it has no screen for; and its error page as the auth server sends a browser to it, also in en-XA. Served from a production build behind a front that sets the reference proxy's /ui/ headers and routes /interaction/ to a stub Interaction API that answers the sign-in screens' posts (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off, with the flows of flows/ceremony-app-*.json, under the proxy's policy, and against size-budget.json (#572).",
       "ceremony": true,
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
@@ -70,6 +70,29 @@
             {
               "name": "pseudo-locale",
               "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+              "locale": "en-XA"
+            },
+            {
+              "name": "sign-in-again",
+              "path": "/ui/interaction/c2lnbi1pbi1hZ2Fpbi1pbnRlcmFjdGlvbi1vZi0zMmI"
+            },
+            {
+              "name": "all-paths",
+              "path": "/ui/interaction/c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI"
+            }
+          ]
+        },
+        {
+          "id": "password",
+          "path": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
               "locale": "en-XA"
             }
           ]

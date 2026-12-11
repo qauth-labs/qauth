@@ -113,6 +113,12 @@ const SELECT_ACCOUNT_STEP: InteractionStep = {
 };
 const CONSENT_STEP: InteractionStep = { name: stepUrn('consent'), params: {}, alternatives: [] };
 const IDENTIFIER: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: [] };
+const ADD_ACCOUNT = stepUrn('add_account');
+/** The consent as the record holds it: with "Not you?" and "Use another account" (#619). */
+const OFFERED_CONSENT: InteractionStep = {
+  ...CONSENT_STEP,
+  alternatives: [IDENTIFIER_STEP, ADD_ACCOUNT],
+};
 
 /** A decision as a test sends it in a request body. */
 type DecisionSpec =
@@ -340,14 +346,29 @@ async function buildHarness(): Promise<Harness> {
   );
   // "Use another account" beside a consent or a sign-in asked for again (#548).
   app.post(`${INTERACTION_API_PREFIX}/:id/add-account`, async (request, reply) =>
-    switchInteractionUser(
-      request,
-      reply,
-      (request.params as { id: string }).id,
-      undefined,
-      'add_account'
-    )
+    switchInteractionUser(request, reply, (request.params as { id: string }).id, {
+      via: 'add_account',
+    })
   );
+  // As the Interaction API's answer route makes the switch (#619): with the
+  // answer's CSRF value and members, which must name a switch the step offers.
+  app.post(`${INTERACTION_API_PREFIX}/:id/csrf-switch`, async (request, reply) => {
+    const { via, csrf, fields } = request.body as {
+      via: 'identifier' | 'add_account';
+      csrf?: unknown;
+      fields?: Record<string, unknown>;
+    };
+    return switchInteractionUser(request, reply, (request.params as { id: string }).id, {
+      via,
+      answer: { csrf, fields: fields ?? { type: stepUrn(via), csrf } },
+      firstStep: async () => ({
+        name: IDENTIFIER_STEP,
+        params: {},
+        alternatives: [stepUrn('upstream')],
+        alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+      }),
+    });
+  });
   await app.ready();
   return { app, redis, sessions, decided, duringDecide, logs, findCredential };
 }
@@ -979,7 +1000,7 @@ describe('answers (#592)', () => {
     const results = [first.json(), second.json()] as { kind: string }[];
     expect(results.map((result) => result.kind).sort()).toEqual(['stale', 'step']);
     const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
-    expect(read.json()).toMatchObject({ step: CONSENT_STEP, revision: 1 });
+    expect(read.json()).toMatchObject({ step: OFFERED_CONSENT, revision: 1 });
   });
 
   it('refuses an answer to a step view that is no longer current, and keeps the state', async () => {
@@ -1859,7 +1880,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     // The switch did not go on: the interaction waits at its step, the later
     // session is live and the browser keeps its cookie.
     expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-      step: CONSENT_STEP,
+      step: OFFERED_CONSENT,
       revision: 1,
     });
     expect(harness.sessions.service.sessions.has(later.sid)).toBe(true);
@@ -1885,7 +1906,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     // Nothing moved: the interaction waits at its step with its session, and
     // the browser keeps both cookies.
     expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-      step: CONSENT_STEP,
+      step: OFFERED_CONSENT,
       revision: 1,
     });
     expect(harness.sessions.service.sessions.has(sid)).toBe(true);
@@ -2216,7 +2237,8 @@ describe('a user switch for a browser that was signed in when the interaction st
 
     expect(failed.statusCode).toBe(500);
     expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-      step: PASSWORD_STEP,
+      // A sign-in asked for again offers "Use another account" too (#619).
+      step: { ...PASSWORD_STEP, alternatives: [...PASSWORD_STEP.alternatives, ADD_ACCOUNT] },
       revision: 1,
     });
     expect(harness.sessions.service.sessions.has(session.sid)).toBe(true);
@@ -2309,6 +2331,314 @@ describe('a user switch for a browser that was signed in when the interaction st
       },
     ]);
   });
+});
+
+describe('the switch the Interaction API makes (#619)', () => {
+  /** A sign-in engine transaction of this request, with `fields`. */
+  function signInWith(fields: Partial<SignInTransaction>): SignInTransaction {
+    return {
+      v: 1,
+      realmId: REALM.id,
+      clientId: AUTHORIZE_REQUEST.client_id,
+      createdAt: Date.now(),
+      verified: [],
+      ...fields,
+    };
+  }
+
+  /** A browser whose cookie names a live session of `userId`. */
+  async function signedInBrowser(userId: string) {
+    const owner = new Browser();
+    const { session } = await harness.sessions.signIn({ realmId: REALM.id, userId });
+    owner.cookies.set(
+      SESSION_COOKIE_NAME,
+      (await sessionCookie(harness.app, session)).split('=')[1]
+    );
+    return { owner, session };
+  }
+
+  /** The password step after the identifier, as the engine offers it: no alternative of its own. */
+  const BARE_PASSWORD: InteractionStep = {
+    name: stepUrn('password'),
+    params: {},
+    alternatives: [],
+  };
+
+  /** Answer the identifier: the password step, the transaction holding `identifier`. */
+  async function toPassword(owner: Browser, id: string, identifier = 'alice@example.com') {
+    const answered = await owner.answer(id, 0, {
+      kind: 'step',
+      step: BARE_PASSWORD,
+      signInTransaction: signInWith({ identifier }),
+    });
+    expect(answered.statusCode, answered.body).toBe(200);
+  }
+
+  function csrfSwitch(
+    owner: Browser,
+    id: string,
+    body: { via: 'identifier' | 'add_account'; csrf?: unknown; fields?: object }
+  ) {
+    return owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/csrf-switch`, body);
+  }
+
+  async function alternativesOf(owner: Browser, id: string): Promise<string[]> {
+    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    expect(read.statusCode, read.body).toBe(200);
+    return (read.json() as { step: InteractionStep }).step.alternatives;
+  }
+
+  function cancelledCount(): number {
+    return vi
+      .mocked(emitUserEvent)
+      .mock.calls.filter(([, type]) => type === 'urn:qauth:event:interaction.cancelled:v1-rc.0')
+      .length;
+  }
+
+  describe('what the steps offer', () => {
+    it('offers nothing beside the identifier step of a plain sign-in', async () => {
+      const owner = new Browser();
+      const id = await owner.start({ step: IDENTIFIER });
+      expect(await alternativesOf(owner, id)).toEqual([]);
+    });
+
+    it('offers "Not you?" beside the password once the transaction holds an identifier, known or not', async () => {
+      for (const identifier of ['alice@example.com', 'nobody@example.com']) {
+        const owner = new Browser();
+        const id = await owner.start({ step: IDENTIFIER });
+        await toPassword(owner, id, identifier);
+        expect(await alternativesOf(owner, id)).toEqual([IDENTIFIER_STEP]);
+      }
+    });
+
+    it('offers it after the engine’s own alternatives, and never twice', async () => {
+      const owner = new Browser();
+      const id = await owner.start({ step: IDENTIFIER });
+      await owner.answer(id, 0, {
+        kind: 'step',
+        step: { ...BARE_PASSWORD, alternatives: [stepUrn('password_reset'), IDENTIFIER_STEP] },
+        signInTransaction: signInWith({ identifier: 'alice@example.com' }),
+      });
+      expect(await alternativesOf(owner, id)).toEqual([stepUrn('password_reset'), IDENTIFIER_STEP]);
+    });
+
+    it('offers "Use another account" beside every step of a sign-in asked for again, its identifier step included', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      expect(await alternativesOf(owner, id)).toEqual([ADD_ACCOUNT]);
+      await toPassword(owner, id);
+      expect(await alternativesOf(owner, id)).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT]);
+    });
+
+    it('offers no "Use another account" on the account chooser’s request (#658): its sign-in is not one asked for again', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        request: { prompt: 'select_account' },
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      expect(await alternativesOf(owner, id)).toEqual([]);
+      await toPassword(owner, id);
+      expect(await alternativesOf(owner, id)).toEqual([IDENTIFIER_STEP]);
+    });
+
+    it.each([
+      ['a request that asks for a set-up (#1108)', { qauth_action: 'setup_passkey' }],
+      ['a registration (#640)', { prompt: 'create' }],
+    ])('offers neither on %s', async (_, request) => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        request,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      expect(await alternativesOf(owner, id)).toEqual([]);
+      await toPassword(owner, id);
+      expect(await alternativesOf(owner, id)).toEqual([]);
+    });
+
+    it('offers neither beside the steps of a registration or a password reset', async () => {
+      for (const flow of ['register', 'reset'] as const) {
+        const owner = new Browser();
+        const id = await owner.start({ step: IDENTIFIER });
+        await owner.answer(id, 0, {
+          kind: 'step',
+          step: { name: stepUrn('email_code'), params: {}, alternatives: [] },
+          signInTransaction: signInWith({ identifier: 'alice@example.com', flow }),
+        });
+        expect(await alternativesOf(owner, id)).toEqual([]);
+      }
+    });
+
+    it('offers both beside a step after a sign-in asked for again, and "Not you?" after any sign-in', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const again = await owner.start({
+        step: IDENTIFIER,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      await owner.answer(again, 0, {
+        kind: 'authenticated',
+        userId: USER_A,
+        amr: ['pwd'],
+        step: { name: stepUrn('totp_setup'), params: {}, alternatives: [] },
+      });
+      expect(await alternativesOf(owner, again)).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT]);
+
+      const fresh = new Browser();
+      const id = await fresh.start({ step: IDENTIFIER });
+      await fresh.answer(id, 0, {
+        kind: 'authenticated',
+        userId: USER_B,
+        amr: ['pwd'],
+        step: { name: stepUrn('totp_setup'), params: {}, alternatives: [] },
+      });
+      expect(await alternativesOf(fresh, id)).toEqual([IDENTIFIER_STEP]);
+    });
+
+    it('offers both beside a consent, which is for a signed-in user (#629)', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const consent = await owner.start({
+        step: CONSENT_STEP,
+        transaction: { userId: USER_A, sid: session.sid, amr: [] },
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      expect(await alternativesOf(owner, consent)).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT]);
+    });
+
+    it('offers neither on the account page’s sign-in (#844)', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const response = await owner.request('POST', '/start-account', {
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      const { id } = response.json() as { id: string };
+      expect(await alternativesOf(owner, id)).toEqual([]);
+    });
+  });
+
+  describe('the checks before a switch', () => {
+    it('refuses a wrong CSRF value with the generic 403, audited, and ends nothing', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      await toPassword(owner, id);
+      const stale = 'x'.repeat(43);
+
+      const refused = await csrfSwitch(owner, id, { via: 'identifier', csrf: stale });
+
+      expect(refused.statusCode).toBe(403);
+      expect(csrfRejections()).toHaveLength(1);
+      expect(harness.sessions.service.sessions.has(session.sid)).toBe(true);
+      expect(cancelledCount()).toBe(0);
+      expect((await recordOfId(id))?.revision).toBe(1);
+    });
+
+    it('refuses a switch the step does not offer with 400 invalid_answer, and changes nothing', async () => {
+      const owner = new Browser();
+      const id = await owner.start({ step: IDENTIFIER });
+      await toPassword(owner, id);
+      const csrf = await owner.csrf(id);
+
+      const refused = await csrfSwitch(owner, id, { via: 'add_account', csrf });
+
+      expect(refused.statusCode).toBe(400);
+      expect(cancelledCount()).toBe(0);
+      expect(await owner.csrf(id)).toBe(csrf);
+    });
+
+    it('refuses a switch answer with another member', async () => {
+      const owner = new Browser();
+      const id = await owner.start({ step: IDENTIFIER });
+      await toPassword(owner, id);
+      const csrf = await owner.csrf(id);
+
+      const refused = await csrfSwitch(owner, id, {
+        via: 'identifier',
+        csrf,
+        fields: { type: IDENTIFIER_STEP, csrf, password: 'x' },
+      });
+
+      expect(refused.statusCode).toBe(400);
+      expect(cancelledCount()).toBe(0);
+    });
+
+    it('hands an identifier back as an ordinary answer where the step does not offer the switch', async () => {
+      const owner = new Browser();
+      const id = await owner.start({ step: IDENTIFIER });
+      const csrf = await owner.csrf(id);
+
+      const answered = await csrfSwitch(owner, id, {
+        via: 'identifier',
+        csrf,
+        fields: { type: IDENTIFIER_STEP, csrf, login_hint: 'alice@example.com' },
+      });
+
+      expect(answered.json()).toEqual({ kind: 'answer', revision: 0 });
+      expect(cancelledCount()).toBe(0);
+    });
+  });
+
+  describe('the switch', () => {
+    it('"Not you?" ends the shown account’s session and starts the request again at the first step it is given', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      await toPassword(owner, id);
+      const csrf = await owner.csrf(id);
+
+      const switched = await csrfSwitch(owner, id, {
+        via: 'identifier',
+        csrf,
+        // A client that follows the published answer sends one: ignored.
+        fields: { type: IDENTIFIER_STEP, csrf, login_hint: 'mallory@example.com' },
+      });
+
+      expect(switched.statusCode, switched.body).toBe(200);
+      const { kind, id: next } = switched.json() as { kind: string; id: string };
+      expect(kind).toBe('switched');
+      expect(harness.sessions.service.sessions.has(session.sid)).toBe(false);
+      const record = await recordOfId(next);
+      expect(record?.step).toEqual({
+        name: IDENTIFIER_STEP,
+        params: {},
+        alternatives: [stepUrn('upstream')],
+        alternativeParams: { [stepUrn('upstream')]: { providers: [] } },
+      });
+      expect(record?.personal).toEqual({});
+      expect(record?.carriedSession).toBeUndefined();
+      expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).statusCode).toBe(410);
+    });
+
+    it('"Use another account" ends no session', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
+      const id = await owner.start({
+        step: IDENTIFIER,
+        carriedSession: { userId: USER_A, sid: session.sid },
+      });
+      const csrf = await owner.csrf(id);
+
+      const switched = await csrfSwitch(owner, id, { via: 'add_account', csrf });
+
+      expect(switched.json()).toMatchObject({ kind: 'switched' });
+      expect(harness.sessions.service.revoke).not.toHaveBeenCalled();
+      expect(harness.sessions.service.sessions.has(session.sid)).toBe(true);
+    });
+  });
+
+  function recordOfId(id: string) {
+    return readInteractionRecord(
+      harness.redis as unknown as FastifyInstance['redis'],
+      harness.app.log,
+      REALM.id,
+      interactionIdHash(id)
+    );
+  }
 });
 
 describe('a finish needs the browser session its sign-in started (#963)', () => {
@@ -2416,7 +2746,7 @@ describe('a finish needs the browser session its sign-in started (#963)', () => 
       // Nothing was written and the turn is back: the interaction waits at
       // its step, every finish is refused, and a cancel still ends it.
       expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-        step: CONSENT_STEP,
+        step: OFFERED_CONSENT,
         revision: 1,
       });
       expect((await finish(owner, id)).statusCode).toBe(410);

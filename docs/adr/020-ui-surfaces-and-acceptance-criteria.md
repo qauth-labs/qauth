@@ -569,7 +569,11 @@ Follow-ups:
   API's `formAction` member names the source a page must allow, but the proxy's policy is static
   and the app cannot loosen it. This is settled before the ceremony app answers a last step behind
   that proxy: #575 decides between leaving `form-action` out and ending the last answer on a page
-  of the origin that leads on to the client.
+  of the origin that leads on to the client. **Settled 2026-12-11 (#619):** the proxy keeps
+  `form-action 'self'`, and the Interaction API answers a form post whose answer leaves the realm
+  origin (the client's `redirect_uri`, an upstream provider, a post-logout URI) with a page of the
+  origin that leads on there: a refresh and a link, no script, `no-store` and `no-referrer`
+  (`apps/auth-server/src/app/helpers/leave-page.ts`). A JSON answer is unchanged.
 - Without JavaScript the password page cannot say who is signing in. The step read carries no
   personal data, and the read that does needs the flow cookie, which the proxy strips from
   `/ui/*`. With JavaScript, a script file from the origin reads it.

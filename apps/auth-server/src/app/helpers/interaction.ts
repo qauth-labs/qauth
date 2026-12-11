@@ -31,6 +31,7 @@ import {
 } from './flow-cookie';
 import { formActionSourceOf } from './form-action';
 import { interactionCsrf, matchesInteractionCsrf, mintCsrfKey } from './interaction-csrf';
+import { InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import {
   type AccountRequest,
@@ -68,6 +69,12 @@ import {
   type UpstreamLink,
   writeInteractionState,
 } from './interaction-record';
+import {
+  checkSwitchAnswer,
+  type InteractionSwitchSignal,
+  offeredSwitchSignals,
+  withSwitchAlternatives,
+} from './interaction-switch';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
 import { readCookie, readSessionCookie, SESSION_COOKIE_NAME } from './session-cookie';
@@ -90,11 +97,11 @@ import { emitUserEvent } from './user-events';
  * | {@link readInteractionPersonalData}| the id and the flow cookie             |
  * | {@link answerInteraction}          | the id, the flow cookie, the CSRF value|
  * | {@link cancelInteraction}          | the id, the flow cookie, the CSRF value|
- * | {@link switchInteractionUser}      | the id and the flow cookie             |
+ * | {@link switchInteractionUser}      | the id, the flow cookie, the CSRF value|
  *
- * (The answer and cancel routes check the same origin first, #616; the route
- * that will call the switch, #619, must check the origin and the CSRF value
- * too, #964.) The CSRF
+ * (The answer and cancel routes check the same origin first, #616; the answer
+ * route makes the switch, #619, with the same checks in the same order, #964.)
+ * The CSRF
  * value (`interaction-csrf.ts`) is checked after the flow cookie: a value
  * that is not the current step view's is refused with a generic `403`
  * (`ForbiddenError`) and audited (`request.csrf_rejected`), and nothing else
@@ -448,16 +455,51 @@ export type InteractionCancelResult =
 /**
  * The alternative a user switch was asked for with (#548): `identifier` is
  * "Not you?" (beside the account chooser, "Use another account"), and
- * `add_account` is "Use another account" beside a consent or a sign-in asked
- * for again, which ends no session.
+ * `add_account` is "Use another account" beside a consent or a sign-in asked for
+ * again, which ends no session (`interaction-switch.ts`).
  */
-export type InteractionSwitchSignal = 'identifier' | 'add_account';
+export type { InteractionSwitchSignal } from './interaction-switch';
 
 /** What {@link switchInteractionUser} did. */
 export type InteractionSwitchResult =
+  /** The browser holds the interaction, but another answer holds its turn: nothing changed. */
   | { readonly kind: 'stale' }
+  /**
+   * The answer named `identifier` where the current step does not offer it
+   * as the switch (the identifier step, or the one a passkey-first round
+   * offers beside the passkey): it is an ordinary answer, to the step view
+   * at `revision`, whose CSRF value it carried. Nothing changed.
+   */
+  | { readonly kind: 'answer'; readonly revision: number }
   /** The new interaction: its id, for the redirect to its ceremony page. */
   | { readonly kind: 'switched'; readonly id: string; readonly expiresAt: number };
+
+/** What {@link switchInteractionUser} is asked. */
+export interface InteractionSwitchInput {
+  /**
+   * The alternative the person chose (#548): `identifier`, the default, or
+   * `add_account`, "Use another account", which ends no session.
+   */
+  readonly via?: InteractionSwitchSignal;
+  /**
+   * The answer that asks for the switch, as the Interaction API's answer
+   * route received it (#619): its CSRF value, which must be the current step
+   * view's, and its members. With it, the switch is made only when the
+   * current step offers `via` as the switch (`offeredSwitchSignals`) and the
+   * answer holds nothing else (`checkSwitchAnswer`). Absent for a caller that
+   * checked the request itself, such as this module's tests.
+   */
+  readonly answer?: { readonly csrf: unknown; readonly fields: unknown };
+  /**
+   * The new interaction's first step for the authorization request the
+   * interaction holds: the identifier step as `/oauth/authorize` starts the
+   * request's sign-in, with the realm's upstream providers and the switch to
+   * a registration under its gate (`switchedSignInStep`). Read before the
+   * turn is taken, so a failure changes nothing. The plain identifier step
+   * when absent.
+   */
+  readonly firstStep?: (request: InteractionRequest) => Promise<InteractionStep>;
+}
 
 /**
  * Why a request was refused: logged, never answered. `not_answerable`: an
@@ -758,7 +800,7 @@ async function createInteraction(
   const id = mintInteractionId();
   const secret = mintFlowSecret();
   const now = Date.now();
-  const record: InteractionRecord = {
+  const draft: InteractionRecord = {
     v: INTERACTION_RECORD_VERSION,
     ref: randomUUID(),
     realmId: requestRealm(request).id,
@@ -777,6 +819,8 @@ async function createInteraction(
     createdAt: now,
     expiresAt: input.expiresAt ?? now + lifetimeMs(),
   };
+  // "Not you?" and "Use another account" beside a sign-in's step (#619).
+  const record: InteractionRecord = { ...draft, step: withSwitchAlternatives(draft) };
   try {
     await insertInteraction(request.server.redis, interactionIdHash(id), record);
   } catch (error) {
@@ -1477,7 +1521,7 @@ async function settleAnswer(
 
   if (decision.kind === 'step') {
     const step = interactionStepSchema.parse(decision.step);
-    const next: InteractionRecord = {
+    const drafted: InteractionRecord = {
       ...withoutStateNotes(withUpstreamLink(taken, decision.upstreamLink)),
       ...(decision.restartNotice === undefined ? {} : { restartNotice: decision.restartNotice }),
       step,
@@ -1493,6 +1537,8 @@ async function settleAnswer(
           }),
       revision: taken.revision + 1,
     };
+    // "Not you?" and "Use another account" beside a sign-in's step (#619).
+    const next: InteractionRecord = { ...drafted, step: withSwitchAlternatives(drafted) };
     const written = await writeInteractionState(redis, bound.idHash, next);
     settled.done = true;
     // The record was gone (the expiry sweep took it): nothing to answer.
@@ -1570,7 +1616,7 @@ async function settleAnswer(
     );
   }
   const secret = mintFlowSecret();
-  const next: InteractionRecord = {
+  const drafted: InteractionRecord = {
     ...withoutStateNotes(withUpstreamLink(taken, decision.upstreamLink)),
     step,
     ...refusalTraceOf(request, step),
@@ -1581,6 +1627,8 @@ async function settleAnswer(
     flowBinding: flowBindingOf(secret),
     revision: taken.revision + 1,
   };
+  // As at a next step: once someone signed in, the switch leaves that account.
+  const next: InteractionRecord = { ...drafted, step: withSwitchAlternatives(drafted) };
   const written = await writeInteractionState(redis, bound.idHash, next);
   settled.done = true;
   if (!written) refuse(request, 'expired');
@@ -1942,7 +1990,23 @@ async function forgetSwitchedSessions(
  * interaction and start a new one for the same authorization request, at the
  * identifier step, bound to a new flow secret that replaces this one's.
  * Nothing proved here carries over (ADR-017, one subject per transaction):
- * the new transaction is empty, and the new interaction carries no session.
+ * the new transaction is empty, the new interaction carries no session, and
+ * its identifier step pre-fills nothing (the contract: no `login_hint` after
+ * an account switch).
+ *
+ * The Interaction API's answer route makes it (#619), for an answer whose
+ * `type` is a switch signal (`interaction-switch.ts`), after the checks every
+ * answer gets, in their order: the media type, the body cap and the form
+ * (the route's parsers), the realm origin, the body's bound (the route), then
+ * here, as {@link answerInteraction}: the id, the flow cookie and the CSRF
+ * value of the current step view, a wrong one refused with the generic `403`
+ * and `request.csrf_rejected` (`refuseForbidden`). Only then is the signal
+ * checked: an `add_account` the current step does not offer, or a switch
+ * answer with another member, is an `invalid_answer` and nothing changes; an
+ * `identifier` the step does not offer as the switch is an ordinary answer
+ * (`answer`). A switch can sign the browser out of the session it was signed
+ * in with before the interaction, so a cross-site or replayed request must
+ * never reach it.
  *
  * Which sessions end depends on the step the switch is made at (#964):
  *
@@ -1959,42 +2023,55 @@ async function forgetSwitchedSessions(
  *   when none is left (#548), and `interaction.cancelled` records it
  *   (`sessionEnded`), about that account.
  * - "Use another account" (#548), at the `select_account` step, or with the
- *   `add_account` signal beside a consent or a sign-in asked for again: no
- *   session ends, and the browser's accounts stay signed in.
+ *   `add_account` signal beside a consent or a sign-in asked for again: no session ends,
+ *   and the browser's accounts stay signed in.
  *
  * A switch while the screen shows no account with a session the interaction
  * holds (a browser that was not signed in, before anyone signed in; or
- * another identifier than the carried-in account's) ends no session. The old id gets the generic expired
- * answer from now on. The new interaction keeps the request's absolute
- * expiry: one authorization request has one lifetime, and switching never
- * extends it.
+ * another identifier than the carried-in account's) ends no session. The old
+ * id gets the generic expired answer from now on. The new interaction keeps
+ * the request's absolute expiry: one authorization request has one lifetime,
+ * and switching never extends it.
  *
- * No Interaction API operation calls this yet (#619). The route that does
- * must check the realm origin and the current step's CSRF value first, as
- * the answer and cancel routes do: a switch can sign the browser out of the
- * session it was signed in with before the interaction, so a cross-site or
- * replayed request must not reach it.
- *
- * @param identifierStep - the identifier step as the engine offers it (its
- *   alternatives); the plain identifier step when absent
- * @param via - the alternative the person chose (#548): `identifier`, the
- *   default, or `add_account`, "Use another account", which ends no session
  * @throws {InteractionExpiredError} as {@link answerInteraction}
+ * @throws {ForbiddenError} for a CSRF value that is not the current step
+ *   view's (with `input.answer`)
+ * @throws {InvalidAnswerError} for a switch the step does not offer, or a
+ *   switch answer with another member (with `input.answer`)
  */
 export async function switchInteractionUser(
   request: FastifyRequest,
   reply: FastifyReply,
   id: unknown,
-  identifierStep: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
-  via: InteractionSwitchSignal = 'identifier'
+  input: InteractionSwitchInput = {}
 ): Promise<InteractionSwitchResult> {
-  if (interactionStepSchema.parse(identifierStep).name !== IDENTIFIER_STEP) {
-    throw new Error('a user switch starts at the identifier step');
+  const via = input.via ?? 'identifier';
+  const { answer } = input;
+  // As an answer: an interaction a mailed pass opened is refused (#637).
+  const bound =
+    answer === undefined ? await locateBound(request, id) : await locateAnswerable(request, id);
+  if (answer !== undefined) {
+    if (!matchesInteractionCsrf(bound.record, answer.csrf)) {
+      await refuseForbidden(request, 'csrf', bound.record);
+    }
+    if (!offeredSwitchSignals(bound.record).includes(via)) {
+      // An identifier the step does not offer as the switch is an answer to
+      // it, for the step view whose CSRF value it carried.
+      if (via === 'identifier') return { kind: 'answer', revision: bound.record.revision };
+      throw new InvalidAnswerError('the step does not offer this switch');
+    }
+    checkSwitchAnswer(answer.fields, via);
   }
-  const bound = await locateBound(request, id);
   // A logout's confirmation shows the account it signs out; there is no
   // other account to switch to (#675).
   if (bound.record.purpose !== 'authorization') refuse(request, 'unknown');
+  const firstStep =
+    input.firstStep === undefined
+      ? { name: IDENTIFIER_STEP, params: {}, alternatives: [] }
+      : await input.firstStep(bound.record.request);
+  if (interactionStepSchema.parse(firstStep).name !== IDENTIFIER_STEP) {
+    throw new Error('a user switch starts at the identifier step');
+  }
   const taken = await takeBound(request, bound);
   // The record the turn was taken for is the one located: the same purpose.
   if (taken === null || taken.purpose !== 'authorization') return { kind: 'stale' };
@@ -2020,7 +2097,7 @@ export async function switchInteractionUser(
   );
   const started = await createInteraction(request, reply, {
     target: { purpose: 'authorization', request: taken.request },
-    step: identifierStep,
+    step: firstStep,
     secrets: bound.secrets,
     replace: { secret: bound.secret, ref: taken.ref },
     // One authorization request, one absolute lifetime: switching users

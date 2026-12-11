@@ -24,6 +24,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget } from '../testing/leave-page';
 import { type SoftPasskey, softPasskey, type SoftPasskeyCreation } from '../testing/soft-passkey';
 
 /**
@@ -681,8 +682,7 @@ describe('the account API’s passkeys and the passkey set-up (#1108, real conta
         } else {
           throw new Error(`no answer for the step ${view.step}`);
         }
-        expect(response.statusCode, response.body).toBe(303);
-        const location = String(response.headers['location']);
+        const location = formAnswerTarget(response);
         if (location.startsWith(REDIRECT_URI)) {
           return {
             steps,

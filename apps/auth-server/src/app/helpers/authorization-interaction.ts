@@ -49,6 +49,7 @@ import {
   type InteractionTransaction,
 } from './interaction-record';
 import { interactionCancelRedirect } from './interaction-redirect';
+import { asksForSignInAgain } from './interaction-switch';
 import { buildRedirectUrl } from './oauth-redirect';
 import {
   grantRequestedScopes,
@@ -75,7 +76,9 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *
  * - **Sign-in** ({@link AuthorizationOutcome} `sign_in`): the identifier step,
  *   with an empty transaction; the request's `login_hint`, when the step's
- *   personal data can show it, is the identifier field's prefill.
+ *   personal data can show it, is the identifier field's prefill. A sign-in
+ *   the request asks for again over a signed-in browser, with no
+ *   `login_hint`, pre-fills the account of the session it carries in (#619).
  * - **Consent** (`consent`): the consent step, with the requested scopes and
  *   resources, bound to the browser session the request came with, and the
  *   client's display data (#593). The scope set the step shows is the one the
@@ -88,7 +91,11 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * (`carriedSession`, #964): "Not you?" ends it when the screen shows its
  * account, as it ends a session a sign-in during the interaction started
  * (#896), and the account chooser's "Use another account" does not
- * (`switchInteractionUser`).
+ * (`switchInteractionUser`). Such a sign-in, and a consent for a signed-in
+ * browser, offer "Use another account" (`add_account`) beside every step,
+ * which ends no session; every step offers "Not you?" (`identifier`) once its
+ * screen shows an account, the consent included (`interaction-switch.ts`).
+ * The new interaction a switch starts begins at {@link switchedSignInStep}.
  *
  * When the interaction finishes, {@link finishAuthorization} decides the
  * request again, as the endpoint does, for the session the interaction holds,
@@ -163,6 +170,70 @@ export function identifierPrefill(loginHint: string | undefined): InteractionPer
     return {};
   }
   return personal;
+}
+
+/**
+ * The identifier step's personal data for a sign-in the request asks for
+ * again over a signed-in browser (#619): the identifier the carried session's
+ * user signed in with (the session's side record, #230, as the consent step
+ * reads it), as the identifier field's prefill when the step's personal data
+ * can hold it, and nothing otherwise. Personal data: only the browser holding
+ * the flow cookie reads it.
+ *
+ * A convenience, never a condition of the sign-in: a side record that cannot
+ * be read (Redis down) pre-fills nothing, as the account chooser lists an
+ * account without its identifier then (`candidatesOf`), and the warning
+ * carries no identifier.
+ */
+async function carriedSessionPrefill(
+  fastify: FastifyInstance,
+  session: BrowserSession
+): Promise<InteractionPersonalData> {
+  const side = await readSessionSideRecord(fastify, session).catch((error: unknown) => {
+    fastify.log.warn(
+      { err: error, realmId: session.realmId },
+      'the carried session could not be read; the sign-in asked for again pre-fills nothing'
+    );
+    return null;
+  });
+  return side?.identifier === undefined ? {} : identifierPrefill(side.identifier);
+}
+
+/**
+ * The first step of the interaction a user switch starts (#619): the
+ * identifier step `/oauth/authorize` starts the request's sign-in with
+ * ({@link authorizationInteractionStart}, for a browser with no session),
+ * with the realm's upstream providers and the switch to a registration under
+ * its gate, read now. The request is checked again first, as the endpoint
+ * checks it, for the client the gate reads; a request the checks now refuse
+ * (a `dpop_jkt` that DPoP, switched on since, cannot read) still switches,
+ * and is refused when it finishes. Its personal data, the request's
+ * `login_hint`, is not taken: a switch pre-fills nothing.
+ *
+ * @throws InvalidRequestError or UnauthorizedClientError, as the endpoint,
+ *   when the client or its redirect URI no longer qualify
+ */
+export async function switchedSignInStep(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  held: InteractionRequest
+): Promise<InteractionStep> {
+  const checked = await checkAuthorizationRequest(fastify, request, held);
+  const realm = requestRealm(request);
+  const target =
+    checked.kind === 'checked'
+      ? checked.target
+      : { realm, iss: realmIssuer(realm), client: checked.client };
+  const start = await authorizationInteractionStart(
+    fastify,
+    { kind: 'sign_in' },
+    held,
+    target,
+    null
+  );
+  // `authorizationInteractionStart` answers an error only for a consent.
+  if ('error' in start) throw new Error('a sign-in start is never refused');
+  return start.step;
 }
 
 /**
@@ -327,7 +398,10 @@ async function consentPersonal(
  * (#964) and, for a consent, the client's display data (#593); or the error
  * for the client's `redirect_uri` when the consent step cannot show the
  * request. A sign-in's first step offers the switch to a registration while
- * {@link registrationSwitchAllowed} holds (#1079).
+ * {@link registrationSwitchAllowed} holds (#1079). Its prefill is the
+ * request's `login_hint`, or, for a sign-in the request asks for again over
+ * a signed-in browser with none (`asksForSignInAgain`), the identifier of the
+ * session it carries in (#619).
  *
  * @param session - the browser session the request came with, `null` for a
  *   browser that is not signed in, or the user an interaction just registered
@@ -353,6 +427,13 @@ export async function authorizationInteractionStart(
       : { carriedSession: { userId: session.userId, sid: session.sid } };
   if (outcome.kind === 'sign_in') {
     const providers = await upstreamProviderCatalog(fastify).offered(target.realm.id);
+    // A sign-in the request asks for again over a signed-in browser, with no
+    // `login_hint` (#619): the carried session's account is pre-selected.
+    const preselect =
+      query.login_hint === undefined &&
+      session !== null &&
+      !isRegisteredSubject(session) &&
+      asksForSignInAgain({ request: query, carried: true, linking: options.linking === true });
     // The switch to a registration (#1079), under the gate the engine reads
     // again on every round; never on a sign-in to link an upstream account,
     // nor on one of a request that asks for a set-up (#1108).
@@ -366,7 +447,9 @@ export async function authorizationInteractionStart(
       );
     return {
       step: identifierStep(providers, { register }),
-      personal: identifierPrefill(query.login_hint),
+      personal: preselect
+        ? await carriedSessionPrefill(fastify, session)
+        : identifierPrefill(query.login_hint),
       ...carried,
     };
   }

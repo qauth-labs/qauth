@@ -23,6 +23,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { type SoftPasskey, softPasskey } from '../testing/soft-passkey';
 
 /**
@@ -250,20 +251,18 @@ describe('passkey sign-in on the hosted pages (#651, real containers)', () => {
   /** The code a finished interaction's redirect carries, through the recovery set and consent. */
   async function codeOf(signIn: SignIn, response: LightMyRequestResponse): Promise<string> {
     let current = response;
-    let location = String(current.headers['location']);
+    let location = formAnswerTarget(current);
     // The first sign-in that proves the passkey shows the account its recovery set.
     if (!location.startsWith(REDIRECT_URI) && (await read(signIn.id)).step === RECOVERY_CODES) {
       current = await answer(signIn, RECOVERY_CODES, { acknowledged: 'true' });
-      expect(current.statusCode, current.body).toBe(303);
-      location = String(current.headers['location']);
+      location = formAnswerTarget(current);
     }
     if (!location.startsWith(REDIRECT_URI)) {
       const path = locationOf(current);
       const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
       const allowed = await answer({ ...signIn, id: consentId }, CONSENT, { decision: 'allow' });
-      expect(allowed.statusCode, allowed.body).toBe(303);
-      location = String(allowed.headers['location']);
+      location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);

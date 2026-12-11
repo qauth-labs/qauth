@@ -373,7 +373,11 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     ).toEqual(['stale', 'step']);
     // The interaction stayed readable while the engine worked on the answer.
     expect(readMeanwhile.statusCode).toBe(200);
-    expect((await owner.read(id)).json()).toMatchObject({ step: CONSENT_STEP, revision: 1 });
+    // The consent offers the account switch beside it (#619).
+    expect((await owner.read(id)).json()).toMatchObject({
+      step: { ...CONSENT_STEP, alternatives: [stepUrn('identifier'), stepUrn('add_account')] },
+      revision: 1,
+    });
     const answered = (await interactionEvents(app)).filter(
       (row) => row.type === 'urn:qauth:event:interaction.answered:v1-rc.0'
     );

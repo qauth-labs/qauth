@@ -3,7 +3,9 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
+import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { screenFor } from '../screens/registry';
+import { SIGN_IN_SCRIPT_STEPS } from '../screens/sign-in/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
@@ -35,6 +37,11 @@ export const Route = createFileRoute('/interaction/$interactionId')({
     links:
       loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
         ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
+        : [],
+    // The sign-in screens' script (`enhance/sign-in.js`), on their pages alone.
+    scripts:
+      loaderData?.kind === 'step' && SIGN_IN_SCRIPT_STEPS.has(loaderData.interaction.step)
+        ? [{ src: SIGN_IN_SCRIPT_URL, defer: true }]
         : [],
   }),
   component: StartRoute,
