@@ -728,8 +728,8 @@
     "description": "Under that heading: what the codes are for and how to keep them."
   },
   "ceremony.recovery-codes.once": {
-    "message": "They are shown only this once: after you leave or reload this page, they are gone.",
-    "description": "Above the codes: they cannot be shown again."
+    "message": "They are shown only once: after this page shows them, or after you download them, they cannot be shown again.",
+    "description": "Above the codes: they cannot be shown again. Without JavaScript the page shows no code, only the download, so the sentence names both."
   },
   "ceremony.recovery-codes.list-label": {
     "message": "Your recovery codes",

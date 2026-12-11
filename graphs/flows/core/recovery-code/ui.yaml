@@ -5,8 +5,9 @@
 #
 # - "Use a recovery code" works without JavaScript (script: optional): one field and a plain form that posts straight
 #   to the Interaction API with the step's CSRF value. The same form is the recovery code's entry under "Try another
-#   way" on the page of a factor whose step the read offers first (the passkey's, TOTP's), drawn with that page; this
-#   graph draws the page where recovery_code is the current step. The page's script only sends the form as JSON once,
+#   way" on the page of the step the read offers first: the sign-in's first step, where a code finds an account with
+#   no address whose passkey was lost (#655), and a second factor's (the passkey's, TOTP's), drawn with that page;
+#   this graph draws the page where recovery_code is the current step. The page's script only sends the form as JSON once,
 #   so that a throttled answer shows its wait on the page; without JavaScript the browser shows the auth server's
 #   problem document instead, as on the password page. A refused code gets the same message whatever the reason (a
 #   wrong code, a used one, one of another set): nothing says how many codes are left.

@@ -36,6 +36,10 @@ const PAGE = `
 
 let calls: Request[];
 let blobs: Blob[];
+/** The window listeners a run's script added, taken off after each test. */
+let listeners: [string, EventListenerOrEventListenerObject][] = [];
+/** The window's own `addEventListener`, which the spy below calls. */
+const addListener = window.addEventListener.bind(window);
 
 /** Run the script on the page, the personal read answering `status` with `body`. */
 function run(body: unknown, status = 200): void {
@@ -51,6 +55,10 @@ function run(body: unknown, status = 200): void {
     return 'blob:http://realm.test/1';
   });
   URL.revokeObjectURL = vi.fn();
+  vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+    if (listener !== null) listeners.push([type, listener]);
+    addListener(type, listener, options);
+  });
   new Function(SOURCE)();
 }
 
@@ -67,6 +75,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const [type, listener] of listeners) window.removeEventListener(type, listener);
+  listeners = [];
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
@@ -144,6 +155,16 @@ describe('the recovery codes script (#650)', () => {
       expect($('[data-download-codes]').getAttribute('href')).toBe(DOWNLOAD);
       expect(shownParts()).toEqual([true, true]);
     }
+  });
+
+  it('keeps the download on a page left after a failed read, whose codes the server holds', async () => {
+    run({ code: 'service_unavailable' }, 503);
+    await settle();
+    window.dispatchEvent(new Event('pagehide'));
+    expect($('[data-codes-unshown]').hidden).toBe(false);
+    expect($('[data-download-codes]').getAttribute('href')).toBe(DOWNLOAD);
+    expect(shownParts()).toEqual([true, true]);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   });
 
   it('drops the codes when the page is left, so a page kept for "back" holds none', async () => {

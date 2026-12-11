@@ -50,7 +50,7 @@ export function RecoveryCodesScreen({ interactionId, interaction }: ScreenProps)
             </p>
             <ol
               aria-label={t('ceremony.recovery-codes.list-label')}
-              className="rounded-control border-border bg-muted grid grid-cols-1 gap-x-6 gap-y-1 border p-4 font-mono text-base min-[22rem]:grid-cols-2 print:border-0 print:bg-transparent"
+              className="rounded-control border-border bg-muted grid grid-cols-[repeat(auto-fill,minmax(19ch,1fr))] gap-x-4 gap-y-1 border p-4 font-mono text-base whitespace-nowrap print:border-0 print:bg-transparent"
               data-codes=""
             />
           </div>

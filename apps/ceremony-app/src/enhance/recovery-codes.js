@@ -48,10 +48,12 @@
     .catch(() => {
       // No read: the page stays as the server drew it, with the download.
     });
-  // Leaving the page drops the codes, so a page the browser keeps for "back" holds none.
+  // Leaving the page drops the codes it read, so a page the browser keeps for "back" holds none.
+  // A page whose read failed keeps the download: the server still holds the codes.
   addEventListener('pagehide', () => {
     list.replaceChildren();
-    if (url) URL.revokeObjectURL(url);
+    if (!url) return;
+    URL.revokeObjectURL(url);
     shown();
   });
 })();

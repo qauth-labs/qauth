@@ -397,7 +397,20 @@ test.describe('the recovery-code screens', () => {
     await page.goto(once, { waitUntil: 'networkidle' });
     const list = page.getByRole('list', { name: 'Your recovery codes' });
     await expect(list.getByRole('listitem')).toHaveText(SET);
-    await expect(page.getByText('They are shown only this once')).toBeVisible();
+    await expect(page.getByText('They are shown only once')).toBeVisible();
+    // Each code on one line, inside the list, on a phone and on a desktop.
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await list.evaluate((ol) => {
+        const lineHeight = parseFloat(getComputedStyle(ol).lineHeight);
+        return (
+          ol.scrollWidth <= ol.clientWidth &&
+          [...ol.children].every((li) => li.getBoundingClientRect().height < 1.5 * lineHeight)
+        );
+      });
+      expect(fits, `every code on one line at ${width} px`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     await page.getByRole('button', { name: 'Copy the codes' }).click();
     await expect(page.locator('[data-codes-status]')).toHaveText('Codes copied');

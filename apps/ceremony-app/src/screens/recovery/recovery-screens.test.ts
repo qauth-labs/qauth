@@ -150,7 +150,7 @@ describe('"save your recovery codes" (#650)', () => {
     expect(html).toContain('data-step="recovery_codes"');
     expect(html).toContain('<title>Save your recovery codes</title>');
     expect(html).toMatch(/<h1[^>]*>Save your recovery codes<\/h1>/);
-    expect(html).toContain('They are shown only this once');
+    expect(html).toContain('They are shown only once');
     // No code is on the page: the server never reads them.
     expect(html.match(A_CODE)).toBeNull();
     expect(only(html, /<ol[^>]*data-codes=""[^>]*>/)).toContain('aria-label="Your recovery codes"');
