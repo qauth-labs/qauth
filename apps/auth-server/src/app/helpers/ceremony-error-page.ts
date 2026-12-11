@@ -44,8 +44,12 @@ export interface ErrorPageFacts {
   readonly signedOut?: boolean;
   /** The host of the app the person would go back to, as text. */
   readonly host?: string;
-  /** That the person chose to sign out of every account on the browser (#708). */
-  readonly accounts?: 'all';
+  /**
+   * Which accounts the person chose to sign out of at the confirm step (#708):
+   * `all` of the browser's, or `one`, the account it showed, while another
+   * stays signed in.
+   */
+  readonly accounts?: 'all' | 'one';
   /** Whether the admin enrolment stored the account's first passkey. */
   readonly enrolled?: boolean;
   /** For a refused approval (#617): whether the browser held a session of the realm. */

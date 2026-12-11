@@ -1903,7 +1903,7 @@ states:
       and one not registered for the code flow read alike. A CIMD document that cannot be fetched now stays a 503 the
       person can retry.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:142
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:146
     response:
       status: 303
       headers:
@@ -1917,7 +1917,7 @@ states:
       authorization.failed is recorded with the refusal's reason, as for the 400. The page says the request is not
       valid, names no URI and offers no link: the redirect URI is what is under suspicion.
     redirect: never
-    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:142
+    source: apps/auth-server/src/app/helpers/ceremony-error-page.ts:146
     response:
       status: 303
       headers:

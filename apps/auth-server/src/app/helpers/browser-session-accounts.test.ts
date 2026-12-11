@@ -541,7 +541,7 @@ describe('forgetBrowserSessions (#548)', () => {
       [b.sid, 'not-listed']
     );
 
-    expect(forgotten).toEqual([b.sid]);
+    expect(forgotten).toEqual({ forgotten: [b.sid], left: 2 });
     expect(await listed(cookies[0])).toEqual({
       sessionIds: [a.sid, c.sid],
       activeSessionId: c.sid,
