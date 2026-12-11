@@ -149,11 +149,33 @@ export function StepError({
  * Why the sign-in is back at its first step (#1081), when the read says so: a
  * notice that names no account, the same for every identifier.
  */
-export function SignInNotice({ notice }: Pick<Interaction, 'notice'>) {
+export function SignInNotice({
+  notice,
+  held = false,
+}: Pick<Interaction, 'notice'> & { readonly held?: boolean }) {
   const { t } = useTranslator();
   const text = noticeText(t, notice);
-  return text === undefined ? null : <Alert variant="info">{text}</Alert>;
+  if (text !== undefined) return <Alert variant="info">{text}</Alert>;
+  if (!held) return null;
+  return (
+    <>
+      {RESTART_NOTICES.map((code) => (
+        <Alert key={code} variant="info" data-restart-notice={code} hidden>
+          {noticeText(t, code)}
+        </Alert>
+      ))}
+    </>
+  );
 }
+
+/**
+ * The notices a sign-in that started again shows (#1081). A form post's
+ * answer leaves its notice in the next step read; a JSON answer, which the
+ * page's script sends, returns it in its result instead, and the script
+ * reloads the page. So the first step's page holds each one hidden
+ * (`held`), and the script shows the one the answer named.
+ */
+const RESTART_NOTICES = ['code_burned', 'subject_mismatch', 'expired'] as const;
 
 function noticeText(t: Translator['t'], notice: Interaction['notice']): string | undefined {
   switch (notice) {

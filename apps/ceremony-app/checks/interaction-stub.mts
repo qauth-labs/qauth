@@ -15,9 +15,11 @@
  *   password (`invalid_credentials`);
  * - `AGAIN_ID`, at the identifier step of a sign-in the app asked for again
  *   over a browser that is signed in (`add_account` beside it);
- * - `PATHS_ID`, at the identifier step with every path the screen may show
- *   beside it: the password ("Try another way"), "Forgot password?" and
- *   "Create account".
+ * - `PATHS_ID`, at the identifier step with the paths the screen may show
+ *   beside it: "Forgot password?" and "Create account". "Try another way"
+ *   lists no method there yet: the password is never beside the identifier
+ *   step, and the methods that may be (a passkey, a recovery code) have no
+ *   screen until #652 and #650.
  *
  * Any other id has ended (`410`), as the API answers it.
  *
@@ -142,11 +144,14 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [AGAIN_ID, stepRead('identifier', 'enabled', ['add_account'])],
-  [PATHS_ID, stepRead('identifier', 'enabled', ['password', 'password_reset', 'register'])],
+  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'register'])],
 ]);
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
-const PERSONAL: ReadonlyMap<string, Record<string, string>> = new Map([
+const PERSONAL: ReadonlyMap<string, Record<string, string>> = new Map<
+  string,
+  Record<string, string>
+>([
   [PASSWORD_ID, { identifier: ACCOUNT }],
   [PASSWORD_REFUSED_ID, { identifier: ACCOUNT }],
   [AGAIN_ID, { login_hint: ACCOUNT }],

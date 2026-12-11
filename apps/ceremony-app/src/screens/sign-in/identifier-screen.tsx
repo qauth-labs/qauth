@@ -52,7 +52,7 @@ export function IdentifierScreen({ interactionId, interaction }: ScreenProps) {
   return (
     <div className="flex flex-col gap-6">
       <SignInHeading variant={variant} heading={t('ceremony.sign-in.identifier.heading')} />
-      <SignInNotice notice={interaction.notice} />
+      <SignInNotice notice={interaction.notice} held />
       <SignInSlot name="wallet" interactionId={interactionId} interaction={interaction} />
       <StepError id="identifier-error" interaction={interaction} />
       <StepForm

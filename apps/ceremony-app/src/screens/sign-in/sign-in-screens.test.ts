@@ -1,6 +1,10 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
+import type { ScreenProps } from '../registry';
+import { TryAnotherWay } from './another-way';
 
 // The pages render the app's own screens: no registry mock here.
 vi.mock('../../enhance/scripts', () => ({
@@ -38,6 +42,19 @@ function formsAnswering(html: string, step: string): string[] {
   return [...html.matchAll(/<form[^>]*>.*?<\/form>/gs)]
     .map(([form]) => form)
     .filter((form) => form.includes(`name="type" value="${urn(step)}"`));
+}
+
+/**
+ * "Try another way" for `body`, drawn alone: beside a step this app has no
+ * screen for yet (a passkey's, #652), the way a later screen will draw it.
+ */
+function anotherWay(body: ReturnType<typeof read>): string {
+  return renderToStaticMarkup(
+    createElement(TryAnotherWay, {
+      interactionId: INTERACTION_ID,
+      interaction: body as unknown as ScreenProps['interaction'],
+    })
+  );
 }
 
 /** The one element of `html` that `pattern` matches. */
@@ -104,8 +121,20 @@ describe('the identifier screen', () => {
   it('shows why the sign-in started again, naming no account', async () => {
     const html = await page(read('identifier', { notice: 'expired' }));
     expect(html).toContain('The sign-in took too long, so it started again.');
+    expect(html).not.toContain('data-restart-notice');
     const unknown = await page(read('identifier', { notice: 'not_a_notice' }));
     expect(unknown).toContain('>Sign in</h1>');
+  });
+
+  it('holds each restart notice hidden for the script, when the read names none', async () => {
+    const html = await page(read('identifier'));
+    for (const code of ['code_burned', 'subject_mismatch', 'expired']) {
+      expect(html).toMatch(
+        new RegExp(`<div role="status"[^>]*data-restart-notice="${code}"[^>]*hidden=""`)
+      );
+    }
+    const password = await page(read('password'));
+    expect(password).not.toContain('data-restart-notice');
   });
 
   it('holds the throttled and unavailable messages hidden in its form, for the script', async () => {
@@ -185,9 +214,9 @@ describe('the password screen', () => {
 });
 
 describe('try another way', () => {
-  it('lists the methods the read offers that the app can show, each with its own form', async () => {
-    const html = await page(
-      read('identifier', {
+  it('lists the methods the read offers that the app can show, each with its own form', () => {
+    const html = anotherWay(
+      read('webauthn_get', {
         alternatives: [urn('totp'), urn('password'), urn('register'), urn('upstream')],
       })
     );
@@ -209,10 +238,16 @@ describe('try another way', () => {
     expect(html).not.toContain('Try another way');
   });
 
-  it('is the same for every account before a factor succeeds: it shows the read alone', async () => {
+  it('offers no password beside the identifier step, whose answer would need the address too', async () => {
+    const html = await page(read('identifier', { alternatives: [urn('password')] }));
+    expect(html).not.toContain('Try another way');
+    expect(formsAnswering(html, 'password')).toEqual([]);
+  });
+
+  it('is the same for every account before a factor succeeds: it shows the read alone', () => {
     const offered = { alternatives: [urn('password'), urn('register')] };
-    const first = await page(read('identifier', { ...offered, csrf: 'a'.repeat(43) }));
-    const second = await page(read('identifier', { ...offered, csrf: 'b'.repeat(43) }));
+    const first = anotherWay(read('webauthn_get', { ...offered, csrf: 'a'.repeat(43) }));
+    const second = anotherWay(read('webauthn_get', { ...offered, csrf: 'b'.repeat(43) }));
     const section = (html: string) =>
       only(html, /<section aria-labelledby="another-way".*?<\/section>/s).replace(
         /name="csrf" value="[^"]*"/g,

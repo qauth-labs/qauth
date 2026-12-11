@@ -239,6 +239,55 @@ describe('the sign-in script', () => {
     });
   });
 
+  describe('carries a restart notice across the reload (#1081)', () => {
+    const NOTICES = `
+      <div role="alert" data-restart-notice="code_burned" hidden>Too many wrong codes</div>
+      <div role="alert" data-restart-notice="expired" hidden>The sign-in took too long</div>`;
+    const notice = (code: string) =>
+      document.querySelector(`[data-restart-notice="${code}"]`) as HTMLElement;
+
+    beforeEach(() => sessionStorage.clear());
+
+    it('keeps the notice of a JSON answer that started the sign-in again, and shows it once', async () => {
+      run(PASSWORD_PAGE, undefined, () =>
+        Response.json({ result: 'step', interaction: { step: IDENTIFIER, notice: 'expired' } })
+      );
+      submit();
+      await settle();
+      await settle();
+      expect(location.reload).toHaveBeenCalled();
+
+      // The reloaded page: the first step, with every notice held hidden.
+      run(NOTICES + IDENTIFIER_PAGE, undefined);
+      expect(notice('expired').hidden).toBe(false);
+      expect(notice('code_burned').hidden).toBe(true);
+      expect(sessionStorage.length).toBe(0);
+
+      run(NOTICES + IDENTIFIER_PAGE, undefined);
+      expect(notice('expired').hidden).toBe(true);
+    });
+
+    it('keeps nothing for a next step with no notice', async () => {
+      run(IDENTIFIER_PAGE, undefined, () =>
+        Response.json({ result: 'step', interaction: { step: PASSWORD } })
+      );
+      submit();
+      await settle();
+      await settle();
+      expect(sessionStorage.length).toBe(0);
+    });
+
+    it('shows no notice another interaction’s answer kept', () => {
+      sessionStorage.setItem(
+        'qauth-notice',
+        'http://realm.test/interaction/v1-rc.0/other/answer expired'
+      );
+      run(NOTICES + IDENTIFIER_PAGE, undefined);
+      expect(notice('expired').hidden).toBe(true);
+      expect(sessionStorage.length).toBe(0);
+    });
+  });
+
   it('does nothing on a page with no answer form', async () => {
     run('<form method="post" action="/x"></form>', undefined);
     await settle();

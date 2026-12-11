@@ -188,7 +188,8 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
 - **Try another way**: each sign-in method the read offers beside the step, in its order (the
   strongest first), as a disclosure that holds the method's own form. A method is listed only once
   this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password today; passkeys,
-  TOTP and recovery codes add theirs with their screens.
+  TOTP and recovery codes add theirs with their screens. The password is never listed beside the
+  identifier step, whose transaction holds no address for it yet.
 - **Slots**: `wallet` and `upstream` (`slots.tsx`), empty until those buttons move onto the app.
 
 Everything on these pages comes from the step read, which holds no personal data, so a known and
@@ -196,7 +197,9 @@ an unknown account get the same markup. Their script, `src/enhance/sign-in.js` (
 steps' pages only), reads the personal read to fill in the request's `login_hint` and the account
 the password page names, and sends the two credential forms as JSON once: a throttled answer
 (`429`) shows the wait its `Retry-After` names, and a `503` or no answer the unavailable message,
-both keeping what was typed. Without JavaScript the forms post as plain HTML forms, the page does
+both keeping what was typed. A JSON answer that starts the sign-in again returns its notice
+(#1081) instead of leaving it in the next read, so the identifier page holds each notice hidden and
+the script shows the one the answer named after the reload. Without JavaScript the forms post as plain HTML forms, the page does
 not say who is signing in, and a throttled or unavailable answer is the auth server's problem
 document.
 

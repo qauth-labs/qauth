@@ -6,7 +6,7 @@ import type { ComponentType } from 'react';
 import { stepShortName } from '../../components/ceremony-shell';
 import type { ScreenProps } from '../registry';
 import { type MethodFormProps, PasswordForm } from './password-form';
-import { methodAlternatives, PASSWORD_STEP } from './steps';
+import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP } from './steps';
 
 /**
  * The form of each sign-in method this app can show inside "Try another way",
@@ -18,6 +18,14 @@ export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> =
   string,
   ComponentType<MethodFormProps>
 >([[PASSWORD_STEP, PasswordForm]]);
+
+/**
+ * The methods whose form asks for the method's secret alone, so the
+ * transaction must already hold the identifier: none of them is listed beside
+ * the identifier step itself, where the password answer would need a
+ * `login_hint` of its own (the contract's page that asks for both at once).
+ */
+const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP]);
 
 function methodLabel(t: Translator['t'], step: StepName): string | undefined {
   switch (step) {
@@ -47,7 +55,9 @@ function methodLabel(t: Translator['t'], step: StepName): string | undefined {
  */
 export function TryAnotherWay({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
+  const atIdentifier = interaction.step === IDENTIFIER_STEP;
   const methods = methodAlternatives(interaction.alternatives).flatMap((step) => {
+    if (atIdentifier && NEEDS_IDENTIFIER.has(step)) return [];
     const Form = METHOD_FORMS.get(step);
     const label = methodLabel(t, step);
     return Form === undefined || label === undefined ? [] : [{ step, Form, label }];

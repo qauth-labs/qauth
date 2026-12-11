@@ -3,6 +3,19 @@
   const forms = document.querySelectorAll('form[data-answer]');
   if (!forms.length) return;
   const json = 'application/json';
+  const here = forms[0].action;
+  const key = 'qauth-notice';
+  // Why the sign-in started again, which a JSON answer returned (#1081): shown
+  // once, on the page the reload drew, of the same interaction.
+  try {
+    const [action, notice] = (sessionStorage.getItem(key) || '').split(' ');
+    sessionStorage.removeItem(key);
+    for (const el of document.querySelectorAll('[data-restart-notice]')) {
+      if (action == here && el.dataset.restartNotice == notice) el.hidden = false;
+    }
+  } catch {
+    // No storage: no notice.
+  }
   // Who is signing in: the step's personal data, which needs the flow cookie.
   fetch(forms[0].action.replace(/answer$/, 'personal'), { headers: { accept: json } })
     .then((r) => r.json())
@@ -41,6 +54,12 @@
         if (r.ok) {
           const result = await r.json();
           if (result.result == 'redirect') return location.assign(result.location);
+          const notice = result.interaction?.notice;
+          try {
+            if (notice) sessionStorage.setItem(key, `${form.action} ${notice}`);
+          } catch {
+            // No storage: the reloaded page shows no notice.
+          }
         } else if (r.status == 429) {
           let wait = +r.headers.get('retry-after');
           const unit = wait > 90 ? 'minute' : 'second';
