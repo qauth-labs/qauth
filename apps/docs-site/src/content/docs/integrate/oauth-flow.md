@@ -1222,8 +1222,9 @@ What happens:
   #1106) gets a `303` to that page on its own origin in place of each of QAuth's
   pages above: the refusal (`logout_refused`), "You are signed out", with the
   return URI's host as text and no link (`logout_finished`), and the status
-  page; a sign-out of every account with no app to go back to says so with
-  `accounts=all` (#708).
+  page; a confirmed sign-out with no app to go back to says which accounts it
+  ended, every one with `accounts=all`, and one while another stays signed in
+  with `accounts=one` (#708).
 
 The route ends the browser session only. It revokes no refresh token: an app
 that signs out revokes its own refresh token at [`/oauth/revoke`](#token-revocation-rfc-7009)

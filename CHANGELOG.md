@@ -135,9 +135,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request's `trace_id` and `reason=client` or `reason=request`. Nothing is
   redirected to the client either way, a realm with no error page keeps the
   JSON answer, and a client whose metadata document cannot be fetched now
-  keeps its `503`. A sign-out of every account on the browser that has no app
-  to go back to ends on the error page with `accounts=all`, the new member of
-  its query, in place of the status page.
+  keeps its `503`. A confirmed sign-out that has no app to go back to ends on
+  the error page in place of the status page when it says more than the
+  status page can: `accounts=all`, the new member of its query, for every
+  account on the browser, and `signed_out=false&accounts=one` for one account
+  while another stays signed in, which the status page showed as "still
+  signed in".
 
 - **The Redis client moves to ioredis 6** ([#799]). Each connection now opens
   with `HELLO 3`, which carries the password, and speaks RESP3. It falls

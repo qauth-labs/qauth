@@ -403,15 +403,16 @@ auth server's own pages.
 With it set, the auth server answers `303 See Other` to the page and renders
 none of its own:
 
-| Ending                                                                                                            | Query                                                                 |
-| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| An upstream provider's callback with no interaction left                                                          | `code=interaction_expired`, `trace_id`                                |
-| An authorization request refused for its client (unknown, disabled, not registered for the code flow, ...)        | `code=authorization_refused`, `trace_id`, `reason=client`             |
-| An authorization request refused for its `redirect_uri` (not registered, or not permitted for the environment)    | `code=authorization_refused`, `trace_id`, `reason=request`            |
-| A refused sign-out request (a return URI the app did not register, a client that is not the hint's audience, ...) | `code=logout_refused`, `trace_id`                                     |
-| A sign-out with no app to send the browser back to, or an app the operator did not set up                         | `code=logout_finished`, `trace_id`, `signed_out=true`, `host`         |
-| A sign-out of every account on the browser, with no app to send the browser back to                               | `code=logout_finished`, `trace_id`, `signed_out=true`, `accounts=all` |
-| The sign-out status page, `/oauth/end-session/status`                                                             | `code=logout_finished`, `trace_id`, `signed_out=true\|false`          |
+| Ending                                                                                                            | Query                                                                  |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| An upstream provider's callback with no interaction left                                                          | `code=interaction_expired`, `trace_id`                                 |
+| An authorization request refused for its client (unknown, disabled, not registered for the code flow, ...)        | `code=authorization_refused`, `trace_id`, `reason=client`              |
+| An authorization request refused for its `redirect_uri` (not registered, or not permitted for the environment)    | `code=authorization_refused`, `trace_id`, `reason=request`             |
+| A refused sign-out request (a return URI the app did not register, a client that is not the hint's audience, ...) | `code=logout_refused`, `trace_id`                                      |
+| A sign-out with no app to send the browser back to, or an app the operator did not set up                         | `code=logout_finished`, `trace_id`, `signed_out=true`, `host`          |
+| A sign-out of every account on the browser, with no app to send the browser back to                               | `code=logout_finished`, `trace_id`, `signed_out=true`, `accounts=all`  |
+| A sign-out of one of the browser's accounts while another stays, with no app to send the browser back to          | `code=logout_finished`, `trace_id`, `signed_out=false`, `accounts=one` |
+| The sign-out status page, `/oauth/end-session/status`                                                             | `code=logout_finished`, `trace_id`, `signed_out=true\|false`           |
 
 `host` is the app's host, for an app the operator did not set up whose return
 URI is a web URL: text for the page to show, never a link. Anyone can write the

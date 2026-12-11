@@ -307,6 +307,7 @@ logs. `/ui/error` reads its page from the query alone, as text:
 | `code=logout_refused`                       | This sign-out request is not valid; nothing was signed out |
 | `code=logout_finished&signed_out=true`      | You are signed out; with `host`, the app's host as text    |
 | `…&signed_out=true&accounts=all`            | You are signed out of all accounts                         |
+| `…&signed_out=false&accounts=one`           | You are signed out of this account; the others are not     |
 | `code=logout_finished&signed_out=false`     | You are still signed in                                    |
 | any other code, or facts it does not know   | There is nothing to continue here                          |
 
