@@ -144,9 +144,11 @@ reads every page they render and finds no inline script or style and no URL of a
 
 The browser checks build the app and serve it with `checks/serve.mts`: a front that sets the
 reference proxy's `/ui/` headers (the policy is read from `deploy/reference/proxy/qauth/realm.conf`)
-and serves the realm's logos, and a stub Interaction API (`checks/interaction-stub.mts`) with three
-interactions of a branded realm: one at the identifier step, one in a realm with dark mode off, and
-one at a step no app has a screen for. The `csp` suite loads every page under that policy and
+and serves the realm's logos, and a stub Interaction API (`checks/interaction-stub.mts`) with the
+interactions of a branded realm the checks open: the sign-in screens' steps and states, one in a
+realm with dark mode off, one at a step no app has a screen for, and the consent's clients
+(verified, unverified, a homograph host on a shared-hosting suffix, an AI agent, a federation
+client). The `csp` suite loads every page under that policy and
 fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
 its answers against the same stub.
 
@@ -194,7 +196,7 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
 
 Everything on these pages comes from the step read, which holds no personal data, so a known and
 an unknown account get the same markup. Their script, `src/enhance/sign-in.js` (loaded on these two
-steps' pages only), reads the personal read to fill in the request's `login_hint` and the account
+steps' pages and the consent's only), reads the personal read to fill in the request's `login_hint` and the account
 the password page names, and sends the two credential forms as JSON once: a throttled answer
 (`429`) shows the wait its `Retry-After` names, and a `503` or no answer the unavailable message,
 both keeping what was typed. A JSON answer that starts the sign-in again returns its notice
@@ -202,6 +204,32 @@ both keeping what was typed. A JSON answer that starts the sign-in again returns
 the script shows the one the answer named after the reload. Without JavaScript the forms post as plain HTML forms, the page does
 not say who is signing in, and a throttled or unavailable answer is the auth server's problem
 document.
+
+### Consent ([#630])
+
+The consent step (`src/screens/consent/`), whose UI graph is `graphs/flows/core/consent/ui.yaml`,
+drawn from the step read's typed client display (`client`) and the step's params alone (ADR-019
+Decision 6, ADR-020 §3):
+
+- **Who asks**: the client block's first text is the verified domain, in its ASCII (`xn--`) form,
+  its registrable part highlighted only where the host ends in it at a label boundary, with a
+  warning on a shared-hosting suffix; or a federation client's entity id; or "Unverified app".
+  Then where the answer goes: the redirect host, "this device" with a warning for a loopback
+  redirect, or a native app's scheme; nothing for the device grant ([#661]), which sends no code.
+  The name the client declared comes only after that, marked as given by the app, and the
+  "Newly registered app" badge while the read says it applies. No logo: none is loaded from a URL
+  a client supplied.
+- **What it asks for**: each scope with its text (or its value), the realm's sensitive and
+  dangerous flags as words, and where the tokens can be used: the resources the request named,
+  the operator's audience, or the app alone. An AI agent client is named as one in QAuth's words,
+  with how long it may keep working.
+- **The answer**: "Remember this decision", checked as the read's `remember_default` says, and Deny
+  and Allow as two submit buttons of the same size in one plain form. "Not you? Sign out" and "Use
+  another account" are shown while the read offers them.
+
+Every value from the read is shown as text: a control, format or bidirectional character is written
+out as `\u{…}`, so a name cannot reorder what is shown around it. A read without the step's params
+shows the "cannot be shown" page.
 
 ## Imports
 
@@ -216,3 +244,5 @@ which a tag rule cannot tell from the static one.
 
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#619]: https://github.com/qauth-labs/qauth/issues/619
+[#630]: https://github.com/qauth-labs/qauth/issues/630
+[#661]: https://github.com/qauth-labs/qauth/issues/661
