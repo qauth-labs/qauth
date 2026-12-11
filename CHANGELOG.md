@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The ceremony app's sign-in screens: identifier first, then the
+  password** ([#619], ADR-020 §3, ADR-017 Decision 4). The identifier step
+  asks for the email address in one field (`autocomplete="username
+  webauthn"`), and the password step for the password
+  (`autocomplete="current-password"`, pasting allowed), with an unnamed,
+  hidden username input so a password manager fills both. Both pages are
+  drawn from the step read alone, so a known and an unknown address get the
+  same page and the same markup, and a wrong password the same message for
+  any account. Both work without JavaScript. A small script from the realm
+  origin fills in the request's `login_hint` and the account the password
+  page names from the personal read, and sends the two credential forms as
+  JSON once: a throttled answer then shows the wait its `Retry-After` names
+  and an unavailable service its own message, both keeping what was typed;
+  without JavaScript those two are still the auth server's problem
+  document. "Create account", "Forgot password?", "Use another account" and
+  "Try another way" (each offered method's own form, strongest first) show
+  only while the step read offers them, and a sign-in the app asked for again
+  has its own copy. The sign-in pages' size budget allows 2,120 bytes of
+  script (two files) and 8 requests. The flow graph `core.sign-in` gets its
+  UI graph.
+- **"Not you? Sign out" and "Use another account" on the ceremony pages**
+  ([#619], [#964], [#548]). The Interaction API's answer route makes the
+  account switch for an answer whose `type` is the `identifier` step offered
+  beside a later sign-in step ("Not you?", which signs the browser out of the
+  account the screen shows) or the `add_account` marker ("Use another
+  account", which ends no session), after every check an answer gets, the
+  flow cookie and the CSRF value included. The result is the ceremony page of
+  a new interaction for the same request. `identifier` is offered once a
+  sign-in holds an identifier; `add_account` beside every step of a sign-in
+  the app asked for again over a signed-in browser, whose identifier step
+  pre-fills the signed-in account. Neither depends on the account, so the
+  alternatives are still the same for everyone before a factor succeeds.
+
 ### Changed
 
 - **The Redis client moves to ioredis 6** ([#799]). Each connection now opens

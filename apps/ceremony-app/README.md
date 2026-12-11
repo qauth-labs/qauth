@@ -168,8 +168,37 @@ The pull request that adds a screen adds its graph (ADR-021), and its page, flow
 `apps/ui-checks`.
 
 Every state of each screen's graph is to be rendered through delurio's state gallery, which is not
-built yet ([#567]). No screen and no UI graph exists yet, so there is nothing to render; the first
-screen whose graph lands after the gallery adds it.
+built yet ([#567]); the first screen whose graph lands after the gallery adds it.
+
+### Sign-in ([#619])
+
+The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
+`graphs/flows/core/sign-in/ui.yaml`:
+
+- **Identifier**: one field, `login_hint`, `autocomplete="username webauthn"`. "Create account"
+  (`register`), "Forgot password?" (`password_reset`), "I have an account" (`sign_in`) and "Use
+  another account" (`add_account`) are shown only while the step read offers them.
+- **Password**: the password (`autocomplete="current-password"`, pasting allowed), and an unnamed,
+  hidden `autocomplete="username"` input that tells a password manager which account it is for.
+  "Not you? Sign out" is the `identifier` step offered beside it: the account switch, which signs
+  the browser out of the account the page shows. A wrong password shows `invalid_credentials`,
+  the same message for any account, with the trace id.
+- **Re-authentication**: a read that offers `add_account` is a sign-in the app asked for again, and
+  the screens show their own heading and lead.
+- **Try another way**: each sign-in method the read offers beside the step, in its order (the
+  strongest first), as a disclosure that holds the method's own form. A method is listed only once
+  this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password today; passkeys,
+  TOTP and recovery codes add theirs with their screens.
+- **Slots**: `wallet` and `upstream` (`slots.tsx`), empty until those buttons move onto the app.
+
+Everything on these pages comes from the step read, which holds no personal data, so a known and
+an unknown account get the same markup. Their script, `src/enhance/sign-in.js` (loaded on these two
+steps' pages only), reads the personal read to fill in the request's `login_hint` and the account
+the password page names, and sends the two credential forms as JSON once: a throttled answer
+(`429`) shows the wait its `Retry-After` names, and a `503` or no answer the unavailable message,
+both keeping what was typed. Without JavaScript the forms post as plain HTML forms, the page does
+not say who is signing in, and a throttled or unavailable answer is the auth server's problem
+document.
 
 ## Imports
 
@@ -183,3 +212,4 @@ which a tag rule cannot tell from the static one.
 `@qauth-labs/shared-interaction-contract`; `src/contract.test.ts` holds them equal.
 
 [#567]: https://github.com/qauth-labs/qauth/issues/567
+[#619]: https://github.com/qauth-labs/qauth/issues/619
