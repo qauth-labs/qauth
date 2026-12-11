@@ -88,6 +88,23 @@
       "scriptBytes": 2120,
       "requests": 10
     },
+    "ceremony-app/recovery-code": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/recovery-code/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/recovery-code/refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/recovery-codes": { "transferBytes": 128000, "scriptBytes": 1920, "requests": 8 },
+    "ceremony-app/recovery-codes/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1920,
+      "requests": 9
+    },
     "ceremony-app/sign-out": { "transferBytes": 128000, "scriptBytes": 1560, "requests": 8 },
     "ceremony-app/sign-out/pseudo-locale": {
       "transferBytes": 163840,

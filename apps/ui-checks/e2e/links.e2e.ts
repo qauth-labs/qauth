@@ -7,7 +7,8 @@ import { APPS, askForLocale } from './targets.js';
 // A page the checks do not know is a page they never check. Every link on a registered page
 // to the app's own origin must lead to a registered page or state: its path and query as
 // pages.json lists them, or its path alone (the fragment aside). A new screen that is linked but
-// not added to pages.json fails here.
+// not added to pages.json fails here. A link that downloads a file (`download`, such as a new
+// set of recovery codes, #650) leads to no page, and is not one.
 for (const app of APPS) {
   test(`${app.project}: every linked page is in pages.json`, async ({ page }) => {
     const targets = targetsOf(app);
@@ -22,7 +23,7 @@ for (const app of APPS) {
     for (const target of targets) {
       await askForLocale(page, target);
       await openPage(page, target.url);
-      const hrefs = await page.$$eval('a[href]', (links) =>
+      const hrefs = await page.$$eval('a[href]:not([download])', (links) =>
         links.map((link) => (link as HTMLAnchorElement).href)
       );
       for (const href of hrefs) {
