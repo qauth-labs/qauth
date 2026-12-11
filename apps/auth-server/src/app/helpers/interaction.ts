@@ -455,8 +455,8 @@ export type InteractionCancelResult =
 /**
  * The alternative a user switch was asked for with (#548): `identifier` is
  * "Not you?" (beside the account chooser, "Use another account"), and
- * `add_account` is "Use another account" beside a sign-in asked for again,
- * which ends no session (`interaction-switch.ts`).
+ * `add_account` is "Use another account" beside a consent or a sign-in asked for
+ * again, which ends no session (`interaction-switch.ts`).
  */
 export type { InteractionSwitchSignal } from './interaction-switch';
 
@@ -1627,7 +1627,7 @@ async function settleAnswer(
     flowBinding: flowBindingOf(secret),
     revision: taken.revision + 1,
   };
-  // As at a next step: the rules offer nobody a switch once someone signed in.
+  // As at a next step: once someone signed in, the switch leaves that account.
   const next: InteractionRecord = { ...drafted, step: withSwitchAlternatives(drafted) };
   const written = await writeInteractionState(redis, bound.idHash, next);
   settled.done = true;
@@ -2023,7 +2023,7 @@ async function forgetSwitchedSessions(
  *   when none is left (#548), and `interaction.cancelled` records it
  *   (`sessionEnded`), about that account.
  * - "Use another account" (#548), at the `select_account` step, or with the
- *   `add_account` signal beside a sign-in asked for again: no session ends,
+ *   `add_account` signal beside a consent or a sign-in asked for again: no session ends,
  *   and the browser's accounts stay signed in.
  *
  * A switch while the screen shows no account with a session the interaction

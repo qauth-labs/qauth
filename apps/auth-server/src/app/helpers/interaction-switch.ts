@@ -17,24 +17,29 @@ import {
  * `switchInteractionUser` (`interaction.ts`), which the Interaction API's
  * answer route calls (`routes/interaction-api.ts`).
  *
- * - `identifier`, "Not you?": beside every step of a sign-in in progress
- *   once its screen can show an account, that is once the engine's
- *   transaction holds an identifier or a subject; never beside the identifier
- *   step itself, nor beside a step of a registration or a password reset
- *   (the transaction's `flow`).
+ * - `identifier`, "Not you?": beside every step once its screen can show an
+ *   account, as the `identifier` step's contract says: beside a sign-in's
+ *   step once the engine's transaction holds an identifier or a subject,
+ *   beside every step after someone signed in during the interaction, and
+ *   beside the consent, which is for the signed-in user. Never beside the
+ *   identifier step itself, nor beside a step of a registration or a password
+ *   reset (the engine transaction's `flow`). The switch ends the sessions of
+ *   the account the screen shows (#896, #964; `switchInteractionUser`).
  * - `add_account`, "Use another account": beside every step of a sign-in the
  *   request asks for again over a browser that was already signed in
- *   ({@link asksForSignInAgain}), its identifier step included: the ceremony
- *   app reads it among the identifier step's alternatives as the signal for
- *   its re-authentication variant.
+ *   ({@link asksForSignInAgain}), its identifier step and the steps after
+ *   the sign-in included, and beside every consent, which is for a signed-in
+ *   user, as the `add_account` path marker's contract says. The ceremony app reads it among the identifier step's
+ *   alternatives as the signal for its re-authentication variant. It ends no
+ *   session.
  *
- * Neither is offered on an interaction of another purpose, nor once someone
- * signed in during the interaction, nor beside a step that is not one of the
- * sign-in (the consent, the account chooser, the `upstream_link` choice), nor
- * on a sign-in to link an upstream account (#670), a request that asks for a
- * set-up (`qauth_action`, #1108) or a registration (`prompt=create`, #640):
- * a switch starts the request's sign-in again from nothing, and would drop
- * what those interactions hold.
+ * Neither is offered on an interaction of another purpose, nor beside the
+ * account chooser (which offers "Use another account" as its own
+ * `identifier` alternative) or the `upstream_link` choice, nor on a sign-in
+ * to link an upstream account (#670), a request that asks for a set-up
+ * (`qauth_action`, #1108) or a registration (`prompt=create`, #640): a
+ * switch starts the request's sign-in again from nothing, and would drop what
+ * those interactions hold.
  *
  * Before a first factor succeeds, a step's alternatives are the same for
  * every account (ADR-017 Decision 4): these read the request, the session the
@@ -65,13 +70,15 @@ const SIGNAL_STEPS: Readonly<Record<InteractionSwitchSignal, string>> = Object.f
 /** The most alternatives a step lists (the contract; `interactionStepSchema`). */
 const MAX_ALTERNATIVES = 15;
 
+/** The consent step (#629). */
+const CONSENT_STEP = stepUrn('consent');
+
 /**
- * The steps of an authorization request's interaction that are not steps of
- * its sign-in: the consent (#629), the account chooser (#658) and the choice
- * of what an upstream identity joins (#670).
+ * The steps that offer no switch of these rules: the account chooser (#658),
+ * which offers its own, and the choice of what an upstream identity joins
+ * (#670), which only an interaction that holds an upstream link shows.
  */
-const NOT_SIGN_IN_STEPS: readonly string[] = Object.freeze([
-  stepUrn('consent'),
+const NO_SWITCH_STEPS: readonly string[] = Object.freeze([
   SELECT_ACCOUNT_STEP,
   stepUrn('upstream_link'),
 ]);
@@ -118,15 +125,23 @@ export function switchSignalsOf(record: InteractionRecord): InteractionSwitchSig
   if (record.upstreamLink !== undefined || asksForSetUp(request) || request.prompt === 'create') {
     return [];
   }
-  if (NOT_SIGN_IN_STEPS.includes(step.name)) return [];
-  // Someone signed in during the interaction: its sign-in is over.
-  if (record.transaction.userId !== undefined) return [];
+  if (NO_SWITCH_STEPS.includes(step.name)) return [];
   // A registration (#640) or a password reset (#642): no account to leave.
   if (signIn !== null && signIn.flow !== undefined) return [];
+  // The consent is for a signed-in user (#628), whether the browser carried
+  // the session in or signed in during the interaction: "Not you?" leaves
+  // that account, "Use another account" keeps it signed in.
+  if (step.name === CONSENT_STEP) return ['identifier', 'add_account'];
   const signals: InteractionSwitchSignal[] = [];
+  // Someone signed in during the interaction, or the sign-in in progress
+  // holds an identifier or a subject: the screen can show an account. Before
+  // a first factor that is any identifier the person gave, known or not.
   const showsAccount =
-    signIn !== null && (signIn.identifier !== undefined || signIn.subject !== undefined);
+    record.transaction.userId !== undefined ||
+    (signIn !== null && (signIn.identifier !== undefined || signIn.subject !== undefined));
   if (step.name !== IDENTIFIER_STEP && showsAccount) signals.push('identifier');
+  // A sign-in asked for again: beside each of its steps, and beside a step
+  // after it in the interaction.
   if (
     asksForSignInAgain({ request, carried: record.carriedSession !== undefined, linking: false })
   ) {

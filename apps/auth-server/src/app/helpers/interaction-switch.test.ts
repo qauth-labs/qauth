@@ -107,6 +107,54 @@ describe('the switch signals (#619)', () => {
     expect(offeredSwitchSignals(passkeyFirst)).toEqual([]);
   });
 
+  it('offers both beside a consent, carried in or after a sign-in in the interaction (#629)', () => {
+    const consent = { name: stepUrn('consent'), params: {}, alternatives: [] };
+    const signedIn = { userId: '11111111-1111-4111-8111-111111111111', amr: ['pwd'] };
+    expect(
+      withSwitchAlternatives(
+        record({ step: consent, transaction: signedIn, signInTransaction: null })
+      ).alternatives
+    ).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT_STEP]);
+    expect(
+      withSwitchAlternatives(
+        record({
+          step: consent,
+          transaction: signedIn,
+          signInTransaction: null,
+          carriedSession: undefined,
+        })
+      ).alternatives
+    ).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT_STEP]);
+  });
+
+  it('offers "Not you?" beside a step after a sign-in, and "Use another account" only when it was asked for again', () => {
+    const later = {
+      step: { name: stepUrn('totp_setup'), params: {}, alternatives: [] },
+      transaction: { userId: '11111111-1111-4111-8111-111111111111', amr: ['pwd'] },
+      signInTransaction: null,
+    };
+    expect(withSwitchAlternatives(record(later)).alternatives).toEqual([
+      IDENTIFIER_STEP,
+      ADD_ACCOUNT_STEP,
+    ]);
+    expect(
+      withSwitchAlternatives(record({ ...later, carriedSession: undefined })).alternatives
+    ).toEqual([IDENTIFIER_STEP]);
+  });
+
+  it('offers nothing beside a consent of a registration (prompt=create)', () => {
+    const consent = {
+      step: { name: stepUrn('consent'), params: {}, alternatives: [] },
+      transaction: { userId: '11111111-1111-4111-8111-111111111111', amr: ['pwd'] },
+      signInTransaction: null,
+    };
+    expect(
+      withSwitchAlternatives(
+        record({ ...consent, request: { ...record().request, prompt: 'create' } })
+      ).alternatives
+    ).toEqual([]);
+  });
+
   it('reads only the signals the step lists as offered', () => {
     expect(offeredSwitchSignals(record())).toEqual([]);
     const written = record();

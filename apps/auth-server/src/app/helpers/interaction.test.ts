@@ -114,6 +114,11 @@ const SELECT_ACCOUNT_STEP: InteractionStep = {
 const CONSENT_STEP: InteractionStep = { name: stepUrn('consent'), params: {}, alternatives: [] };
 const IDENTIFIER: InteractionStep = { name: IDENTIFIER_STEP, params: {}, alternatives: [] };
 const ADD_ACCOUNT = stepUrn('add_account');
+/** The consent as the record holds it: with "Not you?" and "Use another account" (#619). */
+const OFFERED_CONSENT: InteractionStep = {
+  ...CONSENT_STEP,
+  alternatives: [IDENTIFIER_STEP, ADD_ACCOUNT],
+};
 
 /** A decision as a test sends it in a request body. */
 type DecisionSpec =
@@ -995,7 +1000,7 @@ describe('answers (#592)', () => {
     const results = [first.json(), second.json()] as { kind: string }[];
     expect(results.map((result) => result.kind).sort()).toEqual(['stale', 'step']);
     const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
-    expect(read.json()).toMatchObject({ step: CONSENT_STEP, revision: 1 });
+    expect(read.json()).toMatchObject({ step: OFFERED_CONSENT, revision: 1 });
   });
 
   it('refuses an answer to a step view that is no longer current, and keeps the state', async () => {
@@ -1875,7 +1880,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     // The switch did not go on: the interaction waits at its step, the later
     // session is live and the browser keeps its cookie.
     expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-      step: CONSENT_STEP,
+      step: OFFERED_CONSENT,
       revision: 1,
     });
     expect(harness.sessions.service.sessions.has(later.sid)).toBe(true);
@@ -1901,7 +1906,7 @@ describe("the user switch ends the first user's browser session (#896)", () => {
     // Nothing moved: the interaction waits at its step with its session, and
     // the browser keeps both cookies.
     expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-      step: CONSENT_STEP,
+      step: OFFERED_CONSENT,
       revision: 1,
     });
     expect(harness.sessions.service.sessions.has(sid)).toBe(true);
@@ -2468,25 +2473,39 @@ describe('the switch the Interaction API makes (#619)', () => {
       }
     });
 
-    it('offers neither once someone signed in during the interaction, nor beside a consent', async () => {
+    it('offers both beside a step after a sign-in asked for again, and "Not you?" after any sign-in', async () => {
       const { owner, session } = await signedInBrowser(USER_A);
-      const id = await owner.start({
+      const again = await owner.start({
         step: IDENTIFIER,
         carriedSession: { userId: USER_A, sid: session.sid },
       });
-      await owner.answer(id, 0, {
+      await owner.answer(again, 0, {
         kind: 'authenticated',
         userId: USER_A,
         amr: ['pwd'],
         step: { name: stepUrn('totp_setup'), params: {}, alternatives: [] },
       });
-      expect(await alternativesOf(owner, id)).toEqual([]);
+      expect(await alternativesOf(owner, again)).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT]);
+
+      const fresh = new Browser();
+      const id = await fresh.start({ step: IDENTIFIER });
+      await fresh.answer(id, 0, {
+        kind: 'authenticated',
+        userId: USER_B,
+        amr: ['pwd'],
+        step: { name: stepUrn('totp_setup'), params: {}, alternatives: [] },
+      });
+      expect(await alternativesOf(fresh, id)).toEqual([IDENTIFIER_STEP]);
+    });
+
+    it('offers both beside a consent, which is for a signed-in user (#629)', async () => {
+      const { owner, session } = await signedInBrowser(USER_A);
       const consent = await owner.start({
         step: CONSENT_STEP,
         transaction: { userId: USER_A, sid: session.sid, amr: [] },
         carriedSession: { userId: USER_A, sid: session.sid },
       });
-      expect(await alternativesOf(owner, consent)).toEqual([]);
+      expect(await alternativesOf(owner, consent)).toEqual([IDENTIFIER_STEP, ADD_ACCOUNT]);
     });
 
     it('offers neither on the account page’s sign-in (#844)', async () => {
@@ -2727,7 +2746,7 @@ describe('a finish needs the browser session its sign-in started (#963)', () => 
       // Nothing was written and the turn is back: the interaction waits at
       // its step, every finish is refused, and a cancel still ends it.
       expect((await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`)).json()).toMatchObject({
-        step: CONSENT_STEP,
+        step: OFFERED_CONSENT,
         revision: 1,
       });
       expect((await finish(owner, id)).statusCode).toBe(410);
