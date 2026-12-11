@@ -726,8 +726,9 @@ export async function signOutBrowserAccount(
 
 /**
  * Thrown by {@link signOutAllBrowserAccounts} when a session of the browser
- * could not be ended (#548): `ended` lists those that were. The caller must
- * not report the browser signed out of every account.
+ * could not be ended (#548), or its cookie could not be checked yet (#708):
+ * `ended` lists those that were. The caller must not report the browser
+ * signed out of every account.
  */
 export class BrowserSignOutIncompleteError extends Error {
   override readonly name = 'BrowserSignOutIncompleteError';
@@ -752,7 +753,9 @@ export class BrowserSignOutIncompleteError extends Error {
  * @returns the sessions it ended, with their accounts
  * @throws {BrowserSignOutIncompleteError} when a session could not be ended:
  *   the others were, and the cookie is left as it was, so a sign-out tried
- *   again finds the rest (the next read drops the ended ones)
+ *   again finds the rest (the next read drops the ended ones); with none
+ *   ended, when the cookie names a key this process has not read yet, so the
+ *   accounts it may list are unknown (#708)
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function signOutAllBrowserAccounts(
@@ -765,7 +768,11 @@ export async function signOutAllBrowserAccounts(
   if (raw === undefined) return [];
   const cookie = await inspectSessionCookie(fastify, realmId, raw);
   if (cookie.contents === null) {
-    if (cookie.clear) clearSessionCookie(reply);
+    // A cookie that names a key this process has not read yet may list
+    // accounts that would stay signed in: the sign-out fails and keeps it,
+    // rather than report the browser signed out of them (#708).
+    if (!cookie.clear) throw new BrowserSignOutIncompleteError([]);
+    clearSessionCookie(reply);
     return [];
   }
   const ended: { sid: string; userId: string }[] = [];
