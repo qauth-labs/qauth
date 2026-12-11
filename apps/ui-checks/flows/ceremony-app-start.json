@@ -1,6 +1,6 @@
 {
   "page": "ceremony-app/start",
-  "description": "Password sign-in with JavaScript off (#619): the identifier step at the contract's example interaction, then the password step, where a wrong password brings the step back with the message that is the same for every account, and the right one sends the browser to the client. The stub Interaction API answers each post with a 303, as the auth server answers a form post.",
+  "description": "Password sign-in with JavaScript off (#619): the identifier step at the contract's example interaction, then the password step, where a wrong password brings the step back with the message that is the same for every account, and the right one sends the browser to the client. The stub Interaction API answers each post with a 303, and the last one, which leaves the realm origin, with the page that leads on to the client, as the auth server answers a form post.",
   "steps": [
     { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
     { "expect": { "heading": "Sign in" } },

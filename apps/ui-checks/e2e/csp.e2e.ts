@@ -80,6 +80,27 @@ test.describe('the sign-in script', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 
+  // Without JavaScript the forms post as plain forms, and the policy is enforced here (the no-js
+  // suite bypasses it): the last answer, which leaves the realm origin, must not be a `303` the
+  // page's `form-action 'self'` refuses, but a page of the origin that leads on (#619).
+  test('lets a sign-in without JavaScript reach the client', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(start.url);
+      await page.getByLabel('Email address').fill('alice@example.com');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enter your password');
+      await page.getByLabel('Password', { exact: true }).fill('correct horse battery staple');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Signed in to the example client'
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
   test('signs in through the password page to the client', async ({ page }) => {
     const policy = await watchPolicy(page);
     await page.goto(start.url, { waitUntil: 'networkidle' });

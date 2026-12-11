@@ -26,7 +26,10 @@
  * It answers what the sign-in screens post, as a stateless stand-in: a form
  * post gets a `303`, and a JSON answer the `redirect` result to the same
  * page, since the stub keeps no interaction's step from one request to the
- * next. An answer is checked as the API checks one: the step's CSRF value,
+ * next. A form post whose answer leaves the realm origin (the client) gets
+ * the page that leads on to it instead, as the auth server answers one
+ * (`leave-page.ts`): a `303` there is refused by the page's
+ * `form-action 'self'` in Chromium and WebKit. An answer is checked as the API checks one: the step's CSRF value,
  * and a `type` that is the step or an alternative the read offers.
  *
  * - The identifier: `throttled@example.com` is throttled (`429`, with
@@ -251,8 +254,27 @@ async function answer(
     response.end(JSON.stringify({ result: 'redirect', location: outcome.location }));
     return;
   }
+  if (/^https?:\/\//.test(outcome.location)) {
+    response.writeHead(200, {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    });
+    response.end(leavePage(outcome.location));
+    return;
+  }
   response.writeHead(303, { location: outcome.location });
   response.end();
+}
+
+/** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
+function leavePage(href: string): string {
+  const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+    `<meta name="referrer" content="no-referrer"><meta http-equiv="refresh" content="0; url=${url}">` +
+    `<title>Continue</title></head><body><main><p><a href="${url}" rel="noreferrer">Continue</a></p></main></body></html>`
+  );
 }
 
 /** The stub's server, not yet listening. */
