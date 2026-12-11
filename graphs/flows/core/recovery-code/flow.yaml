@@ -1,7 +1,7 @@
 # Recovery codes (F2c, #649; ADR-017 Decisions 4, 7 and 8, ADR-018 §3): a recovery code redeemed on the hosted pages
 # in place of a lost factor, after the first factor, and a new set shown once. Written before the code (status:
 # proposed), as ADR-021 Decision 4 asks of a new core flow. The sign-in engine (flows/core/sign-in) runs it at rule 8;
-# the CER issue adds the screens (ui.yaml).
+# ui.yaml draws its two screens (#650).
 #
 # - Like the sign-in engine, this flow has no screen and no HTTP route of its own: a transport calls the engine once a
 #   round, and every round runs the sign-in's rules up to rule 8 first (the policy, the limiters, the request checks,
@@ -12,6 +12,10 @@
 #   only each code's salted hash from the password hasher (Argon2id); the transaction never holds a code. A code is
 #   checked against every unused hash of the set, padded to 10 with a decoy so the time says nothing of how many are
 #   left, and marked used in the same write that takes it: a code works once.
+# - A new set's codes wait, as the recovery_codes step's personal data, for one read (#650): the first of the page's
+#   personal read and the download takes them, and the interaction keeps them no longer. A later read, such as after a
+#   reload, is refused with already_shown, and the step read says the set was shown. This is a read of the Interaction
+#   API, not a round: it changes neither the step nor its CSRF value, and the answer that confirms the set is the same.
 # - A redeemed code stands in for the factor rule 8 asks for: the strongest bound factor (the downgrade rule), a
 #   second factor the MFA policy requires, or the factor beyond the password a forced update needs. It adds no amr
 #   value, never mfa, and never moves auth_time, so it never meets an MFA policy: the person binds a new second factor
@@ -150,6 +154,9 @@ context:
   floorWaited: { values: [false, true], initial: false }
   # a new set replaced the account's, and its codes go to this round's answer alone
   setIssued: { values: [false, true], initial: false }
+  # the page's script or the download took the set's codes (#650): no read gives them again, and the step read says
+  # shown
+  codesShown: { values: [false, true], initial: false }
   # the account holds a set the person confirmed they saved: the one this transaction showed, or one another sign-in
   # of the account showed and the person confirmed meanwhile
   setConfirmed: { values: [false, true], initial: false }
@@ -169,6 +176,7 @@ guards:
   changed: 'accountChanged'
   mfa: 'mfaRequired'
   noSetOwed: 'not setOwed or codeTaken'
+  shownBefore: 'codesShown'
 
 effects:
   # each round starts with nothing done
@@ -184,7 +192,9 @@ effects:
   noticeCeiling: { set: { ceilingNoticed: true } }
   audit: { set: { audited: true } }
   waitFloor: { set: { floorWaited: true } }
-  issueSet: { set: { setIssued: true } }
+  # a new set's codes have not been shown yet
+  issueSet: { set: { setIssued: true, codesShown: false } }
+  showCodes: { set: { codesShown: true } }
   confirmSet: { set: { setConfirmed: true } }
   # another sign-in's set, which the person confirmed meanwhile, stays: nothing is written
   keepConfirmedSet: { set: { setConfirmed: true } }
@@ -443,8 +453,9 @@ states:
   offeringSet:
     title: Show the new set once
     description: >-
-      The recovery_codes step with the set's 10 codes as its personal data. Nothing keeps them: a round that brings
-      no confirmation gets a new set, which replaces this one.
+      The recovery_codes step with the set's 10 codes as its personal data, until one read takes them: the page's
+      personal read or the download (#650). Nothing keeps them after that, and a round that brings no confirmation
+      gets a new set, which replaces this one.
     response:
       kind: step
       body:
@@ -452,6 +463,17 @@ states:
         alternatives: []
         personal: { codes: 'the 10 codes, in four groups of four base32 characters' }
     on:
+      SHOW:
+        - guard: shownBefore
+          target: offeringSet
+          say: >-
+            a read after the codes were taken, such as a reload: refused with already_shown, and the step read says
+            shown; the step and its CSRF value stay
+        - target: offeringSet
+          effect: [showCodes]
+          say: >-
+            the page's script reads the codes, or the person downloads them as a file: the first read takes them, and
+            the interaction keeps them no longer
       CONFIRM:
         target: completed
         effect: [newRound, confirmSet, audit, waitFloor]
@@ -579,6 +601,9 @@ assertions:
   - id: a-new-set-is-confirmed
     never: "state == 'completed' and setIssued and not setConfirmed"
     say: 'A sign-in that issued a set completes only once the person confirmed they saved it'
+  - id: only-a-new-set-is-shown
+    never: 'codesShown and not setIssued'
+    say: 'The codes shown are those of a set this transaction issued, and a new set waits for its own read'
   - id: every-refusal-is-audited
     never: "state in ['codeRefused', 'lockedOut', 'ended', 'answerRefused'] and not audited"
     say: 'Every refused or ended answer writes an audit record under the subject'
