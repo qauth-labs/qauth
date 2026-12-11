@@ -33,17 +33,6 @@
     .catch(() => {
       // No personal data: the page stays as the server drew it.
     });
-  // "Send a new code": disabled until the read's resend_after has passed, then the wait goes.
-  for (const button of document.querySelectorAll('[data-resend-after]')) {
-    const wait = +button.dataset.resendAfter;
-    if (!(wait > 0)) continue;
-    button.disabled = true;
-    setTimeout(() => {
-      button.disabled = false;
-      button.removeAttribute('aria-describedby');
-      button.form.querySelector('[data-resend-wait]')?.setAttribute('hidden', '');
-    }, wait * 1000);
-  }
   let busy;
   for (const form of forms) {
     const alerts = form.querySelectorAll('[data-answer-alert]');

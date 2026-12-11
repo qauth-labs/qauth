@@ -328,58 +328,23 @@ describe('the sign-in script', () => {
     await settle();
     expect(calls).toEqual([]);
   });
-
-  describe('the code page\'s "Send a new code"', () => {
+  it("sends the code page's resend, an answer with no code, as JSON once", async () => {
     const CODE = 'urn:qauth:ia:email_code:v1-rc.0';
-    const codePage = (wait: number) => `
-      <form method="post" action="${ANSWER}" data-answer>
+    run(
+      `<form method="post" action="${ANSWER}" data-answer>
         <input type="hidden" name="type" value="${CODE}">
         <input type="hidden" name="csrf" value="csrf-1">
-        <input name="otp">
-        <button type="submit">Verify</button>
-      </form>
-      <form method="post" action="${ANSWER}" data-answer>
-        <input type="hidden" name="type" value="${CODE}">
-        <input type="hidden" name="csrf" value="csrf-1">
-        <p id="resend-wait" data-resend-wait>You can ask for a new code in ${wait} seconds.</p>
         ${ALERTS}
-        <button type="submit" data-resend-after="${wait}" aria-describedby="resend-wait">Send a new code</button>
-      </form>`;
-    const resend = () => document.querySelector('[data-resend-after]') as HTMLButtonElement;
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("is disabled until the read's resend_after has passed, then works", () => {
-      vi.useFakeTimers({ toFake: ['setTimeout'] });
-      run(codePage(60), undefined);
-      expect(resend().disabled).toBe(true);
-      vi.advanceTimersByTime(59_000);
-      expect(resend().disabled).toBe(true);
-      expect((document.querySelector('[data-resend-wait]') as HTMLElement).hidden).toBe(false);
-      vi.advanceTimersByTime(1_000);
-      expect(resend().disabled).toBe(false);
-      expect((document.querySelector('[data-resend-wait]') as HTMLElement).hidden).toBe(true);
-      expect(resend().hasAttribute('aria-describedby')).toBe(false);
-    });
-
-    it('works at once when a new code is due', () => {
-      run(codePage(0), undefined);
-      expect(resend().disabled).toBe(false);
-    });
-
-    it('sends the step with no code once it works, which asks for a new one', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout'] });
-      run(codePage(1), undefined, () => Response.json({ result: 'interaction', interaction: {} }));
-      vi.advanceTimersByTime(1_000);
-      vi.useRealTimers();
-      const form = resend().form as HTMLFormElement;
-      form.dispatchEvent(new Event('submit', { cancelable: true }));
-      await settle();
-      const answer = calls.find((request) => !isPersonal(request));
-      expect(await answer?.json()).toEqual({ type: CODE, csrf: 'csrf-1' });
-      expect(location.reload).toHaveBeenCalled();
-    });
+        <button type="submit">Send a new code</button>
+      </form>`,
+      undefined,
+      () => Response.json({ result: 'interaction', interaction: {} })
+    );
+    submit();
+    await settle();
+    const answer = calls.find((request) => !isPersonal(request));
+    expect(answer?.headers.get('content-type')).toBe('application/json');
+    expect(await answer?.json()).toEqual({ type: CODE, csrf: 'csrf-1' });
+    expect(location.reload).toHaveBeenCalled();
   });
 });

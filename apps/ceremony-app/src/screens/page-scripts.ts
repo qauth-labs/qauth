@@ -1,4 +1,4 @@
-import { CHALLENGE_SCRIPT_URL, SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
+import { CHALLENGE_SCRIPT_URL, RESEND_SCRIPT_URL, SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { CONSENT_STEP } from './consent/steps';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
 import {
@@ -32,12 +32,19 @@ export interface PageScript {
 
 /**
  * The scripts the page of `step` names in its head, beside the theme's, which
- * every page names: the sign-in script for the steps above, the bot
- * challenge's (`enhance/challenge.js`) for the `captcha` step, and none for
+ * every page names: the sign-in script for the steps above, and after it the
+ * resend timer (`enhance/resend.js`) on the `email_code` page; the bot
+ * challenge's (`enhance/challenge.js`) for the `captcha` step; and none for
  * any other. The start page's route asks for them only when the app shows a
- * screen for the step; its error page loads neither.
+ * screen for the step; its error page loads none.
  */
 export function pageScripts(step: string): readonly PageScript[] {
+  if (step === EMAIL_CODE_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: RESEND_SCRIPT_URL, defer: true },
+    ];
+  }
   if (SIGN_IN_SCRIPT_STEPS.has(step)) return [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
   if (step === CAPTCHA_STEP) return [{ src: CHALLENGE_SCRIPT_URL, defer: true }];
   return [];

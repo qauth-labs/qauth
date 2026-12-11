@@ -7,6 +7,7 @@ vi.mock('../../enhance/scripts', () => ({
   THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
+  RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
@@ -178,7 +179,10 @@ describe('the email-code screen', () => {
     expect(field).toContain('required=""');
     expect(field).toContain('aria-describedby="otp-hint"');
     expect(code).toContain('8 digits. The code works for 10 minutes.');
-    expect(scripts(html)).toEqual(['/ui/assets/sign-in-S1gN1nHa.js']);
+    expect(scripts(html)).toEqual([
+      '/ui/assets/sign-in-S1gN1nHa.js',
+      '/ui/assets/resend-R3s3nDhA.js',
+    ]);
 
     // The resend answers the same step with no code, which asks for a new one.
     expect(resend).not.toContain('name="otp"');

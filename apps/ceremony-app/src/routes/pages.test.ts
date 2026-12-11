@@ -25,6 +25,7 @@ vi.mock('../enhance/scripts', () => ({
   THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
+  RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
 }));
 const THEME_SCRIPT = '/ui/assets/theme-T3sTHa5h.js';
 const SIGN_IN_SCRIPT = '/ui/assets/sign-in-S1gN1nHa.js';

@@ -1,4 +1,5 @@
 import challengeScript from './challenge.js?url';
+import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
 import themeScript from './theme.js?url';
 
@@ -55,11 +56,6 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   `503` or no answer at all shows the unavailable one, both keeping what
  *   was typed; anything else (the next step, an ended interaction, a stale
  *   view) reloads the page, which reads the step as it now is.
- * - It keeps a button marked `data-resend-after` (the code page's "Send a new
- *   code") disabled for that many seconds, the read's `resend_after`, then
- *   enables it and hides the line that says when it works
- *   (`data-resend-wait`).
- *
  * Without it every form still posts as a plain HTML form, and the auth server
  * answers with a `303`. A throttled or unavailable answer is then the auth
  * server's problem document, with no page of the app's own.
@@ -84,3 +80,15 @@ export const SIGN_IN_SCRIPT_URL: string = signInScript;
  * nothing of any other host (ADR-019 Decision 5).
  */
 export const CHALLENGE_SCRIPT_URL: string = challengeScript;
+
+/**
+ * The URL of the code page's resend script (`resend.js`), named in the head of
+ * the `email_code` step's page alone, after the sign-in script (#644). It
+ * keeps the button marked `data-resend-after` ("Send a new code") disabled for
+ * that many seconds, the read's `resend_after`, then enables it, drops its
+ * `aria-describedby` and hides the line that says when it works
+ * (`data-resend-wait`). A file of its own, so the sign-in pages that have no
+ * code do not load it. Without JavaScript the button stays enabled, and the
+ * engine answers a resend that is not due with the same step and no mail.
+ */
+export const RESEND_SCRIPT_URL: string = resendScript;
