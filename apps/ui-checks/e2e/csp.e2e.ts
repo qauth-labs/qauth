@@ -231,7 +231,7 @@ test.describe('the sign-up screens', () => {
     const policy = await watchPolicy(page);
     await page.goto(challenge.url, { waitUntil: 'networkidle' });
     const next = page.getByRole('button', { name: 'Continue' });
-    await expect(page.getByRole('status')).toHaveText('Done. Press Continue.');
+    await expect(page.locator('[data-challenge-status]')).toHaveText('Done. Press Continue.');
     await expect(next).toBeEnabled();
     await expect(page.locator('[data-challenge-broken]')).toBeHidden();
     const violations = await policy.read();
