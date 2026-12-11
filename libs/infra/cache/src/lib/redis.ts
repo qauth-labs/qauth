@@ -184,8 +184,24 @@ export function isRedisConnected(redis: CacheClient): boolean {
 /**
  * Close Redis connection
  *
+ * A ready client sends `QUIT`, so the replies still due arrive first. Any
+ * other client (reconnecting to a Redis that went away, or never connected)
+ * is dropped at once, failing the commands it queued meanwhile: its `QUIT`
+ * would wait behind them for the reconnect backoff and then fail with them
+ * once the client gives up on them (`MaxRetriesPerRequestError`), failing
+ * the shutdown that called it (#799).
+ *
  * @param redis - Redis client instance to close
  */
 export async function closeRedis(redis: CacheClient): Promise<void> {
-  await redis.quit();
+  if (redis.status !== 'ready') {
+    redis.disconnect();
+    return;
+  }
+  try {
+    await redis.quit();
+  } catch {
+    // The connection went down while `QUIT` waited: drop it.
+    redis.disconnect();
+  }
 }

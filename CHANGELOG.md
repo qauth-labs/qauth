@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or Redis Cloud, can move the client to a new endpoint before planned
   maintenance; a server that does not refuses the registration and nothing
   changes. An error no longer carries the password of the command it names.
+  A node that shuts down while Redis is unreachable now drops the connection
+  at once; it used to wait out the reconnect backoff and, with commands
+  queued, fail its shutdown.
 
 ### Security
 
