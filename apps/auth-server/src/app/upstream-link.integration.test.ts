@@ -40,6 +40,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 import { softPasskey } from '../testing/soft-passkey';
 import type { BackgroundTasks } from './helpers/background-tasks';
@@ -477,8 +478,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
     const ceremony = await get(jar, authorizeUrl());
     expect(ceremony.statusCode, withServerLog(ceremony.body)).toBe(302);
     const done = await signInWithPassword(jar, ceremonyIdOf(ceremony.headers['location']));
-    expect(done.statusCode, withServerLog(done.body)).toBe(303);
-    codeAt(done.headers['location']);
+    codeAt(leavePageTarget(done));
     expect(jar.get(SESSION_COOKIE)).toBeDefined();
   }
 
@@ -546,8 +546,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
     type = HOME_TYPE
   ): Promise<LightMyRequestResponse> {
     const picked = await answer(jar, id, UPSTREAM, { provider: type });
-    expect(picked.statusCode, withServerLog(picked.body)).toBe(303);
-    const providerRequest = new URL(String(picked.headers['location']));
+    const providerRequest = new URL(leavePageTarget(picked));
     expect(`${providerRequest.origin}${providerRequest.pathname}`).toBe(
       provider.authorizationEndpoint
     );
@@ -761,8 +760,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       const done = await answer(jar, id, PASSWORD, { password: E2E_PASSWORD });
 
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      codeAt(done.headers['location']);
+      codeAt(leavePageTarget(done));
       const credential = await upstreamCredentialOf();
       expect(credential?.userId).toBe(ownerId);
       expect(credential?.credentialData).toEqual({
@@ -815,8 +813,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       const created = await answer(jar, id, UPSTREAM_LINK, { decision: 'create' });
 
-      expect(created.statusCode, withServerLog(created.body)).toBe(303);
-      codeAt(created.headers['location']);
+      codeAt(leavePageTarget(created));
       expect(await users()).toBe(usersBefore + 1);
       expect((await upstreamCredentialOf())?.userId).not.toBe(ownerId);
       expect(await events(LINKED)).toEqual([]);
@@ -842,8 +839,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
 
       const done = await signInWithPassword(jar, id);
 
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      codeAt(done.headers['location']);
+      codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([ownerId]);
       await expectMail(EMAIL, 'upstream_linked');
@@ -875,8 +871,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(next.step).toBe(PASSWORD);
       const done = await answer(jar, started.interactionId, PASSWORD, { password: E2E_PASSWORD });
 
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      codeAt(done.headers['location']);
+      codeAt(leavePageTarget(done));
       expect(await upstreamCredentials()).toBe(0);
       expect(await events(LINKED)).toEqual([]);
       expect(await events(LINK_FAILED)).toEqual([]);
@@ -1069,7 +1064,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(await upstreamCredentials()).toBe(0);
 
       const done = await signInWithPassword(jar, id);
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
+      codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
     });
 
@@ -1087,7 +1082,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
       await chooseLink(jar, choosing);
       expect(await upstreamCredentials()).toBe(0);
       const done = await signInWithPassword(jar, choosing);
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
+      codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
     });
   });
@@ -1121,8 +1116,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
         payload: new URLSearchParams({ csrf: (await read(id)).csrf }).toString(),
       });
       jar.absorb(cancelled.headers['set-cookie']);
-      expect(cancelled.statusCode, withServerLog(cancelled.body)).toBe(303);
-      const back = new URL(String(cancelled.headers['location']));
+      const back = new URL(leavePageTarget(cancelled));
       expect(`${back.origin}${back.pathname}`).toBe(REDIRECT_URI);
       expect(back.searchParams.get('error')).toBe('access_denied');
       expect(back.searchParams.get('code')).toBeNull();
@@ -1220,8 +1214,7 @@ describe('linking an upstream account to an existing one (#670, real containers)
       expect(second.step).toBe(TOTP);
       expect(await upstreamCredentials()).toBe(0);
       const done = await answer(jar, id, TOTP, { otp: totpCodeAt(secret, Date.now()) });
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
-      codeAt(done.headers['location']);
+      codeAt(leavePageTarget(done));
       expect((await upstreamCredentialOf())?.userId).toBe(ownerId);
     });
   });
@@ -1677,16 +1670,16 @@ describe('linking an upstream account to an existing one (#670, real containers)
           rpId: String(request.rpId),
         }),
       });
-      expect(done.statusCode, withServerLog(done.body)).toBe(303);
+      let target = formAnswerTarget(done);
       // A first sign-in that proves the passkey shows the account its recovery set.
-      if (!String(done.headers['location']).startsWith(REDIRECT_URI)) {
+      if (!target.startsWith(REDIRECT_URI)) {
         expect((await read(id)).step).toBe(RECOVERY_CODES);
         expect(await upstreamCredentials()).toBe(0);
         done = await answer(jar, id, RECOVERY_CODES, { acknowledged: 'true' });
-        expect(done.statusCode, withServerLog(done.body)).toBe(303);
+        target = leavePageTarget(done);
       }
 
-      codeAt(done.headers['location']);
+      codeAt(target);
       expect((await upstreamCredentialOf())?.userId).toBe(owner.id);
       expect((await events(LINKED)).map((event) => event.subject_id)).toEqual([owner.id]);
     });

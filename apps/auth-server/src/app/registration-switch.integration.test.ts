@@ -23,6 +23,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 
 /**
  * THE SWITCH BETWEEN A SIGN-IN AND A REGISTRATION (#1079; ADR-017 Decision 8,
@@ -329,8 +330,7 @@ describe('the switch between a sign-in and a registration (#1079, real container
     const consentId = interactionIdOf(registered);
     expect((await read(consentId)).step).toBe(CONSENT);
     const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
-    expect(allowed.statusCode, allowed.body).toBe(303);
-    const callback = new URL(String(allowed.headers['location']));
+    const callback = new URL(leavePageTarget(allowed));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('state')).toBe(STATE);
     const code = callback.searchParams.get('code') as string;

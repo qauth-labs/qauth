@@ -37,6 +37,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget } from '../testing/leave-page';
 import { SESSION_COOKIE } from '../testing/session-cookie-value';
 
 /**
@@ -933,7 +934,9 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
     /**
      * An unknown identity's callback (#670): the ceremony page asks whether it
      * starts a new account; the browser holding `jar` answers "create" as a
-     * plain form post. The answer's `303` goes on to the next step or the code.
+     * plain form post. Returns where the answer leads: a `303` to the next
+     * step's ceremony page, or the page that leaves the realm origin for the
+     * client with the code (#619).
      */
     async function createAtChoice(
       app: FastifyInstance,
@@ -941,7 +944,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
       callback: LightMyRequestResponse,
       name = 'Corp',
       type = TYPE
-    ): Promise<LightMyRequestResponse> {
+    ): Promise<string> {
       expect(callback.statusCode, withServerLog(callback.body)).toBe(303);
       const id = ceremonyIdOf(callback.headers['location']);
       const step = await stepOf(app, id);
@@ -966,8 +969,10 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         }).toString(),
       });
       jar.absorb(response.headers['set-cookie']);
-      expect(response.statusCode, withServerLog(response.body)).toBe(303);
-      return response;
+      if (response.statusCode !== 303) {
+        expect(response.statusCode, withServerLog(response.body)).toBe(200);
+      }
+      return formAnswerTarget(response);
     }
 
     describe('an account with no passkey', () => {
@@ -977,7 +982,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
 
         const created = await createAtChoice(app, jar, await signInAtProvider(app, jar));
 
-        codeAt(created.headers['location']);
+        codeAt(created);
         expect(jar.get(SESSION_COOKIE)).toBeDefined();
         const { userId } = await credentialOf(app, server.realmId());
         expect(await subjectsOf(app, SIGNED_IN)).toEqual([userId]);
@@ -995,7 +1000,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         const app = server.app();
         const first = new CookieJar();
         const created = await createAtChoice(app, first, await signInAtProvider(app, first));
-        codeAt(created.headers['location']);
+        codeAt(created);
         const { userId } = await credentialOf(app, server.realmId());
         await addPasskey(app, server.realmId(), userId);
         const sessionsBefore = await sessions(app);
@@ -1043,7 +1048,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           { key: 'name', value: 'Ada Lovelace', verified: false },
         ]);
         // The address QAuth has not verified: the ceremony page asks for an emailed code.
-        const id = ceremonyIdOf(created.headers['location']);
+        const id = ceremonyIdOf(created);
         expect((await stepOf(app, id)).step).toBe(EMAIL_CODE);
         expect(await codes(app)).toBe(0);
       });
@@ -1071,7 +1076,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
           'Partner',
           HIDDEN_TYPE
         );
-        codeAt(created.headers['location']);
+        codeAt(created);
         expect(await credentialsOf(app, HIDDEN_TYPE)).toBe(1);
       });
     });
@@ -1150,9 +1155,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         // A returning account: the engine's round, which the round limits
         // admit, runs for it.
         const first = new CookieJar();
-        codeAt(
-          (await createAtChoice(app, first, await signInAtProvider(app, first))).headers['location']
-        );
+        codeAt(await createAtChoice(app, first, await signInAtProvider(app, first)));
         const usersBefore = await users(app);
         const jar = new CookieJar();
         const started = await startProvider(app, jar);
@@ -1239,9 +1242,7 @@ describe('the upstream sign-in flow and new accounts (#639, real containers)', (
         // A returning account: an identity no account holds stops at the
         // choice of #670 first, and the engine's round runs only for it.
         const first = new CookieJar();
-        codeAt(
-          (await createAtChoice(app, first, await signInAtProvider(app, first))).headers['location']
-        );
+        codeAt(await createAtChoice(app, first, await signInAtProvider(app, first)));
         const usersBefore = await users(app);
         const codesBefore = await codes(app);
         const refusalsBefore = await refusals(app);

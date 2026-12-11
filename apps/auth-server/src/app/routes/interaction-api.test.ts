@@ -150,6 +150,7 @@ import {
   createBrowserSessionFixture,
 } from '../../testing/browser-sessions';
 import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
+import { leavePageTarget } from '../../testing/leave-page';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
 import { REDIS_KEYS } from '../constants';
 import { CONSENT_STEP } from '../helpers/authorization-interaction';
@@ -267,6 +268,8 @@ async function buildApp(
      * request asks for again over a signed-in browser.
      */
     readonly carriedSession?: { readonly userId: string; readonly sid: string };
+    /** Who the interaction is for, such as a consent's signed-in user (#629). */
+    readonly transaction?: { readonly userId: string; readonly sid: string };
   } = {}
 ): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
@@ -334,6 +337,9 @@ async function buildApp(
         step: options.step ?? { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
         ...(options.client === undefined ? {} : { client: options.client }),
         ...(options.carriedSession === undefined ? {} : { carriedSession: options.carriedSession }),
+        ...(options.transaction === undefined
+          ? {}
+          : { transaction: { ...options.transaction, amr: ['pwd'] } }),
       });
     });
     await scope.register(interactionApi);
@@ -670,8 +676,7 @@ describe('the answer, through the engine (#616)', () => {
       `type=${encodeURIComponent(PASSWORD)}&csrf=${(await browser.read(id)).csrf}&password=pw`
     );
 
-    expect(response.statusCode).toBe(303);
-    const location = new URL(String(response.headers.location));
+    const location = new URL(leavePageTarget(response));
     expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
@@ -821,6 +826,12 @@ describe('the consent answer (#629)', () => {
     alternatives: [],
   };
 
+  /** The consent as the record holds it: with "Not you?" and "Use another account" (#619). */
+  const OFFERED_CONSENT: InteractionStep = {
+    ...CONSENT,
+    alternatives: [IDENTIFIER_STEP, stepUrn('add_account')],
+  };
+
   /** Who the client is, as `clientDisplay` computed it when the consent started. */
   const CLIENT_DISPLAY: ClientDisplay = {
     kind: 'admin_registered',
@@ -909,7 +920,7 @@ describe('the consent answer (#629)', () => {
       request: { client_id: AUTHORIZE_REQUEST.client_id, state: AUTHORIZE_REQUEST.state },
       transaction: { amr: [] },
       continuation: { secrets: [], expiresAt: expect.any(Number) },
-      step: CONSENT,
+      step: OFFERED_CONSENT,
       // "Remember" is false unless the answer says otherwise.
       answer: { decision: 'allow', remember: false },
     });
@@ -928,11 +939,10 @@ describe('the consent answer (#629)', () => {
       `type=${encodeURIComponent(CONSENT_STEP)}&csrf=${csrf}&decision=allow&remember=true`
     );
 
-    expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers.location).toBe(CONSENT_LOCATION);
+    expect(leavePageTarget(response)).toBe(CONSENT_LOCATION);
     expect(finishConsent).toHaveBeenCalledOnce();
     expect(finishConsent.mock.calls[0]?.[3]).toMatchObject({
-      step: CONSENT,
+      step: OFFERED_CONSENT,
       answer: { decision: 'allow', remember: true },
     });
   });
@@ -1096,8 +1106,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     const { browser, id, csrf } = await atConfirm();
     const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
 
-    expect(response.statusCode, response.body).toBe(303);
-    expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+    expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expect(engine.advance).not.toHaveBeenCalled();
     expectEnded(browser);
     expect(browser.cookies.has(FLOW_COOKIE)).toBe(false);
@@ -1140,7 +1149,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
       const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
 
-      expect(response.statusCode, response.body).toBe(303);
+      leavePageTarget(response);
       expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
       expect(sessions.service.sessions.has(other.sid)).toBe(true);
       await expect(
@@ -1154,7 +1163,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
 
       const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout_all'));
 
-      expect(response.statusCode, response.body).toBe(303);
+      leavePageTarget(response);
       expect(sessions.service.sessions.has(LOGOUT_SID)).toBe(false);
       expect(sessions.service.sessions.has(other.sid)).toBe(false);
       expect(sessions.service.revoke).toHaveBeenCalledWith(
@@ -1232,8 +1241,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     const { browser, id, csrf } = await atConfirm();
     const response = await browser.send(id, 'answer', formAnswer(csrf, 'stay'));
 
-    expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+    expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expectNothingEnded(browser, 'declined');
   });
 
@@ -1241,8 +1249,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     const { browser, id, csrf } = await atConfirm();
     const response = await browser.send(id, 'cancel', `csrf=${csrf}`);
 
-    expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+    expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expectNothingEnded(browser, 'declined');
   });
 
@@ -1251,8 +1258,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     sessions.service.sessions.delete(LOGOUT_SID);
     const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
 
-    expect(response.statusCode).toBe(303);
-    expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+    expect(leavePageTarget(response)).toBe(`${RETURN_URI}?state=${STATE}`);
     expect(sessions.service.revoke).not.toHaveBeenCalled();
     expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
     expect(eventData('urn:qauth:event:user.sign_out_failed:v1-rc.0')).toEqual({
@@ -1312,7 +1318,7 @@ describe('the logout confirm answer (RP-Initiated Logout 1.0 §2, #675)', () => 
     expect(again.csrf).toBe(csrf);
     // The turn stayed: the answer still ends the session.
     const response = await browser.send(id, 'answer', formAnswer(csrf, 'logout'));
-    expect(response.statusCode).toBe(303);
+    leavePageTarget(response);
     expectEnded(browser);
   });
 });
@@ -1322,8 +1328,7 @@ describe('the cancel (#616)', () => {
     const browser = new Browser();
     const id = await browser.start();
     const response = await browser.send(id, 'cancel', `csrf=${(await browser.read(id)).csrf}`);
-    expect(response.statusCode).toBe(303);
-    const location = new URL(String(response.headers.location));
+    const location = new URL(leavePageTarget(response));
     expect(location.searchParams.get('error')).toBe('access_denied');
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
@@ -2038,6 +2043,66 @@ describe('the user switch (#619)', () => {
           new RegExp(`^${ORIGIN}${CEREMONY_PAGE_PREFIX}[A-Za-z0-9_-]+$`)
         ),
       });
+    });
+
+    it('"Not you?" beside a consent signs out its user; "Use another account" there ends no session', async () => {
+      const sid = '55555555-5555-4555-8555-555555555555';
+      for (const [via, ends] of [
+        [IDENTIFIER, true],
+        [ADD_ACCOUNT, false],
+      ] as const) {
+        await app.close();
+        app = await buildApp({
+          step: {
+            name: CONSENT_STEP,
+            params: {
+              scopes: [
+                {
+                  scope: 'openid',
+                  text: 'Verify your identity',
+                  sensitive: false,
+                  dangerous: false,
+                },
+              ],
+              resources: [],
+              remember_default: true,
+            },
+            alternatives: [],
+          },
+          client: {
+            kind: 'admin_registered',
+            verifiedDomain: {
+              host: 'notes.example.com',
+              registrableDomain: 'example.com',
+              sharedHosting: false,
+            },
+            redirect: { target: 'host', host: 'notes.example.com' },
+            declaredName: 'Notes',
+            newClient: false,
+          },
+          carriedSession: { userId: USER_ID, sid },
+          transaction: { userId: USER_ID, sid },
+        });
+        await sessions.signIn({ realmId: REALM.id, userId: USER_ID, sid });
+        const browser = new Browser();
+        const id = await browser.start();
+        expect(await alternativesOf(id)).toEqual([IDENTIFIER, ADD_ACCOUNT]);
+        const { csrf } = await browser.read(id);
+
+        const response = await browser.send(
+          id,
+          'answer',
+          `type=${encodeURIComponent(via)}&csrf=${csrf}`
+        );
+
+        // The new interaction's page is on the realm origin: a 303, not the leave page.
+        expect(response.statusCode, response.body).toBe(303);
+        expect(
+          String(response.headers.location).startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)
+        ).toBe(true);
+        expect(liveSession(sid), via).toBe(!ends);
+        expect(finishConsent).not.toHaveBeenCalled();
+      }
     });
 
     it('"Use another account" ends no session', async () => {

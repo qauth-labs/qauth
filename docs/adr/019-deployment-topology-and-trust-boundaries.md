@@ -586,7 +586,10 @@ neither see nor mint a session-bound value. The engine supplies it.
 
 **Display rules.**
 
-- The API returns typed data from the auth server's own records only. It never returns HTML.
+- The API returns typed data from the auth server's own records only. It never returns HTML,
+  save one page (amended 2026-12-11, #619): a form post whose answer leaves the realm origin gets
+  a page of the realm origin that leads on to the destination, a refresh and a link and nothing
+  else, built from the interaction record and the realm (ADR-020's follow-up on `form-action`).
 - Client-supplied names are untrusted. So the screen shows the verified domain: the CIMD URL host,
   or the federation entity id and its trust marks.
 - For an Authority Tree approval, the passkey challenge is bound to the hash of the canonical

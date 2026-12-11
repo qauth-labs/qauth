@@ -29,6 +29,7 @@ export {
   type JsonSchema,
 } from './lib/schema-kit';
 export type { StepDefinition, StepExample } from './lib/step-definition';
+export { stepAnswerSchema, switchAnswerSchema } from './lib/step-definition';
 export {
   CONTRACT_BASE_URL,
   stepJsonSchema,

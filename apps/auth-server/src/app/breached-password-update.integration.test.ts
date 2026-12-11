@@ -27,6 +27,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 
 /**
  * THE BREACH LIST AND THE FORCED PASSWORD UPDATE ON A REAL REDIS AND POSTGRES
@@ -218,9 +219,12 @@ function locationOf(answer: Answer): URL {
   return new URL(String(answer.headers.location));
 }
 
-/** Assert that an answer completed the sign-in: a redirect to the client with an authorization code. */
+/**
+ * Assert that an answer completed the sign-in: the leave page, on to the
+ * client with an authorization code.
+ */
 function expectCompleted(answer: Answer): void {
-  const location = locationOf(answer);
+  const location = new URL(leavePageTarget(answer));
   expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
   expect(location.searchParams.get('code')).toMatch(/.+/);
 }

@@ -17,7 +17,14 @@
       "$ref": "#/$defs/params"
     },
     "answer": {
-      "$ref": "#/$defs/answer"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/answer"
+        },
+        {
+          "$ref": "#/$defs/switchAnswer"
+        }
+      ]
     },
     "personal": {
       "$ref": "#/$defs/personal"
@@ -74,6 +81,23 @@
         {
           "login_hint": "alice@example.com"
         }
+      ]
+    },
+    "switchAnswer": {
+      "type": "object",
+      "properties": {
+        "login_hint": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+$",
+          "description": "The identifier: today an email address of at most 254 bytes in UTF-8 (ADR-017 Decision 3). The schema counts characters; the server counts bytes, checks the full email syntax and normalises the address before use."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Offered as an alternative of another step, it is the account switch (#619), whose answer carries only `type` and `csrf`, as a button that needs no JavaScript sends it; a `login_hint` is ignored.",
+      "examples": [
+        {}
       ]
     },
     "personal": {

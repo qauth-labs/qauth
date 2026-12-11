@@ -25,6 +25,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 
 /**
  * REGISTRATION INSIDE THE ENGINE, STARTED BY `prompt=create` (#640; ADR-017
@@ -445,8 +446,7 @@ describe('registration through prompt=create (#640, real containers)', () => {
     const consentId = interactionIdOf(registered);
     expect((await read(consentId)).step).toBe(CONSENT);
     const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
-    expect(allowed.statusCode, allowed.body).toBe(303);
-    const callback = new URL(String(allowed.headers['location']));
+    const callback = new URL(leavePageTarget(allowed));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     const authorizationCode = callback.searchParams.get('code') as string;
     expect(authorizationCode).toMatch(/.+/);
