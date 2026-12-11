@@ -250,13 +250,24 @@ test.describe('the sign-up screens', () => {
     await page.goto(hosted.url, { waitUntil: 'networkidle' });
     await expect(page.locator('[data-challenge-broken]')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    // Without JavaScript: the page says the check needs it, and Continue stays disabled.
+    // Without JavaScript: Continue stays disabled, and the page says the check needs JavaScript.
     const context = await browser.newContext({ javaScriptEnabled: false });
     try {
       const off = await context.newPage();
-      await off.goto(challenge.url);
-      await expect(off.getByText('This check needs JavaScript.')).toBeVisible();
+      const response = await off.goto(challenge.url);
       await expect(off.getByRole('button', { name: 'Continue' })).toBeDisabled();
+      // Chromium with JavaScript turned off by Playwright still parses `<noscript>` as text, so
+      // its warning is read from the markup parsed as a browser with scripting off parses it
+      // (as src/page-code.ts reads a `<noscript>` form).
+      const html = (await response?.text()) ?? '';
+      const warning = await page.evaluate(
+        (markup) =>
+          new DOMParser()
+            .parseFromString(markup, 'text/html')
+            .querySelector('noscript [role="alert"]')?.textContent ?? null,
+        html
+      );
+      expect(warning).toContain('This check needs JavaScript.');
     } finally {
       await context.close();
     }
