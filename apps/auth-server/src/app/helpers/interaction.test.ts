@@ -679,6 +679,39 @@ describe("a new recovery-code set's codes, shown once (#650)", () => {
     expect(reads.map((read) => read.statusCode).sort()).toEqual([200, 410]);
   });
 
+  it('keeps the codes and gives the turn back when the take cannot be written', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    const csrf = await owner.csrf(id);
+    // The next MULTI fails as a dropped connection does, Redis running none of it.
+    const multi = harness.redis.multi;
+    harness.redis.multi = () => {
+      harness.redis.multi = multi;
+      const failing: object = new Proxy(
+        {},
+        {
+          get: (_target, name) =>
+            name === 'exec'
+              ? async () => {
+                  throw new Error('redis down');
+                }
+              : () => failing,
+        }
+      );
+      return failing as ReturnType<typeof multi>;
+    };
+
+    const failed = await shownOnce(owner, id);
+    expect(failed.statusCode).toBeGreaterThanOrEqual(500);
+    expect(failed.body).not.toContain(CODES[0]);
+    expect((await stored(id))?.personal).toEqual({ codes: CODES });
+    // The turn is back: the next read takes the codes, and the confirmation ends the step.
+    const next = await shownOnce(owner, id);
+    expect((next.json() as { data: unknown }).data).toEqual({ codes: CODES });
+    const confirmed = await owner.answerWithCsrf(id, csrf, { kind: 'step', step: CONSENT_STEP });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+  });
+
   it('refuses a read while an answer holds the turn', async () => {
     const owner = new Browser();
     const id = await atSet(owner);

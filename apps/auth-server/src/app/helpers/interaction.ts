@@ -1210,8 +1210,9 @@ export function recoveryCodesShown(step: Pick<InteractionStep, 'params'>): boole
  * the step's params saying `shown`, and gives the turn back in the same
  * write. The step and its CSRF value stay, so the confirmation that ends the
  * step is the same answer; a read that lost the turn to another read, or to
- * an answer, gets {@link AlreadyShownError}. The restart notice a form post
- * left is not written again: the step read that drew the page took it.
+ * an answer, gets {@link AlreadyShownError}. A write that fails keeps the
+ * codes and gives the turn back. The restart notice a form post left is not
+ * written again: the step read that drew the page took it.
  *
  * A read that does not ask for the codes gets no personal data.
  */
@@ -1233,11 +1234,19 @@ async function shownOnceCodes(
     throw new AlreadyShownError();
   }
   const { restartNotice: _taken, ...kept } = current;
-  const written = await writeInteractionState(redis, idHash, {
-    ...kept,
-    step: { ...current.step, params: { ...current.step.params, shown: true } },
-    personal: {},
-  });
+  let written: boolean;
+  try {
+    written = await writeInteractionState(redis, idHash, {
+      ...kept,
+      step: { ...current.step, params: { ...current.step.params, shown: true } },
+      personal: {},
+    });
+  } catch (error) {
+    // The write failed, so the codes stay: give the turn back, as an answer
+    // that fails does, or no answer could end the step.
+    await giveTurnBack(request, current, idHash);
+    throw error;
+  }
   if (!written) throw new InteractionExpiredError();
   return current.personal;
 }
