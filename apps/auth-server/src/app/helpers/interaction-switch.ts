@@ -35,7 +35,8 @@ import {
  *
  * Neither is offered on an interaction of another purpose, nor beside the
  * account chooser (which offers "Use another account" as its own
- * `identifier` alternative) or the `upstream_link` choice, nor on a sign-in
+ * `identifier` alternative), the `upstream_link` choice or the bot challenge
+ * (which the step grammar offers alone), nor on a sign-in
  * to link an upstream account (#670), a request that asks for a set-up
  * (`qauth_action`, #1108) or a registration (`prompt=create`, #640): a
  * switch starts the request's sign-in again from nothing, and would drop what
@@ -75,12 +76,16 @@ const CONSENT_STEP = stepUrn('consent');
 
 /**
  * The steps that offer no switch of these rules: the account chooser (#658),
- * which offers its own, and the choice of what an upstream identity joins
- * (#670), which only an interaction that holds an upstream link shows.
+ * which offers its own, the choice of what an upstream identity joins (#670),
+ * which only an interaction that holds an upstream link shows, and the bot
+ * challenge (#643), which the step grammar offers alone (ADR-017 Decision 4,
+ * `bot_challenge_not_alone`): the step it interrupts resumes after it, and
+ * offers the switch again.
  */
 const NO_SWITCH_STEPS: readonly string[] = Object.freeze([
   SELECT_ACCOUNT_STEP,
   stepUrn('upstream_link'),
+  stepUrn('captcha'),
 ]);
 
 /** The signal an answer's `type` names, if it names one. */

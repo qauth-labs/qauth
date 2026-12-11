@@ -79,6 +79,17 @@ describe('the switch signals (#619)', () => {
     expect(step.alternatives).toEqual([...fourteen, IDENTIFIER_STEP]);
   });
 
+  it('offers nothing beside the bot challenge, which the step grammar offers alone (#643)', () => {
+    const challenge = record({ step: { name: stepUrn('captcha'), params: {}, alternatives: [] } });
+    expect(withSwitchAlternatives(challenge).alternatives).toEqual([]);
+    expect(
+      withSwitchAlternatives({
+        ...challenge,
+        transaction: { userId: '11111111-1111-4111-8111-111111111111', amr: ['pwd'] },
+      }).alternatives
+    ).toEqual([]);
+  });
+
   it('offers nothing on a sign-in to link an upstream account (#670)', () => {
     const linking = record({ upstreamLink: { state: 'requested', provider: 'oidc_corp' } });
     expect(withSwitchAlternatives(linking).alternatives).toEqual([]);
