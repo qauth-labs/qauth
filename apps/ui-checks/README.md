@@ -11,7 +11,7 @@ run on every page and state there, in Chromium, and three more on the ceremony p
 | `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size.                                                                                                                                                                             |
 | `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                                                                                                                                                                                                        |
 | `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                                                                                                                                                                                                          |
-| `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work, and every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below).                                                                                                                                                                                             |
+| `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work; every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below); and text no page may show: a stack frame, an error's raw message, SQL, a database error, a client secret, a private key or a token (#708).                                                      |
 | `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                                                                                                                                                                                                   |
 | `csp`      | Ceremony pages, JavaScript on, under the reference proxy's policy: a violation the browser reports (an event or a console message) or a script error, as the page loads and as its dark mode switch is pressed (#618); and the sign-in script's answers: a throttled answer's wait, the unavailable message, each keeping the address, and a sign-in through to the client (#619). |
 
@@ -42,8 +42,9 @@ fixture realm origin (`e2e/ceremony-fixture.ts`): a password step that posts to 
 Interaction API, whose flow (`fixtures/flows/password.json`) passes with JavaScript off and fails
 once the form loses its `action`, its CSRF input or its method, posts anywhere but the
 Interaction API, or its answer fails; and pages in [`fixtures/ceremony/`](./fixtures/ceremony) that request another
-origin, send the browser to one, run inline script, are drawn or shown by a script, or need
-JavaScript and hide a form that posts elsewhere in a `<noscript>`.
+origin, send the browser to one, run inline script, are drawn or shown by a script, need
+JavaScript and hide a form that posts elsewhere in a `<noscript>`, or show a stack, SQL, a secret
+or an error's raw message.
 
 The `visual` suite passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
