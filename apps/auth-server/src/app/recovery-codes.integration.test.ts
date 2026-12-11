@@ -330,10 +330,11 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     expect(identified.statusCode, identified.body).toBe(303);
     const signedIn = await answer(signIn, PASSWORD, { password: E2E_PASSWORD });
     expect(signedIn.statusCode, signedIn.body).toBe(303);
-    // The passkey cannot be asked for here: the code is the one way on.
+    // The passkey cannot be asked for here: the code is the one way on,
+    // beside "Not you?", which signs out (#619).
     const view = await read(id);
     expect(view.step).toBe(RECOVERY_CODE);
-    expect(view.alternatives ?? []).toEqual([]);
+    expect(view.alternatives ?? []).toEqual([IDENTIFIER]);
     return signIn;
   }
 

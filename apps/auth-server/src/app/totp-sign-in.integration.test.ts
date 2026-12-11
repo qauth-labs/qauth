@@ -633,10 +633,10 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     await mailedWith(EMAIL, 'second_factor_disabled', 1);
 
     // Disabled, it still counts as bound: after the password only a
-    // recovery code is offered.
+    // recovery code is offered, beside "Not you?", which signs out (#619).
     const next = await afterPassword(IP_C);
     expect(await read(next.id)).toMatchObject({ step: RECOVERY_CODE });
-    expect((await read(next.id)).alternatives ?? []).toEqual([]);
+    expect((await read(next.id)).alternatives ?? []).toEqual([IDENTIFIER]);
   });
 
   it('never disables the TOTP at the ceiling with the hosted pages off', async () => {
