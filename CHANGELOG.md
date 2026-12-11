@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The Redis client moves to ioredis 6** ([#799]). Each connection now opens
+  with `HELLO 3`, which carries the password, and speaks RESP3. It falls
+  back to RESP2 when the server answers `NOPROTO` or an unknown command, but
+  a proxy in front of Redis that refuses `HELLO` with another error fails
+  the connection. The Redis 7.0 QAuth needs speaks RESP3, and the replies QAuth
+  reads keep their RESP2 shapes. Reconnection backs off exponentially from
+  50 ms to at most 5 s, with up to 199 ms of jitter (it was 50 ms more per
+  attempt, at most 2 s), and TCP keep-alive probes start after 30 s of
+  quiet. A server that sends maintenance notices, such as Redis Enterprise
+  or Redis Cloud, can move the client to a new endpoint before planned
+  maintenance; a server that does not refuses the registration and nothing
+  changes. An error no longer carries the password of the command it names.
+
 ### Security
 
 - **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the
@@ -7075,6 +7090,7 @@ It adds migrations 0068 and 0069.
 [#741]: https://github.com/qauth-labs/qauth/issues/741
 [#750]: https://github.com/qauth-labs/qauth/issues/750
 [#797]: https://github.com/qauth-labs/qauth/issues/797
+[#799]: https://github.com/qauth-labs/qauth/issues/799
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
