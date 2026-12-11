@@ -1,0 +1,20 @@
+{
+  "page": "ceremony-app/sign-out",
+  "description": "Stay signed in with JavaScript off (#708): a sign-out that named no app says only that one was asked for; \"Stay signed in\" posts the step's stay, and the realm's error page says the browser is still signed in.",
+  "steps": [
+    { "goto": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI" },
+    {
+      "expect": {
+        "heading": "Sign out of this account?",
+        "text": "A sign-out was asked for on this browser."
+      }
+    },
+    { "submit": "Stay signed in" },
+    {
+      "expect": {
+        "url": "/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=false",
+        "heading": "You are still signed in"
+      }
+    }
+  ]
+}

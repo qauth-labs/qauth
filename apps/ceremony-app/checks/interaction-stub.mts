@@ -53,6 +53,11 @@
  *   puzzle, and `CHALLENGE_HOSTED_ID`, a hosted provider the reference app
  *   cannot run.
  *
+ * - The confirmation of an RP-initiated logout (#708): `LOGOUT_ID`, asked
+ *   for by an app with a verified domain, on a browser with two accounts,
+ *   and `LOGOUT_ONE_ID`, asked for by a request that named no app, on a
+ *   browser with one.
+ *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
  * allowed, which the engine ends (`interaction_expired`) once the realm or
@@ -94,9 +99,14 @@
  * - The consent: Allow sends the browser to the client with a code
  *   (`CLIENT_CALLBACK`), Deny with `access_denied` (`CLIENT_DENIED`); any
  *   other decision, or a `remember` other than `true`, is refused (`400`).
+ * - The sign-out: each decision leads to the realm's error page as the auth
+ *   server sends a sign-out with nowhere to return (`logout_finished`):
+ *   `logout` signed out, `logout_all` signed out of all accounts, `stay`
+ *   still signed in; any other decision is refused (`400`).
  *
  * Its personal read (`/personal`) answers the password and consent steps with
- * the account `alice@example.com`, and the sign-in asked for again with the
+ * the account `alice@example.com`, the sign-out with the accounts on the
+ * browser (`alice@example.com` first, the one signed out), and the sign-in asked for again with the
  * same account as the identifier step's `login_hint`. The code and
  * new-password steps name the transaction's address: `alice@example.com`, or
  * `new@example.com` for a registration's new address.
@@ -188,6 +198,12 @@ export const CHALLENGE_FAILED_ID = 'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24'
 /** An interaction at a bot challenge of a hosted provider. */
 export const CHALLENGE_HOSTED_ID = 'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
 
+/** An interaction at the sign-out's confirm step, of a verified app, on a browser with two accounts. */
+export const LOGOUT_ID = 'bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU';
+
+/** An interaction at the sign-out's confirm step, of no app, on a browser with one account. */
+export const LOGOUT_ONE_ID = 'bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI';
+
 /** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
 export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
@@ -197,6 +213,9 @@ export const DARK_LOGO_PATH = '/brand/logo-dark.svg';
 
 /** Where a right password sends the browser: the client, on an origin of its own (`serve.mts`). */
 export const CLIENT_CALLBACK = 'http://127.0.0.1:4433/callback?code=stub-authorization-code';
+
+/** The realm's error page after a sign-out, as the auth server names it (`logout_finished`, #708). */
+const SIGNED_OUT_PAGE = '/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true';
 
 /** Where a denied consent sends the browser: the client, with `access_denied`. */
 export const CLIENT_DENIED = 'http://127.0.0.1:4433/callback?error=access_denied';
@@ -233,6 +252,7 @@ const CONSENT = step('consent');
 const EMAIL_CODE = step('email_code');
 const NEW_PASSWORD = step('new_password');
 const CAPTCHA = step('captcha');
+const LOGOUT_CONFIRM = step('logout_confirm');
 
 /** The CSRF value of every step view the stub serves. */
 const CSRF = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
@@ -513,12 +533,29 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     CHALLENGE_HOSTED_ID,
     challengeRead({ provider: 'hosted', name: 'example-captcha', site_key: 'example-site-key' }),
   ],
+  [
+    LOGOUT_ID,
+    stepRead('logout_confirm', 'enabled', [], {
+      params: { [LOGOUT_CONFIRM]: {} },
+      client: {
+        kind: 'admin_registered',
+        verifiedDomain: {
+          host: 'notes.example.com',
+          registrableDomain: 'example.com',
+          sharedHosting: false,
+        },
+        declaredName: 'Example Notes',
+        newClient: false,
+      },
+    }),
+  ],
+  [LOGOUT_ONE_ID, stepRead('logout_confirm', 'enabled', [], { params: { [LOGOUT_CONFIRM]: {} } })],
 ]);
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
-const PERSONAL: ReadonlyMap<string, Record<string, string>> = new Map<
+const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   string,
-  Record<string, string>
+  Record<string, unknown>
 >([
   [PASSWORD_ID, { identifier: ACCOUNT }],
   [PASSWORD_REFUSED_ID, { identifier: ACCOUNT }],
@@ -537,6 +574,16 @@ const PERSONAL: ReadonlyMap<string, Record<string, string>> = new Map<
   ...[NEW_PASSWORD_RESET_ID, NEW_PASSWORD_UPDATE_ID, VERIFY_CODE_ID, VERIFY_CODE_EXPIRED_ID].map(
     (id) => [id, { identifier: ACCOUNT }] as const
   ),
+  [
+    LOGOUT_ID,
+    {
+      accounts: [
+        { identifier: ACCOUNT, current: true },
+        { identifier: 'alice@work.example', current: false },
+      ],
+    },
+  ],
+  [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
 ]);
 
 const PREFIX = '/interaction/v1-rc.0/';
@@ -626,6 +673,15 @@ function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>):
     }
     if (answer['decision'] === 'allow') return { kind: 'go', location: CLIENT_CALLBACK };
     if (answer['decision'] === 'deny') return { kind: 'go', location: CLIENT_DENIED };
+    return { kind: 'problem', status: 400 };
+  }
+  if (type === LOGOUT_CONFIRM) {
+    const decision = answer['decision'];
+    if (decision === 'logout') return { kind: 'go', location: SIGNED_OUT_PAGE };
+    if (decision === 'logout_all') return { kind: 'go', location: `${SIGNED_OUT_PAGE}&accounts=all` };
+    if (decision === 'stay') {
+      return { kind: 'go', location: SIGNED_OUT_PAGE.replace('signed_out=true', 'signed_out=false') };
+    }
     return { kind: 'problem', status: 400 };
   }
   if (type === PASSWORD_STEP) {
