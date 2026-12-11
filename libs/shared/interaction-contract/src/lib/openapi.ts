@@ -30,6 +30,7 @@ import {
 import {
   codesWithStatus,
   INTERACTION_PROBLEM_CODES,
+  type InteractionProblemCodeName,
   problemTypeUri,
   STATUS_TITLES,
 } from './problems';
@@ -272,11 +273,27 @@ const examplesByStep = (value: (step: StepDefinition) => unknown) =>
 
 const NO_STORE = { 'Cache-Control': { $ref: '#/components/headers/CacheControl' } };
 
-/** The problem responses for `statuses`, each naming the codes it may carry. */
-function problemResponses(statuses: readonly number[]) {
+/**
+ * The problem codes only some operations send, by code: `already_shown`, of
+ * the reads that take a new recovery-code set (#650). Another operation's
+ * response with the same status does not list them.
+ */
+const OPERATION_CODES: ReadonlySet<InteractionProblemCodeName> = new Set(['already_shown']);
+
+/**
+ * The problem responses for `statuses`, each naming the codes it may carry:
+ * every code of its status, but those of `OPERATION_CODES` only when `also`
+ * names them.
+ */
+function problemResponses(
+  statuses: readonly number[],
+  also: readonly InteractionProblemCodeName[] = []
+) {
   return Object.fromEntries(
     statuses.map((status) => {
-      const codes = codesWithStatus(status);
+      const codes = codesWithStatus(status).filter(
+        (code) => !OPERATION_CODES.has(code) || also.includes(code)
+      );
       if (codes.length === 0) throw new Error(`no problem code is sent with ${status}`);
       return [
         String(status),
@@ -395,7 +412,7 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503]),
+          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
         },
       },
     },
@@ -434,7 +451,7 @@ function paths() {
               },
             },
           },
-          ...problemResponses([403, 410, 421, 429, 500, 503]),
+          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
         },
       },
     },

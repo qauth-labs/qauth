@@ -113,6 +113,10 @@ export function expandPath(
 const isJson = (contentType: string | null) =>
   contentType !== null && /^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
 
+/** A plain text answer, such as a new recovery-code set's file (#650). */
+const isText = (contentType: string | null) =>
+  contentType !== null && /^text\/plain(?:\s*;|$)/i.test(contentType);
+
 /** Send one operation and read its answer. */
 export async function callOperation<O extends OperationShape>(
   options: InteractionClientOptions,
@@ -141,6 +145,11 @@ export async function callOperation<O extends OperationShape>(
   if (!operation.statuses.includes(response.status)) {
     throw new UnexpectedStatusError(operation, response);
   }
-  const data = isJson(response.headers.get('content-type')) ? await response.json() : undefined;
+  const contentType = response.headers.get('content-type');
+  const data = isJson(contentType)
+    ? await response.json()
+    : isText(contentType)
+      ? await response.text()
+      : undefined;
   return { status: response.status, data, response } as OperationResult<O>;
 }

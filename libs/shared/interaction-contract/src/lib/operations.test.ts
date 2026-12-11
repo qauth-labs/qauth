@@ -153,6 +153,19 @@ describe('the Interaction API operations', () => {
     }
   });
 
+  it('list already_shown only on the two reads that take a new recovery-code set (#650)', () => {
+    const listing = operations
+      .filter(({ operation }) =>
+        Object.values(operation.responses).some((response) =>
+          ((response['x-qauth-problem-codes'] as string[] | undefined) ?? []).includes(
+            'already_shown'
+          )
+        )
+      )
+      .map(({ operation }) => operation['operationId']);
+    expect(listing.sort()).toEqual(['interactions.personal.get', 'interactions.recoveryCodes.get']);
+  });
+
   it('answer a form post with 303, and a JSON answer with a result', () => {
     for (const { at, operation } of operations) {
       if (operation.requestBody === undefined) continue;

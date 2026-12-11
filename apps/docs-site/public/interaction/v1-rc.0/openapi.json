@@ -1629,10 +1629,9 @@
             }
           },
           "410": {
-            "description": "Gone: `interaction_expired` or `already_shown`.",
+            "description": "Gone: `interaction_expired`.",
             "x-qauth-problem-codes": [
-              "interaction_expired",
-              "already_shown"
+              "interaction_expired"
             ],
             "headers": {
               "Cache-Control": {
@@ -3657,10 +3656,9 @@
             }
           },
           "410": {
-            "description": "Gone: `interaction_expired` or `already_shown`.",
+            "description": "Gone: `interaction_expired`.",
             "x-qauth-problem-codes": [
-              "interaction_expired",
-              "already_shown"
+              "interaction_expired"
             ],
             "headers": {
               "Cache-Control": {
@@ -3966,10 +3964,9 @@
             }
           },
           "410": {
-            "description": "Gone: `interaction_expired` or `already_shown`.",
+            "description": "Gone: `interaction_expired`.",
             "x-qauth-problem-codes": [
-              "interaction_expired",
-              "already_shown"
+              "interaction_expired"
             ],
             "headers": {
               "Cache-Control": {

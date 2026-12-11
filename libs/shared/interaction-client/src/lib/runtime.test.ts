@@ -109,6 +109,22 @@ describe('the Interaction API client', () => {
     expect(result.data).toBeUndefined();
   });
 
+  it('reads a plain text answer as text: a new recovery-code set’s file (#650)', async () => {
+    const file = 'k7qd-2mvw-x4ra-p6tn\n'.repeat(10);
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(file, {
+          status: 200,
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        })
+    );
+    const result = await createInteractionClient({ fetch }).interactionsRecoveryCodesGet({
+      interactionId: ID,
+    });
+    expect(result.status).toBe(200);
+    expect(result.data).toBe(file);
+  });
+
   it('refuses an interaction id that does not have the id’s shape', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => jsonResponse(200, {}));
     const client = createInteractionClient({ fetch });
