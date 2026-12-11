@@ -1,5 +1,6 @@
 import {
   type CacheClient,
+  closeRedis,
   createRedisConnection,
   createSessionUtils,
   type SessionUtilsInstance,
@@ -64,7 +65,7 @@ export const cachePlugin = fp<CachePluginOptions>(
 
     fastify.addHook('onClose', async () => {
       fastify.log.info('Closing Redis connection...');
-      await redis.quit();
+      await closeRedis(redis);
       fastify.log.info('Redis connection closed');
     });
   },

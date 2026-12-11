@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CacheClient, Logger } from '../types';
-import { createRedisConnection } from './redis';
+import { closeRedis, createRedisConnection } from './redis';
 
 function createSpyLogger(): Logger {
   return {
@@ -36,6 +36,43 @@ describe('createRedisConnection logger injection (F-13)', () => {
 
     expect(logger.info).toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledWith('Redis: Connection error:', expect.any(Error));
+  });
+});
+
+describe('createRedisConnection reply shapes (#799)', () => {
+  it('keeps the RESP2 reply shapes over RESP3, from a URL or from separate settings', () => {
+    const fromUrl = createRedisConnection({ url: 'redis://cache.example.test:6379/0' });
+    const fromHost = createRedisConnection({ host: '127.0.0.1', port: 6379 });
+
+    expect(fromUrl.options.replyMapping).toBe('legacy');
+    expect(fromHost.options.replyMapping).toBe('legacy');
+    fromUrl.disconnect();
+    fromHost.disconnect();
+  });
+});
+
+describe('closeRedis (#799)', () => {
+  it('drops a client that cannot reach Redis at once, failing what it queued', async () => {
+    // Port 1 refuses: the client keeps reconnecting, its commands queued.
+    const client = createRedisConnection({ host: '127.0.0.1', port: 1, logger: createSpyLogger() });
+    const queued = client.get('key').then(
+      () => 'answered',
+      (error: Error) => error.message
+    );
+    await new Promise((resolve) => client.once('reconnecting', resolve));
+
+    await closeRedis(client);
+
+    expect(client.status).toBe('end');
+    expect(await queued).toBe('Connection is closed.');
+  });
+
+  it('closes a client that never connected, without connecting it', async () => {
+    const client = createRedisConnection({ host: '127.0.0.1', port: 1, logger: createSpyLogger() });
+
+    await closeRedis(client);
+
+    expect(client.status).toBe('end');
   });
 });
 

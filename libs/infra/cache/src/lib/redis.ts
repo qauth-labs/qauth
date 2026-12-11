@@ -83,6 +83,20 @@ export function createRedisConnection(config: RedisConfig): CacheClient {
   redisOptions.connectTimeout = mergedConfig.connectTimeout;
   redisOptions.commandTimeout = mergedConfig.commandTimeout;
   redisOptions.lazyConnect = mergedConfig.lazyConnect;
+  // Reconnection keeps ioredis's own strategy: since 6.0 an exponential
+  // backoff from 50 ms capped at 5 s, with up to 199 ms of jitter, and TCP
+  // keep-alive probes after 30 s of quiet (#799).
+
+  // ioredis 6 opens each connection with `HELLO 3`, which carries the
+  // credentials, and falls back to RESP2 when the server answers NOPROTO or
+  // an unknown command; the Redis 7 QAuth needs speaks RESP3. The replies
+  // keep their RESP2 shapes, which every reader here assumes: a map as a flat
+  // `[key, value, …]` list, a double such as a ZSCORE as a string. Pinned, so
+  // a later default cannot change them. One shape still differs: a script
+  // that returns a Lua `false` answers 0 over RESP3 where RESP2 answered nil.
+  // The scripts QAuth runs return numbers, strings and lists of them, never a
+  // Lua boolean, so their replies do not depend on the protocol.
+  redisOptions.replyMapping = 'legacy';
 
   // A `rediss://` URL speaks TLS: the key exchange prefers the hybrid
   // post-quantum X25519MLKEM768 (#1188). Set only then, as a `tls` option
@@ -170,8 +184,24 @@ export function isRedisConnected(redis: CacheClient): boolean {
 /**
  * Close Redis connection
  *
+ * A ready client sends `QUIT`, so the replies still due arrive first. Any
+ * other client (reconnecting to a Redis that went away, or never connected)
+ * is dropped at once, failing the commands it queued meanwhile: its `QUIT`
+ * would wait behind them for the reconnect backoff and then fail with them
+ * once the client gives up on them (`MaxRetriesPerRequestError`), failing
+ * the shutdown that called it (#799).
+ *
  * @param redis - Redis client instance to close
  */
 export async function closeRedis(redis: CacheClient): Promise<void> {
-  await redis.quit();
+  if (redis.status !== 'ready') {
+    redis.disconnect();
+    return;
+  }
+  try {
+    await redis.quit();
+  } catch {
+    // The connection went down while `QUIT` waited: drop it.
+    redis.disconnect();
+  }
 }
