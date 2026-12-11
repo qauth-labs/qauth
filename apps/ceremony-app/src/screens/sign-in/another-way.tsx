@@ -29,11 +29,11 @@ export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> =
  * transaction must already hold the identifier: none of them is listed beside
  * the identifier step itself, where the password answer would need a
  * `login_hint` of its own (the contract's page that asks for both at once).
- * A recovery code is one too: the engine redeems it for the account the
- * first factor proved, and offers it only beside that account's second
- * factor (#649).
+ * A recovery code is not one: beside the sign-in's first step the engine
+ * finds its account by the code alone, an account with no address whose
+ * passkey was lost (#655); beside a second factor it is that account's.
  */
-const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP, RECOVERY_CODE_STEP]);
+const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP]);
 
 function methodLabel(t: Translator['t'], step: StepName): string | undefined {
   switch (step) {

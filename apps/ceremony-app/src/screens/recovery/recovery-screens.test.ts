@@ -118,26 +118,29 @@ describe('"use a recovery code" (#650)', () => {
     expect(field).toContain('aria-describedby="recovery-code-format recovery-code-error"');
   });
 
-  it('is a way under "Try another way" beside a second factor, never beside the address step', () => {
+  it('is a way under "Try another way", beside the address step and a second factor', () => {
     const anotherWay = (at: string) =>
       renderToStaticMarkup(
         createElement(TryAnotherWay, {
           interactionId: INTERACTION_ID,
           interaction: read(at, {
-            alternatives: [RECOVERY_CODE],
+            alternatives: [urn('password'), RECOVERY_CODE],
           }) as unknown as ScreenProps['interaction'],
         })
       );
-    // Beside a TOTP code's step, the way its screen (#654) will draw it.
-    const html = anotherWay(urn('totp'));
-    const item = only(html, /<li data-method="recovery_code">.*?<\/li>/s);
-    expect(item).toContain('Use a recovery code');
-    expect(item).toContain('id="another-way-recovery_code-recovery-code"');
-    expect(item).toContain('aria-describedby="another-way-recovery_code-recovery-code-format"');
-    expect(item).toContain(`name="type" value="${RECOVERY_CODE}"`);
-    expect(item).toContain(`action="${ANSWER}"`);
-    // The engine redeems a code for the account the first factor proved.
-    expect(anotherWay(urn('identifier'))).toBe('');
+    // Beside the sign-in's first step, where the code finds an account with no address (#655),
+    // and beside a TOTP code's step, the way its screen (#654) will draw it.
+    for (const at of [urn('identifier'), urn('totp')]) {
+      const html = anotherWay(at);
+      const item = only(html, /<li data-method="recovery_code">.*?<\/li>/s);
+      expect(item).toContain('Use a recovery code');
+      expect(item).toContain('id="another-way-recovery_code-recovery-code"');
+      expect(item).toContain('aria-describedby="another-way-recovery_code-recovery-code-format"');
+      expect(item).toContain(`name="type" value="${RECOVERY_CODE}"`);
+      expect(item).toContain(`action="${ANSWER}"`);
+    }
+    // The password needs the address first, so the address step does not list it.
+    expect(anotherWay(urn('identifier'))).not.toContain('data-method="password"');
   });
 });
 

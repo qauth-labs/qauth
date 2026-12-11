@@ -17,8 +17,9 @@
  *   over a browser that is signed in (`add_account` beside it);
  * - `PATHS_ID`, at the identifier step with the paths the screen may show
  *   beside it: "Forgot password?" and "Create account". "Try another way"
- *   lists no method there: the password and a recovery code are never beside
- *   the identifier step, and a passkey has no screen until #652.
+ *   lists a recovery code there, which finds an account with no address
+ *   whose passkey was lost (#655); the password is never beside the
+ *   identifier step, and a passkey has no screen until #652.
  * - The consent step (#630), each with "Not you?" and "Use another account"
  *   beside it: `CONSENT_ID`, a client of a Client ID Metadata Document with a
  *   sensitive and a dangerous scope and a resource the request named;
@@ -554,7 +555,7 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [AGAIN_ID, stepRead('identifier', 'enabled', ['add_account'])],
-  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'register'])],
+  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'recovery_code', 'register'])],
   ...CONSENT_READS,
   [SIGN_UP_ID, stepRead('identifier', 'enabled', ['sign_in'])],
   [PASSKEY_OFFER_ID, stepRead('webauthn_create', 'enabled', ['identifier', 'sign_in'])],

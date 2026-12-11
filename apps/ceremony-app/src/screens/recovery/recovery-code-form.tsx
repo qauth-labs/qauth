@@ -8,8 +8,9 @@ import { RECOVERY_CODE_EXAMPLE, RECOVERY_CODE_MAX_LENGTH, RECOVERY_CODE_STEP } f
 
 /**
  * The `recovery_code` step's form (#650): the "use a recovery code" screen's,
- * and the one "Try another way" shows when a second factor's step offers a
- * recovery code beside it (#649): a passkey's (#652) or a TOTP code's (#654).
+ * and the one "Try another way" shows when a step offers a recovery code
+ * beside it: the sign-in's first step, where the code finds an account with
+ * no address whose passkey was lost (#655), and a second factor's (#649).
  *
  * One field, with the code's format under it: four groups of four letters
  * and digits, where capitals, spaces and dashes do not matter, as the engine

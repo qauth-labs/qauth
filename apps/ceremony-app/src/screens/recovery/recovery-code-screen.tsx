@@ -9,9 +9,10 @@ import { RecoveryCodeForm } from './recovery-code-form';
 
 /**
  * "Use a recovery code" (#650; ADR-020 §3, ADR-017 Decision 8): the
- * `recovery_code` step, in place of a second factor the person lost. It is
- * current after a refused code, or when the transport serves no step of that
- * factor; otherwise "Try another way" beside the factor's step holds its form
+ * `recovery_code` step, in place of a second factor the person lost, or of
+ * the passkey of an account with no address (#655). It is current after a
+ * refused code, or when the transport serves no step of that factor;
+ * otherwise "Try another way" beside the step that offers it holds its form
  * (`RecoveryCodeForm`).
  *
  * - Who is signing in is personal data: the line that names the account is

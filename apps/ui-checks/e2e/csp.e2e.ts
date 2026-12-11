@@ -481,6 +481,29 @@ test.describe('the recovery-code screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 
+  // The sign-in's first step offers a code beside it, for every account alike: it finds an account
+  // with no address whose passkey was lost (#655). The stub's all-paths read offers it.
+  test('take a code under "Try another way" on the address page, without JavaScript', async ({
+    browser,
+  }) => {
+    const allPaths = TARGETS.find((target) => target.id === 'ceremony-app/start/all-paths');
+    test.skip(allPaths === undefined, 'the ceremony app is not among the apps checked');
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto((allPaths as NonNullable<typeof allPaths>).url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+      await page.getByText('Use a recovery code', { exact: true }).click();
+      await page.getByLabel('Recovery code').fill('r5tj c2wn k7fx p3du');
+      await page.getByRole('button', { name: 'Use this code' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Signed in to the example client'
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
   test('show a throttled answer’s wait, and keep the code', async ({ page }) => {
     const policy = await watchPolicy(page);
     await page.goto(code.url, { waitUntil: 'networkidle' });
