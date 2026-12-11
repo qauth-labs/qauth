@@ -146,9 +146,10 @@ The browser checks build the app and serve it with `checks/serve.mts`: a front t
 reference proxy's `/ui/` headers (the policy is read from `deploy/reference/proxy/qauth/realm.conf`)
 and serves the realm's logos, and a stub Interaction API (`checks/interaction-stub.mts`) with the
 interactions of a branded realm the checks open: the sign-in screens' steps and states, one in a
-realm with dark mode off, one at a step no app has a screen for, and the consent's clients
+realm with dark mode off, one at a step no app has a screen for, the consent's clients
 (verified, unverified, a homograph host on a shared-hosting suffix, an AI agent, a federation
-client). The `csp` suite loads every page under that policy and
+client), and the sign-up screens' steps and states (a registration, an account's verification,
+the new password's refusals, the bot challenge). The `csp` suite loads every page under that policy and
 fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
 its answers against the same stub.
 
@@ -164,8 +165,9 @@ A screen shows one step: a component in `src/screens/`, registered by its full s
 (`src/components/step-form.tsx`): a plain `POST` to `/interaction/v1-rc.0/{id}/answer`,
 `application/x-www-form-urlencoded`, with the step's name and its CSRF value from the step read as
 hidden inputs; `CancelForm` posts the cancel. It works with JavaScript off. A screen that needs
-script (a passkey, the wallet's QR code) names its own file from `src/enhance/` the way
-`src/enhance/scripts.ts` names the theme switch's: `?url`, so it is a file of the realm origin.
+script (a passkey, the wallet's QR code, the bot challenge) names its own file from
+`src/enhance/` the way `src/enhance/scripts.ts` names the theme switch's: `?url`, so it is a file
+of the realm origin; `src/screens/page-scripts.ts` says which step's page names which file.
 The pull request that adds a screen adds its graph (ADR-021), and its page, flow and budget in
 `apps/ui-checks`.
 
@@ -192,7 +194,8 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
   this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password today; passkeys,
   TOTP and recovery codes add theirs with their screens. The password is never listed beside the
   identifier step, whose transaction holds no address for it yet.
-- **Slots**: `wallet` and `upstream` (`slots.tsx`), empty until those buttons move onto the app.
+- **Slots**: `wallet`, `upstream` and `passkey` (`slots.tsx`), empty until those buttons move onto
+  the app.
 
 Everything on these pages comes from the step read, which holds no personal data, so a known and
 an unknown account get the same markup. Their script, `src/enhance/sign-in.js` (loaded on these two
@@ -204,6 +207,48 @@ both keeping what was typed. A JSON answer that starts the sign-in again returns
 the script shows the one the answer named after the reload. Without JavaScript the forms post as plain HTML forms, the page does
 not say who is signing in, and a throttled or unavailable answer is the auth server's problem
 document.
+
+### Sign-up and verification ([#644])
+
+The steps of a registration ([#640]), of an account's verification after its first right password
+([#638]) and the bot challenge ([#643]) (`src/screens/sign-up/`), whose UI graphs are
+`graphs/flows/core/sign-up/ui.yaml` and `graphs/flows/core/account-verification/ui.yaml`:
+
+- **Sign-up start**: the identifier screen, when the read offers `sign_in` beside it (a
+  registration's address step, #1079): "Create your account", the address, a line that links the
+  realm's terms of service (the brand block's `links.terms`, `http` or `https` only; 1.0 does
+  nothing else with terms) and "I have an account". The engine offers it only while the realm and
+  the client allow sign-up, which is off by default (ADR-017 Decision 8); a registration they no
+  longer allow has ended, and the app shows its error page. A registration that starts with a
+  passkey (`webauthn_create` with `identifier` beside it, [#655]) shows the same start, with the
+  `passkey` slot above the address form for the passkey screens ([#652]).
+- **Email code**: "Check your email" and why the code was sent, by the read's `purpose` and
+  `length` (eight digits at registration and recovery, six to verify an account after its
+  password). The field is `otp`, `autocomplete="one-time-code"`, numeric, with that many digits.
+  "Send a new code" posts the step with no code, which asks for a new one; the read's
+  `resend_after` says when one is due, beside the button. A wrong code (`invalid_credentials`) and
+  an expired one (`code_expired`) have their own messages. A new address and one an account holds
+  get the same page: the engine answers both with the same step, and the page is drawn from it
+  alone.
+- **New password** (which [#645] reuses for the reset and the forced update): the length rule
+  from the read's `min_length` and `max_length`, and after `password_rejected` the engine's
+  `reasons` (`too_short`, `too_long`, `blocklisted`, `too_weak`), each in words. The page checks
+  nothing itself: the field has no `minlength`, and its `maxlength` is the answer's own limit
+  (256). The field is `autocomplete="new-password"`, beside an unnamed, hidden
+  `autocomplete="username"` input for the password manager.
+- **Bot challenge** (the `captcha` step): the built-in proof of work is solved by
+  `src/enhance/challenge.js`, a file of the realm origin, so the proxy's `script-src 'self'`
+  holds. It hashes `<challenge>:<nonce>` with Web Crypto until the digest has `difficulty` zero
+  bits, puts the nonce in `captcha_token` and enables Continue, which is disabled in the page the
+  server draws: without JavaScript, or where the script fails, nobody passes, and the page says
+  why. A hosted provider runs the operator's own script, which this app does not ship, so its page
+  shows the error state.
+
+The code and new-password pages load the sign-in script, which names the address and the account
+from the personal read and sends their forms as JSON once; the code page also loads
+`src/enhance/resend.js`, which keeps "Send a new code" disabled until `resend_after` has passed.
+Without JavaScript both forms post as plain HTML forms, and an early resend gets the same step
+back with nothing mailed.
 
 ### Consent ([#630])
 
@@ -245,4 +290,11 @@ which a tag rule cannot tell from the static one.
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#630]: https://github.com/qauth-labs/qauth/issues/630
+[#638]: https://github.com/qauth-labs/qauth/issues/638
+[#640]: https://github.com/qauth-labs/qauth/issues/640
+[#643]: https://github.com/qauth-labs/qauth/issues/643
+[#644]: https://github.com/qauth-labs/qauth/issues/644
+[#645]: https://github.com/qauth-labs/qauth/issues/645
+[#652]: https://github.com/qauth-labs/qauth/issues/652
+[#655]: https://github.com/qauth-labs/qauth/issues/655
 [#661]: https://github.com/qauth-labs/qauth/issues/661
