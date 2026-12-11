@@ -389,7 +389,8 @@ export default async function (fastify: FastifyInstance) {
    * INTERACTION_UI_ENABLED (#628, ADR-019 Decision 6): start an interaction
    * that holds the validated request, bound to this browser by the flow
    * cookie, and redirect to the ceremony page with its id and nothing else.
-   * The sign-in starts at the identifier step, `login_hint` as its prefill;
+   * The sign-in starts at the identifier step, `login_hint` as its prefill
+   * (for a sign-in asked for again with none, the signed-in account, #619);
    * a consent at the consent step, for the signed-in user. Either records
    * the browser session the request came with, when there is one, so "Not
    * you?" ends it when the screen shows its account (#964). A request too large to hold is refused with
@@ -431,9 +432,13 @@ export default async function (fastify: FastifyInstance) {
     const held = withoutUpstreamRoute(query);
     // Passkey-first (#651): while passkey sign-in is on, a sign-in with no
     // `login_hint` starts at the engine's first round, the passkey asked for
-    // and the identifier step beside it.
+    // and the identifier step beside it. A sign-in asked for again that
+    // pre-selects the signed-in account (#619) starts at the identifier step,
+    // as one with a `login_hint` does.
     const first =
-      outcome.kind === 'sign_in' && passkeyFirst !== undefined
+      outcome.kind === 'sign_in' &&
+      passkeyFirst !== undefined &&
+      start.personal?.['login_hint'] === undefined
         ? await passkeyFirst(request, reply, target.realm, held)
         : null;
     const started = await startInteraction(request, reply, {

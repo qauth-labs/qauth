@@ -127,6 +127,8 @@ An answer is ${code('application/json')} or a plain HTML form post (${code('appl
 
 A form post gets the same as a ${code('303 See Other')}. Anything the API refuses is an **error**: a problem document (below).
 
+An answer naming ${code('identifier')} ("Not you?") or ${code('add_account')} ("Use another account") where the current step offers it as an alternative is the account switch (#619): it is checked as any answer is, the flow cookie and the CSRF value included, then it ends the interaction and gets the final redirect to the ceremony page of a new interaction for the same authorization request. A switch the step does not offer is ${code('invalid_answer')}, and an ${code('identifier')} answer to the identifier step itself is an ordinary answer. The two steps' descriptions say which sessions each ends.
+
 A ${code('notice')} is carried once: by the result of the JSON answer, or, after a form post, by the next step read; every later read carries none. It names no account, and before a factor succeeded it is the same for every identifier (ADR-017 Decision 4). An upstream provider's callback that refuses while the interaction is live, and a refused upstream link, come back the same way, as the ${code('upstream')} and ${code('upstream_link')} steps' ${code('error')} (#1081, #1106): the auth server shows no page of its own for them. A step read with an ${code('error')} carries the ${code('trace_id')} of the request that refused the step, which may be that callback rather than an answer, so a page shows it as it shows a problem document's.`,
     `## Steps
 

@@ -110,6 +110,22 @@ const cancelAuthorization = vi.hoisted(() => vi.fn());
 const CONSENT_LOCATION = 'https://notes.example.com/callback?code=c0n5ent&state=af0ifjsldkj';
 const finishConsent = vi.hoisted(() => vi.fn());
 
+/**
+ * The first step of the interaction a user switch starts (#619): the
+ * identifier step as the endpoint starts the request, which
+ * `authorization-interaction.test.ts` covers; here a stand-in that offers an
+ * upstream provider beside it, so a test can tell it from a bare one.
+ */
+const SWITCHED_STEP = vi.hoisted(() => ({
+  name: 'urn:qauth:ia:identifier:v1-rc.0',
+  params: {},
+  alternatives: ['urn:qauth:ia:upstream:v1-rc.0'],
+  alternativeParams: {
+    'urn:qauth:ia:upstream:v1-rc.0': { providers: [{ provider: 'oidc_corp', name: 'Corp' }] },
+  },
+}));
+const switchedSignInStep = vi.hoisted(() => vi.fn());
+
 vi.mock('../helpers/authorization-interaction', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../helpers/authorization-interaction')>();
   const { interactionCancelRedirect } = await import('../helpers/interaction-redirect');
@@ -118,7 +134,7 @@ vi.mock('../helpers/authorization-interaction', async (importOriginal) => {
     async (_fastify: unknown, request: FastifyRequest, cancelled: InteractionRequest) =>
       interactionCancelRedirect(requestRealm(request), cancelled)
   );
-  return { ...actual, finishAuthorization, cancelAuthorization, finishConsent };
+  return { ...actual, finishAuthorization, cancelAuthorization, finishConsent, switchedSignInStep };
 });
 
 import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
@@ -246,6 +262,11 @@ async function buildApp(
     readonly logout?: LogoutRequest;
     /** Members of the authorization request the interaction holds, such as `prompt` (#640). */
     readonly request?: Partial<InteractionRequest>;
+    /**
+     * The browser session the interaction carries in (#964): a sign-in the
+     * request asks for again over a signed-in browser.
+     */
+    readonly carriedSession?: { readonly userId: string; readonly sid: string };
   } = {}
 ): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
@@ -274,7 +295,12 @@ async function buildApp(
         logoutClients.get(clientId)
       ),
     },
-    userCredentials: {},
+    // The account a shown identifier names, for "Not you?" (#964).
+    userCredentials: {
+      findByRealmProviderSub: vi.fn(async (_realmId: string, _type: string, sub: string) =>
+        sub === 'alice@example.com' ? { userId: USER_ID } : undefined
+      ),
+    },
     adminGrants: {},
     userRequiredActions: {},
   } as unknown as FastifyInstance['repositories']);
@@ -307,6 +333,7 @@ async function buildApp(
         },
         step: options.step ?? { name: IDENTIFIER_STEP, params: {}, alternatives: [] },
         ...(options.client === undefined ? {} : { client: options.client }),
+        ...(options.carriedSession === undefined ? {} : { carriedSession: options.carriedSession }),
       });
     });
     await scope.register(interactionApi);
@@ -385,6 +412,8 @@ beforeEach(async () => {
   cancelAuthorization.mockClear();
   finishConsent.mockReset();
   finishConsent.mockResolvedValue(CONSENT_LOCATION);
+  switchedSignInStep.mockReset();
+  switchedSignInStep.mockResolvedValue(SWITCHED_STEP);
   app = await buildApp();
 });
 
@@ -1808,5 +1837,221 @@ describe('the parts (#616)', () => {
     expect(comesFromRealmOrigin({ 'sec-fetch-site': 'cross-site' }, realm, 'unless_absent')).toBe(
       false
     );
+  });
+});
+
+describe('the user switch (#619)', () => {
+  const ADD_ACCOUNT = stepUrn('add_account');
+
+  /** A browser signed in as USER_ID, whose request asks for the sign-in again (#964). */
+  async function signInAgain(): Promise<{ readonly sid: string }> {
+    await app.close();
+    const sid = '55555555-5555-4555-8555-555555555555';
+    app = await buildApp({ carriedSession: { userId: USER_ID, sid } });
+    await sessions.signIn({ realmId: REALM.id, userId: USER_ID, sid });
+    return { sid };
+  }
+
+  /** Answer the identifier: the password step, the transaction holding it. */
+  async function toPassword(browser: Browser, id: string): Promise<string> {
+    engine.advance.mockResolvedValueOnce({
+      ...PASSWORD_ROUND,
+      offer: { current: { step: 'password', params: {} }, alternatives: [] },
+    });
+    const { csrf } = await browser.read(id);
+    const answered = await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf,
+      login_hint: 'alice@example.com',
+    });
+    expect(answered.statusCode, answered.body).toBe(200);
+    return (await browser.read(id)).csrf;
+  }
+
+  async function alternativesOf(id: string): Promise<string[]> {
+    const response = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    return (response.json() as { alternatives: string[] }).alternatives;
+  }
+
+  function liveSession(sid: string): boolean {
+    return sessions.service.sessions.has(sid);
+  }
+
+  describe('what the steps offer', () => {
+    it('offers nothing beside the identifier step, and "Not you?" beside the password after it', async () => {
+      const browser = new Browser();
+      const id = await browser.start();
+      expect(await alternativesOf(id)).toEqual([]);
+      await toPassword(browser, id);
+      expect(await alternativesOf(id)).toEqual([IDENTIFIER]);
+    });
+
+    it('offers "Use another account" beside a sign-in asked for again, from its identifier step on', async () => {
+      await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      expect(await alternativesOf(id)).toEqual([ADD_ACCOUNT]);
+      await toPassword(browser, id);
+      expect(await alternativesOf(id)).toEqual([IDENTIFIER, ADD_ACCOUNT]);
+    });
+  });
+
+  describe('the checks before a switch', () => {
+    it('refuses one from another origin with the generic 403 before reading the interaction', async () => {
+      const { sid } = await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+      const response = await browser.send(
+        id,
+        'answer',
+        { type: IDENTIFIER, csrf },
+        { 'sec-fetch-site': 'cross-site' }
+      );
+      expect(response.statusCode).toBe(403);
+      expect(liveSession(sid)).toBe(true);
+      expect(switchedSignInStep).not.toHaveBeenCalled();
+    });
+
+    it('refuses a wrong CSRF value with the generic 403, audited, and nothing ends', async () => {
+      const { sid } = await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+      vi.mocked(emitUserEvent).mockClear();
+
+      const response = await browser.send(id, 'answer', { type: IDENTIFIER, csrf: 'A'.repeat(43) });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ code: 'forbidden' });
+      expect(eventTypes()).toEqual(['urn:qauth:event:request.csrf_rejected:v1-rc.0']);
+      expect(liveSession(sid)).toBe(true);
+      expect(switchedSignInStep).not.toHaveBeenCalled();
+      expect((await browser.read(id)).csrf).toBe(csrf);
+    });
+
+    it('refuses a switch the step does not offer with 400 invalid_answer, and nothing changes', async () => {
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+      vi.mocked(emitUserEvent).mockClear();
+
+      const response = await browser.send(id, 'answer', { type: ADD_ACCOUNT, csrf });
+
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toMatchObject({ code: 'invalid_answer' });
+      expect(eventTypes()).toEqual([]);
+      expect(switchedSignInStep).not.toHaveBeenCalled();
+      expect((await browser.read(id)).csrf).toBe(csrf);
+    });
+
+    it('refuses a switch that carries another member with 400 invalid_answer', async () => {
+      const { sid } = await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+      const response = await browser.send(id, 'answer', {
+        type: IDENTIFIER,
+        csrf,
+        password: 'correct horse',
+      });
+      expect(response.statusCode).toBe(400);
+      expect(liveSession(sid)).toBe(true);
+      expect((await browser.read(id)).csrf).toBe(csrf);
+    });
+
+    it('answers an identifier at the identifier step as the engine’s, not as a switch', async () => {
+      await signInAgain();
+      engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+      const browser = new Browser();
+      const id = await browser.start();
+      const { csrf } = await browser.read(id);
+      const response = await browser.send(id, 'answer', {
+        type: IDENTIFIER,
+        csrf,
+        login_hint: 'alice@example.com',
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ result: 'step' });
+      expect(engine.advance).toHaveBeenCalledTimes(1);
+      expect(switchedSignInStep).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the switch', () => {
+    it('"Not you?" by form post signs out the account shown and sends the browser to the new interaction’s page', async () => {
+      const { sid } = await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+
+      // A form with no JavaScript carries no login_hint.
+      const response = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}`
+      );
+
+      expect(response.statusCode, response.body).toBe(303);
+      const location = String(response.headers.location);
+      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(true);
+      const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
+      expect(next).not.toBe(id);
+      expect(liveSession(sid)).toBe(false);
+      expect(eventTypes()).toContain('urn:qauth:event:interaction.cancelled:v1-rc.0');
+      // The old interaction is gone; the new one starts where the request does.
+      const old = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      expect(old.statusCode).toBe(410);
+      const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${next}` });
+      expect(read.json()).toMatchObject({
+        step: IDENTIFIER,
+        alternatives: SWITCHED_STEP.alternatives,
+      });
+      expect(switchedSignInStep).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ client_id: AUTHORIZE_REQUEST.client_id })
+      );
+      // No prefill and no session carried in: its personal data is empty.
+      const personal = await app.inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${next}/personal`,
+        headers: { ...browser.cookie, 'sec-fetch-site': 'same-origin' },
+      });
+      expect(personal.statusCode, personal.body).toBe(200);
+      expect(personal.json()).toMatchObject({ data: {} });
+    });
+
+    it('"Not you?" as JSON gets the redirect, a login_hint ignored', async () => {
+      const browser = new Browser();
+      const id = await browser.start();
+      const csrf = await toPassword(browser, id);
+      const response = await browser.send(id, 'answer', {
+        type: IDENTIFIER,
+        csrf,
+        login_hint: 'mallory@example.com',
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toEqual({
+        result: 'redirect',
+        location: expect.stringMatching(
+          new RegExp(`^${ORIGIN}${CEREMONY_PAGE_PREFIX}[A-Za-z0-9_-]+$`)
+        ),
+      });
+    });
+
+    it('"Use another account" ends no session', async () => {
+      const { sid } = await signInAgain();
+      const browser = new Browser();
+      const id = await browser.start();
+      const { csrf } = await browser.read(id);
+
+      const response = await browser.send(id, 'answer', { type: ADD_ACCOUNT, csrf });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ result: 'redirect' });
+      expect(liveSession(sid)).toBe(true);
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+    });
   });
 });
