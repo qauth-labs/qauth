@@ -647,10 +647,6 @@
     "message": "<host></host> asked to sign you out.",
     "description": "Under the heading: which app asked for the sign-out, by the web address this service verified for it. The page puts the address between the <host> tags; keep the tags, with nothing between them, where the address goes in your language."
   },
-  "ceremony.logout.asked-by-name": {
-    "message": "An app that calls itself <name></name> asked to sign you out.",
-    "description": "Under the heading: which app asked for the sign-out, by the name the app gave itself, which this service could not verify. The page puts the name between the <name> tags; keep the tags, with nothing between them, where the name goes in your language."
-  },
   "ceremony.logout.asked-by-app": {
     "message": "An app asked to sign you out.",
     "description": "Under the heading, when the app that asked for the sign-out has no verified address and no name."

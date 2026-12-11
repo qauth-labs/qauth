@@ -3,7 +3,12 @@ import { type Translator, translatorFor } from '@qauth-labs/ui/i18n';
 
 import { type PageBrand, pageBrand } from '../brand';
 import type { CeremonyErrorKind } from '../components/ceremony-error';
-import { INTERACTION_ID_PATTERN, isTraceId } from '../contract';
+import {
+  ERROR_PAGE_CODE,
+  ERROR_PAGE_PARAMETER,
+  INTERACTION_ID_PATTERN,
+  isTraceId,
+} from '../contract';
 import { screenFor } from '../screens/registry';
 import { interactionApiUrl } from './config';
 import { createStepReader, type StepRead } from './interaction-api';
@@ -21,6 +26,8 @@ export interface ErrorPageData {
   readonly kind: 'error';
   readonly error: CeremonyErrorKind;
   readonly traceId: string;
+  /** The app a sign-out did not send the browser back to, as text (`/ui/error` alone). */
+  readonly host?: string;
 }
 
 /** What the start page renders from a step read. */
@@ -63,10 +70,16 @@ export function readStep(interactionId: string): Promise<StepRead> {
   return createStepReader({ baseUrl: interactionApiUrl() })(interactionId);
 }
 
-function errorPage(error: CeremonyErrorKind, status: number): ErrorPageData {
+/**
+ * An error page with `status`. It shows the `trace_id` of the Interaction
+ * API's problem when the API sent one it can carry (#708): the id the auth
+ * server logged the read under, which an operator finds in its log. Else it
+ * shows this request's own id, which this app logs.
+ */
+function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string): ErrorPageData {
   const request = currentRequest();
   request.status = status;
-  return { kind: 'error', error, traceId: request.traceId };
+  return { kind: 'error', error, traceId: isTraceId(apiTraceId) ? apiTraceId : request.traceId };
 }
 
 /**
@@ -122,16 +135,16 @@ export async function loadStartPage(
       };
     }
     case 'ended':
-      return errorPage('ended', 410);
+      return errorPage('ended', 410, result.apiTraceId);
     case 'refused':
-      if (result.status === 429) return errorPage('rate-limited', 429);
+      if (result.status === 429) return errorPage('rate-limited', 429, result.apiTraceId);
       log('error', 'the Interaction API refused a step read', {
         traceId,
         status: result.status,
         code: result.code,
         apiTraceId: result.apiTraceId,
       });
-      return errorPage('unavailable', 503);
+      return errorPage('unavailable', 503, result.apiTraceId);
     case 'unreachable':
       log('error', 'the Interaction API did not answer a step read', {
         traceId,
@@ -142,16 +155,65 @@ export async function loadStartPage(
 }
 
 /**
+ * A host as the error page's `host` carries it: a DNS name in ASCII form, or
+ * an IP literal, with an optional port. Anything else is not shown.
+ */
+const HOST_PATTERN =
+  /^(?:(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\])(?::[0-9]{1,5})?$/;
+
+/** The longest host the page shows: a DNS name's 253 characters and a port. */
+const HOST_MAX_LENGTH = 259;
+
+/** `value` when it is a host the page may show as text, else `undefined`. */
+function shownHost(value: string | null): string | undefined {
+  if (value === null || value.length > HOST_MAX_LENGTH || !HOST_PATTERN.test(value)) {
+    return undefined;
+  }
+  return value.toLowerCase();
+}
+
+/**
+ * Which page `/ui/error` shows for its query (#708): the code, and for a
+ * finished sign-out whether the browser is signed out and of how many
+ * accounts. Every other code, and a code whose facts are missing or not
+ * ones the contract gives, shows the general page.
+ */
+function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
+  switch (query.get(ERROR_PAGE_PARAMETER.code)) {
+    case ERROR_PAGE_CODE.interactionExpired:
+      return 'ended';
+    case ERROR_PAGE_CODE.authorizationRefused:
+      return query.get(ERROR_PAGE_PARAMETER.reason) === 'client' ? 'client' : 'invalid-request';
+    case ERROR_PAGE_CODE.logoutRefused:
+      return 'logout-refused';
+    case ERROR_PAGE_CODE.logoutFinished: {
+      const signedOut = query.get(ERROR_PAGE_PARAMETER.signedOut);
+      if (signedOut === 'false') return 'signed-in';
+      if (signedOut !== 'true') return 'nothing-to-continue';
+      return query.get(ERROR_PAGE_PARAMETER.accounts) === 'all' ? 'signed-out-all' : 'signed-out';
+    }
+    default:
+      return 'nothing-to-continue';
+  }
+}
+
+/**
  * The error page's data (`/ui/error`, the page a realm may name in its
- * `ceremonyApp.errorPage` policy): the trace id the auth server sent in
- * `trace_id`, when it is one, or this request's own. Of the query it reads
- * that member alone, as text (the contract's `ERROR_PAGE_RULES`).
+ * `ceremonyApp.errorPage` policy): the page its `code` and facts name
+ * (#708), the trace id the auth server sent in `trace_id`, when it is one,
+ * or this request's own, and for a signed-out page the app's `host`, when it
+ * is one. Every member is read as text (the contract's `ERROR_PAGE_RULES`):
+ * none becomes a link, a form or a redirect.
  */
 export function loadErrorPage(searchStr: string): ErrorPageData {
-  const sent = new URLSearchParams(searchStr).get('trace_id');
+  const query = new URLSearchParams(searchStr);
+  const sent = query.get(ERROR_PAGE_PARAMETER.traceId);
+  const error = errorPageKind(query);
+  const host = error === 'signed-out' ? shownHost(query.get(ERROR_PAGE_PARAMETER.host)) : undefined;
   return {
     kind: 'error',
-    error: 'nothing-to-continue',
+    error,
     traceId: isTraceId(sent) ? sent : currentRequest().traceId,
+    ...(host === undefined ? {} : { host }),
   };
 }

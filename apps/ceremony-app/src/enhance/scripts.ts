@@ -1,6 +1,8 @@
 import challengeScript from './challenge.js?url';
+import copyScript from './copy.js?url';
 import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
+import signOutScript from './sign-out.js?url';
 import themeScript from './theme.js?url';
 
 /**
@@ -92,3 +94,30 @@ export const CHALLENGE_SCRIPT_URL: string = challengeScript;
  * engine answers a resend that is not due with the same step and no mail.
  */
 export const RESEND_SCRIPT_URL: string = resendScript;
+
+/**
+ * The URL of the sign-out screen's script (`sign-out.js`), named in the head
+ * of the `logout_confirm` step's page alone, the same way as the theme's
+ * (#708). It reads the step's personal data from the Interaction API
+ * (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie):
+ * the accounts signed in on this browser. It names the account the request
+ * is for (the one marked `current`) in the line marked `data-personal-line`,
+ * and, when the read lists one account alone, hides the button marked
+ * `data-all-accounts` ("Sign out of all accounts on this browser"), which
+ * would sign out the same one. The form still posts as a plain HTML form.
+ * Without JavaScript the page names no account and keeps that button.
+ */
+export const SIGN_OUT_SCRIPT_URL: string = signOutScript;
+
+/**
+ * The URL of the error pages' copy script (`copy.js`), named in the head of
+ * every error page the app draws (#708): `/ui/error`, the start page's error
+ * pages, the not-found page and the request handler's. Where the browser has
+ * the Clipboard API (a secure context), it shows each button marked
+ * `data-copy-trace-id` (`ErrorPage`'s `copyable`); a press copies the text of
+ * the `[data-trace-id]` element of the same line and writes the button's
+ * `data-copied` ("Trace ID copied") into the line's status
+ * (`role="status"`) for five seconds. Without it the button stays hidden,
+ * and the trace id is still selected whole by one click.
+ */
+export const COPY_SCRIPT_URL: string = copyScript;

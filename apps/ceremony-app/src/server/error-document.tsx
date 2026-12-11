@@ -2,7 +2,7 @@ import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
 import { renderToString } from 'react-dom/server';
 
 import { CeremonyError, type CeremonyErrorKind, errorTitle } from '../components/ceremony-error';
-import { THEME_SCRIPT_URL } from '../enhance/scripts';
+import { COPY_SCRIPT_URL, THEME_SCRIPT_URL } from '../enhance/scripts';
 import { STYLESHEET_URL } from '../styles/stylesheet';
 
 /**
@@ -30,6 +30,7 @@ export function errorResponse(
         <title>{errorTitle(translator, kind)}</title>
         <link rel="stylesheet" href={STYLESHEET_URL} />
         <script src={THEME_SCRIPT_URL} />
+        <script src={COPY_SCRIPT_URL} defer />
       </head>
       <body>
         <I18nProvider locale={translator.locale}>

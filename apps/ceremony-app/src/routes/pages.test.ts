@@ -1,7 +1,7 @@
 import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type CeremonyErrorKind, errorTitle } from '../components/ceremony-error';
+import { type CeremonyErrorKind, errorText, errorTitle } from '../components/ceremony-error';
 import { createStepReadLimit } from '../server/step-read-limit';
 import {
   API_ORIGIN,
@@ -26,9 +26,12 @@ vi.mock('../enhance/scripts', () => ({
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
+  SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
+  COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
 }));
 const THEME_SCRIPT = '/ui/assets/theme-T3sTHa5h.js';
 const SIGN_IN_SCRIPT = '/ui/assets/sign-in-S1gN1nHa.js';
+const COPY_SCRIPT = '/ui/assets/copy-C0pYsCr1.js';
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
 
@@ -139,6 +142,11 @@ describe('the start page', () => {
     readonly status: number;
     readonly title: string;
     readonly logged: boolean;
+    /**
+     * The trace id the page shows: the API problem's, the id the auth server
+     * logged the read under (#708), or else this request's own.
+     */
+    readonly shows?: string;
   }> = [
     {
       name: 'an ended interaction (410)',
@@ -146,6 +154,7 @@ describe('the start page', () => {
       status: 410,
       title: title('ended'),
       logged: false,
+      shows: 'api-trace-1',
     },
     {
       name: 'a rate limit (429)',
@@ -153,6 +162,7 @@ describe('the start page', () => {
       status: 429,
       title: title('rate-limited'),
       logged: false,
+      shows: 'api-trace-1',
     },
     {
       name: 'a misdirected read (421)',
@@ -160,6 +170,7 @@ describe('the start page', () => {
       status: 503,
       title: title('unavailable'),
       logged: true,
+      shows: 'api-trace-1',
     },
     {
       name: 'an API failure (500)',
@@ -167,6 +178,7 @@ describe('the start page', () => {
       status: 503,
       title: title('unavailable'),
       logged: true,
+      shows: 'api-trace-1',
     },
     {
       name: 'an undeclared status (404)',
@@ -198,7 +210,7 @@ describe('the start page', () => {
     },
   ];
 
-  for (const { name, answer, status, title, logged } of errorCases) {
+  for (const { name, answer, status, title, logged, shows = TRACE_ID } of errorCases) {
     it(`shows an error page with the trace id for ${name}`, async () => {
       const app = createTestApp(answer);
       const response = await app.fetch(START_PAGE);
@@ -206,7 +218,11 @@ describe('the start page', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       const html = await response.text();
       expect(html).toContain(`<title>${title}</title>`);
-      expect(html).toContain(TRACE_ID);
+      expect(html).toContain(
+        `<code data-trace-id="" class="text-foreground select-all">${shows}</code>`
+      );
+      // Its one script beside the theme's copies the trace id.
+      expect(html).toContain(`<script src="${COPY_SCRIPT}" defer=""></script>`);
       expect(html).not.toContain('data-step');
       expect(app.logged.length > 0).toBe(logged);
       for (const line of app.logged) {
@@ -215,6 +231,15 @@ describe('the start page', () => {
       }
     });
   }
+
+  it('shows its own trace id when the API’s problem carries none it can show', async () => {
+    for (const sent of ['', 'a b', '<b>', 'x'.repeat(129)]) {
+      const app = createTestApp(() => problem(410, 'interaction_expired', sent));
+      const html = await (await app.fetch(START_PAGE)).text();
+      expect(html, sent).toContain(TRACE_ID);
+      expect(html, sent).not.toContain('<b>');
+    }
+  });
 
   it('logs the trace id of the API’s problem beside its own', async () => {
     const app = createTestApp(() => problem(503, 'temporarily_unavailable', 'api-trace-7'));
@@ -407,7 +432,7 @@ describe('the error page', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect(html).toContain(title('nothing-to-continue'));
+    expect(html).toContain(`<title>${title('ended')}</title>`);
     expect(html).toContain(sent);
     expect(html).not.toContain(TRACE_ID);
     expect(app.apiCalls).toHaveLength(0);
@@ -418,8 +443,12 @@ describe('the error page', () => {
     for (const sent of ['%3Cscript%3E', 'a%20b', 'x'.repeat(129), '']) {
       const html = await (await app.fetch(`/ui/error?trace_id=${sent}`)).text();
       expect(html, sent).toContain(TRACE_ID);
-      // The theme script's file is the page's one script.
-      expect(html.replace(`<script src="${THEME_SCRIPT}"></script>`, '')).not.toContain('<script');
+      // The theme script's file and the copy script's are the page's scripts.
+      expect(
+        html
+          .replace(`<script src="${THEME_SCRIPT}"></script>`, '')
+          .replace(`<script src="${COPY_SCRIPT}" defer=""></script>`, '')
+      ).not.toContain('<script');
     }
   });
 
@@ -431,6 +460,95 @@ describe('the error page', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(await response.text()).not.toContain('attacker');
+  });
+});
+
+describe('the error page’s codes (#708)', () => {
+  const SENT = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
+  const english = translatorFor('en');
+
+  const cases: ReadonlyArray<readonly [string, CeremonyErrorKind]> = [
+    ['code=interaction_expired', 'ended'],
+    ['code=authorization_refused&reason=client', 'client'],
+    ['code=authorization_refused&reason=request', 'invalid-request'],
+    ['code=authorization_refused', 'invalid-request'],
+    ['code=authorization_refused&reason=other', 'invalid-request'],
+    ['code=logout_refused', 'logout-refused'],
+    ['code=logout_finished&signed_out=true', 'signed-out'],
+    ['code=logout_finished&signed_out=true&accounts=all', 'signed-out-all'],
+    ['code=logout_finished&signed_out=true&accounts=some', 'signed-out'],
+    ['code=logout_finished&signed_out=false', 'signed-in'],
+    ['code=logout_finished&signed_out=false&accounts=all', 'signed-in'],
+    ['code=logout_finished', 'nothing-to-continue'],
+    ['code=logout_finished&signed_out=maybe', 'nothing-to-continue'],
+    ['code=admin_enrolment_finished&enrolled=true', 'nothing-to-continue'],
+    ['code=approval_finished&result=approved', 'nothing-to-continue'],
+    ['code=no_such_code', 'nothing-to-continue'],
+    ['', 'nothing-to-continue'],
+  ];
+
+  for (const [query, kind] of cases) {
+    it(`shows the ${kind} page for ?${query}, with the trace id, as a 200`, async () => {
+      const app = createTestApp();
+      const response = await app.fetch(`/ui/error?${query}&trace_id=${SENT}`);
+      expect(response.status).toBe(200);
+      const html = await response.text();
+      const text = errorText(english.t, kind);
+      expect(html).toContain(`<title>${text.title}</title>`);
+      expect(html).toContain(`<h1`);
+      expect(html).toContain(text.description);
+      expect(html).toContain(text.action);
+      expect(html).toContain(SENT);
+      expect(app.apiCalls).toHaveLength(0);
+    });
+  }
+
+  it('names the app a sign-out did not go back to as text, never as a link', async () => {
+    const app = createTestApp();
+    const html = await (
+      await app.fetch(`/ui/error?code=logout_finished&signed_out=true&host=notes.example.com:8443`)
+    ).text();
+    expect(html).toContain(errorText(english.t, 'signed-out', 'notes.example.com:8443').action);
+    expect(html).not.toContain('href="https://notes.example.com');
+    expect(html).not.toMatch(/<a\s/);
+    expect(html).not.toContain('<form');
+  });
+
+  it('shows no host that is not one, nor one on a page that is not the signed-out page', async () => {
+    const app = createTestApp();
+    for (const host of [
+      'evil.example%2Fphish',
+      'a%20b.example',
+      '%3Cb%3Ex%3C%2Fb%3E',
+      `${'a'.repeat(64)}.example`,
+      'https%3A%2F%2Fevil.example',
+    ]) {
+      const html = await (
+        await app.fetch(`/ui/error?code=logout_finished&signed_out=true&host=${host}`)
+      ).text();
+      expect(html, host).toContain(errorText(english.t, 'signed-out').action);
+      expect(html, host).not.toContain('evil');
+      expect(html, host).not.toContain('<b>');
+    }
+    for (const query of ['code=logout_finished&signed_out=false', 'code=logout_refused']) {
+      const html = await (await app.fetch(`/ui/error?${query}&host=notes.example.com`)).text();
+      expect(html, query).not.toContain('notes.example.com');
+    }
+  });
+
+  it('holds no stack, no SQL, no secret and no raw error text, whatever the query says', async () => {
+    const app = createTestApp();
+    const hostile = encodeURIComponent(
+      'Error: at Object.<anonymous> (/app/x.js:1:1) SELECT * FROM users; client_secret=s3cr3t'
+    );
+    for (const name of ['code', 'reason', 'signed_out', 'accounts', 'error', 'error_description']) {
+      const html = await (
+        await app.fetch(`/ui/error?code=logout_finished&signed_out=true&${name}=${hostile}`)
+      ).text();
+      for (const leak of ['at Object', 'SELECT', 's3cr3t', 'client_secret', '/app/x.js']) {
+        expect(html, `${name}: ${leak}`).not.toContain(leak);
+      }
+    }
   });
 });
 
