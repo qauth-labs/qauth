@@ -6,8 +6,10 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
  *
  * Some endings leave no interaction for a ceremony page to read: the
  * callback of an upstream provider whose interaction expired, moved on or
- * belongs to another browser, the pages an RP-initiated logout ends on, the
- * end of an admin enrolment (#621) and the end of an approval (#617).
+ * belongs to another browser, an authorization request refused before any
+ * sign-in began whose answer cannot go back to the client (#708), the pages
+ * an RP-initiated logout ends on, the end of an admin enrolment (#621) and
+ * the end of an approval (#617).
  * A realm may name a page of its ceremony app for them, its
  * `ceremonyApp.errorPage` policy: a path on the realm origin under `/ui/`,
  * which the ceremony app serves as it serves `/ui/interaction/{id}`. With it
@@ -23,10 +25,12 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
 export const ERROR_PAGE_CODES = {
   interaction_expired:
     'An upstream provider sent the browser back for a sign-in with no interaction left to continue: it expired or ended, it moved on, or the browser is not the one that started it. Nothing was signed in, and nothing went to the client.',
+  authorization_refused:
+    'An authorization request was refused before any sign-in began, and its answer cannot go back to the client (RFC 6749 §4.1.2.1): `reason` says whether the client or the request is at fault. Nothing was signed in, and nothing went to the client.',
   logout_refused:
     'An app’s sign-out request was refused: it named a return URI the app did not register, a client that is not the ID token hint’s audience, or a client that may not be used. Nothing was signed out.',
   logout_finished:
-    'A sign-out ended with no app the browser is sent back to: `signed_out` says whether this browser now holds no session of the realm, and `host`, when present, names the app the person would go back to, which the browser is not sent to because the operator did not set the app up.',
+    'A sign-out ended with no app the browser is sent back to: `signed_out` says whether this browser now holds no session of the realm, `accounts=all` that the person chose to sign out of every account on the browser, and `host`, when present, names the app the person would go back to, which the browser is not sent to because the operator did not set the app up.',
   admin_enrolment_refused:
     'An admin enrolment URL stored no passkey this time: its token is unknown, used, expired or damaged; its account is gone or disabled; passkey sign-in is off on the server (`WEBAUTHN_ENABLED`); or the enrolment was spent, expired or its account disabled or deleted before the passkey could be stored. Every one of these gets this code alone, so the page says only that the link registered no passkey. A URL refused while passkey sign-in is off works once it is on, until it expires; the operator who ran the break-glass CLI knows which case applies.',
   admin_enrolment_finished:
@@ -48,6 +52,10 @@ export const ERROR_PAGE_PARAMETERS = {
   signed_out:
     'With `logout_finished`: `true` when this browser holds no session of the realm, `false` when it is still signed in (the person chose to stay).',
   host: 'With `logout_finished` and `signed_out=true`, at most: the host of the app’s registered return URI, in ASCII form, for a web app the operator did not set up. Text to show, never a link.',
+  accounts:
+    'With `logout_finished` and `signed_out=true`, at most: `all` when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out.',
+  reason:
+    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits.',
   enrolled:
     'With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled.',
   signed_in:
@@ -72,7 +80,7 @@ export const ERROR_PAGE_RULES: readonly string[] = [
 export function errorPageDescription(): string {
   const code = (value: string) => `\`${value}\``;
   return [
-    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
+    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
     [
       '| Code | Meaning |',
       '| ---- | ------- |',
