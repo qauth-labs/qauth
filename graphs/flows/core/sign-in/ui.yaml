@@ -119,7 +119,6 @@ nodes:
   passwordField:
     type: field
     component: TextField
-    role: textbox
     name: { key: SignIn.password.label }
     text: { key: SignIn.password.label }
     value: { literal: '' }
