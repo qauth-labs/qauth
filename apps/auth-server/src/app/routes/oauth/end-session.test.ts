@@ -164,7 +164,7 @@ const HINTS: Record<string, IdTokenHint> = {
   // logout-only session, which no browser holds.
   'hint.alice.sign-up': { sub: USER_ID, aud: ['notes-app'], sid: LOGOUT_ONLY_SID, expired: false },
   // Hints whose classical signature verifies but whose post-quantum half
-  // does not (#1235): expired, signed before hybrid signing, or forged. The
+  // does not (#1235): expired, signed while hybrid signing was off, or forged. The
   // stub answers `fullyVerified: false` for a token ending in `.classical`.
   'hint.alice.classical': { sub: USER_ID, aud: ['notes-app'], sid: SID, expired: false },
   'hint.alice.expired.classical': {
@@ -179,6 +179,33 @@ const HINTS: Record<string, IdTokenHint> = {
     aud: ['notes-app'],
     sid: LOGOUT_ONLY_SID,
     expired: false,
+  },
+  'hint.alice.expired.other-session.classical': {
+    sub: USER_ID,
+    aud: ['notes-app'],
+    sid: '55555555-5555-4555-8555-555555555555',
+    exp: 1_700_000_000,
+    expired: true,
+  },
+  'hint.alice.expired.no-sid.classical': {
+    sub: USER_ID,
+    aud: ['notes-app'],
+    exp: 1_700_000_000,
+    expired: true,
+  },
+  'hint.alice.expired.sign-up.classical': {
+    sub: USER_ID,
+    aud: ['notes-app'],
+    sid: LOGOUT_ONLY_SID,
+    exp: 1_700_000_000,
+    expired: true,
+  },
+  'hint.alice.expired.disabled-app.classical': {
+    sub: USER_ID,
+    aud: ['disabled-app'],
+    sid: SID,
+    exp: 1_700_000_000,
+    expired: true,
   },
 };
 
@@ -557,7 +584,11 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
     return interactionRecordSchema.parse(JSON.parse(raw as string));
   }
 
-  it.each(['hint.alice.classical', 'hint.alice.expired.classical'])(
+  it.each([
+    'hint.alice.classical',
+    'hint.alice.expired.other-session.classical',
+    'hint.alice.expired.no-sid.classical',
+  ])(
     'names its client, whose registered return URI it keeps, and the person confirms (%s)',
     async (token) => {
       const cookie = await signedIn();
@@ -568,16 +599,82 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
 
       expect(response.statusCode, response.body).toBe(200);
       expect(response.body).toContain('Sign out?');
-      expect(response.body).toContain('Notes');
       expect(sessions.service.revoke).not.toHaveBeenCalled();
       expect(clearsSessionCookie(response)).toBe(false);
       expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_out:v1-rc.0');
       await expect(confirmRecord(response)).resolves.toMatchObject({
-        request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
         carriedSession: { userId: USER_ID, sid: SID },
       });
     }
   );
+
+  it('keeps its client and the return URI on the confirm step', async () => {
+    const cookie = await signedIn();
+    const response = await endSession(
+      {
+        id_token_hint: 'hint.alice.classical',
+        post_logout_redirect_uri: RETURN_URI,
+        state: STATE,
+      },
+      cookie
+    );
+    expect(response.body).toContain('Notes');
+    await expect(confirmRecord(response)).resolves.toMatchObject({
+      request: { client_id: 'notes-app', post_logout_redirect_uri: RETURN_URI, state: STATE },
+    });
+  });
+
+  // RP-Initiated Logout 1.0 §2: the OP SHOULD accept an ID token whose exp
+  // has passed. An expired hint's post-quantum signatures are no longer
+  // kept; its sid, when it is the browser's live session of its account,
+  // still names that session, which ends at once.
+  it('expired, ends the browser’s session its sid names at once, and goes back to the app', async () => {
+    const cookie = await signedIn();
+    const response = await endSession(
+      {
+        id_token_hint: 'hint.alice.expired.classical',
+        post_logout_redirect_uri: RETURN_URI,
+        state: STATE,
+      },
+      cookie
+    );
+
+    expect(response.statusCode, response.body).toBe(303);
+    expect(response.headers.location).toBe(`${RETURN_URI}?state=${STATE}`);
+    expectSessionEnded();
+    expect(clearsSessionCookie(response)).toBe(true);
+  });
+
+  it('expired, ends nothing at once when its client may no longer be used: the person confirms', async () => {
+    const cookie = await signedIn();
+    const response = await endSession(
+      { id_token_hint: 'hint.alice.expired.disabled-app.classical' },
+      cookie
+    );
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body).toContain('Sign out?');
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+  });
+
+  it('expired, ends the session its sid names even when the browser acts as another account', async () => {
+    await signedIn();
+    const { session } = await sessions.signIn({
+      realmId: REALM.id,
+      userId: OTHER_USER_ID,
+      side: { identifier: 'bob@example.com' },
+    });
+    // Bob is the browser's active account; the expired hint names Alice's session.
+    const cookie = await browserSessionsCookie(app, REALM.id, [session.sid, SID], session.sid);
+
+    const response = await endSession({ id_token_hint: 'hint.alice.expired.classical' }, cookie);
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body).toContain('You are signed out');
+    expect(sessions.service.revoke).toHaveBeenCalledOnce();
+    expect(sessions.service.sessions.has(SID)).toBe(false);
+    expect(sessions.service.sessions.has(session.sid)).toBe(true);
+  });
 
   it('keeps the return URI to the ones its client registered, and client_id to its audience', async () => {
     const cookie = await signedIn();
@@ -622,28 +719,31 @@ describe('a hint whose post-quantum half does not verify (ADR-022 §5, #1235)', 
     });
   });
 
-  it('ends no logout-only session it names (#1144)', async () => {
-    sessionRows.set(LOGOUT_ONLY_SID, {
-      id: LOGOUT_ONLY_SID,
-      realmId: REALM.id,
-      userId: USER_ID,
-      kind: 'registration',
-      revokedAt: null,
-    });
-    sessions.service.seed({ sid: LOGOUT_ONLY_SID, realmId: REALM.id, userId: USER_ID });
+  it.each(['hint.alice.sign-up.classical', 'hint.alice.expired.sign-up.classical'])(
+    'ends no logout-only session it names (#1144): no browser holds one (%s)',
+    async (token) => {
+      sessionRows.set(LOGOUT_ONLY_SID, {
+        id: LOGOUT_ONLY_SID,
+        realmId: REALM.id,
+        userId: USER_ID,
+        kind: 'registration',
+        revokedAt: null,
+      });
+      sessions.service.seed({ sid: LOGOUT_ONLY_SID, realmId: REALM.id, userId: USER_ID });
 
-    const response = await endSession({
-      id_token_hint: 'hint.alice.sign-up.classical',
-      post_logout_redirect_uri: RETURN_URI,
-    });
+      const response = await endSession({
+        id_token_hint: token,
+        post_logout_redirect_uri: RETURN_URI,
+      });
 
-    expect(response.statusCode).toBe(303);
-    expect(revokeFamiliesOfSession).not.toHaveBeenCalled();
-    expect(sessions.service.revoke).not.toHaveBeenCalled();
-    expect(eventOf('urn:qauth:event:user.sign_out_failed:v1-rc.0').data).toEqual({
-      reason: 'no_session',
-    });
-  });
+      expect(response.statusCode).toBe(303);
+      expect(revokeFamiliesOfSession).not.toHaveBeenCalled();
+      expect(sessions.service.revoke).not.toHaveBeenCalled();
+      expect(eventOf('urn:qauth:event:user.sign_out_failed:v1-rc.0').data).toEqual({
+        reason: 'no_session',
+      });
+    }
+  );
 });
 
 describe('the client and the return URI (RP-Initiated Logout 1.0 §2, #675)', () => {

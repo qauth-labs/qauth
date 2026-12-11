@@ -3324,7 +3324,7 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
     }
   );
 
-  it('a classical hint, signed before hybrid signing or by a key without a set, names its client only', async () => {
+  it('a classical hint of a key of a set, signed while hybrid signing was off or forged, names its client only', async () => {
     const { realms, app } = await hybridHintApp();
     try {
       const now = Math.floor(Date.now() / 1000);
@@ -3346,7 +3346,60 @@ describe('verifyIdTokenHint — the post-quantum half (#1235)', () => {
     }
   });
 
-  it('an expired hint is never fully verified, even with its signature kept', async () => {
+  // #1195, as for an access token: a key that belongs to no set, as a realm's
+  // is while it moves to its set, an RS256 key's included, makes no
+  // signature beside its own (`pqc_algs: []`), so its hint needs none, and
+  // the store is never read for it.
+  it.each([
+    ['EdDSA', false],
+    ['RS256', true],
+  ] as const)(
+    'a %s hint of a key without a set is fully verified, expired or not, without reading the store',
+    async (alg, rs256) => {
+      const realms = await createRealms({ rs256 });
+      const lookup = vi.fn<NonNullable<JwtPluginOptions['pqcSignatureLookup']>>(
+        async () => undefined
+      );
+      const app = await buildTestApp(realms, {
+        hybridSigningEnabled: true,
+        enabledSignatureAlgorithms: ENABLED,
+        pqcSignatureLookup: lookup,
+      });
+      try {
+        const keys = await realms.signer.signer.getVerificationKeys(
+          'local',
+          realms.a.id,
+          'token_signing'
+        );
+        expect(keys.find((key) => key.algorithm === alg)?.pairId).toBeNull();
+        const now = Math.floor(Date.now() / 1000);
+        for (const [iat, exp, expired] of [
+          [now, now + 900, false],
+          [now - 3600, now - 1800, true],
+        ] as const) {
+          const token = await realms.signer.signer.signJws('local', {
+            realmId: realms.a.id,
+            purpose: 'token_signing',
+            typ: 'JWT',
+            algorithm: alg,
+            claims: { sub: 'user-1', aud: 'client-1', sid: 'session-1', iat, exp },
+          });
+          expect(header(token)).toMatchObject({ alg });
+          await expect(app.jwtUtils.verifyIdTokenHint(realms.a, token)).resolves.toMatchObject({
+            sub: 'user-1',
+            sid: 'session-1',
+            expired,
+            fullyVerified: true,
+          });
+        }
+        expect(lookup).not.toHaveBeenCalled();
+      } finally {
+        await app.close();
+      }
+    }
+  );
+
+  it('an expired hint of a key of a set is never fully verified, even with its signature kept', async () => {
     const { realms, app, entries } = await hybridHintApp();
     try {
       const now = Math.floor(Date.now() / 1000);

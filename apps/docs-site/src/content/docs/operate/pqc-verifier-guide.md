@@ -323,14 +323,20 @@ signature from the body or the endpoint. A token signed by a key outside any
 set, a client's plain ML-DSA ID token (#1241) included, carries no
 `pqc_*` member.
 
-**`id_token_hint` at logout.** While hybrid signing is on, the server reads
-an `id_token_hint` at RP-initiated logout (`/oauth/end-session`) as
-fully verified only when its post-quantum signatures verify against the ones
-it kept. A hint that passes the classical check alone, because it expired and
-its signatures are gone, was signed before hybrid signing was on, or is
-forged, only names its client, as `client_id` would: the return URI must be
-one that client registered, the person confirms the logout, and the hint
-selects no session. So an expired hint no longer skips the confirmation.
+**`id_token_hint` at logout.** While hybrid signing is on, the server
+holds an `id_token_hint` at RP-initiated logout (`/oauth/end-session`) to
+the signatures of the set of its own key, as a resource server holds an
+access token. A hint signed by a key outside any set (`pqc_algs: []`),
+RS256 included, is fully verified by its classical signature, expired or
+not. A hint of a key set is fully verified only when its post-quantum
+signatures verify against the ones the server kept until its `exp`. Once it
+has expired they are gone: it still ends the browser's own live session its
+`sid` names, as OpenID Connect RP-Initiated Logout 1.0 §2 asks, and nothing
+else. A hint of a key set that passes the classical check alone before its
+`exp`, because it was signed while hybrid signing was off or is forged, only
+names its client, as `client_id` would: the return URI must be one that
+client registered, the person confirms the logout, and the hint selects no
+session.
 
 **QAuth as a verifier.** QAuth follows the same rule for the tokens it
 consumes: an ID-JAG from a trusted issuer (ADR-011), and an upstream
