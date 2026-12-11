@@ -33,6 +33,12 @@ import {
   problemTypeUri,
   STATUS_TITLES,
 } from './problems';
+import {
+  RECOVERY_CODES_CONTENT_DISPOSITION,
+  RECOVERY_CODES_FILE_LENGTH,
+  RECOVERY_CODES_FILE_PATTERN,
+  recoveryCodesFile,
+} from './recovery-codes-file';
 import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
 import { stepAnswerSchema, type StepDefinition } from './step-definition';
@@ -373,7 +379,7 @@ function paths() {
       get: {
         operationId: 'interactions.personal.get',
         summary: 'Read the personal data of the current step',
-        description: `The personal data the current step’s screen shows: the account chooser’s list, the identifier being signed in, a secret shown once. Only the browser that started the interaction can read it: the request needs the flow cookie, so the page calls it from the browser. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A step with no personal data answers an empty \`data\`.`,
+        description: `The personal data the current step’s screen shows: the account chooser’s list, the identifier being signed in, a secret shown once. Only the browser that started the interaction can read it: the request needs the flow cookie, so the page calls it from the browser. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A step with no personal data answers an empty \`data\`. A new recovery-code set’s codes are shown once (#650): this read and the download share one take, and after it the \`recovery_codes\` step answers 410 \`already_shown\`. A \`HEAD\` takes nothing.`,
         tags: ['Interaction'],
         'x-qauth-stability': 'stable',
         ...requirements(true, false),
@@ -386,6 +392,45 @@ function paths() {
               'application/json': {
                 schema: ref('PersonalData'),
                 examples: examplesByStep(examplePersonal),
+              },
+            },
+          },
+          ...problemResponses([403, 410, 421, 429, 500, 503]),
+        },
+      },
+    },
+    [`${base}/recovery-codes`]: {
+      get: {
+        operationId: 'interactions.recoveryCodes.get',
+        summary: 'Download a new set of recovery codes',
+        description: `The codes of the current \`recovery_codes\` step as a text file, one per line (#650): a page without JavaScript links to it, and \`Content-Disposition: attachment\` makes the browser save it. It is the same read as the personal read’s, and the two share one take: the first of them gets the codes, and the interaction keeps them no longer. A later one, or one while another step is current, gets 410 \`already_shown\`. A \`HEAD\` takes nothing. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, false),
+        parameters: [interactionIdParameter],
+        responses: {
+          '200': {
+            description:
+              'The codes, one per line, and nothing else: typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.',
+            headers: {
+              ...NO_STORE,
+              'Content-Disposition': {
+                description: `Always \`${RECOVERY_CODES_CONTENT_DISPOSITION}\`.`,
+                schema: { type: 'string', const: RECOVERY_CODES_CONTENT_DISPOSITION },
+              },
+            },
+            content: {
+              'text/plain': {
+                schema: {
+                  type: 'string',
+                  minLength: RECOVERY_CODES_FILE_LENGTH,
+                  maxLength: RECOVERY_CODES_FILE_LENGTH,
+                  pattern: RECOVERY_CODES_FILE_PATTERN,
+                  description: 'The ten codes, each followed by a line feed.',
+                },
+                example: recoveryCodesFile(
+                  (stepNamed('recovery_codes').example.personal as { codes: string[] }).codes
+                ),
               },
             },
           },

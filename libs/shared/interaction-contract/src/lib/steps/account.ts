@@ -379,10 +379,15 @@ export const recoveryCodes = defineStep({
   transports: ['interaction'],
   summary: 'Shows a new set of recovery codes once.',
   description:
-    'A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data: readable with the flow cookie while this step is current, and never after. The answer confirms the person saved them.',
+    'A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data, shown once (#650): the first read with the flow cookie takes them, the personal read or the download (`GET …/{interactionId}/recovery-codes`, a text file for a page without JavaScript), and the interaction keeps them no longer. A later read, such as after a reload, gets 410 `already_shown`, and the step’s params say `shown`. The step and its CSRF value stay, so the answer that confirms the set is the same. The answer confirms the person saved them; nothing skips it.',
   params: object(
     {
       count: { type: 'integer', enum: [10], description: 'How many codes the set holds.' },
+      shown: {
+        const: true,
+        description:
+          'Present once a read took the codes (#650): the personal read and the download refuse them now, with 410 `already_shown`. Absent until then.',
+      },
     },
     ['count']
   ),

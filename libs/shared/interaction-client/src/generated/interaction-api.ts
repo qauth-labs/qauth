@@ -331,6 +331,7 @@ export interface Problem {
     | 'invalid_answer'
     | 'forbidden'
     | 'interaction_expired'
+    | 'already_shown'
     | 'content_too_large'
     | 'unsupported_media_type'
     | 'misdirected_request'
@@ -604,6 +605,8 @@ export interface RecoveryCodePersonalData {
 export interface RecoveryCodesParams {
   /** How many codes the set holds. */
   count: 10;
+  /** Present once a read took the codes (#650): the personal read and the download refuse them now, with 410 `already_shown`. Absent until then. */
+  shown?: true;
 }
 
 /** An answer to `urn:qauth:ia:recovery_codes:v1-rc.0`. */
@@ -1004,6 +1007,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'interactions.recoveryCodes.get': {
+    method: 'GET';
+    path: '/interaction/v1-rc.0/{interactionId}/recovery-codes';
+    pathParams: { interactionId: InteractionId };
+    requestBody: never;
+    responses: {
+      200: string;
+      403: Problem;
+      410: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'interactions.answer': {
     method: 'POST';
     path: '/interaction/v1-rc.0/{interactionId}/answer';
@@ -1062,6 +1080,14 @@ export const OPERATIONS = {
     csrf: false,
     statuses: [200, 403, 410, 421, 429, 500, 503],
   },
+  'interactions.recoveryCodes.get': {
+    method: 'GET',
+    path: '/interaction/v1-rc.0/{interactionId}/recovery-codes',
+    pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
+    flowCookie: true,
+    csrf: false,
+    statuses: [200, 403, 410, 421, 429, 500, 503],
+  },
   'interactions.answer': {
     method: 'POST',
     path: '/interaction/v1-rc.0/{interactionId}/answer',
@@ -1105,6 +1131,18 @@ export function createInteractionClient(options: InteractionClientOptions = {}) 
       callOperation<Operations['interactions.personal.get']>(
         options,
         OPERATIONS['interactions.personal.get'],
+        pathParams,
+        undefined,
+        init
+      ),
+    /** Download a new set of recovery codes: `interactions.recoveryCodes.get`. */
+    interactionsRecoveryCodesGet: (
+      pathParams: Operations['interactions.recoveryCodes.get']['pathParams'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['interactions.recoveryCodes.get']>(
+        options,
+        OPERATIONS['interactions.recoveryCodes.get'],
         pathParams,
         undefined,
         init

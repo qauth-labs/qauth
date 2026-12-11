@@ -65,6 +65,13 @@ export const INTERACTION_PROBLEM_CODES = {
     description:
       'The interaction is unknown, expired or finished, the flow cookie does not belong to it, or a finish came after the browser session its sign-in started had ended. Every reason gets this one answer.',
   },
+  already_shown: {
+    status: 410,
+    type: 'already-shown',
+    title: 'Already shown',
+    description:
+      'What the read asks for is shown once, and is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650). The interaction goes on.',
+  },
   content_too_large: {
     status: 413,
     type: 'content-too-large',

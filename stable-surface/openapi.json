@@ -84,6 +84,7 @@
               "verification_token_expired",
               "cursor_expired",
               "interaction_expired",
+              "already_shown",
               "request_timeout",
               "precondition_failed",
               "content_too_large",
@@ -457,6 +458,80 @@
           "Interaction"
         ],
         "description": "Read the personal data of the current step. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
+        "x-qauth-stability": "stable",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "interactionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/{interactionId}/recovery-codes": {
+      "get": {
+        "tags": [
+          "Interaction"
+        ],
+        "description": "Download the codes of a new recovery-code set as a text file, one per line (#650), for a page without JavaScript. The first of this read and the personal read takes the codes, and a later one gets 410 `already_shown`; a HEAD takes nothing. Needs the flow cookie; refused from another origin. The Interaction API v1-rc.0 (ADR-019 Decision 6); its contract, with every step’s schema, is the document at /interaction/v1-rc.0/openapi.json.",
         "x-qauth-stability": "stable",
         "parameters": [
           {
@@ -12097,7 +12172,7 @@
         "tags": [
           "UI"
         ],
-        "description": "The \"save your recovery codes\" page (#649): the new set of recovery codes of the interaction's `recovery_codes` step, shown once, and the confirmation the step needs. Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
+        "description": "The \"save your recovery codes\" page (#649): the new set of recovery codes of the interaction's `recovery_codes` step, shown once, and the confirmation the step needs. The first read that shows the codes takes them, this page's or the Interaction API's, and a later one draws the page without them (#650). Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
         "parameters": [
           {
             "schema": {

@@ -53,10 +53,11 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 };
 
 describe('the Interaction API operations', () => {
-  it('are the four of #590: read, read personal data, answer, cancel', () => {
+  it('are the four of #590, read, read personal data, answer, cancel, and the download of #650', () => {
     expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
       'interactions.get',
       'interactions.personal.get',
+      'interactions.recoveryCodes.get',
       'interactions.answer',
       'interactions.cancel',
     ]);
@@ -111,6 +112,7 @@ describe('the Interaction API operations', () => {
     expect(needs).toEqual({
       'interactions.get': ['none', 'none'],
       'interactions.personal.get': ['required', 'none'],
+      'interactions.recoveryCodes.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
     });

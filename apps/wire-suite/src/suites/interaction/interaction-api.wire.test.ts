@@ -25,7 +25,10 @@ function unknownInteractionId(): string {
   return randomBytes(32).toString('base64url');
 }
 
-function interactionUrl(id: string, operation: '' | '/personal' | '/answer' | '/cancel'): string {
+function interactionUrl(
+  id: string,
+  operation: '' | '/personal' | '/recovery-codes' | '/answer' | '/cancel'
+): string {
   return serverPath(baseUrl, `/interaction/v1-rc.0/${id}${operation}`);
 }
 
@@ -86,6 +89,26 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/personal] the personal read'
       redirect: 'manual',
     });
     await expectBareProblem(response, 410, 'interaction_expired');
+  });
+});
+
+describe('[GET /interaction/v1-rc.0/{interactionId}/recovery-codes] the download of a set', () => {
+  it('refuses a request from another site with 403 forbidden', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/recovery-codes'), {
+      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 403, 'forbidden');
+    expect(response.headers.get('content-disposition')).toBeNull();
+  });
+
+  it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/recovery-codes'), {
+      headers: { 'sec-fetch-site': 'same-origin' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 410, 'interaction_expired');
+    expect(response.headers.get('content-disposition')).toBeNull();
   });
 });
 

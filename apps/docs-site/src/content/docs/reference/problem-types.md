@@ -277,6 +277,12 @@ The `cursor` of an event stream has missed an event: retention has deleted an ev
 
 The interaction is unknown, expired or finished, the flow cookie does not belong to it, or a finish came after the browser session its sign-in started had ended. The answer does not say which.
 
+## `already-shown`
+
+**Code** `already_shown` · **Status** 410 · **Title** Already shown
+
+What the read asks for is shown once, and is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650). The interaction goes on.
+
 ## `request-timeout`
 
 **Code** `request_timeout` · **Status** 408 · **Title** Request timeout

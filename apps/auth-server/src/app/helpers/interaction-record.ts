@@ -167,6 +167,12 @@ export type InteractionPersonalData = z.infer<typeof stepDataSchema>;
 /** The TOTP set-up step (#653): its secret is shown, and never kept. */
 export const TOTP_SETUP_STEP = stepUrn('totp_setup');
 
+/**
+ * The step that shows a new recovery-code set (#649): its codes are shown
+ * once (#650), and a read takes them (`readInteractionPersonalData`).
+ */
+export const RECOVERY_CODES_STEP = stepUrn('recovery_codes');
+
 /** What a record never keeps of the set-up step's personal data: the secret and its URI. */
 const UNKEPT_TOTP_SETUP_DATA: ReadonlySet<string> = new Set(['secret', 'otpauth_uri']);
 

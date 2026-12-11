@@ -212,7 +212,13 @@ const RECOVERY_CODE_PATTERN = '^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$
 export const recoveryCodes = defineStep({
   name: 'recovery_codes',
   transports: ['interaction'],
-  params: object({ count: integerEnum([10], 'How many codes the set holds.') }),
+  params: object({
+    count: integerEnum([10], 'How many codes the set holds.'),
+    shown: constant(
+      true,
+      'Present once a read took the codes (#650): the personal read and the download refuse them now, with 410 `already_shown`. Absent until then.'
+    ).optional(),
+  }),
   personal: object({
     codes: distinctArray(
       matching(z.string().min(19).max(19), RECOVERY_CODE_PATTERN).meta({

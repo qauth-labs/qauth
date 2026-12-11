@@ -94,12 +94,18 @@ function hiddenFields(form: StepForm): SafeHtml {
 /** The "save your recovery codes" page's title. */
 export const RECOVERY_CODES_TITLE = 'Save your recovery codes';
 
+/** What the page says once a read took the set's codes (#650): a reload's page. */
+export const RECOVERY_CODES_SHOWN =
+  'Your codes were already shown once, and are not shown again. If you saved them, confirm below. If you did not, sign in again: you will get a new set.';
+
 /**
  * "Save your recovery codes": the set, shown once, and the confirmation the
- * step needs (`acknowledged=true`).
+ * step needs (`acknowledged=true`). Without `codes`, the page a later read
+ * draws, after the first took them (#650): it says they were shown, and keeps
+ * the confirmation.
  */
 export function recoveryCodesPage(
-  opts: StepForm & { readonly cspNonce: string; readonly codes: readonly string[] }
+  opts: StepForm & { readonly cspNonce: string; readonly codes?: readonly string[] }
 ): string {
   const { cspNonce, codes } = opts;
   return page({
@@ -111,9 +117,13 @@ export function recoveryCodesPage(
         password. Each code works once. Keep them somewhere safe, apart from your devices: they are
         not shown again.
       </p>
-      <ol class="codes">
-        ${codes.map((code) => html`<li><code>${code}</code></li>`)}
-      </ol>
+      ${
+        codes === undefined
+          ? html`<p data-codes-shown>${RECOVERY_CODES_SHOWN}</p>`
+          : html`<ol class="codes">
+              ${codes.map((code) => html`<li><code>${code}</code></li>`)}
+            </ol>`
+      }
       <form method="post" action="${opts.action}">
         ${hiddenFields(opts)}
         <label class="confirm">

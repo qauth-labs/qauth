@@ -31,7 +31,7 @@ import {
 } from './flow-cookie';
 import { formActionSourceOf } from './form-action';
 import { interactionCsrf, matchesInteractionCsrf, mintCsrfKey } from './interaction-csrf';
-import { InvalidAnswerError } from './interaction-errors';
+import { AlreadyShownError, InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import {
   type AccountRequest,
@@ -60,6 +60,7 @@ import {
   type MailedPassRequest,
   mintInteractionId,
   readInteractionRecord,
+  RECOVERY_CODES_STEP,
   requestClientIdOf,
   returnInteractionTurn,
   SELECT_ACCOUNT_STEP,
@@ -1130,23 +1131,115 @@ export async function readInteractionStep(
 }
 
 /**
+ * How a personal read treats what is shown once (#650): a new recovery-code
+ * set's codes.
+ *
+ * - `take`: the read shows them, and is the one read that does: the first such
+ *   read takes them, and the interaction keeps them no longer. A later one
+ *   gets {@link AlreadyShownError}. The personal read and the download of the
+ *   Interaction API, and the hosted page that shows the set.
+ * - `peek`: the same answer, but nothing is taken: a `HEAD`, whose answer has
+ *   no body.
+ *
+ * Without it, a read never sees them: the step's personal data reads as empty.
+ */
+export type ShownOnceRead = 'take' | 'peek';
+
+/**
  * The current step's personal data, such as the account chooser's list: only
- * for the browser whose flow cookie binds the interaction.
+ * for the browser whose flow cookie binds the interaction. A new
+ * recovery-code set's codes are shown once, and only to a read that asks for
+ * them ({@link ShownOnceRead}).
  *
  * @throws {InteractionExpiredError} as {@link readInteractionStep}, and when
  *   the flow cookie does not bind the interaction
+ * @throws {AlreadyShownError} for a read that asks for the codes of a set
+ *   another read took
  */
 export async function readInteractionPersonalData(
   request: FastifyRequest,
-  id: unknown
+  id: unknown,
+  options: { readonly shownOnce?: ShownOnceRead } = {}
 ): Promise<InteractionPersonalView> {
-  const { record } = await locateBound(request, id);
+  const bound = await locateBound(request, id);
+  const { record } = bound;
+  const data =
+    record.step.name === RECOVERY_CODES_STEP
+      ? await shownOnceCodes(request, bound, options.shownOnce)
+      : await shownPersonalData(request, record);
   return {
     step: record.step.name,
-    data: await shownPersonalData(request, record),
+    data,
     current: record.step,
     ...(record.purpose === 'approval' ? { approval: record.request } : {}),
   };
+}
+
+/**
+ * The codes of the current `recovery_codes` step, for the download (#650):
+ * the same read as the personal read's, sharing its one take.
+ *
+ * @throws {InteractionExpiredError} as {@link readInteractionPersonalData}
+ * @throws {AlreadyShownError} once another read took the codes, or while
+ *   another step is current
+ */
+export async function readRecoveryCodes(
+  request: FastifyRequest,
+  id: unknown,
+  read: ShownOnceRead
+): Promise<readonly string[]> {
+  const bound = await locateBound(request, id);
+  if (bound.record.step.name !== RECOVERY_CODES_STEP) throw new AlreadyShownError();
+  const codes = (await shownOnceCodes(request, bound, read))['codes'];
+  if (!Array.isArray(codes) || !codes.every((code) => typeof code === 'string')) {
+    throw new Error('the recovery_codes step holds no set of codes');
+  }
+  return codes;
+}
+
+/** Whether a read took the codes of the `recovery_codes` step `step` (#650). */
+export function recoveryCodesShown(step: Pick<InteractionStep, 'params'>): boolean {
+  return step.params['shown'] === true;
+}
+
+/**
+ * A new recovery-code set's codes, shown once (#650; ADR-017 Decision 8): the
+ * first read that takes them gets them, and the interaction keeps them no
+ * longer. The take is a turn like an answer's: it takes the interaction's
+ * turn, writes the same state at the same revision with the codes gone and
+ * the step's params saying `shown`, and gives the turn back in the same
+ * write. The step and its CSRF value stay, so the confirmation that ends the
+ * step is the same answer; a read that lost the turn to another read, or to
+ * an answer, gets {@link AlreadyShownError}. The restart notice a form post
+ * left is not written again: the step read that drew the page took it.
+ *
+ * A read that does not ask for the codes gets no personal data.
+ */
+async function shownOnceCodes(
+  request: FastifyRequest,
+  bound: Bound<InteractionRecord>,
+  read: ShownOnceRead | undefined
+): Promise<InteractionPersonalData> {
+  const { record, idHash } = bound;
+  if (read === undefined) return {};
+  if (recoveryCodesShown(record.step)) throw new AlreadyShownError();
+  if (read === 'peek') return record.personal;
+  const current = await takeBound(request, bound);
+  if (current === null) throw new AlreadyShownError();
+  const { redis } = request.server;
+  if (current.step.name !== RECOVERY_CODES_STEP || recoveryCodesShown(current.step)) {
+    // Another read took them between the two reads of the record.
+    await returnInteractionTurn(redis, current, idHash, current.revision);
+    throw new AlreadyShownError();
+  }
+  const { restartNotice: _taken, ...kept } = current;
+  const written = await writeInteractionState(redis, idHash, {
+    ...kept,
+    step: { ...current.step, params: { ...current.step.params, shown: true } },
+    personal: {},
+  });
+  if (!written) throw new InteractionExpiredError();
+  return current.personal;
 }
 
 /**

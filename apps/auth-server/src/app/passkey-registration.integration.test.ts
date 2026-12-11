@@ -370,13 +370,25 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     return [...attempted];
   }
 
+  /** The download of the set (#650), as the codes page's link makes it. */
+  async function download(flow: Flow): Promise<LightMyRequestResponse> {
+    return server().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${flow.id}/recovery-codes`,
+      headers: { cookie: flow.jar.header() ?? '', 'sec-fetch-site': 'same-origin' },
+    });
+  }
+
   /**
    * A registration by passkey up to the account and its recovery set, on the
    * hosted pages: the "create your account with a passkey" page's options,
-   * the software authenticator's answer, then the set shown. Returns the
-   * flow at its `recovery_codes` step.
+   * the software authenticator's answer, then the set shown, by the personal
+   * read or the download (#650), which takes it. Returns the flow at its
+   * `recovery_codes` step.
    */
-  async function registerUpToCodes(): Promise<Registered & { readonly flow: Flow }> {
+  async function registerUpToCodes(
+    via: 'personal' | 'download' = 'personal'
+  ): Promise<Registered & { readonly flow: Flow }> {
     const flow = await start(true);
     const created = await page(flow, 'passkey-enrolment');
     expect(created.body).toContain('Create your account with a passkey');
@@ -397,8 +409,18 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     );
     const userId = credential?.user_id as string;
     expect((await read(flow.id)).step).toBe(RECOVERY_CODES);
-    const shown = (await personal(flow))[RECOVERY_CODES] as { codes?: unknown } | undefined;
-    const codes = shown?.codes as string[];
+    let codes: string[];
+    if (via === 'personal') {
+      const shown = (await personal(flow))[RECOVERY_CODES] as { codes?: unknown } | undefined;
+      codes = shown?.codes as string[];
+    } else {
+      const file = await download(flow);
+      expect(file.statusCode, file.body).toBe(200);
+      expect(file.headers['content-type']).toBe('text/plain; charset=utf-8');
+      expect(file.headers['content-disposition']).toBe('attachment; filename="recovery-codes.txt"');
+      expect(file.headers['cache-control']).toBe('no-store');
+      codes = file.body.split('\n').filter((line) => /^[a-z2-7]{4}(?:-[a-z2-7]{4}){3}$/.test(line));
+    }
     expect(codes).toHaveLength(10);
     return { flow, userId, passkey, codes };
   }
@@ -474,8 +496,11 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     const rows = JSON.stringify(stored);
     for (const code of codes) expect(rows).not.toContain(code.replaceAll('-', ''));
 
-    // The hosted page shows the set; no code exists while it is unconfirmed.
-    await page(flow, 'recovery-codes');
+    // The read above took the set (#650): the hosted page says it was shown,
+    // with no code. No authorization code exists while it is unconfirmed.
+    const hosted = await page(flow, 'recovery-codes');
+    expect(hosted.body).toContain('already shown once');
+    for (const code of codes) expect(hosted.body).not.toContain(code);
     expect(await query('SELECT 1 FROM authorization_codes WHERE user_id = $1', [userId])).toEqual(
       []
     );
@@ -490,6 +515,53 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
     expect(claims).not.toHaveProperty('email');
 
     expect(await mailsAttempted()).toEqual([]);
+  });
+
+  it('shows the set once: a reload and the download get no code again, and the confirmation still ends the step (#650)', async () => {
+    const { flow, codes } = await registerUpToCodes();
+    const { csrf, params } = await read(flow.id);
+    expect(params?.[RECOVERY_CODES]).toEqual({ count: 10, shown: true });
+
+    const reload = await server().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${flow.id}/personal`,
+      headers: { cookie: flow.jar.header() ?? '' },
+    });
+    const file = await download(flow);
+    for (const refused of [reload, file]) {
+      expect(refused.statusCode, refused.body).toBe(410);
+      expect(refused.headers['cache-control']).toBe('no-store');
+      expect(refused.headers['content-disposition']).toBeUndefined();
+      expect(refused.json()).toMatchObject({ code: 'already_shown' });
+      for (const code of codes) expect(refused.body).not.toContain(code);
+    }
+
+    // The step and its CSRF value stay: the set is confirmed as before.
+    expect((await read(flow.id)).csrf).toBe(csrf);
+    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    expect(confirmed.statusCode, confirmed.body).toBe(303);
+  });
+
+  it('downloads the set as a text file, never stored, that takes it as the personal read does (#650)', async () => {
+    const { flow, userId, codes } = await registerUpToCodes('download');
+
+    const reload = await server().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${flow.id}/personal`,
+      headers: { cookie: flow.jar.header() ?? '' },
+    });
+    expect(reload.statusCode).toBe(410);
+    expect(reload.json()).toMatchObject({ code: 'already_shown' });
+
+    // The codes downloaded are the set's: the first one signs in once confirmed.
+    const confirmed = await answer(flow, RECOVERY_CODES, { acknowledged: 'true' });
+    expect(confirmed.statusCode, confirmed.body).toBe(303);
+    const stored = await query<{ code_hash: string }>(
+      'SELECT code_hash FROM user_recovery_codes WHERE user_id = $1',
+      [userId]
+    );
+    expect(stored).toHaveLength(10);
+    expect(new Set(codes).size).toBe(10);
   });
 
   it('refuses a passkey the user did not verify, and creates nobody', async () => {

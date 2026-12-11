@@ -12,7 +12,12 @@ import {
   WEBAUTHN_CREATE_STEP_URN,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { BadRequestError } from '@qauth-labs/shared-errors';
-import { ceremonyPagePath, type RestartNotice } from '@qauth-labs/shared-interaction-contract';
+import {
+  ceremonyPagePath,
+  RECOVERY_CODES_CONTENT_DISPOSITION,
+  recoveryCodesFile,
+  type RestartNotice,
+} from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
@@ -61,6 +66,8 @@ import {
   type InteractionView,
   readInteractionPersonalData,
   readInteractionStep,
+  readRecoveryCodes,
+  type ShownOnceRead,
   refuseForbidden,
   switchInteractionUser,
 } from '../helpers/interaction';
@@ -97,7 +104,7 @@ import {
 import { emitUserEvent } from '../helpers/user-events';
 
 /**
- * THE INTERACTION API (#616, ADR-019 Decision 6): the four operations of
+ * THE INTERACTION API (#616, ADR-019 Decision 6): the five operations of
  * `/interaction/v1-rc.0` (`libs/shared/interaction-contract`), which the
  * ceremony app's pages call and a plain HTML form posts to.
  *
@@ -105,6 +112,7 @@ import { emitUserEvent } from '../helpers/user-events';
  * | ---------------------------- | -------------------------------------------- |
  * | `GET  …/{id}`                | the id: the step, its CSRF value, no personal data |
  * | `GET  …/{id}/personal`       | not another origin, the flow cookie          |
+ * | `GET  …/{id}/recovery-codes` | not another origin, the flow cookie          |
  * | `POST …/{id}/answer`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/cancel`         | the realm origin, the flow cookie, the CSRF value |
  *
@@ -156,6 +164,11 @@ import { emitUserEvent } from '../helpers/user-events';
  * realm row, never from the request (`helpers/interaction-redirect.ts`), once
  * the authorization request it holds is checked again
  * (`helpers/authorization-interaction.ts`, #628).
+ *
+ * A new recovery-code set's codes are shown once (#650): the personal read
+ * and the download (`…/recovery-codes`, a text file for a page without
+ * JavaScript) share one take (`readInteractionPersonalData`), and a later
+ * read of either gets `410 already_shown`. A `HEAD` takes nothing.
  *
  * Every response is `Cache-Control: no-store`, sends no CORS header (the
  * routes are on the `browser` surface, which the CORS plugin never answers)
@@ -237,6 +250,11 @@ export function checkAnswerBodySize(body: unknown, bytes: number): void {
 }
 
 export { comesFromRealmOrigin } from '../helpers/realm-origin';
+
+/** How a read treats what is shown once (#650): a `HEAD`, with no body, takes nothing. */
+function shownOnceRead(request: FastifyRequest): ShownOnceRead {
+  return request.method === 'HEAD' ? 'peek' : 'take';
+}
 
 /** Refuse the request with the generic `403` unless it comes from the realm origin. */
 async function requireRealmOrigin(request: FastifyRequest, rule: OriginRule): Promise<void> {
@@ -795,13 +813,42 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       await requireRealmOrigin(request, 'unless_absent');
-      const personal = await readInteractionPersonalData(request, interactionIdOf(request));
+      // A new recovery-code set's codes go to the first read (#650); a HEAD,
+      // whose answer has no body, takes nothing.
+      const personal = await readInteractionPersonalData(request, interactionIdOf(request), {
+        shownOnce: shownOnceRead(request),
+      });
       // An approval's personal data is the stored approval's, read now (#617).
       const data =
         personal.approval === undefined
           ? personal.data
           : await approvalPersonalData(fastify, request, reply, personal.approval);
       return reply.send(interactionPersonalView(personal.current, data));
+    }
+  );
+
+  fastify.get(
+    '/interaction/v1-rc.0/:interactionId/recovery-codes',
+    {
+      schema: {
+        description: `Download the codes of a new recovery-code set as a text file, one per line (#650), for a page without JavaScript. The first of this read and the personal read takes the codes, and a later one gets 410 \`already_shown\`; a HEAD takes nothing. Needs the flow cookie; refused from another origin. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [403, 410, 429],
+      },
+      config: { surface: 'browser', rateLimit: personalReadRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'unless_absent');
+      const codes = await readRecoveryCodes(
+        request,
+        interactionIdOf(request),
+        shownOnceRead(request)
+      );
+      return reply
+        .header('Content-Type', 'text/plain; charset=utf-8')
+        .header('Content-Disposition', RECOVERY_CODES_CONTENT_DISPOSITION)
+        .send(recoveryCodesFile(codes));
     }
   );
 
