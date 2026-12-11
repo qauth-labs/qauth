@@ -91,11 +91,13 @@ gallery (UIP-06, #572) reads the same file.
 
 ADR-020 §5 criterion 5: the password, TOTP and email-code steps work without JavaScript, each form
 carries the step's CSRF value (ADR-019 Decision 6), and each ceremony page has a size budget.
-Passkeys and the wallet's QR code are the only steps that may need JavaScript. A ceremony screen
-registers three things, in the pull request that builds it.
+Passkeys, the wallet's QR code and a required bot challenge (ADR-019 Decision 5) are the only
+steps that may need JavaScript. A ceremony screen registers three things, in the pull request
+that builds it.
 
 **Its page**, in `pages.json`, in an app marked `"ceremony": true` (the ceremony app is). A page
-that needs JavaScript says so, and why; nothing but a passkey or a wallet page may:
+that needs JavaScript says so, and why; nothing but a passkey, a wallet or a bot-challenge page
+may (`requiresJsFor`: `passkey`, `wallet` or `bot-challenge`):
 
 ```jsonc
 { "id": "passkey", "path": "/ui/interaction/…", "requiresJs": true, "requiresJsFor": "passkey" }
@@ -152,8 +154,8 @@ name and waits for the page the post leads to, and `expect` checks the path (and
 has one), a heading and a text; at least one. A page on another origin, such as the client the
 last answer redirects to, is not checked. What a flow posts is answered by the stub Interaction
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
-answers the sign-in screens' posts (#619), and a screen that adds a form adds the answer its flow
-posts. A flow that ends at the client expects its heading only: `url` names a path on the app's
+answers the sign-in screens' posts (#619), the consent's (#630) and the sign-up screens' (#644),
+and a screen that adds a form adds the answer its flow posts. A flow that ends at the client expects its heading only: `url` names a path on the app's
 origin.
 
 **Its budget**, in [`size-budget.json`](./size-budget.json), by page: it holds for the page and
