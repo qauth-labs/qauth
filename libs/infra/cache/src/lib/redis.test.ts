@@ -39,6 +39,18 @@ describe('createRedisConnection logger injection (F-13)', () => {
   });
 });
 
+describe('createRedisConnection reply shapes (#799)', () => {
+  it('keeps the RESP2 reply shapes over RESP3, from a URL or from separate settings', () => {
+    const fromUrl = createRedisConnection({ url: 'redis://cache.example.test:6379/0' });
+    const fromHost = createRedisConnection({ host: '127.0.0.1', port: 6379 });
+
+    expect(fromUrl.options.replyMapping).toBe('legacy');
+    expect(fromHost.options.replyMapping).toBe('legacy');
+    fromUrl.disconnect();
+    fromHost.disconnect();
+  });
+});
+
 describe('createRedisConnection TLS key exchange (#1188)', () => {
   let client: CacheClient | undefined;
 
