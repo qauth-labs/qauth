@@ -1,0 +1,23 @@
+{
+  "page": "ceremony-app/consent",
+  "description": "Allow with JavaScript off (#630): the consent of a verified client posts its form with \"Remember this decision\" checked, and the stub Interaction API sends the browser on to the client with a code, through the page that leads on to it, as the auth server answers a form post that leaves the realm origin.",
+  "steps": [
+    {
+      "goto": "/ui/interaction/Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI"
+    },
+    {
+      "expect": {
+        "heading": "Allow access to your account?",
+        "text": "example.com"
+      }
+    },
+    {
+      "submit": "Allow"
+    },
+    {
+      "expect": {
+        "heading": "Signed in to the example client"
+      }
+    }
+  ]
+}

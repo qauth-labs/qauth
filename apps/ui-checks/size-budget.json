@@ -1,5 +1,31 @@
 {
   "pages": {
+    "ceremony-app/consent": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/consent/agent": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/federation": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/consent/shared-hosting": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/unverified": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
     "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 },
     "ceremony-app/error/pseudo-locale": {
       "transferBytes": 163840,
