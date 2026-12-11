@@ -1,9 +1,10 @@
-// The sign-in screens' script: see scripts.ts. Shipped as written, so kept small.
+// The sign-in and consent screens' script: see scripts.ts. Shipped as written, so kept small.
 (() => {
   const forms = document.querySelectorAll('form[data-answer]');
-  if (!forms.length) return;
+  const first = document.querySelector('form[action$="/answer"]');
+  if (!first) return;
   const json = 'application/json';
-  const here = forms[0].action;
+  const here = first.action;
   const key = 'qauth-notice';
   // Why the sign-in started again, which a JSON answer returned (#1081): shown
   // once, on the page the reload drew, of the same interaction.
@@ -17,7 +18,7 @@
     // No storage: no notice.
   }
   // Who is signing in: the step's personal data, which needs the flow cookie.
-  fetch(forms[0].action.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
     .then((r) => r.json())
     .then(({ step, data }) => {
       const own = data[step] || {};

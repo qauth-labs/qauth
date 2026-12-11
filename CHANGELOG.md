@@ -31,6 +31,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has its own copy. The sign-in pages' size budget allows 2,120 bytes of
   script (two files) and 8 requests, 10 with a refused password. The flow
   graph `core.sign-in` gets its UI graph.
+- **The ceremony app's consent screen** ([#630], ADR-020 §3, ADR-019
+  Decision 6). The consent step of the Interaction API is drawn from the
+  step read's typed client display and the step's params alone. The client
+  block's first text says who asks: the verified domain in its ASCII
+  (`xn--`) form, its registrable part highlighted only at a label boundary
+  and a shared-hosting suffix flagged, or "Unverified app". Then where the
+  answer goes (the redirect host, "this device" with a warning for a
+  loopback redirect, or a native app's scheme), and only after that the name
+  the client declared, marked as given by the app, with the "Newly
+  registered app" badge while it applies. No client logo is loaded. The
+  scopes are listed with their texts, a dangerous one marked "High risk" in
+  words, then where the tokens can be used; an AI agent is named as one in
+  QAuth's words, with how long it may keep working. "Remember this
+  decision" is checked as the read says, and Allow and Deny are two
+  same-size submit buttons of one plain form, so the screen works without
+  JavaScript; the sign-in script names the signed-in account on it. Every
+  value from the read is shown as text, its control and bidirectional
+  characters written out. The device grant reuses the screen ([#661]). The
+  consent page's size budget is that of the sign-in pages, and the flow
+  graph `core.consent` gets its UI graph.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -7107,6 +7127,7 @@ It adds migrations 0068 and 0069.
 [#627]: https://github.com/qauth-labs/qauth/issues/627
 [#628]: https://github.com/qauth-labs/qauth/issues/628
 [#629]: https://github.com/qauth-labs/qauth/issues/629
+[#630]: https://github.com/qauth-labs/qauth/issues/630
 [#631]: https://github.com/qauth-labs/qauth/issues/631
 [#632]: https://github.com/qauth-labs/qauth/issues/632
 [#633]: https://github.com/qauth-labs/qauth/issues/633
@@ -7126,6 +7147,7 @@ It adds migrations 0068 and 0069.
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658
+[#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
 [#668]: https://github.com/qauth-labs/qauth/issues/668

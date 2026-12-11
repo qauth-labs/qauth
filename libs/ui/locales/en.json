@@ -283,6 +283,130 @@
     "message": "The sign-in took too long, so it started again.",
     "description": "Shown on the first sign-in page after a sign-in ran out of time."
   },
+  "ceremony.consent.title": {
+    "message": "Allow access",
+    "description": "The title of the browser tab on the page where the person allows or denies an app access to their account."
+  },
+  "ceremony.consent.heading": {
+    "message": "Allow access to your account?",
+    "description": "The heading of the page where the person decides whether an app may use their account. The app is named under it."
+  },
+  "ceremony.consent.verified.cimd": {
+    "message": "The app publishes its details at this address.",
+    "description": "Under the app's web address, which leads the page: how this service knows the address is the app's. The app's description is published at that address."
+  },
+  "ceremony.consent.verified.admin": {
+    "message": "The operator of this service verified this address.",
+    "description": "Under the app's web address: the people who run this sign-in service checked that the address belongs to the app."
+  },
+  "ceremony.consent.verified.federation": {
+    "message": "Verified through a federation this service trusts.",
+    "description": "Under the app's identifier: a group of organisations this service trusts vouches for the app. Its trust marks are listed below."
+  },
+  "ceremony.consent.trust-mark": {
+    "message": "Trust mark <id></id> from <issuer></issuer>",
+    "description": "One line of the list of trust marks: what the mark is and who gave it. The page puts their identifiers between the <id> and <issuer> tags; keep both tags, with nothing between them."
+  },
+  "ceremony.consent.shared-hosting": {
+    "message": "This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.",
+    "description": "A warning under the app's web address when it belongs to a hosting service many people publish on, so only the full address says whose app it is."
+  },
+  "ceremony.consent.unverified.title": {
+    "message": "Unverified app",
+    "description": "Shown where the app's web address would lead the page, when this service could not verify who runs the app."
+  },
+  "ceremony.consent.unverified.description": {
+    "message": "This service could not verify who runs this app. Continue only if you trust where it sends you.",
+    "description": "A warning under \"Unverified app\". \"Where it sends you\" is the address shown under it."
+  },
+  "ceremony.consent.redirect.host": {
+    "message": "After your choice you continue to <host></host>",
+    "description": "Where the browser goes once the person allows or denies: the address of the app's site. The page puts the address between the <host> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.redirect.this-device": {
+    "message": "After your choice you continue to this device",
+    "description": "Where the browser goes once the person allows or denies, when that is an app running on the person's own computer or phone. Keep \"this device\" plain: it stands in for an address."
+  },
+  "ceremony.consent.redirect.this-device-warning": {
+    "message": "An app on this device gets your answer. Continue only if you started this yourself, on this device.",
+    "description": "A warning under the previous line: someone could have sent the person a link that hands access to a program on their device."
+  },
+  "ceremony.consent.redirect.app": {
+    "message": "After your choice you continue to the app <scheme></scheme>",
+    "description": "Where the browser goes once the person allows or denies, when that is an app installed on the device. The page puts the app's link name, such as \"com.example.notes\", between the <scheme> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.declared-name": {
+    "message": "Name given by the app: <name></name>",
+    "description": "The name the app gave itself, which nobody checked, so it is marked as the app's own words and shown under the verified address. The page puts the name between the <name> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.new-client": {
+    "message": "Newly registered app",
+    "description": "The title of a notice on an app that registered itself with this service recently."
+  },
+  "ceremony.consent.new-client.description": {
+    "message": "It registered itself recently. Check the address above before you allow it.",
+    "description": "Under that title: why the person should look again."
+  },
+  "ceremony.consent.account": {
+    "message": "Signed in as <account></account>",
+    "description": "Which account the app would get access to. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.consent.agent": {
+    "message": "This app is an AI agent.",
+    "description": "A notice on the page when the app is an AI agent: a program that acts on the person's behalf."
+  },
+  "ceremony.consent.agent.until-revoked": {
+    "message": "It may keep working until you revoke it.",
+    "description": "Under that notice: how long the agent may keep acting once allowed, when the service sets no limit."
+  },
+  "ceremony.consent.agent.lifespan": {
+    "message": "It may keep working until you revoke it, or until {duration} after you signed in, whichever comes first.",
+    "description": "Under that notice: how long the agent may keep acting once allowed. {duration} is a length of time in your language, such as \"30 days\" or \"1 day and 2 hours\"."
+  },
+  "ceremony.consent.scopes.heading": {
+    "message": "The app asks to",
+    "description": "The heading of the list of what the app may do once allowed. Each item of the list is an action, such as \"View your email address\"."
+  },
+  "ceremony.consent.scopes.none": {
+    "message": "The app asks for no particular access.",
+    "description": "Shown in place of the list when the app asks for nothing beyond knowing who signs in."
+  },
+  "ceremony.consent.scope.dangerous": {
+    "message": "High risk",
+    "description": "A label beside an item of the list that lets the app make changes or act for the person. Keep it short."
+  },
+  "ceremony.consent.scope.sensitive": {
+    "message": "Sensitive",
+    "description": "A label beside an item of the list that the service marked as touching sensitive data. Keep it short."
+  },
+  "ceremony.consent.scope.dangerous-note": {
+    "message": "High-risk access lets the app make changes or act for you. Allow it only if you expect it.",
+    "description": "Under the list, when an item is labelled \"High risk\": what the label means."
+  },
+  "ceremony.consent.audience.heading": {
+    "message": "Where the access can be used",
+    "description": "The heading of the list of services where the app may use what the person allows."
+  },
+  "ceremony.consent.audience.self": {
+    "message": "Only this app can use the access.",
+    "description": "Shown in place of that list when the access is for the app alone."
+  },
+  "ceremony.consent.resource.declared": {
+    "message": "<resource></resource> (named by the app)",
+    "description": "One item of that list, an address the app asked for itself. The page puts the address between the <resource> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.remember": {
+    "message": "Remember this decision",
+    "description": "The label of a checkbox: when it is ticked and the person allows, the app gets the same access later without asking again."
+  },
+  "ceremony.consent.allow": {
+    "message": "Allow",
+    "description": "The button that lets the app use the account as the page lists."
+  },
+  "ceremony.consent.deny": {
+    "message": "Deny",
+    "description": "The button that refuses the app any access. It is as plain a choice as \"Allow\"."
+  },
   "account.name": {
     "message": "Account",
     "description": "The account console's name: the place where a person manages their own account. In the header of every page and after each page's title in the browser tab."

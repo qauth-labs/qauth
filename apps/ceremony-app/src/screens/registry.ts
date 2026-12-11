@@ -1,6 +1,8 @@
-import type { Interaction } from '@qauth-labs/shared-interaction-client';
+import type { Interaction, StepParams } from '@qauth-labs/shared-interaction-client';
 import type { ComponentType } from 'react';
 
+import { ConsentScreen } from './consent/consent-screen';
+import { CONSENT_STEP } from './consent/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -28,14 +30,28 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  *
  * Each screen registers itself here in the pull request that builds it (the
  * epic #584), with its page, flow and budget in apps/ui-checks. The sign-in
- * screens (#619): the identifier step and the password step.
+ * screens (#619): the identifier step and the password step. The consent
+ * (#630), which the device authorization grant reuses (#661).
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
   [PASSWORD_STEP, PasswordScreen],
+  [CONSENT_STEP, ConsentScreen],
 ]);
 
-/** The screen registered for `step`, or none. */
-export function screenFor(step: string): CeremonyScreen | undefined {
+/**
+ * The steps whose screen draws from the read's params of the step itself: a
+ * read without them is one the page cannot show, so it shows the error page.
+ * The consent says what the person would allow from them, and never guesses.
+ */
+const NEEDS_PARAMS: ReadonlySet<string> = new Set([CONSENT_STEP]);
+
+/**
+ * The screen registered for `step`, or none: none also for a step whose
+ * screen needs its params (`NEEDS_PARAMS`) when the read's `params` hold none
+ * for it.
+ */
+export function screenFor(step: string, params?: StepParams): CeremonyScreen | undefined {
+  if (NEEDS_PARAMS.has(step) && params?.[step as keyof StepParams] === undefined) return undefined;
   return SCREENS.get(step);
 }

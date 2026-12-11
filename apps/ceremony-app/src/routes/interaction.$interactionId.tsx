@@ -4,6 +4,7 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
 import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
+import { CONSENT_STEP } from '../screens/consent/steps';
 import { screenFor } from '../screens/registry';
 import { SIGN_IN_SCRIPT_STEPS } from '../screens/sign-in/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
@@ -27,9 +28,11 @@ export const Route = createFileRoute('/interaction/$interactionId')({
             ? translator().t('ceremony.title')
             : loaderData.kind === 'error'
               ? errorTitle(translator(), loaderData.error)
-              : screenFor(loaderData.interaction.step) === undefined
+              : screenFor(loaderData.interaction.step, loaderData.interaction.params) === undefined
                 ? errorTitle(translator(), 'unknown-step')
-                : translator().t('ceremony.title'),
+                : loaderData.interaction.step === CONSENT_STEP
+                  ? translator().t('ceremony.consent.title')
+                  : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -38,7 +41,7 @@ export const Route = createFileRoute('/interaction/$interactionId')({
       loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
         ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
         : [],
-    // The sign-in screens' script (`enhance/sign-in.js`), on their pages alone.
+    // The sign-in screens' script (`enhance/sign-in.js`), on their pages and the consent's alone.
     scripts:
       loaderData?.kind === 'step' && SIGN_IN_SCRIPT_STEPS.has(loaderData.interaction.step)
         ? [{ src: SIGN_IN_SCRIPT_URL, defer: true }]

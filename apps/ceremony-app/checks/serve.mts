@@ -16,12 +16,14 @@
  * - `127.0.0.1:4431`, the stub Interaction API (`interaction-stub.mts`): the
  *   contract's example interaction is at its identifier step, with more
  *   interactions (a realm with dark mode off, a step with no screen, the
- *   sign-in screens' steps and states); any other id has ended (`410`). The
+ *   sign-in screens' and the consent's steps and states); any other id has
+ *   ended (`410`). The
  *   front sends `/interaction/` to it, as the reference proxy sends it to the
  *   auth server, so a form's post and the sign-in script's reads reach it
  *   from the page's origin.
- * - `127.0.0.1:4433`, the client a finished sign-in sends the browser to, on
- *   an origin of its own: one page that says so.
+ * - `127.0.0.1:4433`, the client a finished sign-in or consent sends the
+ *   browser to, on an origin of its own: one page that says so, or that the
+ *   consent was denied.
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
  *   which the command in `pages.json` builds first, with the test locale
  *   `en-XA` installed (`CEREMONY_PSEUDO_LOCALE=on`), so a page registered with
@@ -223,14 +225,22 @@ const front = createServer((request, response) => {
   request.pipe(upstream);
 });
 
-/** The client a finished sign-in sends the browser to: a page that says so, and nothing else. */
-const client = createServer((_request, response) => {
+/**
+ * The client a finished sign-in sends the browser to: a page that says so, and
+ * nothing else; or, for a denied consent (`error=access_denied`), that it was
+ * denied.
+ */
+const client = createServer((request, response) => {
+  const denied =
+    new URL(request.url ?? '/', `http://${HOST}`).searchParams.get('error') === 'access_denied';
   response.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': "default-src 'none'",
   });
   response.end(
-    '<!DOCTYPE html><html lang="en"><title>Example client</title><h1>Signed in to the example client</h1></html>'
+    `<!DOCTYPE html><html lang="en"><title>Example client</title><h1>${
+      denied ? 'The example client was denied access' : 'Signed in to the example client'
+    }</h1></html>`
   );
 });
 
