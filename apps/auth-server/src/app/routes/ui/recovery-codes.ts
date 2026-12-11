@@ -106,11 +106,12 @@ export default async function (fastify: FastifyInstance) {
       .header('Cache-Control', 'no-store')
       .header('Content-Type', 'text/html; charset=utf-8')
       .send(body);
-  /** The answer endpoint and the ceremony page of the interaction, on the realm's origin. */
+  /** The answer and cancel endpoints and the ceremony page of the interaction, on the realm's origin. */
   const urlsOf = (request: FastifyRequest, id: string) => {
     const realm = requestRealm(request);
     return {
       action: buildRealmUrl(realm, `/interaction/v1-rc.0/${id}/answer`),
+      cancel: buildRealmUrl(realm, `/interaction/v1-rc.0/${id}/cancel`),
       ceremony: buildRealmUrl(realm, ceremonyPagePath(id)),
     };
   };
@@ -166,6 +167,7 @@ export default async function (fastify: FastifyInstance) {
             cspNonce: reply.cspNonce.style,
             ...(codes === 'shown' ? {} : { codes }),
             action: urls.action,
+            cancelAction: urls.cancel,
             type: RECOVERY_CODES_STEP,
             csrf: view.csrf,
           })
