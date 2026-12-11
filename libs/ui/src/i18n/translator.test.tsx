@@ -129,6 +129,8 @@ describe('the test locale', () => {
       traceId: 'T',
       strong: (chunks) => chunks,
       code: (chunks) => chunks,
+      account: (chunks) => chunks,
+      wait: (chunks) => chunks,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

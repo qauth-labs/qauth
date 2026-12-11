@@ -167,6 +167,122 @@
     "message": "Go back to the app you came from.",
     "description": "What to do, on the same page."
   },
+  "ceremony.sign-in.identifier.heading": {
+    "message": "Sign in",
+    "description": "The heading of the first sign-in page, which asks for the account's email address."
+  },
+  "ceremony.sign-in.identifier.label": {
+    "message": "Email address",
+    "description": "The label of the field on the first sign-in page where the person types the email address of their account."
+  },
+  "ceremony.sign-in.identifier.submit": {
+    "message": "Continue",
+    "description": "The button under the email address field that goes on to the next sign-in step, such as the password."
+  },
+  "ceremony.sign-in.password.heading": {
+    "message": "Enter your password",
+    "description": "The heading of the sign-in page that asks for the account's password."
+  },
+  "ceremony.sign-in.password.account": {
+    "message": "Signing in as <account></account>",
+    "description": "Above the password field: which account is signing in. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.sign-in.password.label": {
+    "message": "Password",
+    "description": "The label of the password field."
+  },
+  "ceremony.sign-in.password.submit": {
+    "message": "Sign in",
+    "description": "The button under the password field that signs in."
+  },
+  "ceremony.sign-in.not-you": {
+    "message": "Not you? Sign out",
+    "description": "A button beside the account a sign-in page shows. It signs this browser out of that account and starts the sign-in again, so another person can sign in. Say that it signs out."
+  },
+  "ceremony.sign-in.add-account": {
+    "message": "Use another account",
+    "description": "A button that starts the sign-in again with another account, and keeps the accounts already signed in on this browser signed in."
+  },
+  "ceremony.sign-in.register": {
+    "message": "Create account",
+    "description": "A button on the first sign-in page for a person with no account yet: it starts creating one."
+  },
+  "ceremony.sign-in.sign-in": {
+    "message": "I have an account",
+    "description": "A button on the page that creates an account, for a person who already has one: it goes back to signing in."
+  },
+  "ceremony.sign-in.password-reset": {
+    "message": "Forgot password?",
+    "description": "A button that starts setting a new password for a person who does not remember theirs."
+  },
+  "ceremony.sign-in.again.heading": {
+    "message": "Confirm it’s you",
+    "description": "The heading of a sign-in page when the app asked the person to sign in again, though they are already signed in, before it goes on."
+  },
+  "ceremony.sign-in.again.lead": {
+    "message": "The app asked you to sign in again before it continues.",
+    "description": "Under that heading: why the person is asked to sign in although they are signed in."
+  },
+  "ceremony.sign-in.register.heading": {
+    "message": "Create your account",
+    "description": "The heading of the page that asks for the email address of a new account."
+  },
+  "ceremony.sign-in.another-way.heading": {
+    "message": "Try another way",
+    "description": "The heading of the list of other ways to sign in, such as a passkey or a recovery code. Each one opens its own form."
+  },
+  "ceremony.sign-in.method.passkey": {
+    "message": "Use a passkey",
+    "description": "In the list of other ways to sign in: sign in with a passkey stored on a device or in a password manager."
+  },
+  "ceremony.sign-in.method.totp": {
+    "message": "Use a code from your authenticator app",
+    "description": "In the list of other ways to sign in: sign in with the six-digit code an authenticator app shows."
+  },
+  "ceremony.sign-in.method.password": {
+    "message": "Use your password",
+    "description": "In the list of other ways to sign in: sign in with the account's password."
+  },
+  "ceremony.sign-in.method.recovery-code": {
+    "message": "Use a recovery code",
+    "description": "In the list of other ways to sign in: sign in with one of the recovery codes the person saved."
+  },
+  "ceremony.sign-in.error.invalid-credentials": {
+    "message": "The email address or password is not right. Check them and try again.",
+    "description": "Shown when a sign-in fails. It must be the same whether the account exists or not, so it names neither the address nor the password as the wrong one."
+  },
+  "ceremony.sign-in.error.other": {
+    "message": "That did not work. Try again.",
+    "description": "Shown when a sign-in step was refused for a reason these pages have no text for."
+  },
+  "ceremony.sign-in.throttled.title": {
+    "message": "Too many attempts",
+    "description": "Shown above the sign-in form when the person tried too often in a short time."
+  },
+  "ceremony.sign-in.throttled.wait": {
+    "message": "You can try again <wait>in a little while</wait>.",
+    "description": "Under that title: when the person may try again. The page replaces the text between the <wait> tags with the time, such as \"in 30 seconds\", in the page's language; keep the tags around the words that say when."
+  },
+  "ceremony.sign-in.unavailable.title": {
+    "message": "Sign-in is not available right now",
+    "description": "Shown above the sign-in form when the sign-in service did not answer. What the person typed stays in the form."
+  },
+  "ceremony.sign-in.unavailable.description": {
+    "message": "Try again in a few minutes.",
+    "description": "What to do, under that title."
+  },
+  "ceremony.sign-in.notice.code-burned": {
+    "message": "The code was entered wrong too many times, so the sign-in started again.",
+    "description": "Shown on the first sign-in page after an emailed code was entered wrong too often. Name no account."
+  },
+  "ceremony.sign-in.notice.subject-mismatch": {
+    "message": "That was another account, so the sign-in started again.",
+    "description": "Shown on the first sign-in page after the person answered with another account than the one the sign-in was for. Name no account."
+  },
+  "ceremony.sign-in.notice.expired": {
+    "message": "The sign-in took too long, so it started again.",
+    "description": "Shown on the first sign-in page after a sign-in ran out of time."
+  },
   "account.name": {
     "message": "Account",
     "description": "The account console's name: the place where a person manages their own account. In the header of every page and after each page's title in the browser tab."
