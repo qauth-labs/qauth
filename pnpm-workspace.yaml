@@ -855,7 +855,13 @@ catalog:
   # unified pipeline. `markdown.remarkPlugins` in astro.config.mjs (the record
   # link rewriter, #356) runs only on that pipeline, so the site declares it;
   # astro and Starlight 0.42 both list it as an optional peer (`^7.3.0`).
-  '@astrojs/markdown-remark': '7.3.2'
+  # 7.3.10, the newest 7.3 release a week old, asks for
+  # @astrojs/internal-helpers '^0.13.2' and @astrojs/prism '^4.1.2', which
+  # resolve to the fixed 0.13.3 (GHSA-c335-jqf9-8wmc, with astro 7.4.14 above)
+  # and 4.1.2 (GHSA-ff38-p3qj-4pmf, code in a language Prism does not know
+  # rendered as HTML). 7.3.2 pinned 0.12.0 and 4.0.2, both affected. The site
+  # highlights code with Expressive Code, not Prism, and has no images.
+  '@astrojs/markdown-remark': '7.3.10'
   # `astro check` (Task 1 fix round 1, #347) — the real type-checking story
   # for an Astro project: it type-checks `.astro` and MDX content through
   # Astro's own language server, which `tsc --emitDeclarationOnly` (the
