@@ -862,12 +862,16 @@ the API sign-in pages use to reach the engine, with `Cache-Control: public, max-
 the same document the docs site publishes; the [Interaction API](/reference/interaction-api/) page
 describes its operations, steps and versioning rules.
 
-| Endpoint                                        | Method | Purpose                                                                                          |
-| ----------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------ |
-| `/interaction/v1-rc.0/{interactionId}`          | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.  |
-| `/interaction/v1-rc.0/{interactionId}/personal` | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.       |
-| `/interaction/v1-rc.0/{interactionId}/answer`   | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`. |
-| `/interaction/v1-rc.0/{interactionId}/cancel`   | POST   | Cancel the interaction: the client gets `access_denied`.                                         |
+| Endpoint                                              | Method | Purpose                                                                                                                             |
+| ----------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/interaction/v1-rc.0/{interactionId}`                | GET    | Read the current step and its CSRF value. The interaction id alone is enough; no personal data.                                     |
+| `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                          |
+| `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                    |
+| `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                            |
+| `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin. |
+
+A new recovery-code set's codes are shown once (#650): the first personal read or download with
+the flow cookie takes them, and a later one gets `410` `already_shown`. A `HEAD` takes nothing.
 
 An answer and a cancel need the realm origin (`Sec-Fetch-Site: same-origin`, or an `Origin` of the
 realm), the flow cookie and the CSRF value of the step read, checked in that order; the sign-in
