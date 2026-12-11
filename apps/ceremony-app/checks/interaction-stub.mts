@@ -32,8 +32,30 @@
  *   `CONSENT_AGENT_ID`, an AI agent an admin registered, whose code goes to
  *   this device, with a lifespan; and `CONSENT_FEDERATION_ID`, a federation
  *   client with a trust mark.
+ * - A registration (#640, #644): `SIGN_UP_ID`, its address step with "I have
+ *   an account" (the `sign_in` marker) beside it; `PASSKEY_OFFER_ID`, a
+ *   registration that starts with a passkey (`webauthn_create`, the address
+ *   step beside it); `SIGN_UP_CODE_ID` and `SIGN_UP_CODE_HELD_ID`, the code
+ *   step a new address and one an account holds reach, the same read;
+ *   `SIGN_UP_CODE_REFUSED_ID`, the same step after a wrong code; and
+ *   `NEW_PASSWORD_ID`, the new account's password, with
+ *   `NEW_PASSWORD_TOO_SHORT_ID`, `NEW_PASSWORD_TOO_LONG_ID`,
+ *   `NEW_PASSWORD_BLOCKLISTED_ID` and `NEW_PASSWORD_TOO_WEAK_ID` after a
+ *   password the engine refused for that reason.
+ * - The same new-password screen at the end of a reset
+ *   (`NEW_PASSWORD_RESET_ID`) and for a forced update
+ *   (`NEW_PASSWORD_UPDATE_ID`, #645).
+ * - An account's verification after its first right password (#638):
+ *   `VERIFY_CODE_ID`, the six-digit code step with "Not you?" beside it, and
+ *   `VERIFY_CODE_EXPIRED_ID`, the same step after an expired code.
+ * - The bot challenge (#643): `CHALLENGE_ID`, the built-in proof of work,
+ *   `CHALLENGE_FAILED_ID`, the same step after a refused answer, with a new
+ *   puzzle, and `CHALLENGE_HOSTED_ID`, a hosted provider the reference app
+ *   cannot run.
  *
- * Any other id has ended (`410`), as the API answers it.
+ * Any other id has ended (`410`), as the API answers it, among them
+ * `REGISTRATION_CLOSED_ID`: a registration whose realm or client no longer
+ * allows sign-up, which the auth server ends (`interaction_expired`).
  *
  * It answers what the sign-in screens post, as a stateless stand-in: a form
  * post gets a `303`, and a JSON answer the `redirect` result to the same
@@ -50,18 +72,36 @@
  * - The password: `correct horse battery staple` signs in, which sends the
  *   browser to the client (`CLIENT_CALLBACK`); any other is refused.
  * - "Not you?" and "Use another account" start the sign-in again, at the
- *   example interaction; the other paths lead to a step with no screen.
+ *   example interaction, and so does "I have an account"; "Create account"
+ *   leads to the registration's address step, and "Forgot password?" to a
+ *   step with no screen.
+ * - The registration's address: `alice@example.com`, an address an account
+ *   holds, leads to `SIGN_UP_CODE_HELD_ID`, and any other address to
+ *   `SIGN_UP_CODE_ID`, the same page; the throttled and unavailable
+ *   addresses answer as at the identifier step.
+ * - The code: `12345678` (a registration's) goes on to the new password, and
+ *   `123456` (a verification's) to the client; any other code is refused, and
+ *   an answer with no code (a resend) leads back to the same page.
+ * - The new password: shorter than 15 characters is refused as `too_short`,
+ *   longer than 64 as `too_long`, `password1234567890` as `blocklisted` and
+ *   `aaaaaaaaaaaaaaaa` as `too_weak`; any other goes to the client.
+ * - The bot challenge: a `captcha_token` that solves the read's puzzle goes on
+ *   to the registration's address step; any other is refused, with a new
+ *   puzzle (`CHALLENGE_FAILED_ID`).
  * - The consent: Allow sends the browser to the client with a code
  *   (`CLIENT_CALLBACK`), Deny with `access_denied` (`CLIENT_DENIED`); any
  *   other decision, or a `remember` other than `true`, is refused (`400`).
  *
  * Its personal read (`/personal`) answers the password and consent steps with
  * the account `alice@example.com`, and the sign-in asked for again with the
- * same account as the identifier step's `login_hint`.
+ * same account as the identifier step's `login_hint`. The code and
+ * new-password steps name the transaction's address: `alice@example.com`, or
+ * `new@example.com` for a registration's new address.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
  */
+import { createHash } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 /** The contract's example interaction id (`EXAMPLE_INTERACTION_ID`). */
@@ -100,6 +140,54 @@ export const CONSENT_AGENT_ID = 'Y29uc2VudC1hZ2VudC1pbnRlcmFjdGlvbi1vZi0zMmI';
 /** An interaction at the consent step of a federation client. */
 export const CONSENT_FEDERATION_ID = 'Y29uc2VudC1mZWRlcmF0aW9uLWludGVyYWN0aW9uLTM';
 
+/** An interaction at a registration's address step, with "I have an account" beside it. */
+export const SIGN_UP_ID = 'c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0';
+
+/** An interaction at a registration that starts with a passkey, the address step beside it. */
+export const PASSKEY_OFFER_ID = 'cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8';
+
+/** An interaction at a registration's code step, for a new address. */
+export const SIGN_UP_CODE_ID = 'c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0';
+
+/** An interaction at a registration's code step, for an address an account holds: the same read. */
+export const SIGN_UP_CODE_HELD_ID = 'c2lnbi11cC1jb2RlLWhlbGQtYWRkcmVzcy1pbnRlci0';
+
+/** An interaction at a registration's code step after a wrong code. */
+export const SIGN_UP_CODE_REFUSED_ID = 'c2lnbi11cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24';
+
+/** An interaction at a new account's password step. */
+export const NEW_PASSWORD_ID = 'bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8';
+
+/** The same step after the engine refused a password for each reason. */
+export const NEW_PASSWORD_TOO_SHORT_ID = 'bmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnRlcmFjdGk';
+export const NEW_PASSWORD_TOO_LONG_ID = 'bmV3LXBhc3N3b3JkLXRvby1sb25nLWludGVyYWN0aW8';
+export const NEW_PASSWORD_BLOCKLISTED_ID = 'bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM';
+export const NEW_PASSWORD_TOO_WEAK_ID = 'bmV3LXBhc3N3b3JkLXRvby13ZWFrLWludGVyYWN0aW8';
+
+/** An interaction at the new-password step at the end of a reset. */
+export const NEW_PASSWORD_RESET_ID = 'bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM';
+
+/** An interaction at the new-password step of a forced update. */
+export const NEW_PASSWORD_UPDATE_ID = 'bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0';
+
+/** An interaction at an unverified account's code step, after its first right password. */
+export const VERIFY_CODE_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI';
+
+/** The same step after an expired code. */
+export const VERIFY_CODE_EXPIRED_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtZXhwaXJlZC1pbnRlci0';
+
+/** An interaction at the bot challenge, the built-in proof of work. */
+export const CHALLENGE_ID = 'Ym90LWNoYWxsZW5nZS1pbnRlcmFjdGlvbi1vZi0zMmI';
+
+/** The same step after a refused answer, with a new puzzle. */
+export const CHALLENGE_FAILED_ID = 'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24';
+
+/** An interaction at a bot challenge of a hosted provider. */
+export const CHALLENGE_HOSTED_ID = 'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
+
+/** A registration the realm or the client no longer allows: ended, as any unknown id. */
+export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
+
 /** Where the realm origin serves the stub's logos (`serve.mts`). */
 export const LOGO_PATH = '/brand/logo.svg';
 export const DARK_LOGO_PATH = '/brand/logo-dark.svg';
@@ -116,10 +204,32 @@ export const ACCOUNT = 'alice@example.com';
 /** The password that signs in. */
 export const PASSWORD = 'correct horse battery staple';
 
+/** The address a registration names when no account holds it. */
+export const NEW_ACCOUNT = 'new@example.com';
+
+/** The code a registration's mail holds, and a verification's. */
+export const SIGN_UP_CODE = '12345678';
+export const VERIFY_CODE = '123456';
+
+/** A new password the engine refuses as listed, and one it refuses as too weak. */
+export const BLOCKLISTED_PASSWORD = 'password1234567890';
+export const WEAK_PASSWORD = 'aaaaaaaaaaaaaaaa';
+
+/** The new-password policy's lengths, as the step's params say them. */
+const MIN_LENGTH = 15;
+const MAX_LENGTH = 64;
+
+/** The bot challenge's puzzles: a challenge (base64url text) and a difficulty the checks solve fast. */
+const PUZZLE = { challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLW9mLTMyLXJhbmRvbS0', difficulty: 12 };
+const NEW_PUZZLE = { challenge: 'c3R1Yi1ib3QtY2hhbGxlbmdlLXRoZS1zZWNvbmQtb24', difficulty: 12 };
+
 const step = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
 const IDENTIFIER = step('identifier');
 const PASSWORD_STEP = step('password');
 const CONSENT = step('consent');
+const EMAIL_CODE = step('email_code');
+const NEW_PASSWORD = step('new_password');
+const CAPTCHA = step('captcha');
 
 /** The CSRF value of every step view the stub serves. */
 const CSRF = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
@@ -299,6 +409,54 @@ const CONSENT_READS: readonly (readonly [string, StepRead])[] = [
   ],
 ];
 
+/** A code step's read: a registration's eight digits, or a verification's six. */
+function codeRead(
+  length: 6 | 8,
+  resendAfter: number,
+  alternatives: readonly string[],
+  extra: Record<string, unknown> = {}
+): StepRead {
+  return stepRead('email_code', 'enabled', alternatives, {
+    params: {
+      [EMAIL_CODE]: {
+        purpose: 'verify_account',
+        length,
+        expires_in: 600,
+        resend_after: resendAfter,
+      },
+    },
+    ...extra,
+  });
+}
+
+/** A new-password step's read for `purpose`, with the engine's `reasons` after a refusal. */
+function newPasswordRead(
+  purpose: 'register' | 'reset' | 'update_required',
+  reasons?: readonly string[]
+): StepRead {
+  return stepRead('new_password', 'enabled', [], {
+    params: {
+      [NEW_PASSWORD]: {
+        purpose,
+        min_length: MIN_LENGTH,
+        max_length: MAX_LENGTH,
+        ...(reasons === undefined ? {} : { reasons }),
+      },
+    },
+    ...(reasons === undefined
+      ? {}
+      : { error: 'password_rejected', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }),
+  });
+}
+
+/** The bot challenge's read: the built-in proof of work's `puzzle`, or a hosted provider. */
+function challengeRead(
+  params: Record<string, unknown>,
+  extra: Record<string, unknown> = {}
+): StepRead {
+  return stepRead('captcha', 'enabled', [], { params: { [CAPTCHA]: params }, ...extra });
+}
+
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [INTERACTION_ID, stepRead('identifier', 'enabled')],
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
@@ -314,6 +472,44 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [AGAIN_ID, stepRead('identifier', 'enabled', ['add_account'])],
   [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'register'])],
   ...CONSENT_READS,
+  [SIGN_UP_ID, stepRead('identifier', 'enabled', ['sign_in'])],
+  [PASSKEY_OFFER_ID, stepRead('webauthn_create', 'enabled', ['identifier', 'sign_in'])],
+  [SIGN_UP_CODE_ID, codeRead(8, 60, [])],
+  [SIGN_UP_CODE_HELD_ID, codeRead(8, 60, [])],
+  [
+    SIGN_UP_CODE_REFUSED_ID,
+    codeRead(8, 0, [], {
+      error: 'invalid_credentials',
+      trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+    }),
+  ],
+  [NEW_PASSWORD_ID, newPasswordRead('register')],
+  [NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('register', ['too_short'])],
+  [NEW_PASSWORD_TOO_LONG_ID, newPasswordRead('register', ['too_long'])],
+  [NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('register', ['blocklisted'])],
+  [NEW_PASSWORD_TOO_WEAK_ID, newPasswordRead('register', ['too_weak'])],
+  [NEW_PASSWORD_RESET_ID, newPasswordRead('reset')],
+  [NEW_PASSWORD_UPDATE_ID, newPasswordRead('update_required')],
+  [VERIFY_CODE_ID, codeRead(6, 60, ['identifier'])],
+  [
+    VERIFY_CODE_EXPIRED_ID,
+    codeRead(6, 0, ['identifier'], {
+      error: 'code_expired',
+      trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+    }),
+  ],
+  [CHALLENGE_ID, challengeRead({ provider: 'pow', ...PUZZLE })],
+  [
+    CHALLENGE_FAILED_ID,
+    challengeRead(
+      { provider: 'pow', ...NEW_PUZZLE },
+      { error: 'captcha_failed', trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b' }
+    ),
+  ],
+  [
+    CHALLENGE_HOSTED_ID,
+    challengeRead({ provider: 'hosted', name: 'example-captcha', site_key: 'example-site-key' }),
+  ],
 ]);
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
@@ -325,6 +521,19 @@ const PERSONAL: ReadonlyMap<string, Record<string, string>> = new Map<
   [PASSWORD_REFUSED_ID, { identifier: ACCOUNT }],
   [AGAIN_ID, { login_hint: ACCOUNT }],
   ...CONSENT_READS.map(([id]) => [id, { identifier: ACCOUNT }] as const),
+  [SIGN_UP_CODE_ID, { identifier: NEW_ACCOUNT }],
+  [SIGN_UP_CODE_HELD_ID, { identifier: ACCOUNT }],
+  [SIGN_UP_CODE_REFUSED_ID, { identifier: NEW_ACCOUNT }],
+  ...[
+    NEW_PASSWORD_ID,
+    NEW_PASSWORD_TOO_SHORT_ID,
+    NEW_PASSWORD_TOO_LONG_ID,
+    NEW_PASSWORD_BLOCKLISTED_ID,
+    NEW_PASSWORD_TOO_WEAK_ID,
+  ].map((id) => [id, { identifier: NEW_ACCOUNT }] as const),
+  ...[NEW_PASSWORD_RESET_ID, NEW_PASSWORD_UPDATE_ID, VERIFY_CODE_ID, VERIFY_CODE_EXPIRED_ID].map(
+    (id) => [id, { identifier: ACCOUNT }] as const
+  ),
 ]);
 
 const PREFIX = '/interaction/v1-rc.0/';
@@ -336,19 +545,77 @@ type Outcome =
   | { readonly kind: 'go'; readonly location: string }
   | { readonly kind: 'problem'; readonly status: number; readonly retryAfter?: number };
 
-/** What the stub does with `answer` to an interaction at `read`. */
-function outcomeOf(read: StepRead, answer: Record<string, unknown>): Outcome {
+/** Whether `token` solves `puzzle`: a nonce whose `<challenge>:<nonce>` digest starts with enough zero bits. */
+function solves(puzzle: { challenge: string; difficulty: number }, token: unknown): boolean {
+  if (typeof token !== 'string' || !/^(0|[1-9][0-9]{0,15})$/.test(token)) return false;
+  const digest = createHash('sha256').update(`${puzzle.challenge}:${token}`).digest();
+  let bits = 0;
+  for (const byte of digest) {
+    if (byte !== 0) {
+      bits += Math.clz32(byte) - 24;
+      break;
+    }
+    bits += 8;
+  }
+  return bits >= puzzle.difficulty;
+}
+
+/** The new-password step's answer, judged as the stub's engine judges it. */
+function newPasswordOutcome(password: unknown): Outcome {
+  if (typeof password !== 'string') return { kind: 'problem', status: 400 };
+  const length = [...password].length;
+  if (length < MIN_LENGTH) return { kind: 'go', location: page(NEW_PASSWORD_TOO_SHORT_ID) };
+  if (length > MAX_LENGTH) return { kind: 'go', location: page(NEW_PASSWORD_TOO_LONG_ID) };
+  if (password === BLOCKLISTED_PASSWORD) {
+    return { kind: 'go', location: page(NEW_PASSWORD_BLOCKLISTED_ID) };
+  }
+  if (password === WEAK_PASSWORD) return { kind: 'go', location: page(NEW_PASSWORD_TOO_WEAK_ID) };
+  return { kind: 'go', location: CLIENT_CALLBACK };
+}
+
+/** What the stub does with `answer` to the interaction `id`, at `read`. */
+function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
   const type = answer['type'];
   if (answer['csrf'] !== CSRF) return { kind: 'problem', status: 403 };
   if (typeof type !== 'string' || (type !== read.step && !read.alternatives.includes(type))) {
     return { kind: 'problem', status: 400 };
   }
-  if (type === IDENTIFIER && read.step === IDENTIFIER) {
+  const registration = read.alternatives.includes(step('sign_in'));
+  if (type === IDENTIFIER && (read.step === IDENTIFIER || registration)) {
     const hint = answer['login_hint'];
     if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
     if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
+    // A new address and one an account holds reach the same code page (#640).
+    if (registration) {
+      return {
+        kind: 'go',
+        location: page(hint === ACCOUNT ? SIGN_UP_CODE_HELD_ID : SIGN_UP_CODE_ID),
+      };
+    }
     return { kind: 'go', location: page(PASSWORD_ID) };
   }
+  if (type === EMAIL_CODE) {
+    const otp = answer['otp'];
+    // No code: a resend, which brings the same step back.
+    if (otp === undefined || otp === '') return { kind: 'go', location: page(id) };
+    const length = (read['params'] as Record<string, { length?: number }>)[EMAIL_CODE]?.length;
+    if (length === 8) {
+      return otp === SIGN_UP_CODE
+        ? { kind: 'go', location: page(NEW_PASSWORD_ID) }
+        : { kind: 'go', location: page(SIGN_UP_CODE_REFUSED_ID) };
+    }
+    return otp === VERIFY_CODE
+      ? { kind: 'go', location: CLIENT_CALLBACK }
+      : { kind: 'go', location: page(VERIFY_CODE_EXPIRED_ID) };
+  }
+  if (type === NEW_PASSWORD) return newPasswordOutcome(answer['new_password']);
+  if (type === CAPTCHA) {
+    const puzzle = id === CHALLENGE_FAILED_ID ? NEW_PUZZLE : PUZZLE;
+    return solves(puzzle, answer['captcha_token'])
+      ? { kind: 'go', location: page(SIGN_UP_ID) }
+      : { kind: 'go', location: page(CHALLENGE_FAILED_ID) };
+  }
+  if (type === step('register')) return { kind: 'go', location: page(SIGN_UP_ID) };
   if (type === CONSENT && read.step === CONSENT) {
     const remember = answer['remember'];
     if (remember !== undefined && remember !== 'true' && typeof remember !== 'boolean') {
@@ -363,8 +630,8 @@ function outcomeOf(read: StepRead, answer: Record<string, unknown>): Outcome {
       ? { kind: 'go', location: CLIENT_CALLBACK }
       : { kind: 'go', location: page(PASSWORD_REFUSED_ID) };
   }
-  // "Not you?" and "Use another account": a new interaction, at its first step.
-  if (type === IDENTIFIER || type === step('add_account')) {
+  // "Not you?", "Use another account" and "I have an account": a new interaction, at its first step.
+  if (type === IDENTIFIER || type === step('add_account') || type === step('sign_in')) {
     return { kind: 'go', location: page(INTERACTION_ID) };
   }
   return { kind: 'go', location: page(UNKNOWN_STEP_ID) };
@@ -404,6 +671,7 @@ async function bodyOf(request: IncomingMessage): Promise<string> {
 async function answer(
   request: IncomingMessage,
   response: ServerResponse,
+  id: string,
   read: StepRead
 ): Promise<void> {
   const text = await bodyOf(request);
@@ -416,7 +684,7 @@ async function answer(
   } catch {
     return problem(response, 400, 'invalid_answer');
   }
-  const outcome = outcomeOf(read, fields ?? {});
+  const outcome = outcomeOf(id, read, fields ?? {});
   if (outcome.kind === 'problem') {
     return problem(
       response,
@@ -476,7 +744,7 @@ export function createInteractionStub(): Server {
         return;
       }
       if (request.method === 'POST' && operation === 'answer') {
-        answer(request, response, interaction).catch(() => {
+        answer(request, response, id, interaction).catch(() => {
           response.destroy();
         });
         return;
