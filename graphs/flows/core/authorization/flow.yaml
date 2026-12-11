@@ -131,7 +131,7 @@ context:
     values: [none, named]
     initial: any
     say:
-      none: "the realm names no ceremony app error page (ceremonyApp.errorPage, the default): the RFC 6749 body"
+      none: 'the realm names no ceremony app error page (ceremonyApp.errorPage, the default): the RFC 6749 body'
       named: >-
         the realm names one, a path on its origin under /ui/ (#1106): a 303 to it replaces the 400 of a refusal of the
         client or its redirect URI (#708)
@@ -449,7 +449,7 @@ states:
       type, are answered with a 400 that never redirects, whoever provisioned them (RFC 9700 §4.11.2).
     source: apps/auth-server/src/app/helpers/authorization-request.ts:221
     always:
-      - guard: "(clientDisabled or noCodeGrant or noCodeResponse) and errorPageNamed"
+      - guard: '(clientDisabled or noCodeGrant or noCodeResponse) and errorPageNamed'
         target: authorization_refused.error_page_client
         say: 'the client may not use the endpoint, and the realm names its error page'
         source: apps/auth-server/src/app/routes/oauth/authorize.ts:210
