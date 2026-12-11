@@ -132,6 +132,7 @@ describe('the test locale', () => {
       account: (chunks) => chunks,
       wait: (chunks) => chunks,
       duration: 'D',
+      site: 'S',
       host: (chunks) => chunks,
       scheme: (chunks) => chunks,
       name: (chunks) => chunks,
