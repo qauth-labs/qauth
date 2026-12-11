@@ -290,7 +290,7 @@ export function readInlineCode(html: string | null): string[] {
  */
 const LEAKS: readonly (readonly [RegExp, string])[] = [
   [
-    /\bat (?:[\w$.<>[\]]+ )?\(?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+\)?/,
+    /\bat (?:async )?(?:[\w$.<>[\]]+ )?\(?(?:file:\/\/|node:|\/|[A-Za-z]:\\)[^\s()]*:\d+:\d+\)?/,
     'a stack frame',
   ],
   [/\b(?:[A-Z][A-Za-z]*)?(?:Error|Exception): \S/, "an error's raw message"],

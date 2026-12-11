@@ -221,4 +221,18 @@ describe('the content check (#708)', () => {
       'shows a token (a JWT): "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJl"',
     ]);
   });
+
+  it.each([
+    [
+      '    at resolveClient (/app/dist/main.js:1203:17)',
+      'at resolveClient (/app/dist/main.js:1203:17)',
+    ],
+    [
+      '    at async resolveClient (/app/dist/main.js:1203:17)',
+      'at async resolveClient (/app/dist/main.js:1203:17)',
+    ],
+    ['    at async /app/dist/main.js:1203:17', 'at async /app/dist/main.js:1203:17'],
+  ])('fails a stack frame alone, an async one too: %s', (text, frame) => {
+    expect(leakProblems(text)).toEqual([`shows a stack frame: "${frame}"`]);
+  });
 });
