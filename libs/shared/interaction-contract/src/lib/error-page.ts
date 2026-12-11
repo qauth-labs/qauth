@@ -15,7 +15,8 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
  * which the ceremony app serves as it serves `/ui/interaction/{id}`. With it
  * set, the auth server answers `303 See Other` to that path with the query
  * below, and renders no page of its own; without it, the auth server renders
- * its own page, as before.
+ * its own page, as before, and answers a refused authorization request with
+ * the OAuth error body in JSON, as before.
  *
  * Every refusal that leaves an interaction live goes back to that
  * interaction's ceremony page instead, as its step's `error`.
@@ -80,7 +81,7 @@ export const ERROR_PAGE_RULES: readonly string[] = [
 export function errorPageDescription(): string {
   const code = (value: string) => `\`${value}\``;
   return [
-    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
+    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page, save for a refused authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
     [
       '| Code | Meaning |',
       '| ---- | ------- |',
