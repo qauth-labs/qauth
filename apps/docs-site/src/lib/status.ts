@@ -276,6 +276,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
   },
   {
+    id: 'ceremony-consent',
+    feature: 'Consent page of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the consent step of the Interaction API (#630, ADR-020 §3, ADR-019 Decision 6), drawn from the step read\'s typed client display alone. Its first text says who asks: the verified domain in ASCII (`xn--`) form, its registrable part highlighted and a shared-hosting host flagged, or "Unverified app" with the host that gets the answer ("this device", with a warning, for a loopback redirect). The name the app declared comes only after that, marked as the app\'s own, with a badge for a newly registered app; no client logo is loaded. The scopes are listed with their texts and a dangerous one marked in words, then where the tokens can be used, and an AI agent is named as one. "Remember this decision" and the Allow and Deny buttons post a plain form, so the page works without JavaScript. Open: the device grant\'s code entry and confirmation screens that lead to it (#661); the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
     id: 'passkey-sign-in',
     feature: 'Passkey sign-in',
     state: 'partial',
