@@ -17,32 +17,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hidden username input so a password manager fills both. Both pages are
   drawn from the step read alone, so a known and an unknown address get the
   same page and the same markup, and a wrong password the same message for
-  any account. Both work without JavaScript. A small script from the realm
-  origin fills in the request's `login_hint` and the account the password
-  page names from the personal read, and sends the two credential forms as
-  JSON once: a throttled answer then shows the wait its `Retry-After` names
-  and an unavailable service its own message, both keeping what was typed;
-  without JavaScript those two are still the auth server's problem
-  document. "Create account", "Forgot password?", "Use another account" and
-  "Try another way" (each offered method's own form, strongest first) show
+  any account. Both work without JavaScript, the last answer included (see
+  Changed). A small script from the realm origin fills in the request's
+  `login_hint` and the account the password page names from the personal
+  read, and sends the two credential forms as JSON once: a throttled answer
+  then shows the wait its `Retry-After` names and an unavailable service its
+  own message, both keeping what was typed, and a sign-in that started again
+  shows why; without JavaScript a throttled or unavailable answer is still
+  the auth server's problem document. "Create account", "Forgot password?",
+  "Use another account" and "Try another way" (each offered method's own
+  form, strongest first; never the password beside the identifier step) show
   only while the step read offers them, and a sign-in the app asked for again
   has its own copy. The sign-in pages' size budget allows 2,120 bytes of
-  script (two files) and 8 requests. The flow graph `core.sign-in` gets its
-  UI graph.
+  script (two files) and 8 requests, 10 with a refused password. The flow
+  graph `core.sign-in` gets its UI graph.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
-  beside a later sign-in step ("Not you?", which signs the browser out of the
+  beside a later step ("Not you?", which signs the browser out of the
   account the screen shows) or the `add_account` marker ("Use another
   account", which ends no session), after every check an answer gets, the
   flow cookie and the CSRF value included. The result is the ceremony page of
   a new interaction for the same request. `identifier` is offered once a
-  sign-in holds an identifier; `add_account` beside every step of a sign-in
-  the app asked for again over a signed-in browser, whose identifier step
-  pre-fills the signed-in account. Neither depends on the account, so the
-  alternatives are still the same for everyone before a factor succeeds.
+  sign-in holds an identifier, after someone signed in during the
+  interaction, and beside the consent; `add_account` beside the consent and
+  beside every step of a sign-in the app asked for again over a signed-in
+  browser, whose identifier step pre-fills the signed-in account. Before a
+  factor succeeds neither depends on the account, so the alternatives are
+  the same for everyone. The identifier step's published answer schema
+  accepts the switch answer, which carries no `login_hint`.
 
 ### Changed
+
+- **A form post to the Interaction API whose answer leaves the realm origin
+  gets a page that leads on, not a `303`** ([#619], ADR-020 Follow-ups,
+  ADR-019 as amended). The reference proxy gives every ceremony page
+  `form-action 'self'`, and Chromium and WebKit apply it to the redirects
+  after a form post, so with JavaScript off the `303` to the client after
+  the last answer, a cancel's `access_denied`, an upstream provider or a
+  post-logout URI was blocked. Such an answer is now `200`, a page of the
+  realm origin with a refresh and a link to the same destination, no script,
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. A result that
+  stays on the realm origin keeps the `303`, and a JSON answer is unchanged.
+  A page built on the Interaction API that posts forms needs no change.
 
 - **The Redis client moves to ioredis 6** ([#799]). Each connection now opens
   with `HELLO 3`, which carries the password, and speaks RESP3. It falls
