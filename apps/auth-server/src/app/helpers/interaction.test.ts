@@ -51,6 +51,7 @@ import {
   type InteractionState,
   readInteractionPersonalData,
   readInteractionStep,
+  readRecoveryCodes,
   startAccountInteraction,
   startInteraction,
   startMailedPassInteraction,
@@ -251,6 +252,16 @@ async function buildHarness(): Promise<Harness> {
   app.get(`${INTERACTION_API_PREFIX}/:id/personal`, async (request) =>
     readInteractionPersonalData(request, (request.params as { id: string }).id)
   );
+  // As the Interaction API's personal read and download read a new
+  // recovery-code set's codes (#650): `?read=take` or `?read=peek`.
+  app.get(`${INTERACTION_API_PREFIX}/:id/shown-once`, async (request) =>
+    readInteractionPersonalData(request, (request.params as { id: string }).id, {
+      shownOnce: (request.query as { read: 'take' | 'peek' }).read,
+    })
+  );
+  app.get(`${INTERACTION_API_PREFIX}/:id/recovery-codes`, async (request) => ({
+    codes: await readRecoveryCodes(request, (request.params as { id: string }).id, 'take'),
+  }));
   // As the Interaction API's step read reads (#1081): it takes the notice.
   app.get(`${INTERACTION_API_PREFIX}/:id/noticed`, async (request) =>
     readInteractionStep(request, (request.params as { id: string }).id, { takeNotice: true })
@@ -561,6 +572,159 @@ describe('who may read and answer an interaction (#592)', () => {
       expect(key).not.toContain(id);
       expect(value).not.toContain(id);
     }
+  });
+});
+
+describe("a new recovery-code set's codes, shown once (#650)", () => {
+  const SET_STEP: InteractionStep = {
+    name: stepUrn('recovery_codes'),
+    params: { count: 10 },
+    alternatives: [],
+  };
+  const CODES = Array.from({ length: 10 }, (_, index) => `abc${index}-defg-hijk-mnop`);
+  const shownOnce = (browser: Browser, id: string, read: 'take' | 'peek' = 'take') =>
+    browser.request('GET', `${INTERACTION_API_PREFIX}/${id}/shown-once?read=${read}`);
+  const stored = async (id: string) =>
+    readInteractionRecord(
+      harness.redis as unknown as FastifyInstance['redis'],
+      harness.app.log,
+      REALM.id,
+      interactionIdHash(id)
+    );
+  /** An interaction at the set's step, as a round that issued one leaves it. */
+  const atSet = async (owner: Browser) => {
+    const id = await owner.start();
+    const answered = await owner.answer(id, 0, {
+      kind: 'step',
+      step: SET_STEP,
+      personal: { codes: CODES },
+    });
+    expect(answered.statusCode, answered.body).toBe(200);
+    return id;
+  };
+
+  it('gives the codes to the first read that takes them, and refuses every later one', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    const csrf = await owner.csrf(id);
+
+    const first = await shownOnce(owner, id);
+    expect(first.statusCode, first.body).toBe(200);
+    expect((first.json() as { data: unknown }).data).toEqual({ codes: CODES });
+
+    for (const later of [await shownOnce(owner, id), await shownOnce(owner, id, 'peek')]) {
+      expect(later.statusCode).toBe(410);
+      expect(later.json()).toMatchObject({ code: 'already_shown' });
+      expect(later.body).not.toContain(CODES[0]);
+    }
+    const record = await stored(id);
+    expect(JSON.stringify(record)).not.toContain(CODES[0]);
+    expect(record?.personal).toEqual({});
+    // The step stays, says the codes were shown, and keeps its CSRF value and revision.
+    expect(record?.step).toEqual({ ...SET_STEP, params: { count: 10, shown: true } });
+    expect(record?.revision).toBe(1);
+    expect(await owner.csrf(id)).toBe(csrf);
+    const confirmed = await owner.answerWithCsrf(id, csrf, { kind: 'step', step: CONSENT_STEP });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+  });
+
+  it('shares the take with the download, which refuses another step', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+
+    const download = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/recovery-codes`);
+    expect(download.statusCode, download.body).toBe(200);
+    expect(download.json()).toEqual({ codes: CODES });
+    expect((await shownOnce(owner, id)).json()).toMatchObject({ code: 'already_shown' });
+    const again = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/recovery-codes`);
+    expect(again.json()).toMatchObject({ code: 'already_shown' });
+
+    const elsewhere = await owner.start();
+    const other = await owner.request(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${elsewhere}/recovery-codes`
+    );
+    expect(other.statusCode).toBe(410);
+    expect(other.json()).toMatchObject({ code: 'already_shown' });
+  });
+
+  it('takes nothing on a peek, and shows a read that does not ask no codes', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+
+    const plain = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/personal`);
+    expect(plain.statusCode).toBe(200);
+    expect((plain.json() as { data: unknown }).data).toEqual({});
+    const peek = await shownOnce(owner, id, 'peek');
+    expect((peek.json() as { data: unknown }).data).toEqual({ codes: CODES });
+    expect((await stored(id))?.personal).toEqual({ codes: CODES });
+    expect((await shownOnce(owner, id)).statusCode).toBe(200);
+  });
+
+  it('refuses the codes to a browser whose flow cookie does not bind the interaction', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+
+    const stranger = await shownOnce(new Browser(), id);
+    expect(stranger.statusCode).toBe(410);
+    expect(stranger.json()).toMatchObject({ code: 'interaction_expired' });
+    expect((await shownOnce(owner, id)).statusCode).toBe(200);
+  });
+
+  it('gives the codes to one of two reads at once', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+
+    const reads = await Promise.all([shownOnce(owner, id), shownOnce(owner, id)]);
+    expect(reads.map((read) => read.statusCode).sort()).toEqual([200, 410]);
+  });
+
+  it('keeps the codes and gives the turn back when the take cannot be written', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    const csrf = await owner.csrf(id);
+    // The next MULTI fails as a dropped connection does, Redis running none of it.
+    const multi = harness.redis.multi;
+    harness.redis.multi = () => {
+      harness.redis.multi = multi;
+      const failing: object = new Proxy(
+        {},
+        {
+          get: (_target, name) =>
+            name === 'exec'
+              ? async () => {
+                  throw new Error('redis down');
+                }
+              : () => failing,
+        }
+      );
+      return failing as ReturnType<typeof multi>;
+    };
+
+    const failed = await shownOnce(owner, id);
+    expect(failed.statusCode).toBeGreaterThanOrEqual(500);
+    expect(failed.body).not.toContain(CODES[0]);
+    expect((await stored(id))?.personal).toEqual({ codes: CODES });
+    // The turn is back: the next read takes the codes, and the confirmation ends the step.
+    const next = await shownOnce(owner, id);
+    expect((next.json() as { data: unknown }).data).toEqual({ codes: CODES });
+    const confirmed = await owner.answerWithCsrf(id, csrf, { kind: 'step', step: CONSENT_STEP });
+    expect(confirmed.statusCode, confirmed.body).toBe(200);
+  });
+
+  it('refuses a read while an answer holds the turn', async () => {
+    const owner = new Browser();
+    const id = await atSet(owner);
+    const csrf = await owner.csrf(id);
+    let during: LightMyRequestResponse | undefined;
+    harness.duringDecide.action = async () => {
+      during = await shownOnce(owner, id);
+    };
+
+    const answered = await owner.answerWithCsrf(id, csrf, { kind: 'step', step: CONSENT_STEP });
+    expect(answered.statusCode, answered.body).toBe(200);
+    expect(during?.statusCode).toBe(410);
+    expect(during?.json()).toMatchObject({ code: 'already_shown' });
   });
 });
 

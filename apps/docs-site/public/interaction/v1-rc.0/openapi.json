@@ -1763,7 +1763,7 @@
       "get": {
         "operationId": "interactions.personal.get",
         "summary": "Read the personal data of the current step",
-        "description": "The personal data the current step’s screen shows: the account chooser’s list, the identifier being signed in, a secret shown once. Only the browser that started the interaction can read it: the request needs the flow cookie, so the page calls it from the browser. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. A step with no personal data answers an empty `data`.",
+        "description": "The personal data the current step’s screen shows: the account chooser’s list, the identifier being signed in, a secret shown once. Only the browser that started the interaction can read it: the request needs the flow cookie, so the page calls it from the browser. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. A step with no personal data answers an empty `data`. A new recovery-code set’s codes are shown once (#650): this read and the download share one take, and after it the `recovery_codes` step answers 410 `already_shown`. A `HEAD` takes nothing.",
         "tags": [
           "Interaction"
         ],
@@ -2135,9 +2135,222 @@
             }
           },
           "410": {
-            "description": "Gone: `interaction_expired`.",
+            "description": "Gone: `interaction_expired` or `already_shown`.",
             "x-qauth-problem-codes": [
-              "interaction_expired"
+              "interaction_expired",
+              "already_shown"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#interaction-expired",
+                  "title": "Interaction expired",
+                  "status": 410,
+                  "code": "interaction_expired",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#misdirected-request",
+                  "title": "Misdirected request",
+                  "status": 421,
+                  "code": "misdirected_request",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#too-many-requests",
+                  "title": "Too many requests",
+                  "status": 429,
+                  "code": "too_many_requests",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#internal-error",
+                  "title": "Internal error",
+                  "status": 500,
+                  "code": "internal_error",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#service-unavailable",
+                  "title": "Service unavailable",
+                  "status": 503,
+                  "code": "service_unavailable",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/interaction/v1-rc.0/{interactionId}/recovery-codes": {
+      "get": {
+        "operationId": "interactions.recoveryCodes.get",
+        "summary": "Download a new set of recovery codes",
+        "description": "The codes of the current `recovery_codes` step as a text file, one per line (#650): a page without JavaScript links to it, and `Content-Disposition: attachment` makes the browser save it. It is the same read as the personal read’s, and the two share one take: the first of them gets the codes, and the interaction keeps them no longer. A later one, or one while another step is current, gets 410 `already_shown`. A `HEAD` takes nothing. Only the browser that started the interaction can read it: the request needs the flow cookie. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie.",
+        "tags": [
+          "Interaction"
+        ],
+        "x-qauth-stability": "stable",
+        "security": [
+          {
+            "flowCookie": []
+          }
+        ],
+        "x-qauth-flow-cookie": "required",
+        "x-qauth-csrf": "none",
+        "parameters": [
+          {
+            "name": "interactionId",
+            "in": "path",
+            "required": true,
+            "description": "The interaction id the page read from its own URL.",
+            "schema": {
+              "$ref": "#/components/schemas/InteractionId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The codes, one per line, and nothing else: typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Content-Disposition": {
+                "description": "Always `attachment; filename=\"recovery-codes.txt\"`.",
+                "schema": {
+                  "type": "string",
+                  "const": "attachment; filename=\"recovery-codes.txt\""
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 200,
+                  "maxLength": 200,
+                  "pattern": "^(?:[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}\\n){10}$",
+                  "description": "The ten codes, each followed by a line feed."
+                },
+                "example": "k7qd-2mvw-x4ra-p6tn\nb3hs-q6ze-u2yc-m5lf\nw4na-j7rk-e3gx-t6pd\nc5ub-y2mh-r7kw-a4qs\nz6fe-n3td-g5vp-l2jx\nh2ry-s4ka-v6cm-d7wb\nq3lg-f5xn-k2ze-p4ut\nm7ws-b6dj-x3hr-e5ca\nt4pk-a2qf-n6ly-g3vz\nr5ex-w7cu-j4mb-s2hd\n"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden`.",
+            "x-qauth-problem-codes": [
+              "forbidden"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "code": "forbidden",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone: `interaction_expired` or `already_shown`.",
+            "x-qauth-problem-codes": [
+              "interaction_expired",
+              "already_shown"
             ],
             "headers": {
               "Cache-Control": {
@@ -4006,9 +4219,10 @@
             "x-extensible-enum": [
               "code_burned",
               "subject_mismatch",
-              "expired"
+              "expired",
+              "recovery_code_used"
             ],
-            "description": "Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer that went back to the first step or, after a form post, by the next step read; every later read carries none. Absent otherwise. A page that does not know the value shows the step without it."
+            "description": "Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it."
           },
           "alternatives": {
             "type": "array",
@@ -5559,6 +5773,7 @@
               "invalid_answer",
               "forbidden",
               "interaction_expired",
+              "already_shown",
               "content_too_large",
               "unsupported_media_type",
               "misdirected_request",
@@ -6619,6 +6834,10 @@
               10
             ],
             "description": "How many codes the set holds."
+          },
+          "shown": {
+            "const": true,
+            "description": "Present once a read took the codes (#650): the personal read and the download refuse them now, with 410 `already_shown`. Absent until then."
           }
         },
         "required": [

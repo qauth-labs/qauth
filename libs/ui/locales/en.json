@@ -359,6 +359,10 @@
     "message": "Try again in a few minutes.",
     "description": "What to do, under that title."
   },
+  "ceremony.notice.recovery-code-used": {
+    "message": "You used a recovery code, so it no longer works. If you lost your passkey or authenticator app, you may need to set up a new one.",
+    "description": "Shown once, above the step that follows a recovery code the person just used: a passkey or authenticator app set-up, a password update, or another step. Promise no email: an account with no address gets none. Name no account."
+  },
   "ceremony.sign-in.notice.code-burned": {
     "message": "The code was entered wrong too many times, so the sign-in started again.",
     "description": "Shown on the first sign-in page after an emailed code was entered wrong too often. Name no account."
@@ -682,6 +686,90 @@
   "ceremony.logout.stay": {
     "message": "Stay signed in",
     "description": "A button that keeps the account signed in: nothing is signed out."
+  },
+  "ceremony.recovery-code.heading": {
+    "message": "Use a recovery code",
+    "description": "The heading of the page where the person types one of their saved recovery codes, in place of a second factor or a passkey they lost."
+  },
+  "ceremony.recovery-code.lead": {
+    "message": "Enter one of the recovery codes you saved when you set up your second factor.",
+    "description": "Under that heading: what the page asks for."
+  },
+  "ceremony.recovery-code.account": {
+    "message": "Signing in as <account></account>",
+    "description": "Which account is signing in. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language. Shown only when JavaScript runs."
+  },
+  "ceremony.recovery-code.once": {
+    "message": "Each code works once: this one stops working when you use it. If your account has an email address, we email you that it was used.",
+    "description": "Above the field: what using a code does, before the code is sent. The page after the code says it again, with what may come next (ceremony.notice.recovery-code-used); when the code finishes the sign-in, the email is the only word of it after. An account with no email address (a passkey-only one) gets no email."
+  },
+  "ceremony.recovery-code.label": {
+    "message": "Recovery code",
+    "description": "The label of the field the code is typed into."
+  },
+  "ceremony.recovery-code.format": {
+    "message": "It looks like {example}: four groups of four letters and digits. Capitals, spaces and dashes do not matter.",
+    "description": "Under the field: the code's format. {example} is an example code, such as k7qd-2mvw-x4ra-p6tn; keep it as it is."
+  },
+  "ceremony.recovery-code.submit": {
+    "message": "Use this code",
+    "description": "The button that sends the code. It is not \"Continue\", since the same page may show the address step’s \"Continue\" beside it, under \"Try another way\"."
+  },
+  "ceremony.recovery-code.error": {
+    "message": "That code did not work. Check it, or try another of your codes.",
+    "description": "Shown when the code was refused. It is the same for a wrong code, a code already used and a code of another set, so it names no reason."
+  },
+  "ceremony.recovery-codes.title": {
+    "message": "Save your recovery codes",
+    "description": "The title of the browser tab of the page that shows a new set of recovery codes."
+  },
+  "ceremony.recovery-codes.heading": {
+    "message": "Save your recovery codes",
+    "description": "The heading of the page that shows a new set of recovery codes, once."
+  },
+  "ceremony.recovery-codes.lead": {
+    "message": "If you lose your passkey or authenticator app, one of these codes lets you sign in in its place. Each code works once. Keep them somewhere safe, away from your devices.",
+    "description": "Under that heading: what the codes are for and how to keep them."
+  },
+  "ceremony.recovery-codes.once": {
+    "message": "They are shown only once: after this page shows them, or after you download them, they cannot be shown again.",
+    "description": "Above the codes: they cannot be shown again. Without JavaScript the page shows no code, only the download, so the sentence names both."
+  },
+  "ceremony.recovery-codes.list-label": {
+    "message": "Your recovery codes",
+    "description": "The name of the list of codes, read out by a screen reader, and the line above the codes when they are printed."
+  },
+  "ceremony.recovery-codes.copy": {
+    "message": "Copy the codes",
+    "description": "A button that copies every code, one per line, to the clipboard."
+  },
+  "ceremony.recovery-codes.copied": {
+    "message": "Codes copied",
+    "description": "Read out once the codes were copied."
+  },
+  "ceremony.recovery-codes.print": {
+    "message": "Print the codes",
+    "description": "A button that prints the codes alone, without the rest of the page."
+  },
+  "ceremony.recovery-codes.download": {
+    "message": "Download the codes",
+    "description": "A link that saves the codes as a text file. It works without JavaScript."
+  },
+  "ceremony.recovery-codes.shown": {
+    "message": "Your codes were already shown once, and are not shown again. If you saved them, confirm below. If you did not, cancel and sign in again: you will get a new set.",
+    "description": "Shown in place of the codes when the page is opened again after they were shown, for example after a reload."
+  },
+  "ceremony.recovery-codes.confirm": {
+    "message": "I have saved my recovery codes",
+    "description": "The label of the checkbox the person must tick before they can go on. There is no way to skip it."
+  },
+  "ceremony.recovery-codes.submit": {
+    "message": "Continue",
+    "description": "The button that goes on once the checkbox is ticked."
+  },
+  "ceremony.recovery-codes.cancel": {
+    "message": "Cancel sign-in",
+    "description": "A button shown only once the codes were shown: it ends the sign-in, so the next sign-in shows a new set."
   },
   "account.name": {
     "message": "Account",

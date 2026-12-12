@@ -290,6 +290,28 @@ this browser" and "Stay signed in" are three submit buttons of one plain form. I
 the read lists one; without it the button stays, and on a browser with one account it signs out
 that one.
 
+### Recovery codes ([#650])
+
+The `recovery_code` and `recovery_codes` steps (`src/screens/recovery/`), whose UI graph is
+`graphs/flows/core/recovery-code/ui.yaml`:
+
+- **Use a recovery code**: one field (`name="recovery_code"`, no autocomplete, no capitals or
+  spelling fixes, shown as typed), the format under it, and what using a code does, said before it
+  is sent: it works once, a mail says it was used, and a new second factor may be asked for next.
+  A refused code says the same for every reason, with the trace id. It loads the sign-in script,
+  which names the account and shows a throttled answer's wait. Its form (`RecoveryCodeForm`) is
+  also a way under "Try another way", beside the sign-in's first step, where the code finds an
+  account with no address whose passkey was lost ([#655]), and beside a second factor.
+- **Save your recovery codes**: a new set, shown once. The server never reads the codes: the list
+  is rendered empty and hidden, and the page's own script (`src/enhance/recovery-codes.js`, never
+  the sign-in script, whose personal read would take them) reads them, which takes them, fills the
+  list, and shows "Copy the codes" and "Print the codes" (`@media print` in `src/styles/app.css`
+  prints the codes alone). "Download the codes" is a plain link to the Interaction API's file, so
+  it works without JavaScript; with JavaScript it saves the codes the script read. Once a read took
+  them, the step read says `shown` and the page draws no code and no download, but says they were
+  shown, with "Cancel sign-in". The step ends only with its required checkbox, in the one form with
+  "Continue". Leaving the page empties the list.
+
 ### Error and info pages ([#708])
 
 Every error and info page is `CeremonyError` (`src/components/ceremony-error.tsx`): `libs/ui`'s
@@ -330,6 +352,7 @@ which a tag rule cannot tell from the static one.
 [#643]: https://github.com/qauth-labs/qauth/issues/643
 [#644]: https://github.com/qauth-labs/qauth/issues/644
 [#645]: https://github.com/qauth-labs/qauth/issues/645
+[#650]: https://github.com/qauth-labs/qauth/issues/650
 [#652]: https://github.com/qauth-labs/qauth/issues/652
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#661]: https://github.com/qauth-labs/qauth/issues/661

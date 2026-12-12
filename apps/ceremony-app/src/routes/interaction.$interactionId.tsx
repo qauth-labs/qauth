@@ -8,6 +8,7 @@ import { COPY_SCRIPT_URL } from '../enhance/scripts';
 import { CONSENT_STEP } from '../screens/consent/steps';
 import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
 import { pageScripts } from '../screens/page-scripts';
+import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { isRegistrationStep } from '../screens/sign-up/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
@@ -37,9 +38,11 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                   ? translator().t('ceremony.consent.title')
                   : loaderData.interaction.step === LOGOUT_CONFIRM_STEP
                     ? translator().t('ceremony.logout.title')
-                    : isRegistrationStep(loaderData.interaction)
-                      ? translator().t('ceremony.sign-up.title')
-                      : translator().t('ceremony.title'),
+                    : loaderData.interaction.step === RECOVERY_CODES_STEP
+                      ? translator().t('ceremony.recovery-codes.title')
+                      : isRegistrationStep(loaderData.interaction)
+                        ? translator().t('ceremony.sign-up.title')
+                        : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
@@ -50,7 +53,8 @@ export const Route = createFileRoute('/interaction/$interactionId')({
         : [],
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
     // consent and sign-up pages, the bot challenge's on its page, the sign-out script on the
-    // sign-out page; the copy script on an error page (#708).
+    // sign-out page, the recovery codes script on theirs (#650); the copy script on an error
+    // page (#708).
     scripts:
       loaderData === undefined
         ? []

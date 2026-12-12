@@ -94,6 +94,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame, an error's raw message, SQL, a client secret, a private key or a
   token. The error and unknown-step pages' size budget allows 1,440 bytes of
   script (the theme switch and the copy button).
+- **The ceremony app's recovery-code screens** ([#650], ADR-020 §3, ADR-017
+  Decision 8). "Use a recovery code" asks for one code in one field, with its
+  format under it (four groups of four letters and digits; capitals, spaces
+  and dashes do not matter), and says before the code is sent that it works
+  once and that a mail says it was used, if the account has an email address;
+  a refused code gets the same message for every reason. The step after a
+  taken code (the set-up of a new second factor, a forced password update)
+  says above it, once, that the code was used and that a new second factor may
+  be needed: the step read's `notice` gains the value `recovery_code_used`. A
+  code that completes the sign-in leaves no page, and the mail alone says it.
+  Its form is a way under "Try another way" beside the sign-in's first step,
+  where a code finds an account with no address whose passkey was lost
+  ([#655]), and beside a second factor. "Save your recovery codes" shows the
+  ten codes of a new set once, with copy, print (the codes alone) and a
+  download that works without JavaScript, and goes on only once the person
+  ticks that they saved them: nothing skips it. A reload shows no code: it
+  says the codes were shown, with the confirmation and "Cancel sign-in". The
+  page's own script reads the codes; the sign-in script never runs there. The
+  flow graph `core.recovery-code` gets its UI graph. The codes page's size
+  budget allows 1,920 bytes of script (the theme switch and its own).
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -111,6 +131,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepts the switch answer, which carries no `login_hint`.
 
 ### Changed
+
+- **A new recovery-code set's codes are shown once** ([#650], ADR-019
+  Decision 6). The first read with the flow cookie takes them: the
+  `recovery_codes` step's personal read, the new
+  `GET /interaction/v1-rc.0/{interactionId}/recovery-codes` (a `text/plain`
+  attachment, `recovery-codes.txt`, of the ten codes one per line and
+  nothing else, for a page without JavaScript) or the hosted
+  `/ui/recovery-codes/{interactionId}` page. The interaction keeps them no
+  longer. A later read, such as after a reload, gets `410` with the new
+  problem code `already_shown`, and the step's params carry `shown: true`;
+  the step and its CSRF value stay, so the confirmation is the same answer.
+  A `HEAD` takes nothing. The download needs the flow cookie and refuses a
+  request another site sent (`403`), as the personal read does, and both are
+  sent with `Cache-Control: no-store`. A page built on the Interaction API
+  that read the codes twice, or read them on every load, now finds them gone
+  after the first read.
 
 - **A form post to the Interaction API whose answer leaves the realm origin
   gets a page that leads on, not a `303`** ([#619], ADR-020 Follow-ups,
@@ -7225,6 +7261,7 @@ It adds migrations 0068 and 0069.
 [#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
 [#649]: https://github.com/qauth-labs/qauth/issues/649
+[#650]: https://github.com/qauth-labs/qauth/issues/650
 [#651]: https://github.com/qauth-labs/qauth/issues/651
 [#652]: https://github.com/qauth-labs/qauth/issues/652
 [#653]: https://github.com/qauth-labs/qauth/issues/653

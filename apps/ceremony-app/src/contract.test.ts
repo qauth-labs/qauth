@@ -14,6 +14,8 @@ import {
   INTERACTION_API_PREFIX,
   INTERACTION_ID_PATTERN,
   isTraceId,
+  RECOVERY_CODES_FILE_NAME,
+  recoveryCodesPath,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
 } from './contract';
@@ -96,6 +98,12 @@ describe('the ceremony app names the contract as it is', () => {
     expect(answerPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.answer'].path));
     expect(OPERATIONS['interactions.cancel'].method).toBe('POST');
     expect(cancelPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.cancel'].path));
+    expect(OPERATIONS['interactions.recoveryCodes.get'].method).toBe('GET');
+    expect(recoveryCodesPath(INTERACTION_ID)).toBe(
+      fill(OPERATIONS['interactions.recoveryCodes.get'].path)
+    );
+    expect(recoveryCodesPath(INTERACTION_ID)).toBe(contract.recoveryCodesPath(INTERACTION_ID));
+    expect(RECOVERY_CODES_FILE_NAME).toBe(contract.RECOVERY_CODES_FILE_NAME);
 
     const document = contract.INTERACTION_OPENAPI as unknown as {
       paths: Record<string, { post?: { requestBody?: { content?: Record<string, unknown> } } }>;

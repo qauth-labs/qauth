@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/interaction/v1-rc.0/steps/recovery_codes.json",
   "title": "urn:qauth:ia:recovery_codes:v1-rc.0",
-  "description": "A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data: readable with the flow cookie while this step is current, and never after. The answer confirms the person saved them.",
+  "description": "A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data, shown once (#650): the first read with the flow cookie takes them, the personal read or the download (`GET …/{interactionId}/recovery-codes`, a text file for a page without JavaScript), and the interaction keeps them no longer. A later read, such as after a reload, gets 410 `already_shown`, and the step’s params say `shown`. The step and its CSRF value stay, so the answer that confirms the set is the same. The answer confirms the person saved them; nothing skips it.",
   "x-qauth-transports": [
     "interaction"
   ],
@@ -68,6 +68,10 @@
             10
           ],
           "description": "How many codes the set holds."
+        },
+        "shown": {
+          "const": true,
+          "description": "Present once a read took the codes (#650): the personal read and the download refuse them now, with 410 `already_shown`. Absent until then."
         }
       },
       "required": [

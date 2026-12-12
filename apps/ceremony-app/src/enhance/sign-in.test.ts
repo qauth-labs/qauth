@@ -276,10 +276,10 @@ describe('the sign-in script', () => {
 
   describe('carries a restart notice across the reload (#1081)', () => {
     const NOTICES = `
-      <div role="alert" data-restart-notice="code_burned" hidden>Too many wrong codes</div>
-      <div role="alert" data-restart-notice="expired" hidden>The sign-in took too long</div>`;
+      <div role="alert" data-notice="code_burned" hidden>Too many wrong codes</div>
+      <div role="alert" data-notice="expired" hidden>The sign-in took too long</div>`;
     const notice = (code: string) =>
-      document.querySelector(`[data-restart-notice="${code}"]`) as HTMLElement;
+      document.querySelector(`[data-notice="${code}"]`) as HTMLElement;
 
     beforeEach(() => sessionStorage.clear());
 
@@ -300,6 +300,26 @@ describe('the sign-in script', () => {
 
       run(NOTICES + IDENTIFIER_PAGE, undefined);
       expect(notice('expired').hidden).toBe(true);
+    });
+
+    it('shows on the next step that a recovery code the JSON answer took was used, once (#650)', async () => {
+      run(PASSWORD_PAGE, undefined, () =>
+        Response.json({
+          result: 'step',
+          interaction: { step: 'urn:qauth:ia:new_password:v1-rc.0', notice: 'recovery_code_used' },
+        })
+      );
+      submit();
+      await settle();
+      await settle();
+      expect(location.reload).toHaveBeenCalled();
+
+      const USED = '<div role="status" data-notice="recovery_code_used" hidden>Code used</div>';
+      run(USED + PASSWORD_PAGE, undefined);
+      expect(notice('recovery_code_used').hidden).toBe(false);
+      expect(sessionStorage.length).toBe(0);
+      run(USED + PASSWORD_PAGE, undefined);
+      expect(notice('recovery_code_used').hidden).toBe(true);
     });
 
     it('keeps nothing for a next step with no notice', async () => {

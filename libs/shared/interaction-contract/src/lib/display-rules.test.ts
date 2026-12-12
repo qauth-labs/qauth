@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { INTERACTION_API_PREFIX } from './identifiers';
 import { INTERACTION_OPENAPI, stepComponentNames } from './openapi';
+import { RECOVERY_CODES_FILE_PATTERN } from './recovery-codes-file';
 import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema-kit';
 import { stepJsonSchema } from './step-schema';
 import { STEPS } from './steps';
@@ -137,8 +139,15 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     }
   });
 
-  it('answers only JSON and problem documents, never HTML', () => {
-    for (const { at, mediaType } of responseSchemas()) {
+  it('answers only JSON and problem documents, never HTML, but for the codes file of #650', () => {
+    for (const { at, mediaType, schema } of responseSchemas()) {
+      if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/recovery-codes 200`) {
+        // The codes alone, one per line: typed data in a file a page without
+        // JavaScript saves, bounded and patterned as every string here is.
+        expect(mediaType, at).toBe('text/plain');
+        expect(schema['pattern'], at).toBe(RECOVERY_CODES_FILE_PATTERN);
+        continue;
+      }
       expect(['application/json', 'application/problem+json'], at).toContain(mediaType);
     }
     expect(JSON.stringify(document)).not.toMatch(/"text\/html"/);

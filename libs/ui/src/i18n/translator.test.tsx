@@ -145,6 +145,7 @@ describe('the test locale', () => {
       seconds: 60,
       min: 15,
       max: 256,
+      example: 'E',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

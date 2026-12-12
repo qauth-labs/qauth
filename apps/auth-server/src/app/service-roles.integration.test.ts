@@ -109,6 +109,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /interaction/v1-rc.0/:interactionId/personal',
   'POST /interaction/v1-rc.0/:interactionId/answer',
   'POST /interaction/v1-rc.0/:interactionId/cancel',
+  // The download of a new recovery-code set (#650).
+  'GET /interaction/v1-rc.0/:interactionId/recovery-codes',
   // RP-initiated logout: the end-session endpoint and its status page (#675).
   'GET /oauth/end-session',
   'POST /oauth/end-session',

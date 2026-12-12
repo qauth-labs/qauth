@@ -32,3 +32,19 @@ for (const [address, status] of [
     });
   });
 }
+
+// #650: "use a recovery code" shows the same throttled alert, which its script shows when the
+// answer is throttled. The stub Interaction API answers this code with a `429`.
+const RECOVERY_CODE = TARGETS.find((target) => target.id === 'ceremony-app/recovery-code');
+test('ceremony-app/recovery-code, its 429 alert', async ({ page }) => {
+  test.skip(RECOVERY_CODE === undefined, 'the ceremony app is not among the apps checked');
+  const target = RECOVERY_CODE as NonNullable<typeof RECOVERY_CODE>;
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (shown) => {
+      await shown.getByLabel('Recovery code').fill('tttt-tttt-tttt-tttt');
+      await shown.getByRole('button', { name: 'Use this code' }).click();
+      await expect(shown.locator('[data-answer-alert="429"]')).toBeVisible();
+    },
+  });
+});

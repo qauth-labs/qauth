@@ -1,4 +1,6 @@
-import { expect, type Page, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { type Download, expect, type Page, test } from '@playwright/test';
 
 import { describeViolations, watchPolicy } from '../src/csp.js';
 import { CEREMONY, TARGETS } from './targets.js';
@@ -295,5 +297,238 @@ test.describe('the sign-up screens', () => {
     const response = await page.goto(new URL(REGISTRATION_CLOSED, signUp.url).href);
     expect(response?.status()).toBe(410);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This sign-in has ended');
+  });
+});
+
+// #650: the recovery-code screens, with JavaScript on and off, under the same enforced policy. The
+// stub Interaction API's new set holds these ten codes (`RECOVERY_CODES` of
+// apps/ceremony-app/checks/interaction-stub.mts), which also sign in, each once; it throttles
+// `tttt-tttt-tttt-tttt`. Its sets at RECOVERY_CODES_ONCE and RECOVERY_CODES_ONCE_NO_JS are shown
+// once, as the auth server shows them: the first read takes the codes, and the step's read says
+// `shown` from then on. Each is taken by one check here alone.
+const SET = [
+  'b4xm-q7rd-n2kc-w5tz',
+  'h3vp-z6ga-m4yl-e7sq',
+  'r5tj-c2wn-k7fx-p3du',
+  'm6ze-t4bh-q2vr-y5ka',
+  'w7cn-e3pq-u5dg-z2lm',
+  'f2ky-r6ux-a4tw-n7bh',
+  'q5gd-l3mz-v7ec-t2ry',
+  'y4ua-p5kt-h6zn-c3wf',
+  'e7rb-w2dy-f3qm-k6vx',
+  'n3lh-b7cs-y2ua-r4gp',
+];
+const SET_FILE = SET.map((code) => `${code}\n`).join('');
+const RECOVERY_CODES_ONCE = '/ui/interaction/cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
+const RECOVERY_CODES_ONCE_NO_JS = '/ui/interaction/cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
+const RECOVERY_CODE = TARGETS.find((target) => target.id === 'ceremony-app/recovery-code');
+const RECOVERY_CODE_REFUSED = TARGETS.find(
+  (target) => target.id === 'ceremony-app/recovery-code/refused'
+);
+const RECOVERY_CODES = TARGETS.find((target) => target.id === 'ceremony-app/recovery-codes');
+
+/** The file a download saved, as text. */
+async function downloaded(download: Download): Promise<string> {
+  return readFile(await download.path(), 'utf8');
+}
+
+/** Press "Download the codes" on `page` and read the file it saves. */
+async function download(page: Page): Promise<{ name: string; text: string }> {
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Download the codes' }).click(),
+  ]);
+  return { name: file.suggestedFilename(), text: await downloaded(file) };
+}
+
+/** The page a set already shown draws: no code, no download, the confirmation and a cancel. */
+async function expectShown(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Save your recovery codes');
+  await expect(page.getByText('Your codes were already shown once')).toBeVisible();
+  await expect(page.locator('ol[data-codes]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Download the codes' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cancel sign-in' })).toBeVisible();
+  await expect(page.getByLabel('I have saved my recovery codes')).toBeVisible();
+}
+
+/** Continue without the box ticked, which goes nowhere, then with it, which signs in. */
+async function confirmSaved(page: Page): Promise<void> {
+  const url = page.url();
+  const next = page.getByRole('button', { name: 'Continue' });
+  await next.click();
+  await expect(page).toHaveURL(url);
+  expect(
+    await page.getByLabel('I have saved my recovery codes').evaluate((box) => {
+      return (box as HTMLInputElement).validity.valueMissing;
+    }),
+    'the confirmation is required: nothing skips it'
+  ).toBe(true);
+  await page.getByLabel('I have saved my recovery codes').check();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Signed in to the example client'
+  );
+}
+
+test.describe('the recovery-code screens', () => {
+  test.skip(
+    [RECOVERY_CODE, RECOVERY_CODE_REFUSED, RECOVERY_CODES].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const code = RECOVERY_CODE as NonNullable<typeof RECOVERY_CODE>;
+  const refused = RECOVERY_CODE_REFUSED as NonNullable<typeof RECOVERY_CODE_REFUSED>;
+  const codes = RECOVERY_CODES as NonNullable<typeof RECOVERY_CODES>;
+
+  test('show the ten codes once, with copy, print and download, and not after a reload', async ({
+    page,
+  }) => {
+    const once = new URL(RECOVERY_CODES_ONCE, codes.url).href;
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(codes.url).origin,
+    });
+    // Printing opens no dialog here: the page's print is counted instead.
+    await page.addInitScript(() => {
+      Object.assign(window, { printed: 0 });
+      window.print = () => {
+        Object.assign(window, { printed: (window as unknown as { printed: number }).printed + 1 });
+      };
+    });
+    const policy = await watchPolicy(page);
+    await page.goto(once, { waitUntil: 'networkidle' });
+    const list = page.getByRole('list', { name: 'Your recovery codes' });
+    await expect(list.getByRole('listitem')).toHaveText(SET);
+    await expect(page.getByText('They are shown only once')).toBeVisible();
+    // Each code on one line, inside the list, on a phone and on a desktop.
+    for (const width of [320, 360, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await list.evaluate((ol) => {
+        const lineHeight = parseFloat(getComputedStyle(ol).lineHeight);
+        return (
+          ol.scrollWidth <= ol.clientWidth &&
+          [...ol.children].every((li) => li.getBoundingClientRect().height < 1.5 * lineHeight)
+        );
+      });
+      expect(fits, `every code on one line at ${width} px`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.getByRole('button', { name: 'Copy the codes' }).click();
+    await expect(page.locator('[data-codes-status]')).toHaveText('Codes copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SET_FILE);
+
+    await page.getByRole('button', { name: 'Print the codes' }).click();
+    expect(await page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+    // What a print shows: the codes and their label, nothing else of the page.
+    await page.emulateMedia({ media: 'print' });
+    await expect(list).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
+    await expect(page.getByLabel('I have saved my recovery codes')).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Download the codes' })).toBeHidden();
+    await page.emulateMedia({ media: null });
+
+    // The download is the codes the page read: the server keeps them no longer.
+    expect(await download(page)).toEqual({ name: 'recovery-codes.txt', text: SET_FILE });
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expectShown(page);
+    await confirmSaved(page);
+  });
+
+  test('download the codes and confirm them without JavaScript, shown once', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(new URL(RECOVERY_CODES_ONCE_NO_JS, codes.url).href);
+      // No script reads the codes: the list stays empty and hidden, and copy and print with it.
+      await expect(page.locator('ol[data-codes] li')).toHaveCount(0);
+      await expect(page.getByRole('list', { name: 'Your recovery codes' })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Copy the codes' })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Print the codes' })).toBeHidden();
+      expect(await download(page)).toEqual({ name: 'recovery-codes.txt', text: SET_FILE });
+      // The download took them: a reload, or a second download, finds them shown.
+      await page.reload();
+      await expectShown(page);
+      const again = await page.request.get(
+        new URL(RECOVERY_CODES_ONCE_NO_JS.replace('/ui/', '/'), codes.url).href + '/recovery-codes'
+      );
+      expect(again.status()).toBe(410);
+      await confirmSaved(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('ask to confirm the codes saved before going on, with JavaScript on', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(codes.url, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByRole('list', { name: 'Your recovery codes' }).getByRole('listitem')
+    ).toHaveText(SET);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await confirmSaved(page);
+  });
+
+  test('sign in with a code once, and refuse it the second time', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    await expect(page.getByText('Signing in as alice@example.com')).toBeVisible();
+    await page.getByLabel('Recovery code').fill('H3VP-Z6GA-M4YL-E7SQ');
+    await page.getByRole('button', { name: 'Use this code' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Signed in to the example client'
+    );
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    await page.getByLabel('Recovery code').fill('h3vp-z6ga-m4yl-e7sq');
+    await page.getByRole('button', { name: 'Use this code' }).click();
+    await expect(page).toHaveURL(refused.url);
+    await expect(page.getByRole('alert')).toContainText(
+      'That code did not work. Check it, or try another of your codes.'
+    );
+    await expect(page.getByLabel('Recovery code')).toHaveAttribute('aria-invalid', 'true');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  // The sign-in's first step offers a code beside it, for every account alike: it finds an account
+  // with no address whose passkey was lost (#655). The stub's all-paths read offers it.
+  test('take a code under "Try another way" on the address page, without JavaScript', async ({
+    browser,
+  }) => {
+    const allPaths = TARGETS.find((target) => target.id === 'ceremony-app/start/all-paths');
+    test.skip(allPaths === undefined, 'the ceremony app is not among the apps checked');
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto((allPaths as NonNullable<typeof allPaths>).url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+      await page.getByText('Use a recovery code', { exact: true }).click();
+      await page.getByLabel('Recovery code').fill('r5tj c2wn k7fx p3du');
+      await page.getByRole('button', { name: 'Use this code' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Signed in to the example client'
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('show a throttled answer’s wait, and keep the code', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(code.url, { waitUntil: 'networkidle' });
+    const field = page.getByLabel('Recovery code');
+    await field.fill('tttt-tttt-tttt-tttt');
+    await page.getByRole('button', { name: 'Use this code' }).click();
+    const alert = page.locator('[data-answer-alert="429"]');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('You can try again in 30 seconds.');
+    await expect(field).toHaveValue('tttt-tttt-tttt-tttt');
+    await expect(page).toHaveURL(code.url);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
   });
 });

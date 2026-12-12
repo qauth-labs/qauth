@@ -1,0 +1,25 @@
+{
+  "page": "ceremony-app/recovery-code",
+  "description": "Sign in with a recovery code with JavaScript off (#650): the code typed in capitals and with spaces signs in, which sends the browser to the client; the same code typed again is refused, since each code works once, and the step comes back saying the code did not work.",
+  "steps": [
+    { "goto": "/ui/interaction/cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM" },
+    {
+      "expect": {
+        "heading": "Use a recovery code",
+        "text": "It looks like k7qd-2mvw-x4ra-p6tn: four groups of four letters and digits."
+      }
+    },
+    { "fill": { "label": "Recovery code", "value": "B4XM Q7RD N2KC W5TZ" } },
+    { "submit": "Use this code" },
+    { "expect": { "heading": "Signed in to the example client" } },
+    { "goto": "/ui/interaction/cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM" },
+    { "fill": { "label": "Recovery code", "value": "b4xm-q7rd-n2kc-w5tz" } },
+    { "submit": "Use this code" },
+    {
+      "expect": {
+        "url": "/ui/interaction/cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8",
+        "text": "That code did not work. Check it, or try another of your codes."
+      }
+    }
+  ]
+}

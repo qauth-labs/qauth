@@ -94,12 +94,26 @@ function hiddenFields(form: StepForm): SafeHtml {
 /** The "save your recovery codes" page's title. */
 export const RECOVERY_CODES_TITLE = 'Save your recovery codes';
 
+/** What the page says once a read took the set's codes (#650): a reload's page. */
+export const RECOVERY_CODES_SHOWN =
+  'Your codes were already shown once, and are not shown again. If you saved them, confirm below. If you did not, cancel and sign in again: you will get a new set.';
+
 /**
  * "Save your recovery codes": the set, shown once, and the confirmation the
- * step needs (`acknowledged=true`).
+ * step needs (`acknowledged=true`). Without `codes`, the page a later read
+ * draws, after the first took them (#650): it says they were shown, keeps
+ * the confirmation, and offers "Cancel sign-in" (`cancelAction`, the
+ * Interaction API's cancel) to a person who never got them, such as after a
+ * download that broke off. The next sign-in shows a new set, since this one
+ * was never confirmed.
  */
 export function recoveryCodesPage(
-  opts: StepForm & { readonly cspNonce: string; readonly codes: readonly string[] }
+  opts: StepForm & {
+    readonly cspNonce: string;
+    readonly codes?: readonly string[];
+    /** The Interaction API's cancel endpoint of the interaction, on the realm's origin. */
+    readonly cancelAction: string;
+  }
 ): string {
   const { cspNonce, codes } = opts;
   return page({
@@ -111,9 +125,13 @@ export function recoveryCodesPage(
         password. Each code works once. Keep them somewhere safe, apart from your devices: they are
         not shown again.
       </p>
-      <ol class="codes">
-        ${codes.map((code) => html`<li><code>${code}</code></li>`)}
-      </ol>
+      ${
+        codes === undefined
+          ? html`<p data-codes-shown>${RECOVERY_CODES_SHOWN}</p>`
+          : html`<ol class="codes">
+              ${codes.map((code) => html`<li><code>${code}</code></li>`)}
+            </ol>`
+      }
       <form method="post" action="${opts.action}">
         ${hiddenFields(opts)}
         <label class="confirm">
@@ -121,7 +139,15 @@ export function recoveryCodesPage(
           <span>I have saved these codes</span>
         </label>
         <button type="submit">Continue</button>
-      </form>`,
+      </form>
+      ${
+        codes === undefined
+          ? html`<form method="post" action="${opts.cancelAction}">
+              <input type="hidden" name="csrf" value="${opts.csrf}" />
+              <button type="submit" class="secondary">Cancel sign-in</button>
+            </form>`
+          : ''
+      }`,
   });
 }
 

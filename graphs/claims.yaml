@@ -47,11 +47,15 @@ operations:
   POST /ui/account/sessions/end-all: { flow: [account-page-changes] }
   POST /ui/account/linked-accounts/link: { flow: [account-page] }
   POST /ui/account/linked-accounts/{linkedAccountId}/unlink: { flow: [account-page-changes] }
-  GET /interaction/v1-rc.0/{interactionId}: { flow: [consent, logout, upstream-link, approval] }
-  GET /interaction/v1-rc.0/{interactionId}/personal: { flow: [consent, logout, approval] }
+  GET /interaction/v1-rc.0/{interactionId}:
+    { flow: [consent, logout, upstream-link, approval, recovery-code] }
+  GET /interaction/v1-rc.0/{interactionId}/personal:
+    { flow: [consent, logout, approval, recovery-code] }
+  GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
   POST /interaction/v1-rc.0/{interactionId}/answer:
-    { flow: [consent, logout, upstream-link, approval] }
-  POST /interaction/v1-rc.0/{interactionId}/cancel: { flow: [authorization, logout, approval] }
+    { flow: [consent, logout, upstream-link, approval, recovery-code] }
+  POST /interaction/v1-rc.0/{interactionId}/cancel:
+    { flow: [authorization, logout, approval, recovery-code] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }

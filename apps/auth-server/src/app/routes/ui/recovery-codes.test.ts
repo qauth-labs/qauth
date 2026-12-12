@@ -9,6 +9,7 @@ import {
   readInteractionStep,
   refuseForbidden,
 } from '../../helpers/interaction';
+import { AlreadyShownError } from '../../helpers/interaction-errors';
 import { InteractionExpiredError } from '../../helpers/interaction-expired';
 import { buildRealmUrl } from '../../helpers/realm-url';
 import recoveryCodeRoutes from './recovery-codes';
@@ -111,7 +112,47 @@ describe('the recovery-code pages (#649)', () => {
       expect(response.body).toContain(`name="csrf" value="${CSRF}"`);
       expect(response.body).toMatch(/name="acknowledged" value="true" required/);
       expect(response.body).toContain('nonce="style-nonce"');
-      expect(readInteractionPersonalData).toHaveBeenCalledWith(expect.anything(), ID);
+      // Nothing but the confirmation ends the step while the codes are on the page.
+      expect(response.body).not.toContain('Cancel sign-in');
+      expect(readInteractionPersonalData).toHaveBeenCalledWith(expect.anything(), ID, {
+        shownOnce: 'take',
+      });
+    });
+
+    it('draws the page without the codes once another read took them, with the confirmation and a cancel (#650)', async () => {
+      vi.mocked(readInteractionPersonalData).mockRejectedValue(new AlreadyShownError());
+      vi.mocked(readInteractionStep).mockResolvedValue(viewAt(RECOVERY_CODES));
+
+      const response = await open({ 'sec-fetch-site': 'same-origin' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.body).toContain('already shown once');
+      expect(response.body).not.toContain('<ol class="codes">');
+      expect(response.body).toContain(`name="csrf" value="${CSRF}"`);
+      expect(response.body).toMatch(/name="acknowledged" value="true" required/);
+      // A person who never got the codes cancels; the next sign-in shows a new set.
+      expect(response.body).toMatch(
+        new RegExp(`<form method="post" action="[^"]*/interaction/v1-rc\\.0/${ID}/cancel">`)
+      );
+      expect(response.body).toContain('Cancel sign-in');
+    });
+
+    it('takes nothing on a HEAD (#650)', async () => {
+      vi.mocked(readInteractionPersonalData).mockResolvedValue({
+        step: RECOVERY_CODES,
+        data: { codes: CODES },
+        current: { name: RECOVERY_CODES, params: { count: 10 }, alternatives: [] },
+      });
+      vi.mocked(readInteractionStep).mockResolvedValue(viewAt(RECOVERY_CODES));
+
+      const response = await app.inject({ method: 'HEAD', url: `/ui/recovery-codes/${ID}` });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toBe('');
+      expect(readInteractionPersonalData).toHaveBeenCalledWith(expect.anything(), ID, {
+        shownOnce: 'peek',
+      });
     });
 
     it('refuses a page another site opened, before reading the interaction', async () => {

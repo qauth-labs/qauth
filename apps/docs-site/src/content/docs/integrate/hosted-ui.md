@@ -443,16 +443,33 @@ A recovery code stands in for a lost second factor after the password (#649;
 ADR-017 Decision 8). Redemption, and showing a new set, happen only on the
 hosted pages: the sign-in engine never offers either step to the first-party
 login endpoint, which answers `redirect_to_web` instead. Two server-rendered
-pages serve them for an interaction of the Interaction API, until the
-design-system screens of #650 replace them:
+pages serve them for an interaction of the Interaction API, and the reference
+ceremony app shows the same steps at its `/ui/interaction/{interactionId}`
+page with the design system (#650):
 
 - `GET /ui/recovery-code/{interactionId}`: "Use a recovery code", one field,
   with "That code did not work" after a refused one (the same for a wrong
-  code, a used one and one of another set).
+  code, a used one and one of another set). The step after a taken code
+  carries the step read's `notice` `recovery_code_used` once, and the
+  ceremony app says above it that the code was used and that a new second
+  factor may be needed. A code that completes the sign-in leaves no step:
+  the mail "a recovery code was used" alone says it.
 - `GET /ui/recovery-codes/{interactionId}`: "Save your recovery codes", the
   ten codes of a new set and a confirmation that they are saved. The codes
   are shown only to the browser whose flow cookie binds the interaction, and
   never to a page another site opened (`403`).
+
+A new set's codes are shown once (#650). The first read with the flow cookie
+takes them: this page, the step's personal read
+(`GET /interaction/v1-rc.0/{interactionId}/personal`) or the download
+(`GET /interaction/v1-rc.0/{interactionId}/recovery-codes`, a text file of
+the ten codes, one per line, which a page without JavaScript links to). The
+interaction keeps them no longer: a later read, a reload included, gets
+`410` `already_shown`, and the step's params say `shown`. The page then says
+the codes were shown, with the confirmation and "Cancel sign-in"; a person
+who did not save them cancels, and the next sign-in shows a new set, since
+this one was never confirmed. The confirmation is required: nothing skips
+it, a passkey-only account's first set included.
 
 Both forms post to the Interaction API's answer endpoint
 (`/interaction/v1-rc.0/{interactionId}/answer`) with the step, its CSRF value

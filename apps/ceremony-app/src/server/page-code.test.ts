@@ -16,6 +16,7 @@ vi.mock('../enhance/scripts', () => ({
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
+  RECOVERY_CODES_SCRIPT_URL: '/ui/assets/recovery-codes-R3c0v3ry.js',
 }));
 // A screen, so a page with a step's form is read too (`testing/screens.tsx`).
 vi.mock('../screens/registry', async () => {

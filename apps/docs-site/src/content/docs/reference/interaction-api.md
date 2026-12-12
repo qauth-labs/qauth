@@ -36,16 +36,17 @@ The contract is one OpenAPI 3.1 document, [openapi.json](/interaction/v1-rc.0/op
 
 Every operation sits under `/interaction/v1-rc.0`. The flow cookie is `__Host-qauth_flow`. An operation's success and error responses are listed in the document, each error with the codes it may carry.
 
-| Operation                                  | Request                                             | Flow cookie | CSRF value | Success  | Errors                                      |
-| ------------------------------------------ | --------------------------------------------------- | ----------- | ---------- | -------- | ------------------------------------------- |
-| Read the current step                      | `GET /interaction/v1-rc.0/{interactionId}`          | No          | No         | 200      | 410, 421, 429, 500, 503                     |
-| Read the personal data of the current step | `GET /interaction/v1-rc.0/{interactionId}/personal` | Yes         | No         | 200      | 403, 410, 421, 429, 500, 503                |
-| Answer the current step                    | `POST /interaction/v1-rc.0/{interactionId}/answer`  | Yes         | Yes        | 200, 303 | 400, 403, 410, 413, 415, 421, 429, 500, 503 |
-| Cancel the interaction                     | `POST /interaction/v1-rc.0/{interactionId}/cancel`  | Yes         | Yes        | 200, 303 | 400, 403, 410, 413, 415, 421, 429, 500, 503 |
+| Operation                                  | Request                                                   | Flow cookie | CSRF value | Success  | Errors                                      |
+| ------------------------------------------ | --------------------------------------------------------- | ----------- | ---------- | -------- | ------------------------------------------- |
+| Read the current step                      | `GET /interaction/v1-rc.0/{interactionId}`                | No          | No         | 200      | 410, 421, 429, 500, 503                     |
+| Read the personal data of the current step | `GET /interaction/v1-rc.0/{interactionId}/personal`       | Yes         | No         | 200      | 403, 410, 421, 429, 500, 503                |
+| Download a new set of recovery codes       | `GET /interaction/v1-rc.0/{interactionId}/recovery-codes` | Yes         | No         | 200      | 403, 410, 421, 429, 500, 503                |
+| Answer the current step                    | `POST /interaction/v1-rc.0/{interactionId}/answer`        | Yes         | Yes        | 200, 303 | 400, 403, 410, 413, 415, 421, 429, 500, 503 |
+| Cancel the interaction                     | `POST /interaction/v1-rc.0/{interactionId}/cancel`        | Yes         | Yes        | 200, 303 | 400, 403, 410, 413, 415, 421, 429, 500, 503 |
 
 An answer is `application/json` or a plain HTML form post (`application/x-www-form-urlencoded`) with the same members, so the password, email-code and TOTP steps work without JavaScript. A JSON answer gets one of two results:
 
-- **Next step** (`"result": "step"`): the interaction as a step read now returns it. A refused answer, such as a wrong password, gets the same step back with its `error` set and a new CSRF value. An answer after which the sign-in starts again at its first step, because the engine ended its transaction, gets that first step with a `notice` saying why: `code_burned`, `subject_mismatch`, `expired`.
+- **Next step** (`"result": "step"`): the interaction as a step read now returns it. A refused answer, such as a wrong password, gets the same step back with its `error` set and a new CSRF value. An answer after which the sign-in starts again at its first step, because the engine ended its transaction, gets that first step with a `notice` saying why: `code_burned`, `subject_mismatch`, `expired`. An answer the engine took a recovery code for gets the next step with the `notice` `recovery_code_used` (#650).
 - **Final redirect** (`"result": "redirect"`): the `location` the browser goes to, taken from the interaction record and the realm, never from the request.
 
 A form post gets the same as a `303 See Other`, but for a final redirect that leaves the realm origin, such as to the client's `redirect_uri` or to an upstream provider: that gets `200` with a page of the realm origin (`text/html`) that leads on to it by itself, with a `<meta http-equiv="refresh">` and a plain link, and carries no script (#619). Chromium and WebKit apply `form-action` to the redirects after a form post, so a page whose policy allows only `'self'` could not follow a `303` there. Anything the API refuses is an **error**: a problem document (below).
@@ -181,9 +182,9 @@ A recovery code stands in for a second factor after the first, or for the passke
 
 `urn:qauth:ia:recovery_codes:v1-rc.0` — Shows a new set of recovery codes once.
 
-A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data: readable with the flow cookie while this step is current, and never after. The answer confirms the person saved them.
+A new recovery-code set: issued at the first enrolment of a second factor, at the registration of a passkey-only account, and when the person regenerates the set (ADR-017 Decision 8). The codes are personal data, shown once (#650): the first read with the flow cookie takes them, the personal read or the download (`GET …/{interactionId}/recovery-codes`, a text file for a page without JavaScript), and the interaction keeps them no longer. A later read, such as after a reload, gets 410 `already_shown`, and the step’s params say `shown`. The step and its CSRF value stay, so the answer that confirms the set is the same. The answer confirms the person saved them; nothing skips it.
 
-- Params: `count`
+- Params: `count`, `shown`
 - Schema: [steps/recovery_codes.json](/interaction/v1-rc.0/steps/recovery_codes.json)
 
 ### totp_setup
@@ -317,6 +318,7 @@ An error is an RFC 9457 problem details document (`application/problem+json`) wi
 | `invalid_answer`         | 400    | The answer does not match the schema of the step it names, names a step the interaction does not offer, or repeats a field. The engine was not called.                                               |
 | `forbidden`              | 403    | The request is not same-origin, or its CSRF value is missing, already used or not the current step’s. The engine was not called.                                                                     |
 | `interaction_expired`    | 410    | The interaction is unknown, expired or finished, the flow cookie does not belong to it, or a finish came after the browser session its sign-in started had ended. Every reason gets this one answer. |
+| `already_shown`          | 410    | What the read asks for is shown once, and is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650). The interaction goes on. |
 | `content_too_large`      | 413    | The request body is larger than the server accepts.                                                                                                                                                  |
 | `unsupported_media_type` | 415    | The request body is neither `application/json` nor `application/x-www-form-urlencoded`.                                                                                                              |
 | `misdirected_request`    | 421    | The server does not answer for the host the request names.                                                                                                                                           |

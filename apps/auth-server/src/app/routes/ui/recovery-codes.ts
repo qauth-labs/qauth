@@ -14,6 +14,7 @@ import {
   readInteractionStep,
   refuseForbidden,
 } from '../../helpers/interaction';
+import { AlreadyShownError } from '../../helpers/interaction-errors';
 import { InteractionExpiredError } from '../../helpers/interaction-expired';
 import { isInteractionId } from '../../helpers/interaction-record';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../../helpers/realm-rate-limit';
@@ -32,7 +33,9 @@ import { requestRealm } from '../../helpers/request-realm';
  *
  * - `GET /ui/recovery-codes/<interaction id>`: "save your recovery codes",
  *   the new set shown once (the step's personal data), for the browser whose
- *   flow cookie binds the interaction, and never from another site;
+ *   flow cookie binds the interaction, and never from another site. The
+ *   first read that shows the codes takes them, this page's or the
+ *   Interaction API's (#650); a reload draws the page without them;
  * - `GET /ui/recovery-code/<interaction id>`: "use a recovery code", in
  *   place of the second factor the sign-in asks for, or, in the sign-in's
  *   first offer, of the lost passkey of an account with no address (#655).
@@ -54,6 +57,30 @@ const shownCodesSchema = z.object({
     .length(RECOVERY_CODE_COUNT)
     .refine((codes) => new Set(codes).size === codes.length),
 });
+
+/**
+ * The set's codes for the page, from the one read that takes them (#650):
+ * `shown` once another read took them, `other_step` while another step is
+ * current.
+ */
+async function shownOnceCodes(
+  request: FastifyRequest,
+  id: string
+): Promise<readonly string[] | 'shown' | 'other_step'> {
+  let personal;
+  try {
+    personal = await readInteractionPersonalData(request, id, {
+      shownOnce: request.method === 'HEAD' ? 'peek' : 'take',
+    });
+  } catch (error) {
+    if (error instanceof AlreadyShownError) return 'shown';
+    throw error;
+  }
+  if (personal.step !== RECOVERY_CODES_STEP) return 'other_step';
+  const shown = shownCodesSchema.safeParse(personal.data);
+  if (!shown.success) throw new Error('the recovery_codes step holds no set of codes');
+  return shown.data.codes;
+}
 
 export default async function (fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
@@ -79,11 +106,12 @@ export default async function (fastify: FastifyInstance) {
       .header('Cache-Control', 'no-store')
       .header('Content-Type', 'text/html; charset=utf-8')
       .send(body);
-  /** The answer endpoint and the ceremony page of the interaction, on the realm's origin. */
+  /** The answer and cancel endpoints and the ceremony page of the interaction, on the realm's origin. */
   const urlsOf = (request: FastifyRequest, id: string) => {
     const realm = requestRealm(request);
     return {
       action: buildRealmUrl(realm, `/interaction/v1-rc.0/${id}/answer`),
+      cancel: buildRealmUrl(realm, `/interaction/v1-rc.0/${id}/cancel`),
       ceremony: buildRealmUrl(realm, ceremonyPagePath(id)),
     };
   };
@@ -105,7 +133,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          'The "save your recovery codes" page (#649): the new set of recovery codes of the interaction\'s `recovery_codes` step, shown once, and the confirmation the step needs. Needs the flow cookie; refused from another site. `Cache-Control: no-store`.',
+          "The \"save your recovery codes\" page (#649): the new set of recovery codes of the interaction's `recovery_codes` step, shown once, and the confirmation the step needs. The first read that shows the codes takes them, this page's or the Interaction API's, and a later one draws the page without them (#650). Needs the flow cookie; refused from another site. `Cache-Control: no-store`.",
         tags: ['UI'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [403, 410],
@@ -123,11 +151,12 @@ export default async function (fastify: FastifyInstance) {
       }
       return expiredOr(reply, async () => {
         if (!isInteractionId(id)) throw new InteractionExpiredError();
-        const personal = await readInteractionPersonalData(request, id);
+        // The codes go to the first read that shows them, this page's or the
+        // Interaction API's (#650); a later one draws the page that says so.
+        // A HEAD takes nothing.
+        const codes = await shownOnceCodes(request, id);
         const urls = urlsOf(request, id);
-        if (personal.step !== RECOVERY_CODES_STEP) return reply.redirect(urls.ceremony, 303);
-        const shown = shownCodesSchema.safeParse(personal.data);
-        if (!shown.success) throw new Error('the recovery_codes step holds no set of codes');
+        if (codes === 'other_step') return reply.redirect(urls.ceremony, 303);
         const view = await readInteractionStep(request, id);
         // A finishing answer may 303 to the client: allow it (helpers/form-action.ts).
         allowFormActionTo(reply, view.formAction);
@@ -136,8 +165,9 @@ export default async function (fastify: FastifyInstance) {
           reply,
           recoveryCodesPage({
             cspNonce: reply.cspNonce.style,
-            codes: shown.data.codes,
+            ...(codes === 'shown' ? {} : { codes }),
             action: urls.action,
+            cancelAction: urls.cancel,
             type: RECOVERY_CODES_STEP,
             csrf: view.csrf,
           })

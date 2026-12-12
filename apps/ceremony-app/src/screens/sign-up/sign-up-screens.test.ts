@@ -10,6 +10,7 @@ vi.mock('../../enhance/scripts', () => ({
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
+  RECOVERY_CODES_SCRIPT_URL: '/ui/assets/recovery-codes-R3c0v3ry.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
@@ -377,5 +378,27 @@ describe('the bot challenge', () => {
     expect(formsAnswering(html, 'captcha')).toEqual([]);
     // The error page's own copy button, and none of the step's scripts.
     expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
+  });
+});
+
+describe('the notice of a recovery code used before a forced password update (#650)', () => {
+  const USED = 'You used a recovery code, so it no longer works.';
+  const updateRead = (extra: Record<string, unknown> = {}) =>
+    newPasswordRead({ purpose: 'update_required' }, extra);
+
+  it('shows it once the read carries it, above the step, as a status', async () => {
+    const html = await page(updateRead({ notice: 'recovery_code_used' }));
+    const shown = html.indexOf(USED);
+    expect(shown).toBeGreaterThan(-1);
+    expect(shown).toBeLessThan(html.indexOf('<h1'));
+    expect(html).toMatch(new RegExp(`<div role="status"[^>]*>${USED}`));
+    expect(html).not.toContain('data-notice');
+  });
+
+  it('holds it hidden for the sign-in script when the read carries none', async () => {
+    const html = await page(updateRead());
+    expect(html).toMatch(
+      /<div role="status"[^>]*data-notice="recovery_code_used"[^>]*hidden=""[^>]*>You used a recovery code/
+    );
   });
 });

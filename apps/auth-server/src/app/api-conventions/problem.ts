@@ -47,6 +47,7 @@ function decodedPath(path: string): string {
 /** The codes whose document is bare wherever it is sent; see {@link isBareProblem}. */
 const BARE_CODES: ReadonlySet<string> = new Set([
   'interaction_expired',
+  'already_shown',
   'insufficient_user_authentication',
   'delegated_token_refused',
 ]);
@@ -62,6 +63,8 @@ const BARE_CODES: ReadonlySet<string> = new Set([
  *   percent-decoded, as the router reads it (`/%69nteraction/v1-rc%2E0/…`).
  * - `interaction_expired` wherever it is sent: an unknown, expired or finished
  *   interaction and a flow cookie that does not bind it get the same bytes.
+ * - `already_shown` wherever it is sent (#650): a shown-once read refused
+ *   after the show, on a path that holds the interaction id.
  * - The account API guard's two refusals wherever they are sent (#663):
  *   `insufficient_user_authentication`, whose document carries `max_age`
  *   beside its code, and `delegated_token_refused`. The account contract's
@@ -371,6 +374,13 @@ export const PROBLEM_CODES = {
     title: 'Interaction expired',
     description:
       'The interaction is unknown, expired or finished, the flow cookie does not belong to it, or a finish came after the browser session its sign-in started had ended. The answer does not say which.',
+  },
+  already_shown: {
+    status: 410,
+    type: 'already-shown',
+    title: 'Already shown',
+    description:
+      'What the read asks for is shown once, and is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650). The interaction goes on.',
   },
   request_timeout: {
     status: 408,

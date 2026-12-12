@@ -37,3 +37,20 @@ export class ContentTooLargeError extends Error {
     this.name = 'ContentTooLargeError';
   }
 }
+
+/**
+ * A read of something the Interaction API shows once, after it was shown
+ * (#650): a new recovery-code set's codes, which the first of the personal
+ * read and the download takes, read again, such as after a reload. `410`, the
+ * `already_shown` problem. The interaction goes on: the step and its CSRF
+ * value stay, so the set can still be confirmed.
+ */
+export class AlreadyShownError extends Error {
+  readonly statusCode = 410;
+  readonly code = 'ALREADY_SHOWN';
+
+  constructor(message = 'The recovery codes of this step were already shown.') {
+    super(message);
+    this.name = 'AlreadyShownError';
+  }
+}

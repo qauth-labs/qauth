@@ -17,9 +17,9 @@
  *   over a browser that is signed in (`add_account` beside it);
  * - `PATHS_ID`, at the identifier step with the paths the screen may show
  *   beside it: "Forgot password?" and "Create account". "Try another way"
- *   lists no method there yet: the password is never beside the identifier
- *   step, and the methods that may be (a passkey, a recovery code) have no
- *   screen until #652 and #650.
+ *   lists a recovery code there, which finds an account with no address
+ *   whose passkey was lost (#655); the password is never beside the
+ *   identifier step, and a passkey has no screen until #652.
  * - The consent step (#630), each with "Not you?" and "Use another account"
  *   beside it: `CONSENT_ID`, a client of a Client ID Metadata Document with a
  *   sensitive and a dangerous scope and a resource the request named;
@@ -44,7 +44,9 @@
  *   password the engine refused for that reason.
  * - The same new-password screen at the end of a reset
  *   (`NEW_PASSWORD_RESET_ID`) and for a forced update
- *   (`NEW_PASSWORD_UPDATE_ID`, #645).
+ *   (`NEW_PASSWORD_UPDATE_ID`, #645), and that update right after a
+ *   recovery code, with the notice that the code was used
+ *   (`NEW_PASSWORD_AFTER_CODE_ID`, #650).
  * - An account's verification after its first right password (#638):
  *   `VERIFY_CODE_ID`, the six-digit code step with "Not you?" beside it, and
  *   `VERIFY_CODE_EXPIRED_ID`, the same step after an expired code.
@@ -57,6 +59,15 @@
  *   for by an app with a verified domain, on a browser with two accounts,
  *   and `LOGOUT_ONE_ID`, asked for by a request that named no app, on a
  *   browser with one.
+ * - The recovery codes (#650): `RECOVERY_CODE_ID`, "use a recovery code" with
+ *   "Not you?" beside it, and `RECOVERY_CODE_REFUSED_ID`, the same step after
+ *   a refused code; `RECOVERY_CODES_ID`, a new set whose codes every read
+ *   answers, so each check sees them, and `RECOVERY_CODES_SHOWN_ID`, a set a
+ *   read took, whose reads answer `410 already_shown`; and
+ *   `RECOVERY_CODES_ONCE_ID` and `RECOVERY_CODES_ONCE_NO_JS_ID`, sets shown
+ *   once as the auth server shows them: the first personal read or download
+ *   takes the codes, and the step's read says `shown` from then on. One check
+ *   takes each.
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -99,6 +110,12 @@
  * - The consent: Allow sends the browser to the client with a code
  *   (`CLIENT_CALLBACK`), Deny with `access_denied` (`CLIENT_DENIED`); any
  *   other decision, or a `remember` other than `true`, is refused (`400`).
+ * - A recovery code: each of `RECOVERY_CODES` signs in once, which sends the
+ *   browser to the client, read as the engine reads it (capitals, spaces
+ *   and dashes aside); a code used already or any other is refused, and
+ *   `THROTTLED_RECOVERY_CODE` is throttled (`429`, `Retry-After: 30`).
+ * - A new set's confirmation: `acknowledged` sends the browser to the
+ *   client; an answer without it is refused (`400`), as nothing skips it.
  * - The sign-out: each decision leads to the realm's error page as the auth
  *   server sends a sign-out with nowhere to return (`logout_finished`):
  *   `logout` signed out of this account while the other stays (`LOGOUT_ID`,
@@ -111,7 +128,10 @@
  * browser (`alice@example.com` first, the one signed out), and the sign-in asked for again with the
  * same account as the identifier step's `login_hint`. The code and
  * new-password steps name the transaction's address: `alice@example.com`, or
- * `new@example.com` for a registration's new address.
+ * `new@example.com` for a registration's new address. "Use a recovery code"
+ * names `alice@example.com`; a new set's read answers its codes, and its
+ * download (`/recovery-codes`) the same codes as a text file, as above. Every
+ * personal read and download answers `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
@@ -185,6 +205,12 @@ export const NEW_PASSWORD_RESET_ID = 'bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLT
 /** An interaction at the new-password step of a forced update. */
 export const NEW_PASSWORD_UPDATE_ID = 'bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0';
 
+/**
+ * The same forced update right after a recovery code the answer took: its
+ * read carries the notice `recovery_code_used` (#650).
+ */
+export const NEW_PASSWORD_AFTER_CODE_ID = 'bmV3LXBhc3N3b3JkLWFmdGVyLWNvZGUtaW50ZXJhY3Q';
+
 /** An interaction at an unverified account's code step, after its first right password. */
 export const VERIFY_CODE_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI';
 
@@ -205,6 +231,22 @@ export const LOGOUT_ID = 'bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU';
 
 /** An interaction at the sign-out's confirm step, of no app, on a browser with one account. */
 export const LOGOUT_ONE_ID = 'bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI';
+
+/** An interaction at "use a recovery code", with "Not you?" beside it. */
+export const RECOVERY_CODE_ID = 'cmVjb3ZlcnktY29kZS1zdGVwLWludGVyYWN0aW9uLTM';
+
+/** The same step after a refused code. */
+export const RECOVERY_CODE_REFUSED_ID = 'cmVjb3ZlcnktY29kZS1yZWZ1c2VkLWludGVyYWN0aW8';
+
+/** An interaction at a new recovery-code set, whose codes every read answers. */
+export const RECOVERY_CODES_ID = 'cmVjb3ZlcnktY29kZXMtbmV3LXNldC1pbnRlcmFjdGk';
+
+/** The same step once a read took its codes. */
+export const RECOVERY_CODES_SHOWN_ID = 'cmVjb3ZlcnktY29kZXMtc2hvd24taW50ZXJhY3Rpb24';
+
+/** Two new sets whose codes are shown once, as the auth server shows them: one per check. */
+export const RECOVERY_CODES_ONCE_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
+export const RECOVERY_CODES_ONCE_NO_JS_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
 
 /** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
 export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
@@ -239,6 +281,23 @@ export const VERIFY_CODE = '123456';
 export const BLOCKLISTED_PASSWORD = 'password1234567890';
 export const WEAK_PASSWORD = 'aaaaaaaaaaaaaaaa';
 
+/** The new set's ten codes, which also sign in, each once. */
+export const RECOVERY_CODES: readonly string[] = [
+  'b4xm-q7rd-n2kc-w5tz',
+  'h3vp-z6ga-m4yl-e7sq',
+  'r5tj-c2wn-k7fx-p3du',
+  'm6ze-t4bh-q2vr-y5ka',
+  'w7cn-e3pq-u5dg-z2lm',
+  'f2ky-r6ux-a4tw-n7bh',
+  'q5gd-l3mz-v7ec-t2ry',
+  'y4ua-p5kt-h6zn-c3wf',
+  'e7rb-w2dy-f3qm-k6vx',
+  'n3lh-b7cs-y2ua-r4gp',
+];
+
+/** A recovery code the stub answers as throttled. */
+export const THROTTLED_RECOVERY_CODE = 'tttt-tttt-tttt-tttt';
+
 /** The new-password policy's lengths, as the step's params say them. */
 const MIN_LENGTH = 15;
 const MAX_LENGTH = 64;
@@ -255,6 +314,8 @@ const EMAIL_CODE = step('email_code');
 const NEW_PASSWORD = step('new_password');
 const CAPTCHA = step('captcha');
 const LOGOUT_CONFIRM = step('logout_confirm');
+const RECOVERY_CODE = step('recovery_code');
+const RECOVERY_CODES_STEP = step('recovery_codes');
 
 /** The CSRF value of every step view the stub serves. */
 const CSRF = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
@@ -474,6 +535,13 @@ function newPasswordRead(
   });
 }
 
+/** A new recovery-code set's read, its codes shown already or not. */
+function codesRead(shown: boolean): StepRead {
+  return stepRead('recovery_codes', 'enabled', [], {
+    params: { [RECOVERY_CODES_STEP]: { count: 10, ...(shown ? { shown: true } : {}) } },
+  });
+}
+
 /** The bot challenge's read: the built-in proof of work's `puzzle`, or a hosted provider. */
 function challengeRead(
   params: Record<string, unknown>,
@@ -495,7 +563,7 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [AGAIN_ID, stepRead('identifier', 'enabled', ['add_account'])],
-  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'register'])],
+  [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'recovery_code', 'register'])],
   ...CONSENT_READS,
   [SIGN_UP_ID, stepRead('identifier', 'enabled', ['sign_in'])],
   [PASSKEY_OFFER_ID, stepRead('webauthn_create', 'enabled', ['identifier', 'sign_in'])],
@@ -515,6 +583,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [NEW_PASSWORD_TOO_WEAK_ID, newPasswordRead('register', ['too_weak'])],
   [NEW_PASSWORD_RESET_ID, newPasswordRead('reset')],
   [NEW_PASSWORD_UPDATE_ID, newPasswordRead('update_required')],
+  [
+    NEW_PASSWORD_AFTER_CODE_ID,
+    { ...newPasswordRead('update_required'), notice: 'recovery_code_used' },
+  ],
   [VERIFY_CODE_ID, codeRead(6, 60, ['identifier'])],
   [
     VERIFY_CODE_EXPIRED_ID,
@@ -552,7 +624,49 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     }),
   ],
   [LOGOUT_ONE_ID, stepRead('logout_confirm', 'enabled', [], { params: { [LOGOUT_CONFIRM]: {} } })],
+  [RECOVERY_CODE_ID, stepRead('recovery_code', 'enabled', ['identifier'])],
+  [
+    RECOVERY_CODE_REFUSED_ID,
+    stepRead('recovery_code', 'enabled', ['identifier'], {
+      error: 'invalid_credentials',
+      trace_id: '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+    }),
+  ],
+  ...[RECOVERY_CODES_ID, RECOVERY_CODES_ONCE_ID, RECOVERY_CODES_ONCE_NO_JS_ID].map(
+    (id) => [id, codesRead(false)] as const
+  ),
+  [RECOVERY_CODES_SHOWN_ID, codesRead(true)],
 ]);
+
+/** The sets whose codes are shown once: a read takes them (`StubState.taken`). */
+const SHOWN_ONCE: ReadonlySet<string> = new Set([
+  RECOVERY_CODES_ONCE_ID,
+  RECOVERY_CODES_ONCE_NO_JS_ID,
+]);
+
+/** What a stub keeps from one request to the next: the codes a sign-in used, the sets read. */
+interface StubState {
+  readonly usedCodes: Set<string>;
+  readonly taken: Set<string>;
+}
+
+/** The read of `id` as it stands: a set shown once says `shown` once a read took it. */
+function readOf(id: string, state: StubState): StepRead | undefined {
+  const read = INTERACTIONS.get(id);
+  return read !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id) ? codesRead(true) : read;
+}
+
+/**
+ * The codes of the set `id`, read once more: the codes, or `undefined` when
+ * the set's step is another or its codes were shown (`410 already_shown`).
+ * A set shown once is taken by this read.
+ */
+function takeCodes(id: string, state: StubState): readonly string[] | undefined {
+  if (id === RECOVERY_CODES_ID) return RECOVERY_CODES;
+  if (!SHOWN_ONCE.has(id) || state.taken.has(id)) return undefined;
+  state.taken.add(id);
+  return RECOVERY_CODES;
+}
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
 const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
@@ -573,9 +687,13 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     NEW_PASSWORD_BLOCKLISTED_ID,
     NEW_PASSWORD_TOO_WEAK_ID,
   ].map((id) => [id, { identifier: NEW_ACCOUNT }] as const),
-  ...[NEW_PASSWORD_RESET_ID, NEW_PASSWORD_UPDATE_ID, VERIFY_CODE_ID, VERIFY_CODE_EXPIRED_ID].map(
-    (id) => [id, { identifier: ACCOUNT }] as const
-  ),
+  ...[
+    NEW_PASSWORD_RESET_ID,
+    NEW_PASSWORD_UPDATE_ID,
+    NEW_PASSWORD_AFTER_CODE_ID,
+    VERIFY_CODE_ID,
+    VERIFY_CODE_EXPIRED_ID,
+  ].map((id) => [id, { identifier: ACCOUNT }] as const),
   [
     LOGOUT_ID,
     {
@@ -586,6 +704,8 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     },
   ],
   [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
+  [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
+  [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
 ]);
 
 const PREFIX = '/interaction/v1-rc.0/';
@@ -625,8 +745,30 @@ function newPasswordOutcome(password: unknown): Outcome {
   return { kind: 'go', location: CLIENT_CALLBACK };
 }
 
+/** A recovery code as the engine reads it: capitals, spaces and dashes aside. */
+const normalCode = (code: string) => code.toLowerCase().replace(/[\s-]/g, '');
+
+/** The `recovery_code` step's answer: each of the set's codes signs in once. */
+function recoveryCodeOutcome(typed: unknown, state: StubState): Outcome {
+  if (typeof typed !== 'string') return { kind: 'problem', status: 400 };
+  const code = normalCode(typed);
+  if (code === normalCode(THROTTLED_RECOVERY_CODE)) {
+    return { kind: 'problem', status: 429, retryAfter: 30 };
+  }
+  if (!RECOVERY_CODES.some((known) => normalCode(known) === code) || state.usedCodes.has(code)) {
+    return { kind: 'go', location: page(RECOVERY_CODE_REFUSED_ID) };
+  }
+  state.usedCodes.add(code);
+  return { kind: 'go', location: CLIENT_CALLBACK };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
-function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
+function outcomeOf(
+  id: string,
+  read: StepRead,
+  answer: Record<string, unknown>,
+  state: StubState
+): Outcome {
   const type = answer['type'];
   if (answer['csrf'] !== CSRF) return { kind: 'problem', status: 403 };
   if (typeof type !== 'string' || (type !== read.step && !read.alternatives.includes(type))) {
@@ -661,6 +803,14 @@ function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>):
       : { kind: 'go', location: page(VERIFY_CODE_EXPIRED_ID) };
   }
   if (type === NEW_PASSWORD) return newPasswordOutcome(answer['new_password']);
+  if (type === RECOVERY_CODE) return recoveryCodeOutcome(answer['recovery_code'], state);
+  if (type === RECOVERY_CODES_STEP) {
+    // The confirmation: nothing skips it.
+    const acknowledged = answer['acknowledged'];
+    return acknowledged === 'true' || acknowledged === true
+      ? { kind: 'go', location: CLIENT_CALLBACK }
+      : { kind: 'problem', status: 400 };
+  }
   if (type === CAPTCHA) {
     const puzzle = id === CHALLENGE_FAILED_ID ? NEW_PUZZLE : PUZZLE;
     return solves(puzzle, answer['captcha_token'])
@@ -714,6 +864,7 @@ function outcomeOf(id: string, read: StepRead, answer: Record<string, unknown>):
 function problem(response: ServerResponse, status: number, code: string, retryAfter?: number) {
   response.writeHead(status, {
     'content-type': 'application/problem+json',
+    'cache-control': 'no-store',
     ...(retryAfter === undefined ? {} : { 'retry-after': String(retryAfter) }),
   });
   response.end(
@@ -745,7 +896,8 @@ async function answer(
   request: IncomingMessage,
   response: ServerResponse,
   id: string,
-  read: StepRead
+  read: StepRead,
+  state: StubState
 ): Promise<void> {
   const text = await bodyOf(request);
   const json = (request.headers['content-type'] ?? '').startsWith('application/json');
@@ -757,7 +909,7 @@ async function answer(
   } catch {
     return problem(response, 400, 'invalid_answer');
   }
-  const outcome = outcomeOf(id, read, fields ?? {});
+  const outcome = outcomeOf(id, read, fields ?? {}, state);
   if (outcome.kind === 'problem') {
     return problem(
       response,
@@ -796,10 +948,11 @@ function leavePage(href: string): string {
 
 /** The stub's server, not yet listening. */
 export function createInteractionStub(): Server {
+  const state: StubState = { usedCodes: new Set(), taken: new Set() };
   return createServer((request, response) => {
     const url = request.url ?? '';
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
-    const interaction = INTERACTIONS.get(id);
+    const interaction = readOf(id, state);
     if (interaction !== undefined) {
       if (request.method === 'GET' && operation === undefined) {
         response.writeHead(200, { 'content-type': 'application/json' });
@@ -807,17 +960,35 @@ export function createInteractionStub(): Server {
         return;
       }
       if (request.method === 'GET' && operation === 'personal') {
-        response.writeHead(200, { 'content-type': 'application/json' });
+        let data = PERSONAL.get(id) ?? {};
+        if (interaction.step === RECOVERY_CODES_STEP) {
+          const codes = takeCodes(id, state);
+          if (codes === undefined) return problem(response, 410, 'already_shown');
+          data = { codes };
+        }
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+        });
         response.end(
-          JSON.stringify({
-            step: interaction.step,
-            data: { [interaction.step]: PERSONAL.get(id) ?? {} },
-          })
+          JSON.stringify({ step: interaction.step, data: { [interaction.step]: data } })
         );
         return;
       }
+      if (request.method === 'GET' && operation === 'recovery-codes') {
+        // The download: the set's codes, one per line, as the auth server serves the file.
+        const codes = interaction.step === RECOVERY_CODES_STEP ? takeCodes(id, state) : undefined;
+        if (codes === undefined) return problem(response, 410, 'already_shown');
+        response.writeHead(200, {
+          'content-type': 'text/plain; charset=utf-8',
+          'content-disposition': 'attachment; filename="recovery-codes.txt"',
+          'cache-control': 'no-store',
+        });
+        response.end(codes.map((code) => `${code}\n`).join(''));
+        return;
+      }
       if (request.method === 'POST' && operation === 'answer') {
-        answer(request, response, id, interaction).catch(() => {
+        answer(request, response, id, interaction, state).catch(() => {
           response.destroy();
         });
         return;

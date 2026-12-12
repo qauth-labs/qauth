@@ -1,0 +1,222 @@
+# The recovery-code screens (CER-07, #650; ADR-020 §3, ADR-017 Decision 8, ADR-018 §3): "Use a recovery code", the
+# recovery_code step of this flow, and "Save your recovery codes", its recovery_codes step, as the reference ceremony
+# app draws them (apps/ceremony-app/src/screens/recovery). Written before the screens and their visual baselines, as
+# ADR-021 Decision 4 asks of a new screen.
+#
+# - "Use a recovery code" works without JavaScript (script: optional): one field and a plain form that posts straight
+#   to the Interaction API with the step's CSRF value. The same form is the recovery code's entry under "Try another
+#   way" on the page of the step the read offers first: the sign-in's first step, where a code finds an account with
+#   no address whose passkey was lost (#655), and a second factor's (the passkey's, TOTP's), drawn with that page;
+#   this graph draws the page where recovery_code is the current step. The page's script only sends the form as JSON once,
+#   so that a throttled answer shows its wait on the page; without JavaScript the browser shows the auth server's
+#   problem document instead, as on the password page. A refused code gets the same message whatever the reason (a
+#   wrong code, a used one, one of another set): nothing says how many codes are left.
+# - The page says before the code is sent that it works once and that the person is told it was used. After a taken
+#   code the step the engine offers next (the set-up of a new second factor under an MFA policy, the forced update's
+#   new password, any other) carries the notice recovery_code_used once, and the ceremony app shows it above that
+#   step, as a status: the code is used up, a mail says so, and a new second factor may be needed (#650). Those pages
+#   are drawn by their own flows. An answer that completes the sign-in leaves no page: the mail is then the only word
+#   of it.
+# - "Save your recovery codes" works without JavaScript too (script: optional), but shows the codes only with it: they
+#   are personal data, which the ceremony app's server never reads (ADR-019 Decision 6). The page's script reads them
+#   from the personal read and draws the list, with Copy and Print; without JavaScript, "Download the codes" is a plain
+#   link to the Interaction API's download, a text file. Either read takes the codes, once (SHOW): a reload draws the
+#   page that says they were shown, with no list and no download. The list, Copy and Print need the script and are
+#   not on the page until it draws them, so they are not drawn here.
+# - The confirmation is a required checkbox in the same form as Continue, and nothing on the page skips it: no skip
+#   control in any state, a passkey-only account's first set included. The engine refuses an answer without it.
+#   "Cancel sign-in" is drawn only once the codes were shown, for a person who did not save them: a new sign-in shows
+#   a new set, since this one was never confirmed.
+schema: delurio-graph/0
+kind: ui
+id: core.recovery-code
+flow: core.recovery-code
+status: proposed
+title: The recovery-code screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  example: k7qd-2mvw-x4ra-p6tn
+  wait: in 30 seconds
+task: { key: RecoveryCode.task }
+changes: { key: RecoveryCode.changes }
+
+nodes:
+  codePage:
+    type: page
+    component: Page
+    in: [offeringRecoveryCode, codeRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCode.heading }
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  codeLead:
+    type: text
+    component: Text
+    text: { key: RecoveryCode.lead }
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  # What happens once a code is used: it works once, and the person is told. The step after the code says the rest.
+  codeOnce:
+    type: text
+    component: Text
+    text: { key: RecoveryCode.once }
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  codeError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: RecoveryCode.error }
+    in: [codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: RecoveryCode.label }
+    text: { key: RecoveryCode.label }
+    value: { literal: '' }
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  # The input format, which the field is described by.
+  codeFormat:
+    type: text
+    component: Text
+    text: { key: RecoveryCode.format, params: { example: example } }
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  codeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RecoveryCode.submit }
+    text: { key: RecoveryCode.submit }
+    emits: CODE
+    in: [offeringRecoveryCode, codeRefused]
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+
+  # Refusals of a round: the page that sent the code stays, with the message the script shows.
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: RecoveryCode.throttled.title }
+    text: { key: RecoveryCode.throttled.wait, params: { wait: wait } }
+    in: [lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: RecoveryCode.unavailable.title }
+    text: { key: RecoveryCode.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+  setPage:
+    type: page
+    component: Page
+    in: [offeringSet]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  setHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RecoveryCodes.heading }
+    in: [offeringSet]
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  setLead:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.lead }
+    in: [offeringSet]
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  # Until a read took the codes: they are shown this once.
+  setOnce:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.once }
+    in: [offeringSet]
+    when: not shownBefore
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  # A plain link to the Interaction API's download, which takes the codes as a text file.
+  downloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: RecoveryCodes.download }
+    text: { key: RecoveryCodes.download }
+    emits: SHOW
+    in: [offeringSet]
+    when: not shownBefore
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  # Once a read took the codes: the page that a reload draws.
+  shownLine:
+    type: text
+    component: Text
+    text: { key: RecoveryCodes.shown }
+    in: [offeringSet]
+    when: shownBefore
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  confirmBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: RecoveryCodes.confirm }
+    checked: false
+    in: [offeringSet]
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RecoveryCodes.submit }
+    text: { key: RecoveryCodes.submit }
+    emits: CONFIRM
+    in: [offeringSet]
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+  # Ends the interaction: the client gets access_denied, and the next sign-in shows a new set.
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RecoveryCodes.cancel }
+    text: { key: RecoveryCodes.cancel }
+    in: [offeringSet]
+    when: shownBefore
+    source: apps/ceremony-app/src/screens/recovery/recovery-codes-screen.tsx
+
+edges:
+  - { labelledBy: [codeField, codeFormat] }
+  - { triggers: [codeButton, reservingAttempt] }
+  - { triggers: [continueButton, completed] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      Both forms post a plain HTML form with the step's CSRF value, and the codes download as a file through a plain
+      link; the page's scripts only draw the codes, copy and print them, and send the code as JSON once (ADR-020 §5
+      criterion 5).
+  - id: shown-once
+    rule: >-
+      A set's codes reach the browser once, by the personal read or the download; the page never holds them in a URL,
+      its server never reads them, and every answer that carries them is no-store (ADR-017 Decision 8).
+  - id: no-skip
+    rule: >-
+      The set's step ends only with the confirmation that the codes are saved: no state draws a control that skips it.
+  - id: same-message-for-every-refusal
+    rule: >-
+      A wrong code, a used one and one of another set get the same message, and no page says how many codes are left.

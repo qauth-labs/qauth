@@ -1,0 +1,23 @@
+{
+  "RecoveryCode.task": "Use a recovery code",
+  "RecoveryCode.changes": "Using a recovery code signs you in in place of a second factor you lost. The code stops working once it is used, and you are emailed that it was used if your account has an email address. You may be asked to set up a new second factor before you go on.",
+  "RecoveryCode.heading": "Use a recovery code",
+  "RecoveryCode.lead": "Enter one of the recovery codes you saved when you set up your second factor.",
+  "RecoveryCode.once": "Each code works once: this one stops working when you use it. If your account has an email address, we email you that it was used.",
+  "RecoveryCode.label": "Recovery code",
+  "RecoveryCode.format": "It looks like {example}: four groups of four letters and digits. Capitals, spaces and dashes do not matter.",
+  "RecoveryCode.submit": "Use this code",
+  "RecoveryCode.error": "That code did not work. Check it, or try another of your codes.",
+  "RecoveryCode.throttled.title": "Too many attempts",
+  "RecoveryCode.throttled.wait": "You can try again {wait}.",
+  "RecoveryCode.unavailable.title": "Sign-in is not available right now",
+  "RecoveryCode.unavailable.description": "Try again in a few minutes.",
+  "RecoveryCodes.heading": "Save your recovery codes",
+  "RecoveryCodes.lead": "If you lose your passkey or authenticator app, one of these codes lets you sign in in its place. Each code works once. Keep them somewhere safe, away from your devices.",
+  "RecoveryCodes.once": "They are shown only once: after this page shows them, or after you download them, they cannot be shown again.",
+  "RecoveryCodes.download": "Download the codes",
+  "RecoveryCodes.shown": "Your codes were already shown once, and are not shown again. If you saved them, confirm below. If you did not, cancel and sign in again: you will get a new set.",
+  "RecoveryCodes.confirm": "I have saved my recovery codes",
+  "RecoveryCodes.submit": "Continue",
+  "RecoveryCodes.cancel": "Cancel sign-in"
+}

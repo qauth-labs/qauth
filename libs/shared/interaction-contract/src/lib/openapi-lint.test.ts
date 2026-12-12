@@ -136,7 +136,9 @@ describe('the Interaction API OpenAPI document', () => {
     for (const [path, item] of Object.entries(paths)) {
       for (const [method, operation] of Object.entries(item)) {
         const at = `${method.toUpperCase()} ${path}`;
-        expect(operation['operationId'], at).toMatch(/^[a-z]+(?:\.[a-z]+)+$/);
+        // The API conventions' form (`openapi-conventions.ts` in the auth
+        // server): `<resource>.<verb>`, each segment lower camel case.
+        expect(operation['operationId'], at).toMatch(/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/);
         expect(operation['summary'], at).toEqual(expect.any(String));
         expect(operation['description'], at).toEqual(expect.any(String));
         expect(operation['tags'], at).toEqual(['Interaction']);

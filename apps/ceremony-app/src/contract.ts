@@ -35,6 +35,20 @@ export function cancelPath(interactionId: string): string {
 }
 
 /**
+ * Where a page without JavaScript downloads the codes of a new recovery-code
+ * set of `interactionId` (`interactions.recoveryCodes.get`, #650): a plain
+ * link to the auth server, on the realm origin, so the browser sends the flow
+ * cookie with it. The first of this read and the personal read takes the
+ * codes.
+ */
+export function recoveryCodesPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/recovery-codes`;
+}
+
+/** `RECOVERY_CODES_FILE_NAME`: the name the download is saved under. */
+export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
+
+/**
  * `TRACE_ID_PATTERN`: what a `trace_id` may hold, printable ASCII but space,
  * `"`, `<` and `>`. The contract writes it with two ranges across
  * punctuation (`#-;`, `?-~`); here each character is named, so the class

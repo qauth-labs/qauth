@@ -4,26 +4,34 @@ import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ComponentType } from 'react';
 
 import { stepShortName } from '../../components/ceremony-shell';
+import { RecoveryCodeForm } from '../recovery/recovery-code-form';
+import { RECOVERY_CODE_STEP } from '../recovery/steps';
 import type { ScreenProps } from '../registry';
 import { type MethodFormProps, PasswordForm } from './password-form';
 import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP } from './steps';
 
 /**
  * The form of each sign-in method this app can show inside "Try another way",
- * by its step. The screens of a passkey (#652), a TOTP code (#654) and a
- * recovery code (#650) add theirs here; until then the list leaves them out,
- * as a page leaves out a step it has no screen for.
+ * by its step: the password's, and a recovery code's (#650). The screens of a
+ * passkey (#652) and a TOTP code (#654) add theirs here; until then the list
+ * leaves them out, as a page leaves out a step it has no screen for.
  */
 export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> = new Map<
   string,
   ComponentType<MethodFormProps>
->([[PASSWORD_STEP, PasswordForm]]);
+>([
+  [PASSWORD_STEP, PasswordForm],
+  [RECOVERY_CODE_STEP, RecoveryCodeForm],
+]);
 
 /**
  * The methods whose form asks for the method's secret alone, so the
  * transaction must already hold the identifier: none of them is listed beside
  * the identifier step itself, where the password answer would need a
  * `login_hint` of its own (the contract's page that asks for both at once).
+ * A recovery code is not one: beside the sign-in's first step the engine
+ * finds its account by the code alone, an account with no address whose
+ * passkey was lost (#655); beside a second factor it is that account's.
  */
 const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP]);
 

@@ -2,6 +2,8 @@ export {
   isTraceId,
   RESTART_NOTICES,
   type RestartNotice,
+  STEP_NOTICES,
+  type StepNotice,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
 } from './lib/envelope';
@@ -21,6 +23,14 @@ export {
   problemTypeUri,
   STATUS_TITLES,
 } from './lib/problems';
+export {
+  RECOVERY_CODES_CONTENT_DISPOSITION,
+  RECOVERY_CODES_FILE_LENGTH,
+  RECOVERY_CODES_FILE_NAME,
+  RECOVERY_CODES_FILE_PATTERN,
+  recoveryCodesFile,
+  recoveryCodesPath,
+} from './lib/recovery-codes-file';
 export { API_RULES, VERSIONING_RULES } from './lib/rules';
 export {
   DISPLAY_SOURCES,
