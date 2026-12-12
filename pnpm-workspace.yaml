@@ -529,11 +529,16 @@ catalog:
   # CBOR and COSE decoding, the attestation statement formats and the
   # signature checks for ES256, EdDSA and RS256. Used only behind the
   # `WebAuthnVerifier` port in @qauth-labs/server-federation, so a later move
-  # to the Rust core (ADR-018 §6) replaces one adapter. 14.0.3 is past
-  # GHSA-6hxq-p678-4hr2 (attestation chains not checked against the trust
+  # to the Rust core (ADR-018 §6) replaces one adapter. 14.0.3 and later are
+  # past GHSA-6hxq-p678-4hr2 (attestation chains not checked against the trust
   # anchor; patched 13.3.2). EXACT pin, like the ML-DSA backend above: a
-  # signature-verification dependency moves only by a reviewed bump.
-  '@simplewebauthn/server': '14.0.3'
+  # signature-verification dependency moves only by a reviewed bump. 14.1.0,
+  # reviewed on 2026-12-12, refuses an expectedRPID or expectedOrigin that is
+  # not ASCII (QAuth's come from normalised realm hosts, always ASCII), checks
+  # an android-key statement's root against the anchors it knows before the
+  # chain and adds the newer one, parses TPM keys with a signing scheme set,
+  # and adds a Convenience Metadata Service QAuth does not use.
+  '@simplewebauthn/server': '14.1.0'
   # The Public Suffix List, for the passkey RP ID rules (ADR-019 Decision 2,
   # #553): a parent-domain RP ID must not be a public suffix (`co.uk`, or a
   # private-section entry where unrelated parties own the names under it),

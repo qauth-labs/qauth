@@ -39,7 +39,7 @@ import type {
  * the safer place for it. SimpleWebAuthn is maintained, MIT-licensed, written
  * for Node, and supports ES256, EdDSA and RS256. Its one advisory,
  * GHSA-6hxq-p678-4hr2 (attestation chains not checked against the configured
- * anchor), was fixed in 13.3.2; QAuth pins 14.0.3 and trusts no chain anyway.
+ * anchor), was fixed in 13.3.2; QAuth pins 14.1.0 and trusts no chain anyway.
  *
  * Why QAuth still checks the ceremony itself: the library's errors are plain
  * messages, and a refusal must carry a reason a test and an operator can rely
