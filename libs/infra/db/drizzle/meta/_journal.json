@@ -680,6 +680,13 @@
       "when": 1796930015038,
       "tag": "0096_admin_administration_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797115656952,
+      "tag": "0097_sessions_account_disabled_indexes",
+      "breakpoints": true
     }
   ]
 }

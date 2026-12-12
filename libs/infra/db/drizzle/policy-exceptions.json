@@ -6,6 +6,12 @@
       "statement": "drop-constraint",
       "reason": "Widens protected_resources_access_token_signing_alg: the CHECK is dropped and added again, in the same transaction, with a superset of its values (RS256 and the ML-DSA sets). Every value the old release writes, NULL or RS256, still passes.",
       "issue": "#1241"
+    },
+    {
+      "migration": "0097_sessions_account_disabled_indexes.sql",
+      "statement": "drop-constraint",
+      "reason": "Widens sessions_revoked_reason_valid with account_disabled: the CHECK is dropped and added again, in the same transaction, with a superset of its values. Every reason the old release writes still passes.",
+      "issue": "#913"
     }
   ]
 }

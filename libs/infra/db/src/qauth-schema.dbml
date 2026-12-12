@@ -476,7 +476,7 @@ Table "sessions" {
   "user_agent" text [note: "At creation"]
   "expires_at" bigint [not null, note: "Absolute end (epoch ms)"]
   "revoked_at" bigint
-  "revoked_reason" text [note: "sign_out | sign_out_everywhere | admin | reset | key_retired | browser_limit | idle | expired; set together with revoked_at"]
+  "revoked_reason" text [note: "sign_out | sign_out_everywhere | admin | reset | key_retired | browser_limit | idle | expired | account_disabled; set together with revoked_at"]
   "created_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
   "last_seen_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`, note: "Throttled writes"]
 
@@ -484,6 +484,8 @@ Table "sessions" {
     user_id [name: "idx_sessions_user_id"]
     (realm_id, user_id) [name: "idx_sessions_realm_user_active", note: "Partial index: WHERE revoked_at IS NULL"]
     expires_at [name: "idx_sessions_expires_at"]
+    id [name: "idx_sessions_active_id", note: "Partial index: WHERE revoked_at IS NULL; the lapsed-session sweep"]
+    revoked_at [name: "idx_sessions_revoked_at", note: "Partial index: WHERE revoked_at IS NOT NULL; the purge"]
   }
 }
 

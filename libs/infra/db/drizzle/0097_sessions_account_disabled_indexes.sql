@@ -1,0 +1,42 @@
+-- #913: a session that ended because its account was disabled or deleted gets
+-- a reason of its own, and the lapsed-session sweep and the purge an index
+-- each.
+--
+-- sessions.revoked_reason takes `account_disabled`. The auth server records
+-- it when it meets a session whose account is gone or disabled, and the
+-- operator's `db:disable-user` for each session it ends; both recorded
+-- `admin` before, though no admin ended the session at the auth server.
+-- Postgres cannot widen a CHECK in place, so it is dropped and added again
+-- with a superset of its values, in this one transaction, as 0087 widens its
+-- own: no write between the two statements is possible. It is added NOT
+-- VALID, as 0071 and 0087 add theirs: every row already there passed the old
+-- CHECK, whose values the new one keeps, so a validating scan could find
+-- nothing and would only hold the table's lock while it read it. Every row
+-- written or updated from now on is checked. Hand-edited: drizzle-kit models
+-- no NOT VALID, and it put the two indexes between the two statements.
+--
+-- idx_sessions_active_id holds the live sessions by id: the sweep
+-- (`revokeLapsedBatch`, every five minutes) locks and pages them in that
+-- order, so a batch starts at its cursor and reads no ended row, where every
+-- run read the whole table. idx_sessions_revoked_at holds the ended sessions
+-- by the time they ended: the purge (`deleteEnded`) reads only the rows past
+-- the retention through it. Both are partial, so a live session is in the
+-- first alone and an ended one in the second alone. The sessions
+-- repository's integration test runs EXPLAIN on both queries and finds each
+-- one's index.
+--
+-- The DROP CONSTRAINT locks `sessions` against reads and writes (ACCESS
+-- EXCLUSIVE) first, so the migration cannot deadlock with a request, and
+-- each index then reads the whole table once while the runner holds that
+-- lock until the migration run commits: every query of `sessions`, a
+-- sign-in's and a sign-out's included, waits for it.
+--
+-- A release before this one never writes the new reason, and reads a row
+-- with it as an ended session like any other. During a rolling upgrade its
+-- nodes still end a disabled account's session as `admin`, which the CHECK
+-- still accepts. Forward-only: no row is rewritten, and a session ended
+-- before keeps `admin`.
+ALTER TABLE "sessions" DROP CONSTRAINT "sessions_revoked_reason_valid";--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_revoked_reason_valid" CHECK ("sessions"."revoked_reason" IN ('sign_out', 'sign_out_everywhere', 'admin', 'reset', 'key_retired', 'browser_limit', 'idle', 'expired', 'account_disabled')) NOT VALID;--> statement-breakpoint
+CREATE INDEX "idx_sessions_active_id" ON "sessions" USING btree ("id") WHERE "sessions"."revoked_at" IS NULL;--> statement-breakpoint
+CREATE INDEX "idx_sessions_revoked_at" ON "sessions" USING btree ("revoked_at") WHERE "sessions"."revoked_at" IS NOT NULL;
