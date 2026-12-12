@@ -64,7 +64,7 @@ function sessionsIndex(name: string): { columns: string[]; where: string | undef
   if (index === undefined) throw new Error(`no index ${name}`);
   const where = index.config.where;
   return {
-    columns: index.config.columns.map((column) => ('name' in column ? column.name : '')),
+    columns: index.config.columns.map((column) => ('name' in column ? (column.name ?? '') : '')),
     where: where === undefined ? undefined : new PgDialect().sqlToQuery(where).sql,
   };
 }

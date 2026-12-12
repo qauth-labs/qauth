@@ -2871,7 +2871,7 @@ describeModes('GET /oauth/authorize — disabled user', () => {
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: 'sid-1',
-      reason: 'admin',
+      reason: 'account_disabled',
       actor: { type: 'system' },
       userId: 'user-1',
     });
