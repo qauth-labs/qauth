@@ -121,7 +121,7 @@ An emailed code proves control of a mailbox: it verifies a password account and 
 
 Sets a password through the one password policy (ADR-017 Decision 8): at registration, at the end of a reset, or when an admin or a breach-list match requires a new one (ADR-020 §3). The reasons of a refusal are returned, never prose. The page marks the field for password managers, with the identifier from the personal data as the username. Works without JavaScript.
 
-- Params: `purpose`, `min_length`, `max_length`, `reasons`
+- Params: `purpose`, `min_length`, `max_length`, `cause`, `reasons`
 - Schema: [steps/new_password.json](/interaction/v1-rc.0/steps/new_password.json)
 
 ### password_reset

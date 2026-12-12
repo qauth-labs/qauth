@@ -160,6 +160,10 @@ describe('the steps', () => {
     const purpose = (newPassword.params['properties'] as Record<string, JsonSchema>)['purpose'];
     expect(purpose?.['enum']).toEqual(['register', 'reset', 'update_required']);
     expect(newPassword.params['required']).toContain('purpose');
+    // A forced update says why it is due (#645); the member is optional.
+    const cause = (newPassword.params['properties'] as Record<string, JsonSchema>)['cause'];
+    expect(cause?.['enum']).toEqual(['breached', 'admin', 'user_report']);
+    expect(newPassword.params['required']).not.toContain('cause');
   });
 
   it('close every answer: a member a step does not declare is refused', () => {
