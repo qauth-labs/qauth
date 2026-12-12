@@ -87,7 +87,7 @@ describe('"use a recovery code" (#650)', () => {
       'It looks like k7qd-2mvw-x4ra-p6tn: four groups of four letters and digits. Capitals, spaces and dashes do not matter.'
     );
     // What using it does, before it is sent.
-    expect(html).toContain('this one stops working when you use it, and we email you');
+    expect(html).toContain('this one stops working when you use it. If your account has an email');
     // The step after the code says the rest (ceremony.notice.recovery-code-used).
     expect(html).not.toContain('you may be asked to set up a new one');
     // A plain form post with the step's CSRF value, which the sign-in script sends as JSON.

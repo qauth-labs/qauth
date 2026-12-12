@@ -20,10 +20,12 @@ import { RecoveryCodeForm } from './recovery-code-form';
  *   from the personal read. "Not you? Sign out" is the `identifier` step
  *   offered beside it, as on the password screen.
  * - Before the code is sent, the screen says what using it does: the code
- *   stops working, the person is emailed that it was used, and a new second
- *   factor may be asked for next. The engine then shows the set-up step under
- *   a policy that needs a second factor, or completes the sign-in; a recovery
- *   code adds no `amr` value and never satisfies such a policy itself.
+ *   stops working, and an account with an email address is emailed that it
+ *   was used. The engine then shows the set-up step under a policy that needs
+ *   a second factor, or another step, which says above it that the code was
+ *   used (`components/step-notice.tsx`), or completes the sign-in; a
+ *   recovery code adds no `amr` value and never satisfies such a policy
+ *   itself.
  * - A refused code comes back as `invalid_credentials`, the same for a wrong
  *   code, a used one or one of another set, with the trace id; nothing says
  *   how many codes are left. A throttled answer shows its wait when the

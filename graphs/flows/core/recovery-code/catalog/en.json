@@ -1,9 +1,9 @@
 {
   "RecoveryCode.task": "Use a recovery code",
-  "RecoveryCode.changes": "Using a recovery code signs you in in place of a second factor you lost. The code stops working once it is used, and you are emailed that it was used. You may be asked to set up a new second factor before you go on.",
+  "RecoveryCode.changes": "Using a recovery code signs you in in place of a second factor you lost. The code stops working once it is used, and you are emailed that it was used if your account has an email address. You may be asked to set up a new second factor before you go on.",
   "RecoveryCode.heading": "Use a recovery code",
   "RecoveryCode.lead": "Enter one of the recovery codes you saved when you set up your second factor.",
-  "RecoveryCode.once": "Each code works once: this one stops working when you use it, and we email you that it was used.",
+  "RecoveryCode.once": "Each code works once: this one stops working when you use it. If your account has an email address, we email you that it was used.",
   "RecoveryCode.label": "Recovery code",
   "RecoveryCode.format": "It looks like {example}: four groups of four letters and digits. Capitals, spaces and dashes do not matter.",
   "RecoveryCode.submit": "Use this code",

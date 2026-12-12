@@ -382,7 +382,7 @@ describe('the bot challenge', () => {
 });
 
 describe('the notice of a recovery code used before a forced password update (#650)', () => {
-  const USED = 'You used a recovery code, so it no longer works, and we emailed you about it.';
+  const USED = 'You used a recovery code, so it no longer works.';
   const updateRead = (extra: Record<string, unknown> = {}) =>
     newPasswordRead({ purpose: 'update_required' }, extra);
 

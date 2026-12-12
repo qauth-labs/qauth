@@ -98,22 +98,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 8). "Use a recovery code" asks for one code in one field, with its
   format under it (four groups of four letters and digits; capitals, spaces
   and dashes do not matter), and says before the code is sent that it works
-  once and that a mail says it was used; a refused code gets the same
-  message for every reason. The step after a taken code (the set-up of a new
-  second factor, a forced password update) says above it, once, that the
-  code was used and that a new second factor may be needed: the step read's
-  `notice` gains the value `recovery_code_used`. A code that completes the
-  sign-in leaves no page, and the mail alone says it. Its
-  form is a way under "Try another way" beside the sign-in's first step,
+  once and that a mail says it was used, if the account has an email address;
+  a refused code gets the same message for every reason. The step after a
+  taken code (the set-up of a new second factor, a forced password update)
+  says above it, once, that the code was used and that a new second factor may
+  be needed: the step read's `notice` gains the value `recovery_code_used`. A
+  code that completes the sign-in leaves no page, and the mail alone says it.
+  Its form is a way under "Try another way" beside the sign-in's first step,
   where a code finds an account with no address whose passkey was lost
   ([#655]), and beside a second factor. "Save your recovery codes" shows the
   ten codes of a new set once, with copy, print (the codes alone) and a
   download that works without JavaScript, and goes on only once the person
   ticks that they saved them: nothing skips it. A reload shows no code: it
   says the codes were shown, with the confirmation and "Cancel sign-in". The
-  page's own script reads the codes; the sign-in script never runs there.
-  The flow graph `core.recovery-code` gets its UI graph. The codes page's
-  size budget allows 1,920 bytes of script (the theme switch and its own).
+  page's own script reads the codes; the sign-in script never runs there. The
+  flow graph `core.recovery-code` gets its UI graph. The codes page's size
+  budget allows 1,920 bytes of script (the theme switch and its own).
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
