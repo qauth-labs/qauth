@@ -807,6 +807,38 @@ describe('the answer, through the engine (#616)', () => {
     expect(response.json()).toMatchObject({ interaction: { notice: 'expired' } });
   });
 
+  it('says once that the answer took a recovery code, above the step after it: by the JSON result (#650)', async () => {
+    engine.advance.mockResolvedValueOnce({ ...PASSWORD_ROUND, recoveryCodeUsed: true });
+    const browser = new Browser();
+    const id = await browser.start();
+    const response = await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf: (await browser.read(id)).csrf,
+      login_hint: 'alice@example.com',
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({
+      result: 'step',
+      interaction: { notice: 'recovery_code_used' },
+    });
+    expect(await browser.read(id)).not.toHaveProperty('notice');
+  });
+
+  it('keeps the recovery code’s notice of a form post for the next step read, once (#650)', async () => {
+    engine.advance.mockResolvedValueOnce({ ...PASSWORD_ROUND, recoveryCodeUsed: true });
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const response = await browser.send(
+      id,
+      'answer',
+      `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`
+    );
+    expect(response.statusCode).toBe(303);
+    expect(await browser.read(id)).toMatchObject({ notice: 'recovery_code_used' });
+    expect(await browser.read(id)).not.toHaveProperty('notice');
+  });
+
   it('carries no notice on an answer that goes on to the next step', async () => {
     engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
     const browser = new Browser();

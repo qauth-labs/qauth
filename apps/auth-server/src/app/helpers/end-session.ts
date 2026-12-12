@@ -58,10 +58,13 @@ import { emitUserEvent } from './user-events';
  *   signature, its issuer and its `typ` verify; an expired one is accepted
  *   (§2). One that does not verify counts as no hint: it names no client and
  *   no account. With hybrid signing on, only a hint whose post-quantum half
- *   verifies as well (ADR-022 §5, #1235) names an account or a session; one
- *   that passes the classical check alone (expired, so its signature is no
- *   longer kept, signed before hybrid signing, or forged) names its client,
- *   as `client_id` would, and nothing else: the person confirms, and the
+ *   verifies as well (ADR-022 §5, #1235), or whose key belongs to no set and
+ *   so makes no other signature, names an account or a session. One of a
+ *   key of a set that passes the classical check alone names its client, as
+ *   `client_id` would: when it has expired, so its signatures are no longer
+ *   kept, it names the browser's own session its `sid` names as well (§2),
+ *   and nothing else; when it has not (signed while hybrid signing was off, or
+ *   forged), nothing else at all. Otherwise the person confirms, and the
  *   account is the browser's active one.
  * - **The client.** `client_id`, or the hint's audience. With both, they must
  *   match (§2), or the request is refused.
@@ -513,11 +516,22 @@ export async function answerEndSession(
   const { client, logout } = checked;
   // Only a hint whose every signature verified names an account or a
   // session (#1235): one that passed the classical check alone named its
-  // client above, and nothing here.
+  // client above. An expired one of a key of a set, whose post-quantum
+  // signatures are no longer kept, still names the browser's own session
+  // its `sid` names (RP-Initiated Logout 1.0 §2: the OP SHOULD accept an
+  // ID token whose `exp` has passed), and nothing else: no logout-only
+  // session, no account to confirm for. A forger of its classical signature
+  // must know the browser's session and its account to end it, and then
+  // signs the browser out of that session unasked, which the app the
+  // session signed in to may do with its own ID token.
   const hint = checked.hint !== null && checked.hint.fullyVerified ? checked.hint : null;
+  const expiredHint =
+    checked.hint !== null && hint === null && checked.hint.expired ? checked.hint : null;
   if (checked.hint !== null && hint === null) {
     request.log.info(
-      'id_token_hint has no verified post-quantum signature; it names its client and no session'
+      expiredHint === null
+        ? 'id_token_hint has no verified post-quantum signature; it names its client and no session'
+        : "id_token_hint expired, and its post-quantum signatures are no longer kept; it names its client and the browser's session of its sid"
     );
   }
   const clientId = eventClientIdOf({ request: logout });
@@ -546,9 +560,12 @@ export async function answerEndSession(
       : sendBackToApp(fastify, request, reply, client, back);
   }
 
+  const sessionHint = hint ?? expiredHint;
   const named =
-    hint !== null && client !== null
-      ? accounts.sessions.find((session) => session.userId === hint.sub && session.sid === hint.sid)
+    sessionHint !== null && client !== null
+      ? accounts.sessions.find(
+          (session) => session.userId === sessionHint.sub && session.sid === sessionHint.sid
+        )
       : undefined;
   if (named !== undefined) {
     // The app's own ID token names one of the accounts signed in here, by

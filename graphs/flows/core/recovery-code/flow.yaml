@@ -20,6 +20,10 @@
 #   second factor the MFA policy requires, or the factor beyond the password a forced update needs. It adds no amr
 #   value, never mfa, and never moves auth_time, so it never meets an MFA policy: the person binds a new second factor
 #   before the sign-in completes (the set-up step, a redirect until #651 and #653 add one).
+# - The round that takes a code says so in its answer (#650): the step it offers next, the set-up of a new second
+#   factor, the forced update's new password or any other, carries the notice recovery_code_used once, above it. An
+#   answer that completes the sign-in leaves no step to carry it: the mail "a recovery code was used" is then the only
+#   word of it, as it is for every taken code.
 # - Across transactions, clients, transports and IPs, one counter per (realm, user) counts wrong codes: the ladder
 #   of PRO-12 (#615) from 5 failures, with no known-IP exemption and no hard stop. A correct password never clears
 #   it; a redeemed code does. At 100 failures in a row and beyond, the user and the operator are told, the user at
@@ -146,6 +150,8 @@ context:
   codeTaken: { values: [false, true], initial: false }
   # the "a recovery code was used" notice and its security-log event were queued
   usedNoticeQueued: { values: [false, true], initial: false }
+  # this round's answer says it took a code (#650): the step it offers next carries recovery_code_used once
+  codeUsedSaid: { values: [false, true], initial: false }
   # the user's "recovery codes failed 100 times" notice (at most once a day) and the operator's alert were queued
   ceilingNoticed: { values: [false, true], initial: false }
   # this round wrote an audit record of the step
@@ -184,11 +190,13 @@ effects:
     set:
       attemptReserved: false
       codeChecked: false
+      codeUsedSaid: false
       audited: false
       floorWaited: false
   reserveAttempt: { set: { attemptReserved: true } }
   checkCode: { set: { codeChecked: true } }
   takeCode: { set: { codeTaken: true, usedNoticeQueued: true } }
+  sayCodeUsed: { set: { codeUsedSaid: true } }
   noticeCeiling: { set: { ceilingNoticed: true } }
   audit: { set: { audited: true } }
   waitFloor: { set: { floorWaited: true } }
@@ -301,10 +309,11 @@ states:
       DONE:
         - guard: unusedCode
           target: readingAccountAgain
-          effect: [checkCode, takeCode, audit]
+          effect: [checkCode, takeCode, sayCodeUsed, audit]
           say: >-
             the code is taken: recovery_code joins the transaction's verified steps with no amr, auth_time stays, the
-            step is audited as passed under the subject, and "a recovery code was used" is mailed
+            step is audited as passed under the subject, "a recovery code was used" is mailed, and the round's next
+            step says it once (recovery_code_used, #650)
         - guard: atCeiling
           target: codeRefused
           effect: [checkCode, noticeCeiling, audit, waitFloor]
@@ -586,6 +595,11 @@ assertions:
   - id: every-taken-code-is-told
     never: 'codeTaken and not usedNoticeQueued'
     say: 'Every taken code mails "a recovery code was used", which no realm can switch off'
+  - id: the-round-that-takes-a-code-says-so
+    never: 'codeChecked and codeTaken and not codeUsedSaid'
+    say: >-
+      The round that took a code says so to the step it offers next, once (recovery_code_used, #650); an answer that
+      completes the sign-in leaves the mail alone to say it
   - id: the-ceiling-is-told
     never: "state == 'codeRefused' and ceiling == 'reached' and not ceilingNoticed"
     say: 'A wrong code counted at or past the ceiling tells the user and the operator'

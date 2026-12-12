@@ -6,13 +6,14 @@
   const json = 'application/json';
   const here = first.action;
   const key = 'qauth-notice';
-  // Why the sign-in started again, which a JSON answer returned (#1081): shown
-  // once, on the page the reload drew, of the same interaction.
+  // Why the sign-in started again (#1081), or that a recovery code was used
+  // (#650), which a JSON answer returned: shown once, on the page the reload
+  // drew, of the same interaction.
   try {
     const [action, notice] = (sessionStorage.getItem(key) || '').split(' ');
     sessionStorage.removeItem(key);
-    for (const el of document.querySelectorAll('[data-restart-notice]')) {
-      if (action == here && el.dataset.restartNotice == notice) el.hidden = false;
+    for (const el of document.querySelectorAll('[data-notice]')) {
+      if (action == here && el.dataset.notice == notice) el.hidden = false;
     }
   } catch {
     // No storage: no notice.

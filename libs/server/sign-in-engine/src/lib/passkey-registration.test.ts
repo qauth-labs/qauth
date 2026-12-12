@@ -447,6 +447,8 @@ describe('a recovery code before any first factor', () => {
         alternatives: [],
       },
       personal: { excludeCredentials: [{ id: OLD_PASSKEY }] },
+      // The step after the code says the code was used (#650).
+      recoveryCodeUsed: true,
     });
     const recovering = kept(rebind);
     expect(recovering).toMatchObject({ subject: PASSKEY_USER });
@@ -466,6 +468,8 @@ describe('a recovery code before any first factor', () => {
       kind: 'step',
       offer: { current: { step: 'webauthn_get' }, alternatives: [] },
     });
+    // Said once: the round after the code's carries no notice of it.
+    expect(proof).not.toHaveProperty('recoveryCodeUsed');
 
     built.clock.advance(60_000);
     const redeemedAt = recovering.authTime ?? 0;

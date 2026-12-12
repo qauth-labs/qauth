@@ -9,7 +9,7 @@ import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
 import {
   ceremonyPagePath,
   isTraceId,
-  type RestartNotice,
+  type StepNotice,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
@@ -198,12 +198,13 @@ export interface InteractionView {
    */
   readonly upstreamLink?: { readonly provider: string; readonly name: string };
   /**
-   * Why the sign-in went back to its first step (#1081), for the one read
-   * that shows it: the step read that took it ({@link readInteractionStep}
-   * with `takeNotice`), or the result of the JSON answer that restarted it.
-   * Absent from every other view.
+   * The step's notice, for the one read that shows it: why the sign-in went
+   * back to its first step (#1081), or that the answer took a recovery code
+   * (#650). The step read that took it ({@link readInteractionStep} with
+   * `takeNotice`), or the result of the JSON answer it is about. Absent from
+   * every other view.
    */
-  readonly notice?: RestartNotice;
+  readonly notice?: StepNotice;
   /**
    * The id the server logged the request under that refused the current
    * step (#1106), while the step holds an `error`: the step read shows it
@@ -317,11 +318,11 @@ export type InteractionDecision =
        */
       readonly upstreamLink?: UpstreamLink | null;
       /**
-       * Why the sign-in went back to its first step (#1081), for the next
-       * step read to show once: the answer was a form post, whose `303`
-       * carries nothing. Any other next state keeps no notice.
+       * The next step's notice (#1081, #650), for the next step read to show
+       * once: the answer was a form post, whose `303` carries nothing. Any
+       * other next state keeps no notice.
        */
-      readonly restartNotice?: RestartNotice;
+      readonly restartNotice?: StepNotice;
     }
   /**
    * The answer proved who the user is: a new browser session (a new `sid`)
@@ -1111,8 +1112,8 @@ export async function continueAtStep(
  * The current step, for anyone holding the interaction id: the ceremony app's
  * server reads it while the proxy strips QAuth's cookies. No personal data,
  * and no change to the interaction, but for `takeNotice`: the Interaction
- * API's step read takes the restart notice a form post left (#1081), which
- * it shows once.
+ * API's step read takes the notice a form post left (#1081, #650), which it
+ * shows once.
  *
  * @throws {InteractionExpiredError} for an id that names no live interaction
  */
@@ -1124,7 +1125,7 @@ export async function readInteractionStep(
   const { record, idHash } = await locate(request, id);
   const view = viewOf(record);
   if (options.takeNotice !== true) return view;
-  // The restart notice a form post left (#1081) is shown by one read only:
+  // The notice a form post left (#1081, #650) is shown by one read only:
   // this one takes it, whoever reads.
   const notice = await takeRestartNotice(request.server.redis, request.log, record, idHash);
   return notice === undefined ? view : { ...view, notice };

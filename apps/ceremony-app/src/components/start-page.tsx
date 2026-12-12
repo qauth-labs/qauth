@@ -5,6 +5,7 @@ import type { PageBrand } from '../brand';
 import { screenFor } from '../screens/registry';
 import { CeremonyError } from './ceremony-error';
 import { CeremonyShell, stepShortName } from './ceremony-shell';
+import { StepNotice } from './step-notice';
 
 export interface StartPageProps {
   readonly interactionId: string;
@@ -22,6 +23,8 @@ export interface StartPageProps {
  * the screen registered for the current step (`screens/registry.ts`) in the
  * realm's page shell, or the error page for a step the app has no screen for
  * (the contract: "a page shows its error page for a step it does not know").
+ * Above the screen, the notice of a recovery code the answer before took
+ * (#650), when the read carries it.
  */
 export function StartPage({ interactionId, interaction, brand, traceId }: StartPageProps) {
   const { t } = useTranslator();
@@ -39,6 +42,7 @@ export function StartPage({ interactionId, interaction, brand, traceId }: StartP
   }
   return (
     <CeremonyShell brand={brand} step={interaction.step}>
+      <StepNotice interaction={interaction} />
       <Screen interactionId={interactionId} interaction={interaction} />
     </CeremonyShell>
   );
