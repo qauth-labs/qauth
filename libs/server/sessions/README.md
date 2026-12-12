@@ -22,7 +22,7 @@ const sessions = createSessionService({
     defaultMaxLifespanSeconds: env.SESSION_COOKIE_TTL,
     lastSeenIntervalSeconds: env.SESSION_LAST_SEEN_INTERVAL,
   },
-  metrics, // three prom-client counters, optional
+  metrics, // three @prometheus-io/client counters, optional
   logger: fastify.log,
 });
 

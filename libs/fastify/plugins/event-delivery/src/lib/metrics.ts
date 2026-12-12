@@ -1,10 +1,10 @@
+import { Counter, Gauge, type Registry } from '@prometheus-io/client';
 import type { EventDeliveriesRepository } from '@qauth-labs/infra-db';
 import type {
   DeliveryAttemptResult,
   DeliveryMetrics,
   SignerHeldDeliveries,
 } from '@qauth-labs/server-event-delivery';
-import { Counter, Gauge, type Registry } from 'prom-client';
 
 /** The metric names of the delivery role (issue #460). */
 export const DELIVERY_METRIC_NAMES = Object.freeze({

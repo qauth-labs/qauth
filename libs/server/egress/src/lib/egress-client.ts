@@ -99,7 +99,7 @@ export interface EgressCounterLabels {
 }
 
 /**
- * Where the client also counts blocked and failed calls. A prom-client
+ * Where the client also counts blocked and failed calls. An `@prometheus-io/client`
  * `Counter<'purpose' | 'outcome' | 'reason'>` fits.
  */
 export interface EgressCounter {

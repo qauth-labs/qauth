@@ -223,7 +223,7 @@ export interface JobLock {
 /** How one run ended, as the metric labels it. */
 export type JobRunResult = 'success' | 'failure' | 'timeout';
 
-/** The run counter (`qauth_job_runs_total`); a prom-client `Counter` fits. */
+/** The run counter (`qauth_job_runs_total`); an `@prometheus-io/client` `Counter` fits. */
 export interface JobRunCounter {
   inc(labels: { job: string; result: JobRunResult }): void;
 }

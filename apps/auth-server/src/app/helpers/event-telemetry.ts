@@ -2,11 +2,11 @@ import { context } from '@opentelemetry/api';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { defaultResource, resourceFromAttributes } from '@opentelemetry/resources';
 import { LoggerProvider, type LogRecordExporter } from '@opentelemetry/sdk-logs';
+import { Counter } from '@prometheus-io/client';
 import type { EventTelemetrySink } from '@qauth-labs/fastify-plugin-db';
 import { type EventTelemetryEnv, otlpLogsTimeoutMillis } from '@qauth-labs/server-config';
 import { EventValidationError } from '@qauth-labs/shared-events';
 import type { FastifyBaseLogger } from 'fastify';
-import { Counter } from 'prom-client';
 
 import {
   DEFAULT_EVENT_LOG_QUEUE_LIMITS,

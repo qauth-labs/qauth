@@ -25,6 +25,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { Registry } from '@prometheus-io/client';
 import {
   createDatabase,
   createEventDeliveriesRepository,
@@ -50,7 +51,6 @@ import {
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
 import Fastify from 'fastify';
-import { Registry } from 'prom-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventDeliveryPlugin } from './fastify-plugin-event-delivery';
