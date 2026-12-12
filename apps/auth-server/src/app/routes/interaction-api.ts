@@ -16,7 +16,7 @@ import {
   ceremonyPagePath,
   RECOVERY_CODES_CONTENT_DISPOSITION,
   recoveryCodesFile,
-  type RestartNotice,
+  type StepNotice,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -559,11 +559,12 @@ async function decideAnswer(
      */
     readonly signedIn: (method: SignedInMethod) => void;
     /**
-     * The engine ended the transaction and the sign-in went back to its first
-     * step (#1081): why, for the result of a JSON answer to show. A form
-     * post's next state keeps it for the next step read instead.
+     * The next step's notice, for the result of a JSON answer to show: the
+     * engine ended the transaction and the sign-in went back to its first
+     * step (#1081), and why; or the answer took a recovery code (#650). A
+     * form post's next state keeps it for the next step read instead.
      */
-    readonly restarted: (notice: RestartNotice) => void;
+    readonly noticed: (notice: StepNotice) => void;
     /** How an admin enrolment's answer ended it (#621), for the page it ends on. */
     readonly adminEnrolment: (result: Exclude<AdminEnrolmentResult, 'cancelled'>) => void;
     /** How an approval's answer ended it (#617), for the page it ends on. */
@@ -671,8 +672,12 @@ async function decideAnswer(
     },
     context(answer.receivedAt)
   );
-  let notice: RestartNotice | undefined;
-  if (result.kind === 'refused' && result.reason === 'transaction_ended') {
+  let notice: StepNotice | undefined;
+  if (result.kind === 'step' && result.recoveryCodeUsed === true) {
+    // The answer took a recovery code (#650): the next step says so once,
+    // above it. The port's mail has told the account.
+    notice = 'recovery_code_used';
+  } else if (result.kind === 'refused' && result.reason === 'transaction_ended') {
     // The engine ended its transaction: the fifth wrong code burned it,
     // another account answered, or it outlived its age or could not be
     // read. The sign-in starts again at its first step, within the same
@@ -701,7 +706,7 @@ async function decideAnswer(
   if (notice === undefined || decision.kind !== 'step') return decision;
   // The notice is shown once: by the JSON answer's result, or, after a form
   // post's 303, by the next step read, which takes it from the record.
-  answered.restarted(notice);
+  answered.noticed(notice);
   return answer.encoding === 'form' ? { ...decision, restartNotice: notice } : decision;
 }
 
@@ -874,7 +879,7 @@ export default async function (fastify: FastifyInstance) {
       let consent: AnsweredConsent | undefined;
       let logout: LogoutDecision | undefined;
       let upstream: UpstreamStarted | undefined;
-      let restarted: RestartNotice | undefined;
+      let noticed: StepNotice | undefined;
       let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
       let signedInMethod: SignedInMethod = 'password';
@@ -923,8 +928,8 @@ export default async function (fastify: FastifyInstance) {
               signedIn: (method) => {
                 signedInMethod = method;
               },
-              restarted: (notice) => {
-                restarted = notice;
+              noticed: (notice) => {
+                noticed = notice;
               },
               adminEnrolment: (ended) => {
                 adminEnrolment = ended;
@@ -947,9 +952,10 @@ export default async function (fastify: FastifyInstance) {
             return respond(request, reply, parsed.encoding, { location: upstream.redirectTo });
           }
           // A JSON answer after which the sign-in started again gets the
-          // notice of why (#1081); a form post's next step read shows it.
+          // notice of why (#1081), and one that took a recovery code the
+          // notice of it (#650); a form post's next step read shows it.
           return respond(request, reply, parsed.encoding, {
-            view: restarted === undefined ? result.view : { ...result.view, notice: restarted },
+            view: noticed === undefined ? result.view : { ...result.view, notice: noticed },
           });
         case 'finished': {
           if (result.purpose === 'admin_enrolment') {
