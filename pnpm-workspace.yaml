@@ -71,8 +71,9 @@ auditConfig:
     # under typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
     # brings), and 9.0.9 under glob@10. Nx 24.1 (an exact 11.0.8, which the
     # `minimatch@11` floor in `overrides` lifts to 11.0.10), eslint 10.16 and
-    # @eslint/config-array 0.23.7 moved to 11, and so does typescript-eslint
-    # 8.74, but glob@10's 9.0.9 would stay. All are development tooling, and
+    # @eslint/config-array 0.23.7 moved to 11, as did typescript-eslint 8.73
+    # (the copy under Nx's exact @typescript-eslint/utils pin), but glob@10's
+    # 9.0.9 would stay. All are development tooling, and
     # every pattern they match comes from code or repository config, never
     # from a request. The auth-server image's minimatch, under glob 14, is
     # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. Checked
@@ -95,7 +96,8 @@ auditConfig:
     # `+(*)`, skips the repeated-extglob check and backtracks exponentially
     # against a short crafted string, blocking the event loop (denial of
     # service). No patched release exists (4.0.7 is the latest). Its copies
-    # (2.3.2, 4.0.4, 4.0.7) come through build and test tooling only: vitest,
+    # (2.3.2 and 4.0.7; Nx 24.1 dropped the 4.0.4 copy Nx 24.0 held) come
+    # through build and test tooling only: vitest,
     # vite, tinyglobby, fdir and anymatch, nx, Astro under the docs site, and
     # the TanStack Start build plugins (start-plugin-core, router-utils)
     # under the developer portal. The auth-server reaches it only through
@@ -758,7 +760,8 @@ catalog:
   # The Standard Webhooks reference library (#538), a test dependency only:
   # the auth server's webhook suite verifies a delivery the way a receiver
   # would. Pinned to the version test-vectors/webhooks/signature.json was
-  # generated with; resend already brings this version in.
+  # generated with; resend already brings this version in (6.42.0 still asks
+  # for exactly 1.1.1), so the newer 1.4.x would be a second copy (#802).
   standardwebhooks: '1.1.1'
   # Raised from '^4.4.3' only so auth-server and the libs it injects share one
   # zod. The TanStack build plugins pulled in by react-start 1.168.60
@@ -842,6 +845,10 @@ catalog:
   # Drives the spike's checks with JavaScript off and on in Chromium. EXACT pin:
   # each Playwright release needs its own browser build (1.65.1: Chromium and
   # the headless shell at revision 1255), installed by `playwright install`.
+  # CI's ui-checks job and apps/ui-checks/scripts/update-snapshots.mjs run in
+  # Playwright's image at this same version (tag and digest), so a bump moves
+  # the pin, the script and the workflow's image together. 1.65.2 (bundled
+  # dependency updates only) waits for that workflow change (#802).
   '@playwright/test': '1.65.1'
   # The accessibility scan of apps/ui-checks (#557): axe-core's WCAG 2.0, 2.1
   # and 2.2 A/AA rules, run in the page by Playwright. EXACT pins: a new axe
