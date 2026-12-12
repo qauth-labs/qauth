@@ -9,7 +9,7 @@ import {
   startRedisContainer,
 } from '@qauth-labs/shared-testing';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { Counter } from 'prom-client';
+import type { Counter } from '@prometheus-io/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type E2eInfrastructure, startE2eInfrastructure } from '../testing/e2e-harness';

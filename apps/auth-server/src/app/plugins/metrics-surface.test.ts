@@ -23,9 +23,10 @@ import metricsPlugin from './metrics';
  * every optional source (the event store, retention, the egress client, the
  * ML-DSA boot step, the event telemetry export and the delivery role).
  *
- * The table is the surface as it stood on prom-client 15.1.3, before the move
- * to `@prometheus-io/client`. A change to it is a change of what operators'
- * dashboards and alerts read: list it in the CHANGELOG.
+ * The tables are the surface as it stood on prom-client 15.1.3, before the
+ * move to `@prometheus-io/client`, and the families the move added, apart. A
+ * change to them is a change of what operators' dashboards and alerts read:
+ * list it in the CHANGELOG.
  */
 
 type MetricType = 'counter' | 'gauge' | 'histogram' | 'summary';
@@ -97,11 +98,21 @@ const LINUX_DEFAULT_FAMILIES: readonly Family[] = [
   ['process_max_fds', 'gauge', []],
 ];
 
+/**
+ * Default metrics `@prometheus-io/client` 0.16 added, which prom-client 15
+ * did not serve (#801): the event loop's utilization, sampled every 100 ms.
+ */
+const ADDED_DEFAULT_FAMILIES: readonly Family[] = [
+  ['nodejs_eventloop_utilization_summary', 'summary', []],
+  ['nodejs_eventloop_utilization_histogram', 'histogram', []],
+];
+
 function expectedFamilies(): readonly Family[] {
   return [
     ...QAUTH_FAMILIES,
     ...DEFAULT_FAMILIES,
     ...(process.platform === 'linux' ? LINUX_DEFAULT_FAMILIES : []),
+    ...ADDED_DEFAULT_FAMILIES,
   ];
 }
 
@@ -231,7 +242,8 @@ describe('the /metrics surface (#801)', () => {
     const { types, samples } = readScrape(res.body);
     const expected = expectedFamilies();
 
-    // Names and types: nothing missing, nothing renamed, nothing added.
+    // Names and types: nothing missing, nothing renamed, nothing added but
+    // the families listed as added.
     expect(Object.fromEntries([...types].sort(([a], [b]) => a.localeCompare(b)))).toEqual(
       Object.fromEntries(
         expected.map(([name, type]) => [name, type] as const).sort(([a], [b]) => a.localeCompare(b))

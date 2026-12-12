@@ -4,7 +4,7 @@ import type {
   DeliveryMetrics,
   SignerHeldDeliveries,
 } from '@qauth-labs/server-event-delivery';
-import { Counter, Gauge, type Registry } from 'prom-client';
+import { Counter, Gauge, type Registry } from '@prometheus-io/client';
 
 /** The metric names of the delivery role (issue #460). */
 export const DELIVERY_METRIC_NAMES = Object.freeze({
