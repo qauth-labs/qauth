@@ -107,8 +107,15 @@ export function TryAnotherWay({ interactionId, interaction }: ScreenProps) {
     return Form === undefined || label === undefined ? [] : [{ step, Form, label }];
   });
   if (methods.length === 0) return null;
+  // Only ways that need the script: without it the whole section waits, so no heading is left
+  // over an empty list.
+  const scripted = methods.every(({ step }) => NEEDS_SCRIPT.has(step));
   return (
-    <section aria-labelledby="another-way" className="flex flex-col gap-3">
+    <section
+      aria-labelledby="another-way"
+      className="flex flex-col gap-3"
+      {...(scripted ? { 'data-passkey-control': '', hidden: true } : {})}
+    >
       <Heading level={2} id="another-way">
         {t('ceremony.sign-in.another-way.heading')}
       </Heading>

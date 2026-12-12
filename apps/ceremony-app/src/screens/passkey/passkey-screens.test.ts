@@ -251,11 +251,24 @@ describe('the password page', () => {
     const item = only(html, /<li data-method="webauthn_get"[^>]*>/);
     expect(item).toContain('data-passkey-control=""');
     expect(item).toContain('hidden=""');
+    // The passkey is the only other way: the section waits for the script with it.
+    const section = only(html, /<section aria-labelledby="another-way"[^>]*>/);
+    expect(section).toContain('data-passkey-control=""');
+    expect(section).toContain('hidden=""');
     expect(answeredSteps(html)).toEqual(['identifier', 'password', 'webauthn_get']);
     expect(scripts(html)).toEqual([
       '/ui/assets/sign-in-S1gN1nHa.js',
       '/ui/assets/passkey-P4ssK3yS.js',
     ]);
+    // Another way beside it: the section stays shown, and only the passkey waits.
+    const both = await page(
+      read('password', {
+        alternatives: [urn('webauthn_get'), urn('recovery_code'), urn('identifier')],
+        params: { [urn('webauthn_get')]: GET_PARAMS },
+      })
+    );
+    expect(only(both, /<section aria-labelledby="another-way"[^>]*>/)).not.toContain('hidden');
+    expect(only(both, /<li data-method="webauthn_get"[^>]*>/)).toContain('hidden=""');
     // No passkey offered: no passkey script.
     const plain = await page(read('password', { alternatives: [urn('identifier')] }));
     expect(scripts(plain)).toEqual(['/ui/assets/sign-in-S1gN1nHa.js']);
