@@ -158,6 +158,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at once; it used to wait out the reconnect backoff and, with commands
   queued, fail its shutdown.
 
+### Fixed
+
+- **An `id_token_hint` ends the browser's session at logout again, with
+  hybrid signing on** ([#1235], ADR-022 §5, amended 2026-12-11). Since 0.2.11,
+  nearly every app-initiated logout asked the person to confirm. Two hints
+  now count again, as OpenID Connect RP-Initiated Logout 1.0 §2 asks:
+  - A hint signed by a key that belongs to no set, RS256 included, counts
+    as fully verified, expired or not. That key makes no signature beside
+    its classical one: the realm JWKS publishes it with `pqc_algs: []`, and
+    its access tokens are accepted the same way. A realm signs its ID tokens
+    with such a key until it moves to its key set (`KEY_PREPUBLISH_DAYS`
+    after the upgrade).
+  - An expired hint of a key set, whose post-quantum signatures are no
+    longer kept, ends the session its `sid` names when that session is the
+    browser's own, live, session of the hint's account, and the client it
+    was issued to may still be used. It names nothing else: no logout-only
+    session, and no account for the confirm step.
+
+  A hint of a key set that has not expired still needs its post-quantum
+  signatures to verify, as in 0.2.11.
+
 ### Security
 
 - **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the

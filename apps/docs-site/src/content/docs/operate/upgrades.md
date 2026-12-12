@@ -2316,14 +2316,21 @@ nodes send with a hybrid signature request: ID tokens, logout tokens and
 SETs then fail until the signer is upgraded. A signer of this release serves
 nodes of the previous release as before.
 
-**`id_token_hint` at logout. Breaking.** While hybrid signing is on, an
-expired `id_token_hint` no longer skips the logout confirmation. A hint
-counts as fully verified only when its post-quantum signatures verify
-against the ones the server kept until its `exp`. A hint that passes the
-classical check alone (expired, signed before the upgrade, or forged) only
-names its client, as `client_id` would: the return URI must be one that
-client registered, the person confirms, and the hint ends no session by
-itself. A relying party that sends a fresh hint sees no change.
+**`id_token_hint` at logout.** While hybrid signing is on, a hint is held
+to the signatures of the set of its own key, as an access token is. A hint
+signed by a key outside any set, RS256 included, needs only its classical
+signature, expired or not: a realm signs its ID tokens with such a key
+until it moves to its key set. A hint of a key set needs its post-quantum
+signatures, which the server keeps until the hint's `exp`. Once the hint
+has expired they are gone, and it still ends the browser's own live session
+its `sid` names (OpenID Connect RP-Initiated Logout 1.0 §2), but no
+logout-only session, and it picks no account. A hint of a key set that
+passes the classical check alone before its `exp` (signed while hybrid
+signing was off, or forged) only names its client, as `client_id` would: the
+return URI must be one that client registered, the person confirms, and
+the hint ends no session by itself. In 0.2.11 an expired hint and a hint of
+a key outside any set asked the person to confirm as well; they no longer
+do.
 
 **Tokens QAuth consumes.** An ID-JAG from a trusted issuer (ADR-011), and an
 upstream provider's ID token, now need valid post-quantum signatures once the

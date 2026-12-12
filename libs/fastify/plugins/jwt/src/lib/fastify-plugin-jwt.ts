@@ -694,21 +694,26 @@ export const jwtPlugin = fp<JwtPluginOptions>(
     /**
      * Whether every signature this server makes for an `id_token_hint`
      * verified (ADR-022 §5, #1235), once its classical signature verified
-     * with `key`. Always `true` while hybrid signing is off, and for a plain
-     * ML-DSA hint (#1241), which is post-quantum signed itself. Otherwise the
-     * hint's post-quantum half must verify: the signature kept under the
-     * digest of its signing input until `exp`, with the ML-DSA key its signed
-     * `pqc_kid` names, and the hash-based one when its set has an SLH-DSA
-     * key. `false` for an expired hint (nothing is kept for it), one signed
-     * before hybrid signing or by a key without a set, one whose signature
-     * does not verify, and when the store cannot be read: such a hint names
-     * its client, and nothing a quantum computer could forge decides more.
+     * with `key`, which the realm publishes under its `kid`. Always `true`
+     * while hybrid signing is off, and for a plain ML-DSA hint (#1241),
+     * which is post-quantum signed itself. `true` as well, expired or not, for a hint whose key
+     * belongs to no set, RS256 included: that key makes no signature beside
+     * its own, so the classical one is every signature there is, as the
+     * realm JWKS says of it (`pqc_algs: []`) and as an access token of such
+     * a key is accepted (#1195). Otherwise the hint's post-quantum half must
+     * verify: the signature kept under the digest of its signing input until
+     * `exp`, with the ML-DSA key its signed `pqc_kid` names, and the
+     * hash-based one when its set has an SLH-DSA key. `false` for an expired
+     * hint of a set (nothing is kept for it), one of a key of a set with no
+     * signature kept, one whose signature does not verify, and when the store
+     * cannot be read: such a hint names its client, and nothing a quantum
+     * computer could forge decides more.
      */
     async function idTokenHintPqcVerified(
       realm: TokenRealm,
       token: string,
       alg: IdTokenAlgorithm,
-      key: TokenVerificationKey,
+      key: VerifyingKey,
       verificationKeys: readonly VerificationKey[],
       hint: IdTokenHint
     ): Promise<boolean> {
@@ -716,6 +721,11 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         return true;
       }
       if (isMlDsaAlgorithm(alg)) return true;
+      // Only a known `null` set counts: a key this node cannot find among the
+      // realm's is no key without a set.
+      if (verificationKeyFor(verificationKeys, { kid: key.kid, alg })?.pairId === null) {
+        return true;
+      }
       if (hint.expired) return false;
       // The signature verified: the payload is the realm's. Every hybrid ID
       // token carries a random `jti` (#1235).
@@ -750,7 +760,7 @@ export const jwtPlugin = fp<JwtPluginOptions>(
               : { pqcHbsSignature: stored.pqcHbsSignature, pqcHbsAlg: storedHbsAlg }),
           },
           // Not an ML-DSA key: the hint's alg is classical here.
-          { ed: key as SigningKey, mlDsa, slhDsa },
+          { ed: key.key as SigningKey, mlDsa, slhDsa },
           {
             issuer: realm.issuer,
             // Overridden by `classicalAlgorithms`: the hint's own alg only.
@@ -1001,14 +1011,14 @@ export const jwtPlugin = fp<JwtPluginOptions>(
         if (keys.length === 0) {
           throw new JWTInvalidError('Invalid ID token hint: no key of this realm verifies it');
         }
-        let verifiedWith: TokenVerificationKey | undefined;
+        let verifiedWith: VerifyingKey | undefined;
         const hint = await withEachKey(realm, keys, async (key) => {
           const verified = await verifyIdTokenHint(token, key, {
             issuer: realm.issuer,
             algorithms: [alg],
             enabledSignatureAlgorithms: plainMlDsaAlgorithms,
           });
-          verifiedWith = key;
+          verifiedWith = keys.find((candidate) => candidate.key === key);
           return verified;
         });
         // The classical check is done, and the key passed the denylist: the
