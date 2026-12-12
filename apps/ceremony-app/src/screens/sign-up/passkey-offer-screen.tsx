@@ -19,8 +19,8 @@ import { TermsLine } from './terms-line';
  *
  * Without JavaScript, or in a browser without WebAuthn, the page offers the
  * address alone, with a note that says so. A passkey the server refused
- * comes back as `invalid_credentials`, shown as the sign-in's generic
- * message.
+ * comes back as `invalid_credentials`, shown as the enrolment shows it: the
+ * passkey could not be saved. The person gave no address or password here.
  */
 export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
@@ -28,7 +28,15 @@ export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) 
   return (
     <div className="flex flex-col gap-6">
       <SignInHeading variant="register" heading={t('ceremony.sign-in.register.heading')} />
-      <StepError id="passkey-error" interaction={interaction} />
+      <StepError
+        id="passkey-error"
+        interaction={interaction}
+        text={
+          interaction.error === 'invalid_credentials'
+            ? t('ceremony.passkey.create.error')
+            : undefined
+        }
+      />
       <SignInSlot name="passkey" interactionId={interactionId} interaction={interaction} />
       <AddressForm interactionId={interactionId} interaction={interaction} step={IDENTIFIER_STEP} />
       <TermsLine interaction={interaction} />

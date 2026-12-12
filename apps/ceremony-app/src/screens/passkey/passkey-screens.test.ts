@@ -333,4 +333,13 @@ describe('the passkey-first sign-up page', () => {
     expect(html).toContain('Continue with your email address.');
     expect(answeredSteps(html)).toEqual(['webauthn_create', 'identifier', 'sign_in']);
   });
+
+  it('says a refused passkey could not be saved, never that an address or password is wrong', async () => {
+    const html = await page(
+      createRead(false, ['identifier', 'sign_in'], { error: 'invalid_credentials' })
+    );
+    const alert = only(html, /<div[^>]*id="passkey-error"[^>]*>[\s\S]*?<\/div>/);
+    expect(alert).toContain('The passkey could not be saved. Try again.');
+    expect(alert).not.toContain('password');
+  });
 });
