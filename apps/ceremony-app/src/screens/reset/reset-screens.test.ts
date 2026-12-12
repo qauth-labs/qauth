@@ -17,6 +17,9 @@ const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
 const ANSWER = `/interaction/v1-rc.0/${INTERACTION_ID}/answer`;
 
 const urn = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
+/** The text of the notice after a recovery code (ceremony.notice.recovery-code-used, #650). */
+const RECOVERY_CODE_USED =
+  'You used a recovery code, so it no longer works. If you lost your passkey or authenticator app, you may need to set up a new one.';
 
 /** A step read at `step`, as the Interaction API answers it. */
 function read(step: string, extra: Record<string, unknown> = {}) {
@@ -188,7 +191,10 @@ describe("the reset's factor page", () => {
     );
     expect(html).toContain('>Enter the code from your authenticator app</h1>');
     expect(answeredSteps(html)).toEqual(['totp', 'recovery_code']);
-    expect(html).not.toContain('passkey');
+    // The recovery code's notice, held hidden for the sign-in script (#650),
+    // names a passkey; nothing the page draws does.
+    expect(html).toContain(RECOVERY_CODE_USED);
+    expect(html.split(RECOVERY_CODE_USED).join('')).not.toContain('passkey');
   });
 
   it('shows the error page for a passkey with no way beside it that the page can draw', async () => {
