@@ -29,10 +29,12 @@
         else el.textContent = value;
         el.closest('[data-personal-line]')?.removeAttribute('hidden');
       }
+      return own;
     })
-    .catch(() => {
-      // No personal data: the page stays as the server drew it.
-    });
+    // No personal data: the page stays as the server drew it.
+    .catch(() => null)
+    // Handed on, so passkey.js reads it without a second request.
+    .then((own) => document.dispatchEvent(new CustomEvent('qauth:personal', { detail: own })));
   let busy;
   for (const form of forms) {
     const alerts = form.querySelectorAll('[data-answer-alert]');

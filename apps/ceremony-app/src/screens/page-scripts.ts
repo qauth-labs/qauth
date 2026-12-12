@@ -1,5 +1,6 @@
 import {
   CHALLENGE_SCRIPT_URL,
+  PASSKEY_SCRIPT_URL,
   RECOVERY_CODES_SCRIPT_URL,
   RESEND_SCRIPT_URL,
   SIGN_IN_SCRIPT_URL,
@@ -50,23 +51,43 @@ export interface PageScript {
 }
 
 /**
+ * The steps whose pages hold a passkey control (#652): their own, and any
+ * page whose read offers `webauthn_get` beside its step, which "Try another
+ * way" lists.
+ */
+const PASSKEY_STEPS: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP, WEBAUTHN_CREATE_STEP]);
+
+/**
  * The scripts the page of `step` names in its head, beside the theme's, which
  * every page names: the sign-in script for the steps above, and after it the
- * resend timer (`enhance/resend.js`) on the `email_code` page; the bot
+ * passkey script (`enhance/passkey.js`, #652) on a page with a passkey
+ * control (a passkey step's, or one whose `alternatives` offer
+ * `webauthn_get`), and the resend timer (`enhance/resend.js`) on the
+ * `email_code` page; the bot
  * challenge's (`enhance/challenge.js`) for the `captcha` step; the sign-out
  * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
  * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
  * step (#650); and none for any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
-export function pageScripts(step: string): readonly PageScript[] {
+export function pageScripts(
+  step: string,
+  alternatives: readonly string[] = []
+): readonly PageScript[] {
   if (step === EMAIL_CODE_STEP) {
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },
       { src: RESEND_SCRIPT_URL, defer: true },
     ];
   }
-  if (SIGN_IN_SCRIPT_STEPS.has(step)) return [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
+  if (SIGN_IN_SCRIPT_STEPS.has(step)) {
+    return PASSKEY_STEPS.has(step) || alternatives.includes(WEBAUTHN_GET_STEP)
+      ? [
+          { src: SIGN_IN_SCRIPT_URL, defer: true },
+          { src: PASSKEY_SCRIPT_URL, defer: true },
+        ]
+      : [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
+  }
   if (step === CAPTCHA_STEP) return [{ src: CHALLENGE_SCRIPT_URL, defer: true }];
   if (step === LOGOUT_CONFIRM_STEP) return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
   if (step === RECOVERY_CODES_STEP) return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];

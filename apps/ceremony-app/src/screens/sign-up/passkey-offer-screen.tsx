@@ -12,14 +12,15 @@ import { TermsLine } from './terms-line';
  * registration's first step is the passkey creation (`webauthn_create`,
  * preferred), with the address step (`identifier`) beside it. The page is
  * the sign-up start: "Create your account", the passkey control in the
- * `passkey` slot, which the passkey screens fill (#652), the address form,
- * which answers the address step and works without JavaScript, the line that
- * links the realm's terms, and "I have an account" while the read offers it.
+ * `passkey` slot (#652), "Create account with a passkey", which creates the
+ * account with a passkey and no address (#655), then the address form, which
+ * answers the address step and works without JavaScript, the line that links
+ * the realm's terms, and "I have an account" while the read offers it.
  *
- * Until the passkey screens fill the slot, the page offers the address alone;
- * a person without JavaScript, or a browser without WebAuthn, always has it.
- * A passkey the browser did not create comes back as `invalid_credentials`,
- * shown as the sign-in's generic message.
+ * Without JavaScript, or in a browser without WebAuthn, the page offers the
+ * address alone, with a note that says so. A passkey the server refused
+ * comes back as `invalid_credentials`, shown as the sign-in's generic
+ * message.
  */
 export function PasskeyOfferScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();
