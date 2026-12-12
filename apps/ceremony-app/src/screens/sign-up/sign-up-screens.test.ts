@@ -321,7 +321,7 @@ describe('the new-password screen', () => {
 
   it('has its own heading and button for a reset and a forced update', async () => {
     const reset = await page(newPasswordRead({ purpose: 'reset' }));
-    expect(title(reset)).toBe('Sign in');
+    expect(title(reset)).toBe('Reset your password');
     expect(reset).toContain('>Set a new password</h1>');
     expect(reset).toContain('>Save password</button>');
     const update = await page(newPasswordRead({ purpose: 'update_required' }));

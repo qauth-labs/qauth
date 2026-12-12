@@ -185,7 +185,7 @@ nodes:
     text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
     in: [offeringFactor, factorRefused]
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
-  # Why the mailbox is not enough: the account is protected by more than its password.
+  # Why the mailed code is not enough: the account is protected by more than its password.
   factorLead:
     type: text
     component: Text

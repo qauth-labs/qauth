@@ -9,10 +9,11 @@ import type { ScreenProps } from '../registry';
  *   identifier form, once wallet sign-in moves onto the ceremony app (#620);
  * - `upstream`: the realm's upstream identity providers, one button each,
  *   under the form, while the read offers the `upstream` step;
- * - `passkey`: the control that creates the account with a passkey, above
- *   the address form of a registration's passkey-first offer (#655), which
- *   the passkey screens add (#652). Until then that page offers the address
- *   alone.
+ * - `passkey`: the passkey control, which the passkey screens add (#652):
+ *   the one that creates the account with a passkey, above the address form
+ *   of a registration's passkey-first offer (#655), and the one that uses the
+ *   account's passkey on a password reset's factor page (#645). Until then
+ *   the first page offers the address alone, the second the other ways.
  *
  * A slot with no component renders nothing.
  */
