@@ -50,7 +50,7 @@ import {
   truncateDomainTablesStatement,
 } from '@qauth-labs/shared-testing';
 import Fastify from 'fastify';
-import { Registry } from 'prom-client';
+import { Registry } from '@prometheus-io/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventDeliveryPlugin } from './fastify-plugin-event-delivery';

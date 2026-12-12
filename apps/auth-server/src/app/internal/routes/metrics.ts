@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 /**
  * GET /internal/metrics (#123, moved to the internal listener in #500)
  *
- * Exposes the process's prom-client registry in Prometheus text exposition
+ * Exposes the process's `@prometheus-io/client` registry in Prometheus text exposition
  * format for scraping: default process/runtime metrics plus the QAuth
  * counters and gauges (`plugins/metrics.ts`).
  *

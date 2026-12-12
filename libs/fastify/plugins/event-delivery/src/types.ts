@@ -6,7 +6,7 @@ import type {
 } from '@qauth-labs/server-event-delivery';
 import type { Signer } from '@qauth-labs/server-keys';
 import type { FastifyPluginOptions } from 'fastify';
-import type { Registry } from 'prom-client';
+import type { Registry } from '@prometheus-io/client';
 
 import type { KeepEventTokenSignature } from './lib/signer-handle';
 

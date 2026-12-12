@@ -3,7 +3,7 @@ import { hasRepository } from '@qauth-labs/fastify-plugin-db';
 import { mlDsaBackendReport, mlDsaSignatureCount } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
-import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
+import { collectDefaultMetrics, Counter, Gauge, Registry } from '@prometheus-io/client';
 
 /**
  * Application metrics exposed to Prometheus.
@@ -14,7 +14,7 @@ import { collectDefaultMetrics, Counter, Gauge, Registry } from 'prom-client';
  * (#123, #500).
  */
 export interface AppMetrics {
-  /** prom-client registry backing `GET /internal/metrics`. */
+  /** The `@prometheus-io/client` registry backing `GET /internal/metrics`. */
   registry: Registry;
   /**
    * Login outcomes (#123). Labelled by `result` = `success` | `failure`, and
@@ -87,7 +87,7 @@ export const METRICS_PLUGIN_NAME = '@qauth-labs/metrics';
 /**
  * Metrics plugin (#123, #126).
  *
- * Creates an isolated prom-client {@link Registry} (so tests and multiple
+ * Creates an isolated `@prometheus-io/client` {@link Registry} (so tests and multiple
  * instances do not clash on the global default registry), registers default
  * process/Node metrics, and defines the QAuth auth and session counters and, when the
  * database plugin is registered, the event store lag gauge. With the event

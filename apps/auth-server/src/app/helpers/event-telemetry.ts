@@ -6,7 +6,7 @@ import type { EventTelemetrySink } from '@qauth-labs/fastify-plugin-db';
 import { type EventTelemetryEnv, otlpLogsTimeoutMillis } from '@qauth-labs/server-config';
 import { EventValidationError } from '@qauth-labs/shared-events';
 import type { FastifyBaseLogger } from 'fastify';
-import { Counter } from 'prom-client';
+import { Counter } from '@prometheus-io/client';
 
 import {
   DEFAULT_EVENT_LOG_QUEUE_LIMITS,

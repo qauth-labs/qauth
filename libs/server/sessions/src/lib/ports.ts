@@ -197,7 +197,7 @@ export type SessionStoreReadResult = 'ok' | 'error';
 export type SessionLastSeenWriteResult = 'written' | 'skipped' | 'error';
 
 /**
- * Where the service counts its work. A prom-client `Counter<'result'>` fits
+ * Where the service counts its work. An `@prometheus-io/client` `Counter<'result'>` fits
  * each one.
  */
 export interface SessionMetrics {

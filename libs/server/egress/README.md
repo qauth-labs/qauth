@@ -272,7 +272,7 @@ A process can be killed.
 | `deadlineKills` | Processes killed because their exchange passed a deadline (a counter). |
 | `maxProcesses`  | The most processes that run at once.                                   |
 
-With prom-client, read it at each scrape:
+With `@prometheus-io/client`, read it at each scrape:
 
 ```typescript
 import { egressPoolStats } from '@qauth-labs/server-egress';
@@ -364,7 +364,7 @@ refused destination) and `failed` otherwise, `busy` included. The message names 
 query string or a header.
 
 Every blocked or failed call is counted by purpose, outcome and reason. `egress.counts()` returns
-the counts. A `counter` option receives them too; a prom-client
+the counts. A `counter` option receives them too; an `@prometheus-io/client`
 `Counter<'purpose' | 'outcome' | 'reason'>` fits. A `logger` option (pino-style `warn(fields,
 message)`) gets one line per call with `purpose`, `source`, `realm` (when the call names one),
 `host`, `reason` and `outcome`.
