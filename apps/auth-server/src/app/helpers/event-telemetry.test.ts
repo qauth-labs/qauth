@@ -23,9 +23,9 @@ import { createRequire } from 'node:module';
 
 import { SeverityNumber } from '@opentelemetry/api-logs';
 import { InMemoryLogRecordExporter } from '@opentelemetry/sdk-logs';
+import { Registry } from '@prometheus-io/client';
 import type { EventEnvelope } from '@qauth-labs/shared-events';
 import type { FastifyBaseLogger } from 'fastify';
-import { Registry } from '@prometheus-io/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
