@@ -170,7 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A passkey enrolment can name its new passkey** ([#652]). The
   `webauthn_create` answer takes an optional `nickname` beside
-  `webauthn_response`: display text of at most 64 UTF-16 code units, which
+  `webauthn_response`: display text of at most 64 characters, which
   the passkey keeps so the person can tell it apart on their account page.
   It is read only with a response; without one the passkey has no name, as
   before. The step's schema adds the optional member, which a client that

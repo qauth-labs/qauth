@@ -295,7 +295,7 @@
           "maxLength": 64,
           "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
           "x-qauth-display": "account",
-          "description": "The name the person gives the new passkey, so they can tell it apart on their account page, such as \"Work laptop\". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 UTF-16 code units."
+          "description": "The name the person gives the new passkey, so they can tell it apart on their account page, such as \"Work laptop\". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters."
         }
       },
       "additionalProperties": false,
