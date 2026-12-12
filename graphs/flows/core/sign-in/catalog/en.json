@@ -20,5 +20,18 @@
   "SignIn.challenge.heading": "A quick check",
   "SignIn.challenge.working": "Solving the puzzle…",
   "SignIn.challenge.done": "Done. Press Continue.",
-  "SignIn.challenge.submit": "Continue"
+  "SignIn.challenge.submit": "Continue",
+  "SignIn.update.heading": "Update your password",
+  "SignIn.update.cause.breached": "The password you signed in with appeared in a data breach, so others may know it. Choose a new one before you continue.",
+  "SignIn.update.cause.admin": "An administrator asked you to change your password. Choose a new one before you continue.",
+  "SignIn.update.cause.userReport": "You reported a sign-in that was not you, so your password must change. Choose a new one before you continue.",
+  "SignIn.update.account": "For {identifier}",
+  "SignIn.update.label": "New password",
+  "SignIn.update.rule": "Use at least {min} characters, and at most {max}.",
+  "SignIn.update.refused": "Choose another password",
+  "SignIn.update.reason.tooShort": "It is shorter than {min} characters.",
+  "SignIn.update.reason.tooLong": "It is longer than {max} characters.",
+  "SignIn.update.reason.blocklisted": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+  "SignIn.update.reason.tooWeak": "It is too easy to guess. Add more words or characters.",
+  "SignIn.update.submit": "Save password"
 }

@@ -114,6 +114,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page's own script reads the codes; the sign-in script never runs there. The
   flow graph `core.recovery-code` gets its UI graph. The codes page's size
   budget allows 1,920 bytes of script (the theme switch and its own).
+- **The ceremony app's password reset and forced-update screens** ([#645],
+  ADR-020 §3, ADR-017 Decision 8). "Forgot password?" beside the password
+  (offered only while the realm lets the client reset) sends the code to the
+  address the sign-in holds; a reset that starts with no address shows
+  "Reset your password", one address field. The reset's code page says a
+  code went out only if an account uses the address, so a known and an
+  unknown address get the same page and the same text. An account with a
+  passkey or an authenticator app is then asked for it, with a recovery code
+  under "Try another way" and never an email code; the passkey's own control
+  comes with the passkey screens ([#652]), and until then a passkey with no
+  recovery code beside it shows the error page. The new-password page says before
+  the password is saved that saving it signs the account out everywhere else,
+  since the sign-in goes on to the app with no page between. A forced update
+  ([#635]) says why it is due, from the step's new `cause` (see Changed), and
+  offers nothing but the new password and "Not you? Sign out". Every page
+  works without JavaScript. The reset's start, code and new-password pages
+  are titled "Reset your password"; the factor page keeps the sign-in's
+  title, since the account page's sign-in shows it too. The flow graph `core.password-reset` gets its UI graph, and the
+  sign-in's UI graph draws the forced update's page.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -132,6 +151,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The `new_password` step names why a forced update is due** ([#645]).
+  With the purpose `update_required`, its params carry an optional `cause`:
+  `breached` (the password the sign-in proved is on the realm's breach
+  list), `admin` (an admin's `update_password` required action) or
+  `user_report` (the person's own report of a sign-in that was not theirs),
+  a listed password named first. The engine reads who asked from the
+  required action's `source`; an action another sign-in already cleared, or
+  a source it does not know, names no cause. The step's schema adds the
+  optional member, which a client that does not know it ignores.
 - **A new recovery-code set's codes are shown once** ([#650], ADR-019
   Decision 6). The first read with the flow cookie takes them: the
   `recovery_codes` step's personal read, the new

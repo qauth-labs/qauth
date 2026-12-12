@@ -58,6 +58,8 @@ export {
   type InteractionOnlyStepName,
   isFipaStepName,
   isStepName,
+  NEW_PASSWORD_UPDATE_CAUSES,
+  type NewPasswordUpdateCause,
   STEP_AMR,
   STEP_ERROR_CODES,
   STEP_ERRORS,

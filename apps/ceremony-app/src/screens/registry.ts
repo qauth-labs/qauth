@@ -8,9 +8,13 @@ import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RecoveryCodeScreen } from './recovery/recovery-code-screen';
 import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
+import { FactorScreen } from './reset/factor-screen';
+import { ForgotPasswordScreen } from './reset/forgot-password-screen';
+import { isFactorWithoutSwitch, TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { METHOD_FORMS } from './sign-in/another-way';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
-import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
+import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
 import { ChallengeScreen } from './sign-up/challenge-screen';
 import { CodeScreen } from './sign-up/code-screen';
 import { NewPasswordScreen } from './sign-up/new-password-screen';
@@ -52,7 +56,10 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * which a sign-in, a verification and a reset show too, and a registration's
  * passkey-first offer (`webauthn_create`), whose passkey control the passkey
  * screens add (#652). The confirmation of an RP-initiated logout (#708).
- * "Use a recovery code" and "Save your recovery codes" (#650).
+ * "Use a recovery code" and "Save your recovery codes" (#650). The password
+ * reset's own screens (#645): "Forgot password", and the factor page that
+ * asks for the account's passkey or TOTP code before its password is set
+ * again; its code and its new password are the sign-up screens'.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -65,6 +72,9 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [LOGOUT_CONFIRM_STEP, LogoutConfirmScreen],
   [RECOVERY_CODE_STEP, RecoveryCodeScreen],
   [RECOVERY_CODES_STEP, RecoveryCodesScreen],
+  [PASSWORD_RESET_STEP, ForgotPasswordScreen],
+  [WEBAUTHN_GET_STEP, FactorScreen],
+  [TOTP_STEP, FactorScreen],
 ]);
 
 /**
@@ -86,13 +96,29 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
  * offers beside them: `webauthn_create` is a registration's passkey-first
  * offer only with the address step beside it. Its other uses (the enrolment
  * after a sign-in, the passkey a recovery code binds) have no screen until
- * the passkey screens (#652), so they show the error page.
+ * the passkey screens (#652), so they show the error page. `webauthn_get` and
+ * `totp` are a reset's factor page (#645) only with no account switch beside
+ * them; a sign-in's second factor, which offers one, shows the error page
+ * until the passkey (#652) and TOTP (#654) screens. Until the passkey's own
+ * control fills the page (#652), `webauthn_get` has a page only while a way
+ * this app draws is offered beside it (`METHOD_FORMS`): a page with nothing
+ * to do would leave the person stuck, so it shows the error page instead.
  */
 const SHOWN_ONLY: ReadonlyMap<string, (alternatives: readonly string[]) => boolean> = new Map([
   [
     WEBAUTHN_CREATE_STEP,
     (alternatives: readonly string[]) =>
       isPasskeyFirstRegistration({ step: WEBAUTHN_CREATE_STEP, alternatives }),
+  ],
+  [
+    WEBAUTHN_GET_STEP,
+    (alternatives: readonly string[]) =>
+      isFactorWithoutSwitch({ step: WEBAUTHN_GET_STEP, alternatives }) &&
+      alternatives.some((step) => METHOD_FORMS.has(step)),
+  ],
+  [
+    TOTP_STEP,
+    (alternatives: readonly string[]) => isFactorWithoutSwitch({ step: TOTP_STEP, alternatives }),
   ],
 ]);
 

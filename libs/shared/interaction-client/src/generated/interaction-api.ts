@@ -418,6 +418,8 @@ export interface NewPasswordParams {
   min_length: number;
   /** The longest password the policy accepts. */
   max_length: number;
+  /** With the purpose update_required: why the update is due, so the screen can say so in plain words. `breached`: the password the person signed in with is on the realm's breach list. `admin`: an admin asked for a new password. `user_report`: the person reported a sign-in that was not theirs. A listed password is named before either request. It names no account, and it is offered only after the sign-in proved one. Absent with another purpose, and when the engine no longer knows who asked. */
+  cause?: 'breached' | 'admin' | 'user_report';
   /** After a refused answer: why the policy refused it. */
   reasons?: Array<'too_short' | 'too_long' | 'blocklisted' | 'too_weak'>;
 }

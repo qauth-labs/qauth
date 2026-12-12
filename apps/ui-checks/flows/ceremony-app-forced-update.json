@@ -1,0 +1,36 @@
+{
+  "page": "ceremony-app/password",
+  "description": "A forced password update with JavaScript off (#635, #645): a password on the breach list signs in to a code that proves the mailbox, then to the new password, whose page says the old one appeared in a data breach; a new password on the list is refused, and a good one sends the browser on to the client.",
+  "steps": [
+    { "goto": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI" },
+    { "fill": { "label": "Password", "value": "listed horse battery staple" } },
+    { "submit": "Sign in" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBkYXRlLWNvZGUtaW50ZXJhY3Rpb24tb2YtMzItYnk",
+        "heading": "Check your email",
+        "text": "Enter the code we sent to your email address to set a new password."
+      }
+    },
+    { "fill": { "label": "Code", "value": "24681357" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBkYXRlLWJyZWFjaGVkLWludGVyYWN0aW9uLW9mLTM",
+        "heading": "Update your password",
+        "text": "The password you signed in with appeared in a data breach, so others may know it."
+      }
+    },
+    { "fill": { "label": "New password", "value": "password1234567890" } },
+    { "submit": "Save password" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM",
+        "text": "It is a common password"
+      }
+    },
+    { "fill": { "label": "New password", "value": "a new horse battery staple" } },
+    { "submit": "Save password" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

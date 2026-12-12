@@ -16,6 +16,15 @@ type RefusalReason = NonNullable<NewPasswordParams['reasons']>[number];
  * policy, at registration (#640), at the end of a reset and for a forced
  * update (#645, which reuses this screen). The read's `purpose` says which.
  *
+ * A forced update says why, from the read's `cause` (#645): the password the
+ * person signed in with is on a breach list, an admin asked, or the person
+ * reported a sign-in that was not theirs; with no cause, that a new password
+ * is needed. Nothing on the page skips it: the step comes with no
+ * alternative but the account switch, which signs out. A reset says, before
+ * the password is saved, what saving it ends: the account's other sessions
+ * and the apps it signed in to. Once it is saved the sign-in goes on to the
+ * app, with no page of this app's between.
+ *
  * The page shows the length rule from the read's `min_length` and
  * `max_length`, and, after a refused answer (`password_rejected`), the
  * engine's reasons from the read's `reasons`, each in words. It checks
@@ -48,7 +57,9 @@ export function NewPasswordScreen({ interactionId, interaction }: ScreenProps) {
       <div className="flex flex-col gap-2">
         <Heading level={1}>{heading(t, params)}</Heading>
         {params.purpose === 'update_required' ? (
-          <Text tone="muted">{t('ceremony.new-password.lead.update')}</Text>
+          <Text tone="muted">{updateLead(t, params)}</Text>
+        ) : params.purpose === 'reset' ? (
+          <Text tone="muted">{t('ceremony.new-password.lead.reset')}</Text>
         ) : null}
       </div>
       <div className="flex flex-col gap-1">
@@ -123,6 +134,20 @@ function heading(t: Translator['t'], params: NewPasswordParams): string {
       return t('ceremony.new-password.heading.reset');
     default:
       return t('ceremony.new-password.heading.update');
+  }
+}
+
+/** Why a forced update is due, from the read's `cause`; a cause this app does not know says none. */
+function updateLead(t: Translator['t'], params: NewPasswordParams): string {
+  switch (params.cause) {
+    case 'breached':
+      return t('ceremony.new-password.lead.update.breached');
+    case 'admin':
+      return t('ceremony.new-password.lead.update.admin');
+    case 'user_report':
+      return t('ceremony.new-password.lead.update.user-report');
+    default:
+      return t('ceremony.new-password.lead.update');
   }
 }
 

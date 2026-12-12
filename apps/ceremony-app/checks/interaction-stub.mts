@@ -20,6 +20,9 @@
  *   lists a recovery code there, which finds an account with no address
  *   whose passkey was lost (#655); the password is never beside the
  *   identifier step, and a passkey has no screen until #652.
+ * - `PASSWORD_RESET_OFFERED_ID`, at the password step with "Forgot
+ *   password?" (`password_reset`) beside it, as the engine offers it while
+ *   the realm lets the client reset (#645).
  * - The consent step (#630), each with "Not you?" and "Use another account"
  *   beside it: `CONSENT_ID`, a client of a Client ID Metadata Document with a
  *   sensitive and a dangerous scope and a resource the request named;
@@ -47,6 +50,24 @@
  *   (`NEW_PASSWORD_UPDATE_ID`, #645), and that update right after a
  *   recovery code, with the notice that the code was used
  *   (`NEW_PASSWORD_AFTER_CODE_ID`, #650).
+ * - The password reset (#645): `RESET_START_ID`, "Forgot password", the
+ *   reset's start when no address is held; `RESET_CODE_ID`,
+ *   `RESET_CODE_UNKNOWN_ID`, `RESET_CODE_PASSKEY_ID` and
+ *   `RESET_CODE_TOTP_ID`, the code step an address an account holds, an
+ *   unknown one, a passkey account's and a TOTP account's reach, the same
+ *   read; `RESET_CODE_REFUSED_ID`, the same step after a wrong code;
+ *   `RESET_PASSKEY_ID` and `RESET_TOTP_ID`, the factor page a passkey and a
+ *   TOTP account reach next, a recovery code beside it and no email code,
+ *   and `RESET_TOTP_REFUSED_ID`, the TOTP's after a wrong code; and
+ *   `RESET_NEW_PASSWORD_TOO_SHORT_ID` and
+ *   `RESET_NEW_PASSWORD_BLOCKLISTED_ID`, the reset's new password after the
+ *   engine refused one as too short and as listed.
+ * - The forced password update (#635, #645), each with "Not you?" beside
+ *   it: `UPDATE_CODE_ID`, the code that proves the mailbox first;
+ *   `UPDATE_BREACHED_ID`, `UPDATE_ADMIN_ID` and `UPDATE_REPORT_ID`, the new
+ *   password with each cause the read may name (a listed password, an
+ *   admin's request, the person's report); and `UPDATE_BLOCKLISTED_ID`, the
+ *   listed password's after a new one the engine refused as listed.
  * - An account's verification after its first right password (#638):
  *   `VERIFY_CODE_ID`, the six-digit code step with "Not you?" beside it, and
  *   `VERIFY_CODE_EXPIRED_ID`, the same step after an expired code.
@@ -89,21 +110,43 @@
  *   `Retry-After: 30`), `unavailable@example.com` finds the service down
  *   (`503`), and any other address goes on to the password step.
  * - The password: `correct horse battery staple` signs in, which sends the
- *   browser to the client (`CLIENT_CALLBACK`); any other is refused.
+ *   browser to the client (`CLIENT_CALLBACK`); `listed horse battery
+ *   staple`, a password on the breach list, leads to the forced update's
+ *   code (`UPDATE_CODE_ID`); any other is refused.
  * - "Not you?" and "Use another account" start the sign-in again, at the
  *   example interaction, and so does "I have an account"; "Create account"
- *   leads to the registration's address step, and "Forgot password?" to a
- *   step with no screen.
+ *   leads to the registration's address step. "Forgot password?" beside the
+ *   password, whose sign-in holds the address, leads to the reset's code
+ *   for it (`RESET_CODE_ID`), and beside the identifier step to "Forgot
+ *   password" (`RESET_START_ID`).
+ * - "Forgot password": `alice@example.com` leads to `RESET_CODE_ID`,
+ *   `passkey@example.com` to `RESET_CODE_PASSKEY_ID`, `totp@example.com` to
+ *   `RESET_CODE_TOTP_ID`, and any other address to `RESET_CODE_UNKNOWN_ID`,
+ *   the same page; the throttled and unavailable addresses answer as at the
+ *   identifier step.
  * - The registration's address: `alice@example.com`, an address an account
  *   holds, leads to `SIGN_UP_CODE_HELD_ID`, and any other address to
  *   `SIGN_UP_CODE_ID`, the same page; the throttled and unavailable
  *   addresses answer as at the identifier step.
  * - The code: `12345678` (a registration's) goes on to the new password, and
  *   `123456` (a verification's) to the client; any other code is refused, and
- *   an answer with no code (a resend) leads back to the same page.
+ *   an answer with no code (a resend) leads back to the same page. A reset's
+ *   code (`recovery`) is `24681357`: it goes on to the reset's new password,
+ *   or to the factor page of a passkey or a TOTP account; an unknown
+ *   address's is refused whatever is typed, since no mail went out. The
+ *   forced update's goes on to its new password (`UPDATE_BREACHED_ID`), and
+ *   any other code brings its step back.
+ * - The reset's factor: the TOTP code `135790` goes on to the reset's new
+ *   password, any other is refused (`RESET_TOTP_REFUSED_ID`); a recovery
+ *   code there goes on to the reset's new password as well, used once as
+ *   below. The passkey has no screen to answer it (#652).
  * - The new password: shorter than 15 characters is refused as `too_short`,
  *   longer than 64 as `too_long`, `password1234567890` as `blocklisted` and
- *   `aaaaaaaaaaaaaaaa` as `too_weak`; any other goes to the client.
+ *   `aaaaaaaaaaaaaaaa` as `too_weak`; any other goes to the client. A
+ *   refusal leads to the page of the read's purpose for it: a reset has
+ *   pages for `too_short` and `blocklisted`, a forced update for
+ *   `blocklisted`; a refusal its purpose has no page for leads to the
+ *   registration's.
  * - The bot challenge: a `captcha_token` that solves the read's puzzle goes on
  *   to the registration's address step; any other is refused, with a new
  *   puzzle (`CHALLENGE_FAILED_ID`).
@@ -122,6 +165,10 @@
  *   two accounts) or signed out (`LOGOUT_ONE_ID`, one), `logout_all` signed
  *   out of all accounts, `stay` still signed in; any other decision is
  *   refused (`400`).
+ *
+ * The reset's code and factor steps name the address that reached them;
+ * the forced update's steps and the reset's new password name
+ * `alice@example.com`.
  *
  * Its personal read (`/personal`) answers the password and consent steps with
  * the account `alice@example.com`, the sign-out with the accounts on the
@@ -248,6 +295,41 @@ export const RECOVERY_CODES_SHOWN_ID = 'cmVjb3ZlcnktY29kZXMtc2hvd24taW50ZXJhY3Rp
 export const RECOVERY_CODES_ONCE_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
 export const RECOVERY_CODES_ONCE_NO_JS_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
 
+/** An interaction at the password step with "Forgot password?" beside it (#645). */
+export const PASSWORD_RESET_OFFERED_ID = 'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
+
+/** An interaction at "Forgot password": a reset with no address held. */
+export const RESET_START_ID = 'cmVzZXQtc3RhcnQtaW50ZXJhY3Rpb24tb2YtMzItYnk';
+
+/** The reset's code step, as an address an account holds, an unknown one, a passkey account's and a TOTP account's reach it: the same read. */
+export const RESET_CODE_ID = 'cmVzZXQtY29kZS1rbm93bi1hZGRyZXNzLW9mLTMyYnk';
+export const RESET_CODE_UNKNOWN_ID = 'cmVzZXQtY29kZS11bmtub3duLWFkZHJlc3Mtb2YtMzI';
+export const RESET_CODE_PASSKEY_ID = 'cmVzZXQtY29kZS1wYXNza2V5LWFjY291bnQtb2YtMzI';
+export const RESET_CODE_TOTP_ID = 'cmVzZXQtY29kZS10b3RwLWFjY291bnQtb2YtMzItYnk';
+
+/** The reset's code step after a wrong code. */
+export const RESET_CODE_REFUSED_ID = 'cmVzZXQtY29kZS1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
+
+/** The reset's factor page: a passkey account's, a TOTP account's, and the TOTP's after a wrong code. */
+export const RESET_PASSKEY_ID = 'cmVzZXQtZmFjdG9yLXBhc3NrZXktaW50ZXJhY3Rpb24';
+export const RESET_TOTP_ID = 'cmVzZXQtZmFjdG9yLXRvdHAtaW50ZXJhY3Rpb24tMzI';
+export const RESET_TOTP_REFUSED_ID = 'cmVzZXQtZmFjdG9yLXRvdHAtcmVmdXNlZC1pbnRlci0';
+
+/** The reset's new password after the engine refused one as too short, and as listed. */
+export const RESET_NEW_PASSWORD_TOO_SHORT_ID = 'cmVzZXQtbmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnQ';
+export const RESET_NEW_PASSWORD_BLOCKLISTED_ID = 'cmVzZXQtbmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWk';
+
+/** The forced update's code, which proves the mailbox before the new password. */
+export const UPDATE_CODE_ID = 'dXBkYXRlLWNvZGUtaW50ZXJhY3Rpb24tb2YtMzItYnk';
+
+/** The forced update's new password, by its cause: a listed password, an admin, the person's report. */
+export const UPDATE_BREACHED_ID = 'dXBkYXRlLWJyZWFjaGVkLWludGVyYWN0aW9uLW9mLTM';
+export const UPDATE_ADMIN_ID = 'dXBkYXRlLWFkbWluLWludGVyYWN0aW9uLW9mLTMyLWI';
+export const UPDATE_REPORT_ID = 'dXBkYXRlLXVzZXItcmVwb3J0LWludGVyYWN0aW9uLTM';
+
+/** The listed password's update after a new password the engine refused as listed. */
+export const UPDATE_BLOCKLISTED_ID = 'dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM';
+
 /** A registration the engine ended once sign-up stopped being allowed: ended, as any unknown id. */
 export const REGISTRATION_CLOSED_ID = 'cmVnaXN0cmF0aW9uLWNsb3NlZC1pbnRlcmFjdGlvbi0';
 
@@ -269,6 +351,22 @@ export const ACCOUNT = 'alice@example.com';
 
 /** The password that signs in. */
 export const PASSWORD = 'correct horse battery staple';
+
+/** A password on the breach list: it signs in to the forced update (#635). */
+export const LISTED_PASSWORD = 'listed horse battery staple';
+
+/** The addresses "Forgot password" knows besides the account's: a passkey account's, a TOTP account's. */
+export const PASSKEY_ACCOUNT = 'passkey@example.com';
+export const TOTP_ACCOUNT = 'totp@example.com';
+
+/** An address no account holds, as a reset's checks type it. */
+export const UNKNOWN_ACCOUNT = 'nobody@example.com';
+
+/** The code a reset's mail holds, and the forced update's. */
+export const RESET_CODE = '24681357';
+
+/** The TOTP code the reset's factor page takes. */
+export const TOTP_CODE = '135790';
 
 /** The address a registration names when no account holds it. */
 export const NEW_ACCOUNT = 'new@example.com';
@@ -316,6 +414,12 @@ const CAPTCHA = step('captcha');
 const LOGOUT_CONFIRM = step('logout_confirm');
 const RECOVERY_CODE = step('recovery_code');
 const RECOVERY_CODES_STEP = step('recovery_codes');
+const PASSWORD_RESET = step('password_reset');
+const WEBAUTHN_GET = step('webauthn_get');
+const TOTP = step('totp');
+
+/** A refused answer's trace id, as the reads carry it. */
+const TRACE_ID = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
 
 /** The CSRF value of every step view the stub serves. */
 const CSRF = 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0';
@@ -515,17 +619,52 @@ function codeRead(
   });
 }
 
-/** A new-password step's read for `purpose`, with the engine's `reasons` after a refusal. */
+/** A reset's code step (`recovery`, eight digits), or the forced update's with "Not you?" beside it. */
+function resetCodeRead(
+  alternatives: readonly string[],
+  extra: Record<string, unknown> = {}
+): StepRead {
+  return stepRead('email_code', 'enabled', alternatives, {
+    params: {
+      [EMAIL_CODE]: { purpose: 'recovery', length: 8, expires_in: 600, resend_after: 60 },
+    },
+    ...extra,
+  });
+}
+
+/** A reset's factor step: `name` with a recovery code beside it, and no email code. */
+function factorRead(name: 'webauthn_get' | 'totp', extra: Record<string, unknown> = {}): StepRead {
+  return stepRead(name, 'enabled', ['recovery_code'], {
+    params:
+      name === 'totp'
+        ? { [TOTP]: { digits: 6 } }
+        : {
+            [WEBAUTHN_GET]: {
+              challenge: 'c3R1Yi1wYXNza2V5LWNoYWxsZW5nZS1vZi0zMi1ieXQ',
+              rpId: '127.0.0.1',
+              userVerification: 'required',
+            },
+          },
+    ...extra,
+  });
+}
+
+/**
+ * A new-password step's read for `purpose`, with the engine's `reasons` after
+ * a refusal; a forced update's `cause` and "Not you?" beside it, when given.
+ */
 function newPasswordRead(
   purpose: 'register' | 'reset' | 'update_required',
-  reasons?: readonly string[]
+  reasons?: readonly string[],
+  update: { readonly cause?: string; readonly alternatives?: readonly string[] } = {}
 ): StepRead {
-  return stepRead('new_password', 'enabled', [], {
+  return stepRead('new_password', 'enabled', update.alternatives ?? [], {
     params: {
       [NEW_PASSWORD]: {
         purpose,
         min_length: MIN_LENGTH,
         max_length: MAX_LENGTH,
+        ...(update.cause === undefined ? {} : { cause: update.cause }),
         ...(reasons === undefined ? {} : { reasons }),
       },
     },
@@ -636,6 +775,38 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     (id) => [id, codesRead(false)] as const
   ),
   [RECOVERY_CODES_SHOWN_ID, codesRead(true)],
+  [PASSWORD_RESET_OFFERED_ID, stepRead('password', 'enabled', ['identifier', 'password_reset'])],
+  [RESET_START_ID, stepRead('password_reset', 'enabled')],
+  ...[RESET_CODE_ID, RESET_CODE_UNKNOWN_ID, RESET_CODE_PASSKEY_ID, RESET_CODE_TOTP_ID].map(
+    (id) => [id, resetCodeRead([])] as const
+  ),
+  [RESET_CODE_REFUSED_ID, resetCodeRead([], { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [RESET_PASSKEY_ID, factorRead('webauthn_get')],
+  [RESET_TOTP_ID, factorRead('totp')],
+  [RESET_TOTP_REFUSED_ID, factorRead('totp', { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
+  [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
+  [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
+  ...(
+    [
+      [UPDATE_BREACHED_ID, 'breached'],
+      [UPDATE_ADMIN_ID, 'admin'],
+      [UPDATE_REPORT_ID, 'user_report'],
+    ] as const
+  ).map(
+    ([id, cause]) =>
+      [
+        id,
+        newPasswordRead('update_required', undefined, { cause, alternatives: ['identifier'] }),
+      ] as const
+  ),
+  [
+    UPDATE_BLOCKLISTED_ID,
+    newPasswordRead('update_required', ['blocklisted'], {
+      cause: 'breached',
+      alternatives: ['identifier'],
+    }),
+  ],
 ]);
 
 /** The sets whose codes are shown once: a read takes them (`StubState.taken`). */
@@ -706,6 +877,26 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
   [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
   [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
+  // The reset's code names the address typed, known or not (#645).
+  [RESET_CODE_UNKNOWN_ID, { identifier: UNKNOWN_ACCOUNT }],
+  ...[RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID].map(
+    (id) => [id, { identifier: PASSKEY_ACCOUNT }] as const
+  ),
+  ...[RESET_CODE_TOTP_ID, RESET_TOTP_ID, RESET_TOTP_REFUSED_ID].map(
+    (id) => [id, { identifier: TOTP_ACCOUNT }] as const
+  ),
+  ...[
+    PASSWORD_RESET_OFFERED_ID,
+    RESET_CODE_ID,
+    RESET_CODE_REFUSED_ID,
+    RESET_NEW_PASSWORD_TOO_SHORT_ID,
+    RESET_NEW_PASSWORD_BLOCKLISTED_ID,
+    UPDATE_CODE_ID,
+    UPDATE_BREACHED_ID,
+    UPDATE_ADMIN_ID,
+    UPDATE_REPORT_ID,
+    UPDATE_BLOCKLISTED_ID,
+  ].map((id) => [id, { identifier: ACCOUNT }] as const),
 ]);
 
 const PREFIX = '/interaction/v1-rc.0/';
@@ -732,24 +923,55 @@ function solves(puzzle: { challenge: string; difficulty: number }, token: unknow
   return bits >= puzzle.difficulty;
 }
 
-/** The new-password step's answer, judged as the stub's engine judges it. */
-function newPasswordOutcome(password: unknown): Outcome {
+type RefusalReason = 'too_short' | 'too_long' | 'blocklisted' | 'too_weak';
+
+/** The page of each refusal, by the step's purpose: a registration has one for each reason. */
+const REFUSED_PAGES: Readonly<Record<string, Partial<Record<RefusalReason, string>>>> = {
+  register: {
+    too_short: NEW_PASSWORD_TOO_SHORT_ID,
+    too_long: NEW_PASSWORD_TOO_LONG_ID,
+    blocklisted: NEW_PASSWORD_BLOCKLISTED_ID,
+    too_weak: NEW_PASSWORD_TOO_WEAK_ID,
+  },
+  reset: {
+    too_short: RESET_NEW_PASSWORD_TOO_SHORT_ID,
+    blocklisted: RESET_NEW_PASSWORD_BLOCKLISTED_ID,
+  },
+  update_required: { blocklisted: UPDATE_BLOCKLISTED_ID },
+};
+
+/**
+ * The new-password step's answer, judged as the stub's engine judges it: a
+ * refusal leads to its purpose's page for the reason, or to the
+ * registration's when the purpose has none.
+ */
+function newPasswordOutcome(password: unknown, purpose: string | undefined): Outcome {
   if (typeof password !== 'string') return { kind: 'problem', status: 400 };
   const length = [...password].length;
-  if (length < MIN_LENGTH) return { kind: 'go', location: page(NEW_PASSWORD_TOO_SHORT_ID) };
-  if (length > MAX_LENGTH) return { kind: 'go', location: page(NEW_PASSWORD_TOO_LONG_ID) };
-  if (password === BLOCKLISTED_PASSWORD) {
-    return { kind: 'go', location: page(NEW_PASSWORD_BLOCKLISTED_ID) };
-  }
-  if (password === WEAK_PASSWORD) return { kind: 'go', location: page(NEW_PASSWORD_TOO_WEAK_ID) };
-  return { kind: 'go', location: CLIENT_CALLBACK };
+  const reason: RefusalReason | undefined =
+    length < MIN_LENGTH
+      ? 'too_short'
+      : length > MAX_LENGTH
+        ? 'too_long'
+        : password === BLOCKLISTED_PASSWORD
+          ? 'blocklisted'
+          : password === WEAK_PASSWORD
+            ? 'too_weak'
+            : undefined;
+  if (reason === undefined) return { kind: 'go', location: CLIENT_CALLBACK };
+  const refused =
+    REFUSED_PAGES[purpose ?? 'register']?.[reason] ?? REFUSED_PAGES['register']?.[reason];
+  return { kind: 'go', location: page(refused ?? NEW_PASSWORD_TOO_SHORT_ID) };
 }
 
 /** A recovery code as the engine reads it: capitals, spaces and dashes aside. */
 const normalCode = (code: string) => code.toLowerCase().replace(/[\s-]/g, '');
 
-/** The `recovery_code` step's answer: each of the set's codes signs in once. */
-function recoveryCodeOutcome(typed: unknown, state: StubState): Outcome {
+/**
+ * The `recovery_code` step's answer: each of the set's codes signs in once,
+ * which leads to `next`.
+ */
+function recoveryCodeOutcome(typed: unknown, state: StubState, next: string): Outcome {
   if (typeof typed !== 'string') return { kind: 'problem', status: 400 };
   const code = normalCode(typed);
   if (code === normalCode(THROTTLED_RECOVERY_CODE)) {
@@ -759,8 +981,21 @@ function recoveryCodeOutcome(typed: unknown, state: StubState): Outcome {
     return { kind: 'go', location: page(RECOVERY_CODE_REFUSED_ID) };
   }
   state.usedCodes.add(code);
-  return { kind: 'go', location: CLIENT_CALLBACK };
+  return { kind: 'go', location: next };
 }
+
+/** The reset's code page each address "Forgot password" knows reaches; any other reaches `RESET_CODE_UNKNOWN_ID`. */
+const RESET_CODE_PAGES: ReadonlyMap<string, string> = new Map([
+  [ACCOUNT, RESET_CODE_ID],
+  [PASSKEY_ACCOUNT, RESET_CODE_PASSKEY_ID],
+  [TOTP_ACCOUNT, RESET_CODE_TOTP_ID],
+]);
+
+/** Where a reset's right code leads: the factor page of an account with one, else the new password. */
+const AFTER_RESET_CODE: ReadonlyMap<string, string> = new Map([
+  [RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID],
+  [RESET_CODE_TOTP_ID, RESET_TOTP_ID],
+]);
 
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
@@ -775,6 +1010,17 @@ function outcomeOf(
     return { kind: 'problem', status: 400 };
   }
   const registration = read.alternatives.includes(step('sign_in'));
+  if (type === PASSWORD_RESET) {
+    // Beside the password the sign-in holds the address: the code goes to it.
+    if (read.step === PASSWORD_STEP) return { kind: 'go', location: page(RESET_CODE_ID) };
+    if (read.step !== PASSWORD_RESET) return { kind: 'go', location: page(RESET_START_ID) };
+    const hint = answer['login_hint'];
+    if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
+    if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
+    if (typeof hint !== 'string' || hint === '') return { kind: 'problem', status: 400 };
+    // Every address reaches the same code page (#645): only the mail differs.
+    return { kind: 'go', location: page(RESET_CODE_PAGES.get(hint) ?? RESET_CODE_UNKNOWN_ID) };
+  }
   if (type === IDENTIFIER && (read.step === IDENTIFIER || registration)) {
     const hint = answer['login_hint'];
     if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
@@ -792,7 +1038,20 @@ function outcomeOf(
     const otp = answer['otp'];
     // No code: a resend, which brings the same step back.
     if (otp === undefined || otp === '') return { kind: 'go', location: page(id) };
-    const length = (read['params'] as Record<string, { length?: number }>)[EMAIL_CODE]?.length;
+    const code = (read['params'] as Record<string, { length?: number; purpose?: string }>)[
+      EMAIL_CODE
+    ];
+    if (code?.purpose === 'recovery') {
+      if (id === UPDATE_CODE_ID) {
+        return { kind: 'go', location: page(otp === RESET_CODE ? UPDATE_BREACHED_ID : id) };
+      }
+      // No mail went to an unknown address: every code is wrong there.
+      if (otp !== RESET_CODE || id === RESET_CODE_UNKNOWN_ID) {
+        return { kind: 'go', location: page(RESET_CODE_REFUSED_ID) };
+      }
+      return { kind: 'go', location: page(AFTER_RESET_CODE.get(id) ?? NEW_PASSWORD_RESET_ID) };
+    }
+    const length = code?.length;
     if (length === 8) {
       return otp === SIGN_UP_CODE
         ? { kind: 'go', location: page(NEW_PASSWORD_ID) }
@@ -802,8 +1061,25 @@ function outcomeOf(
       ? { kind: 'go', location: CLIENT_CALLBACK }
       : { kind: 'go', location: page(VERIFY_CODE_EXPIRED_ID) };
   }
-  if (type === NEW_PASSWORD) return newPasswordOutcome(answer['new_password']);
-  if (type === RECOVERY_CODE) return recoveryCodeOutcome(answer['recovery_code'], state);
+  if (type === NEW_PASSWORD) {
+    const params = (read['params'] as Record<string, { purpose?: string }>)[NEW_PASSWORD];
+    return newPasswordOutcome(answer['new_password'], params?.purpose);
+  }
+  if (type === RECOVERY_CODE) {
+    // Beside a reset's factor, a recovery code stands in for it, and the reset goes on.
+    const atFactor = read.step === WEBAUTHN_GET || read.step === TOTP;
+    return recoveryCodeOutcome(
+      answer['recovery_code'],
+      state,
+      atFactor ? page(NEW_PASSWORD_RESET_ID) : CLIENT_CALLBACK
+    );
+  }
+  if (type === TOTP) {
+    return {
+      kind: 'go',
+      location: page(answer['otp'] === TOTP_CODE ? NEW_PASSWORD_RESET_ID : RESET_TOTP_REFUSED_ID),
+    };
+  }
   if (type === RECOVERY_CODES_STEP) {
     // The confirmation: nothing skips it.
     const acknowledged = answer['acknowledged'];
@@ -849,6 +1125,8 @@ function outcomeOf(
     return { kind: 'problem', status: 400 };
   }
   if (type === PASSWORD_STEP) {
+    if (answer['password'] === LISTED_PASSWORD)
+      return { kind: 'go', location: page(UPDATE_CODE_ID) };
     return answer['password'] === PASSWORD
       ? { kind: 'go', location: CLIENT_CALLBACK }
       : { kind: 'go', location: page(PASSWORD_REFUSED_ID) };

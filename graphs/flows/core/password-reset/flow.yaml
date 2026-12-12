@@ -1,7 +1,7 @@
 # The password reset of the sign-in engine (PRO-11, #642; ADR-017 Decisions 7 and 8, ADR-019 Decision 3): the mailbox
 # first, then any other authenticator the account holds, then the new password, then one write that replaces it and
 # ends what the old password opened. Written before the code (status: proposed), as ADR-021 Decision 4 asks of a new
-# core flow. The CER issue adds the screens (ui.yaml), and PRO-22 the FiPA endpoint's wire form.
+# core flow. Its screens are ui.yaml (#645), and PRO-22 adds the FiPA endpoint's wire form.
 #
 # - Like the sign-in engine (flows/core/sign-in), this flow has no screen and no HTTP route of its own: a transport
 #   calls the engine once a round, and every round runs the sign-in's rules up to rule 4 first (the transaction, the
@@ -33,6 +33,7 @@ kind: flow
 id: core.password-reset
 status: proposed
 domain: qauth
+ui: core.password-reset
 title: Reset a password, the mailbox first, never past another authenticator
 summary: >-
   A reset asks for an address, or takes the one the sign-in holds. The client must allow the reset flow, on every
@@ -125,6 +126,23 @@ context:
         it holds a passkey or a TOTP that is not new, whose step the transport serves; a new one proved in its place
         does not count
       unusable: 'the account holds one the transport cannot serve: a disabled one, or one with no step yet'
+  # The step the account's other authenticator is asked with, when one is asked for: what the factor's screen draws
+  # (ui.yaml, #645).
+  factorStep:
+    values: [passkey, totp]
+    initial: any
+    say:
+      passkey: "the account's passkey is asked for first: the webauthn_get step"
+      totp: "the account's TOTP is asked for first: the totp step"
+  # Whether the factor's step offers a recovery code beside it (#649): the transport serves the recovery_code step, the
+  # account holds an unused code and no factor of it is new (#1064). What the factor's screen offers under "Try another
+  # way".
+  recoveryOffered:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'no recovery code is offered beside the factor: the account holds none unused, or a factor of it is new'
+      'true': "a recovery code is offered beside the factor, which proves it in the factor's place"
   # The realm's password policy and breach list on the new password.
   newPassword:
     values: [accepted, rejected, listed, checkFailed]
@@ -189,6 +207,12 @@ guards:
   factorPending: "otherFactor in ['usable', 'unusable'] and not factorProved"
   newPasswordRejected: "newPassword == 'rejected'"
   newPasswordListed: "newPassword == 'listed'"
+  # The factor's screen (ui.yaml): which step it asks with.
+  passkeyAsked: "factorStep == 'passkey'"
+  totpAsked: "factorStep == 'totp'"
+  # The factor's page has something to do: the TOTP form, or a recovery code beside the passkey, whose own control
+  # is the passkey screens' (#652). Otherwise the ceremony app shows its error page.
+  factorDrawn: "factorStep == 'totp' or recoveryOffered"
 
 effects:
   # each round starts with nothing done

@@ -227,10 +227,12 @@ describe('try another way', () => {
     );
     const section = only(html, /<section aria-labelledby="another-way".*?<\/section>/s);
     expect(section).toContain('>Try another way</h2>');
-    // The password, which has a form; not the TOTP code, which has no screen yet (#654).
+    // The TOTP code and the password, in the read's order, each with its form.
     expect(section).toContain('<summary');
-    expect(section).toContain('Use your password');
-    expect(section).not.toContain('authenticator app');
+    expect(
+      [...section.matchAll(/<summary[^>]*>([^<]*)<\/summary>/g)].map(([, label]) => label)
+    ).toEqual(['Use a code from your authenticator app', 'Use your password']);
+    expect(formsAnswering(section, 'totp')[0]).toContain('id="another-way-totp-totp"');
     // Path markers are not methods.
     expect(section).not.toContain('Create account');
     const [password] = formsAnswering(section, 'password');

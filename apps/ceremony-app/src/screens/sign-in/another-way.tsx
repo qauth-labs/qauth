@@ -7,14 +7,17 @@ import { stepShortName } from '../../components/ceremony-shell';
 import { RecoveryCodeForm } from '../recovery/recovery-code-form';
 import { RECOVERY_CODE_STEP } from '../recovery/steps';
 import type { ScreenProps } from '../registry';
+import { TOTP_STEP } from '../reset/steps';
+import { TotpForm } from '../reset/totp-form';
 import { type MethodFormProps, PasswordForm } from './password-form';
 import { IDENTIFIER_STEP, methodAlternatives, PASSWORD_STEP } from './steps';
 
 /**
  * The form of each sign-in method this app can show inside "Try another way",
- * by its step: the password's, and a recovery code's (#650). The screens of a
- * passkey (#652) and a TOTP code (#654) add theirs here; until then the list
- * leaves them out, as a page leaves out a step it has no screen for.
+ * by its step: the password's, a recovery code's (#650), and a TOTP code's,
+ * which a reset's passkey page offers beside it (#645). The passkey screens
+ * (#652) add the passkey's here; until then the list leaves it out, as a page
+ * leaves out a step it has no screen for.
  */
 export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> = new Map<
   string,
@@ -22,6 +25,7 @@ export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> =
 >([
   [PASSWORD_STEP, PasswordForm],
   [RECOVERY_CODE_STEP, RecoveryCodeForm],
+  [TOTP_STEP, TotpForm],
 ]);
 
 /**
@@ -31,9 +35,11 @@ export const METHOD_FORMS: ReadonlyMap<string, ComponentType<MethodFormProps>> =
  * `login_hint` of its own (the contract's page that asks for both at once).
  * A recovery code is not one: beside the sign-in's first step the engine
  * finds its account by the code alone, an account with no address whose
- * passkey was lost (#655); beside a second factor it is that account's.
+ * passkey was lost (#655); beside a second factor it is that account's. A
+ * TOTP code is a second factor, which proves an account the transaction
+ * already holds.
  */
-const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP]);
+const NEEDS_IDENTIFIER: ReadonlySet<string> = new Set([PASSWORD_STEP, TOTP_STEP]);
 
 function methodLabel(t: Translator['t'], step: StepName): string | undefined {
   switch (step) {

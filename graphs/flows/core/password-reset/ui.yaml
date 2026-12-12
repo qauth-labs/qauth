@@ -1,0 +1,404 @@
+# The password reset's screens (#645; ADR-020 §3, ADR-017 Decision 8, ADR-018 §3): "Forgot password", the reset's
+# start; the email code; the account's other authenticator, when it holds one; and the new password, as the reference
+# ceremony app draws them (apps/ceremony-app/src/screens/reset for the start and the factor, and the sign-up screens'
+# code and new-password pages, apps/ceremony-app/src/screens/sign-up, which #644 built for every purpose). Written
+# before the screens and their visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - A reset starts at "Forgot password?", the password_reset step the sign-in's password page offers beside the
+#   password while the client may reset (flows/core/sign-in draws that page): its answer carries no address, since the
+#   transaction holds the one the person typed, and the next page is the code's. "Forgot password" (offeringStart) is
+#   the page of a reset that starts with no address, such as the one the password-disabled notice's mailed pass starts
+#   (/auth/pass): one field for the address. The wrong-password page never says that the password is disabled; its
+#   "Forgot password?" is the way out of that state.
+# - Every page works without JavaScript (script: optional): each form posts straight to the Interaction API with the
+#   step's CSRF value, and the auth server answers with a 303 to the next page. The page's script only adds to them:
+#   it names the address the code went to and the account the password is for, which the page cannot read without it
+#   (ADR-020 §6, "Spike result"), keeps "Send a new code" disabled until the read's resend_after has passed, and sends
+#   the forms as JSON once, so that a throttled or unavailable answer shows its message on the page.
+# - The code page is the same for every address, known or unknown, enabled or disabled, with or without a password:
+#   the step, its words and its markup come from the read, which holds no personal data, and its lead says that a code
+#   was sent only if an account uses the address (#640, ADR-017 Decision 4). Only the mail differs.
+# - The factor's page asks for the account's passkey or TOTP, and offers a recovery code under "Try another way" while
+#   the read offers one (#649). It never offers an email code: the engine offers none beside the factor (ADR-017
+#   Decision 8). The passkey's own control is the passkey screens' (#652), which fill the page's passkey slot; until
+#   then a passkey's page offers the recovery code alone, and the factor's page is drawn here without it. A passkey
+#   with no recovery code beside it (factorDrawn false) leaves the page nothing to do, so the ceremony app shows its
+#   error page there until #652. The read does not say the step is a reset's, and the account page's sign-in shows
+#   the same page, so it keeps the sign-in's title.
+# - The new-password page says, before the password is saved, what saving it ends: the account's other sessions and
+#   the apps it signed in to. A completed reset (recovered) shows no page of its own: the sign-in goes on to the app,
+#   through the consent when the request needs one, with no session, no amr and no auth_time (ADR-017 Decision 10), and
+#   the "password changed" notice is mailed.
+# - The engine's reasons for a refused password are listed one per item of the read's reasons: too_short, too_long,
+#   blocklisted (which covers the realm's breach list) and too_weak. The page checks nothing itself.
+# - resetClosed, redirected, freshSignInRequired and accountEnded lead to the ceremony app's error page or to the
+#   sign-in's first step, which are not nodes of these screens. sendCapped and unavailable are refusals of a round: the
+#   page that sent the answer stays, with the message the script shows; without JavaScript the browser shows the auth
+#   server's problem document instead.
+schema: delurio-graph/0
+kind: ui
+id: core.password-reset
+flow: core.password-reset
+status: proposed
+title: The reset's start, code, factor and new-password screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+  example: k7qd-2mvw-x4ra-p6tn
+  wait: in 30 seconds
+  length: '8'
+  minutes: '10'
+  seconds: '60'
+  digits: '6'
+  min: '15'
+  max: '64'
+task: { key: PasswordReset.task }
+changes: { key: PasswordReset.changes }
+
+nodes:
+  startPage:
+    type: page
+    component: Page
+    in: [offeringStart]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/reset/forgot-password-screen.tsx
+  startHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasswordReset.start.heading }
+    in: [offeringStart]
+    source: apps/ceremony-app/src/screens/reset/forgot-password-screen.tsx
+  startLead:
+    type: text
+    component: Text
+    text: { key: PasswordReset.start.lead }
+    in: [offeringStart]
+    source: apps/ceremony-app/src/screens/reset/forgot-password-screen.tsx
+  addressField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasswordReset.start.label }
+    text: { key: PasswordReset.start.label }
+    in: [offeringStart]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  startButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasswordReset.start.submit }
+    text: { key: PasswordReset.start.submit }
+    emits: START
+    in: [offeringStart]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+
+  codePage:
+    type: page
+    component: Page
+    in: [offeringCode, codeRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasswordReset.code.heading }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # The same words for every address: a code went out only if an account uses it.
+  codeLead:
+    type: text
+    component: Text
+    text: { key: PasswordReset.code.lead }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # Shown once the script has read the transaction's address; without JavaScript the page cannot say.
+  sentToLine:
+    type: text
+    component: Text
+    text: { key: PasswordReset.code.sentTo, params: { identifier: identifier } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: PasswordReset.code.error.invalid }
+    in: [codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasswordReset.code.label }
+    text: { key: PasswordReset.code.label }
+    value: { literal: '' }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHint:
+    type: text
+    component: Text
+    text: { key: PasswordReset.code.hint, params: { length: length, minutes: minutes } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  verifyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasswordReset.code.submit }
+    text: { key: PasswordReset.code.submit }
+    emits: RIGHT_CODE
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  resendWait:
+    type: text
+    component: Text
+    text: { key: PasswordReset.code.resendWait, params: { seconds: seconds } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # The same step answered with no otp, which asks for a new code. The script keeps it disabled until resend_after.
+  resendButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: PasswordReset.code.resend }
+    text: { key: PasswordReset.code.resend }
+    emits: RESEND
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+
+  factorPage:
+    type: page
+    component: Page
+    in: [offeringFactor, factorRefused]
+    script: optional
+    frame: never
+    when: factorDrawn
+    source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  factorHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
+    in: [offeringFactor, factorRefused]
+    when: factorDrawn
+    source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  # Why the mailed code is not enough: the account is protected by more than its password.
+  factorLead:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.lead }
+    in: [offeringFactor, factorRefused]
+    when: factorDrawn
+    source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  factorError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { oneOf: [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp] }
+    in: [factorRefused]
+    when: factorDrawn
+    source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  totpField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasswordReset.factor.totp.label }
+    text: { key: PasswordReset.factor.totp.label }
+    value: { literal: '' }
+    in: [offeringFactor, factorRefused]
+    when: totpAsked
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  totpHint:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.totp.hint, params: { digits: digits } }
+    in: [offeringFactor, factorRefused]
+    when: totpAsked
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  totpButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasswordReset.factor.totp.submit }
+    text: { key: PasswordReset.factor.totp.submit }
+    emits: RIGHT_FACTOR
+    in: [offeringFactor, factorRefused]
+    when: totpAsked
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  # "Try another way": the recovery code's form in a disclosure, while the read offers one. Never an email code.
+  anotherWayHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasswordReset.factor.anotherWay }
+    in: [offeringFactor, factorRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/sign-in/another-way.tsx
+  recoveryField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasswordReset.factor.recovery.label }
+    text: { key: PasswordReset.factor.recovery.label }
+    value: { literal: '' }
+    in: [offeringFactor, factorRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  recoveryFormat:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.recovery.format, params: { example: example } }
+    in: [offeringFactor, factorRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  recoveryButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: PasswordReset.factor.recovery.submit }
+    text: { key: PasswordReset.factor.recovery.submit }
+    emits: RIGHT_FACTOR
+    in: [offeringFactor, factorRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+
+  newPasswordPage:
+    type: page
+    component: Page
+    in: [offeringNewPassword, newPasswordRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  newPasswordHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasswordReset.newPassword.heading }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # What saving the password ends, said before it is saved: the completed reset leaves no page to say it on.
+  sessionsLine:
+    type: text
+    component: Text
+    text: { key: PasswordReset.newPassword.sessions }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # Shown once the script has read the account the password is for.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: PasswordReset.newPassword.account, params: { identifier: identifier } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: PasswordReset.newPassword.refused }
+    text: { key: PasswordReset.newPassword.refused }
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  reasonList:
+    type: list
+    component: List
+    role: list
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # One per reason of the read, in the engine's words for it.
+  reasonItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text:
+      oneOf:
+        - PasswordReset.newPassword.reason.tooShort
+        - PasswordReset.newPassword.reason.tooLong
+        - PasswordReset.newPassword.reason.blocklisted
+        - PasswordReset.newPassword.reason.tooWeak
+      params: { min: min, max: max }
+    repeat: params.reasons
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  newPasswordField:
+    type: field
+    component: TextField
+    name: { key: PasswordReset.newPassword.label }
+    text: { key: PasswordReset.newPassword.label }
+    value: { literal: '' }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  ruleText:
+    type: text
+    component: Text
+    text: { key: PasswordReset.newPassword.rule, params: { min: min, max: max } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasswordReset.newPassword.submit }
+    text: { key: PasswordReset.newPassword.submit }
+    emits: NEW_PASSWORD
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: PasswordReset.throttled.title }
+    text: { key: PasswordReset.throttled.wait, params: { wait: wait } }
+    in: [sendCapped]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: PasswordReset.unavailable.title }
+    text: { key: PasswordReset.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+edges:
+  - { labelledBy: [recoveryField, recoveryFormat] }
+  - { triggers: [startButton, checkingSteps] }
+  - { triggers: [verifyButton, checkingSteps] }
+  - { triggers: [resendButton, checkingSteps] }
+  - { triggers: [totpButton, checkingSteps] }
+  - { triggers: [recoveryButton, checkingSteps] }
+  - { triggers: [saveButton, checkingSteps] }
+
+rules:
+  - id: same-for-every-address
+    rule: >-
+      A known and an unknown address, an enabled and a disabled account, get the same code page with the same words
+      and the same markup: nothing on it comes from an account, and its lead says a code went out only if an account
+      uses the address (#640, ADR-017 Decision 4).
+  - id: email-never-stands-in
+    rule: >-
+      The factor's page asks for the account's passkey or TOTP and offers a recovery code in its place, never an email
+      code (ADR-017 Decision 8).
+  - id: reasons-from-the-engine
+    rule: >-
+      The new-password page lists the reasons the engine gave for a refused password, from the read's reasons, the
+      breach list's included, and checks nothing itself: the field has no minimum length (ADR-017 Decision 8).
+  - id: sessions-said-before
+    rule: >-
+      The new-password page says, before the password is saved, that saving it ends the account's other sessions and
+      signs it out of the apps it used.
+  - id: works-without-javascript
+    rule: >-
+      Every form posts a plain HTML form with the step's CSRF value; the page's script only fills in personal data,
+      times the resend and sends the forms once (ADR-020 §5 criterion 5).
