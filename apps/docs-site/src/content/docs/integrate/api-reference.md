@@ -419,9 +419,10 @@ Opening the link does not spend the pass: it starts an interaction in this
 browser, with a flow cookie of its own, that holds the pass's hash, and answers
 `303` to the interaction's ceremony page, whose path names the interaction id
 and nothing else. Only the start the interaction carries spends the pass, so a
-mail gateway's link scanner or a browser prefetch spends nothing. A reset starts at the `password_reset` step, a
-registration at the `identifier` step. Until the hosted reset and registration
-are built, the interaction can be read but not answered.
+mail gateway's link scanner or a browser prefetch spends nothing. A reset starts at the `password_reset` step, which
+the reference ceremony app shows as "Reset your password", one address field (#645); a
+registration at the `identifier` step. Until the hosted registration is built, a
+registration's interaction can be read but not answered.
 
 **Query**: `pass` — the mailed pass. A missing, malformed, unknown, used or
 expired pass, or one of another realm, gets one `400` HTML page and no
