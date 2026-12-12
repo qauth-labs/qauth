@@ -1098,9 +1098,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       served.has('sign_in') &&
       atFirstStep(transaction);
     /** The round's answer while no step has taken it. */
-    const turn: { pending: { readonly name: StepName; readonly answer: RoundAnswer } | null } = {
+    const turn: {
+      pending: { readonly name: StepName; readonly answer: RoundAnswer } | null;
+      /** Whether this round took a recovery code (#650): its step result says so. */
+      recoveryCodeUsed: boolean;
+    } = {
       pending:
         answer !== null && answeredName !== undefined ? { name: answeredName, answer } : null,
+      recoveryCodeUsed: false,
     };
 
     /** The keyed HMAC of `identifier`, checked: a key that answers anything else is a store fault. */
@@ -1429,6 +1434,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         transaction: freezeTransaction(state.transaction),
         offer: Object.freeze({ ...offer, current }),
         personal: Object.freeze({ ...personal }),
+        ...(turn.recoveryCodeUsed ? { recoveryCodeUsed: true as const } : {}),
       });
     };
     /** Whether the round's answer is to one of `offer`'s steps. */
@@ -2024,6 +2030,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             { step: 'recovery_code', params: read.params } as OfferedStep,
           ],
         };
+        turn.recoveryCodeUsed = true;
         await audit('passed', 'recovery_code');
         return null;
       }
@@ -2851,6 +2858,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           ],
           authTime: clock.now(),
         };
+        turn.recoveryCodeUsed = true;
         await audit('passed', 'recovery_code');
         return null;
       }

@@ -98,18 +98,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 8). "Use a recovery code" asks for one code in one field, with its
   format under it (four groups of four letters and digits; capitals, spaces
   and dashes do not matter), and says before the code is sent that it works
-  once, that a mail says it was used and that a new second factor may be
-  asked for next; a refused code gets the same message for every reason. Its
-  form is a way under "Try another way" beside the sign-in's first step,
+  once and that a mail says it was used, if the account has an email address;
+  a refused code gets the same message for every reason. The step after a
+  taken code (the set-up of a new second factor, a forced password update)
+  says above it, once, that the code was used and that a new second factor may
+  be needed: the step read's `notice` gains the value `recovery_code_used`. A
+  code that completes the sign-in leaves no page, and the mail alone says it.
+  Its form is a way under "Try another way" beside the sign-in's first step,
   where a code finds an account with no address whose passkey was lost
   ([#655]), and beside a second factor. "Save your recovery codes" shows the
   ten codes of a new set once, with copy, print (the codes alone) and a
   download that works without JavaScript, and goes on only once the person
   ticks that they saved them: nothing skips it. A reload shows no code: it
   says the codes were shown, with the confirmation and "Cancel sign-in". The
-  page's own script reads the codes; the sign-in script never runs there.
-  The flow graph `core.recovery-code` gets its UI graph. The codes page's
-  size budget allows 1,920 bytes of script (the theme switch and its own).
+  page's own script reads the codes; the sign-in script never runs there. The
+  flow graph `core.recovery-code` gets its UI graph. The codes page's size
+  budget allows 1,920 bytes of script (the theme switch and its own).
 - **The ceremony app's password reset and forced-update screens** ([#645],
   ADR-020 §3, ADR-017 Decision 8). "Forgot password?" beside the password
   (offered only while the realm lets the client reset) sends the code to the
@@ -217,6 +221,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A node that shuts down while Redis is unreachable now drops the connection
   at once; it used to wait out the reconnect backoff and, with commands
   queued, fail its shutdown.
+
+### Fixed
+
+- **An `id_token_hint` ends the browser's session at logout again, with
+  hybrid signing on** ([#1235], ADR-022 §5, amended 2026-12-11). Since 0.2.11,
+  nearly every app-initiated logout asked the person to confirm. Two hints
+  now count again, as OpenID Connect RP-Initiated Logout 1.0 §2 asks:
+  - A hint signed by a key that belongs to no set, RS256 included, counts
+    as fully verified, expired or not. That key makes no signature beside
+    its classical one: the realm JWKS publishes it with `pqc_algs: []`, and
+    its access tokens are accepted the same way. A realm signs its ID tokens
+    with such a key until it moves to its key set (`KEY_PREPUBLISH_DAYS`
+    after the upgrade).
+  - An expired hint of a key set, whose post-quantum signatures are no
+    longer kept, ends the session its `sid` names when that session is the
+    browser's own, live, session of the hint's account, and the client it
+    was issued to may still be used. It names nothing else: no logout-only
+    session, and no account for the confirm step.
+
+  A hint of a key set that has not expired still needs its post-quantum
+  signatures to verify, as in 0.2.11.
 
 ### Security
 

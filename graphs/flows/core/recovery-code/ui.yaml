@@ -11,9 +11,12 @@
 #   so that a throttled answer shows its wait on the page; without JavaScript the browser shows the auth server's
 #   problem document instead, as on the password page. A refused code gets the same message whatever the reason (a
 #   wrong code, a used one, one of another set): nothing says how many codes are left.
-# - The page says before the code is sent that it works once, that the person is told it was used, and that a new
-#   second factor may be asked for next: after a taken code the engine renders the set-up step under an MFA policy,
-#   or completes the sign-in, and neither leaves a page of this flow to say it on.
+# - The page says before the code is sent that it works once and that the person is told it was used. After a taken
+#   code the step the engine offers next (the set-up of a new second factor under an MFA policy, the forced update's
+#   new password, any other) carries the notice recovery_code_used once, and the ceremony app shows it above that
+#   step, as a status: the code is used up, a mail says so, and a new second factor may be needed (#650). Those pages
+#   are drawn by their own flows. An answer that completes the sign-in leaves no page: the mail is then the only word
+#   of it.
 # - "Save your recovery codes" works without JavaScript too (script: optional), but shows the codes only with it: they
 #   are personal data, which the ceremony app's server never reads (ADR-019 Decision 6). The page's script reads them
 #   from the personal read and draws the list, with Copy and Print; without JavaScript, "Download the codes" is a plain
@@ -59,7 +62,7 @@ nodes:
     text: { key: RecoveryCode.lead }
     in: [offeringRecoveryCode, codeRefused]
     source: apps/ceremony-app/src/screens/recovery/recovery-code-screen.tsx
-  # What happens once a code is used: it works once, the person is told, and a new second factor may be asked for.
+  # What happens once a code is used: it works once, and the person is told. The step after the code says the rest.
   codeOnce:
     type: text
     component: Text

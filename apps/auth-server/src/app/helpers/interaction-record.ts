@@ -3,9 +3,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { takeValue } from '@qauth-labs/fastify-plugin-cache';
 import { signInTransactionSchema } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
-  RESTART_NOTICES,
-  type RestartNotice,
+  STEP_NOTICES,
   stepByUrn,
+  type StepNotice,
   stepUrn,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
@@ -371,12 +371,13 @@ const recordFields = {
    */
   signInTransaction: signInTransactionSchema.nullable(),
   /**
-   * Why the sign-in went back to its first step at this revision (#1081),
-   * kept for the next step read after a form post: that read shows it once,
-   * by taking its turn ({@link takeRestartNotice}). A JSON answer's result
+   * The notice of this revision's step, kept for the next step read after a
+   * form post: why the sign-in went back to its first step (#1081), or that
+   * the answer took a recovery code (#650). That read shows it once, by
+   * taking its turn ({@link takeRestartNotice}). A JSON answer's result
    * shows it itself, and the record keeps none. The next state drops it.
    */
-  restartNotice: z.enum(RESTART_NOTICES).optional(),
+  restartNotice: z.enum(STEP_NOTICES).optional(),
   /**
    * The id the server logged the request under that wrote the current step
    * with an `error` (#1106; ADR-019 Decision 7): an answer the engine
@@ -859,7 +860,7 @@ export async function readInteractionRecord(
 const turnSchema = z.int().min(0);
 
 /**
- * The restart notice a record keeps (#1081), for its one read: the notice's
+ * The notice a record keeps (#1081, #650), for its one read: the notice's
  * turn is taken with `GETDEL`, and the notice is shown only when that turn
  * names the record's revision. A record without a notice costs no Redis
  * command; a second read, or a read of a later state, finds no turn.
@@ -869,7 +870,7 @@ export async function takeRestartNotice(
   log: FastifyBaseLogger,
   record: Pick<InteractionRecord, 'realmId' | 'revision' | 'restartNotice'>,
   idHash: string
-): Promise<RestartNotice | undefined> {
+): Promise<StepNotice | undefined> {
   if (record.restartNotice === undefined) return undefined;
   const turn = await takeValue(redis, noticeKey(record.realmId, idHash), log, turnSchema);
   return turn === record.revision ? record.restartNotice : undefined;

@@ -172,7 +172,7 @@ export function SignInNotice({
   return (
     <>
       {RESTART_NOTICES.map((code) => (
-        <Alert key={code} variant="info" data-restart-notice={code} hidden>
+        <Alert key={code} variant="info" data-notice={code} hidden>
           {noticeText(t, code)}
         </Alert>
       ))}

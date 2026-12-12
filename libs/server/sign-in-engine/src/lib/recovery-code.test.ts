@@ -219,6 +219,9 @@ describe('a recovery code in place of a lost factor', () => {
       kind: 'step',
       offer: { current: { step: 'recovery_code', error: 'invalid_credentials' } },
     });
+    // A refused code took nothing: its step says no code was used (#650).
+    expect(refused).not.toHaveProperty('recoveryCodeUsed');
+    expect(again).not.toHaveProperty('recoveryCodeUsed');
   });
 
   it('is never offered to a transport that cannot serve it: the FiPA endpoint redirects', async () => {

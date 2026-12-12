@@ -275,10 +275,15 @@ export interface VerifiedIdTokenHint extends IdTokenHint {
    * Every signature this server makes for the hint verified (ADR-022 §5):
    * with hybrid signing on, its post-quantum half as well, the signature
    * kept under the digest of its signing input until `exp`; a plain ML-DSA
-   * hint (#1241) is post-quantum signed itself. `false` for a hint that
-   * passed the classical check alone: expired, signed before hybrid signing
-   * or by a key without a set, or forged. Such a hint names its client and
-   * nothing else. Always `true` while hybrid signing is off.
+   * hint (#1241) is post-quantum signed itself, and the key of a hint that
+   * belongs to no set, RS256 included, makes no signature beside its
+   * classical one (`pqc_algs: []`), expired or not. `false` for a hint of a
+   * key of a set that passed the classical check alone: expired, so its
+   * signatures are no longer kept, or with no signature kept for it, or
+   * forged. Such a hint names its client, and an expired one the browser's
+   * own session its `sid` names as well (RP-Initiated Logout 1.0 §2); the
+   * end-session route decides that. Always `true` while hybrid signing is
+   * off.
    */
   readonly fullyVerified: boolean;
 }
