@@ -393,8 +393,10 @@ introspection keep serving, and what signs answers `503`
 QAuth exposes Prometheus metrics in text exposition format at
 `GET /internal/metrics` on the internal listener
 (`apps/auth-server/src/app/internal/routes/metrics.ts`), never on the public
-port. The endpoint includes default process/runtime metrics plus QAuth counters
-and gauges:
+port. The endpoint includes the default process and runtime metrics of the
+Prometheus Node.js client, `@prometheus-io/client` (CPU, memory, file
+descriptors, event loop lag and utilization, heap, garbage collection, active
+handles and the Node.js version), plus QAuth counters and gauges:
 
 | Metric                                             | Type    | Labels                             | Meaning                                                                  |
 | -------------------------------------------------- | ------- | ---------------------------------- | ------------------------------------------------------------------------ |
