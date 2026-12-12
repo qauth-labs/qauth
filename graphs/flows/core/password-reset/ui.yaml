@@ -20,11 +20,11 @@
 #   was sent only if an account uses the address (#640, ADR-017 Decision 4). Only the mail differs.
 # - The factor's page asks for the account's passkey or TOTP, and offers a recovery code under "Try another way" while
 #   the read offers one (#649). It never offers an email code: the engine offers none beside the factor (ADR-017
-#   Decision 8). The passkey's own control is the passkey screens' (#652), which fill the page's passkey slot; until
-#   then a passkey's page offers the recovery code alone, and the factor's page is drawn here without it. A passkey
-#   with no recovery code beside it (factorDrawn false) leaves the page nothing to do, so the ceremony app shows its
-#   error page there until #652. The read does not say the step is a reset's, and the account page's sign-in shows
-#   the same page, so it keeps the sign-in's title.
+#   Decision 8). The passkey's own control is the passkey screens' (#652, flows/core/passkey), in the page's passkey
+#   slot: it needs JavaScript, so a passkey's page is `script: actions`, and its recovery code is a plain form that
+#   works without it. A passkey with no recovery code beside it (factorDrawn false) gets the passkey's own page, with
+#   "Cancel sign-in" as its way out, so a passkey that does not work never leaves the person stuck. The read does not
+#   say the step is a reset's, and the account page's sign-in shows the same page, so it keeps the sign-in's title.
 # - The new-password page says, before the password is saved, what saving it ends: the account's other sessions and
 #   the apps it signed in to. A completed reset (recovered) shows no page of its own: the sign-in goes on to the app,
 #   through the consent when the request needs one, with no session, no amr and no auth_time (ADR-017 Decision 10), and
@@ -180,15 +180,32 @@ nodes:
     in: [offeringFactor, factorRefused]
     script: optional
     frame: never
-    when: factorDrawn
+    when: totpAsked
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  # The passkey's page: its control needs JavaScript (#652).
+  passkeyFactorPage:
+    type: page
+    component: Page
+    in: [offeringFactor, factorRefused]
+    script: actions
+    frame: never
+    when: passkeyAsked and recoveryOffered
+    source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  # A passkey with no other way beside it: the passkey's own page (#652).
+  passkeyAlonePage:
+    type: page
+    component: Page
+    in: [offeringFactor, factorRefused]
+    script: actions
+    frame: never
+    when: not factorDrawn
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
   factorHeading:
     type: text
     component: Heading
     role: heading
     text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
     in: [offeringFactor, factorRefused]
-    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   # Why the mailed code is not enough: the account is protected by more than its password.
   factorLead:
@@ -198,14 +215,44 @@ nodes:
     in: [offeringFactor, factorRefused]
     when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  # The passkey's own page says the account signs in with one.
+  passkeyAloneLead:
+    type: text
+    component: Text
+    text: { key: PasswordReset.factor.passkeyLead }
+    in: [offeringFactor, factorRefused]
+    when: not factorDrawn
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
   factorError:
     type: alert
     component: Alert
     role: alert
     text: { oneOf: [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp] }
     in: [factorRefused]
-    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
+  # Shown by the passkey script once it finds WebAuthn.
+  passkeyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasswordReset.factor.passkey.submit }
+    text: { key: PasswordReset.factor.passkey.submit }
+    emits: RIGHT_FACTOR
+    in: [offeringFactor, factorRefused]
+    when: passkeyAsked
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # Ends the interaction where nothing but the passkey is offered: the client gets access_denied.
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: PasswordReset.factor.cancel }
+    text: { key: PasswordReset.factor.cancel }
+    in: [offeringFactor, factorRefused]
+    when: not factorDrawn
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
   totpField:
     type: field
     component: TextField
@@ -377,6 +424,7 @@ edges:
   - { triggers: [verifyButton, checkingSteps] }
   - { triggers: [resendButton, checkingSteps] }
   - { triggers: [totpButton, checkingSteps] }
+  - { triggers: [passkeyButton, checkingSteps] }
   - { triggers: [recoveryButton, checkingSteps] }
   - { triggers: [saveButton, checkingSteps] }
 
@@ -401,4 +449,5 @@ rules:
   - id: works-without-javascript
     rule: >-
       Every form posts a plain HTML form with the step's CSRF value; the page's script only fills in personal data,
-      times the resend and sends the forms once (ADR-020 §5 criterion 5).
+      times the resend and sends the forms once (ADR-020 §5 criterion 5). The passkey alone needs JavaScript, and its
+      page keeps a way on without it: the recovery code, or "Cancel sign-in".
