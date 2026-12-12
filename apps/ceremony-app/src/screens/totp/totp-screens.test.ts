@@ -82,12 +82,44 @@ function scripts(html: string): string[] {
     .filter((src) => !src.includes('theme-'));
 }
 
-/** The visible text of `html`, without the elements drawn hidden. */
+/** The elements that have no end tag. */
+const VOID_ELEMENTS = new Set([
+  'area',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'source',
+  'wbr',
+]);
+
+/**
+ * The visible text of `html`: its text between tags, without the elements
+ * drawn hidden and what they hold. It reads the page as tokens rather than
+ * stripping tags, so no markup is left to read as text.
+ */
 function shown(html: string): string {
-  return html
-    .replace(/<(\w+)[^>]*\shidden=""[^>]*>.*?<\/\1>/gs, '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ');
+  const text: string[] = [];
+  // The open elements of a hidden subtree, innermost last.
+  const hidden: string[] = [];
+  for (const [, end, name, attributes, words] of html.matchAll(
+    /<(\/?)(\w+)([^>]*)>|<[^>]*>|([^<]+)/g
+  )) {
+    if (words !== undefined) {
+      if (hidden.length === 0) text.push(words);
+    } else if (name === undefined || VOID_ELEMENTS.has(name)) {
+      continue;
+    } else if (end) {
+      if (hidden.at(-1) === name) hidden.pop();
+    } else if (hidden.length > 0 || /\shidden=""/.test(attributes ?? '')) {
+      hidden.push(name);
+    }
+  }
+  return text.join(' ').replace(/\s+/g, ' ');
 }
 
 afterEach(() => {
