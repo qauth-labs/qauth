@@ -154,6 +154,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the other ways stay: a passkey page is never a dead end. The passkey
   pages' size budget allows 5,000 bytes of script (three files). The flow
   graphs `core.passkey` and `core.passkey-sign-up` get their UI graphs.
+- **The ceremony app's TOTP screens** ([#654], ADR-020 §3, ADR-017 Phasing
+  F2c). A sign-in's `totp` step asks for the six digits of the account's
+  authenticator app (`inputmode="numeric"`, `autocomplete="one-time-code"`),
+  names the account from the personal read, offers "Not you? Sign out" and
+  lists a recovery code under "Try another way". A refused code says what
+  helps both for a wrong code and for one already used, which the engine
+  does not tell apart ([#653]). The `totp_setup` step shows "Set up an
+  authenticator app": the QR code, the key as text for manual entry, and the
+  field for the first code, with no choice of algorithm, digits or period
+  and no control that skips it, only "Cancel"; its copy fits both a set-up
+  the account needs and one asked for on the account page ([#844]). A first
+  enrolment goes on to its recovery codes. The page's server never reads
+  the secret (ADR-019 Decision 6): the QR code is an image the auth server
+  draws and, without JavaScript, the key is a link to the auth server's
+  plain-text key read (see the Interaction API's reads below); with it, the
+  sign-in script shows the key on the page. Nothing before the first factor says an account
+  has an authenticator app. The set-up's three parts are one component, for
+  the account console to reuse. The flow graph `core.totp` gets its UI
+  graph. The set-up page's size budget allows 147,456 bytes, the QR code
+  included, and 9 requests.
+- **The Interaction API's QR and key reads** ([#654], ADR-019 Decision 6).
+  `GET /interaction/v1-rc.0/{interactionId}/qr-code`
+  (`interactions.qrCode.get`) answers the `totp_setup` step's `otpauth://`
+  URI as an SVG image, and `GET …/{interactionId}/totp-key`
+  (`interactions.totpKey.get`) its key as plain text, for a page without
+  JavaScript: with the flow cookie, from the realm origin only (`403`
+  otherwise), `Cache-Control: no-store`, and `410` `already_shown` at any
+  other step. Their paths hold the interaction id alone. The contract pins
+  the image to a pattern that admits the QR code's modules and nothing else
+  (no text, script, style or link), and the key to the 32 base32 characters
+  and a line feed.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -7321,6 +7352,7 @@ It adds migrations 0068 and 0069.
 [#651]: https://github.com/qauth-labs/qauth/issues/651
 [#652]: https://github.com/qauth-labs/qauth/issues/652
 [#653]: https://github.com/qauth-labs/qauth/issues/653
+[#654]: https://github.com/qauth-labs/qauth/issues/654
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658

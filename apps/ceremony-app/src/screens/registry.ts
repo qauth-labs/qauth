@@ -10,9 +10,8 @@ import { PasskeyGetScreen } from './passkey/passkey-screen';
 import { RecoveryCodeScreen } from './recovery/recovery-code-screen';
 import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
-import { FactorScreen } from './reset/factor-screen';
 import { ForgotPasswordScreen } from './reset/forgot-password-screen';
-import { isFactorWithoutSwitch, TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -25,6 +24,9 @@ import {
   NEW_PASSWORD_STEP,
   WEBAUTHN_CREATE_STEP,
 } from './sign-up/steps';
+import { TotpSetupScreen } from './totp/setup-screen';
+import { TOTP_SETUP_STEP } from './totp/steps';
+import { TotpScreen } from './totp/totp-screen';
 
 /** What a screen is given: the interaction id of the page's path and the step read. */
 export interface ScreenProps {
@@ -61,7 +63,8 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * passkey-first sign-in, the account's passkey after its password or a
  * recovery code, and the reset's factor page) and `webauthn_create` (a
  * registration's passkey-first offer, and the enrolment, offered or
- * required).
+ * required). The TOTP screens (#654): `totp` (a sign-in's code, and the
+ * reset's factor page) and `totp_setup`.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -76,7 +79,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [RECOVERY_CODES_STEP, RecoveryCodesScreen],
   [PASSWORD_RESET_STEP, ForgotPasswordScreen],
   [WEBAUTHN_GET_STEP, PasskeyGetScreen],
-  [TOTP_STEP, FactorScreen],
+  [TOTP_STEP, TotpScreen],
+  [TOTP_SETUP_STEP, TotpSetupScreen],
 ]);
 
 /**
@@ -94,32 +98,15 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The steps a screen shows in one of their uses alone, by what the read
- * offers beside them: `totp` is a reset's factor page (#645) only with no
- * account switch beside it; a sign-in's second factor, which offers one,
- * shows the error page until the TOTP screens (#654). The passkey steps have
- * a screen in every use (#652).
- */
-const SHOWN_ONLY: ReadonlyMap<string, (alternatives: readonly string[]) => boolean> = new Map([
-  [
-    TOTP_STEP,
-    (alternatives: readonly string[]) => isFactorWithoutSwitch({ step: TOTP_STEP, alternatives }),
-  ],
-]);
-
-/**
  * The screen registered for `step`, or none: none also for a step whose
  * screen needs its params (`NEEDS_PARAMS`) when the read's `params` hold none
- * for it, and for a step a screen shows in one use alone (`SHOWN_ONLY`) when
- * the read's `alternatives` say it is another. Both are required, so the
- * loader, the route and the renderer, which each ask, decide alike.
+ * for it. Both are required, so the loader, the route and the renderer, which
+ * each ask, decide alike.
  */
 export function screenFor(
   step: string,
-  params: StepParams | undefined,
-  alternatives: readonly string[]
+  params: StepParams | undefined
 ): CeremonyScreen | undefined {
   if (NEEDS_PARAMS.has(step) && params?.[step as keyof StepParams] === undefined) return undefined;
-  if (SHOWN_ONLY.get(step)?.(alternatives) === false) return undefined;
   return SCREENS.get(step);
 }

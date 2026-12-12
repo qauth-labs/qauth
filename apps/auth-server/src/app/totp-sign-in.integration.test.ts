@@ -33,6 +33,7 @@ import {
 import { leavePageTarget } from '../testing/leave-page';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
+import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
 
 /**
  * TOTP AS A SECOND FACTOR ON THE HOSTED PAGES (#653; ADR-017 Decisions 7
@@ -672,6 +673,56 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     // The page opened the held ciphertext for its read: Redis keeps the
     // secret nowhere, neither in the interaction record nor beside it.
     await expect(redisHolds(base32Encode(secret))).resolves.toEqual([]);
+
+    // The Interaction API's QR read (#654): the set-up's otpauth URI drawn on
+    // the server as an SVG image, for the owner's browser alone, never kept
+    // by a cache, its secret in no URL and not in the image as text.
+    const owner = { 'sec-fetch-site': 'same-origin', cookie: signIn.jar.header() ?? '' };
+    const personal = await server().inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${signIn.id}/personal`,
+      headers: owner,
+    });
+    expect(personal.statusCode, personal.body).toBe(200);
+    expect(personal.headers['cache-control']).toBe('no-store');
+    const uri = String(
+      (personal.json() as { data: Record<string, Record<string, unknown>> }).data[TOTP_SETUP]?.[
+        'otpauth_uri'
+      ]
+    );
+    expect(uri).toContain(`secret=${base32Encode(secret)}`);
+    const qrUrl = `${INTERACTION_API_PREFIX}/${signIn.id}/qr-code`;
+    expect(qrUrl).not.toContain(base32Encode(secret));
+    const qr = await server().inject({ method: 'GET', url: qrUrl, headers: owner });
+    expect(qr.statusCode, qr.body).toBe(200);
+    expect(qr.headers['content-type']).toBe('image/svg+xml; charset=utf-8');
+    expect(qr.headers['cache-control']).toBe('no-store');
+    const modules = (svg: string) => /<path d="([^"]+)"/.exec(svg)?.[1];
+    const symbol = encodeQrCode(uri);
+    if (symbol === undefined) throw new Error('the URI fits no QR code');
+    expect(modules(qr.body)).toBe(modules(renderQrCodeSvg(symbol, '')));
+    expect(qr.body).not.toContain(base32Encode(secret));
+    const stranger = await server().inject({
+      method: 'GET',
+      url: qrUrl,
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
+    expect(stranger.statusCode).toBe(410);
+    expect(stranger.body).not.toContain('<svg');
+    // The key as text, for manual entry without JavaScript: the same rules.
+    const keyUrl = `${INTERACTION_API_PREFIX}/${signIn.id}/totp-key`;
+    const key = await server().inject({ method: 'GET', url: keyUrl, headers: owner });
+    expect(key.statusCode, key.body).toBe(200);
+    expect(key.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(key.headers['cache-control']).toBe('no-store');
+    expect(key.body).toBe(`${base32Encode(secret)}\n`);
+    const keyStranger = await server().inject({
+      method: 'GET',
+      url: keyUrl,
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
+    expect(keyStranger.statusCode).toBe(410);
+    expect(keyStranger.body).not.toContain(base32Encode(secret));
 
     // A wrong first code binds nothing.
     const refused = await answer(signIn, TOTP_SETUP, { otp: wrongCodeAt(secret, Date.now()) });

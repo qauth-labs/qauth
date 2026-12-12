@@ -131,7 +131,7 @@ describe('"use a recovery code" (#650)', () => {
         })
       );
     // Beside the sign-in's first step, where the code finds an account with no address (#655),
-    // and beside a TOTP code's step, the way its screen (#654) will draw it.
+    // and beside a TOTP code's step, the way its screen (#654) draws it.
     for (const at of [urn('identifier'), urn('totp')]) {
       const html = anotherWay(at);
       const item = only(html, /<li data-method="recovery_code">.*?<\/li>/s);

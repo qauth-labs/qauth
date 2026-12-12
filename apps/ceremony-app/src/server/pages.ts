@@ -116,7 +116,7 @@ export async function loadStartPage(
   switch (result.kind) {
     case 'step': {
       const { interaction } = result;
-      if (screenFor(interaction.step, interaction.params, interaction.alternatives) === undefined) {
+      if (screenFor(interaction.step, interaction.params) === undefined) {
         log('warn', 'the current step has no screen in this ceremony app', {
           traceId,
           step: interaction.step,

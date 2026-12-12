@@ -14,9 +14,11 @@ import {
 import { BadRequestError } from '@qauth-labs/shared-errors';
 import {
   ceremonyPagePath,
+  QR_CODE_LABEL,
   RECOVERY_CODES_CONTENT_DISPOSITION,
   recoveryCodesFile,
   type StepNotice,
+  totpKeyFile,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
@@ -67,6 +69,7 @@ import {
   readInteractionPersonalData,
   readInteractionStep,
   readRecoveryCodes,
+  readTotpSetupKey,
   refuseForbidden,
   type ShownOnceRead,
   switchInteractionUser,
@@ -85,6 +88,7 @@ import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
+import { encodeQrCode, renderQrCodeSvg } from '../helpers/qr-code';
 import { comesFromRealmOrigin, type OriginRule } from '../helpers/realm-origin';
 import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../helpers/realm-url';
@@ -104,7 +108,7 @@ import {
 import { emitUserEvent } from '../helpers/user-events';
 
 /**
- * THE INTERACTION API (#616, ADR-019 Decision 6): the five operations of
+ * THE INTERACTION API (#616, ADR-019 Decision 6): the seven operations of
  * `/interaction/v1-rc.0` (`libs/shared/interaction-contract`), which the
  * ceremony app's pages call and a plain HTML form posts to.
  *
@@ -113,6 +117,8 @@ import { emitUserEvent } from '../helpers/user-events';
  * | `GET  …/{id}`                | the id: the step, its CSRF value, no personal data |
  * | `GET  …/{id}/personal`       | not another origin, the flow cookie          |
  * | `GET  …/{id}/recovery-codes` | not another origin, the flow cookie          |
+ * | `GET  …/{id}/qr-code`        | not another origin, the flow cookie          |
+ * | `GET  …/{id}/totp-key`       | not another origin, the flow cookie          |
  * | `POST …/{id}/answer`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/cancel`         | the realm origin, the flow cookie, the CSRF value |
  *
@@ -169,6 +175,13 @@ import { emitUserEvent } from '../helpers/user-events';
  * and the download (`…/recovery-codes`, a text file for a page without
  * JavaScript) share one take (`readInteractionPersonalData`), and a later
  * read of either gets `410 already_shown`. A `HEAD` takes nothing.
+ *
+ * The TOTP set-up's QR code (#654, `…/qr-code`) is an SVG image of the
+ * step's `otpauth://` URI, drawn here from the personal data, and its key
+ * (`…/totp-key`) is the secret as plain text, which a page without
+ * JavaScript links to for manual entry: the page shows both, and the
+ * ceremony app's server never reads the secret. Another step gets
+ * `410 already_shown`.
  *
  * Every response is `Cache-Control: no-store`, sends no CORS header (the
  * routes are on the `browser` surface, which the CORS plugin never answers)
@@ -854,6 +867,47 @@ export default async function (fastify: FastifyInstance) {
         .header('Content-Type', 'text/plain; charset=utf-8')
         .header('Content-Disposition', RECOVERY_CODES_CONTENT_DISPOSITION)
         .send(recoveryCodesFile(codes));
+    }
+  );
+
+  fastify.get(
+    '/interaction/v1-rc.0/:interactionId/qr-code',
+    {
+      schema: {
+        description: `Draw the QR code of the current step as an SVG image (#654): the \`totp_setup\` step's \`otpauth://\` URI, for a page without JavaScript. Another step gets 410 \`already_shown\`. Needs the flow cookie; refused from another origin. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [403, 410, 429],
+      },
+      config: { surface: 'browser', rateLimit: personalReadRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'unless_absent');
+      const { otpauthUri } = await readTotpSetupKey(request, interactionIdOf(request));
+      const qr = encodeQrCode(otpauthUri);
+      // The step grammar bounds the URI to 1024 characters, which a code holds.
+      if (qr === undefined) throw new Error('the otpauth URI does not fit a QR code');
+      return reply
+        .header('Content-Type', 'image/svg+xml; charset=utf-8')
+        .send(renderQrCodeSvg(qr, QR_CODE_LABEL));
+    }
+  );
+
+  fastify.get(
+    '/interaction/v1-rc.0/:interactionId/totp-key',
+    {
+      schema: {
+        description: `Read the key of the current \`totp_setup\` step as plain text (#654), for manual entry on a page without JavaScript. Another step gets 410 \`already_shown\`. Needs the flow cookie; refused from another origin. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [403, 410, 429],
+      },
+      config: { surface: 'browser', rateLimit: personalReadRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'unless_absent');
+      const { secret } = await readTotpSetupKey(request, interactionIdOf(request));
+      return reply.header('Content-Type', 'text/plain; charset=utf-8').send(totpKeyFile(secret));
     }
   );
 

@@ -1198,6 +1198,41 @@ export async function readRecoveryCodes(
   return codes;
 }
 
+/** The key of a `totp_setup` step, as its personal data holds it (#653, #654). */
+export interface TotpSetupKey {
+  /** The shared secret, 160 bits in base32, unpadded. */
+  readonly secret: string;
+  /** The same secret as an `otpauth://` URI, for the QR code. */
+  readonly otpauthUri: string;
+}
+
+/**
+ * The key of the current `totp_setup` step, for the QR code and the key as
+ * text the Interaction API serves a page without JavaScript (#654): the
+ * step's personal data, opened again from the ciphertext the transaction
+ * holds, as the personal read opens it. Both reads need the flow cookie as
+ * the personal read does, so the secret reaches no one but the browser that
+ * started the interaction.
+ *
+ * @throws {InteractionExpiredError} as {@link readInteractionPersonalData}
+ * @throws {AlreadyShownError} while another step is current
+ */
+export async function readTotpSetupKey(
+  request: FastifyRequest,
+  id: unknown
+): Promise<TotpSetupKey> {
+  const { record } = await locateBound(request, id);
+  if (record.step.name !== TOTP_SETUP_STEP) {
+    throw new AlreadyShownError('No TOTP key is shown for the current step.');
+  }
+  const personal = await shownPersonalData(request, record);
+  const { secret, otpauth_uri: otpauthUri } = personal;
+  if (typeof secret !== 'string' || typeof otpauthUri !== 'string') {
+    throw new Error('the totp_setup step holds no key');
+  }
+  return { secret, otpauthUri };
+}
+
 /** Whether a read took the codes of the `recovery_codes` step `step` (#650). */
 export function recoveryCodesShown(step: Pick<InteractionStep, 'params'>): boolean {
   return step.params['shown'] === true;

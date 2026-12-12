@@ -2,8 +2,7 @@
 # the first factor, the account's TOTP ladder and its hard action, and the totp_setup step that binds a new secret
 # when the MFA policy needs a second factor the account lacks, or a recovery code stood in for a disabled one. Written
 # before the code (status: proposed), as ADR-021 Decision 4 asks of a new core flow. The sign-in engine
-# (flows/core/sign-in) runs it at rule 8; the CER issue adds the screens (ui.yaml), and until then the server-rendered
-# pages /ui/totp and /ui/totp-setup serve the two steps.
+# (flows/core/sign-in) runs it at rule 8; its screens are the ceremony app's TOTP screens (ui.yaml, #654).
 #
 # - Like the sign-in engine, this flow has no screen and no HTTP route of its own: a transport calls the engine once a
 #   round, and every round runs the sign-in's rules up to rule 8 first (the policy, the limiters, the request checks,
@@ -107,6 +106,11 @@ context:
     initial: any
   # Whether the transaction took a recovery code in place of a factor (flows/core/recovery-code).
   codeTaken:
+    values: [false, true]
+    initial: any
+  # Whether the account holds an unused recovery code: the hosted pages offer one beside totp (flows/core/recovery-code),
+  # which the TOTP screen lists under "Try another way" (ui.yaml).
+  recoveryCodeHeld:
     values: [false, true]
     initial: any
   # Whether the realm's or the client's MFA policy requires a second factor of this account.
@@ -213,6 +217,8 @@ guards:
   # password that is not new.
   bindsNew: '(passwordHeld or afterPassword) and not codeSettles'
   disabled: 'totpDisabled'
+  # The TOTP screen's "Try another way" (ui.yaml): a recovery code, on the hosted pages, while the account holds one.
+  recoveryOffered: 'hostedPages and recoveryCodeHeld'
 
 effects:
   # each round starts with nothing done
