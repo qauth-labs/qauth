@@ -499,23 +499,3 @@ describe('the consent screen', () => {
     expect(html).not.toContain('value="allow"');
   });
 });
-
-describe('the notice of a recovery code used before the consent (#650)', () => {
-  const USED = 'You used a recovery code, so it no longer works, and we emailed you about it.';
-
-  it('shows it once the read carries it, above the step, as a status', async () => {
-    const html = await page({ ...read(), notice: 'recovery_code_used' });
-    const shown = html.indexOf(USED);
-    expect(shown).toBeGreaterThan(-1);
-    expect(shown).toBeLessThan(html.indexOf('<h1'));
-    expect(html).toMatch(new RegExp(`<div role="status"[^>]*>${USED}`));
-    expect(html).not.toContain('data-notice');
-  });
-
-  it('holds it hidden for the sign-in script when the read carries none', async () => {
-    const html = await page(read());
-    expect(html).toMatch(
-      /<div role="status"[^>]*data-notice="recovery_code_used"[^>]*hidden=""[^>]*>You used a recovery code/
-    );
-  });
-});

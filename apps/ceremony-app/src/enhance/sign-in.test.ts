@@ -302,6 +302,26 @@ describe('the sign-in script', () => {
       expect(notice('expired').hidden).toBe(true);
     });
 
+    it('shows on the next step that a recovery code the JSON answer took was used, once (#650)', async () => {
+      run(PASSWORD_PAGE, undefined, () =>
+        Response.json({
+          result: 'step',
+          interaction: { step: 'urn:qauth:ia:new_password:v1-rc.0', notice: 'recovery_code_used' },
+        })
+      );
+      submit();
+      await settle();
+      await settle();
+      expect(location.reload).toHaveBeenCalled();
+
+      const USED = '<div role="status" data-notice="recovery_code_used" hidden>Code used</div>';
+      run(USED + PASSWORD_PAGE, undefined);
+      expect(notice('recovery_code_used').hidden).toBe(false);
+      expect(sessionStorage.length).toBe(0);
+      run(USED + PASSWORD_PAGE, undefined);
+      expect(notice('recovery_code_used').hidden).toBe(true);
+    });
+
     it('keeps nothing for a next step with no notice', async () => {
       run(IDENTIFIER_PAGE, undefined, () =>
         Response.json({ result: 'step', interaction: { step: PASSWORD } })
