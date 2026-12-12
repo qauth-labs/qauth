@@ -339,6 +339,13 @@ export type RoundResult =
       readonly offer: StepOffer;
       /** The current step's personal data: at most the identifier the person gave. */
       readonly personal: Readonly<Record<string, unknown>>;
+      /**
+       * The round took a recovery code (#649, #650): the code no longer
+       * works, and the step offered after it may be the set-up of a new
+       * factor. The transport tells the person once, above that step; the
+       * port's mail tells the account. Absent otherwise.
+       */
+      readonly recoveryCodeUsed?: true;
     }
   /**
    * Send the browser to an upstream identity provider (#639): the person

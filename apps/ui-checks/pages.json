@@ -208,6 +208,10 @@
               "path": "/ui/interaction/dXBkYXRlLWJsb2NrbGlzdGVkLWludGVyYWN0aW9uLTM"
             },
             {
+              "name": "recovery-code-used",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLWFmdGVyLWNvZGUtaW50ZXJhY3Q"
+            },
+            {
               "name": "pseudo-locale",
               "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8",
               "locale": "en-XA"

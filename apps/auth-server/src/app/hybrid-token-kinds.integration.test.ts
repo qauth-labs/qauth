@@ -61,9 +61,11 @@ import { REDIS_KEYS } from './constants/redis-keys';
  * reference endpoint serves for it verify with the partners those members
  * name: in the realm JWKS for the token keys, in the SSF JWKS for the event
  * keys. At `/oauth/end-session`, a hint whose post-quantum half verifies ends
- * the session at once; an expired one, one whose signature the realm does not
- * keep (as a forged or pre-hybrid one), and one signed before hybrid signing
- * was on, only name their client, and the person confirms. An ID-JAG from an
+ * the session at once, and so does one signed by a key outside any set, as
+ * before hybrid signing was on, and an expired one whose `sid` is the
+ * browser's session (ADR-022 §5, amended 2026-12-11). One whose signature the
+ * realm does not keep (as a forged one), and an expired one whose `sid` is
+ * another browser's, only name their client, and the person confirms. An ID-JAG from an
  * issuer whose JWKS publishes an ML-DSA key is refused without a valid
  * post-quantum signature.
  *
@@ -644,7 +646,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     }, 60_000);
   });
 
-  describe('an id_token_hint at /oauth/end-session needs its post-quantum half (ADR-022 §5)', () => {
+  describe('an id_token_hint at /oauth/end-session needs the signatures of its key set (ADR-022 §5)', () => {
     let userId = '';
     const email = 'hybrid-hint@example.test';
 
@@ -750,8 +752,8 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 60_000);
 
-    it('asks the person to confirm for an expired hint', async () => {
-      const { jar, sid } = await signedIn();
+    /** A hybrid ID token of {@link RP} for `sid`, once it has expired: its signatures are no longer kept. */
+    async function expiredHint(sid: string): Promise<string> {
       // After the boot: the app's own instance of the module.
       const { issueIdTokenWithSignature } = await import('./helpers/hybrid-token');
       const { token: expired } = await issueIdTokenWithSignature(
@@ -764,8 +766,33 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       await new Promise((resolve) =>
         setTimeout(resolve, Math.max(0, exp * 1000 - Date.now()) + 1_100)
       );
+      return expired;
+    }
+
+    // OpenID Connect RP-Initiated Logout 1.0 §2: the OP SHOULD accept an ID
+    // token whose exp has passed (ADR-022 §5, amended 2026-12-11).
+    it('ends the session at once for an expired hint whose sid is the browser’s session', async () => {
+      const { jar, sid } = await signedIn();
+      const expired = await expiredHint(sid);
+
+      const response = await endSession(jar, {
+        id_token_hint: expired,
+        post_logout_redirect_uri: RETURN_URI,
+        state: 'hint-state',
+      });
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(response.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(await revokedReason(sid)).toBe('sign_out');
+    }, 60_000);
+
+    it('asks the person to confirm for an expired hint whose sid is another browser’s session', async () => {
+      const { sid: elsewhere } = await signedIn();
+      const expired = await expiredHint(elsewhere);
+      const { jar, sid } = await signedIn();
 
       await expectClientOnly(jar, sid, expired);
+      expect(await revokedReason(elsewhere)).toBeNull();
     }, 60_000);
 
     it('asks the person to confirm for a hint whose post-quantum signature the realm does not keep, as for a forged one', async () => {
@@ -779,7 +806,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       await expectClientOnly(jar, sid, idToken);
     }, 60_000);
 
-    it('asks the person to confirm for a hint signed before hybrid signing was on', async () => {
+    it('ends the session at once for a hint signed before hybrid signing was on, by a key outside any set', async () => {
       await bootFresh(false);
       const userIdBefore = await registerPasswordAccount(app(), 'pre-hybrid@example.test');
       await seedClients(userIdBefore);
@@ -792,11 +819,20 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
 
       // The upgrade: hybrid signing on. The realm's keys move to hybrid sets
       // through a published-ahead switch, so the key that signed the hint
-      // still has no set: its hints only name their client.
+      // still has no set: it makes no signature beside its own (`pqc_algs:
+      // []`), and its hint needs none, as its access tokens do (#1195).
       await bootAgain(true);
       expect(app().jwtUtils.isHybridSigningEnabled()).toBe(true);
 
-      await expectClientOnly(jar, sid, idToken);
+      const response = await endSession(jar, {
+        id_token_hint: idToken,
+        post_logout_redirect_uri: RETURN_URI,
+        state: 'hint-state',
+      });
+
+      expect(response.statusCode, response.body).toBe(303);
+      expect(response.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(await revokedReason(sid)).toBe('sign_out');
     }, 120_000);
   });
 

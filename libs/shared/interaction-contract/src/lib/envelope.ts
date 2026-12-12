@@ -277,6 +277,17 @@ export const RESTART_NOTICES = ['code_burned', 'subject_mismatch', 'expired'] as
 
 export type RestartNotice = (typeof RESTART_NOTICES)[number];
 
+/**
+ * Every notice a step read may carry once: why a sign-in is back at its first
+ * step ({@link RESTART_NOTICES}, #1081), or that the answer before it took a
+ * recovery code (`recovery_code_used`, #650): the step after the code says
+ * the code is used up, and that a new second factor may follow. Published as
+ * an extensible enum, so the set may grow within the major version.
+ */
+export const STEP_NOTICES = [...RESTART_NOTICES, 'recovery_code_used'] as const;
+
+export type StepNotice = (typeof STEP_NOTICES)[number];
+
 export const interactionSchema = object(
   {
     step: {
@@ -292,10 +303,10 @@ export const interactionSchema = object(
       'With an `error`: the id the server logged the request that refused the step under, the same as a problem document’s `trace_id` (ADR-019 Decision 7; #1106). The request may be another than the page’s own, such as the upstream provider’s callback that brought the browser back. A page shows it with the error, so an operator can find the failure (ADR-020 §3). Absent without an `error`, and when that request’s id is not one this member can carry.'
     ),
     notice: extensibleEnum(
-      RESTART_NOTICES,
+      STEP_NOTICES,
       '^[a-z][a-z0-9_]{0,63}$',
       64,
-      'Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer that went back to the first step or, after a form post, by the next step read; every later read carries none. Absent otherwise. A page that does not know the value shows the step without it.'
+      'Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it.'
     ),
     alternatives: {
       type: 'array',
