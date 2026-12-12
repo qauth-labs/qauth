@@ -330,6 +330,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Vite 8.4, so the workspace's one Vite moves from 8.3.8 to 8.4.1, with
   Rolldown 1.3.4; Vite builds the developer portal and the ceremony app and
   runs vitest.
+- **The workspace takes its pending minor and patch releases** ([#802]):
+  jose 6.3.0, Nx 24.1.1, `@simplewebauthn/server` 14.1.0, fastify 5.12.8
+  with its plugins, nodemailer 10.6.3 and the rest of the server, UI and
+  tooling packages. Four advisories are fixed on the way, none reachable
+  from QAuth: GHSA-3qgw-9275-xf8w in fastify (a streamed reply outlasting
+  a nonzero `handlerTimeout`, which QAuth does not set),
+  GHSA-w5r8-mmxv-957g in nodemailer (one message's attachments carried
+  into later ones through a transporter's shared defaults; QAuth builds a
+  transport and an attachment list for each message),
+  GHSA-j7qm-jhpc-mj26 in `@fastify/swagger-ui` (its UI hooks skipped on the
+  static route when `baseDir` is set; QAuth sets neither) and
+  GHSA-8c3j-mm64-257c in `@fastify/cors` (a preflight crash with the
+  `onSend` hook, which QAuth does not use). jose now refuses a negative
+  clock tolerance, maximum token age or key-set cache duration and stops
+  inflating a JWE at its output limit, and SimpleWebAuthn checks an
+  android-key attestation's root before its chain. The two release-age
+  exceptions that have matured leave `pnpm-workspace.yaml`.
 
 ## [0.2.11] - 2026-12-11
 
@@ -7389,6 +7406,7 @@ It adds migrations 0068 and 0069.
 [#797]: https://github.com/qauth-labs/qauth/issues/797
 [#799]: https://github.com/qauth-labs/qauth/issues/799
 [#801]: https://github.com/qauth-labs/qauth/issues/801
+[#802]: https://github.com/qauth-labs/qauth/issues/802
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
