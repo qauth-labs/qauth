@@ -17,6 +17,7 @@
     "@opentelemetry/exporter-logs-otlp-http": "catalog:",
     "@opentelemetry/resources": "catalog:",
     "@opentelemetry/sdk-logs": "catalog:",
+    "@prometheus-io/client": "catalog:",
     "@qauth-labs/core-crypto": "workspace:*",
     "@qauth-labs/fastify-plugin-backchannel-logout": "workspace:*",
     "@qauth-labs/fastify-plugin-cache": "workspace:*",
@@ -46,7 +47,6 @@
     "@qauth-labs/ui": "workspace:*",
     "fastify-plugin": "catalog:",
     "jose": "catalog:",
-    "prom-client": "catalog:",
     "tldts": "catalog:",
     "zod": "catalog:"
   },

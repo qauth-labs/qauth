@@ -1,3 +1,4 @@
+import type { Counter } from '@prometheus-io/client';
 import { cachePlugin } from '@qauth-labs/fastify-plugin-cache';
 import { databasePlugin } from '@qauth-labs/fastify-plugin-db';
 import { sessionCacheKey, sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
@@ -9,7 +10,6 @@ import {
   startRedisContainer,
 } from '@qauth-labs/shared-testing';
 import Fastify, { type FastifyInstance } from 'fastify';
-import type { Counter } from 'prom-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { type E2eInfrastructure, startE2eInfrastructure } from '../testing/e2e-harness';

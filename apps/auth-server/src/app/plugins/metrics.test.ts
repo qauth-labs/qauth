@@ -1,8 +1,8 @@
+import { Counter } from '@prometheus-io/client';
 import { getSignatureBackend, resetSignatureBackends } from '@qauth-labs/core-crypto';
 import { bootMlDsaBackend, resetMlDsaBackendBoot } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 import Fastify, { LogController } from 'fastify';
-import { Counter } from 'prom-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({
@@ -162,7 +162,7 @@ describe('event store lag gauge (#457)', () => {
     const res = await app.inject({ method: 'GET', url: '/metrics' });
 
     expect(res.statusCode).toBe(200);
-    // prom-client writes NaN as `Nan`; Prometheus reads either spelling.
+    // The client writes NaN as `Nan`; Prometheus reads either spelling.
     expect(res.body).toMatch(/^qauth_events_oldest_unread_age_seconds\{app="auth-server"\} nan$/im);
     expect(res.body).toContain('qauth_login_attempts_total');
 
