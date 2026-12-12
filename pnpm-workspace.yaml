@@ -631,7 +631,10 @@ catalog:
   # Tailwind classes with prettier-plugin-tailwindcss's algorithm. EXACT pin:
   # it is pre-1.0 and a release can change its output, which `format:check` and
   # CI hold every file to, so a bump is a reviewed change with its reformat.
-  oxfmt: '0.73.0'
+  # 0.81.0 (checked 2026-12-12) formats all 4,189 files exactly as 0.73.0 did;
+  # its breaking changes are to HTML, Vue, Angular and TOML formatting and to
+  # a README with no extension, and the HTML fixtures here come out the same.
+  oxfmt: '0.81.0'
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
   # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
   # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
