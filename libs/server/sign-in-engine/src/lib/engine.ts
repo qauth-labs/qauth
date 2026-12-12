@@ -4,6 +4,7 @@ import {
   createInteractionMapper,
   grammarStep,
   isStepName,
+  type NewPasswordUpdateCause,
   type OfferedStep,
   type ReadAnswer,
   STEP_NAMES,
@@ -2453,13 +2454,19 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * recorded), and is then handed to `write`: the forced update's
      * replacement, a registration's creation (#640) or a reset's replacement
      * (#642), which answers the round's result when it refused, else `null`. Returns the round's result
-     * while the step is pending, or `null` once the password is set.
+     * while the step is pending, or `null` once the password is set. A forced
+     * update names its `cause` (#645), which the step offers beside the
+     * purpose so its screen can say why.
      */
     const askNewPassword = async (
       updates: PasswordUpdates,
       identifier: string,
       purpose: 'update_required' | 'register' | 'reset',
-      write: (password: string, normalization: PasswordNormalization) => Promise<RoundResult | null>
+      write: (
+        password: string,
+        normalization: PasswordNormalization
+      ) => Promise<RoundResult | null>,
+      cause?: NewPasswordUpdateCause
     ): Promise<RoundResult | null> => {
       const minLength = await fromStore('passwordUpdates', async () => {
         const value = await updates.minLength(realmId);
@@ -2476,6 +2483,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         purpose,
         min_length: minLength,
         max_length: PASSWORD_MAX_LENGTH,
+        ...(cause === undefined ? {} : { cause }),
       });
       const offerWith = (reasons?: readonly PasswordRejectionReason[]): StepOffer =>
         Object.freeze({
@@ -3791,6 +3799,17 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         current.requiredActions.includes('update_password')) &&
       current.factors.some((factor) => factor.type === 'password');
     /**
+     * Why the update is due, as its step says it (#645): a listed password
+     * first, then who asked for the account's required action. None when the
+     * account no longer holds the action (another sign-in replaced the
+     * password meanwhile) or its store names no known source.
+     */
+    const updateCause = (current: SignInAccount): NewPasswordUpdateCause | undefined => {
+      if (state.transaction.breachedPassword === true) return 'breached';
+      if (!current.requiredActions.includes('update_password')) return undefined;
+      return current.updatePasswordSource;
+    };
+    /**
      * The forced password update (#635; ADR-017 Decision 4, rule 8, decided
      * 2026-10-23), once every factor the sign-in needs is proved. The
      * password alone never sets a new one: an account with a factor beyond
@@ -3845,7 +3864,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
             );
           }
           return ended('new_password', reason);
-        }
+        },
+        updateCause(current)
       );
     };
 

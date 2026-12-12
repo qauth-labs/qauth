@@ -26,6 +26,7 @@ import type {
   PasswordUpdates,
   PasswordVerifier,
   RequiredAction,
+  RequiredActionSource,
   SessionEpochReader,
   SignInAccount,
   SignInAuditRecord,
@@ -83,6 +84,8 @@ export interface FakeAccount {
   readonly others: readonly BoundFactor[];
   /** The required actions it holds (#635); none when absent. */
   readonly requiredActions?: readonly RequiredAction[];
+  /** Who asked for its `update_password` action (#645), when it holds one; none when absent. */
+  readonly updatePasswordSource?: RequiredActionSource;
 }
 
 /** An account directory over a map of normalised identifiers, recording each read. */
@@ -123,6 +126,10 @@ export class FakeDirectory implements AccountDirectory {
         ...account.others,
       ],
       requiredActions: [...(account.requiredActions ?? [])],
+      ...(account.updatePasswordSource === undefined ||
+      !(account.requiredActions ?? []).includes('update_password')
+        ? {}
+        : { updatePasswordSource: account.updatePasswordSource }),
       // The password credential's identifier, as the server's directory reads it (#651).
       ...(account.password === null ? {} : { identifier }),
     };

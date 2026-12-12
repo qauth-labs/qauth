@@ -53,6 +53,8 @@ function stubStores(
     grants: unknown[];
     disabledAt: number | null;
     actions: string[];
+    /** The `source` of each row of `actions`, by index; `admin` where none is named. */
+    actionSources: string[];
   }> = {}
 ) {
   const state = {
@@ -67,6 +69,7 @@ function stubStores(
     grants: [] as unknown[],
     disabledAt: null as number | null,
     actions: [] as string[],
+    actionSources: [] as string[],
     ...overrides,
   };
   const calls: string[] = [];
@@ -136,7 +139,10 @@ function stubStores(
     userRequiredActions: {
       listForUser: async (realmId, userId) => {
         calls.push(`actions:${realmId}:${userId}`);
-        return state.actions.map((action) => ({ action }));
+        return state.actions.map((action, index) => ({
+          action,
+          source: state.actionSources[index] ?? 'admin',
+        }));
       },
     },
   };
@@ -221,6 +227,26 @@ describe('the repository account directory', () => {
     const before = stubStores({ actions: ['update_password'] });
     await createRepositoryAccountDirectory(before.repos, log()).findByIdentifier(REALM, IDENTIFIER);
     expect(before.calls.some((call) => call.startsWith('actions:'))).toBe(false);
+  });
+
+  it('names who asked for the password update, from its first row (#645)', async () => {
+    const read = async (actions: string[], actionSources: string[]) =>
+      createRepositoryAccountDirectory(
+        stubStores({ actions, actionSources }).repos,
+        log()
+      ).findByUserId(REALM, USER);
+    expect((await read(['update_password'], ['user_report']))?.updatePasswordSource).toBe(
+      'user_report'
+    );
+    expect(
+      (await read(['setup_mfa', 'update_password'], ['user_report', 'admin']))?.updatePasswordSource
+    ).toBe('admin');
+    // A source the engine does not know names none; the action still counts.
+    const unknown = await read(['update_password'], ['someone_else']);
+    expect(unknown?.requiredActions).toEqual(['update_password']);
+    expect(unknown).not.toHaveProperty('updatePasswordSource');
+    // No update asked for: no source.
+    expect(await read(['setup_mfa'], ['admin'])).not.toHaveProperty('updatePasswordSource');
   });
 
   it('reads the proved account as unverified while its password credential is (#638)', async () => {
