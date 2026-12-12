@@ -449,7 +449,11 @@ page with the design system (#650):
 
 - `GET /ui/recovery-code/{interactionId}`: "Use a recovery code", one field,
   with "That code did not work" after a refused one (the same for a wrong
-  code, a used one and one of another set).
+  code, a used one and one of another set). The step after a taken code
+  carries the step read's `notice` `recovery_code_used` once, and the
+  ceremony app says above it that the code was used and that a new second
+  factor may be needed. A code that completes the sign-in leaves no step:
+  the mail "a recovery code was used" alone says it.
 - `GET /ui/recovery-codes/{interactionId}`: "Save your recovery codes", the
   ten codes of a new set and a confirmation that they are saved. The codes
   are shown only to the browser whose flow cookie binds the interaction, and

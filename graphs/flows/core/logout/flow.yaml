@@ -29,7 +29,9 @@ domain: qauth
 title: Sign the browser out at an app's request, and send it back to the app
 summary: >-
   An app sends the browser to /oauth/end-session with an id_token_hint, its client_id, a post_logout_redirect_uri and
-  state, all optional. QAuth checks the hint's signature and issuer and accepts it expired. A return URI must be one
+  state, all optional. QAuth checks the hint's signature and issuer and accepts it expired; with hybrid signing on, a
+  hint of a key set whose post-quantum signatures do not verify names only its client, and the browser's own session
+  its sid names once it has expired (ADR-022 §5, amended 2026-12-11). A return URI must be one
   the app registered, matched exactly, for the client the hint or client_id names; otherwise QAuth shows an info page,
   ends nothing and never redirects. When the hint names the account of the browser's session and, by its sid, that
   session, the session ends at once: its rows, its cookie and its registry rows go, and the session's end reaches the
@@ -106,14 +108,27 @@ context:
       wellFormed: 'every parameter is given at most once and within its bound; the POST body is a form'
       malformed: 'a parameter is repeated or over its bound, or the POST body is not a form'
   hint:
-    values: [absent, valid, expired, invalid]
+    values: [absent, valid, expired, expiredOfSet, classicalOnly, invalid]
     initial: any
     say:
       absent: 'the request carries no id_token_hint'
       valid: >-
-        an ID token this realm issued: its signature verifies with a key of the realm's token keys (EdDSA or RS256), its
-        iss is the realm's issuer, its typ is an ID token's, and it has not expired
-      expired: 'as valid, except that its exp has passed: it is accepted (RP-Initiated Logout 1.0 §2)'
+        an ID token this realm issued: its signature verifies with a key of the realm's token keys (EdDSA, ES384 or
+        RS256), its iss is the realm's issuer, its typ is an ID token's, and it has not expired; with hybrid signing on,
+        every signature of its key's set verifies too: none beside the classical one for a key outside any set
+        (pqc_algs []), else its post-quantum signatures against the ones the server kept (ADR-022 §5)
+      expired: >-
+        as valid, except that its exp has passed, and it needs no kept signature: hybrid signing is off, or its key
+        belongs to no set; it is accepted (RP-Initiated Logout 1.0 §2)
+      expiredOfSet: >-
+        with hybrid signing on, an expired hint of a key of a key set whose classical signature, issuer and typ verify:
+        the server kept its post-quantum signatures only until its exp. It names its client, and the browser's own
+        session its sid names (§2; ADR-022 §5, amended 2026-12-11), and no logout-only session
+      classicalOnly: >-
+        with hybrid signing on, a hint of a key of a key set that has not expired and whose classical signature, issuer
+        and typ verify, but whose post-quantum signatures do not verify against the ones the server kept: signed while
+        hybrid signing was off, forged, or the store cannot be read. It names its client, as client_id would, and nothing else
+        (ADR-022 §5)
       invalid: >-
         anything else: not a JWT, another algorithm, no key of this realm verifies it, another issuer, an access token
         or another token type, or malformed claims; it counts as no hint
@@ -211,7 +226,12 @@ context:
   interactionOpen: { values: [false, true], initial: false }
 
 guards:
-  hintValid: "hint in ['valid', 'expired']"
+  # a hint that names its client: its classical signature, issuer and typ verify
+  hintValid: "hint in ['valid', 'expired', 'expiredOfSet', 'classicalOnly']"
+  # a hint that names the browser's session of its sid (ADR-022 §5, amended 2026-12-11)
+  hintNamesSession: "hint in ['valid', 'expired', 'expiredOfSet']"
+  # a hint that names a logout-only session of its sid, which no browser holds
+  hintNamesLogoutOnly: "hint in ['valid', 'expired']"
   canReturn: "returnTo == 'registered'"
   canOfferReturn: "returnTo == 'registeredUnvetted'"
   canReturnAtFinish: "returnTo in ['registered', 'registeredUnvetted'] and recheck == 'kept'"
@@ -318,7 +338,9 @@ states:
     title: Verify the id_token_hint, and accept it expired
     description: >-
       With the realm's token keys and issuer, as the realm's ID tokens are signed. A hint that does not verify is
-      logged and counts as no hint: it names no client and no account, and the request goes on without it.
+      logged and counts as no hint: it names no client and no account, and the request goes on without it. With hybrid
+      signing on, the signatures of its key's set are checked too (ADR-022 §5): a hint of a key set whose post-quantum
+      signatures do not verify names its client, and, once expired, the browser's own session its sid names.
     always:
       - target: checkingClient
         say: 'the hint is read, or counted as absent'
@@ -365,7 +387,7 @@ states:
       used whose sid names a live one of its account ends it at once, on the hint alone: only the app holds that ID
       token. The browser's own session is then found as for any request.
     always:
-      - guard: "logoutOnly == 'named' and hintValid and account != 'hinted'"
+      - guard: "logoutOnly == 'named' and hintNamesLogoutOnly and account != 'hinted'"
         target: endingLogoutOnlySession
         say: "the hint's sid names a live logout-only session of its account"
       - target: findingSession
@@ -431,7 +453,7 @@ states:
       - guard: "account == 'none'"
         target: recordingNoSession
         say: 'the browser holds no live session: nothing to end'
-      - guard: "account == 'hinted' and hintValid"
+      - guard: "account == 'hinted' and hintNamesSession"
         target: endingSession
         say: "the valid hint names the session's account: no confirmation is asked"
       - target: startingConfirm
@@ -1293,7 +1315,7 @@ states:
 
 assertions:
   - id: nothing-ends-unless-the-hint-or-the-person-says-so
-    never: "sessionEnded and not ((hintValid and account == 'hinted') or confirmed)"
+    never: "sessionEnded and not ((hintNamesSession and account == 'hinted') or confirmed)"
     say: >-
       A session ends only when a valid hint names its account or the person confirmed the sign-out: a request with no
       valid hint, such as a cross-site image tag, ends nothing
@@ -1339,7 +1361,7 @@ assertions:
     never: "interactionOpen and account == 'none'"
     say: 'The confirm step is shown only to a browser that is signed in'
   - id: a-logout-only-session-ends-only-on-its-hint
-    never: "logoutOnlyEnded and not (hintValid and logoutOnly == 'named')"
+    never: "logoutOnlyEnded and not (hintNamesLogoutOnly and logoutOnly == 'named')"
     say: >-
       A logout-only session (#1144) ends here only when a valid hint of a usable client names it by its sid: no
       cookie and no confirmation step reaches it

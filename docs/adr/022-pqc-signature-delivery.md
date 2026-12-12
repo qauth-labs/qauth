@@ -169,6 +169,14 @@
 > - **Neutral.** Every `SIGNING_ALGORITHM_MODE` that names an ML-DSA set enables ML-DSA-44 as well, which signs only plain tokens.
 >
 > **Amendment (2026-12-08, #1195): a verifier requires the signatures of the set of the token's own key.** This record's rule, that a verifier requires the post-quantum signatures once the issuer publishes their keys, refuses the classical tokens a realm signs while it waits for its first set. #1195 pre-publishes that set ([ADR-005](./005-pqc-hybrid-signing.md), its 2026-12-08 amendment). The realm JWKS therefore names the set of each classical token key in a `pqc_algs` member, and `@qauth-labs/resource-guard`, with its `pqc` policy unset, requires the signatures that member names for the key that verified the token. It requires the hash-based signature when the member names an SLH-DSA algorithm. A key outside any set carries `[]`, and its tokens need no post-quantum signature. A JWKS without the member keeps this record's rule. A token of a set is held to every signature of its set, as before.
+>
+> **Amendment (2026-12-11, d-1210-34): an `id_token_hint` counts as OpenID Connect RP-Initiated Logout 1.0 §2 asks, within §5.** §5 made a hint that passes the classical check alone count only as naming its client. With hybrid signing on by default (0.2.11), that took in two hints that are no forgeries, and nearly every app-initiated logout asked the person to confirm: a hint signed by a key outside any set, as a realm's ID tokens are until it moves to its set, and an expired hint, whose post-quantum signatures the server keeps only until its `exp`. `openid-connect-rpinitiated-1_0@live §2` says "The OP SHOULD accept ID Tokens when the RP identified by the ID Token's aud claim and/or sid claim has a current session or had a recent session at the OP, even when the exp time has passed". The maintainer decided on 2026-12-11:
+>
+> - **A hint of a key outside any set is fully verified**, expired or not, RS256 included. That key makes no signature beside its classical one: the realm JWKS publishes it with `pqc_algs: []`, and the 2026-12-08 amendment above accepts its tokens with the classical signature alone. The hint is held to the signatures of the set of its own key, as an access token is.
+> - **An expired hint of a key of a set names the browser's own session its `sid` names**: the session ends at once when it is a live session of the hint's account in this browser's session cookie and the hint's client may still be used. It names nothing else: no logout-only session (#1144), which no browser holds, and no account for the confirm step.
+> - **A hint of a key of a set that has not expired** still needs its post-quantum signatures, as §5 says.
+>
+> **Why the expired hint may name the browser's session.** Its post-quantum signatures are gone, so a forger of its classical signature can mint one. That forger must also know the `sid` and the `sub` of a session in the victim's browser, and then signs the browser out of that one session without asking: what the app the session signed in to may do with its own ID token. It can end no logout-only session and choose no account. The person's confirmation guarded only against that unasked sign-out, and §2 asks the OP to accept the hint.
 
 ## Context
 
@@ -351,7 +359,9 @@ channel.
   signed before hybrid signing was on, or forged) counts only as naming its client, like a
   `client_id` parameter: the server picks among that client's registered return URIs, asks the
   user to confirm the logout, and selects no session from it. A forged hint can therefore do
-  nothing that a `client_id` parameter cannot.
+  nothing that a `client_id` parameter cannot. **[Amended on 2026-12-11: a hint of a key outside any
+  set is fully verified, and an expired hint of a set names the browser's own session its `sid`
+  names; see the amendment of that date above.]**
 
 ### 6. Refused, not deferred
 

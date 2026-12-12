@@ -127,7 +127,7 @@ describe('the identifier screen', () => {
   it('shows why the sign-in started again, naming no account', async () => {
     const html = await page(read('identifier', { notice: 'expired' }));
     expect(html).toContain('The sign-in took too long, so it started again.');
-    expect(html).not.toContain('data-restart-notice');
+    expect(html).not.toContain('data-notice');
     const unknown = await page(read('identifier', { notice: 'not_a_notice' }));
     expect(unknown).toContain('>Sign in</h1>');
   });
@@ -136,11 +136,11 @@ describe('the identifier screen', () => {
     const html = await page(read('identifier'));
     for (const code of ['code_burned', 'subject_mismatch', 'expired']) {
       expect(html).toMatch(
-        new RegExp(`<div role="status"[^>]*data-restart-notice="${code}"[^>]*hidden=""`)
+        new RegExp(`<div role="status"[^>]*data-notice="${code}"[^>]*hidden=""`)
       );
     }
     const password = await page(read('password'));
-    expect(password).not.toContain('data-restart-notice');
+    expect(password).not.toContain('data-notice');
   });
 
   it('holds the throttled and unavailable messages hidden in its form, for the script', async () => {

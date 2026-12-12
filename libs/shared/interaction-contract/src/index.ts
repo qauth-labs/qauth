@@ -2,6 +2,8 @@ export {
   isTraceId,
   RESTART_NOTICES,
   type RestartNotice,
+  STEP_NOTICES,
+  type StepNotice,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
 } from './lib/envelope';

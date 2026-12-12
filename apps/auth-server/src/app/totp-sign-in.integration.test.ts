@@ -764,6 +764,30 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     ]);
   });
 
+  it('says once, above the set-up the code leads to, that a recovery code was used (#650)', async () => {
+    const userId = await passwordAccount();
+    await bindTotp(userId, { recovery: false });
+    const issued = await recoveryCodes().issue({ realmId, userId });
+    if (issued === null) throw new Error('no set issued');
+    expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+    policy = POLICY_REQUIRED;
+
+    const signIn = await atTotpStep(IP_A);
+    expect((await read(signIn.id)).alternatives).toContain(RECOVERY_CODE);
+    const taken = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: issued.codes[0] as string,
+    });
+    expect(taken.statusCode, taken.body).toBe(303);
+    // A code never satisfies the policy: a new second factor follows, and
+    // its first read says the code was used, once (ADR-017 Decision 8).
+    expect(await read(signIn.id)).toMatchObject({
+      step: TOTP_SETUP,
+      notice: 'recovery_code_used',
+    });
+    expect(await read(signIn.id)).not.toHaveProperty('notice');
+    await mailedWith(EMAIL, 'recovery_code_used', 1);
+  });
+
   it('never binds a TOTP to an unclaimed account', async () => {
     policy = POLICY_REQUIRED;
     const email = 'totp-unclaimed@example.test';
