@@ -1,0 +1,15 @@
+{
+  "page": "ceremony-app/passkey-enrol",
+  "description": "\"Not now\" on the passkey offered after a sign-in, with JavaScript off (#652): the page says passkeys cannot be created here, and \"Not now\" posts the step with no response, which declines the offer; the stub Interaction API sends the browser on to the client.",
+  "steps": [
+    { "goto": "/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtb2ZmZXJlZC1vZi0zMmI" },
+    {
+      "expect": {
+        "heading": "Sign in faster next time",
+        "text": "This browser cannot create passkeys here, or JavaScript is off. Choose Not now to continue."
+      }
+    },
+    { "submit": "Not now" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

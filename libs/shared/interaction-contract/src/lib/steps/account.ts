@@ -279,7 +279,17 @@ export const webauthnCreate = defineStep({
     },
     ['user', 'excludeCredentials']
   ),
-  answer: closedObject({ webauthn_response: webauthnResponse(16384, 'attestation') }, []),
+  answer: closedObject(
+    {
+      webauthn_response: webauthnResponse(16384, 'attestation'),
+      nickname: displayText(
+        'account',
+        64,
+        'The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters.'
+      ),
+    },
+    []
+  ),
   errors: ['invalid_credentials'],
   amr: [],
   example: {

@@ -269,6 +269,21 @@ describe('a registration by passkey', () => {
     });
   });
 
+  it('names the passkey of the new account as the answer named it (#652)', async () => {
+    const built = build();
+    const ctx = registering(built);
+    const first = await built.engine.advance(null, null, ctx);
+    await built.engine.advance(
+      kept(first),
+      answer('webauthn_create', {
+        webauthn_response: fakeRegistration(NEW_PASSKEY, paramsOf(first, 'webauthn_create')),
+        nickname: 'My phone',
+      }),
+      ctx
+    );
+    expect(built.passkeys.passkeys.get(NEW_PASSKEY)).toMatchObject({ nickname: 'My phone' });
+  });
+
   it('shows a new set, and completes nothing, while the codes are not confirmed', async () => {
     const built = build();
     const ctx = registering(built);

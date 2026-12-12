@@ -934,7 +934,9 @@ export interface PasskeyCeremonies {
   /**
    * Take the ceremony under `key` and verify the registration `response`,
    * without binding it. `userId` is the account the ceremony was started
-   * for; none for a registration's (#655).
+   * for; none for a registration's (#655). `nickname` is the name the person
+   * gave the new passkey in the same answer (#652), which the verified
+   * registration carries to its binding, normalised; absent, it has none.
    */
   verifyRegistration(input: {
     readonly realmId: string;
@@ -942,6 +944,7 @@ export interface PasskeyCeremonies {
     readonly key: string;
     readonly userId?: string;
     readonly response: string;
+    readonly nickname?: string;
   }): Promise<PasskeyRegistration>;
   /**
    * Bind a registration {@link verifyRegistration} verified to `userId`, while

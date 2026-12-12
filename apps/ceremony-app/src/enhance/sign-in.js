@@ -19,7 +19,7 @@
     // No storage: no notice.
   }
   // Who is signing in: the step's personal data, which needs the flow cookie.
-  fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  window.qauthPersonal = fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
     .then((r) => r.json())
     .then(({ step, data }) => {
       const own = data[step] || {};
@@ -30,6 +30,7 @@
         else el.textContent = value;
         el.closest('[data-personal-line]')?.removeAttribute('hidden');
       }
+      return own;
     })
     .catch(() => {
       // No personal data: the page stays as the server drew it.

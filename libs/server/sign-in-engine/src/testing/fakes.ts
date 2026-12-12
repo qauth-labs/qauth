@@ -422,7 +422,11 @@ export class FakeRegistrations implements AccountRegistrations {
     readonly clientId: string;
     readonly registration: string;
   }): Promise<AccountRegistration> {
-    const held = JSON.parse(input.registration) as { id?: unknown; userId?: unknown };
+    const held = JSON.parse(input.registration) as {
+      id?: unknown;
+      userId?: unknown;
+      nickname?: unknown;
+    };
     if (typeof held.id !== 'string' || held.userId !== undefined) {
       throw new Error('not the registration of a new account');
     }
@@ -437,7 +441,12 @@ export class FakeRegistrations implements AccountRegistrations {
         userId,
       })
     );
-    this.passkeys?.passkeys.set(held.id, { id: held.id, userId, disabled: false });
+    this.passkeys?.passkeys.set(held.id, {
+      id: held.id,
+      userId,
+      disabled: false,
+      ...(typeof held.nickname === 'string' ? { nickname: held.nickname } : {}),
+    });
     this.directory.accounts.set(`passkey:${userId}`, {
       userId,
       enabled: true,

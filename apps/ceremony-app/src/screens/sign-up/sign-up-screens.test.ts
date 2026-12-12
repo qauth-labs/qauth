@@ -11,6 +11,7 @@ vi.mock('../../enhance/scripts', () => ({
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
   RECOVERY_CODES_SCRIPT_URL: '/ui/assets/recovery-codes-R3c0v3ry.js',
+  PASSKEY_SCRIPT_URL: '/ui/assets/passkey-P4ssK3yS.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
@@ -155,23 +156,14 @@ describe('the sign-up start', () => {
     expect(html).toContain(`href="${TERMS}"`);
   });
 
-  it('shows the error page for a passkey creation that is no registration', async () => {
-    const html = await page(read('webauthn_create', { alternatives: [urn('password')] }));
+  it('shows the enrolment page, not the sign-up start, for a passkey creation that is no registration', async () => {
+    const html = await page(read('webauthn_create'));
     expect(formsAnswering(html, 'identifier')).toEqual([]);
     expect(html).not.toContain('Create your account');
-    // The error page's own copy button, and none of the step's scripts.
-    expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
-  });
-
-  it('logs a missing screen for a passkey creation only when it is no registration', async () => {
-    const logged = async (alternatives: string[]) => {
-      const app = createTestApp(() => json(200, read('webauthn_create', { alternatives })));
-      await app.fetch(START_PAGE);
-      return app.logged.map(({ message }) => message);
-    };
-    expect(await logged([urn('identifier'), urn('sign_in')])).toEqual([]);
-    expect(await logged([urn('password')])).toEqual([
-      'the current step has no screen in this ceremony app',
+    expect(html).toContain('>Create a new passkey</h1>');
+    expect(scripts(html)).toEqual([
+      '/ui/assets/sign-in-S1gN1nHa.js',
+      '/ui/assets/passkey-P4ssK3yS.js',
     ]);
   });
 });

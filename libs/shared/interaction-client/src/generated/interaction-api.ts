@@ -545,6 +545,8 @@ export interface WebauthnCreateAnswer {
   csrf: Csrf;
   /** The registration response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3). */
   webauthn_response?: string;
+  /** The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters. */
+  nickname?: string;
 }
 
 export interface WebauthnCreatePersonalData {

@@ -19,7 +19,7 @@
  *   beside it: "Forgot password?" and "Create account". "Try another way"
  *   lists a recovery code there, which finds an account with no address
  *   whose passkey was lost (#655); the password is never beside the
- *   identifier step, and a passkey has no screen until #652.
+ *   identifier step.
  * - `PASSWORD_RESET_OFFERED_ID`, at the password step with "Forgot
  *   password?" (`password_reset`) beside it, as the engine offers it while
  *   the realm lets the client reset (#645).
@@ -71,6 +71,21 @@
  * - An account's verification after its first right password (#638):
  *   `VERIFY_CODE_ID`, the six-digit code step with "Not you?" beside it, and
  *   `VERIFY_CODE_EXPIRED_ID`, the same step after an expired code.
+ * - The passkey screens (#652), each passkey's options for the RP ID
+ *   `localhost`, which a browser at `http://localhost:4430` (the front, by
+ *   name) can use, and a page at `127.0.0.1` cannot: `PASSKEY_FIRST_ID`, the
+ *   passkey-first sign-in, with the password, the address, a recovery code,
+ *   "Forgot password?" and "Create account" beside it, and
+ *   `PASSKEY_FIRST_REFUSED_ID`, the same after a refused passkey;
+ *   `PASSWORD_PASSKEY_ID`, the password step with the passkey beside it;
+ *   `PASSKEY_ACCOUNT_ID`, a passkey-bound account's passkey after its
+ *   password, with "Not you?" and a recovery code beside it;
+ *   `PASSKEY_ALONE_ID`, the passkey alone, as after a recovery code bound a
+ *   new one (#655); `ENROL_ID`, the passkey offered after a sign-in, and
+ *   `ENROL_REFUSED_ID`, the same after a refused one; and
+ *   `ENROL_REQUIRED_ID`, the new passkey a recovery code binds in place of
+ *   a lost one, which nothing skips. `PASSKEY_OFFER_ID` (above) holds the
+ *   registration's creation options.
  * - The bot challenge (#643): `CHALLENGE_ID`, the built-in proof of work,
  *   `CHALLENGE_FAILED_ID`, the same step after a refused answer, with a new
  *   puzzle, and `CHALLENGE_HOSTED_ID`, a hosted provider the reference app
@@ -139,7 +154,22 @@
  * - The reset's factor: the TOTP code `135790` goes on to the reset's new
  *   password, any other is refused (`RESET_TOTP_REFUSED_ID`); a recovery
  *   code there goes on to the reset's new password as well, used once as
- *   below. The passkey has no screen to answer it (#652).
+ *   below, and so does the account's passkey.
+ * - A passkey (#652): the stub reads the response as the browser made it,
+ *   not its signature: a response whose client data names the read's
+ *   challenge, the ceremony's type and an origin on `localhost`, and, for a
+ *   sign-in, authenticator data for the RP ID `localhost` with user presence
+ *   and user verification, is right; any other is refused, on the page's
+ *   refused state where it has one. A right passkey signs in, which sends
+ *   the browser to the client; an offered passkey created, and the
+ *   registration's, lead to a new set of recovery codes
+ *   (`RECOVERY_CODES_ID`); the new passkey a recovery code binds leads to
+ *   the passkey alone (`PASSKEY_ALONE_ID`). An answer with no response
+ *   declines the offered passkey, which sends the browser to the client,
+ *   and is refused (`400`) where the passkey is required; a name longer
+ *   than 64 characters is refused (`400`).
+ * - "Cancel sign-in" (`/cancel`) sends the browser to the client with
+ *   `access_denied`, as the API does.
  * - The new password: shorter than 15 characters is refused as `too_short`,
  *   longer than 64 as `too_long`, `password1234567890` as `blocklisted` and
  *   `aaaaaaaaaaaaaaaa` as `too_weak`; any other goes to the client. A
@@ -227,6 +257,22 @@ export const SIGN_UP_ID = 'c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0';
 
 /** An interaction at a registration that starts with a passkey, the address step beside it. */
 export const PASSKEY_OFFER_ID = 'cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8';
+
+/** The passkey-first sign-in (#652), and the same after a refused passkey. */
+export const PASSKEY_FIRST_ID = 'cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU';
+export const PASSKEY_FIRST_REFUSED_ID = 'cGFzc2tleS1maXJzdC1yZWZ1c2VkLW9mLTMyLWJ5dGU';
+
+/** The password step with the passkey beside it: a sign-in with a `login_hint` (#652). */
+export const PASSWORD_PASSKEY_ID = 'cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI';
+
+/** A passkey-bound account's passkey after its password, and the passkey alone (#652). */
+export const PASSKEY_ACCOUNT_ID = 'cGFzc2tleS1hY2NvdW50LWludGVyYWN0aW9uLW9mMzI';
+export const PASSKEY_ALONE_ID = 'cGFzc2tleS1hbG9uZS1pbnRlcmFjdGlvbi1vZi0zMi0';
+
+/** The passkey offered after a sign-in, the same after a refused one, and a required one (#652). */
+export const ENROL_ID = 'cGFzc2tleS1lbnJvbG1lbnQtb2ZmZXJlZC1vZi0zMmI';
+export const ENROL_REFUSED_ID = 'cGFzc2tleS1lbnJvbG1lbnQtcmVmdXNlZC1vZi0zMmI';
+export const ENROL_REQUIRED_ID = 'cGFzc2tleS1lbnJvbG1lbnQtcmVxdWlyZWQtb2YzMmI';
 
 /** An interaction at a registration's code step, for a new address. */
 export const SIGN_UP_CODE_ID = 'c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0';
@@ -416,7 +462,42 @@ const RECOVERY_CODE = step('recovery_code');
 const RECOVERY_CODES_STEP = step('recovery_codes');
 const PASSWORD_RESET = step('password_reset');
 const WEBAUTHN_GET = step('webauthn_get');
+const WEBAUTHN_CREATE = step('webauthn_create');
 const TOTP = step('totp');
+
+/**
+ * The RP ID of every passkey the stub asks for: a browser at
+ * `http://localhost:4430` can use it, as an IP address is never an RP ID.
+ */
+export const PASSKEY_RP_ID = 'localhost';
+
+/** The challenge of every passkey ceremony the stub asks for. */
+const PASSKEY_CHALLENGE = 'c3R1Yi1wYXNza2V5LWNoYWxsZW5nZS1vZi0zMi1ieXQ';
+
+/** A sign-in ceremony's params, as the engine makes them (`webauthn_get`). */
+const ASSERTION_PARAMS = {
+  challenge: PASSKEY_CHALLENGE,
+  rpId: PASSKEY_RP_ID,
+  timeout: 300000,
+  userVerification: 'required',
+};
+
+/** A registration ceremony's creation options, as the engine makes them (`webauthn_create`). */
+const CREATION_OPTIONS = {
+  challenge: PASSKEY_CHALLENGE,
+  rp: { id: PASSKEY_RP_ID, name: 'Example realm' },
+  pubKeyCredParams: [
+    { type: 'public-key', alg: -8 },
+    { type: 'public-key', alg: -7 },
+    { type: 'public-key', alg: -257 },
+  ],
+  timeout: 300000,
+  authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+  attestation: 'none',
+};
+
+/** The user handle of the account a passkey is created for, as base64url. */
+const USER_HANDLE = 'c3R1Yi1wYXNza2V5LXVzZXItaGFuZGxlLW9mLTMyYi0';
 
 /** A refused answer's trace id, as the reads carry it. */
 const TRACE_ID = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
@@ -635,16 +716,27 @@ function resetCodeRead(
 /** A reset's factor step: `name` with a recovery code beside it, and no email code. */
 function factorRead(name: 'webauthn_get' | 'totp', extra: Record<string, unknown> = {}): StepRead {
   return stepRead(name, 'enabled', ['recovery_code'], {
-    params:
-      name === 'totp'
-        ? { [TOTP]: { digits: 6 } }
-        : {
-            [WEBAUTHN_GET]: {
-              challenge: 'c3R1Yi1wYXNza2V5LWNoYWxsZW5nZS1vZi0zMi1ieXQ',
-              rpId: '127.0.0.1',
-              userVerification: 'required',
-            },
-          },
+    params: name === 'totp' ? { [TOTP]: { digits: 6 } } : { [WEBAUTHN_GET]: ASSERTION_PARAMS },
+    ...extra,
+  });
+}
+
+/** A `webauthn_get` step read with `alternatives` beside it (#652). */
+function assertionRead(alternatives: readonly string[], extra: Record<string, unknown> = {}) {
+  return stepRead('webauthn_get', 'enabled', alternatives, {
+    params: { [WEBAUTHN_GET]: ASSERTION_PARAMS },
+    ...extra,
+  });
+}
+
+/** A `webauthn_create` step read, offered or required, with `alternatives` beside it (#652). */
+function creationRead(
+  optional: boolean,
+  alternatives: readonly string[] = [],
+  extra: Record<string, unknown> = {}
+): StepRead {
+  return stepRead('webauthn_create', 'enabled', alternatives, {
+    params: { [WEBAUTHN_CREATE]: { optional, options: CREATION_OPTIONS } },
     ...extra,
   });
 }
@@ -705,7 +797,29 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [PATHS_ID, stepRead('identifier', 'enabled', ['password_reset', 'recovery_code', 'register'])],
   ...CONSENT_READS,
   [SIGN_UP_ID, stepRead('identifier', 'enabled', ['sign_in'])],
-  [PASSKEY_OFFER_ID, stepRead('webauthn_create', 'enabled', ['identifier', 'sign_in'])],
+  [PASSKEY_OFFER_ID, creationRead(false, ['identifier', 'sign_in'])],
+  [
+    PASSKEY_FIRST_ID,
+    assertionRead(['password', 'identifier', 'recovery_code', 'password_reset', 'register']),
+  ],
+  [
+    PASSKEY_FIRST_REFUSED_ID,
+    assertionRead(['password', 'identifier', 'recovery_code', 'password_reset', 'register'], {
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
+  ],
+  [
+    PASSWORD_PASSKEY_ID,
+    stepRead('password', 'enabled', ['webauthn_get', 'identifier'], {
+      params: { [WEBAUTHN_GET]: ASSERTION_PARAMS },
+    }),
+  ],
+  [PASSKEY_ACCOUNT_ID, assertionRead(['identifier', 'recovery_code'])],
+  [PASSKEY_ALONE_ID, assertionRead([])],
+  [ENROL_ID, creationRead(true)],
+  [ENROL_REFUSED_ID, creationRead(true, [], { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [ENROL_REQUIRED_ID, creationRead(false)],
   [SIGN_UP_CODE_ID, codeRead(8, 60, [])],
   [SIGN_UP_CODE_HELD_ID, codeRead(8, 60, [])],
   [
@@ -877,6 +991,34 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   [LOGOUT_ONE_ID, { accounts: [{ identifier: ACCOUNT, current: true }] }],
   [RECOVERY_CODE_ID, { identifier: ACCOUNT }],
   [RECOVERY_CODE_REFUSED_ID, { identifier: ACCOUNT }],
+  // The passkey steps (#652): the account a passkey is asked of, and the user entity of a new one.
+  ...[PASSWORD_PASSKEY_ID, PASSKEY_ACCOUNT_ID].map((id) => [id, { identifier: ACCOUNT }] as const),
+  ...[ENROL_ID, ENROL_REFUSED_ID].map(
+    (id) =>
+      [
+        id,
+        {
+          identifier: ACCOUNT,
+          user: { id: USER_HANDLE, name: ACCOUNT, displayName: ACCOUNT },
+          excludeCredentials: [],
+        },
+      ] as const
+  ),
+  [
+    PASSKEY_OFFER_ID,
+    {
+      user: { id: USER_HANDLE, name: 'Passkey account', displayName: 'Passkey account' },
+      excludeCredentials: [],
+    },
+  ],
+  [
+    ENROL_REQUIRED_ID,
+    {
+      user: { id: USER_HANDLE, name: 'Passkey account', displayName: 'Passkey account' },
+      // The lost passkey, which the browser is asked not to create again.
+      excludeCredentials: [{ type: 'public-key', id: 'bG9zdC1wYXNza2V5LWNyZWRlbnRpYWwtaWQ' }],
+    },
+  ],
   // The reset's code names the address typed, known or not (#645).
   [RESET_CODE_UNKNOWN_ID, { identifier: UNKNOWN_ACCOUNT }],
   ...[RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID].map(
@@ -997,6 +1139,80 @@ const AFTER_RESET_CODE: ReadonlyMap<string, string> = new Map([
   [RESET_CODE_TOTP_ID, RESET_TOTP_ID],
 ]);
 
+/** Bytes of base64url `text`, or an empty buffer for anything else. */
+function fromBase64url(text: unknown): Buffer {
+  return typeof text === 'string' ? Buffer.from(text, 'base64url') : Buffer.alloc(0);
+}
+
+/**
+ * Whether `answer` is a passkey response to `read`'s ceremony, as the
+ * browser makes one: client data that names the read's challenge, the
+ * ceremony's type and an origin on `localhost`; and for a sign-in,
+ * authenticator data for the RP ID with user presence and user
+ * verification. Its signature is not checked: the stub holds no passkey.
+ */
+function passkeyRight(read: StepRead, answer: Record<string, unknown>): boolean {
+  let response: { type?: unknown; response?: Record<string, unknown> };
+  try {
+    response = JSON.parse(String(answer['webauthn_response'])) as typeof response;
+  } catch {
+    return false;
+  }
+  const inner = response.response ?? {};
+  let client: { type?: unknown; challenge?: unknown; origin?: unknown };
+  try {
+    client = JSON.parse(fromBase64url(inner['clientDataJSON']).toString('utf8')) as typeof client;
+  } catch {
+    return false;
+  }
+  const get = read.step === WEBAUTHN_GET;
+  if (response.type !== 'public-key' || client.type !== (get ? 'webauthn.get' : 'webauthn.create'))
+    return false;
+  if (client.challenge !== PASSKEY_CHALLENGE) return false;
+  if (typeof client.origin !== 'string' || new URL(client.origin).hostname !== PASSKEY_RP_ID)
+    return false;
+  if (!get) return fromBase64url(inner['attestationObject']).length > 0;
+  const data = fromBase64url(inner['authenticatorData']);
+  const rpIdHash = createHash('sha256').update(PASSKEY_RP_ID).digest();
+  // Flags: user present (0x01) and user verified (0x04).
+  return data.length >= 37 && data.subarray(0, 32).equals(rpIdHash) && (data[32] & 0x05) === 0x05;
+}
+
+/** Where a right passkey leads from each passkey step; a sign-in's goes to the client. */
+const AFTER_PASSKEY: ReadonlyMap<string, string> = new Map([
+  [RESET_PASSKEY_ID, page(NEW_PASSWORD_RESET_ID)],
+  [ENROL_ID, page(RECOVERY_CODES_ID)],
+  [ENROL_REFUSED_ID, page(RECOVERY_CODES_ID)],
+  [PASSKEY_OFFER_ID, page(RECOVERY_CODES_ID)],
+  [ENROL_REQUIRED_ID, page(PASSKEY_ALONE_ID)],
+]);
+
+/** The page a refused passkey leads to from each passkey step; the same page for the rest. */
+const PASSKEY_REFUSED: ReadonlyMap<string, string> = new Map([
+  [PASSKEY_FIRST_ID, PASSKEY_FIRST_REFUSED_ID],
+  [PASSWORD_PASSKEY_ID, PASSKEY_FIRST_REFUSED_ID],
+  [ENROL_ID, ENROL_REFUSED_ID],
+]);
+
+/** What a passkey answer to `id` leads to (#652). */
+function passkeyOutcome(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
+  const nickname = answer['nickname'];
+  if (nickname !== undefined && (typeof nickname !== 'string' || nickname.length > 64)) {
+    return { kind: 'problem', status: 400 };
+  }
+  if (answer['webauthn_response'] === undefined) {
+    // No response declines an offered passkey; nothing skips a required one, or a sign-in's.
+    const params = (read['params'] as Record<string, { optional?: boolean }>)[WEBAUTHN_CREATE];
+    return read.step === WEBAUTHN_CREATE && params?.optional === true
+      ? { kind: 'go', location: CLIENT_CALLBACK }
+      : { kind: 'problem', status: 400 };
+  }
+  if (!passkeyRight({ ...read, step: answer['type'] as string }, answer)) {
+    return { kind: 'go', location: page(PASSKEY_REFUSED.get(id) ?? id) };
+  }
+  return { kind: 'go', location: AFTER_PASSKEY.get(id) ?? CLIENT_CALLBACK };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1021,7 +1237,9 @@ function outcomeOf(
     // Every address reaches the same code page (#645): only the mail differs.
     return { kind: 'go', location: page(RESET_CODE_PAGES.get(hint) ?? RESET_CODE_UNKNOWN_ID) };
   }
-  if (type === IDENTIFIER && (read.step === IDENTIFIER || registration)) {
+  // The address beside a passkey-first sign-in (#652) is the identifier step's.
+  const passkeyFirst = read.step === WEBAUTHN_GET && read.alternatives.includes(PASSWORD_STEP);
+  if (type === IDENTIFIER && (read.step === IDENTIFIER || registration || passkeyFirst)) {
     const hint = answer['login_hint'];
     if (hint === 'throttled@example.com') return { kind: 'problem', status: 429, retryAfter: 30 };
     if (hint === 'unavailable@example.com') return { kind: 'problem', status: 503 };
@@ -1074,6 +1292,7 @@ function outcomeOf(
       atFactor ? page(NEW_PASSWORD_RESET_ID) : CLIENT_CALLBACK
     );
   }
+  if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
   if (type === TOTP) {
     return {
       kind: 'go',
@@ -1214,6 +1433,18 @@ async function answer(
   response.end();
 }
 
+/** The cancel of an interaction: its CSRF value, then the client with `access_denied`. */
+async function cancel(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const fields = new URLSearchParams(await bodyOf(request));
+  if (fields.get('csrf') !== CSRF) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  response.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+  });
+  response.end(leavePage(CLIENT_DENIED));
+}
+
 /** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
 function leavePage(href: string): string {
   const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -1263,6 +1494,13 @@ export function createInteractionStub(): Server {
           'cache-control': 'no-store',
         });
         response.end(codes.map((code) => `${code}\n`).join(''));
+        return;
+      }
+      if (request.method === 'POST' && operation === 'cancel') {
+        // "Cancel sign-in": the client gets access_denied, through the page that leads on to it.
+        cancel(request, response).catch(() => {
+          response.destroy();
+        });
         return;
       }
       if (request.method === 'POST' && operation === 'answer') {

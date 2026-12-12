@@ -19,8 +19,9 @@
 # - The engine's reasons for a refused password are listed one per item of the read's reasons: too_short, too_long,
 #   blocklisted, too_weak. The page checks nothing itself.
 # - Not drawn, because this flow has no state or variable that says when the page shows them: the challenge's error
-#   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run, the passkey-first
-#   registration's page (webauthn_create beside the address step, #655), and the code's resend wait once it is due.
+#   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run, and the code's resend
+#   wait once it is due. The passkey-first registration's page (webauthn_create beside the address step, #655) is
+#   drawn by flows/core/passkey-sign-up's screens (#652).
 #   registrationClosed, redirected, switchedToSignIn and the other exits lead to the next page or to the ceremony
 #   app's error page, which is not a node of these screens.
 # - startThrottled and sendCapped are refusals of a round: the page that sent the answer stays, with the message the

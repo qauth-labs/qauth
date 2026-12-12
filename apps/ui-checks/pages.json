@@ -51,7 +51,7 @@
     },
     {
       "project": "ceremony-app",
-      "description": "The reference ceremony app (#571, #618): its start page at the contract's example interaction, at the identifier step (#619), in a realm with a full brand block, also with dark mode turned off, in the test locale en-XA (accented and 30% longer, #574), on a sign-in the app asked for again, and with every path the screen may show beside it; the password step, also after a wrong password, with \"Forgot password?\" beside it (#645) and in en-XA; the consent step (#630) of a verified client, also in en-XA, and of an unverified, newly registered client and the host its answer goes to, a homograph host on a shared-hosting suffix, an AI agent whose answer goes to this device, and a federation client; the registration (#644): its address step with the terms line and \"I have an account\", also as the address beside a passkey-first offer and in en-XA, the code step it reaches, also after a wrong code, as an unverified account's six-digit code after its password, after an expired code, as a password reset's code (#645), also after a wrong code, as a forced update's and in en-XA, the new password, also after the engine refused it as too short, too long, listed and too weak, at the end of a reset, also after it refused one as too short and as listed, for a forced update, with each cause the read may name (a listed password, an admin, the person's report) and after a listed new password, and in en-XA, \"Forgot password\" (#645), also in en-XA, and the reset's factor page, which asks a passkey account for its passkey and a TOTP account for its code, also after a wrong code and in en-XA, with a recovery code beside it and never an email code; and the bot challenge, which needs JavaScript, also after a refused answer and with a hosted provider it cannot run; the confirmation of a sign-out (#708), asked for by a verified app on a browser with two accounts, also in en-XA, and by no app on a browser with one; \"use a recovery code\" (#650), also after a refused code and in en-XA, and a new set of recovery codes, shown once, also once a read took them and in en-XA; a step it has no screen for; and its error page as the auth server sends a browser to it (#708): an expired sign-in, also in en-XA, a refused authorization request (the client, the request), a refused sign-out, signed out, also naming the app it did not go back to and in en-XA, signed out of all accounts, signed out of one account while another stays, still signed in, a code it has no page of its own for, and a hostile query whose members it shows as text or not at all. Served from a production build behind a front that sets the reference proxy's /ui/ headers and routes /interaction/ to a stub Interaction API that answers the sign-in, consent, sign-up, reset, sign-out and recovery-code screens' posts (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off, with the flows of flows/ceremony-app-*.json, under the proxy's policy, and against size-budget.json (#572).",
+      "description": "The reference ceremony app (#571, #618): its start page at the contract's example interaction, at the identifier step (#619), in a realm with a full brand block, also with dark mode turned off, in the test locale en-XA (accented and 30% longer, #574), on a sign-in the app asked for again, and with every path the screen may show beside it; the password step, also after a wrong password, with \"Forgot password?\" beside it (#645) and in en-XA; the consent step (#630) of a verified client, also in en-XA, and of an unverified, newly registered client and the host its answer goes to, a homograph host on a shared-hosting suffix, an AI agent whose answer goes to this device, and a federation client; the registration (#644): its address step with the terms line and \"I have an account\", also as the address beside a passkey-first offer and in en-XA, the code step it reaches, also after a wrong code, as an unverified account's six-digit code after its password, after an expired code, as a password reset's code (#645), also after a wrong code, as a forced update's and in en-XA, the new password, also after the engine refused it as too short, too long, listed and too weak, at the end of a reset, also after it refused one as too short and as listed, for a forced update, with each cause the read may name (a listed password, an admin, the person's report) and after a listed new password, and in en-XA, \"Forgot password\" (#645), also in en-XA, and the reset's factor page, which asks a passkey account for its passkey and a TOTP account for its code, also after a wrong code and in en-XA, with a recovery code beside it and never an email code; the passkey screens (#652): the passkey-first sign-in, also after a refused passkey and in en-XA, a passkey-bound account's passkey after its password, the passkey alone with \"Cancel sign-in\", the password page with the passkey under \"Try another way\", and the passkey offered after a sign-in, also after a refused one, in en-XA and as the new passkey a recovery code binds, which nothing skips; and the bot challenge, which needs JavaScript, also after a refused answer and with a hosted provider it cannot run; the confirmation of a sign-out (#708), asked for by a verified app on a browser with two accounts, also in en-XA, and by no app on a browser with one; \"use a recovery code\" (#650), also after a refused code and in en-XA, and a new set of recovery codes, shown once, also once a read took them and in en-XA; a step it has no screen for; and its error page as the auth server sends a browser to it (#708): an expired sign-in, also in en-XA, a refused authorization request (the client, the request), a refused sign-out, signed out, also naming the app it did not go back to and in en-XA, signed out of all accounts, signed out of one account while another stays, still signed in, a code it has no page of its own for, and a hostile query whose members it shows as text or not at all. Served from a production build behind a front that sets the reference proxy's /ui/ headers and routes /interaction/ to a stub Interaction API that answers the sign-in, consent, sign-up, reset, sign-out and recovery-code screens' posts (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off, with the flows of flows/ceremony-app-*.json, under the proxy's policy, and against size-budget.json (#572).",
       "ceremony": true,
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
@@ -98,6 +98,10 @@
             {
               "name": "reset-offered",
               "path": "/ui/interaction/cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI"
+            },
+            {
+              "name": "passkey-offered",
+              "path": "/ui/interaction/cGFzc3dvcmQtcGFzc2tleS1vZmZlcmVkLW9mLTMyLWI"
             }
           ]
         },
@@ -240,6 +244,48 @@
             {
               "name": "pseudo-locale",
               "path": "/ui/interaction/cmVzZXQtZmFjdG9yLXRvdHAtaW50ZXJhY3Rpb24tMzI",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "passkey",
+          "path": "/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/cGFzc2tleS1maXJzdC1yZWZ1c2VkLW9mLTMyLWJ5dGU"
+            },
+            {
+              "name": "account",
+              "path": "/ui/interaction/cGFzc2tleS1hY2NvdW50LWludGVyYWN0aW9uLW9mMzI"
+            },
+            {
+              "name": "alone",
+              "path": "/ui/interaction/cGFzc2tleS1hbG9uZS1pbnRlcmFjdGlvbi1vZi0zMi0"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "passkey-enrol",
+          "path": "/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtb2ZmZXJlZC1vZi0zMmI",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtcmVmdXNlZC1vZi0zMmI"
+            },
+            {
+              "name": "required",
+              "path": "/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtcmVxdWlyZWQtb2YzMmI"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/cGFzc2tleS1lbnJvbG1lbnQtb2ZmZXJlZC1vZi0zMmI",
               "locale": "en-XA"
             }
           ]

@@ -1,0 +1,16 @@
+{
+  "page": "ceremony-app/passkey",
+  "description": "The passkey-first sign-in with JavaScript off (#652): the passkey control is not shown, and the address form beside it answers the identifier step, which leads to the password page.",
+  "steps": [
+    { "goto": "/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLWluLW9mLTMyLWJ5dGU" },
+    { "expect": { "heading": "Sign in" } },
+    { "fill": { "label": "Email address", "value": "alice@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
+        "heading": "Enter your password"
+      }
+    }
+  ]
+}

@@ -1,8 +1,8 @@
 # Passkeys (F2b, #651; ADR-017 Decisions 4, 8 and 10, ADR-014 §14): the webauthn_get step that signs a person in with
 # a passkey, passkey-first, the downgrade rule that makes a passkey-bound account prove it, and the optional
 # webauthn_create enrolment after a sign-in. Written before the code (status: proposed), as ADR-021 Decision 4 asks of a
-# new core flow. The sign-in engine (flows/core/sign-in) runs it at rules 6 to 8; the CER issue adds the screens
-# (ui.yaml), and until then the server-rendered pages /ui/passkey and /ui/passkey-enrolment serve the two steps.
+# new core flow. The sign-in engine (flows/core/sign-in) runs it at rules 6 to 8; its screens are the ceremony app's
+# passkey screens (ui.yaml, #652).
 #
 # - Like the sign-in engine, this flow has no screen and no HTTP route of its own: a transport calls the engine once a
 #   round, and every round runs the sign-in's rules up to rule 6 first (the policy, the limiters, the request checks,

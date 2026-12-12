@@ -18,12 +18,13 @@ import { TotpForm } from './totp-form';
  * "Try another way" lists what the read offers beside the step, the account's
  * other factor and a recovery code (#649), each with its own form. A TOTP
  * code's form is the page's own; the passkey's control is the passkey
- * screens' (#652), which fill the page's `passkey` slot, so until then a
- * passkey's page offers the recovery code alone. Works without JavaScript,
- * save for the passkey itself.
+ * screens' (#652), which fill the page's `passkey` slot. Works without
+ * JavaScript, save for the passkey itself: there a note says so, and the
+ * other ways stay.
  *
  * The registry shows it only where the read offers no account switch beside
- * the step (`isFactorWithoutSwitch`), which a reset never does.
+ * the step (`isFactorWithoutSwitch`), which a reset never does, and, for a
+ * passkey, another way this app draws (`passkey/passkey-screen.tsx`).
  */
 export function FactorScreen({ interactionId, interaction }: ScreenProps) {
   const { t } = useTranslator();

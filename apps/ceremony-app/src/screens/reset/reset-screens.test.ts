@@ -11,15 +11,13 @@ vi.mock('../../enhance/scripts', () => ({
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
   RECOVERY_CODES_SCRIPT_URL: '/ui/assets/recovery-codes-R3c0v3ry.js',
+  PASSKEY_SCRIPT_URL: '/ui/assets/passkey-P4ssK3yS.js',
 }));
 
 const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
 const ANSWER = `/interaction/v1-rc.0/${INTERACTION_ID}/answer`;
 
 const urn = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
-/** The text of the notice after a recovery code (ceremony.notice.recovery-code-used, #650). */
-const RECOVERY_CODE_USED =
-  'You used a recovery code, so it no longer works. If you lost your passkey or authenticator app, you may need to set up a new one.';
 
 /** A step read at `step`, as the Interaction API answers it. */
 function read(step: string, extra: Record<string, unknown> = {}) {
@@ -178,35 +176,39 @@ describe("the reset's factor page", () => {
     const html = await page(factorRead('webauthn_get'));
     expect(title(html)).toBe('Sign in');
     expect(html).toContain('>Use your passkey</h1>');
-    // The passkey's own control is the passkey screens' (#652).
-    expect(formsAnswering(html, 'webauthn_get')).toEqual([]);
-    expect(answeredSteps(html)).toEqual(['recovery_code']);
+    expect(html).toContain('protected by more than its password');
+    // The passkey's own control (#652), in the page's passkey slot, hidden until its script runs.
+    expect(answeredSteps(html)).toEqual(['webauthn_get', 'recovery_code']);
+    expect(html).toMatch(/<div data-slot="passkey">.*?data-passkey-control="" hidden=""/s);
+    expect(html).toContain('This browser cannot use passkeys here, or JavaScript is off.');
     expect(html).not.toContain('email');
+    expect(scripts(html)).toEqual([
+      '/ui/assets/sign-in-S1gN1nHa.js',
+      '/ui/assets/passkey-P4ssK3yS.js',
+    ]);
   });
 
-  it('asks an account with both for its TOTP first, and leaves out the passkey it cannot draw', async () => {
+  it('asks an account with both for its TOTP first, with the passkey under "Try another way"', async () => {
     // The engine asks for the second factor first, with the passkey beside it (#651).
-    const html = await page(
-      factorRead('totp', { alternatives: [urn('webauthn_get'), urn('recovery_code')] })
-    );
+    const both = factorRead('totp', { alternatives: [urn('webauthn_get'), urn('recovery_code')] });
+    const passkey = factorRead('webauthn_get').params;
+    const html = await page({ ...both, params: { ...both.params, ...passkey } });
     expect(html).toContain('>Enter the code from your authenticator app</h1>');
-    expect(answeredSteps(html)).toEqual(['totp', 'recovery_code']);
-    // The recovery code's notice, held hidden for the sign-in script (#650),
-    // names a passkey; nothing the page draws does.
-    expect(html).toContain(RECOVERY_CODE_USED);
-    expect(html.split(RECOVERY_CODE_USED).join('')).not.toContain('passkey');
+    expect(answeredSteps(html)).toEqual(['totp', 'webauthn_get', 'recovery_code']);
+    // Drawn hidden: without JavaScript the list holds the recovery code alone.
+    expect(html).toMatch(/<li data-method="webauthn_get" data-passkey-control="" hidden=""/);
   });
 
-  it('shows the error page for a passkey with no way beside it that the page can draw', async () => {
-    // A passkey-only account with no unused recovery code (#652 draws the passkey's control).
+  it('asks for the passkey alone where no way the page can draw is beside it, with a cancel', async () => {
+    // A passkey-only account with no unused recovery code: the passkey's own page (#652).
     for (const alternatives of [[], [urn('email_code')]]) {
       const app = createTestApp(() => json(200, factorRead('webauthn_get', { alternatives })));
       const html = await (await app.fetch(START_PAGE)).text();
-      expect(answeredSteps(html)).toEqual([]);
-      expect(html).not.toContain('Use your passkey');
-      expect(app.logged.map(({ message }) => message)).toEqual([
-        'the current step has no screen in this ceremony app',
-      ]);
+      expect(html).toContain('>Use your passkey</h1>');
+      expect(answeredSteps(html)).toEqual(['webauthn_get']);
+      expect(html).toContain(`action="/interaction/v1-rc.0/${INTERACTION_ID}/cancel"`);
+      expect(html).toContain('>Cancel sign-in</button>');
+      expect(app.logged).toEqual([]);
     }
   });
 
@@ -224,18 +226,17 @@ describe("the reset's factor page", () => {
     expect(passkey).toContain('That passkey did not work. Try again, or try another way.');
   });
 
-  it("shows the error page for a sign-in's second factor, which offers the account switch", async () => {
-    for (const step of ['totp', 'webauthn_get'] as const) {
-      const app = createTestApp(() =>
-        json(200, factorRead(step, { alternatives: [urn('recovery_code'), urn('identifier')] }))
-      );
-      const html = await (await app.fetch(START_PAGE)).text();
-      expect(answeredSteps(html)).toEqual([]);
-      expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
-      expect(app.logged.map(({ message }) => message)).toEqual([
-        'the current step has no screen in this ceremony app',
-      ]);
-    }
+  it("shows the error page for a sign-in's TOTP, which offers the account switch", async () => {
+    // A passkey's is the passkey screens' (#652); a TOTP's waits for the TOTP screens (#654).
+    const app = createTestApp(() =>
+      json(200, factorRead('totp', { alternatives: [urn('recovery_code'), urn('identifier')] }))
+    );
+    const html = await (await app.fetch(START_PAGE)).text();
+    expect(answeredSteps(html)).toEqual([]);
+    expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
+    expect(app.logged.map(({ message }) => message)).toEqual([
+      'the current step has no screen in this ceremony app',
+    ]);
   });
 });
 
