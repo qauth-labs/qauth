@@ -556,9 +556,9 @@ catalog:
   '@swc-node/register': '~1.12.1'
   '@swc/core': '~1.16.18'
   '@swc/helpers': '~0.5.23'
-  # Keep the Start/Router suite in lockstep: react-start 1.169.3 pins exact
-  # tanstack deps including start-server-core 1.169.44 and react-router
-  # 1.170.45, all on router-core 1.171.38. Mismatched lines load two
+  # Keep the Start/Router suite in lockstep: react-start 1.170.1 pins exact
+  # tanstack deps including start-server-core 1.169.46 and react-router
+  # 1.171.0, all on router-core 1.172.0. Mismatched lines load two
   # router-cores and crash SSR dehydrate, so bump these together.
   #
   # Never go below 1.168.60: it is a security floor, not just a release. It fixes
@@ -574,8 +574,8 @@ catalog:
   # (GHSA-9m65-766c-r333) let the lockfile keep start-server-core 1.169.15
   # instead of the pinned 1.169.17, with a second router-core beside
   # react-router's. The catalog floor above carries the fix instead.
-  '@tanstack/react-start': '^1.169.3'
-  '@tanstack/react-router': '^1.170.45'
+  '@tanstack/react-start': '^1.170.1'
+  '@tanstack/react-router': '^1.171.0'
   # The developer-portal's Node server (apps/developer-portal/src/node-entry.ts):
   # serves the built client assets and hands everything else to TanStack
   # Start's fetch handler. Replaces Nitro (@tanstack/nitro-v2-vite-plugin),
@@ -586,10 +586,10 @@ catalog:
   # guide shows for serving a Start build on Node without Nitro. Bundled into
   # the server output at build time, so the image carries no node_modules for
   # it.
-  srvx: '^1.0.5'
-  '@types/node': '^26.6.5'
+  srvx: '^1.0.8'
+  '@types/node': '^26.6.11'
   '@types/pg': '^8.23.1'
-  '@types/react': '^19.3.0'
+  '@types/react': '^19.3.3'
   '@types/react-dom': '^19.3.0'
   '@types/supertest': '^7.2.1'
   '@types/zxcvbn': '^4.4.5'
@@ -806,15 +806,15 @@ catalog:
   # ('~1.3.4') and astro 7.4.14's ('~1.3.4') are the same 1.3 line, so one
   # copy.
   vite: '8.4.1'
-  '@vitejs/plugin-react': '6.1.2'
+  '@vitejs/plugin-react': '6.3.1'
   '@nx/vite': '24.1.1'
   '@nx/web': '24.1.1'
   jiti: '^2.7.0'
   jsdom: '^30.1.3'
-  tailwindcss: '^4.3.3'
-  '@tailwindcss/vite': '^4.3.3'
+  tailwindcss: '^4.3.5'
+  '@tailwindcss/vite': '^4.3.5'
   '@nx/react': '24.1.1'
-  tailwind-merge: '^3.7.0'
+  tailwind-merge: '^3.7.3'
   clsx: '^2.1.1'
   class-variance-authority: '^0.7.1'
   # The design system's fonts (libs/ui/src/styles/fonts.css, #472), self-hosted:
@@ -827,8 +827,8 @@ catalog:
   # libs/ui's interactive entry (`@qauth-labs/ui/interactive`, #556) on: its
   # Checkbox, Switch, Select and Dialog. Apps import libs/ui, never the library.
   # The ceremony app stack spike (#471, apps/ceremony-spike) renders it under
-  # the proxy's CSP. 1.22.1 is the newest release a week old.
-  react-aria-components: '^1.22.1'
+  # the proxy's CSP. 1.23.0 is the newest release a week old.
+  react-aria-components: '^1.23.0'
   # FormatJS, the message format of libs/ui's translation layer
   # (`@qauth-labs/ui/i18n`, #574; ADR-020 fork F): ICU messages with plurals,
   # selects, number and date arguments, formatted with the platform's `Intl`
@@ -846,10 +846,10 @@ catalog:
   # control by its role and accessible name, as a screen reader does
   # (@testing-library/dom, through dom-accessibility-api), and press keys the
   # way a browser does (user-event: Space ticks a checkbox, Tab moves focus).
-  # 14.6.13 is the newest user-event release a week old.
+  # 14.6.14 is the newest user-event release a week old.
   '@testing-library/dom': '^10.4.1'
   '@testing-library/react': '^16.3.2'
-  '@testing-library/user-event': '^14.6.13'
+  '@testing-library/user-event': '^14.6.14'
   # Drives the spike's checks with JavaScript off and on in Chromium. EXACT pin:
   # each Playwright release needs its own browser build (1.65.1: Chromium and
   # the headless shell at revision 1255), installed by `playwright install`.
@@ -864,11 +864,11 @@ catalog:
   axe-core: '4.14.1'
   # A spec parser for the server-rendered HTML the spike lists inline scripts
   # in. Already in the tree through jsdom, at the same version.
-  parse5: '^8.0.1'
+  parse5: '^8.1.1'
   # Test only (libs/ui): proves the token file reads as Terrazzo's DTCG input,
   # modes included, so a Terrazzo build (delurio's kit, #561) can compile the
   # same file. libs/ui generates its own CSS; Terrazzo is not in any build.
-  '@terrazzo/parser': '^2.10.0'
+  '@terrazzo/parser': '^2.11.0'
   # docs.qauth.dev (Astro + Starlight, #347). Pinned exact — this pairing is
   # deliberate (Starlight 0.42 requires Astro ^7.2.10), so a routine catalog
   # bump must move both together, not drift independently. Starlight 0.42.11
