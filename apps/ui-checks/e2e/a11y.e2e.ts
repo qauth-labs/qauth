@@ -62,12 +62,14 @@ const PASSKEY_ENDINGS = [
   ['timeout', 'TimeoutError'],
   ['failed', 'InvalidStateError'],
 ] as const;
-for (const [target, button] of [
-  [PASSKEY_ACCOUNT, 'Use a passkey'],
-  [PASSKEY_ENROL, 'Add a passkey'],
+// Titled by the page's id, not the target's: with the ceremony app not checked both are absent,
+// and two tests may not share a title.
+for (const [id, target, button] of [
+  ['ceremony-app/passkey/account', PASSKEY_ACCOUNT, 'Use a passkey'],
+  ['ceremony-app/passkey-enrol', PASSKEY_ENROL, 'Add a passkey'],
 ] as const) {
   for (const [state, error] of PASSKEY_ENDINGS) {
-    test(`${target?.id ?? 'a passkey page'}, its ${state} state`, async ({ page }) => {
+    test(`${id}, its ${state} state`, async ({ page }) => {
       test.skip(target === undefined, 'the ceremony app is not among the apps checked');
       const shown = target as NonNullable<typeof target>;
       // An empty name is a request that never ends: the person has not answered the device yet.
