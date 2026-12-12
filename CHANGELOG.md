@@ -98,8 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Decision 8). "Use a recovery code" asks for one code in one field, with its
   format under it (four groups of four letters and digits; capitals, spaces
   and dashes do not matter), and says before the code is sent that it works
-  once, that a mail says it was used and that a new second factor may be
-  asked for next; a refused code gets the same message for every reason. Its
+  once and that a mail says it was used; a refused code gets the same
+  message for every reason. The step after a taken code (the set-up of a new
+  second factor, a forced password update) says above it, once, that the
+  code was used and that a new second factor may be needed: the step read's
+  `notice` gains the value `recovery_code_used`. A code that completes the
+  sign-in leaves no page, and the mail alone says it. Its
   form is a way under "Try another way" beside the sign-in's first step,
   where a code finds an account with no address whose passkey was lost
   ([#655]), and beside a second factor. "Save your recovery codes" shows the
