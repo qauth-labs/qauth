@@ -276,10 +276,10 @@ describe('the sign-in script', () => {
 
   describe('carries a restart notice across the reload (#1081)', () => {
     const NOTICES = `
-      <div role="alert" data-restart-notice="code_burned" hidden>Too many wrong codes</div>
-      <div role="alert" data-restart-notice="expired" hidden>The sign-in took too long</div>`;
+      <div role="alert" data-notice="code_burned" hidden>Too many wrong codes</div>
+      <div role="alert" data-notice="expired" hidden>The sign-in took too long</div>`;
     const notice = (code: string) =>
-      document.querySelector(`[data-restart-notice="${code}"]`) as HTMLElement;
+      document.querySelector(`[data-notice="${code}"]`) as HTMLElement;
 
     beforeEach(() => sessionStorage.clear());
 

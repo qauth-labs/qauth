@@ -88,7 +88,8 @@ describe('"use a recovery code" (#650)', () => {
     );
     // What using it does, before it is sent.
     expect(html).toContain('this one stops working when you use it, and we email you');
-    expect(html).toContain('you may be asked to set up a new one before you go on');
+    // The step after the code says the rest (ceremony.notice.recovery-code-used).
+    expect(html).not.toContain('you may be asked to set up a new one');
     // A plain form post with the step's CSRF value, which the sign-in script sends as JSON.
     const forms = [...html.matchAll(/<form[^>]*>.*?<\/form>/gs)].map(([form]) => form);
     const answer = forms.filter((form) => form.includes(`value="${RECOVERY_CODE}"`));
@@ -204,5 +205,21 @@ describe('"save your recovery codes" (#650)', () => {
     expect(cancel).toHaveLength(1);
     expect(cancel[0]).toContain(`name="csrf" value="${CSRF}"`);
     expect(cancel[0]).toContain('Cancel sign-in');
+  });
+});
+
+describe('the notice of a recovery code used (#650)', () => {
+  it('is never held on the code’s own page, which comes before any code', async () => {
+    const html = await page(read(RECOVERY_CODE));
+    expect(html).not.toContain('data-notice');
+    expect(html).not.toContain('You used a recovery code');
+  });
+
+  it('shows above any step the read carries it on, and is not held where the sign-in script is not loaded', async () => {
+    const shown = await page({ ...codesRead(), notice: 'recovery_code_used' });
+    expect(shown.indexOf('You used a recovery code')).toBeLessThan(shown.indexOf('<h1'));
+    const none = await page(codesRead());
+    expect(none).not.toContain('data-notice');
+    expect(none).not.toContain('You used a recovery code');
   });
 });
