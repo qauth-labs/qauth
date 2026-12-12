@@ -4,8 +4,8 @@ import { takeValue } from '@qauth-labs/fastify-plugin-cache';
 import { signInTransactionSchema } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   STEP_NOTICES,
-  type StepNotice,
   stepByUrn,
+  type StepNotice,
   stepUrn,
   TRACE_ID_MAX_LENGTH,
   TRACE_ID_PATTERN,
