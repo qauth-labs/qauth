@@ -290,6 +290,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `nodejs_eventloop_utilization_histogram` (a histogram), how much of its time
   the event loop was busy, sampled every 100 ms. Dashboards and alerts need no
   change.
+- **A session ended because its account was disabled or deleted says so**
+  ([#913]). The auth server records `account_disabled`, not `admin`, when it
+  meets a session whose account is disabled or gone, and so does
+  `db:disable-user` for each session it ends; the `user.client_session_ended`
+  event's `reason` carries the same value. Migration 0097 adds the reason to
+  the `sessions` CHECK and two partial indexes, so the lapsed-session sweep
+  (every five minutes) and the purge no longer read the whole `sessions`
+  table. It locks `sessions` while it builds them
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#migration-0097-locks-sessions-while-it-builds-two-indexes)).
 
 ### Fixed
 
@@ -7419,6 +7428,7 @@ It adds migrations 0068 and 0069.
 [#901]: https://github.com/qauth-labs/qauth/issues/901
 [#902]: https://github.com/qauth-labs/qauth/issues/902
 [#908]: https://github.com/qauth-labs/qauth/issues/908
+[#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
