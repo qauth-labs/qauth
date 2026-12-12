@@ -45,3 +45,25 @@ export const QR_CODE_IMAGE_MAX_LENGTH =
 export function qrCodePath(interactionId: string): string {
   return `${INTERACTION_API_PREFIX}/${interactionId}/qr-code`;
 }
+
+/**
+ * The same step's key as text (#654), for manual entry on a page without
+ * JavaScript: `GET …/{interactionId}/totp-key` (`interactions.totpKey.get`)
+ * answers it with the flow cookie, as the QR read does. The text is the key
+ * alone, 160 bits in base32 (RFC 4648 §6), unpadded, then a line feed: typed
+ * data, with no prose. The page that links to it says what it is for.
+ */
+export const TOTP_KEY_FILE_PATTERN = '^[A-Z2-7]{32}\\n$';
+
+/** The key file's length: the 32 characters of the key and its line feed. */
+export const TOTP_KEY_FILE_LENGTH = 33;
+
+/** The key read of the interaction `interactionId`, on the realm origin. */
+export function totpKeyPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/totp-key`;
+}
+
+/** The key file: the key, then a line feed. */
+export function totpKeyFile(secret: string): string {
+  return `${secret}\n`;
+}

@@ -59,6 +59,7 @@ describe('the Interaction API operations', () => {
       'interactions.personal.get',
       'interactions.recoveryCodes.get',
       'interactions.qrCode.get',
+      'interactions.totpKey.get',
       'interactions.answer',
       'interactions.cancel',
     ]);
@@ -115,6 +116,7 @@ describe('the Interaction API operations', () => {
       'interactions.personal.get': ['required', 'none'],
       'interactions.recoveryCodes.get': ['required', 'none'],
       'interactions.qrCode.get': ['required', 'none'],
+      'interactions.totpKey.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
     });
@@ -169,6 +171,7 @@ describe('the Interaction API operations', () => {
       'interactions.personal.get',
       'interactions.qrCode.get',
       'interactions.recoveryCodes.get',
+      'interactions.totpKey.get',
     ]);
   });
 

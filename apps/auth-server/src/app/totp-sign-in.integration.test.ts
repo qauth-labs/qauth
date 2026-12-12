@@ -683,6 +683,8 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
       url: `${INTERACTION_API_PREFIX}/${signIn.id}/personal`,
       headers: owner,
     });
+    expect(personal.statusCode, personal.body).toBe(200);
+    expect(personal.headers['cache-control']).toBe('no-store');
     const uri = String(
       (personal.json() as { data: Record<string, Record<string, unknown>> }).data[TOTP_SETUP]?.[
         'otpauth_uri'
@@ -707,6 +709,20 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     });
     expect(stranger.statusCode).toBe(410);
     expect(stranger.body).not.toContain('<svg');
+    // The key as text, for manual entry without JavaScript: the same rules.
+    const keyUrl = `${INTERACTION_API_PREFIX}/${signIn.id}/totp-key`;
+    const key = await server().inject({ method: 'GET', url: keyUrl, headers: owner });
+    expect(key.statusCode, key.body).toBe(200);
+    expect(key.headers['content-type']).toBe('text/plain; charset=utf-8');
+    expect(key.headers['cache-control']).toBe('no-store');
+    expect(key.body).toBe(`${base32Encode(secret)}\n`);
+    const keyStranger = await server().inject({
+      method: 'GET',
+      url: keyUrl,
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
+    expect(keyStranger.statusCode).toBe(410);
+    expect(keyStranger.body).not.toContain(base32Encode(secret));
 
     // A wrong first code binds nothing.
     const refused = await answer(signIn, TOTP_SETUP, { otp: wrongCodeAt(secret, Date.now()) });

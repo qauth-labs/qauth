@@ -1041,6 +1041,21 @@ export interface Operations {
       503: Problem;
     };
   };
+  'interactions.totpKey.get': {
+    method: 'GET';
+    path: '/interaction/v1-rc.0/{interactionId}/totp-key';
+    pathParams: { interactionId: InteractionId };
+    requestBody: never;
+    responses: {
+      200: string;
+      403: Problem;
+      410: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
   'interactions.answer': {
     method: 'POST';
     path: '/interaction/v1-rc.0/{interactionId}/answer';
@@ -1115,6 +1130,14 @@ export const OPERATIONS = {
     csrf: false,
     statuses: [200, 403, 410, 421, 429, 500, 503],
   },
+  'interactions.totpKey.get': {
+    method: 'GET',
+    path: '/interaction/v1-rc.0/{interactionId}/totp-key',
+    pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
+    flowCookie: true,
+    csrf: false,
+    statuses: [200, 403, 410, 421, 429, 500, 503],
+  },
   'interactions.answer': {
     method: 'POST',
     path: '/interaction/v1-rc.0/{interactionId}/answer',
@@ -1182,6 +1205,18 @@ export function createInteractionClient(options: InteractionClientOptions = {}) 
       callOperation<Operations['interactions.qrCode.get']>(
         options,
         OPERATIONS['interactions.qrCode.get'],
+        pathParams,
+        undefined,
+        init
+      ),
+    /** Read the TOTP set-up’s key as text: `interactions.totpKey.get`. */
+    interactionsTotpKeyGet: (
+      pathParams: Operations['interactions.totpKey.get']['pathParams'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['interactions.totpKey.get']>(
+        options,
+        OPERATIONS['interactions.totpKey.get'],
         pathParams,
         undefined,
         init

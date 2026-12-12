@@ -2681,6 +2681,210 @@
         }
       }
     },
+    "/interaction/v1-rc.0/{interactionId}/totp-key": {
+      "get": {
+        "operationId": "interactions.totpKey.get",
+        "summary": "Read the TOTP set-up’s key as text",
+        "description": "The key of the current `totp_setup` step as text (#654), for manual entry in an authenticator app that cannot scan the QR code: a page without JavaScript links to it, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. The read refuses a request from another origin with 403 `forbidden`: one whose `Sec-Fetch-Site` is present and not `same-origin`, or whose `Origin` is present and not the realm origin (`null` included). A request with neither header is allowed, such as from a browser that sends neither (Safari before 16.4): the server sends no CORS headers, so a page on another origin cannot read the answer anyway, and the check is defence in depth. The server checks the origin, then the flow cookie. Another step answers 410 `already_shown`.",
+        "tags": [
+          "Interaction"
+        ],
+        "x-qauth-stability": "stable",
+        "security": [
+          {
+            "flowCookie": []
+          }
+        ],
+        "x-qauth-flow-cookie": "required",
+        "x-qauth-csrf": "none",
+        "parameters": [
+          {
+            "name": "interactionId",
+            "in": "path",
+            "required": true,
+            "description": "The interaction id the page read from its own URL.",
+            "schema": {
+              "$ref": "#/components/schemas/InteractionId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key, shown in the browser as plain text. Typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 33,
+                  "maxLength": 33,
+                  "pattern": "^[A-Z2-7]{32}\\n$",
+                  "description": "The key, 160 bits in base32 (RFC 4648 §6), unpadded, then a line feed: the `secret` of the step’s personal data."
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden: `forbidden`.",
+            "x-qauth-problem-codes": [
+              "forbidden"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#forbidden",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "code": "forbidden",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone: `interaction_expired` or `already_shown`.",
+            "x-qauth-problem-codes": [
+              "interaction_expired",
+              "already_shown"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#interaction-expired",
+                  "title": "Interaction expired",
+                  "status": 410,
+                  "code": "interaction_expired",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request: `misdirected_request`.",
+            "x-qauth-problem-codes": [
+              "misdirected_request"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#misdirected-request",
+                  "title": "Misdirected request",
+                  "status": 421,
+                  "code": "misdirected_request",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests: `too_many_requests`.",
+            "x-qauth-problem-codes": [
+              "too_many_requests"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#too-many-requests",
+                  "title": "Too many requests",
+                  "status": 429,
+                  "code": "too_many_requests",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error: `internal_error`.",
+            "x-qauth-problem-codes": [
+              "internal_error"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#internal-error",
+                  "title": "Internal error",
+                  "status": 500,
+                  "code": "internal_error",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable: `service_unavailable`.",
+            "x-qauth-problem-codes": [
+              "service_unavailable"
+            ],
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/CacheControl"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "https://docs.qauth.dev/reference/problem-types/#service-unavailable",
+                  "title": "Service unavailable",
+                  "status": 503,
+                  "code": "service_unavailable",
+                  "trace_id": "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/interaction/v1-rc.0/{interactionId}/answer": {
       "post": {
         "operationId": "interactions.answer",

@@ -871,6 +871,7 @@ describes its operations, steps and versioning rules.
 | `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                            |
 | `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin. |
 | `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The TOTP set-up's QR code as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.       |
+| `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.       |
 
 A new recovery-code set's codes are shown once (#650): the first personal read or download with
 the flow cookie takes them, and a later one gets `410` `already_shown`. A `HEAD` takes nothing.

@@ -281,7 +281,7 @@ The interaction is unknown, expired or finished, the flow cookie does not belong
 
 **Code** `already_shown` · **Status** 410 · **Title** Already shown
 
-What the read asks for is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650); a QR code once its step is no longer current (#654). The interaction goes on.
+What the read asks for is not shown now: a new recovery-code set’s codes after the first read took them, or once their step is no longer current (#650); the TOTP set-up’s QR code or key once its step is no longer current (#654). The interaction goes on.
 
 ## `request-timeout`
 

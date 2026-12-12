@@ -52,7 +52,7 @@ import {
   readInteractionPersonalData,
   readInteractionStep,
   readRecoveryCodes,
-  readTotpSetupUri,
+  readTotpSetupKey,
   startAccountInteraction,
   startInteraction,
   startMailedPassInteraction,
@@ -263,10 +263,10 @@ async function buildHarness(): Promise<Harness> {
   app.get(`${INTERACTION_API_PREFIX}/:id/recovery-codes`, async (request) => ({
     codes: await readRecoveryCodes(request, (request.params as { id: string }).id, 'take'),
   }));
-  // As the Interaction API's QR read reads the set-up's URI (#654).
-  app.get(`${INTERACTION_API_PREFIX}/:id/qr-uri`, async (request) => ({
-    uri: await readTotpSetupUri(request, (request.params as { id: string }).id),
-  }));
+  // As the Interaction API's QR and key reads read the set-up's key (#654).
+  app.get(`${INTERACTION_API_PREFIX}/:id/totp-setup-key`, async (request) =>
+    readTotpSetupKey(request, (request.params as { id: string }).id)
+  );
   // As the Interaction API's step read reads (#1081): it takes the notice.
   app.get(`${INTERACTION_API_PREFIX}/:id/noticed`, async (request) =>
     readInteractionStep(request, (request.params as { id: string }).id, { takeNotice: true })
@@ -1094,23 +1094,26 @@ describe('the TOTP set-up’s secret is never kept (#653)', () => {
     });
     expect(answered.statusCode, answered.body).toBe(200);
 
-    const qr = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/qr-uri`);
-    expect(qr.statusCode, qr.body).toBe(200);
+    const key = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/totp-setup-key`);
+    expect(key.statusCode, key.body).toBe(200);
     const personal = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/personal`);
     const { data } = personal.json() as { data: Record<string, string> };
-    expect((qr.json() as { uri: string }).uri).toBe(data['otpauth_uri']);
+    expect(key.json()).toEqual({ secret: data['secret'], otpauthUri: data['otpauth_uri'] });
 
     // Another browser holds no flow cookie of it: the one generic answer.
-    const stranger = await new Browser().request('GET', `${INTERACTION_API_PREFIX}/${id}/qr-uri`);
+    const stranger = await new Browser().request(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${id}/totp-setup-key`
+    );
     expect(stranger.statusCode).toBe(410);
     expect(stranger.json()).toMatchObject({ code: 'interaction_expired' });
     expect(stranger.body).not.toContain(data['secret']);
   });
 
-  it('refuses the QR read while another step is current (#654)', async () => {
+  it('refuses the QR and key reads while another step is current (#654)', async () => {
     const owner = new Browser();
     const id = await owner.start();
-    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/qr-uri`);
+    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/totp-setup-key`);
     expect(read.statusCode).toBe(410);
     expect(read.json()).toMatchObject({ code: 'already_shown' });
   });

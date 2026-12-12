@@ -35,12 +35,17 @@ import {
   STATUS_TITLES,
 } from './problems';
 import {
+  QR_CODE_IMAGE_MAX_LENGTH,
+  QR_CODE_IMAGE_PATTERN,
+  TOTP_KEY_FILE_LENGTH,
+  TOTP_KEY_FILE_PATTERN,
+} from './qr-code-image';
+import {
   RECOVERY_CODES_CONTENT_DISPOSITION,
   RECOVERY_CODES_FILE_LENGTH,
   RECOVERY_CODES_FILE_PATTERN,
   recoveryCodesFile,
 } from './recovery-codes-file';
-import { QR_CODE_IMAGE_MAX_LENGTH, QR_CODE_IMAGE_PATTERN } from './qr-code-image';
 import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
 import { stepAnswerSchema, type StepDefinition } from './step-definition';
@@ -478,6 +483,37 @@ function paths() {
                   pattern: QR_CODE_IMAGE_PATTERN,
                   description:
                     'The SVG document of the code: a light square and the dark modules as one path of unit squares, with the server’s accessible name. Nothing else: no text, no script, no style, no link.',
+                },
+              },
+            },
+          },
+          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+        },
+      },
+    },
+    [`${base}/totp-key`]: {
+      get: {
+        operationId: 'interactions.totpKey.get',
+        summary: 'Read the TOTP set-up’s key as text',
+        description: `The key of the current \`totp_setup\` step as text (#654), for manual entry in an authenticator app that cannot scan the QR code: a page without JavaScript links to it, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. Another step answers 410 \`already_shown\`.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, false),
+        parameters: [interactionIdParameter],
+        responses: {
+          '200': {
+            description:
+              'The key, shown in the browser as plain text. Typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.',
+            headers: { ...NO_STORE },
+            content: {
+              'text/plain': {
+                schema: {
+                  type: 'string',
+                  minLength: TOTP_KEY_FILE_LENGTH,
+                  maxLength: TOTP_KEY_FILE_LENGTH,
+                  pattern: TOTP_KEY_FILE_PATTERN,
+                  description:
+                    'The key, 160 bits in base32 (RFC 4648 §6), unpadded, then a line feed: the `secret` of the step’s personal data.',
                 },
               },
             },
