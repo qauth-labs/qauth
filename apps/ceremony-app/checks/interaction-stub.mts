@@ -44,7 +44,9 @@
  *   password the engine refused for that reason.
  * - The same new-password screen at the end of a reset
  *   (`NEW_PASSWORD_RESET_ID`) and for a forced update
- *   (`NEW_PASSWORD_UPDATE_ID`, #645).
+ *   (`NEW_PASSWORD_UPDATE_ID`, #645), and that update right after a
+ *   recovery code, with the notice that the code was used
+ *   (`NEW_PASSWORD_AFTER_CODE_ID`, #650).
  * - An account's verification after its first right password (#638):
  *   `VERIFY_CODE_ID`, the six-digit code step with "Not you?" beside it, and
  *   `VERIFY_CODE_EXPIRED_ID`, the same step after an expired code.
@@ -202,6 +204,12 @@ export const NEW_PASSWORD_RESET_ID = 'bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLT
 
 /** An interaction at the new-password step of a forced update. */
 export const NEW_PASSWORD_UPDATE_ID = 'bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0';
+
+/**
+ * The same forced update right after a recovery code the answer took: its
+ * read carries the notice `recovery_code_used` (#650).
+ */
+export const NEW_PASSWORD_AFTER_CODE_ID = 'bmV3LXBhc3N3b3JkLWFmdGVyLWNvZGUtaW50ZXJhY3Q';
 
 /** An interaction at an unverified account's code step, after its first right password. */
 export const VERIFY_CODE_ID = 'dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI';
@@ -575,6 +583,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [NEW_PASSWORD_TOO_WEAK_ID, newPasswordRead('register', ['too_weak'])],
   [NEW_PASSWORD_RESET_ID, newPasswordRead('reset')],
   [NEW_PASSWORD_UPDATE_ID, newPasswordRead('update_required')],
+  [
+    NEW_PASSWORD_AFTER_CODE_ID,
+    { ...newPasswordRead('update_required'), notice: 'recovery_code_used' },
+  ],
   [VERIFY_CODE_ID, codeRead(6, 60, ['identifier'])],
   [
     VERIFY_CODE_EXPIRED_ID,
@@ -675,9 +687,13 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     NEW_PASSWORD_BLOCKLISTED_ID,
     NEW_PASSWORD_TOO_WEAK_ID,
   ].map((id) => [id, { identifier: NEW_ACCOUNT }] as const),
-  ...[NEW_PASSWORD_RESET_ID, NEW_PASSWORD_UPDATE_ID, VERIFY_CODE_ID, VERIFY_CODE_EXPIRED_ID].map(
-    (id) => [id, { identifier: ACCOUNT }] as const
-  ),
+  ...[
+    NEW_PASSWORD_RESET_ID,
+    NEW_PASSWORD_UPDATE_ID,
+    NEW_PASSWORD_AFTER_CODE_ID,
+    VERIFY_CODE_ID,
+    VERIFY_CODE_EXPIRED_ID,
+  ].map((id) => [id, { identifier: ACCOUNT }] as const),
   [
     LOGOUT_ID,
     {
