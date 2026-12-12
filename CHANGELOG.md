@@ -276,6 +276,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A node that shuts down while Redis is unreachable now drops the connection
   at once; it used to wait out the reconnect backoff and, with commands
   queued, fail its shutdown.
+- **The metrics client moves from the deprecated `prom-client` to
+  `@prometheus-io/client` 0.16.1** ([#801]). It is the same library, now
+  published by the Prometheus project; prom-client 15.1.3 was its last
+  release. `GET /internal/metrics` serves every metric name, type and label
+  it served before, with the same content type and default `app` label, and a
+  failed read still shows `Nan`. Two default runtime metrics are new:
+  `nodejs_eventloop_utilization_summary` (a summary) and
+  `nodejs_eventloop_utilization_histogram` (a histogram), how much of its time
+  the event loop was busy, sampled every 100 ms. Dashboards and alerts need no
+  change.
 
 ### Security
 
@@ -7353,6 +7363,7 @@ It adds migrations 0068 and 0069.
 [#750]: https://github.com/qauth-labs/qauth/issues/750
 [#797]: https://github.com/qauth-labs/qauth/issues/797
 [#799]: https://github.com/qauth-labs/qauth/issues/799
+[#801]: https://github.com/qauth-labs/qauth/issues/801
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845
