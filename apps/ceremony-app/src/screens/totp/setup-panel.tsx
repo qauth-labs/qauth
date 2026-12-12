@@ -40,30 +40,35 @@ export function TotpSetupPanel({
   const { t } = useTranslator();
   return (
     <ol className="marker:text-muted-foreground flex list-decimal flex-col gap-5 ps-5">
-      <li className="flex flex-col gap-3">
-        <Text>{t('ceremony.totp-setup.scan')}</Text>
-        <img
-          src={qrSrc}
-          alt={t('ceremony.totp-setup.qr')}
-          width={QR_CODE_SIZE}
-          height={QR_CODE_SIZE}
-          className="rounded-control border-border border bg-white"
-          data-qr-code=""
-        />
-      </li>
-      <li className="flex flex-col gap-2">
-        <Text>{t('ceremony.totp-setup.key-intro')}</Text>
-        <p data-personal-line="" hidden>
-          <code
-            className="rounded-control border-border bg-muted text-foreground block border px-3 py-2 font-mono text-base tracking-wider wrap-anywhere select-all"
-            data-personal="secret"
+      {/* A list item keeps its number only as a list item: each lays out its parts inside. */}
+      <li>
+        <div className="flex flex-col gap-3">
+          <Text>{t('ceremony.totp-setup.scan')}</Text>
+          <img
+            src={qrSrc}
+            alt={t('ceremony.totp-setup.qr')}
+            width={QR_CODE_SIZE}
+            height={QR_CODE_SIZE}
+            className="rounded-control border-border border bg-white"
+            data-qr-code=""
           />
-        </p>
-        <Text size="sm" tone="muted" data-personal-missing="">
-          {t('ceremony.totp-setup.key-needs-script')}
-        </Text>
+        </div>
       </li>
-      <li className="flex flex-col gap-3">
+      <li>
+        <div className="flex flex-col gap-2">
+          <Text>{t('ceremony.totp-setup.key-intro')}</Text>
+          <p data-personal-line="" hidden>
+            <code
+              className="rounded-control border-border bg-muted text-foreground block border px-3 py-2 font-mono text-base tracking-wider wrap-anywhere select-all"
+              data-personal="secret"
+            />
+          </p>
+          <Text size="sm" tone="muted" data-personal-missing="">
+            {t('ceremony.totp-setup.key-needs-script')}
+          </Text>
+        </div>
+      </li>
+      <li>
         <TotpCodeField
           idPrefix={idPrefix}
           hint={t('ceremony.totp-setup.hint', { digits })}
