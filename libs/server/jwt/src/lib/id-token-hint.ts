@@ -129,7 +129,7 @@ export async function verifyIdTokenHint(
     if (!(error instanceof CryptoVerificationError) || error.reason !== 'expired') {
       throw new JWTInvalidError('Invalid ID token hint');
     }
-    // jose (6.2.12, `jwt/verify.js` + `lib/jwt_claims_set.js`) verifies the
+    // jose (6.3.0, `jwt/verify.js` + `lib/jwt_claims_set.js`) verifies the
     // signature first, then checks `iss`, then `nbf`, and only then `exp`;
     // a plain ML-DSA token is checked in the same order (#1241). So
     // an `expired` failure means the signature, the issuer and `nbf` passed:

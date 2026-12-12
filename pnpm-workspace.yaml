@@ -723,7 +723,7 @@ catalog:
   # shapes by default; createRedisConnection in libs/infra/cache records what
   # that means for the client QAuth builds and the Lua scripts it runs.
   ioredis: '^6.1.1'
-  jose: '^6.2.12'
+  jose: '^6.3.0'
   # Major bump 9 -> 10 for five advisories, all fixed only on the 10.x line (no
   # 9.x backport): addressparser quadratic DoS (GHSA-prgh-xp8r-p3m5,
   # GHSA-v53p-9fqp-m79j), a quoted local-part that leaks comment text into the

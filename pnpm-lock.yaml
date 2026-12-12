@@ -248,8 +248,8 @@ catalogs:
       specifier: ^2.7.0
       version: 2.7.0
     jose:
-      specifier: ^6.2.12
-      version: 6.2.12
+      specifier: ^6.3.0
+      version: 6.3.0
     jsdom:
       specifier: ^30.1.3
       version: 30.1.3
@@ -715,7 +715,7 @@ importers:
         version: 7.0.0(@fastify/swagger@9.9.2(supports-color@8.1.1))(fastify@5.12.7)(openapi-types@12.1.3)(zod@4.6.7)
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tldts:
         specifier: 'catalog:'
         version: 7.4.18
@@ -1049,7 +1049,7 @@ importers:
     dependencies:
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -1065,7 +1065,7 @@ importers:
         version: 0.7.1
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -1180,7 +1180,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -1303,7 +1303,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -1340,7 +1340,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -1777,7 +1777,7 @@ importers:
     dependencies:
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
     devDependencies:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
@@ -1817,7 +1817,7 @@ importers:
         version: 6.0.1
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
     devDependencies:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
@@ -1855,7 +1855,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.4.1(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
@@ -1908,7 +1908,7 @@ importers:
     dependencies:
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -2044,7 +2044,7 @@ importers:
         version: 14.0.3
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tldts:
         specifier: 'catalog:'
         version: 7.4.18
@@ -2075,7 +2075,7 @@ importers:
         version: link:../../shared/errors
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -2106,7 +2106,7 @@ importers:
         version: link:../../shared/errors
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -2330,7 +2330,7 @@ importers:
         version: link:../keys
       jose:
         specifier: 'catalog:'
-        version: 6.2.12
+        version: 6.3.0
       tslib:
         specifier: 'catalog:'
         version: 2.8.1
@@ -8909,8 +8909,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
+  jose@6.3.0:
+    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -18118,7 +18118,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jose@6.2.12: {}
+  jose@6.3.0: {}
 
   joycon@3.1.1: {}
 
