@@ -1,8 +1,8 @@
+import { Counter } from '@prometheus-io/client';
 import { getSignatureBackend, resetSignatureBackends } from '@qauth-labs/core-crypto';
 import { bootMlDsaBackend, resetMlDsaBackendBoot } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance } from 'fastify';
 import Fastify, { LogController } from 'fastify';
-import { Counter } from '@prometheus-io/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env', () => ({

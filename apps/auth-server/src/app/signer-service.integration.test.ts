@@ -157,12 +157,15 @@ describe('the signer service over mutual TLS, between processes (#497)', () => {
     if (!signer) throw new Error('the signer is not running');
     const metric = await signer.app.metrics.signerRefusals.get();
     return (
-      metric.values.find(
-        (value) =>
-          value.labels['role'] === role &&
-          value.labels['operation'] === operation &&
-          value.labels['reason'] === 'not_allowed'
-      )?.value ?? 0
+      metric.values.find((value) => {
+        // The client types a series' labels as one member per label name.
+        const labels: Partial<Record<string, string | number>> = value.labels;
+        return (
+          labels['role'] === role &&
+          labels['operation'] === operation &&
+          labels['reason'] === 'not_allowed'
+        );
+      })?.value ?? 0
     );
   }
 

@@ -243,10 +243,11 @@ async function caught(promise: Promise<unknown>): Promise<unknown> {
 async function refusals(): Promise<Record<string, number>> {
   const metric = await source.metrics.signerRefusals.get();
   return Object.fromEntries(
-    metric.values.map((value) => [
-      `${value.labels['role']}/${value.labels['operation']}/${value.labels['reason']}`,
-      value.value,
-    ])
+    metric.values.map((value) => {
+      // The client types a series' labels as one member per label name.
+      const labels: Partial<Record<string, string | number>> = value.labels;
+      return [`${labels['role']}/${labels['operation']}/${labels['reason']}`, value.value];
+    })
   );
 }
 

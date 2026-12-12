@@ -1,9 +1,9 @@
+import { collectDefaultMetrics, Counter, Gauge, Registry } from '@prometheus-io/client';
 import { isPostQuantumTlsGroup } from '@qauth-labs/core-crypto';
 import { hasRepository } from '@qauth-labs/fastify-plugin-db';
 import { mlDsaBackendReport, mlDsaSignatureCount } from '@qauth-labs/fastify-plugin-signer';
 import type { FastifyInstance, FastifyPluginOptions } from 'fastify';
 import fp from 'fastify-plugin';
-import { collectDefaultMetrics, Counter, Gauge, Registry } from '@prometheus-io/client';
 
 /**
  * Application metrics exposed to Prometheus.

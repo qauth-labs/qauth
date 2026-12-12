@@ -1,6 +1,6 @@
+import { Registry } from '@prometheus-io/client';
 import type { Signer } from '@qauth-labs/server-keys';
 import { isSignerCallAllowed } from '@qauth-labs/server-keys';
-import { Registry } from '@prometheus-io/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DELIVERY_METRIC_NAMES, registerDeliveryMetrics } from './metrics';
