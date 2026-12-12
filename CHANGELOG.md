@@ -159,24 +159,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does not tell apart ([#653]). The `totp_setup` step shows "Set up an
   authenticator app": the QR code, the key as text for manual entry, and the
   field for the first code, with no choice of algorithm, digits or period
-  and no control that skips it, only "Cancel sign-in"; a first enrolment
-  goes on to its recovery codes. The page's server never reads the secret
-  (ADR-019 Decision 6): the QR code is an image the auth server draws (see
-  the Interaction API's QR read below), so it shows without JavaScript, and
-  the sign-in script shows the key as text, with a note in its place when
-  the script does not run. Nothing before the first factor says an account
+  and no control that skips it, only "Cancel"; its copy fits both a set-up
+  the account needs and one asked for on the account page ([#844]). A first
+  enrolment goes on to its recovery codes. The page's server never reads
+  the secret (ADR-019 Decision 6): the QR code is an image the auth server
+  draws and, without JavaScript, the key is a link to the auth server's
+  plain-text key read (see the Interaction API's reads below); with it, the
+  sign-in script shows the key on the page. Nothing before the first factor says an account
   has an authenticator app. The set-up's three parts are one component, for
   the account console to reuse. The flow graph `core.totp` gets its UI
   graph. The set-up page's size budget allows 147,456 bytes, the QR code
   included, and 9 requests.
-- **The Interaction API's QR read** ([#654], ADR-019 Decision 6).
+- **The Interaction API's QR and key reads** ([#654], ADR-019 Decision 6).
   `GET /interaction/v1-rc.0/{interactionId}/qr-code`
   (`interactions.qrCode.get`) answers the `totp_setup` step's `otpauth://`
-  URI as an SVG image, for a page without JavaScript: with the flow cookie,
-  from the realm origin only (`403` otherwise), `Cache-Control: no-store`,
-  and `410` `already_shown` at any other step. Its path holds the
-  interaction id alone. The contract pins the image to a pattern that admits
-  the QR code's modules and nothing else: no text, script, style or link.
+  URI as an SVG image, and `GET …/{interactionId}/totp-key`
+  (`interactions.totpKey.get`) its key as plain text, for a page without
+  JavaScript: with the flow cookie, from the realm origin only (`403`
+  otherwise), `Cache-Control: no-store`, and `410` `already_shown` at any
+  other step. Their paths hold the interaction id alone. The contract pins
+  the image to a pattern that admits the QR code's modules and nothing else
+  (no text, script, style or link), and the key to the 32 base32 characters
+  and a line feed.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered

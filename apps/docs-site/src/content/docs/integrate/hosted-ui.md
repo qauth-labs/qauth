@@ -558,9 +558,12 @@ set-up page shows the QR code as an image the auth server draws:
 `GET /interaction/v1-rc.0/{interactionId}/qr-code`, an SVG of the step's
 `otpauth://` URI, read with the flow cookie and refused from another origin
 (`403`), sent with `Cache-Control: no-store` and naming no secret in its URL.
-Another step gets `410` `already_shown`. The page's script shows the key as
-text from the step's personal read; without JavaScript the QR code is there,
-and the page says the key needs it.
+The page's script shows the key as text from the step's personal read;
+without JavaScript, "Show the key as text" links to
+`GET /interaction/v1-rc.0/{interactionId}/totp-key`, the key alone as plain
+text, read the same way. Another step gets `410` `already_shown` from both.
+The page's copy fits both a set-up the account needs and one asked for on
+the account page, and its only other control is "Cancel".
 
 Wrong codes count per account, across transactions, clients and IP
 addresses, and no successful password clears them: after the fifth in a row,

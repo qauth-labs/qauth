@@ -704,8 +704,8 @@
     "description": "The heading of the sign-in page where an account that needs a second factor adds an authenticator app. It cannot be skipped."
   },
   "ceremony.totp-setup.lead": {
-    "message": "Your account needs a code from an authenticator app to sign in. Set one up to go on.",
-    "description": "Under that heading: why the page is shown, and that the sign-in goes on only after it."
+    "message": "Add an authenticator app to your account. From then on, signing in asks for the code it shows.",
+    "description": "Under that heading: what setting up the app does. The page is shown when the account needs a second factor and when the person asked to add the app on their account page, so it says what holds for both."
   },
   "ceremony.totp-setup.error": {
     "message": "That code did not work. Check that you added this key, then enter the code your app shows now.",
@@ -723,9 +723,9 @@
     "message": "Can’t scan it? Enter this key in the app instead, as a time-based key:",
     "description": "The second step of the set-up, above the key as text. Authenticator apps ask whether a key is time-based or counter-based; it is time-based."
   },
-  "ceremony.totp-setup.key-needs-script": {
-    "message": "Your browser needs JavaScript to show the key as text. Scan the QR code instead.",
-    "description": "Shown in place of the key when the browser runs no JavaScript: the page shows the key only through its script."
+  "ceremony.totp-setup.key-link": {
+    "message": "Show the key as text",
+    "description": "A link shown in place of the key when the browser runs no JavaScript: it opens the key alone, as plain text, to copy into the app. The browser's Back button returns to the set-up."
   },
   "ceremony.totp-setup.hint": {
     "message": "Then enter the {digits} digits the app shows for this account.",
@@ -736,8 +736,8 @@
     "description": "The button that sends the first code and adds the authenticator app to the account."
   },
   "ceremony.totp-setup.cancel": {
-    "message": "Cancel sign-in",
-    "description": "A button under the set-up: it ends the sign-in, since the account cannot sign in without the set-up, and the app the person came from is told it was cancelled."
+    "message": "Cancel",
+    "description": "A button under the set-up: it ends it without adding the app. A sign-in that needs the app does not complete, and the app the person came from is told it was cancelled; a set-up asked for on the account page goes back to it."
   },
   "ceremony.challenge.heading": {
     "message": "A quick check",

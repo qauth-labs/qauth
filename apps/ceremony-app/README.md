@@ -401,15 +401,18 @@ ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and w
   now, and wait for the next after one just used. A throttled answer shows its wait where the
   script sent it. Where the read offers no account switch (a reset, the account page's sign-in)
   the step is the factor page above.
-- **Set-up**: "Set up an authenticator app", required: no control skips it, only "Cancel
-  sign-in". Its three parts are `TotpSetupPanel` (`setup-panel.tsx`), which the account console
+- **Set-up**: "Set up an authenticator app", which the engine offers when the account needs a
+  second factor it lacks and when the person asked for one on the account page ([#844]); the read
+  does not say which, so the page says what holds for both. No control skips it, only "Cancel",
+  which ends the interaction. Its three parts are `TotpSetupPanel` (`setup-panel.tsx`), which the account console
   can draw around its own form: the QR code, the key as text, and the first code's field. This
   app's server never reads the secret (ADR-019 Decision 6): the QR code is an `<img>` of the
   Interaction API's QR read (`GET /interaction/v1-rc.0/{id}/qr-code`, an SVG the auth server
   draws from the step's `otpauth://` URI, with the flow cookie), so it shows without JavaScript;
-  the key as text is personal data the sign-in script fills in, and without it a note says the
-  key needs JavaScript (`src/styles/app.css` hides the note once the key is shown). The secret is
-  in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
+  the key as text is personal data the sign-in script fills in, and without it "Show the key as
+  text" is a plain link to the Interaction API's key read (`GET /interaction/v1-rc.0/{id}/totp-key`,
+  the key alone as plain text, with the flow cookie), which the browser shows; `src/styles/app.css`
+  hides the link once the script shows the key. The secret is in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
   goes on to its recovery codes.
 
 ### Error and info pages ([#708])
@@ -460,3 +463,4 @@ which a tag rule cannot tell from the static one.
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#708]: https://github.com/qauth-labs/qauth/issues/708
+[#844]: https://github.com/qauth-labs/qauth/issues/844

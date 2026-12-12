@@ -56,6 +56,16 @@ export function qrCodePath(interactionId: string): string {
   return `${INTERACTION_API_PREFIX}/${interactionId}/qr-code`;
 }
 
+/**
+ * The key of the `totp_setup` step of `interactionId` as plain text
+ * (`interactions.totpKey.get`, #654), which a page without JavaScript links
+ * to for manual entry: a read of the realm origin with the flow cookie, as
+ * the QR code is. The path holds the interaction id alone.
+ */
+export function totpKeyPath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/totp-key`;
+}
+
 /** `RECOVERY_CODES_FILE_NAME`: the name the download is saved under. */
 export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
 

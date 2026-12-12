@@ -222,8 +222,9 @@
  * TOTP steps name `totp@example.com`, and the set-up's read its key
  * (`TOTP_SECRET`) and `otpauth://` URI; the set-up's QR read (`/qr-code`)
  * answers the image the auth server draws for that URI
- * (`totp-qr-code.svg`), and any other step's `410 already_shown`. Every
- * personal read, download and QR read answers `Cache-Control: no-store`.
+ * (`totp-qr-code.svg`), and its key read (`/totp-key`) the key as plain
+ * text; any other step's reads answer `410 already_shown`. Every personal
+ * read, download, QR read and key read answers `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
@@ -1571,6 +1572,16 @@ export function createInteractionStub(): Server {
           'cache-control': 'no-store',
         });
         response.end(codes.map((code) => `${code}\n`).join(''));
+        return;
+      }
+      if (request.method === 'GET' && operation === 'totp-key') {
+        // The set-up's key as plain text, as the auth server serves it; any other step shows none.
+        if (interaction.step !== TOTP_SETUP) return problem(response, 410, 'already_shown');
+        response.writeHead(200, {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        response.end(`${TOTP_SECRET}\n`);
         return;
       }
       if (request.method === 'GET' && operation === 'qr-code') {

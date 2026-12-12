@@ -19,16 +19,16 @@
   "Totp.unavailable.title": "Sign-in is not available right now",
   "Totp.unavailable.description": "Try again in a few minutes.",
   "TotpSetup.heading": "Set up an authenticator app",
-  "TotpSetup.lead": "Your account needs a code from an authenticator app to sign in. Set one up to go on.",
+  "TotpSetup.lead": "Add an authenticator app to your account. From then on, signing in asks for the code it shows.",
   "TotpSetup.account": "Signing in as {identifier}",
   "TotpSetup.error": "That code did not work. Check that you added this key, then enter the code your app shows now.",
   "TotpSetup.scan": "Open your authenticator app and scan this QR code.",
   "TotpSetup.qr": "QR code that adds your account to an authenticator app",
   "TotpSetup.keyIntro": "Can’t scan it? Enter this key in the app instead, as a time-based key:",
   "TotpSetup.key": "{secret}",
-  "TotpSetup.keyNeedsScript": "Your browser needs JavaScript to show the key as text. Scan the QR code instead.",
+  "TotpSetup.keyLink": "Show the key as text",
   "TotpSetup.label": "Code",
   "TotpSetup.hint": "Then enter the {digits} digits the app shows for this account.",
   "TotpSetup.submit": "Verify",
-  "TotpSetup.cancel": "Cancel sign-in"
+  "TotpSetup.cancel": "Cancel"
 }

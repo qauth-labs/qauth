@@ -19,12 +19,13 @@
 # - The set-up page draws the secret two ways. The QR code is an image the auth server draws on the server from the
 #   step's otpauth:// URI (the Interaction API's QR read, which needs the flow cookie), so it is there without
 #   JavaScript; the ceremony app's server never reads the secret (ADR-019 Decision 6). The key as text is personal
-#   data too: the sign-in script fills it in from the personal read; without JavaScript a note says the key needs it,
-#   and the QR code stays. The parameters are fixed (SHA-1, six digits, 30 seconds; ADR-020 §3): the page shows no
+#   data too: the sign-in script fills it in from the personal read; without JavaScript "Show the key as text" is a
+#   plain link to the auth server's key read, which the browser shows as text. The parameters are fixed (SHA-1, six digits, 30 seconds; ADR-020 §3): the page shows no
 #   choice. The secret is bound only after a first valid code, and the first set of recovery codes follows
 #   (owingRecoveryCodes, flows/core/recovery-code).
-# - The set-up is offered only when it is owed, so it is always required: no state draws a control that goes on
-#   without it. "Cancel sign-in" ends the interaction; it skips nothing, since the sign-in does not complete.
+# - The set-up is offered when it is owed and when the person asked for it on the account page (#844); the read does
+#   not say which, so the page says what holds for both. No state draws a control that goes on without it: "Cancel"
+#   ends the interaction, and skips nothing, since an owed set-up's sign-in does not complete.
 # - lockedOut, throttled and unavailable are refusals of a round: the page that sent the code stays, with the message
 #   the sign-in script shows, as on the sign-in pages. ended (a set-up more than 5 minutes after the factor) leaves
 #   the interaction, whose page is the ceremony app's "this sign-in has ended".
@@ -155,7 +156,7 @@ nodes:
     when: recoveryOffered
     source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
 
-  # Setting up an authenticator app, when it is owed.
+  # Setting up an authenticator app, when it is owed or asked for.
   setupPage:
     type: page
     component: Page
@@ -217,11 +218,15 @@ nodes:
     text: { key: TotpSetup.key, params: { secret: secret } }
     in: [offeringSetup, setupRefused]
     source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
-  # In the key's place without JavaScript: the app's server never reads the secret (ADR-019 Decision 6).
-  keyNeedsScript:
-    type: text
-    component: Text
-    text: { key: TotpSetup.keyNeedsScript }
+  # In the key's place without JavaScript: a plain link to the auth server's key read, as the app's server never
+  # reads the secret (ADR-019 Decision 6).
+  keyLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: TotpSetup.keyLink }
+    text: { key: TotpSetup.keyLink }
     in: [offeringSetup, setupRefused]
     source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
   setupField:
@@ -301,11 +306,10 @@ rules:
       A wrong code and a code the TOTP accepted already get the same message, and nothing on the page says which.
   - id: secret-in-no-url-log-or-cache
     rule: >-
-      The secret reaches the page only through the personal read and the QR read, which carry the flow cookie and are
-      no-store; no URL holds it, the ceremony app's server never reads it, and nothing logs it (ADR-019 Decision 6).
+      The secret reaches the browser only through the personal read and the QR and key reads, which carry the flow
+      cookie and are no-store; no URL holds it, the ceremony app's server never reads it, and nothing logs it (ADR-019 Decision 6).
   - id: no-skip
     rule: >-
-      The set-up is required whenever it is shown: no state draws a control that completes the sign-in without a
-      TOTP. Cancel sign-in ends the interaction.
+      No state draws a control that completes the sign-in without the set-up. Cancel ends the interaction.
   - id: fixed-parameters
     rule: SHA-1, six digits and 30 seconds (ADR-020 §3); the pages show no choice of them.

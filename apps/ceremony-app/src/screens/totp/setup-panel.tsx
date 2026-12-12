@@ -1,4 +1,4 @@
-import { Text } from '@qauth-labs/ui';
+import { buttonVariants, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import { TotpCodeField } from '../reset/totp-form';
@@ -19,8 +19,10 @@ const QR_CODE_SIZE = 200;
  *   camera reads it best.
  * - The key as text is personal data, filled in by the page's script from the
  *   personal read (`data-personal="secret"`), which also shows its line.
- *   Without JavaScript the line stays hidden and a note says the key needs it
- *   (`app.css` hides the note once the line is shown); the QR code stays.
+ *   Without JavaScript the line stays hidden, and "Show the key as text" is a
+ *   plain link to the auth server's key read, `keyHref`
+ *   (`interactions.totpKey.get`), which the browser shows as plain text;
+ *   `app.css` hides the link once the line is shown.
  * - The parameters are fixed (SHA-1, six digits, 30 seconds; ADR-020 §3): the
  *   panel offers no choice. Apps that ask are told to pick a time-based key.
  * - The first code's field is the TOTP code field, described by the step's
@@ -28,11 +30,13 @@ const QR_CODE_SIZE = 200;
  */
 export function TotpSetupPanel({
   qrSrc,
+  keyHref,
   digits,
   idPrefix,
   errorId,
 }: {
   readonly qrSrc: string;
+  readonly keyHref: string;
   readonly digits: number;
   readonly idPrefix: string;
   readonly errorId?: string;
@@ -63,9 +67,13 @@ export function TotpSetupPanel({
               data-personal="secret"
             />
           </p>
-          <Text size="sm" tone="muted" data-personal-missing="">
-            {t('ceremony.totp-setup.key-needs-script')}
-          </Text>
+          <a
+            href={keyHref}
+            className={`${buttonVariants({ variant: 'outline' })} self-start`}
+            data-personal-missing=""
+          >
+            {t('ceremony.totp-setup.key-link')}
+          </a>
         </div>
       </li>
       <li>

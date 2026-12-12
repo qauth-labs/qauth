@@ -638,18 +638,27 @@ test.describe('the TOTP screens', () => {
       expect(drawn.status()).toBe(200);
       expect(drawn.headers()['content-type']).toBe('image/svg+xml; charset=utf-8');
       expect(drawn.headers()['cache-control']).toContain('no-store');
-      // The key as text needs the page's script: a note stands in its place.
+      // The key as text: the script does not run, so a link to the auth server's key read stands in
+      // its place, which the browser shows as plain text; Back returns to the set-up.
       await expect(page.locator('[data-personal="secret"]')).toBeHidden();
-      await expect(
-        page.getByText('Your browser needs JavaScript to show the key as text.')
-      ).toBeVisible();
-      // The first code and "Cancel sign-in" are its only ways on: nothing skips the set-up.
+      const [key] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/totp-key')),
+        page.getByRole('link', { name: 'Show the key as text' }).click(),
+      ]);
+      expect(key.headers()['content-type']).toBe('text/plain; charset=utf-8');
+      expect(key.headers()['cache-control']).toContain('no-store');
+      await expect(page.locator('body')).toHaveText(TOTP_SECRET);
+      await page.goBack();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Set up an authenticator app'
+      );
+      // The first code and "Cancel" are its only ways on: nothing skips the set-up.
       await expect(page.locator('main button:visible')).toHaveText([
         'Not you? Sign out',
         'Verify',
-        'Cancel sign-in',
+        'Cancel',
       ]);
-      await expect(page.locator('main a')).toHaveCount(0);
+      await expect(page.locator('main a')).toHaveText(['Show the key as text']);
       expect(await answeredSteps(page)).toEqual([
         'urn:qauth:ia:identifier:v1-rc.0',
         'urn:qauth:ia:totp_setup:v1-rc.0',
@@ -687,7 +696,7 @@ test.describe('the TOTP screens', () => {
     const html = await (await page.goto(setup.url, { waitUntil: 'networkidle' }))?.text();
     await expect(page.locator('[data-personal="secret"]')).toHaveText(TOTP_SECRET);
     await expect(page.getByText('Signing in as totp@example.com')).toBeVisible();
-    await expect(page.getByText('Your browser needs JavaScript')).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Show the key as text' })).toBeHidden();
     // The page the app's server drew holds no secret: only the personal read, with the flow
     // cookie, carries it, and the QR read draws it.
     expect(html).not.toContain(TOTP_SECRET);

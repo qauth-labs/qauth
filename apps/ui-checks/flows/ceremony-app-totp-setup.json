@@ -1,6 +1,6 @@
 {
   "page": "ceremony-app/totp-setup",
-  "description": "Set up an authenticator app with JavaScript off (#654): the page shows the QR code and says the key as text needs JavaScript; a wrong first code is refused with the same QR code, and the right one adds the app and leads to its first set of recovery codes.",
+  "description": "Set up an authenticator app with JavaScript off (#654): the page shows the QR code and links to the key as text; a wrong first code is refused with the same QR code, and the right one adds the app and leads to its first set of recovery codes.",
   "steps": [
     { "goto": "/ui/interaction/dG90cC1zZXR1cC1yZXF1aXJlZC1pbnRlcmFjdGlvbjM" },
     {
@@ -11,7 +11,7 @@
     },
     {
       "expect": {
-        "text": "Your browser needs JavaScript to show the key as text. Scan the QR code instead."
+        "text": "Show the key as text"
       }
     },
     { "fill": { "label": "Code", "value": "111111" } },

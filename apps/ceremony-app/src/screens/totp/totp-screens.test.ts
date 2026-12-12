@@ -18,6 +18,7 @@ const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
 const ANSWER = `/interaction/v1-rc.0/${INTERACTION_ID}/answer`;
 const CANCEL = `/interaction/v1-rc.0/${INTERACTION_ID}/cancel`;
 const QR_CODE = `/interaction/v1-rc.0/${INTERACTION_ID}/qr-code`;
+const TOTP_KEY = `/interaction/v1-rc.0/${INTERACTION_ID}/totp-key`;
 
 const urn = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
 
@@ -183,14 +184,15 @@ describe('setting up an authenticator app (#654)', () => {
     expect(image).toContain('height="200"');
   });
 
-  it('draws the key as text only for the script to fill, with a note in its place', async () => {
+  it('draws the key as text only for the script to fill, with a link to it in its place', async () => {
     const html = await page(setupRead());
     expect(html).toMatch(
       /<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*><code[^>]*data-personal="secret"><\/code><\/p>/
     );
-    expect(shown(html)).toContain(
-      'Your browser needs JavaScript to show the key as text. Scan the QR code instead.'
-    );
+    const link = only(html, /<a[^>]*data-personal-missing=""[^>]*>.*?<\/a>/s);
+    expect(link).toContain(`href="${TOTP_KEY}"`);
+    expect(link).toContain('Show the key as text');
+    expect(link).not.toContain('download');
     expect(html).toContain(
       'Can’t scan it? Enter this key in the app instead, as a time-based key:'
     );
@@ -207,7 +209,7 @@ describe('setting up an authenticator app (#654)', () => {
     expect(form).toContain('Then enter the 6 digits the app shows for this account.');
     expect(answeredSteps(html)).toEqual(['identifier', 'totp_setup']);
     const cancel = only(html, new RegExp(`<form[^>]*action="${CANCEL}"[^>]*>.*?</form>`, 's'));
-    expect(cancel).toContain('Cancel sign-in');
+    expect(cancel).toMatch(/<button[^>]*type="submit"[^>]*>Cancel<\/button>/);
     expect(shown(html)).not.toMatch(/skip|later|not now/i);
     expect(scripts(html)).toEqual(['/ui/assets/sign-in-S1gN1nHa.js']);
   });
