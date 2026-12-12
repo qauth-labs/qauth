@@ -104,6 +104,11 @@
  *   once as the auth server shows them: the first personal read or download
  *   takes the codes, and the step's read says `shown` from then on. One check
  *   takes each.
+ * - The TOTP screens (#654): `TOTP_ID`, a sign-in's code after the password,
+ *   with "Not you?" and a recovery code beside it, and `TOTP_REFUSED_ID`, the
+ *   same step after a refused code; `TOTP_SETUP_ID`, the required set-up of
+ *   an authenticator app, with "Not you?" beside it, and
+ *   `TOTP_SETUP_REFUSED_ID`, the same step after a refused first code.
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -155,6 +160,14 @@
  *   password, any other is refused (`RESET_TOTP_REFUSED_ID`); a recovery
  *   code there goes on to the reset's new password as well, used once as
  *   below, and so does the account's passkey.
+ * - A sign-in's TOTP code (#654): `135790` signs in, which sends the browser
+ *   to the client; `USED_TOTP_CODE`, a code the TOTP accepted already, and
+ *   any other are refused alike (`TOTP_REFUSED_ID`), as the engine refuses
+ *   them; `THROTTLED_TOTP_CODE` is throttled (`429`, `Retry-After: 30`). A
+ *   recovery code beside it signs in. The set-up's first code: `135790`
+ *   adds the app, which leads to its first set of recovery codes
+ *   (`RECOVERY_CODES_ID`); any other is refused (`TOTP_SETUP_REFUSED_ID`),
+ *   and `THROTTLED_TOTP_CODE` is throttled.
  * - A passkey (#652): the stub reads the response as the browser made it,
  *   not its signature: a response whose client data names the read's
  *   challenge, the ceremony's type and an origin on `localhost`, and, for a
@@ -207,13 +220,19 @@
  * new-password steps name the transaction's address: `alice@example.com`, or
  * `new@example.com` for a registration's new address. "Use a recovery code"
  * names `alice@example.com`; a new set's read answers its codes, and its
- * download (`/recovery-codes`) the same codes as a text file, as above. Every
- * personal read and download answers `Cache-Control: no-store`.
+ * download (`/recovery-codes`) the same codes as a text file, as above. The
+ * TOTP steps name `totp@example.com`, and the set-up's read its key
+ * (`TOTP_SECRET`) and `otpauth://` URI; the set-up's QR read (`/qr-code`)
+ * answers the image the auth server draws for that URI
+ * (`totp-qr-code.svg`), and its key read (`/totp-key`) the key as plain
+ * text; any other step's reads answer `410 already_shown`. Every personal
+ * read, download, QR read and key read answers `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
  */
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 
 /** The contract's example interaction id (`EXAMPLE_INTERACTION_ID`). */
@@ -341,6 +360,18 @@ export const RECOVERY_CODES_SHOWN_ID = 'cmVjb3ZlcnktY29kZXMtc2hvd24taW50ZXJhY3Rp
 export const RECOVERY_CODES_ONCE_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1qcy1pbnRlcmFjdGk';
 export const RECOVERY_CODES_ONCE_NO_JS_ID = 'cmVjb3ZlcnktY29kZXMtb25jZS1uby1qcy1pbnRlcmE';
 
+/** A sign-in's TOTP code after the password, with "Not you?" and a recovery code beside it (#654). */
+export const TOTP_ID = 'dG90cC1jb2RlLXNpZ24taW4taW50ZXJhY3Rpb24tMzI';
+
+/** The same step after a refused code. */
+export const TOTP_REFUSED_ID = 'dG90cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24tMzI';
+
+/** The required set-up of an authenticator app, with "Not you?" beside it. */
+export const TOTP_SETUP_ID = 'dG90cC1zZXR1cC1yZXF1aXJlZC1pbnRlcmFjdGlvbjM';
+
+/** The same step after a refused first code. */
+export const TOTP_SETUP_REFUSED_ID = 'dG90cC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
+
 /** An interaction at the password step with "Forgot password?" beside it (#645). */
 export const PASSWORD_RESET_OFFERED_ID = 'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
 
@@ -411,8 +442,25 @@ export const UNKNOWN_ACCOUNT = 'nobody@example.com';
 /** The code a reset's mail holds, and the forced update's. */
 export const RESET_CODE = '24681357';
 
-/** The TOTP code the reset's factor page takes. */
+/** The TOTP code the reset's factor page, a sign-in's code and the set-up take. */
 export const TOTP_CODE = '135790';
+
+/** A TOTP code the account's TOTP accepted already: refused as a wrong one is (#653). */
+export const USED_TOTP_CODE = '864200';
+
+/** A TOTP code whose answer is throttled. */
+export const THROTTLED_TOTP_CODE = '000000';
+
+/** The set-up's key, as the personal read gives it, and the URI its QR code holds. */
+export const TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+export const TOTP_URI = `otpauth://totp/Example:totp%40example.com?secret=${TOTP_SECRET}&issuer=Example&algorithm=SHA1&digits=6&period=30`;
+
+/**
+ * The set-up's QR code: the auth server's image of `TOTP_URI`, drawn once
+ * with its encoder (`apps/auth-server/src/app/helpers/qr-code.ts`), as the
+ * stub runs on Node built-ins alone.
+ */
+const TOTP_QR_CODE = readFileSync(new URL('./totp-qr-code.svg', import.meta.url), 'utf8');
 
 /** The address a registration names when no account holds it. */
 export const NEW_ACCOUNT = 'new@example.com';
@@ -464,6 +512,7 @@ const PASSWORD_RESET = step('password_reset');
 const WEBAUTHN_GET = step('webauthn_get');
 const WEBAUTHN_CREATE = step('webauthn_create');
 const TOTP = step('totp');
+const TOTP_SETUP = step('totp_setup');
 
 /**
  * The RP ID of every passkey the stub asks for: a browser at
@@ -721,6 +770,22 @@ function factorRead(name: 'webauthn_get' | 'totp', extra: Record<string, unknown
   });
 }
 
+/** A sign-in's `totp` step: "Not you?" and a recovery code beside it (#654). */
+function totpRead(extra: Record<string, unknown> = {}): StepRead {
+  return stepRead('totp', 'enabled', ['recovery_code', 'identifier'], {
+    params: { [TOTP]: { digits: 6 } },
+    ...extra,
+  });
+}
+
+/** The required `totp_setup` step, "Not you?" beside it: the fixed parameters (#654). */
+function totpSetupRead(extra: Record<string, unknown> = {}): StepRead {
+  return stepRead('totp_setup', 'enabled', ['identifier'], {
+    params: { [TOTP_SETUP]: { algorithm: 'SHA1', digits: 6, period: 30 } },
+    ...extra,
+  });
+}
+
 /** A `webauthn_get` step read with `alternatives` beside it (#652). */
 function assertionRead(alternatives: readonly string[], extra: Record<string, unknown> = {}) {
   return stepRead('webauthn_get', 'enabled', alternatives, {
@@ -898,6 +963,10 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [RESET_PASSKEY_ID, factorRead('webauthn_get')],
   [RESET_TOTP_ID, factorRead('totp')],
   [RESET_TOTP_REFUSED_ID, factorRead('totp', { error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [TOTP_ID, totpRead()],
+  [TOTP_REFUSED_ID, totpRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [TOTP_SETUP_ID, totpSetupRead()],
+  [TOTP_SETUP_REFUSED_ID, totpSetupRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
   [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
   [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
   [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
@@ -1024,8 +1093,12 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   ...[RESET_CODE_PASSKEY_ID, RESET_PASSKEY_ID].map(
     (id) => [id, { identifier: PASSKEY_ACCOUNT }] as const
   ),
-  ...[RESET_CODE_TOTP_ID, RESET_TOTP_ID, RESET_TOTP_REFUSED_ID].map(
+  ...[RESET_CODE_TOTP_ID, RESET_TOTP_ID, RESET_TOTP_REFUSED_ID, TOTP_ID, TOTP_REFUSED_ID].map(
     (id) => [id, { identifier: TOTP_ACCOUNT }] as const
+  ),
+  // The set-up's key and its URI: personal data, which only the personal read answers (#654).
+  ...[TOTP_SETUP_ID, TOTP_SETUP_REFUSED_ID].map(
+    (id) => [id, { identifier: TOTP_ACCOUNT, secret: TOTP_SECRET, otpauth_uri: TOTP_URI }] as const
   ),
   ...[
     PASSWORD_RESET_OFFERED_ID,
@@ -1284,8 +1357,10 @@ function outcomeOf(
     return newPasswordOutcome(answer['new_password'], params?.purpose);
   }
   if (type === RECOVERY_CODE) {
-    // Beside a reset's factor, a recovery code stands in for it, and the reset goes on.
-    const atFactor = read.step === WEBAUTHN_GET || read.step === TOTP;
+    // Beside a reset's factor, a recovery code stands in for it, and the reset goes on; beside a
+    // sign-in's TOTP code, which offers "Not you?", it signs in.
+    const atFactor =
+      read.step === WEBAUTHN_GET || (read.step === TOTP && !read.alternatives.includes(IDENTIFIER));
     return recoveryCodeOutcome(
       answer['recovery_code'],
       state,
@@ -1293,10 +1368,29 @@ function outcomeOf(
     );
   }
   if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
+  if (type === TOTP && read.alternatives.includes(IDENTIFIER)) {
+    // A sign-in's code (#654): a used code is refused as a wrong one is.
+    if (answer['otp'] === THROTTLED_TOTP_CODE) {
+      return { kind: 'problem', status: 429, retryAfter: 30 };
+    }
+    return answer['otp'] === TOTP_CODE
+      ? { kind: 'go', location: CLIENT_CALLBACK }
+      : { kind: 'go', location: page(TOTP_REFUSED_ID) };
+  }
   if (type === TOTP) {
     return {
       kind: 'go',
       location: page(answer['otp'] === TOTP_CODE ? NEW_PASSWORD_RESET_ID : RESET_TOTP_REFUSED_ID),
+    };
+  }
+  if (type === TOTP_SETUP) {
+    // The first code adds the app, and its first set of recovery codes follows (#654).
+    if (answer['otp'] === THROTTLED_TOTP_CODE) {
+      return { kind: 'problem', status: 429, retryAfter: 30 };
+    }
+    return {
+      kind: 'go',
+      location: page(answer['otp'] === TOTP_CODE ? RECOVERY_CODES_ID : TOTP_SETUP_REFUSED_ID),
     };
   }
   if (type === RECOVERY_CODES_STEP) {
@@ -1494,6 +1588,26 @@ export function createInteractionStub(): Server {
           'cache-control': 'no-store',
         });
         response.end(codes.map((code) => `${code}\n`).join(''));
+        return;
+      }
+      if (request.method === 'GET' && operation === 'totp-key') {
+        // The set-up's key as plain text, as the auth server serves it; any other step shows none.
+        if (interaction.step !== TOTP_SETUP) return problem(response, 410, 'already_shown');
+        response.writeHead(200, {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        response.end(`${TOTP_SECRET}\n`);
+        return;
+      }
+      if (request.method === 'GET' && operation === 'qr-code') {
+        // The set-up's QR code, as the auth server draws it; any other step shows none.
+        if (interaction.step !== TOTP_SETUP) return problem(response, 410, 'already_shown');
+        response.writeHead(200, {
+          'content-type': 'image/svg+xml; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        response.end(TOTP_QR_CODE);
         return;
       }
       if (request.method === 'POST' && operation === 'cancel') {

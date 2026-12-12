@@ -691,6 +691,58 @@
     "message": "That code is not right. Check your authenticator app and try again.",
     "description": "Shown when the code from the authenticator app was refused."
   },
+  "ceremony.totp.heading": {
+    "message": "Enter the code from your authenticator app",
+    "description": "The heading of the sign-in page that asks for the six-digit code an authenticator app shows, after the account's password or passkey."
+  },
+  "ceremony.totp.lead": {
+    "message": "Open the authenticator app you set up for this account and enter the code it shows.",
+    "description": "Under that heading: where the code comes from."
+  },
+  "ceremony.totp.error.refused": {
+    "message": "That code did not work. Enter the code your app shows now. Each code works only once: if you just used this one, wait for the next.",
+    "description": "Shown on that sign-in page when the code was refused. The same message for a wrong code, a late one and one already used, which the server does not tell apart: it says what helps in each case."
+  },
+  "ceremony.totp-setup.heading": {
+    "message": "Set up an authenticator app",
+    "description": "The heading of the sign-in page where an account that needs a second factor adds an authenticator app. It cannot be skipped."
+  },
+  "ceremony.totp-setup.lead": {
+    "message": "Add an authenticator app to your account. From then on, signing in asks for the code it shows.",
+    "description": "Under that heading: what setting up the app does. The page is shown when the account needs a second factor and when the person asked to add the app on their account page, so it says what holds for both."
+  },
+  "ceremony.totp-setup.error": {
+    "message": "That code did not work. Check that you added this key, then enter the code your app shows now.",
+    "description": "Shown on that page when the first code was refused: the key is not added yet, and the same key stays."
+  },
+  "ceremony.totp-setup.scan": {
+    "message": "Open your authenticator app and scan this QR code.",
+    "description": "The first step of the set-up, above the QR code."
+  },
+  "ceremony.totp-setup.qr": {
+    "message": "QR code that adds your account to an authenticator app",
+    "description": "The text alternative of the QR code image, which a screen reader reads out."
+  },
+  "ceremony.totp-setup.key-intro": {
+    "message": "Can’t scan it? Enter this key in the app instead, as a time-based key:",
+    "description": "The second step of the set-up, above the key as text. Authenticator apps ask whether a key is time-based or counter-based; it is time-based."
+  },
+  "ceremony.totp-setup.key-link": {
+    "message": "Show the key as text",
+    "description": "A link shown in place of the key when the browser runs no JavaScript: it opens the key alone, as plain text, to copy into the app. The browser's Back button returns to the set-up."
+  },
+  "ceremony.totp-setup.hint": {
+    "message": "Then enter the {digits} digits the app shows for this account.",
+    "description": "Under the field of the first code: how many digits the code has ({digits}, 6)."
+  },
+  "ceremony.totp-setup.submit": {
+    "message": "Verify",
+    "description": "The button that sends the first code and adds the authenticator app to the account."
+  },
+  "ceremony.totp-setup.cancel": {
+    "message": "Cancel",
+    "description": "A button under the set-up: it ends it without adding the app. A sign-in that needs the app does not complete, and the app the person came from is told it was cancelled; a set-up asked for on the account page goes back to it."
+  },
   "ceremony.challenge.heading": {
     "message": "A quick check",
     "description": "The heading of the page where the browser solves a puzzle that keeps automated programs out, before signing in or creating an account."

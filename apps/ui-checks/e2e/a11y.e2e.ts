@@ -49,6 +49,27 @@ test('ceremony-app/recovery-code, its 429 alert', async ({ page }) => {
   });
 });
 
+// #654: the TOTP code's and the set-up's throttled alerts, which the sign-in script shows when the
+// answer is throttled. The stub Interaction API answers this code with a `429`. The set-up's key as
+// text, which the script shows too, is in every scan of its page.
+for (const id of ['ceremony-app/totp', 'ceremony-app/totp-setup']) {
+  const target = TARGETS.find((candidate) => candidate.id === id);
+  test(`${id}, its 429 alert`, async ({ page }) => {
+    test.skip(target === undefined, 'the ceremony app is not among the apps checked');
+    const totp = target as NonNullable<typeof target>;
+    await checkPage(page, totp.url, {
+      id: totp.id,
+      prepare: async (shown) => {
+        await shown.getByLabel('Code', { exact: true }).fill('000000');
+        await shown.getByRole('button', { name: 'Verify' }).click();
+        await expect(
+          shown.locator('form:has([name="otp"]) [data-answer-alert="429"]')
+        ).toBeVisible();
+      },
+    });
+  });
+}
+
 // #652: the passkey control's states, which its script shows (JavaScript on), so no URL opens
 // them: waiting for the device, cancelled, timed out and failed, each scanned once shown on a
 // passkey-bound account's page and on the passkey offered after a sign-in, in light and dark;

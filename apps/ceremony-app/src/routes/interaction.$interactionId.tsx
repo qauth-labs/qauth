@@ -70,7 +70,7 @@ export const Route = createFileRoute('/interaction/$interactionId')({
 
 /** Whether the app has a screen for the read, rather than its error page. */
 function showsScreen(interaction: Interaction): boolean {
-  return screenFor(interaction.step, interaction.params, interaction.alternatives) !== undefined;
+  return screenFor(interaction.step, interaction.params) !== undefined;
 }
 
 function StartRoute() {

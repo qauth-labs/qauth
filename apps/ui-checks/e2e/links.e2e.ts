@@ -8,7 +8,9 @@ import { APPS, askForLocale } from './targets.js';
 // to the app's own origin must lead to a registered page or state: its path and query as
 // pages.json lists them, or its path alone (the fragment aside). A new screen that is linked but
 // not added to pages.json fails here. A link that downloads a file (`download`, such as a new
-// set of recovery codes, #650) leads to no page, and is not one.
+// set of recovery codes, #650) leads to no page, and is not one; nor is a link to a read of the
+// Interaction API that a page without JavaScript opens (the TOTP set-up's key as text, #654).
+const INTERACTION_API = '/interaction/';
 for (const app of APPS) {
   test(`${app.project}: every linked page is in pages.json`, async ({ page }) => {
     const targets = targetsOf(app);
@@ -28,7 +30,7 @@ for (const app of APPS) {
       );
       for (const href of hrefs) {
         const url = new URL(href);
-        if (url.origin !== origin) continue;
+        if (url.origin !== origin || url.pathname.startsWith(INTERACTION_API)) continue;
         const path = url.pathname + url.search;
         if (registered.has(path) || registered.has(url.pathname)) continue;
         if (!unregistered.has(path)) unregistered.set(path, target.id);

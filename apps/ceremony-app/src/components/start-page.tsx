@@ -28,7 +28,7 @@ export interface StartPageProps {
  */
 export function StartPage({ interactionId, interaction, brand, traceId }: StartPageProps) {
   const { t } = useTranslator();
-  const Screen = screenFor(interaction.step, interaction.params, interaction.alternatives);
+  const Screen = screenFor(interaction.step, interaction.params);
   if (Screen === undefined) {
     return (
       <CeremonyError

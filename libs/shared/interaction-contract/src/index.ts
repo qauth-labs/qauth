@@ -24,6 +24,16 @@ export {
   STATUS_TITLES,
 } from './lib/problems';
 export {
+  QR_CODE_IMAGE_MAX_LENGTH,
+  QR_CODE_IMAGE_PATTERN,
+  QR_CODE_LABEL,
+  qrCodePath,
+  TOTP_KEY_FILE_LENGTH,
+  TOTP_KEY_FILE_PATTERN,
+  totpKeyFile,
+  totpKeyPath,
+} from './lib/qr-code-image';
+export {
   RECOVERY_CODES_CONTENT_DISPOSITION,
   RECOVERY_CODES_FILE_LENGTH,
   RECOVERY_CODES_FILE_NAME,

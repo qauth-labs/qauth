@@ -53,11 +53,13 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 };
 
 describe('the Interaction API operations', () => {
-  it('are the four of #590, read, read personal data, answer, cancel, and the download of #650', () => {
+  it('are the four of #590, read, read personal data, answer, cancel, the download of #650 and the QR code of #654', () => {
     expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
       'interactions.get',
       'interactions.personal.get',
       'interactions.recoveryCodes.get',
+      'interactions.qrCode.get',
+      'interactions.totpKey.get',
       'interactions.answer',
       'interactions.cancel',
     ]);
@@ -113,6 +115,8 @@ describe('the Interaction API operations', () => {
       'interactions.get': ['none', 'none'],
       'interactions.personal.get': ['required', 'none'],
       'interactions.recoveryCodes.get': ['required', 'none'],
+      'interactions.qrCode.get': ['required', 'none'],
+      'interactions.totpKey.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
     });
@@ -153,7 +157,7 @@ describe('the Interaction API operations', () => {
     }
   });
 
-  it('list already_shown only on the two reads that take a new recovery-code set (#650)', () => {
+  it('list already_shown only on the reads of what a step shows for a while: a new recovery-code set (#650) and a QR code (#654)', () => {
     const listing = operations
       .filter(({ operation }) =>
         Object.values(operation.responses).some((response) =>
@@ -163,7 +167,12 @@ describe('the Interaction API operations', () => {
         )
       )
       .map(({ operation }) => operation['operationId']);
-    expect(listing.sort()).toEqual(['interactions.personal.get', 'interactions.recoveryCodes.get']);
+    expect(listing.sort()).toEqual([
+      'interactions.personal.get',
+      'interactions.qrCode.get',
+      'interactions.recoveryCodes.get',
+      'interactions.totpKey.get',
+    ]);
   });
 
   it('answer a form post with 303, and a JSON answer with a result', () => {

@@ -17,6 +17,7 @@ import {
   NEW_PASSWORD_STEP,
   WEBAUTHN_CREATE_STEP,
 } from './sign-up/steps';
+import { TOTP_SETUP_STEP } from './totp/steps';
 
 /**
  * The steps whose pages load the sign-in script (`enhance/sign-in.js`): the
@@ -26,7 +27,8 @@ import {
  * resend's wait) and the new password (its account); and "use a recovery
  * code" (#650): its account, and a throttled answer's wait; and the password
  * reset's own (#645): "Forgot password" and the factor page, whose answers
- * show a throttled answer's wait.
+ * show a throttled answer's wait; and the TOTP screens (#654): the account
+ * they name, the set-up's key as text, and a throttled answer's wait.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -42,6 +44,7 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   PASSWORD_RESET_STEP,
   WEBAUTHN_GET_STEP,
   TOTP_STEP,
+  TOTP_SETUP_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */

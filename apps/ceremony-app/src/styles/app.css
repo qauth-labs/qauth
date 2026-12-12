@@ -39,3 +39,12 @@ html:root {
     width: 100%;
   }
 }
+
+/*
+ * The TOTP set-up's key as text is personal data, which the sign-in script
+ * shows once it has read it (#654). Until then, and without JavaScript, a
+ * note says the key needs it; the note goes once the key's line is shown.
+ */
+[data-personal-line]:not([hidden]) ~ [data-personal-missing] {
+  display: none;
+}

@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { INTERACTION_API_PREFIX } from './identifiers';
 import { INTERACTION_OPENAPI, stepComponentNames } from './openapi';
+import {
+  QR_CODE_IMAGE_MAX_LENGTH,
+  QR_CODE_IMAGE_PATTERN,
+  TOTP_KEY_FILE_PATTERN,
+} from './qr-code-image';
 import { RECOVERY_CODES_FILE_PATTERN } from './recovery-codes-file';
 import { DISPLAY_SOURCES, DISPLAY_TEXT_PATTERN, type JsonSchema } from './schema-kit';
 import { stepJsonSchema } from './step-schema';
@@ -45,6 +50,9 @@ const OPEN_OBJECTS = ['StepParams', 'StepPersonalData', 'Problem'];
 
 /** The longest bounded string a response may carry. */
 const MAX_LENGTH_CAP = 8192;
+
+/** The QR read's image (#654), which its own test bounds. */
+const QR_CODE_AT = `GET ${INTERACTION_API_PREFIX}/{interactionId}/qr-code 200`;
 
 interface StringNode {
   readonly at: string;
@@ -139,13 +147,26 @@ describe('the display rule (ADR-019 Decision 6)', () => {
     }
   });
 
-  it('answers only JSON and problem documents, never HTML, but for the codes file of #650', () => {
+  it('answers only JSON and problem documents, never HTML, but for the codes file of #650 and the TOTP set-up’s QR code and key of #654', () => {
     for (const { at, mediaType, schema } of responseSchemas()) {
       if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/recovery-codes 200`) {
         // The codes alone, one per line: typed data in a file a page without
         // JavaScript saves, bounded and patterned as every string here is.
         expect(mediaType, at).toBe('text/plain');
         expect(schema['pattern'], at).toBe(RECOVERY_CODES_FILE_PATTERN);
+        continue;
+      }
+      if (at === `GET ${INTERACTION_API_PREFIX}/{interactionId}/totp-key 200`) {
+        // The key alone: typed data a page without JavaScript links to.
+        expect(mediaType, at).toBe('text/plain');
+        expect(schema['pattern'], at).toBe(TOTP_KEY_FILE_PATTERN);
+        continue;
+      }
+      if (at === QR_CODE_AT) {
+        // An image a page without JavaScript shows: its pattern admits the
+        // QR code's modules and nothing else (qrCodeImage below).
+        expect(mediaType, at).toBe('image/svg+xml');
+        expect(schema['pattern'], at).toBe(QR_CODE_IMAGE_PATTERN);
         continue;
       }
       expect(['application/json', 'application/problem+json'], at).toContain(mediaType);
@@ -155,6 +176,8 @@ describe('the display rule (ADR-019 Decision 6)', () => {
 
   it('carries no string that is not an enum, a constant or a bounded, patterned value', () => {
     for (const { at, schema } of responseStrings()) {
+      // The QR code is markup by nature; its own test bounds it.
+      if (at.startsWith(QR_CODE_AT)) continue;
       const values = [
         ...(typeof schema['const'] === 'string' ? [schema['const']] : []),
         ...((schema['enum'] ?? []) as unknown[]).filter(
@@ -176,6 +199,24 @@ describe('the display rule (ADR-019 Decision 6)', () => {
         expect(pattern.test(sample), `${at} refuses ${JSON.stringify(sample)}`).toBe(false);
       }
     }
+  });
+
+  it('admits as the QR code an image of modules alone: no text, script, style or link (#654)', () => {
+    const pattern = new RegExp(QR_CODE_IMAGE_PATTERN, 'u');
+    const image = (path: string, label = 'QR code of an authenticator app key') =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="${label}"><rect width="29" height="29" fill="#ffffff"/><path d="${path}" fill="#111111"/></svg>`;
+    expect(pattern.test(image('M4,4h1v1h-1zM5,4h1v1h-1z'))).toBe(true);
+    for (const sample of [
+      ...FORBIDDEN_SAMPLES.map((text) => image(text)),
+      image('M4,4h1v1h-1z', 'JBSWY3DPEHPK3PXP'),
+      image('M4,4h1v1h-1z"/><script>alert(1)</script><path d="'),
+      image('M4,4h1v1h-1z').replace('</svg>', '<text>JBSWY3DPEHPK3PXP</text></svg>'),
+      image('M4,4h1v1h-1z').replace('<svg ', '<svg onload="alert(1)" '),
+      `${image('M4,4h1v1h-1z')}\n`,
+    ]) {
+      expect(pattern.test(sample), sample).toBe(false);
+    }
+    expect(QR_CODE_IMAGE_MAX_LENGTH).toBeLessThan(256 * 1024);
   });
 
   it('marks every display value with its source and the one display pattern', () => {

@@ -1,0 +1,315 @@
+# The TOTP screens (CER-06, #654; ADR-020 §3 and §5, ADR-017 Phasing F2c and Decision 8, ADR-019 Decision 6): the
+# totp step of this flow, the code from an authenticator app after the first factor, and its totp_setup step, which
+# sets one up, as the reference ceremony app draws them (apps/ceremony-app/src/screens/totp). Written before the
+# screens, as ADR-021 Decision 4 asks of a new screen.
+#
+# - Both pages work without JavaScript (script: optional): one six-digit field (inputmode numeric, autocomplete
+#   one-time-code) and a plain form that posts straight to the Interaction API with the step's CSRF value. The page's
+#   script only names the account and sends the form as JSON once, so that a throttled answer shows its wait on the
+#   page; without JavaScript the browser shows the auth server's problem document instead, as on the password page.
+# - The code page follows the first factor, never before it: nothing the sign-in shows before a first factor
+#   succeeds says which factors the account holds (ADR-017 Decision 4). It names the account (personal data, which
+#   the sign-in script fills in), offers "Not you? Sign out" where the read offers the switch, and a recovery code
+#   under "Try another way" while the read offers one (flows/core/recovery-code). A sign-in that offers no switch
+#   (the account page's, a fresh sign-in before a sensitive change) and a password reset ask for the code on the
+#   factor page of flows/core/password-reset instead, drawn by its ui.yaml.
+# - A wrong code and a code the TOTP accepted already get the same message (codeRefused, invalid_credentials): the
+#   engine does not say which, and the message says what helps in both, that a code works once and a new one comes
+#   every 30 seconds.
+# - The set-up page draws the secret two ways. The QR code is an image the auth server draws on the server from the
+#   step's otpauth:// URI (the Interaction API's QR read, which needs the flow cookie), so it is there without
+#   JavaScript; the ceremony app's server never reads the secret (ADR-019 Decision 6). The key as text is personal
+#   data too: the sign-in script fills it in from the personal read; without JavaScript "Show the key as text" is a
+#   plain link to the auth server's key read, which the browser shows as text. The parameters are fixed (SHA-1, six digits, 30 seconds; ADR-020 §3): the page shows no
+#   choice. The secret is bound only after a first valid code, and the first set of recovery codes follows
+#   (owingRecoveryCodes, flows/core/recovery-code).
+# - The set-up is offered when it is owed and when the person asked for it on the account page (#844); the read does
+#   not say which, so the page says what holds for both. No state draws a control that goes on without it: "Cancel"
+#   ends the interaction, and skips nothing, since an owed set-up's sign-in does not complete.
+# - lockedOut, throttled and unavailable are refusals of a round: the page that sent the code stays, with the message
+#   the sign-in script shows, as on the sign-in pages. ended (a set-up more than 5 minutes after the factor) leaves
+#   the interaction, whose page is the ceremony app's "this sign-in has ended".
+schema: delurio-graph/0
+kind: ui
+id: core.totp
+flow: core.totp
+status: proposed
+title: The TOTP sign-in and set-up screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+  digits: '6'
+  example: k7qd-2mvw-x4ra-p6tn
+  secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+  wait: in 30 seconds
+task: { key: Totp.task }
+changes: { key: Totp.changes }
+
+nodes:
+  # The code from the authenticator app, after the first factor.
+  codePage:
+    type: page
+    component: Page
+    in: [offeringTotp, codeRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [Totp.heading, Totp.againHeading] }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  codeLead:
+    type: text
+    component: Text
+    text: { key: Totp.lead }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  # Shown once the sign-in script has read who is signing in; without JavaScript the page cannot say.
+  codeAccount:
+    type: text
+    component: Text
+    text: { key: Totp.account, params: { identifier: identifier } }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  # The identifier step offered beside this one: it signs the browser out of the account and starts the sign-in again.
+  notYouButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Totp.notYou }
+    text: { key: Totp.notYou }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  # The same message for a wrong code and a used one.
+  codeError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Totp.error }
+    in: [codeRefused]
+    source: apps/ceremony-app/src/screens/totp/totp-screen.tsx
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Totp.label }
+    text: { key: Totp.label }
+    value: { literal: '' }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  codeHint:
+    type: text
+    component: Text
+    text: { key: Totp.hint, params: { digits: digits } }
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  codeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Totp.submit }
+    text: { key: Totp.submit }
+    emits: CODE
+    in: [offeringTotp, codeRefused]
+    source: apps/ceremony-app/src/screens/reset/totp-form.tsx
+  # "Try another way": the recovery code's form in a disclosure, while the read offers one. Never an emailed code.
+  anotherWayHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Totp.anotherWay }
+    in: [offeringTotp, codeRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/sign-in/another-way.tsx
+  recoveryField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Totp.recovery.label }
+    text: { key: Totp.recovery.label }
+    value: { literal: '' }
+    in: [offeringTotp, codeRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  recoveryFormat:
+    type: text
+    component: Text
+    text: { key: Totp.recovery.format, params: { example: example } }
+    in: [offeringTotp, codeRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+  recoveryButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Totp.recovery.submit }
+    text: { key: Totp.recovery.submit }
+    emits: RECOVERY
+    in: [offeringTotp, codeRefused]
+    when: recoveryOffered
+    source: apps/ceremony-app/src/screens/recovery/recovery-code-form.tsx
+
+  # Setting up an authenticator app, when it is owed or asked for.
+  setupPage:
+    type: page
+    component: Page
+    in: [offeringSetup, setupRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+  setupHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: TotpSetup.heading }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+  setupLead:
+    type: text
+    component: Text
+    text: { key: TotpSetup.lead }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+  setupAccount:
+    type: text
+    component: Text
+    text: { key: TotpSetup.account, params: { identifier: identifier } }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+  setupError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: TotpSetup.error }
+    in: [setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+  scanLine:
+    type: text
+    component: Text
+    text: { key: TotpSetup.scan }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  # The auth server's image of the step's otpauth:// URI: there without JavaScript.
+  qrCode:
+    type: text
+    component: Text
+    role: img
+    name: { key: TotpSetup.qr }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  keyLine:
+    type: text
+    component: Text
+    text: { key: TotpSetup.keyIntro }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  # Personal data: filled in by the sign-in script from the personal read.
+  keyValue:
+    type: text
+    component: Text
+    role: code
+    text: { key: TotpSetup.key, params: { secret: secret } }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  # In the key's place without JavaScript: a plain link to the auth server's key read, as the app's server never
+  # reads the secret (ADR-019 Decision 6).
+  keyLink:
+    type: action
+    component: LinkButton
+    role: link
+    intent: secondary
+    name: { key: TotpSetup.keyLink }
+    text: { key: TotpSetup.keyLink }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  setupField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: TotpSetup.label }
+    text: { key: TotpSetup.label }
+    value: { literal: '' }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  setupHint:
+    type: text
+    component: Text
+    text: { key: TotpSetup.hint, params: { digits: digits } }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  setupButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: TotpSetup.submit }
+    text: { key: TotpSetup.submit }
+    emits: CODE
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  # Ends the interaction: the client gets access_denied. Nothing on the page goes on without a TOTP.
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: TotpSetup.cancel }
+    text: { key: TotpSetup.cancel }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-screen.tsx
+
+  # Refusals of a round: the page that sent the code stays, with the message the script shows.
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: Totp.throttled.title }
+    text: { key: Totp.throttled.wait, params: { wait: wait } }
+    in: [lockedOut, throttled]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: Totp.unavailable.title }
+    text: { key: Totp.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+edges:
+  - { labelledBy: [codeField, codeHint] }
+  - { labelledBy: [setupField, setupHint] }
+  - { labelledBy: [recoveryField, recoveryFormat] }
+  - { triggers: [codeButton, reservingAttempt] }
+  - { triggers: [setupButton, reservingSetupCode] }
+  - { triggers: [recoveryButton, recoveryAnswered] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      The code and the set-up post a plain HTML form with the step's CSRF value, and the QR code is an image the auth
+      server draws, so a TOTP can be set up and used with JavaScript off; the script only names the account, shows the
+      key as text and sends the code as JSON once (ADR-020 §5 criterion 5).
+  - id: nothing-before-the-first-factor
+    rule: >-
+      The TOTP pages come only after a first factor succeeded; no page before it says whether the account holds a
+      TOTP, a passkey or recovery codes (ADR-017 Decision 4).
+  - id: same-message-for-wrong-and-used
+    rule: >-
+      A wrong code and a code the TOTP accepted already get the same message, and nothing on the page says which.
+  - id: secret-in-no-url-log-or-cache
+    rule: >-
+      The secret reaches the browser only through the personal read and the QR and key reads, which carry the flow
+      cookie and are no-store; no URL holds it, the ceremony app's server never reads it, and nothing logs it (ADR-019 Decision 6).
+  - id: no-skip
+    rule: >-
+      No state draws a control that completes the sign-in without the set-up. Cancel ends the interaction.
+  - id: fixed-parameters
+    rule: SHA-1, six digits and 30 seconds (ADR-020 §3); the pages show no choice of them.

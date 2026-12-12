@@ -20,8 +20,8 @@ export const TOTP_DIGITS = 6;
  * recovery code beside it, nothing else.
  *
  * A sign-in's second factor offers the switch ("Not you?"), and its screens
- * are the passkey screens' (#652) and the TOTP screens' (#654); until then it
- * shows the error page. The sign-ins that offer no switch (the account page's
+ * are the passkey screens' (#652) and the TOTP screens' (#654). The sign-ins
+ * that offer no switch (the account page's
  * sign-in and the fresh sign-in before a sensitive change, a set-up the app
  * asked for, an upstream link) get the factor page too: the read does not say
  * which flow it is, so the page says nothing that is the reset's alone, and
