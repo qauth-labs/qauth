@@ -31,9 +31,9 @@
       }
       return own;
     })
-    // No personal data: the page stays as the server drew it.
-    .catch(() => null)
-    // Handed on, so passkey.js reads it without a second request.
+    .catch(() => {
+      // No personal data: the page stays as the server drew it.
+    })
     .then((own) => document.dispatchEvent(new CustomEvent('qauth:personal', { detail: own })));
   let busy;
   for (const form of forms) {

@@ -1,6 +1,7 @@
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 
-import { type Download, expect, type Page, test } from '@playwright/test';
+import { type CDPSession, type Download, expect, type Page, test } from '@playwright/test';
 
 import { describeViolations, watchPolicy } from '../src/csp.js';
 import { CEREMONY, TARGETS } from './targets.js';
@@ -606,8 +607,12 @@ test.describe('the password reset and the forced update', () => {
     await expect(
       page.getByText('Your account is protected by more than its password.')
     ).toBeVisible();
-    // A recovery code is the one other way; no form answers an email code.
-    expect(await answeredSteps(page)).toEqual(['urn:qauth:ia:recovery_code:v1-rc.0']);
+    // The passkey (#652) and a recovery code; no form answers an email code.
+    expect(await answeredSteps(page)).toEqual([
+      'urn:qauth:ia:webauthn_get:v1-rc.0',
+      'urn:qauth:ia:recovery_code:v1-rc.0',
+    ]);
+    await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeVisible();
     await expect(page.locator('main')).not.toContainText('email');
     await page.getByText('Use a recovery code', { exact: true }).click();
     await page.getByLabel('Recovery code').fill('m6ze-t4bh-q2vr-y5ka');
@@ -737,5 +742,256 @@ test.describe('the password reset and the forced update', () => {
       await expect(page.getByText(cause)).toBeVisible();
       await expect(page.locator('main')).not.toContainText('data breach');
     }
+  });
+});
+
+// #652: the passkey screens, with JavaScript on and off, under the same enforced policy. A
+// passkey's RP ID is never an IP address, so the stub's passkeys are for `localhost`, and the
+// tests that run a ceremony open the front by that name: Chromium's virtual authenticator (the
+// DevTools protocol's WebAuthn domain) stands in for the person's device, with user verification.
+// The stub reads the response the browser made: its challenge, its origin, the RP ID and the
+// flags; a right passkey signs in, a created one leads to a new set of recovery codes, and the
+// new passkey a recovery code binds to the page that asks for it.
+const PASSKEY_FIRST = TARGETS.find((target) => target.id === 'ceremony-app/passkey');
+const PASSKEY_ACCOUNT = TARGETS.find((target) => target.id === 'ceremony-app/passkey/account');
+const ENROL = TARGETS.find((target) => target.id === 'ceremony-app/passkey-enrol');
+const ENROL_REQUIRED = TARGETS.find(
+  (target) => target.id === 'ceremony-app/passkey-enrol/required'
+);
+const PASSKEY_SIGN_UP = TARGETS.find(
+  (target) => target.id === 'ceremony-app/sign-up/passkey-first'
+);
+
+/** `url` on the front by the name `localhost`, the stub's RP ID. */
+const byName = (url: string) => url.replace('//127.0.0.1:', '//localhost:');
+
+/** A virtual authenticator on `page`: a platform one that verifies the user, with no prompt. */
+async function authenticator(page: Page): Promise<{ cdp: CDPSession; id: string }> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable', { enableUI: false });
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return { cdp, id: authenticatorId };
+}
+
+/** Puts a discoverable passkey of the realm (`localhost`) on the authenticator, as one made before. */
+async function holdPasskey({ cdp, id }: { cdp: CDPSession; id: string }): Promise<void> {
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  await cdp.send('WebAuthn.addCredential', {
+    authenticatorId: id,
+    credential: {
+      credentialId: randomBytes(16).toString('base64'),
+      isResidentCredential: true,
+      rpId: 'localhost',
+      privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'),
+      userHandle: Buffer.from('stub-passkey-user-handle-of-32b-').toString('base64'),
+      signCount: 0,
+    },
+  });
+}
+
+/** The answers the page posts, as JSON bodies, from now on. */
+function answersOf(page: Page): Record<string, unknown>[] {
+  const answers: Record<string, unknown>[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/answer')) {
+      const body = request.postData() ?? '';
+      try {
+        answers.push(JSON.parse(body) as Record<string, unknown>);
+      } catch {
+        answers.push(Object.fromEntries(new URLSearchParams(body)));
+      }
+    }
+  });
+  return answers;
+}
+
+const SIGNED_IN = 'Signed in to the example client';
+
+test.describe('the passkey screens', () => {
+  test.skip(
+    [PASSKEY_FIRST, PASSKEY_ACCOUNT, ENROL, ENROL_REQUIRED, PASSKEY_SIGN_UP].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const first = PASSKEY_FIRST as NonNullable<typeof PASSKEY_FIRST>;
+  const account = PASSKEY_ACCOUNT as NonNullable<typeof PASSKEY_ACCOUNT>;
+  const enrol = ENROL as NonNullable<typeof ENROL>;
+  const required = ENROL_REQUIRED as NonNullable<typeof ENROL_REQUIRED>;
+  const signUp = PASSKEY_SIGN_UP as NonNullable<typeof PASSKEY_SIGN_UP>;
+
+  test('sign in with a passkey from the address field’s autofill on the passkey-first page', async ({
+    page,
+  }) => {
+    // The page asks for the realm's passkeys for the address field's autofill (conditional
+    // mediation) as it loads; the virtual authenticator picks its one passkey there, as a person
+    // would in the field's list, with no button pressed.
+    const policy = await watchPolicy(page);
+    await holdPasskey(await authenticator(page));
+    const answers = answersOf(page);
+    await page.goto(byName(first.url));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    expect(answers.map((answer) => answer['type'])).toEqual(['urn:qauth:ia:webauthn_get:v1-rc.0']);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('sign in with "Use a passkey" after the password of a passkey-bound account', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await holdPasskey(await authenticator(page));
+    const answers = answersOf(page);
+    await page.goto(byName(account.url), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Use your passkey');
+    await expect(page.getByText('Signing in as alice@example.com')).toBeVisible();
+    await page.getByRole('button', { name: 'Use a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    expect(answers.map((answer) => answer['type'])).toEqual(['urn:qauth:ia:webauthn_get:v1-rc.0']);
+    const response = JSON.parse(String(answers[0]?.['webauthn_response'])) as {
+      type: string;
+      response: Record<string, string>;
+    };
+    expect(response.type).toBe('public-key');
+    expect(Object.keys(response.response).sort()).toEqual([
+      'authenticatorData',
+      'clientDataJSON',
+      'signature',
+      'userHandle',
+    ]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('come back to the other ways when the prompt is cancelled', async ({ page }) => {
+    // The person closes the browser's prompt: every request is refused as not allowed.
+    await page.addInitScript(() => {
+      navigator.credentials.get = () =>
+        Promise.reject(new DOMException('The operation was cancelled.', 'NotAllowedError'));
+    });
+    const policy = await watchPolicy(page);
+    await page.goto(account.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Use your passkey');
+    await page.getByRole('button', { name: 'Use a passkey' }).click();
+    const cancelled = page.locator('[data-passkey-state="cancelled"]');
+    await expect(cancelled).toBeVisible();
+    await expect(cancelled).toContainText('The passkey request was cancelled');
+    await expect(cancelled).toContainText('Try again, or try another way.');
+    await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeEnabled();
+    // The other ways are there: a recovery code, and the account switch, which goes on.
+    await page.getByText('Use a recovery code', { exact: true }).click();
+    await expect(page.getByLabel('Recovery code')).toBeVisible();
+    await page.getByRole('button', { name: 'Not you? Sign out' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('show the other ways in place of the passkey without JavaScript', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(first.url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+      await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeHidden();
+      await page.getByLabel('Email address').fill('alice@example.com');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enter your password');
+      await page.goto(account.url);
+      await expect(page.getByRole('button', { name: 'Use a passkey' })).toBeHidden();
+      await expect(page.getByText('Passkeys are not available here')).toBeVisible();
+      await page.getByText('Use a recovery code', { exact: true }).click();
+      await expect(page.getByLabel('Recovery code')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('let an offered passkey be skipped with "Not now"', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(enrol.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in faster next time');
+    await page.getByRole('button', { name: 'Not now' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('add an offered passkey with its name, then save the first recovery codes', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await authenticator(page);
+    const answers = answersOf(page);
+    await page.goto(byName(enrol.url), { waitUntil: 'networkidle' });
+    await page.getByLabel('Passkey name (optional)').fill('  Work laptop ');
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Save your recovery codes');
+    expect(answers).toHaveLength(1);
+    expect(answers[0]?.['nickname']).toBe('Work laptop');
+    const response = JSON.parse(String(answers[0]?.['webauthn_response'])) as {
+      response: Record<string, unknown>;
+    };
+    expect(response.response['attestationObject']).toEqual(expect.any(String));
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('never skip a required passkey: create it, then sign in with it', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await authenticator(page);
+    await page.goto(byName(required.url), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create a new passkey');
+    await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0);
+    await expect(page.locator('main button:visible')).toHaveText([
+      'Add a passkey',
+      'Cancel sign-in',
+    ]);
+    await page.getByRole('button', { name: 'Add a passkey' }).click();
+    // The new passkey is on the authenticator: the sign-in completes with it alone.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Use your passkey');
+    await expect(page.locator('main button:visible')).toHaveText([
+      'Use a passkey',
+      'Cancel sign-in',
+    ]);
+    await page.getByRole('button', { name: 'Use a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SIGNED_IN);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('end a required passkey only with "Cancel sign-in", which denies the client', async ({
+    page,
+  }) => {
+    await page.goto(required.url, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Cancel sign-in' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'The example client was denied access'
+    );
+  });
+
+  test('create an account with a passkey alone, ending on its recovery codes', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await authenticator(page);
+    const answers = answersOf(page);
+    await page.goto(byName(signUp.url), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create your account');
+    await page.getByRole('button', { name: 'Create account with a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Save your recovery codes');
+    expect(answers.map((answer) => answer['type'])).toEqual([
+      'urn:qauth:ia:webauthn_create:v1-rc.0',
+    ]);
+    // No address and no name: the account is its passkey.
+    expect(answers[0]).not.toHaveProperty('nickname');
+    expect(answers[0]).not.toHaveProperty('login_hint');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
   });
 });

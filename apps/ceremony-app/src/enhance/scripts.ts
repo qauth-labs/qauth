@@ -51,7 +51,9 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   hidden `username` input a password manager reads; on the code and
  *   new-password pages, the address the code went to and the account the
  *   password is for. Without JavaScript the page cannot say who is signing
- *   in (ADR-020 §6, "Spike result").
+ *   in (ADR-020 §6, "Spike result"). It then hands the data on, or nothing
+ *   when it could not read it, in a `qauth:personal` event on the document,
+ *   which the passkey script reads (#652) without a second request.
  * - It sends the answer of a form marked `data-answer` (the identifier, the
  *   password, the code, the code's resend and the new password) as JSON, once: a second press while one is on its way does
  *   nothing, as `answerInteraction` asks of a credential step. A redirect
