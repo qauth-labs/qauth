@@ -26,6 +26,7 @@
   "TotpSetup.qr": "QR code that adds your account to an authenticator app",
   "TotpSetup.keyIntro": "Can’t scan it? Enter this key in the app instead, as a time-based key:",
   "TotpSetup.key": "{secret}",
+  "TotpSetup.keyNeedsScript": "Your browser needs JavaScript to show the key as text. Scan the QR code instead.",
   "TotpSetup.label": "Code",
   "TotpSetup.hint": "Then enter the {digits} digits the app shows for this account.",
   "TotpSetup.submit": "Verify",

@@ -45,6 +45,17 @@ export function recoveryCodesPath(interactionId: string): string {
   return `${INTERACTION_API_PREFIX}/${interactionId}/recovery-codes`;
 }
 
+/**
+ * The QR code of the `totp_setup` step of `interactionId`
+ * (`interactions.qrCode.get`, #654): an SVG image the auth server draws from
+ * the step's `otpauth://` URI, on the realm origin, so the browser sends the
+ * flow cookie with it and this app's server never reads the secret. The path
+ * holds the interaction id alone.
+ */
+export function qrCodePath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/qr-code`;
+}
+
 /** `RECOVERY_CODES_FILE_NAME`: the name the download is saved under. */
 export const RECOVERY_CODES_FILE_NAME = 'recovery-codes.txt';
 

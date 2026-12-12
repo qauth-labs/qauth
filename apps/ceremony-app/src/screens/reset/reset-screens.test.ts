@@ -225,19 +225,6 @@ describe("the reset's factor page", () => {
     const passkey = await page(factorRead('webauthn_get', { error: 'invalid_credentials' }));
     expect(passkey).toContain('That passkey did not work. Try again, or try another way.');
   });
-
-  it("shows the error page for a sign-in's TOTP, which offers the account switch", async () => {
-    // A passkey's is the passkey screens' (#652); a TOTP's waits for the TOTP screens (#654).
-    const app = createTestApp(() =>
-      json(200, factorRead('totp', { alternatives: [urn('recovery_code'), urn('identifier')] }))
-    );
-    const html = await (await app.fetch(START_PAGE)).text();
-    expect(answeredSteps(html)).toEqual([]);
-    expect(scripts(html)).toEqual(['/ui/assets/copy-C0pYsCr1.js']);
-    expect(app.logged.map(({ message }) => message)).toEqual([
-      'the current step has no screen in this ceremony app',
-    ]);
-  });
 });
 
 describe("the reset's new password", () => {

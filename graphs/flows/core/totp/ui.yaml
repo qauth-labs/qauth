@@ -217,6 +217,13 @@ nodes:
     text: { key: TotpSetup.key, params: { secret: secret } }
     in: [offeringSetup, setupRefused]
     source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
+  # In the key's place without JavaScript: the app's server never reads the secret (ADR-019 Decision 6).
+  keyNeedsScript:
+    type: text
+    component: Text
+    text: { key: TotpSetup.keyNeedsScript }
+    in: [offeringSetup, setupRefused]
+    source: apps/ceremony-app/src/screens/totp/setup-panel.tsx
   setupField:
     type: field
     component: TextField
