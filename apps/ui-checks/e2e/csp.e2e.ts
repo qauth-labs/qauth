@@ -532,3 +532,210 @@ test.describe('the recovery-code screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #645: the password reset and the forced update, with JavaScript on and off, under the same
+// enforced policy. The stub Interaction API answers "Forgot password" with the reset's code page
+// for every address, the same read: `alice@example.com` holds an account with a password alone,
+// `passkey@example.com` one with a passkey and `totp@example.com` one with an authenticator app;
+// any other address holds none, so no code works for it. `24681357` is the reset's code, and the
+// forced update's; `135790` the TOTP code. A recovery code of the set stands in for a factor, each
+// once. `listed horse battery staple` is a password on the breach list: it signs in to the forced
+// update. A new password goes to the client unless it is short or `password1234567890` (listed).
+const RESET = TARGETS.find((target) => target.id === 'ceremony-app/reset');
+const PASSWORD_PAGE = TARGETS.find((target) => target.id === 'ceremony-app/password');
+const PASSWORD_RESET_OFFERED = TARGETS.find(
+  (target) => target.id === 'ceremony-app/password/reset-offered'
+);
+const UPDATE_ADMIN = TARGETS.find(
+  (target) => target.id === 'ceremony-app/new-password/update-admin'
+);
+const UPDATE_REPORT = TARGETS.find(
+  (target) => target.id === 'ceremony-app/new-password/update-user-report'
+);
+
+/** Types `address` into "Forgot password" and sends it, then the reset's code. */
+async function resetAs(page: Page, url: string, address: string): Promise<void> {
+  await page.goto(url);
+  await page.getByLabel('Email address').fill(address);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check your email');
+  await page.getByLabel('Code', { exact: true }).fill('24681357');
+  await page.getByRole('button', { name: 'Verify' }).click();
+}
+
+/** The steps the page's forms answer, in its order. */
+async function answeredSteps(page: Page): Promise<string[]> {
+  return page
+    .locator('main form input[name="type"]')
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+}
+
+test.describe('the password reset and the forced update', () => {
+  test.skip(
+    [RESET, PASSWORD_PAGE, PASSWORD_RESET_OFFERED, UPDATE_ADMIN, UPDATE_REPORT].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const reset = RESET as NonNullable<typeof RESET>;
+
+  test('take a known and an unknown address to the same code page, with the same text', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const pages: string[] = [];
+    for (const address of ['alice@example.com', 'nobody@example.com']) {
+      await page.goto(reset.url, { waitUntil: 'networkidle' });
+      await page.getByLabel('Email address').fill(address);
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page.getByText(`Sent to ${address}`)).toBeVisible();
+      await expect(
+        page.getByText('If an account uses this email address, we sent a code to it.')
+      ).toBeVisible();
+      pages.push(await codePageMarkup(page));
+    }
+    expect(pages[1], 'the code page is the same for a known and an unknown address').toBe(pages[0]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('ask a passkey account for its passkey or a recovery code, never an email code', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await resetAs(page, reset.url, 'passkey@example.com');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Use your passkey');
+    await expect(
+      page.getByText('Your account is protected by more than its password.')
+    ).toBeVisible();
+    // A recovery code is the one other way; no form answers an email code.
+    expect(await answeredSteps(page)).toEqual(['urn:qauth:ia:recovery_code:v1-rc.0']);
+    await expect(page.locator('main')).not.toContainText('email');
+    await page.getByText('Use a recovery code', { exact: true }).click();
+    await page.getByLabel('Recovery code').fill('m6ze-t4bh-q2vr-y5ka');
+    await page.getByRole('button', { name: 'Use this code' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set a new password');
+    await expect(
+      page.getByText('When you save it, you are signed out on your other devices and browsers')
+    ).toBeVisible();
+    await expect(page.getByText('For alice@example.com')).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('ask a TOTP account for its code without JavaScript, then hold the new password to the rules and the breach list', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await resetAs(page, reset.url, 'totp@example.com');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Enter the code from your authenticator app'
+      );
+      expect(await answeredSteps(page)).toEqual([
+        'urn:qauth:ia:totp:v1-rc.0',
+        'urn:qauth:ia:recovery_code:v1-rc.0',
+      ]);
+      const totp = page.getByLabel('Code', { exact: true });
+      await totp.fill('000000');
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(
+        page.getByRole('alert').filter({ hasText: 'Check your authenticator app' })
+      ).toBeVisible();
+      await expect(totp).toHaveAttribute('aria-invalid', 'true');
+      await totp.fill('135790');
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set a new password');
+      const field = page.getByLabel('New password', { exact: true });
+      for (const [password, reason] of [
+        ['too short', 'It is shorter than 15 characters.'],
+        ['password1234567890', 'or it appeared in a data breach.'],
+      ] as const) {
+        await field.fill(password);
+        await page.getByRole('button', { name: 'Save password' }).click();
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set a new password');
+        await expect(page.getByRole('alert').filter({ hasText: reason })).toBeVisible();
+      }
+      await field.fill('a new horse battery staple');
+      await page.getByRole('button', { name: 'Save password' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Signed in to the example client'
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('offer "Forgot password?" beside the password only while the read offers the reset', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const forgot = page.getByRole('button', { name: 'Forgot password?' });
+    await page.goto((PASSWORD_PAGE as NonNullable<typeof PASSWORD_PAGE>).url);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enter your password');
+    await expect(forgot).toHaveCount(0);
+    const offered = PASSWORD_RESET_OFFERED as NonNullable<typeof PASSWORD_RESET_OFFERED>;
+    await page.goto(offered.url, { waitUntil: 'networkidle' });
+    await forgot.click();
+    // The sign-in holds the address, so the code goes to it straight away.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check your email');
+    await expect(page.getByText('Sent to alice@example.com')).toBeVisible();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('make a listed password’s update before the sign-in goes on, with no way past it', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto((PASSWORD_PAGE as NonNullable<typeof PASSWORD_PAGE>).url, {
+      waitUntil: 'networkidle',
+    });
+    await page.getByLabel('Password', { exact: true }).fill('listed horse battery staple');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Check your email');
+    await page.getByLabel('Code', { exact: true }).fill('24681357');
+    await page.getByRole('button', { name: 'Verify' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update your password');
+    await expect(
+      page.getByText(
+        'The password you signed in with appeared in a data breach, so others may know it.'
+      )
+    ).toBeVisible();
+    // The new password and the sign-out are the page's only actions: nothing skips the update.
+    expect(await answeredSteps(page)).toEqual([
+      'urn:qauth:ia:identifier:v1-rc.0',
+      'urn:qauth:ia:new_password:v1-rc.0',
+    ]);
+    await expect(page.locator('main button:visible')).toHaveText([
+      'Not you? Sign out',
+      'Save password',
+    ]);
+    await expect(page.locator('main a')).toHaveCount(0);
+    const field = page.getByLabel('New password', { exact: true });
+    await field.fill('password1234567890');
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'It is a common password' })
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update your password');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await field.fill('a new horse battery staple');
+    await page.getByRole('button', { name: 'Save password' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Signed in to the example client'
+    );
+  });
+
+  test('say why an admin or the person’s own report asks for the update', async ({ page }) => {
+    for (const [target, cause] of [
+      [UPDATE_ADMIN, 'An administrator asked you to change your password.'],
+      [UPDATE_REPORT, 'You reported a sign-in that was not you, so your password must change.'],
+    ] as const) {
+      await page.goto((target as NonNullable<typeof target>).url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Update your password');
+      await expect(page.getByText(cause)).toBeVisible();
+      await expect(page.locator('main')).not.toContainText('data breach');
+    }
+  });
+});

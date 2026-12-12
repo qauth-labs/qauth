@@ -14,6 +14,11 @@
       "requests": 10
     },
     "ceremony-app/code/refused": { "transferBytes": 128000, "scriptBytes": 2912, "requests": 11 },
+    "ceremony-app/code/reset-refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2912,
+      "requests": 11
+    },
     "ceremony-app/consent": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
     "ceremony-app/consent/agent": {
       "transferBytes": 128000,
@@ -51,6 +56,17 @@
       "scriptBytes": 1440,
       "requests": 10
     },
+    "ceremony-app/factor": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/factor/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/factor/totp-refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
     "ceremony-app/new-password": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
     "ceremony-app/new-password/blocklisted": {
       "transferBytes": 128000,
@@ -61,6 +77,16 @@
       "transferBytes": 163840,
       "scriptBytes": 2120,
       "requests": 9
+    },
+    "ceremony-app/new-password/reset-blocklisted": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/new-password/reset-too-short": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
     },
     "ceremony-app/new-password/too-long": {
       "transferBytes": 128000,
@@ -73,6 +99,11 @@
       "requests": 10
     },
     "ceremony-app/new-password/too-weak": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/new-password/update-blocklisted": {
       "transferBytes": 128000,
       "scriptBytes": 2120,
       "requests": 10
@@ -103,6 +134,12 @@
     "ceremony-app/recovery-codes/pseudo-locale": {
       "transferBytes": 163840,
       "scriptBytes": 1920,
+      "requests": 9
+    },
+    "ceremony-app/reset": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/reset/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
       "requests": 9
     },
     "ceremony-app/sign-out": { "transferBytes": 128000, "scriptBytes": 1560, "requests": 8 },
