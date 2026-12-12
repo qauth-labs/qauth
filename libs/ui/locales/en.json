@@ -303,6 +303,18 @@
     "message": "Forgot password?",
     "description": "A button that starts setting a new password for a person who does not remember theirs."
   },
+  "ceremony.reset.title": {
+    "message": "Reset your password",
+    "description": "The title of the browser tab on the pages that set a new password for a person who forgot theirs."
+  },
+  "ceremony.reset.heading": {
+    "message": "Reset your password",
+    "description": "The heading of the page that asks for the email address of the account whose password the person forgot."
+  },
+  "ceremony.reset.lead": {
+    "message": "Enter the email address of your account. If an account uses it, we send a code to it to set a new password.",
+    "description": "Under that heading. It must read the same whether or not the address has an account: never say that one exists."
+  },
   "ceremony.sign-in.again.heading": {
     "message": "Confirm it’s you",
     "description": "The heading of a sign-in page when the app asked the person to sign in again, though they are already signed in, before it goes on."
@@ -397,7 +409,11 @@
   },
   "ceremony.code.lead.recovery": {
     "message": "Enter the code we sent to your email address to set a new password.",
-    "description": "Under that heading, when the person forgot their password. It must read the same whether or not the address has an account."
+    "description": "Under that heading, when a password update is due at sign-in and the code proves the email address first. The person has already signed in with their password, so the account is known."
+  },
+  "ceremony.code.lead.reset": {
+    "message": "If an account uses this email address, we sent a code to it. Enter the code to set a new password.",
+    "description": "Under the heading of the code page, when the person forgot their password. It must read the same whether or not the address has an account: never say that one exists."
   },
   "ceremony.code.lead.confirm": {
     "message": "Enter the code we sent to your email address to finish signing in.",
@@ -453,7 +469,23 @@
   },
   "ceremony.new-password.lead.update": {
     "message": "You need a new password before you continue.",
-    "description": "Under that heading. Do not say why: the page does not know whether an admin asked for it or the old password appeared in a data breach."
+    "description": "Under the heading of the page that asks for a new password at sign-in, when this service did not say why the old one must change."
+  },
+  "ceremony.new-password.lead.update.breached": {
+    "message": "The password you signed in with appeared in a data breach, so others may know it. Choose a new one before you continue.",
+    "description": "Under the heading of the page that asks for a new password at sign-in: the password the person used is on a list of passwords that leaked from other services."
+  },
+  "ceremony.new-password.lead.update.admin": {
+    "message": "An administrator asked you to change your password. Choose a new one before you continue.",
+    "description": "Under the same heading: an administrator of this service asked the person to change their password."
+  },
+  "ceremony.new-password.lead.update.user-report": {
+    "message": "You reported a sign-in that was not you, so your password must change. Choose a new one before you continue.",
+    "description": "Under the same heading: the person said that a sign-in to their account was not theirs, so the old password may be known to someone else."
+  },
+  "ceremony.new-password.lead.reset": {
+    "message": "When you save it, you are signed out on your other devices and browsers, and apps you signed in to ask you to sign in again.",
+    "description": "Under the heading of the page that sets a new password after the person forgot theirs: what saving the new password ends, said before it is saved."
   },
   "ceremony.new-password.account": {
     "message": "For <account></account>",
@@ -494,6 +526,38 @@
   "ceremony.new-password.submit": {
     "message": "Save password",
     "description": "The button under the new password field: it saves the new password."
+  },
+  "ceremony.factor.heading.passkey": {
+    "message": "Use your passkey",
+    "description": "The heading of the page that asks for the account's passkey before its password is set again."
+  },
+  "ceremony.factor.heading.totp": {
+    "message": "Enter the code from your authenticator app",
+    "description": "The heading of the page that asks for the six-digit code an authenticator app shows, before the account's password is set again."
+  },
+  "ceremony.factor.lead": {
+    "message": "Your account is protected by more than its password. Confirm it’s you to go on.",
+    "description": "Under either heading: why the page asks for more than the code that was emailed."
+  },
+  "ceremony.factor.error.passkey": {
+    "message": "That passkey did not work. Try again, or try another way.",
+    "description": "Shown when the passkey the person used was refused."
+  },
+  "ceremony.totp.label": {
+    "message": "Code",
+    "description": "The label of the field where the person types the code from their authenticator app."
+  },
+  "ceremony.totp.hint": {
+    "message": "The {digits} digits your authenticator app shows now.",
+    "description": "Under that field: how many digits the code has ({digits}, 6). The app shows a new code every 30 seconds."
+  },
+  "ceremony.totp.submit": {
+    "message": "Verify",
+    "description": "The button under that field that sends the code."
+  },
+  "ceremony.totp.error.invalid": {
+    "message": "That code is not right. Check your authenticator app and try again.",
+    "description": "Shown when the code from the authenticator app was refused."
   },
   "ceremony.challenge.heading": {
     "message": "A quick check",

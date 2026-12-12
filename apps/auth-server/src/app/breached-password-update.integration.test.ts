@@ -392,7 +392,8 @@ describe('the breach list and the forced password update (#635, real containers)
   async function toNewPasswordStep(
     browser: Browser,
     email: string,
-    password: string
+    password: string,
+    cause: 'breached' | 'admin'
   ): Promise<string> {
     const { id, answer } = await signInWithPassword(browser, email, password);
     expectNotCompleted(answer, id);
@@ -412,8 +413,10 @@ describe('the breach list and the forced password update (#635, real containers)
     expectNotCompleted(proved, id);
     const next = await browser.read(id);
     expect(next.step).toBe(NEW_PASSWORD);
+    // The step says why the update is due, for the screen to say it (#645).
     expect(next.params?.[NEW_PASSWORD]).toMatchObject({
       purpose: 'update_required',
+      cause,
       min_length: 15,
       max_length: 256,
     });
@@ -454,7 +457,7 @@ describe('the breach list and the forced password update (#635, real containers)
     await setBreachListSource('local');
 
     const browser = new Browser(port);
-    const id = await toNewPasswordStep(browser, email, LISTED_PASSWORD);
+    const id = await toNewPasswordStep(browser, email, LISTED_PASSWORD, 'breached');
 
     // A new password on the list is asked for again, with its reason.
     const refused = await browser.answer(id, NEW_PASSWORD, { new_password: LISTED_NEW_PASSWORD });
@@ -487,7 +490,7 @@ describe('the breach list and the forced password update (#635, real containers)
     });
 
     const browser = new Browser(port);
-    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD);
+    const interaction = await toNewPasswordStep(browser, email, E2E_PASSWORD, 'admin');
     const done = await browser.answer(interaction, NEW_PASSWORD, {
       new_password: GOOD_NEW_PASSWORD,
     });

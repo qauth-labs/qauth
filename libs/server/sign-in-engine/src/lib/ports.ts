@@ -113,6 +113,14 @@ export const REQUIRED_ACTIONS = [
 ] as const;
 export type RequiredAction = (typeof REQUIRED_ACTIONS)[number];
 
+/**
+ * Who asked for a required action (`user_required_actions.source`, #635): an
+ * admin through the admin API, or the person's "this wasn't me" in the
+ * account console. The forced update's page says which (#645).
+ */
+export const REQUIRED_ACTION_SOURCES = ['admin', 'user_report'] as const;
+export type RequiredActionSource = (typeof REQUIRED_ACTION_SOURCES)[number];
+
 /** What rule 8 needs of the account a factor proved: read only after the proof. */
 export interface SignInAccount {
   readonly userId: string;
@@ -146,6 +154,12 @@ export interface SignInAccount {
    * forced update clears it.
    */
   readonly requiredActions: readonly RequiredAction[];
+  /**
+   * Who asked for its `update_password` required action, when it holds one
+   * and the store names a known source (#645): the forced update's page says
+   * why, from the step's `cause`. Absent otherwise.
+   */
+  readonly updatePasswordSource?: RequiredActionSource;
   /**
    * The identifier of its password credential, when it holds one: the
    * address a sign-in a discoverable factor proved (a passkey, #651) goes on

@@ -27,7 +27,11 @@ import {
   webauthnGet,
 } from './sign-in';
 
-export { EMAIL_CODE_PURPOSES } from './account';
+export {
+  EMAIL_CODE_PURPOSES,
+  NEW_PASSWORD_UPDATE_CAUSES,
+  type NewPasswordUpdateCause,
+} from './account';
 
 /**
  * Every step of the grammar, in the order of the Interaction API contract:

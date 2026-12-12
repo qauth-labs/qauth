@@ -148,8 +148,10 @@ and serves the realm's logos, and a stub Interaction API (`checks/interaction-st
 interactions of a branded realm the checks open: the sign-in screens' steps and states, one in a
 realm with dark mode off, one at a step no app has a screen for, the consent's clients
 (verified, unverified, a homograph host on a shared-hosting suffix, an AI agent, a federation
-client), and the sign-up screens' steps and states (a registration, an account's verification,
-the new password's refusals, the bot challenge). The `csp` suite loads every page under that policy and
+client), the sign-up screens' steps and states (a registration, an account's verification,
+the new password's refusals, the bot challenge), and the password reset's and the forced
+update's (#645: the reset's start, its code for a known, an unknown, a passkey and a TOTP
+account, the factor page, a listed password's update and each cause the update may name). The `csp` suite loads every page under that policy and
 fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
 its answers against the same stub.
 
@@ -191,8 +193,8 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
   the screens show their own heading and lead.
 - **Try another way**: each sign-in method the read offers beside the step, in its order (the
   strongest first), as a disclosure that holds the method's own form. A method is listed only once
-  this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password today; passkeys,
-  TOTP and recovery codes add theirs with their screens. The password is never listed beside the
+  this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password, a recovery code
+  ([#650]) and a TOTP code ([#645]); passkeys add theirs with their screens ([#652]). The password is never listed beside the
   identifier step, whose transaction holds no address for it yet.
 - **Slots**: `wallet`, `upstream` and `passkey` (`slots.tsx`), empty until those buttons move onto
   the app.
@@ -251,6 +253,42 @@ from the personal read and sends their forms as JSON once; the code page also lo
 `src/enhance/resend.js`, which keeps "Send a new code" disabled until `resend_after` has passed.
 Without JavaScript both forms post as plain HTML forms, and an early resend gets the same step
 back with nothing mailed.
+
+### Password reset and forced update ([#645])
+
+A password reset ([#642]) and the forced update of a sign-in ([#635]) (`src/screens/reset/`, and
+the sign-up screens' code and new-password pages), whose UI graphs are
+`graphs/flows/core/password-reset/ui.yaml` and the sign-in's:
+
+- **Forgot password?**: beside the password while the read offers `password_reset`, which it does
+  only while the realm lets the client reset. The sign-in holds the address, so the code goes to
+  it. A reset that starts with no address held (`password_reset` as the current step, such as the
+  one the password-disabled notice's mailed link starts) shows "Reset your password": one address
+  field, the identifier step's own form answering `password_reset`.
+- **Code**: the email-code page with the purpose `recovery`. A reset offers no account switch, and
+  its lead says a code went out only if an account uses the address, so a known and an unknown
+  address get the same page and the same text. A forced update's code, after the sign-in proved
+  the account, offers "Not you? Sign out" and says that the code went out.
+- **Factor**: an account protected by more than its password is asked for its passkey
+  (`webauthn_get`) or its authenticator app's code (`totp`, six digits, `autocomplete=
+  "one-time-code"`), with a recovery code and its other factor under "Try another way" and never
+  an email code (ADR-017 Decision 8). The registry shows this page only where the read offers no
+  account switch beside the step, which a reset never does; a sign-in's second factor keeps the
+  error page until the passkey and TOTP screens ([#652], [#654]). The read does not say which flow
+  a step is in, and the sign-ins that offer no switch (the account page's sign-in and the fresh
+  sign-in before a sensitive change, a set-up, an upstream link) get this page too, so it says
+  nothing that is the reset's alone and keeps the sign-in's title. The passkey's own control fills
+  the page's `passkey` slot ([#652]); until then a passkey account's page offers the recovery code,
+  and a passkey with no way beside it that this app draws (`METHOD_FORMS`) shows the error page.
+- **New password**: a reset's says, before the password is saved, that saving it signs the
+  account out everywhere else, since the sign-in then goes on to the app with no page of this
+  app's between. A forced update's says why it is due, from the read's `cause`: the password the
+  person signed in with is on the breach list (`breached`), an admin asked (`admin`), or the person
+  reported a sign-in that was not theirs (`user_report`); with no cause, that a new password is
+  needed. Nothing on it skips the update: its only other action is "Not you? Sign out".
+
+The reset's start, code and new-password pages are titled "Reset your password". Every page loads the sign-in script, and works
+without it.
 
 ### Consent ([#630])
 
@@ -347,13 +385,16 @@ which a tag rule cannot tell from the static one.
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#630]: https://github.com/qauth-labs/qauth/issues/630
+[#635]: https://github.com/qauth-labs/qauth/issues/635
 [#638]: https://github.com/qauth-labs/qauth/issues/638
 [#640]: https://github.com/qauth-labs/qauth/issues/640
+[#642]: https://github.com/qauth-labs/qauth/issues/642
 [#643]: https://github.com/qauth-labs/qauth/issues/643
 [#644]: https://github.com/qauth-labs/qauth/issues/644
 [#645]: https://github.com/qauth-labs/qauth/issues/645
 [#650]: https://github.com/qauth-labs/qauth/issues/650
 [#652]: https://github.com/qauth-labs/qauth/issues/652
+[#654]: https://github.com/qauth-labs/qauth/issues/654
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#708]: https://github.com/qauth-labs/qauth/issues/708

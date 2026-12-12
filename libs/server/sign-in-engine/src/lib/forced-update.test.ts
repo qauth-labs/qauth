@@ -137,6 +137,12 @@ const UPDATE_STEP = {
   params: { purpose: 'update_required', min_length: 15, max_length: 256 },
 } as const;
 
+/** The update step of a listed password, which names its cause (#645). */
+const BREACHED_STEP = {
+  step: 'new_password',
+  params: { ...UPDATE_STEP.params, cause: 'breached' },
+} as const;
+
 /** A TOTP second factor that proves `USER` for any six digits. */
 function fakeTotp() {
   const verify = vi.fn(async () => ({
@@ -290,7 +296,7 @@ describe('a listed password on a password-only account', () => {
     expect(third).toEqual({
       kind: 'step',
       transaction: kept(third),
-      offer: { current: UPDATE_STEP, alternatives: [] },
+      offer: { current: BREACHED_STEP, alternatives: [] },
       personal: { identifier: IDENTIFIER },
     });
     expect(ctx.records).toEqual([{ outcome: 'passed', step: 'email_code', userId: USER }]);
@@ -303,7 +309,7 @@ describe('a listed password on a password-only account', () => {
       offer: {
         current: {
           step: 'new_password',
-          params: { ...UPDATE_STEP.params, reasons: ['too_short', 'blocklisted', 'too_weak'] },
+          params: { ...BREACHED_STEP.params, reasons: ['too_short', 'blocklisted', 'too_weak'] },
           error: 'password_rejected',
         },
       },
@@ -320,7 +326,7 @@ describe('a listed password on a password-only account', () => {
       offer: {
         current: {
           step: 'new_password',
-          params: { ...UPDATE_STEP.params, reasons: ['blocklisted'] },
+          params: { ...BREACHED_STEP.params, reasons: ['blocklisted'] },
           error: 'password_rejected',
         },
       },
@@ -538,6 +544,42 @@ describe('an update_password required action', () => {
     expect(built.sender.sent).toHaveLength(1);
   });
 
+  it('names who asked for the update as its cause, a listed password before either (#645)', async () => {
+    const causeOf = async (
+      password: string,
+      account: Partial<FakeAccount>
+    ): Promise<string | undefined> => {
+      const built = build(passwordAccount(USER, password, account));
+      const second = await signIn(built, password);
+      const third = await built.engine.advance(
+        kept(second),
+        codeAnswer(built.sender.last),
+        context(built)
+      );
+      expect(third).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+      if (third.kind !== 'step') throw new Error('no step');
+      const params = third.offer.current.params as { cause?: string };
+      // A refused answer keeps the cause beside its reasons.
+      const refused = await built.engine.advance(
+        kept(third),
+        newPasswordAnswer('password'),
+        context(built)
+      );
+      expect(refused).toMatchObject({ offer: { current: { error: 'password_rejected' } } });
+      if (refused.kind !== 'step') throw new Error('no step');
+      expect((refused.offer.current.params as { cause?: string }).cause).toBe(params.cause);
+      return params.cause;
+    };
+    const asked = { requiredActions: ['update_password'] } as const;
+    expect(await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'admin' })).toBe('admin');
+    expect(await causeOf(UNLISTED, { ...asked, updatePasswordSource: 'user_report' })).toBe(
+      'user_report'
+    );
+    expect(await causeOf(LISTED, { ...asked, updatePasswordSource: 'admin' })).toBe('breached');
+    // A store that names no known source: the update is still due, with no cause.
+    expect(await causeOf(UNLISTED, asked)).toBeUndefined();
+  });
+
   it('stays owed to a sign-in that saw it, even after another sign-in completed the update', async () => {
     const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['update_password'] }));
     // Sign-in A proves the old password and waits at the mailed code.
@@ -573,6 +615,8 @@ describe('an update_password required action', () => {
     expect(eager).toMatchObject({ kind: 'step', offer: { current: { step: 'email_code' } } });
     const afterCode = await built.engine.advance(kept(eager), codeAnswer(codeOfA), context(built));
     expect(afterCode).toMatchObject({ kind: 'step', offer: { current: UPDATE_STEP } });
+    // The account holds the action no more, so the engine names no cause (#645).
+    expect(afterCode).not.toHaveProperty('offer.current.params.cause');
     expect(built.updates.replaced).toHaveLength(1);
   });
 

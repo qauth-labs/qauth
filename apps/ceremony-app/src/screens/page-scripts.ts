@@ -8,7 +8,8 @@ import {
 import { CONSENT_STEP } from './consent/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
-import { IDENTIFIER_STEP, PASSWORD_STEP } from './sign-in/steps';
+import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
 import {
   CAPTCHA_STEP,
   EMAIL_CODE_STEP,
@@ -22,7 +23,9 @@ import {
  * signed-in account once the script has read it; and the sign-up screens'
  * (#644): the passkey-first offer's address form, the code (its address, its
  * resend's wait) and the new password (its account); and "use a recovery
- * code" (#650): its account, and a throttled answer's wait.
+ * code" (#650): its account, and a throttled answer's wait; and the password
+ * reset's own (#645): "Forgot password" and the factor page, whose answers
+ * show a throttled answer's wait.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -35,6 +38,9 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   EMAIL_CODE_STEP,
   NEW_PASSWORD_STEP,
   RECOVERY_CODE_STEP,
+  PASSWORD_RESET_STEP,
+  WEBAUTHN_GET_STEP,
+  TOTP_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */

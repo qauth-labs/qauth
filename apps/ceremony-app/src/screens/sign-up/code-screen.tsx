@@ -16,7 +16,11 @@ import { EMAIL_CODE_STEP } from './steps';
  * digits), and a reset's (#645, eight digits). The read's params say which,
  * and how many digits the code has; every word of the page comes from them,
  * so a new address and one an account holds get the same page (#640: the
- * engine answers both with the same step, and only the mail differs).
+ * engine answers both with the same step, and only the mail differs). A
+ * reset's lead says that a code went out only if an account uses the
+ * address; a forced update's code (the same `recovery` purpose, after the
+ * sign-in proved the account, with the account switch beside it) says that
+ * it went out.
  *
  * The field is `autocomplete="one-time-code"`, numeric, with the length the
  * read names. The address the code went to is personal data: the page's
@@ -46,7 +50,7 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Heading level={1}>{t('ceremony.code.heading')}</Heading>
-        <Text tone="muted">{codeLead(t, params)}</Text>
+        <Text tone="muted">{codeLead(t, params, offers(alternatives, IDENTIFIER_STEP))}</Text>
       </div>
       <div className="flex flex-col gap-1">
         <Text data-personal-line="" hidden>
@@ -131,15 +135,18 @@ export function CodeScreen({ interactionId, interaction }: ScreenProps) {
 /**
  * Why the code was sent, by its purpose. `verify_account` has eight digits at
  * a registration and six after a password (the contract's `length`).
+ * `recovery` is a reset's, which offers no account switch and says the same
+ * for every address, or a forced update's, whose account the sign-in proved
+ * (`signedIn`: the switch is offered).
  */
-function codeLead(t: Translator['t'], params: EmailCodeParams): string {
+function codeLead(t: Translator['t'], params: EmailCodeParams, signedIn: boolean): string {
   switch (params.purpose) {
     case 'verify_account':
       return params.length === 8
         ? t('ceremony.code.lead.register')
         : t('ceremony.code.lead.verify');
     case 'recovery':
-      return t('ceremony.code.lead.recovery');
+      return signedIn ? t('ceremony.code.lead.recovery') : t('ceremony.code.lead.reset');
     default:
       return t('ceremony.code.lead.confirm');
   }

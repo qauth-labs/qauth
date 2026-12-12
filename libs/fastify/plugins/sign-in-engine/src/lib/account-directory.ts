@@ -8,8 +8,10 @@ import {
 import {
   type AccountDirectory,
   type BoundFactor,
+  REQUIRED_ACTION_SOURCES,
   REQUIRED_ACTIONS,
   type RequiredAction,
+  type RequiredActionSource,
   type SignInAccount,
   type SignInCandidate,
 } from '@qauth-labs/server-sign-in-engine';
@@ -84,13 +86,20 @@ export interface AccountDirectoryRepositories {
   };
   /** The account's pending required actions (#635, `user_required_actions`). */
   readonly userRequiredActions: {
-    listForUser(realmId: string, userId: string): Promise<readonly { readonly action: string }[]>;
+    listForUser(
+      realmId: string,
+      userId: string
+    ): Promise<readonly { readonly action: string; readonly source: string }[]>;
   };
 }
 
 /** Whether `action` is one the engine knows; the table's check allows no other. */
 function isRequiredAction(action: string): action is RequiredAction {
   return (REQUIRED_ACTIONS as readonly string[]).includes(action);
+}
+
+function isRequiredActionSource(source: string): source is RequiredActionSource {
+  return (REQUIRED_ACTION_SOURCES as readonly string[]).includes(source);
 }
 
 /** Where the directory reports a row it cannot read: data corruption, never a user's doing. */
@@ -215,9 +224,19 @@ export function createRepositoryAccountDirectory(
       const grants = await stores.adminGrants.listLive(realmId, user.id);
       const pending = await stores.userRequiredActions.listForUser(realmId, user.id);
       const requiredActions: RequiredAction[] = [];
-      for (const { action } of pending) {
+      // Who asked for the password update, which its page says (#645): the
+      // first row's, as the table keeps the first request.
+      let updatePasswordSource: RequiredActionSource | undefined;
+      for (const { action, source } of pending) {
         if (isRequiredAction(action)) {
           if (!requiredActions.includes(action)) requiredActions.push(action);
+          if (
+            action === 'update_password' &&
+            updatePasswordSource === undefined &&
+            isRequiredActionSource(source)
+          ) {
+            updatePasswordSource = source;
+          }
         } else {
           // The table's check makes this impossible; never a reason to drop the others.
           log.error({ userId: user.id }, 'unknown required action on a user');
@@ -269,6 +288,7 @@ export function createRepositoryAccountDirectory(
         addressProved,
         factors: Object.freeze(factors),
         requiredActions: Object.freeze(requiredActions),
+        ...(updatePasswordSource === undefined ? {} : { updatePasswordSource }),
         // The address a sign-in a passkey proved goes on with (#651).
         ...(address === undefined ? {} : { identifier: address }),
       });
