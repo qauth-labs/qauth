@@ -83,17 +83,17 @@ auditConfig:
     # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
     # enough glob parts to stall matching (denial of service). Fixed only in
     # 11.0.1, a major none of the copies in range can take: minimatch 10.2.5
-    # under eslint 10.13 ('^10.2.5'), @eslint/config-array 0.23.5 and
-    # typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
-    # brings), and 9.0.9 under glob@10. Nx 24.1 moved to 11 (an exact 11.0.8,
-    # which the `minimatch@11` floor in `overrides` lifts to 11.0.10), and so
-    # do the others' newer releases (eslint 10.16, typescript-eslint 8.74),
-    # but glob@10's 9.0.9 would stay. All are development tooling, and every
-    # pattern they match comes from code or repository config, never from a
-    # request. The auth-server image's minimatch, under glob 14, is 11.0.10.
-    # minimatch 3.1.5 and 5.1.9 are below the range. Checked 2026-12-06, and
-    # again for Nx 24.1.1 on 2026-12-12. Until the other consumers move to
-    # minimatch 11, or 2027-01-06, whichever comes first.
+    # under typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
+    # brings), and 9.0.9 under glob@10. Nx 24.1 (an exact 11.0.8, which the
+    # `minimatch@11` floor in `overrides` lifts to 11.0.10), eslint 10.16 and
+    # @eslint/config-array 0.23.7 moved to 11, and so does typescript-eslint
+    # 8.74, but glob@10's 9.0.9 would stay. All are development tooling, and
+    # every pattern they match comes from code or repository config, never
+    # from a request. The auth-server image's minimatch, under glob 14, is
+    # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. Checked
+    # 2026-12-06, and again for Nx 24.1.1 and eslint 10.16 on 2026-12-12.
+    # Until the remaining consumers move to minimatch 11, or 2027-01-06,
+    # whichever comes first.
     - GHSA-g3hv-75wg-m249
     # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
     # `#` and some backslashes unescaped, so an escaped string matches more or
@@ -101,9 +101,10 @@ auditConfig:
     # copies and the same majors as GHSA-g3hv above. No consumer of them calls
     # escape(): eslint, @eslint/config-array, typescript-eslint, nx, @nx/*,
     # jest, archiver-utils and test-exclude were checked, and glob 10 only
-    # re-exports it. Nx 24.1's copy is past the fix (see GHSA-g3hv above).
-    # Checked 2026-12-06. Until the other consumers move to minimatch 11.0.8 or
-    # later, or 2027-01-06, whichever comes first.
+    # re-exports it. The copies under Nx 24.1, eslint 10.16 and
+    # @eslint/config-array 0.23.7 are past the fix (see GHSA-g3hv above).
+    # Checked 2026-12-06. Until the remaining consumers move to minimatch
+    # 11.0.8 or later, or 2027-01-06, whichever comes first.
     - GHSA-c859-jr93-m5j4
     # picomatch <=4.0.7, high: an extglob with one repeated branch, such as
     # `+(*)`, skips the repeated-extglob check and backtracks exponentially
@@ -217,7 +218,7 @@ overrides:
   # and through foreground-child under glob 10, which archiver-utils
   # (testcontainers) and jest pull in, all dev dependencies, so no image
   # carries it; CI and the images run on Linux. A floor rather than a bump:
-  # eslint 10.13.0 and foreground-child 3.3.1, its only dependents, ask for
+  # eslint 10.16.0 and foreground-child 3.3.1, its only dependents, ask for
   # '^7.0.6' and the lockfile simply held 7.0.6. Floored at 7.1.2, which
   # undoes a 7.1.0 regression: a batch file found in PATH saw the current
   # directory in `%~dp0` instead of its own. Bounded to that 7.x line: 8.0
@@ -247,7 +248,7 @@ overrides:
   #   @1  minimatch@3 (eslint plugins, test-exclude, glob@7). Dev only.
   #   @2  minimatch@5 / @9 (readdir-glob and glob@10, via archiver and jest).
   #       Dev only.
-  #   @5  minimatch@10 (nx's exact pin, eslint) and minimatch@11. Shipped:
+  #   @5  minimatch@10 (typescript-eslint) and minimatch@11. Shipped:
   #       @fastify/swagger-ui -> @fastify/static -> glob@14 -> minimatch@11
   #       is in the auth-server image, though static globs only its constant
   #       '**/**', and only with `wildcard: false`, which swagger-ui never
@@ -482,8 +483,8 @@ catalog:
   # way the published step schemas' validator does.
   ajv: '^8.20.0'
   ajv-formats: '^3.0.1'
-  '@commitlint/cli': '^21.2.3'
-  '@commitlint/config-conventional': '^21.2.3'
+  '@commitlint/cli': '^21.3.0'
+  '@commitlint/config-conventional': '^21.3.0'
   # Nx core and every @nx/* plugin move in lockstep (nx, @nx/vite, @nx/web and
   # @nx/react sit further down): the plugins pin nx and each other EXACTLY,
   # including the ones installed without a catalog entry (@nx/devkit,
@@ -554,8 +555,8 @@ catalog:
   # 2026-10-31). Caret, so a lockfile refresh picks up a newer list.
   tldts: '^7.6.4'
   '@swc-node/register': '~1.12.1'
-  '@swc/core': '~1.16.18'
-  '@swc/helpers': '~0.5.23'
+  '@swc/core': '~1.16.30'
+  '@swc/helpers': '~0.5.24'
   # Keep the Start/Router suite in lockstep: react-start 1.170.1 pins exact
   # tanstack deps including start-server-core 1.169.46 and react-router
   # 1.171.0, all on router-core 1.172.0. Mismatched lines load two
@@ -624,7 +625,7 @@ catalog:
   # Runs only `@nx/dependency-checks` on package.json files now (the
   # `dependency-checks` target, eslint.config.mjs), because Oxlint does not lint
   # JSON. Every other lint rule is Oxlint's.
-  eslint: '^10.13.0'
+  eslint: '^10.16.0'
   # The ESLint plugin itself, loaded by Oxlint as a JS plugin (.oxlintrc.json)
   # so import and export order is checked by the same code as before.
   eslint-plugin-simple-import-sort: '^14.0.0'
@@ -637,8 +638,8 @@ catalog:
   # root copy is on the 3.x line (ESM-only, named exports) while
   # @nx/eslint-plugin keeps its own 2.x copy; dependency-checks reads only the
   # `isJSON` parser service and the JSON* node types, which both lines emit.
-  'jsonc-eslint-parser': '^3.3.0'
-  lint-staged: '^17.6.0'
+  'jsonc-eslint-parser': '^3.3.2'
+  lint-staged: '^17.6.3'
   nx: '24.1.1'
   # Oxfmt formats what Prettier formatted (.oxfmtrc.json): JS and TS itself,
   # JSON, YAML, Markdown and CSS through the Prettier printers it bundles, and
@@ -649,7 +650,7 @@ catalog:
   # Oxlint runs the lint rules (.oxlintrc.json), through @nx/oxlint's `lint`
   # target. EXACT pin: the JS-plugin API that runs Nx's boundaries rule,
   # simple-import-sort and tools/oxlint/qauth-plugin.mjs is outside its semver.
-  oxlint: '1.88.0'
+  oxlint: '1.96.0'
   supertest: '^7.3.2'
   # Docker-backed integration harness (@qauth-labs/shared-testing and the
   # auth-server E2E suite); never in the auth-server image. 12.2.0 is the first
@@ -906,7 +907,7 @@ catalog:
   # Starlight's `docsSchema()` / Zod v4 combination under declaration-emit
   # strictness for an unrelated reason. Peer `typescript: ^5.0.0 || ^6.0.0`
   # matches the workspace's pinned `typescript: ~6.0.3`.
-  '@astrojs/check': '0.9.10'
+  '@astrojs/check': '0.9.12'
   # Task 5 fix round 1 (#351): the docs-site invariants need to compute the
   # SAME heading-anchor slug Astro's own markdown pipeline produces, not an
   # approximation of it. `astro` (via `@astrojs/markdown-remark` /
