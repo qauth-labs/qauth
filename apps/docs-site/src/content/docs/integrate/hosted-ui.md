@@ -527,7 +527,8 @@ account that holds one is asked for its code; under an MFA policy, an account
 with no second factor is asked to set one up before the sign-in completes,
 and is sent no code. Password then code gives `amr` `["pwd","otp","mfa"]`.
 Two server-rendered pages serve the steps for an interaction of the
-Interaction API, until the design-system screens of #654 replace them:
+Interaction API, and the reference ceremony app shows the same steps at its
+`/ui/interaction/{interactionId}` page with the design system (#654):
 
 - `GET /ui/totp/{interactionId}`: "Enter the code from your authenticator
   app", for the `totp` step. After a refused answer it says "That code did not
@@ -551,6 +552,15 @@ Both work without JavaScript and post to the Interaction API's answer endpoint
 with the step and its CSRF value. An interaction at another step is sent to
 its ceremony page (`303`); one that ended gets a page saying so (`410`). Both
 are sent with `Cache-Control: no-store`.
+
+The ceremony app's server never reads the secret (ADR-019 Decision 6), so its
+set-up page shows the QR code as an image the auth server draws:
+`GET /interaction/v1-rc.0/{interactionId}/qr-code`, an SVG of the step's
+`otpauth://` URI, read with the flow cookie and refused from another origin
+(`403`), sent with `Cache-Control: no-store` and naming no secret in its URL.
+Another step gets `410` `already_shown`. The page's script shows the key as
+text from the step's personal read; without JavaScript the QR code is there,
+and the page says the key needs it.
 
 Wrong codes count per account, across transactions, clients and IP
 addresses, and no successful password clears them: after the fifth in a row,

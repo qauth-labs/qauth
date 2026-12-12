@@ -1197,6 +1197,26 @@ export async function readRecoveryCodes(
   return codes;
 }
 
+/**
+ * The `otpauth://` URI of the current `totp_setup` step, for the QR code the
+ * Interaction API draws (#654): the step's personal data, opened again from
+ * the ciphertext the transaction holds, as the personal read opens it. The
+ * QR read needs the flow cookie as the personal read does, so the secret
+ * reaches no one but the browser that started the interaction.
+ *
+ * @throws {InteractionExpiredError} as {@link readInteractionPersonalData}
+ * @throws {AlreadyShownError} while another step is current
+ */
+export async function readTotpSetupUri(request: FastifyRequest, id: unknown): Promise<string> {
+  const { record } = await locateBound(request, id);
+  if (record.step.name !== TOTP_SETUP_STEP) {
+    throw new AlreadyShownError('No QR code is shown for the current step.');
+  }
+  const uri = (await shownPersonalData(request, record))['otpauth_uri'];
+  if (typeof uri !== 'string') throw new Error('the totp_setup step holds no otpauth URI');
+  return uri;
+}
+
 /** Whether a read took the codes of the `recovery_codes` step `step` (#650). */
 export function recoveryCodesShown(step: Pick<InteractionStep, 'params'>): boolean {
   return step.params['shown'] === true;

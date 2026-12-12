@@ -40,6 +40,7 @@ import {
   RECOVERY_CODES_FILE_PATTERN,
   recoveryCodesFile,
 } from './recovery-codes-file';
+import { QR_CODE_IMAGE_MAX_LENGTH, QR_CODE_IMAGE_PATTERN } from './qr-code-image';
 import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
 import { stepAnswerSchema, type StepDefinition } from './step-definition';
@@ -448,6 +449,36 @@ function paths() {
                 example: recoveryCodesFile(
                   (stepNamed('recovery_codes').example.personal as { codes: string[] }).codes
                 ),
+              },
+            },
+          },
+          ...problemResponses([403, 410, 421, 429, 500, 503], ['already_shown']),
+        },
+      },
+    },
+    [`${base}/qr-code`]: {
+      get: {
+        operationId: 'interactions.qrCode.get',
+        summary: 'Draw the current step’s QR code',
+        description: `The QR code of the current step as an SVG image, drawn on the server (#654): for \`totp_setup\`, the \`otpauth://\` URI of its personal data, which an authenticator app scans. A page without JavaScript shows it as an image of the realm origin, so the ceremony app’s server never reads the secret. Only the browser that started the interaction can read it: the request needs the flow cookie. ${SAME_ORIGIN_READ_NOTE} The server checks the origin, then the flow cookie. A step with no QR code answers 410 \`already_shown\`.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, false),
+        parameters: [interactionIdParameter],
+        responses: {
+          '200': {
+            description:
+              'The QR code, an SVG image: error correction level M, byte mode, a quiet zone of four modules. Typed data, as every answer of the API (ADR-019 Decision 6). Never stored by a cache.',
+            headers: { ...NO_STORE },
+            content: {
+              'image/svg+xml': {
+                schema: {
+                  type: 'string',
+                  maxLength: QR_CODE_IMAGE_MAX_LENGTH,
+                  pattern: QR_CODE_IMAGE_PATTERN,
+                  description:
+                    'The SVG document of the code: a light square and the dark modules as one path of unit squares, with the server’s accessible name. Nothing else: no text, no script, no style, no link.',
+                },
               },
             },
           },

@@ -27,7 +27,7 @@ function unknownInteractionId(): string {
 
 function interactionUrl(
   id: string,
-  operation: '' | '/personal' | '/recovery-codes' | '/answer' | '/cancel'
+  operation: '' | '/personal' | '/recovery-codes' | '/qr-code' | '/answer' | '/cancel'
 ): string {
   return serverPath(baseUrl, `/interaction/v1-rc.0/${id}${operation}`);
 }
@@ -109,6 +109,25 @@ describe('[GET /interaction/v1-rc.0/{interactionId}/recovery-codes] the download
     });
     await expectBareProblem(response, 410, 'interaction_expired');
     expect(response.headers.get('content-disposition')).toBeNull();
+  });
+});
+
+describe('[GET /interaction/v1-rc.0/{interactionId}/qr-code] the QR code of a step', () => {
+  it('refuses a request from another site with 403 forbidden', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/qr-code'), {
+      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://other.example' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 403, 'forbidden');
+  });
+
+  it('answers a same-origin read without the flow cookie with 410 interaction_expired', async () => {
+    const response = await fetch(interactionUrl(unknownInteractionId(), '/qr-code'), {
+      headers: { 'sec-fetch-site': 'same-origin' },
+      redirect: 'manual',
+    });
+    await expectBareProblem(response, 410, 'interaction_expired');
+    expect(response.headers.get('content-type')).not.toContain('image/svg+xml');
   });
 });
 

@@ -1,3 +1,8 @@
+import {
+  QR_CODE_IMAGE_MAX_LENGTH,
+  QR_CODE_IMAGE_PATTERN,
+  QR_CODE_LABEL,
+} from '@qauth-labs/shared-interaction-contract';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -447,5 +452,35 @@ describe('renderQrCodeSvg', () => {
     const svg = renderQrCodeSvg(qr, '<img src=x onerror="alert(1)">');
     expect(svg).not.toContain('<img');
     expect(svg).toContain('&lt;img');
+  });
+});
+
+describe('the Interaction API’s QR read (#654)', () => {
+  /** The longest `otpauth_uri` the step grammar allows: 1024 characters. */
+  const LONGEST_URI = `otpauth://totp/${'a'.repeat(1024 - 'otpauth://totp/'.length)}`;
+
+  it('draws an image the contract’s pattern admits', () => {
+    for (const uri of [
+      'otpauth://totp/Example:alice%40example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Example&algorithm=SHA1&digits=6&period=30',
+      LONGEST_URI,
+    ]) {
+      const qr = encodeQrCode(uri);
+      if (qr === undefined) throw new Error('the URI fits no QR code');
+      const svg = renderQrCodeSvg(qr, QR_CODE_LABEL);
+      expect(new RegExp(QR_CODE_IMAGE_PATTERN, 'u').test(svg)).toBe(true);
+      expect(svg.length).toBeLessThanOrEqual(QR_CODE_IMAGE_MAX_LENGTH);
+    }
+  });
+
+  it('fits the longest URI in version 26, the largest the contract bounds', () => {
+    expect(encodeQrCode(LONGEST_URI)?.version).toBeLessThanOrEqual(26);
+    const full = {
+      size: 121,
+      version: 26,
+      modules: Array.from({ length: 121 }, () => Array(121).fill(true)),
+    };
+    expect(renderQrCodeSvg(full, QR_CODE_LABEL).length).toBeLessThanOrEqual(
+      QR_CODE_IMAGE_MAX_LENGTH
+    );
   });
 });
