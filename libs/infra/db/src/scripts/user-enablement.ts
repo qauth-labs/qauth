@@ -88,9 +88,9 @@ export type UserEnablementResult =
     } & UserEnablementState);
 
 /**
- * The `revoked_reason` of the refresh tokens a disablement revokes. A session
- * it ends is `admin`, as the auth server ends a disabled account's session it
- * meets.
+ * The `revoked_reason` of what a disablement ends: the refresh tokens it
+ * revokes and the browser sessions it ends (#913), as the auth server ends a
+ * disabled account's session it meets.
  */
 export const DISABLED_ACCOUNT_REVOKE_REASON = 'account_disabled';
 
@@ -284,7 +284,7 @@ async function endWhatTheAccountHolds(
   const ended = await createSessionsRepository(db, { events }).revokeForUser(
     realmId,
     userId,
-    'admin',
+    DISABLED_ACCOUNT_REVOKE_REASON,
     {},
     tx
   );

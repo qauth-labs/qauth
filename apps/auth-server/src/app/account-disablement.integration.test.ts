@@ -289,7 +289,7 @@ describe('an account enabled again does not bring back what it held before (#748
       revoked_at: string | null;
       revoked_reason: string | null;
     }>('SELECT revoked_at, revoked_reason FROM sessions WHERE id = $1', [held.sid]);
-    expect(sessions).toEqual([{ revoked_at: expect.any(String), revoked_reason: 'admin' }]);
+    expect(sessions).toEqual([{ revoked_at: expect.any(String), revoked_reason: 'account_disabled' }]);
     // The refusal is for good: the token stays refused, as a revoked one.
     expect((await refresh(app, held.refreshToken)).statusCode).toBe(400);
   }, 60_000);

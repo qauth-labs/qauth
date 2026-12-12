@@ -283,7 +283,7 @@ describe('resolveBrowserSession', () => {
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: session.sid,
-      reason: 'admin',
+      reason: 'account_disabled',
       actor: { type: 'system' },
       userId: USER_ID,
     });
@@ -307,7 +307,7 @@ describe('resolveBrowserSession', () => {
     expect(sessions.service.revoke).toHaveBeenCalledWith({
       realmId: REALM.id,
       sid: session.sid,
-      reason: 'admin',
+      reason: 'account_disabled',
       actor: { type: 'system' },
       userId: USER_ID,
     });
@@ -392,7 +392,11 @@ describe('resolveBrowserSession', () => {
 
     await expect(resolveBrowserSession(fastify, makeRequest(cookie), reply)).resolves.toBeNull();
     expect(sessions.service.revoke).toHaveBeenCalledWith(
-      expect.objectContaining({ sid: session.sid })
+      expect.objectContaining({
+        sid: session.sid,
+        reason: 'account_disabled',
+        actor: { type: 'system' },
+      })
     );
     expect(headers['Set-Cookie']).toContain('Max-Age=0');
   });

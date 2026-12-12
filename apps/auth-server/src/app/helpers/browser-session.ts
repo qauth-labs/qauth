@@ -201,15 +201,16 @@ async function usableSession(
  * gone or disabled, or was disabled after the session began (#748), may not;
  * nor may a session created no later than the user's last password reset
  * (#642). The session is ended, so nothing can keep using it, and the caller
- * treats it as no sign-in. An epoch that cannot be read throws: a session is
- * never kept unchecked.
+ * treats it as no sign-in: as `account_disabled` (#913) or `reset`, by QAuth
+ * itself. An epoch that cannot be read throws: a session is never kept
+ * unchecked.
  */
 async function keepUsableSession(
   fastify: FastifyInstance,
   session: BrowserSession
 ): Promise<boolean> {
   const user = await fastify.repositories.users.findById(session.realmId, session.userId);
-  let ended: SessionRevokedReason | null = 'admin';
+  let ended: SessionRevokedReason | null = 'account_disabled';
   if (user && accountCredentialRefusal(user, session.createdAt) === null) {
     const lastReset = await fastify.sessionEpochs.lastReset({
       realmId: session.realmId,
