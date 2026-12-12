@@ -85,16 +85,17 @@ auditConfig:
     # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
     # enough glob parts to stall matching (denial of service). Fixed only in
     # 11.0.1, a major none of the copies in range can take: minimatch 10.2.5
-    # under eslint 10.13 ('^10.2.5'), @eslint/config-array 0.23.5,
-    # typescript-eslint 8.71 and nx and @nx/* 24.0.1 (an exact pin), and 9.0.9
-    # under glob@10. Their newer releases move to 11 (eslint 10.16,
-    # typescript-eslint 8.74, nx 24.1), but nx 24.0.1 would keep its pinned
-    # copy, so moving the others alone would not clear this. All are
-    # development tooling, and every pattern they match comes from code or
-    # repository config, never from a request. The auth-server image's
-    # minimatch, under glob 14, is 11.0.10. minimatch 3.1.5 and 5.1.9 are
-    # below the range. Checked 2026-12-06. Until nx and the other consumers
-    # move to minimatch 11, or 2027-01-06, whichever comes first.
+    # under eslint 10.13 ('^10.2.5'), @eslint/config-array 0.23.5 and
+    # typescript-eslint 8.71 (the parser and type-utils @nx/eslint-plugin
+    # brings), and 9.0.9 under glob@10. Nx 24.1 moved to 11 (an exact 11.0.8,
+    # which the `minimatch@11` floor in `overrides` lifts to 11.0.10), and so
+    # do the others' newer releases (eslint 10.16, typescript-eslint 8.74),
+    # but glob@10's 9.0.9 would stay. All are development tooling, and every
+    # pattern they match comes from code or repository config, never from a
+    # request. The auth-server image's minimatch, under glob 14, is 11.0.10.
+    # minimatch 3.1.5 and 5.1.9 are below the range. Checked 2026-12-06, and
+    # again for Nx 24.1.1 on 2026-12-12. Until the other consumers move to
+    # minimatch 11, or 2027-01-06, whichever comes first.
     - GHSA-g3hv-75wg-m249
     # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
     # `#` and some backslashes unescaped, so an escaped string matches more or
@@ -102,8 +103,9 @@ auditConfig:
     # copies and the same majors as GHSA-g3hv above. No consumer of them calls
     # escape(): eslint, @eslint/config-array, typescript-eslint, nx, @nx/*,
     # jest, archiver-utils and test-exclude were checked, and glob 10 only
-    # re-exports it. Checked 2026-12-06. Until nx and the other consumers move
-    # to minimatch 11.0.8 or later, or 2027-01-06, whichever comes first.
+    # re-exports it. Nx 24.1's copy is past the fix (see GHSA-g3hv above).
+    # Checked 2026-12-06. Until the other consumers move to minimatch 11.0.8 or
+    # later, or 2027-01-06, whichever comes first.
     - GHSA-c859-jr93-m5j4
     # picomatch <=4.0.7, high: an extglob with one repeated branch, such as
     # `+(*)`, skips the repeated-extglob check and backtracks exponentially
@@ -264,7 +266,7 @@ overrides:
   # transitive dependent that pins the old line; a direct update alone left
   # 4.28.4 / 2.10.38 in the tree beside the new ones. (The smol-toml floor for
   # GHSA-r4xh-jqrq-34v2 is gone: astro 7.4 and @astrojs/internal-helpers 0.13
-  # ask for '^1.9.1' and nx 24.0.1, like 23.3.0, pins the patched 1.9.0.)
+  # ask for '^1.9.1' and nx 24.1.1, like 23.3.0, pins the patched 1.9.0.)
   #   browserslist            GHSA: uncaught crash / prototype write via an
   #                           untrusted browserslist-stats.json custom stats file.
   #                           We ship no such file, so this is a floor, not a fix.
@@ -422,7 +424,8 @@ overrides:
   # WebSocket DoS bugs. Nothing shipped is affected — the auth server uses
   # Node's own fetch and `pnpm deploy --prod` carries no undici — so these
   # floors are board hygiene:
-  #   7.x  nx, which since 23.3.0 pins undici 7.29.0 exactly in place of axios.
+  #   7.x  nx, which since 23.3.0 pins undici exactly in place of axios (24.1.1
+  #        pins 7.30.1, the floor itself).
   #   8.x  jsdom 30 (`^8.12.1`, the vitest DOM environment), testcontainers (the
   #        integration harness; 12.2.0 itself requires `^8.10.2`) and astro ->
   #        unifont 1.0.3 (`^8.0.0`, the docs-site build).
@@ -487,7 +490,7 @@ catalog:
   # @nx/react sit further down): the plugins pin nx and each other EXACTLY,
   # including the ones installed without a catalog entry (@nx/devkit,
   # @nx/workspace, @nx/jest, @nx/docker), so a partial bump resolves two Nx
-  # lines. 24.0.1 is past every advisory against nx and @nx/docker
+  # lines. 24.1.1 is past every advisory against nx and @nx/docker
   # (GHSA-w2vw-w76x-qr89, GHSA-w3vv-58gj-gw77, GHSA-hrvq-x7jp-36xv and
   # GHSA-6vc5-vf29-ffr2, the newest patched in 23.2.1) and, like 23.3.0, pins
   # no axios (23.2.1 still pinned axios 1.18.1, open to twelve advisories).
@@ -499,17 +502,22 @@ catalog:
   # Bump with `pnpm nx migrate <version>`, which rewrites these pins in place,
   # then `pnpm install` and `pnpm nx migrate --run-migrations`. Review what
   # each migration changes before committing it, then delete migrations.json
-  # and the prompts it wrote under tools/ai-migrations/.
-  '@nx/esbuild': '24.0.1'
-  '@nx/eslint': '24.0.1'
-  '@nx/eslint-plugin': '24.0.1'
-  '@nx/js': '24.0.1'
-  '@nx/node': '24.0.1'
+  # and the prompts it wrote under tools/ai-migrations/. From 24.1 the run
+  # needs `--agentic=false` (its agentic mode wants .nx/migrate-runs ignored),
+  # and a migration that rewrites nx.json drops every comment in it: apply
+  # its change by hand instead. 24.1 also adds `@eslint/js` to the root
+  # devDependencies; leave it out, as @nx/eslint-plugin only lists it as an
+  # optional peer and the root ESLint config loads the plugin's rules alone.
+  '@nx/esbuild': '24.1.1'
+  '@nx/eslint': '24.1.1'
+  '@nx/eslint-plugin': '24.1.1'
+  '@nx/js': '24.1.1'
+  '@nx/node': '24.1.1'
   # Infers the `lint` target that runs Oxlint, and carries the JS-plugin bridge
   # (`@nx/oxlint/boundaries-plugin`) that runs Nx's enforce-module-boundaries
-  # rule inside Oxlint. Both are marked experimental in 24.0.1.
-  '@nx/oxlint': '24.0.1'
-  '@nx/vitest': '24.0.1'
+  # rule inside Oxlint. Both are marked experimental in 24.1.1.
+  '@nx/oxlint': '24.1.1'
+  '@nx/vitest': '24.1.1'
   # Pure-TS FIPS 204 (ML-DSA) signing backend for the PQC roadmap (ADR-005,
   # #243). EXACT pin (pre-1.0 signing-path dependency): security fixes do NOT
   # flow automatically — upgrade only via a deliberate, reviewed bump. 0.7.1 was
@@ -628,7 +636,7 @@ catalog:
   # `isJSON` parser service and the JSON* node types, which both lines emit.
   'jsonc-eslint-parser': '^3.3.0'
   lint-staged: '^17.6.0'
-  nx: '24.0.1'
+  nx: '24.1.1'
   # Oxfmt formats what Prettier formatted (.oxfmtrc.json): JS and TS itself,
   # JSON, YAML, Markdown and CSS through the Prettier printers it bundles, and
   # Tailwind classes with prettier-plugin-tailwindcss's algorithm. EXACT pin:
@@ -786,13 +794,13 @@ catalog:
   # copy.
   vite: '8.4.1'
   '@vitejs/plugin-react': '6.1.2'
-  '@nx/vite': '24.0.1'
-  '@nx/web': '24.0.1'
+  '@nx/vite': '24.1.1'
+  '@nx/web': '24.1.1'
   jiti: '^2.7.0'
   jsdom: '^30.1.3'
   tailwindcss: '^4.3.3'
   '@tailwindcss/vite': '^4.3.3'
-  '@nx/react': '24.0.1'
+  '@nx/react': '24.1.1'
   tailwind-merge: '^3.7.0'
   clsx: '^2.1.1'
   class-variance-authority: '^0.7.1'
