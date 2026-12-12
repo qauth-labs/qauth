@@ -534,6 +534,177 @@ test.describe('the recovery-code screens', () => {
   });
 });
 
+// #654: the TOTP screens, with JavaScript on and off, under the same enforced policy. The stub
+// Interaction API takes `135790` as the code at a sign-in and as the set-up's first code, refuses
+// `864200` (a code the account's TOTP accepted already) and any other alike, as the engine does,
+// and throttles `000000`. The set-up's personal read holds the key `TOTP_SECRET` and its
+// `otpauth://` URI, and its QR read the image the auth server draws for that URI.
+const TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+const TOTP_REFUSAL =
+  'That code did not work. Enter the code your app shows now. Each code works only once: if you just used this one, wait for the next.';
+const TOTP_PAGE = TARGETS.find((target) => target.id === 'ceremony-app/totp');
+const TOTP_REFUSED = TARGETS.find((target) => target.id === 'ceremony-app/totp/refused');
+const TOTP_SETUP = TARGETS.find((target) => target.id === 'ceremony-app/totp-setup');
+
+test.describe('the TOTP screens', () => {
+  test.skip(
+    [TOTP_PAGE, TOTP_REFUSED, TOTP_SETUP].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const totp = TOTP_PAGE as NonNullable<typeof TOTP_PAGE>;
+  const refused = TOTP_REFUSED as NonNullable<typeof TOTP_REFUSED>;
+  const setup = TOTP_SETUP as NonNullable<typeof TOTP_SETUP>;
+
+  test('refuse a used code and a wrong one with the same page, then sign in, without JavaScript', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const pages: string[] = [];
+      for (const code of ['864200', '111111']) {
+        await page.goto(totp.url);
+        const field = page.getByLabel('Code', { exact: true });
+        await expect(field).toHaveAttribute('inputmode', 'numeric');
+        await expect(field).toHaveAttribute('autocomplete', 'one-time-code');
+        await field.fill(code);
+        await page.getByRole('button', { name: 'Verify' }).click();
+        await expect(page).toHaveURL(refused.url);
+        await expect(page.getByRole('alert').filter({ hasText: TOTP_REFUSAL })).toBeVisible();
+        await expect(field).toHaveAttribute('aria-invalid', 'true');
+        pages.push(await page.locator('main').innerHTML());
+      }
+      // Nothing on the page tells a used code from a wrong one: the server does not either.
+      expect(pages[1], 'a used and a wrong code get the same page').toBe(pages[0]);
+      await page.getByLabel('Code', { exact: true }).fill('135790');
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Signed in to the example client'
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('name the account, and show a throttled answer’s wait keeping the code', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(totp.url, { waitUntil: 'networkidle' });
+    await expect(page.getByText('Signing in as totp@example.com')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Not you? Sign out' })).toBeVisible();
+    const field = page.getByLabel('Code', { exact: true });
+    await field.fill('000000');
+    await page.getByRole('button', { name: 'Verify' }).click();
+    const alert = page.locator('form:has([name="otp"]) [data-answer-alert="429"]');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText('You can try again in 30 seconds.');
+    await expect(field).toHaveValue('000000');
+    await expect(page).toHaveURL(totp.url);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('take a recovery code under "Try another way" in place of the code', async ({ page }) => {
+    await page.goto(totp.url, { waitUntil: 'networkidle' });
+    await page.getByText('Use a recovery code', { exact: true }).click();
+    await page.getByLabel('Recovery code').fill('w7cn-e3pq-u5dg-z2lm');
+    await page.getByRole('button', { name: 'Use this code' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Signed in to the example client'
+    );
+  });
+
+  test('set up an app without JavaScript: the QR code is there, nothing skips it, and the recovery codes follow', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      const qr = page.waitForResponse((response) => response.url().endsWith('/qr-code'));
+      await page.goto(setup.url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Set up an authenticator app'
+      );
+      const image = page.getByRole('img', {
+        name: 'QR code that adds your account to an authenticator app',
+      });
+      await expect(image).toBeVisible();
+      expect(
+        await image.evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        'the QR code loads without a script'
+      ).toBeGreaterThan(0);
+      const drawn = await qr;
+      expect(drawn.status()).toBe(200);
+      expect(drawn.headers()['content-type']).toBe('image/svg+xml; charset=utf-8');
+      expect(drawn.headers()['cache-control']).toContain('no-store');
+      // The key as text needs the page's script: a note stands in its place.
+      await expect(page.locator('[data-personal="secret"]')).toBeHidden();
+      await expect(
+        page.getByText('Your browser needs JavaScript to show the key as text.')
+      ).toBeVisible();
+      // The first code and "Cancel sign-in" are its only ways on: nothing skips the set-up.
+      await expect(page.locator('main button:visible')).toHaveText([
+        'Not you? Sign out',
+        'Verify',
+        'Cancel sign-in',
+      ]);
+      await expect(page.locator('main a')).toHaveCount(0);
+      expect(await answeredSteps(page)).toEqual([
+        'urn:qauth:ia:identifier:v1-rc.0',
+        'urn:qauth:ia:totp_setup:v1-rc.0',
+      ]);
+      const field = page.getByLabel('Code', { exact: true });
+      await expect(field).toHaveAttribute('inputmode', 'numeric');
+      await expect(field).toHaveAttribute('autocomplete', 'one-time-code');
+      await field.fill('111111');
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(
+        page.getByRole('alert').filter({ hasText: 'Check that you added this key' })
+      ).toBeVisible();
+      await expect(image).toBeVisible();
+      await page.getByLabel('Code', { exact: true }).fill('135790');
+      await page.getByRole('button', { name: 'Verify' }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Save your recovery codes');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('show the key as text with JavaScript, and keep it out of every URL, header and cache', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const seen: { url: string; headers: string; store: string | undefined }[] = [];
+    page.on('response', (response) => {
+      const headers = response.headers();
+      seen.push({
+        url: response.url(),
+        headers: JSON.stringify(headers),
+        store: headers['cache-control'],
+      });
+    });
+    const html = await (await page.goto(setup.url, { waitUntil: 'networkidle' }))?.text();
+    await expect(page.locator('[data-personal="secret"]')).toHaveText(TOTP_SECRET);
+    await expect(page.getByText('Signing in as totp@example.com')).toBeVisible();
+    await expect(page.getByText('Your browser needs JavaScript')).toBeHidden();
+    // The page the app's server drew holds no secret: only the personal read, with the flow
+    // cookie, carries it, and the QR read draws it.
+    expect(html).not.toContain(TOTP_SECRET);
+    for (const { url, headers } of seen) {
+      expect(url, 'no URL holds the secret').not.toContain(TOTP_SECRET);
+      expect(headers, `no header of ${url} holds the secret`).not.toContain(TOTP_SECRET);
+    }
+    for (const path of [new URL(setup.url).pathname, '/personal', '/qr-code']) {
+      const response = seen.find(({ url }) => new URL(url).pathname.endsWith(path));
+      expect(response, `${path} was read`).toBeDefined();
+      expect(response?.store, `${path} is never stored`).toContain('no-store');
+    }
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #645: the password reset and the forced update, with JavaScript on and off, under the same
 // enforced policy. The stub Interaction API answers "Forgot password" with the reset's code page
 // for every address, the same read: `alice@example.com` holds an account with a password alone,

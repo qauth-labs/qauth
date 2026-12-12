@@ -1,0 +1,32 @@
+{
+  "page": "ceremony-app/totp",
+  "description": "Sign in with a code from an authenticator app with JavaScript off (#654): a code the app accepted already and a wrong one are refused alike, with one message that fits both, and the right code sends the browser on to the client.",
+  "steps": [
+    { "goto": "/ui/interaction/dG90cC1jb2RlLXNpZ24taW4taW50ZXJhY3Rpb24tMzI" },
+    {
+      "expect": {
+        "heading": "Enter the code from your authenticator app",
+        "text": "Open the authenticator app you set up for this account and enter the code it shows."
+      }
+    },
+    { "fill": { "label": "Code", "value": "864200" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dG90cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24tMzI",
+        "text": "That code did not work. Enter the code your app shows now. Each code works only once: if you just used this one, wait for the next."
+      }
+    },
+    { "fill": { "label": "Code", "value": "111111" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dG90cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24tMzI",
+        "text": "That code did not work. Enter the code your app shows now. Each code works only once: if you just used this one, wait for the next."
+      }
+    },
+    { "fill": { "label": "Code", "value": "135790" } },
+    { "submit": "Verify" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

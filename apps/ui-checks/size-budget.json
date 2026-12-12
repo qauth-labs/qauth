@@ -183,6 +183,28 @@
       "scriptBytes": 2120,
       "requests": 9
     },
+    "ceremony-app/totp": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/totp-setup": { "transferBytes": 147456, "scriptBytes": 2120, "requests": 9 },
+    "ceremony-app/totp-setup/pseudo-locale": {
+      "transferBytes": 180224,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/totp-setup/refused": {
+      "transferBytes": 147456,
+      "scriptBytes": 2120,
+      "requests": 11
+    },
+    "ceremony-app/totp/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/totp/refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
     "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 }
   }
 }

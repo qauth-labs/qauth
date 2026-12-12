@@ -151,7 +151,9 @@ realm with dark mode off, one at a step no app has a screen for, the consent's c
 client), the sign-up screens' steps and states (a registration, an account's verification,
 the new password's refusals, the bot challenge), and the password reset's and the forced
 update's (#645: the reset's start, its code for a known, an unknown, a passkey and a TOTP
-account, the factor page, a listed password's update and each cause the update may name). The `csp` suite loads every page under that policy and
+account, the factor page, a listed password's update and each cause the update may name), and
+the TOTP screens' (#654: a sign-in's code, the required set-up and its QR read, which answers
+the auth server's image of the stub's key, `checks/totp-qr-code.svg`). The `csp` suite loads every page under that policy and
 fails on any violation the browser reports. CI's `ceremony-smoke` job builds the image and checks
 its answers against the same stub.
 
@@ -275,7 +277,7 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   "one-time-code"`), with a recovery code and its other factor under "Try another way" and never
   an email code (ADR-017 Decision 8). The registry shows this page only where the read offers no
   account switch beside the step, which a reset never does; a sign-in's passkey is the passkey
-  screens' ([#652]), and a sign-in's TOTP keeps the error page until the TOTP screens ([#654]). The
+  screens' ([#652]), and a sign-in's TOTP the TOTP screens' ([#654]). The
   read does not say which flow
   a step is in, and the sign-ins that offer no switch (the account page's sign-in and the fresh
   sign-in before a sensitive change, a set-up, an upstream link) get this page too, so it says
@@ -384,6 +386,31 @@ else first, and the other ways stay: no passkey page is a dead end.
   creates the account and goes on to its recovery codes.
 
 A refused passkey (`invalid_credentials`) says the same for every reason, with the trace id.
+
+### Authenticator app ([#654])
+
+The `totp` and `totp_setup` steps (`src/screens/totp/`), whose UI graph is
+`graphs/flows/core/totp/ui.yaml`. The parameters are fixed (SHA-1, six digits, 30 seconds;
+ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and work without it.
+
+- **Code**: after the first factor of an account that holds an authenticator app, "Enter the code
+  from your authenticator app": six digits (`inputmode="numeric"`, `autocomplete="one-time-code"`),
+  the account named from the personal read, "Not you? Sign out", and a recovery code under "Try
+  another way" while the read offers it. The engine refuses a wrong code and one it accepted
+  already alike ([#653]), so the message says what helps in both: enter the code the app shows
+  now, and wait for the next after one just used. A throttled answer shows its wait where the
+  script sent it. Where the read offers no account switch (a reset, the account page's sign-in)
+  the step is the factor page above.
+- **Set-up**: "Set up an authenticator app", required: no control skips it, only "Cancel
+  sign-in". Its three parts are `TotpSetupPanel` (`setup-panel.tsx`), which the account console
+  can draw around its own form: the QR code, the key as text, and the first code's field. This
+  app's server never reads the secret (ADR-019 Decision 6): the QR code is an `<img>` of the
+  Interaction API's QR read (`GET /interaction/v1-rc.0/{id}/qr-code`, an SVG the auth server
+  draws from the step's `otpauth://` URI, with the flow cookie), so it shows without JavaScript;
+  the key as text is personal data the sign-in script fills in, and without it a note says the
+  key needs JavaScript (`src/styles/app.css` hides the note once the key is shown). The secret is
+  in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
+  goes on to its recovery codes.
 
 ### Error and info pages ([#708])
 
