@@ -380,14 +380,16 @@ export function createServerPasskeys(
       };
     },
 
-    async verifyRegistration({ realmId, key, response }): Promise<PasskeyRegistration> {
+    async verifyRegistration({ realmId, key, response, nickname }): Promise<PasskeyRegistration> {
       const answer = parseJson(response);
       if (answer === undefined) return refuseAndBurn(realmId, key, 'malformed-response');
       let enrolment: WebAuthnEnrolment;
       try {
+        // The name the person gave it (#652), normalised into its stored data.
         enrolment = await provider.finishRegistration({
           transactionId: transactionOf(realmId, key),
           response: answer,
+          ...(nickname === undefined ? {} : { nickname }),
         });
       } catch (error) {
         if (!(error instanceof WebAuthnRejection)) throw error;

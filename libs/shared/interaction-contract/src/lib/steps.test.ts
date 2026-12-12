@@ -166,6 +166,20 @@ describe('the steps', () => {
     expect(newPassword.params['required']).not.toContain('cause');
   });
 
+  it('let a passkey enrolment name its new passkey, as display text of at most 64 units', () => {
+    const create = STEPS.find((step) => step.name === 'webauthn_create');
+    if (create === undefined) throw new Error('no webauthn_create step');
+    // The nickname field of the enrolment screens (#652); the member is optional.
+    expect(create.answer['required'] ?? []).toEqual([]);
+    const answer = stepFilePart(create, 'answer');
+    const response = create.example.answer['webauthn_response'];
+    expect(answer({ webauthn_response: response, nickname: 'Work laptop' })).toBe(true);
+    expect(answer({ webauthn_response: response, nickname: 'x'.repeat(65) })).toBe(false);
+    expect(answer({ webauthn_response: response, nickname: ' padded ' })).toBe(false);
+    expect(answer({ webauthn_response: response, nickname: '<b>' })).toBe(false);
+    expect(answer({ webauthn_response: response, nickname: '' })).toBe(false);
+  });
+
   it('close every answer: a member a step does not declare is refused', () => {
     for (const step of STEPS) {
       expect(step.answer['additionalProperties'], step.name).toBe(false);

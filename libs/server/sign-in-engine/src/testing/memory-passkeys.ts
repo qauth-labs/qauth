@@ -27,6 +27,8 @@ export interface MemoryPasskey {
   readonly id: string;
   readonly userId: string;
   disabled: boolean;
+  /** The name the answer gave it (#652), when it gave one. */
+  readonly nickname?: string;
 }
 
 interface Ceremony {
@@ -219,7 +221,7 @@ export function createMemoryPasskeys(initial: readonly MemoryPasskey[] = []): Me
         },
       };
     },
-    async verifyRegistration({ key, userId, response }): Promise<PasskeyRegistration> {
+    async verifyRegistration({ key, userId, response, nickname }): Promise<PasskeyRegistration> {
       calls.push('verifyRegistration');
       const ceremony = take(key, 'registration');
       const answer = readFake(response, 'registration');
@@ -232,15 +234,23 @@ export function createMemoryPasskeys(initial: readonly MemoryPasskey[] = []): Me
       ) {
         return { kind: 'refused' };
       }
-      return { kind: 'verified', registration: JSON.stringify({ id: answer.id, userId }) };
+      return {
+        kind: 'verified',
+        registration: JSON.stringify({ id: answer.id, userId, nickname }),
+      };
     },
     async bind({ realmId, userId, registration, replacing, isNew }): Promise<PasskeyBinding> {
       calls.push(replacing === true ? 'bind replacing' : 'bind');
       if (memory.bindRefusal !== undefined) return { kind: 'refused', reason: memory.bindRefusal };
-      const held = JSON.parse(registration) as { id: string; userId: string };
+      const held = JSON.parse(registration) as { id: string; userId: string; nickname?: string };
       if (held.userId !== userId) return { kind: 'refused', reason: 'subject_mismatch' };
       if (passkeys.has(held.id)) return { kind: 'refused', reason: 'credential_exists' };
-      const passkey: MemoryPasskey = { id: held.id, userId, disabled: false };
+      const passkey: MemoryPasskey = {
+        id: held.id,
+        userId,
+        disabled: false,
+        ...(held.nickname === undefined ? {} : { nickname: held.nickname }),
+      };
       if (replacing === true) {
         for (const other of passkeys.values()) {
           if (other.userId === userId) other.disabled = true;

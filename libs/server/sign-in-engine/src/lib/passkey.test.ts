@@ -729,6 +729,36 @@ describe('the passkey enrolment', () => {
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
   });
 
+  it('keeps the name the answer gives the new passkey (#652), and none when it gives none', async () => {
+    const named = build(passwordOnly());
+    const ctx = context(named);
+    const offered = await signInWithPassword(named, ctx);
+    await named.engine.advance(
+      kept(offered),
+      answer('webauthn_create', {
+        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+        nickname: 'Work laptop',
+      }),
+      ctx
+    );
+    expect(named.passkeys.passkeys.get('credential-new')).toMatchObject({
+      userId: USER,
+      nickname: 'Work laptop',
+    });
+
+    const unnamed = build(passwordOnly());
+    const unnamedCtx = context(unnamed);
+    const again = await signInWithPassword(unnamed, unnamedCtx);
+    await unnamed.engine.advance(
+      kept(again),
+      answer('webauthn_create', {
+        webauthn_response: fakeRegistration('credential-new', paramsOf(again, 'webauthn_create')),
+      }),
+      unnamedCtx
+    );
+    expect(unnamed.passkeys.passkeys.get('credential-new')).not.toHaveProperty('nickname');
+  });
+
   it('offers no passkey to an unclaimed account: the account decides, never a channel', async () => {
     const noMail = build(passwordAccount(USER, PASSWORD, { verified: false }), {
       requireVerifiedAccount: false,
