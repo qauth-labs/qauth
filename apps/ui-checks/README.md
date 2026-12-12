@@ -156,8 +156,11 @@ has one), a heading and a text; at least one. A page on another origin, such as 
 last answer redirects to, is not checked. What a flow posts is answered by the stub Interaction
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
 answers the sign-in screens' posts (#619), the consent's (#630), the sign-up screens' (#644),
-the recovery-code screens' (#650) and the password reset's and forced update's (#645),
-and a screen that adds a form adds the answer its flow posts. A flow that ends at the client expects its heading only: `url` names a path on the app's
+the recovery-code screens' (#650), the password reset's and forced update's (#645) and the
+passkey screens' (#652), and a screen that adds a form adds the answer its flow posts. A passkey
+needs JavaScript, so its ceremonies are checked in the `csp` suite instead: the stub's passkeys
+are for the RP ID `localhost` (an IP address is never one), those tests open the app's front as
+`http://localhost:4430`, and Chromium's virtual authenticator stands in for the device. A flow that ends at the client expects its heading only: `url` names a path on the app's
 origin.
 
 **Its budget**, in [`size-budget.json`](./size-budget.json), by page: it holds for the page and

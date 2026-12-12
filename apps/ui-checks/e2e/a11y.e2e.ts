@@ -48,3 +48,63 @@ test('ceremony-app/recovery-code, its 429 alert', async ({ page }) => {
     },
   });
 });
+
+// #652: the passkey control's states, which its script shows (JavaScript on), so no URL opens
+// them: waiting for the device, cancelled, timed out and failed, each scanned once shown on a
+// passkey-bound account's page and on the passkey offered after a sign-in, in light and dark;
+// and the note a browser without WebAuthn shows. The browser's WebAuthn calls are stubbed to
+// end each way, as no device answers here.
+const PASSKEY_ACCOUNT = TARGETS.find((target) => target.id === 'ceremony-app/passkey/account');
+const PASSKEY_ENROL = TARGETS.find((target) => target.id === 'ceremony-app/passkey-enrol');
+const PASSKEY_ENDINGS = [
+  ['waiting', ''],
+  ['cancelled', 'NotAllowedError'],
+  ['timeout', 'TimeoutError'],
+  ['failed', 'InvalidStateError'],
+] as const;
+// Titled by the page's id, not the target's: with the ceremony app not checked both are absent,
+// and two tests may not share a title.
+for (const [id, target, button] of [
+  ['ceremony-app/passkey/account', PASSKEY_ACCOUNT, 'Use a passkey'],
+  ['ceremony-app/passkey-enrol', PASSKEY_ENROL, 'Add a passkey'],
+] as const) {
+  for (const [state, error] of PASSKEY_ENDINGS) {
+    test(`${id}, its ${state} state`, async ({ page }) => {
+      test.skip(target === undefined, 'the ceremony app is not among the apps checked');
+      const shown = target as NonNullable<typeof target>;
+      // An empty name is a request that never ends: the person has not answered the device yet.
+      await page.addInitScript((name) => {
+        const end = () =>
+          name === ''
+            ? new Promise<null>(() => undefined)
+            : Promise.reject(new DOMException('The ceremony ended.', name));
+        navigator.credentials.get = end;
+        navigator.credentials.create = end;
+      }, error);
+      await checkPage(page, shown.url, {
+        id: shown.id,
+        prepare: async (loaded) => {
+          await loaded.getByRole('button', { name: button }).click();
+          await expect(loaded.locator(`[data-passkey-state="${state}"]`)).toBeVisible();
+        },
+      });
+    });
+  }
+}
+
+test('ceremony-app/passkey/account, its note where the browser has no WebAuthn', async ({
+  page,
+}) => {
+  test.skip(PASSKEY_ACCOUNT === undefined, 'the ceremony app is not among the apps checked');
+  const target = PASSKEY_ACCOUNT as NonNullable<typeof PASSKEY_ACCOUNT>;
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'PublicKeyCredential');
+  });
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      await expect(loaded.getByText('Passkeys are not available here')).toBeVisible();
+      await expect(loaded.getByRole('button', { name: 'Use a passkey' })).toBeHidden();
+    },
+  });
+});

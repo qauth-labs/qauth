@@ -1333,13 +1333,15 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * Take the held `webauthn_create` ceremony and verify the pending
      * registration `response` under it (#651, #655): the port takes the
      * ceremony first, whatever it finds, and an answer whose ceremony the
-     * transaction no longer holds is refused. The checked registration, or
-     * `null` when the port refused it.
+     * transaction no longer holds is refused. `nickname` is the name the
+     * answer gave the passkey (#652), which the port keeps with it. The
+     * checked registration, or `null` when the port refused it.
      */
     const verifyCreation = async (
       passkeys: PasskeyCeremonies,
       response: string,
-      userId: string | undefined
+      userId: string | undefined,
+      nickname: string | undefined
     ): Promise<string | null> => {
       const held = state.transaction.ceremony;
       state.transaction = { ...state.transaction, ceremony: undefined };
@@ -1355,6 +1357,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
                 key,
                 ...(userId === undefined ? {} : { userId }),
                 response,
+                ...(nickname === undefined ? {} : { nickname }),
               })
             );
       const outcome = verified as Partial<{ kind: string; registration: unknown }> | null;
@@ -2724,7 +2727,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const read = readPending(offer);
       if (read === null) return invalidAnswer('webauthn_create');
       turn.pending = null;
-      const { webauthn_response: response } = read.answer as StepAnswer<'webauthn_create'>;
+      const { webauthn_response: response, nickname } =
+        read.answer as StepAnswer<'webauthn_create'>;
       if (response === undefined) return invalidAnswer('webauthn_create');
       const limited = await reserveCredentialRound('webauthn_create');
       if ('refused' in limited) return limited.refused;
@@ -2733,7 +2737,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         await settleRound(limited.reservation, 'withdrawn');
         return capped;
       }
-      const registration = await verifyCreation(passkeys, response, undefined);
+      const registration = await verifyCreation(passkeys, response, undefined, nickname);
       if (registration === null) {
         await settleRound(limited.reservation, 'failure');
         // The same offer under a new ceremony: the refused one was taken.
@@ -4003,7 +4007,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         const read = readPending(offer);
         if (read === null) return invalidAnswer('webauthn_create');
         turn.pending = null;
-        const { webauthn_response: response } = read.answer as StepAnswer<'webauthn_create'>;
+        const { webauthn_response: response, nickname } =
+          read.answer as StepAnswer<'webauthn_create'>;
         if (response === undefined) {
           // Declined: the offer is not made again in this transaction.
           state.transaction = {
@@ -4015,7 +4020,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         }
         const limited = await reserveCredentialRound('webauthn_create');
         if ('refused' in limited) return limited.refused;
-        const verified = await verifyCreation(passkeys, response, subject);
+        const verified = await verifyCreation(passkeys, response, subject, nickname);
         if (verified === null) {
           await settleRound(limited.reservation, 'failure');
           return refuseEnrolment();
@@ -4113,11 +4118,12 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const read = readPending(offer);
       if (read === null) return invalidAnswer('webauthn_create');
       turn.pending = null;
-      const { webauthn_response: response } = read.answer as StepAnswer<'webauthn_create'>;
+      const { webauthn_response: response, nickname } =
+        read.answer as StepAnswer<'webauthn_create'>;
       if (response === undefined) return invalidAnswer('webauthn_create');
       const limited = await reserveCredentialRound('webauthn_create');
       if ('refused' in limited) return limited.refused;
-      const registration = await verifyCreation(passkeys, response, subject);
+      const registration = await verifyCreation(passkeys, response, subject, nickname);
       const refuseRebind = async (): Promise<RoundResult> => {
         await audit('refused', 'webauthn_create', 'invalid_credentials');
         return offerStep(await offerOf([create]), 'invalid_credentials');

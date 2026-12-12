@@ -1,0 +1,248 @@
+# The passkey screens (CER-08, #652; ADR-020 §3, ADR-017 Phasing F2b, ADR-019 Decision 2): the webauthn_get step of
+# this flow, passkey-first and after a password, and its webauthn_create enrolment, as the reference ceremony app draws
+# them (apps/ceremony-app/src/screens/passkey). Written before the screens' visual baselines, as ADR-021 Decision 4
+# asks of a new screen.
+#
+# - A passkey needs JavaScript: the WebAuthn ceremony runs in the browser. Each passkey form is drawn on the server and
+#   hidden; the passkey script (apps/ceremony-app/src/enhance/passkey.js, served from the realm's origin with no
+#   inline script) shows it once it finds WebAuthn, runs the ceremony with the options the read holds, and sends the
+#   response through the page's form. The screens never choose the relying party: the options are the engine's. So
+#   every page here is `script: actions`: drawn and read without JavaScript, its passkey action only with it. The other
+#   ways on each page are plain forms that work without it (the address, "Try another way", "Not now", "Cancel
+#   sign-in").
+# - The passkey button has four states that the script shows on the page, none of them a state of this flow: waiting
+#   for the device, cancelled, timed out and failed; and a fifth, the note that the browser cannot use passkeys here,
+#   shown where the script did not run. Each says what to do next, by what the page offers: try again, try another
+#   way, continue with the address, choose Not now or cancel the sign-in. None is drawn here: they are the script's,
+#   like the recovery codes' list (flows/core/recovery-code).
+# - The passkey-first page is the same for every account: "Use a passkey", then the address form, whose field offers
+#   the browser's passkeys in its autofill (autocomplete "username webauthn", conditional mediation). The password
+#   follows the address. Without JavaScript the page is the identifier page of flows/core/sign-in.
+# - The password-first offer (offeringPasswordFirst, passwordRefused) is the password page of flows/core/sign-in,
+#   drawn by its ui.yaml; the passkey is the first entry of its "Try another way", drawn hidden and shown by the script.
+# - After a password on a passkey-bound account, the page asks for the passkey with the account named (personal data,
+#   which the sign-in script fills in), "Not you? Sign out", and the recovery code under "Try another way" while the
+#   read offers it (flows/core/recovery-code). Where the read offers no other way, "Cancel sign-in" ends the
+#   interaction: a passkey that does not work never leaves the person stuck.
+# - The enrolment offer after a password sign-in: "Add a passkey", with an optional name for it (at most 64
+#   characters), and "Not now", a plain form that declines it. The required enrolment, after a recovery code stood in
+#   for a lost passkey, is flows/core/passkey-sign-up's.
+# - throttled, unavailable, answerRefused and ended are refusals of a round: the page that sent the answer stays,
+#   with the message the sign-in script shows, as on the sign-in pages.
+schema: delurio-graph/0
+kind: ui
+id: core.passkey
+flow: core.passkey
+status: proposed
+title: The passkey sign-in and enrolment screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+task: { key: Passkey.task }
+changes: { key: Passkey.changes }
+
+nodes:
+  # The first response with no login_hint: the same page for every account.
+  firstPage:
+    type: page
+    component: Page
+    in: [offeringPasskeyFirst, assertionRefused]
+    when: not passwordProved
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  firstHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkey.first.heading }
+    in: [offeringPasskeyFirst, assertionRefused]
+    when: not passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  firstError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Passkey.error.assertion }
+    in: [assertionRefused]
+    when: not passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  # Shown by the script once it finds WebAuthn.
+  firstPasskeyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Passkey.get.submit }
+    text: { key: Passkey.get.submit }
+    emits: ASSERTION
+    in: [offeringPasskeyFirst, assertionRefused]
+    when: not passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # The address form of flows/core/sign-in, whose field also lists the browser's passkeys.
+  addressField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Passkey.first.address }
+    text: { key: Passkey.first.address }
+    value: { literal: '' }
+    in: [offeringPasskeyFirst, assertionRefused]
+    when: not passwordProved
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Passkey.first.continue }
+    text: { key: Passkey.first.continue }
+    emits: OTHER
+    in: [offeringPasskeyFirst, assertionRefused]
+    when: not passwordProved
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+
+  # After a password on a passkey-bound account (the downgrade rule).
+  passkeyPage:
+    type: page
+    component: Page
+    in: [offeringPasskey, assertionRefused]
+    when: passwordProved
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  passkeyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkey.heading }
+    in: [offeringPasskey, assertionRefused]
+    when: passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  passkeyLead:
+    type: text
+    component: Text
+    text: { key: Passkey.lead }
+    in: [offeringPasskey, assertionRefused]
+    when: passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  # Shown once the sign-in script has read the account the passkey is for.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: Passkey.account, params: { identifier: identifier } }
+    in: [offeringPasskey, assertionRefused]
+    when: passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  passkeyError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Passkey.error.assertion }
+    in: [assertionRefused]
+    when: passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  passkeyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Passkey.get.submit }
+    text: { key: Passkey.get.submit }
+    emits: ASSERTION
+    in: [offeringPasskey, assertionRefused]
+    when: passwordProved
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+
+  # The enrolment offer after a password sign-in.
+  offerPage:
+    type: page
+    component: Page
+    in: [offeringEnrolment, registrationRefused]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  offerHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Passkey.offer.heading }
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  offerLead:
+    type: text
+    component: Text
+    text: { key: Passkey.offer.lead }
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  offerError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Passkey.error.registration }
+    in: [registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  # The new passkey's name, sent beside the response: optional, at most 64 characters.
+  nicknameField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Passkey.nickname.label }
+    text: { key: Passkey.nickname.label }
+    value: { literal: '' }
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  nicknameHint:
+    type: text
+    component: Text
+    text: { key: Passkey.nickname.hint }
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Passkey.create.submit }
+    text: { key: Passkey.create.submit }
+    emits: REGISTRATION
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # A plain form that answers the step with no response: nothing is bound, and the offer is not made again.
+  notNowButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Passkey.offer.notNow }
+    text: { key: Passkey.offer.notNow }
+    emits: DECLINE
+    in: [offeringEnrolment, registrationRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+
+edges:
+  - { labelledBy: [nicknameField, nicknameHint] }
+  - { triggers: [firstPasskeyButton, reservingAssertion] }
+  - { triggers: [passkeyButton, reservingAssertion] }
+  - { triggers: [addButton, verifyingRegistration] }
+  - { triggers: [notNowButton, completed] }
+
+rules:
+  - id: same-for-every-account
+    rule: >-
+      The passkey-first page shows the same nodes with the same words for every account, and a refused passkey gets
+      the same message whatever the reason: nothing on them comes from an account (ADR-017 Decision 4).
+  - id: never-a-dead-end
+    rule: >-
+      Every page with a passkey keeps a way on that is not the passkey: the address, "Try another way", "Not now" or
+      "Cancel sign-in". A cancelled, timed-out or failed ceremony says what to do next and leaves the button to try
+      again; without JavaScript or WebAuthn the passkey control is not shown, and the other ways stay.
+  - id: options-from-the-engine
+    rule: >-
+      The ceremony's options (the challenge, the relying party, the timeout, user verification, the passkeys to
+      exclude) are the read's, as the engine made them; the screens and their script add none and change none.
+  - id: no-inline-script
+    rule: >-
+      The passkey script is a file served from the realm's origin under the strict CSP (script-src 'self'); no page
+      holds inline script (ADR-020 §5).

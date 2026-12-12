@@ -1,0 +1,19 @@
+{
+  "Passkey.task": "Sign in with a passkey",
+  "Passkey.changes": "Signing in with a passkey starts a session for your account in this browser, and the app you came from continues as you. Adding a passkey saves it to your account, and we email you that it was added; you can remove it from your account page.",
+  "Passkey.first.heading": "Sign in",
+  "Passkey.first.address": "Email address",
+  "Passkey.first.continue": "Continue",
+  "Passkey.get.submit": "Use a passkey",
+  "Passkey.heading": "Use your passkey",
+  "Passkey.lead": "This account signs in with a passkey. Use it to continue.",
+  "Passkey.account": "Signing in as {identifier}",
+  "Passkey.error.assertion": "That passkey did not work. Try again, or try another way.",
+  "Passkey.offer.heading": "Sign in faster next time",
+  "Passkey.offer.lead": "Add a passkey and next time sign in with your fingerprint, face or screen lock instead of your password.",
+  "Passkey.error.registration": "The passkey could not be saved. Try again.",
+  "Passkey.nickname.label": "Passkey name (optional)",
+  "Passkey.nickname.hint": "For example, Work laptop or My phone.",
+  "Passkey.create.submit": "Add a passkey",
+  "Passkey.offer.notNow": "Not now"
+}

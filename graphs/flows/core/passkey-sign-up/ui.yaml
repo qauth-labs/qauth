@@ -1,0 +1,218 @@
+# The passkey screens of a passkey-only account (CER-08, #652; #655, ADR-020 §3, ADR-017 Decision 8): the registration
+# that starts with a passkey, and the new passkey a recovery code binds in place of a lost one, as the reference
+# ceremony app draws them (apps/ceremony-app/src/screens/passkey and screens/sign-up). Written before the screens'
+# visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - A passkey needs JavaScript, as on flows/core/passkey's screens: each passkey form is drawn on the server and hidden,
+#   and the passkey script shows it once it finds WebAuthn, runs the ceremony with the read's options and sends the
+#   response through the form. Every page here is `script: actions`. Its states (waiting, cancelled, timed out,
+#   failed, and the note where no passkey can be used) are the script's, drawn by neither graph.
+# - The registration's first page is the sign-up start: "Create your account", "Create account with a passkey", then
+#   the address form of flows/core/sign-up, which works without JavaScript, the terms line and "I have an account".
+#   Its passkey takes no name: the new account's passkey is named on its account page.
+# - The set of recovery codes the new account is shown (offeringSet) is the "Save your recovery codes" page of
+#   flows/core/recovery-code's screens; the registration completes only once it is confirmed.
+# - After a recovery code stood in for a lost passkey, a new passkey is required: "Create a new passkey", with an
+#   optional name and no control that skips it; "Cancel sign-in" ends the interaction instead, so a passkey that
+#   cannot be made never leaves the person stuck. Then the page asks for that passkey, with "Cancel sign-in" too: the
+#   sign-in completes only with an assertion.
+# - The recovery code typed in the sign-in's first offer (offeringRecoveryCode, codeRefused) is drawn by
+#   flows/core/passkey's screens (the passkey-first page, its "Try another way") and flows/core/recovery-code's.
+schema: delurio-graph/0
+kind: ui
+id: core.passkey-sign-up
+flow: core.passkey-sign-up
+status: proposed
+title: The passkey screens of an account with no address
+catalog: catalog/en.json
+locales: [en]
+task: { key: PasskeySignUp.task }
+changes: { key: PasskeySignUp.changes }
+
+nodes:
+  startPage:
+    type: page
+    component: Page
+    in: [offeringPasskey, passkeyRefused]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
+  startHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasskeySignUp.start.heading }
+    in: [offeringPasskey, passkeyRefused]
+    source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
+  startError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: PasskeySignUp.error }
+    in: [passkeyRefused]
+    source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
+  # Shown by the script once it finds WebAuthn.
+  registerButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasskeySignUp.start.passkey }
+    text: { key: PasskeySignUp.start.passkey }
+    emits: PASSKEY
+    in: [offeringPasskey, passkeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # The address form of flows/core/sign-up: the password registration.
+  addressField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasskeySignUp.start.address }
+    text: { key: PasskeySignUp.start.address }
+    value: { literal: '' }
+    in: [offeringPasskey, passkeyRefused]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: PasskeySignUp.start.continue }
+    text: { key: PasskeySignUp.start.continue }
+    emits: ADDRESS
+    in: [offeringPasskey, passkeyRefused]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: PasskeySignUp.start.signIn }
+    text: { key: PasskeySignUp.start.signIn }
+    in: [offeringPasskey, passkeyRefused]
+    source: apps/ceremony-app/src/screens/sign-up/passkey-offer-screen.tsx
+
+  newPasskeyPage:
+    type: page
+    component: Page
+    in: [offeringNewPasskey, newPasskeyRefused]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  newPasskeyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasskeySignUp.new.heading }
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  # Says that the lost passkey stops working: the binding disables the account's other passkeys.
+  newPasskeyLead:
+    type: text
+    component: Text
+    text: { key: PasskeySignUp.new.lead }
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  newPasskeyError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: PasskeySignUp.error }
+    in: [newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+  nicknameField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: PasskeySignUp.nickname.label }
+    text: { key: PasskeySignUp.nickname.label }
+    value: { literal: '' }
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  nicknameHint:
+    type: text
+    component: Text
+    text: { key: PasskeySignUp.nickname.hint }
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  createButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasskeySignUp.new.submit }
+    text: { key: PasskeySignUp.new.submit }
+    emits: PASSKEY
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # Ends the interaction: the client gets access_denied. Nothing skips the new passkey.
+  newPasskeyCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: PasskeySignUp.cancel }
+    text: { key: PasskeySignUp.cancel }
+    in: [offeringNewPasskey, newPasskeyRefused]
+    source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
+
+  assertionPage:
+    type: page
+    component: Page
+    in: [offeringAssertion]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  assertionHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PasskeySignUp.assertion.heading }
+    in: [offeringAssertion]
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  assertionLead:
+    type: text
+    component: Text
+    text: { key: PasskeySignUp.assertion.lead }
+    in: [offeringAssertion]
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+  assertionButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PasskeySignUp.assertion.submit }
+    text: { key: PasskeySignUp.assertion.submit }
+    emits: ASSERTION
+    in: [offeringAssertion]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  assertionCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: PasskeySignUp.cancel }
+    text: { key: PasskeySignUp.cancel }
+    in: [offeringAssertion]
+    source: apps/ceremony-app/src/screens/passkey/passkey-screen.tsx
+
+edges:
+  - { labelledBy: [nicknameField, nicknameHint] }
+  - { triggers: [registerButton, verifyingRegistration] }
+  - { triggers: [createButton, bindingPasskey] }
+  - { triggers: [assertionButton, signedIn] }
+
+rules:
+  - id: no-skip
+    rule: >-
+      The new passkey a recovery code binds cannot be skipped: no node of its page goes on without it, and "Cancel
+      sign-in" ends the interaction instead (ADR-017 Decision 8).
+  - id: never-a-dead-end
+    rule: >-
+      Every page with a passkey keeps a way on that is not the passkey: the address on the sign-up start, "Cancel
+      sign-in" after a recovery code. Without JavaScript or WebAuthn the passkey control is not shown, and the other
+      ways stay.
+  - id: options-from-the-engine
+    rule: >-
+      The ceremony's options and the new account's user entity are the read's, as the engine made them; the screens
+      and their script add none and change none.

@@ -543,6 +543,138 @@
     "message": "That passkey did not work. Try again, or try another way.",
     "description": "Shown when the passkey the person used was refused."
   },
+  "ceremony.passkey.get.submit": {
+    "message": "Use a passkey",
+    "description": "The button that signs in with a passkey: the browser then asks the person to unlock a passkey on this device, on a phone or in a password manager."
+  },
+  "ceremony.passkey.or": {
+    "message": "or",
+    "description": "Between the passkey button and the email address form of the first sign-in page: the two are alternatives."
+  },
+  "ceremony.passkey.heading": {
+    "message": "Use your passkey",
+    "description": "The heading of a page that asks for the account's passkey to finish signing in, after its password or a recovery code."
+  },
+  "ceremony.passkey.lead": {
+    "message": "This account signs in with a passkey. Use it to continue.",
+    "description": "Under that heading: why the page asks for a passkey."
+  },
+  "ceremony.passkey.get.waiting": {
+    "message": "Waiting for your passkey. Follow the steps on your device.",
+    "description": "Shown while the browser's passkey prompt is open, until the person uses a passkey or closes the prompt."
+  },
+  "ceremony.passkey.get.cancelled": {
+    "message": "The passkey request was cancelled",
+    "description": "The title of a message shown when the person closed the browser's passkey prompt, or no passkey was chosen."
+  },
+  "ceremony.passkey.get.timeout": {
+    "message": "The passkey request timed out",
+    "description": "The title of a message shown when the browser's passkey prompt stayed open too long and closed itself."
+  },
+  "ceremony.passkey.get.failed": {
+    "message": "Your passkey could not be used",
+    "description": "The title of a message shown when the browser could not use a passkey for another reason."
+  },
+  "ceremony.passkey.get.unsupported": {
+    "message": "Passkeys are not available here",
+    "description": "The title of a message shown when this browser cannot use passkeys, or when JavaScript is off."
+  },
+  "ceremony.passkey.create.submit": {
+    "message": "Add a passkey",
+    "description": "The button that creates a passkey for the account: the browser then asks the person to confirm it with their fingerprint, face, screen lock or security key."
+  },
+  "ceremony.passkey.create.register": {
+    "message": "Create account with a passkey",
+    "description": "The button on the sign-up page that creates the new account with a passkey and no email address or password."
+  },
+  "ceremony.passkey.create.waiting": {
+    "message": "Follow the steps on your device to create your passkey.",
+    "description": "Shown while the browser's prompt that creates a passkey is open."
+  },
+  "ceremony.passkey.create.cancelled": {
+    "message": "The passkey was not created",
+    "description": "The title of a message shown when the person closed the browser's prompt before a passkey was created."
+  },
+  "ceremony.passkey.create.timeout": {
+    "message": "Creating the passkey timed out",
+    "description": "The title of a message shown when the browser's prompt stayed open too long and closed itself before a passkey was created."
+  },
+  "ceremony.passkey.create.failed": {
+    "message": "The passkey could not be created",
+    "description": "The title of a message shown when the browser could not create a passkey, for example because this device already holds one for the account."
+  },
+  "ceremony.passkey.create.unsupported": {
+    "message": "Passkeys are not available here",
+    "description": "The title of a message shown when this browser cannot create passkeys, or when JavaScript is off."
+  },
+  "ceremony.passkey.create.error": {
+    "message": "The passkey could not be saved. Try again.",
+    "description": "Shown when the server refused the passkey the browser created; nothing was saved."
+  },
+  "ceremony.passkey.next.another-way": {
+    "message": "Try again, or try another way.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey request, on a page that offers other ways to sign in."
+  },
+  "ceremony.passkey.next.address": {
+    "message": "Try again, or continue with your email address.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the sign-up page that also offers an email address."
+  },
+  "ceremony.passkey.next.not-now": {
+    "message": "Try again, or choose Not now to continue without one.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page that offers one after signing in."
+  },
+  "ceremony.passkey.next.cancel": {
+    "message": "Try again. If it keeps failing, cancel the sign-in and try again later.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on a page that offers no other way to go on."
+  },
+  "ceremony.passkey.unsupported.another-way": {
+    "message": "This browser cannot use passkeys here, or JavaScript is off. Try another way.",
+    "description": "Under the title \"Passkeys are not available here\", on a page that offers other ways to sign in."
+  },
+  "ceremony.passkey.unsupported.address": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Continue with your email address.",
+    "description": "Under the title \"Passkeys are not available here\", on the sign-up page."
+  },
+  "ceremony.passkey.unsupported.not-now": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Choose Not now to continue.",
+    "description": "Under the title \"Passkeys are not available here\", on the page that offers a passkey after signing in."
+  },
+  "ceremony.passkey.unsupported.cancel": {
+    "message": "This browser cannot use passkeys here, or JavaScript is off. Turn JavaScript on or open this page in another browser, or cancel the sign-in.",
+    "description": "Under the title \"Passkeys are not available here\", on a page that offers no other way to go on."
+  },
+  "ceremony.passkey.offer.heading": {
+    "message": "Sign in faster next time",
+    "description": "The heading of the page that offers to add a passkey to the account, after the person signed in with their password."
+  },
+  "ceremony.passkey.offer.lead": {
+    "message": "Add a passkey and next time sign in with your fingerprint, face or screen lock instead of your password.",
+    "description": "Under that heading: what a passkey gives the person."
+  },
+  "ceremony.passkey.offer.not-now": {
+    "message": "Not now",
+    "description": "The button that turns down the offer of a passkey and finishes signing in. The offer is not made again in this sign-in."
+  },
+  "ceremony.passkey.required.heading": {
+    "message": "Create a new passkey",
+    "description": "The heading of the page that asks the person to create a passkey before they can go on, for example after a recovery code stood in for a lost passkey. The page cannot be skipped."
+  },
+  "ceremony.passkey.required.lead": {
+    "message": "This account needs a passkey to sign in. Create one on this device to continue. Passkeys you created before stop working.",
+    "description": "Under that heading: why the page cannot be skipped, and that the account's older passkeys stop working once the new one is saved."
+  },
+  "ceremony.passkey.nickname.label": {
+    "message": "Passkey name (optional)",
+    "description": "The label of a field where the person may name the new passkey, so they can tell it apart on their account page later."
+  },
+  "ceremony.passkey.nickname.hint": {
+    "message": "For example, Work laptop or My phone.",
+    "description": "Under the passkey name field: examples of a name."
+  },
+  "ceremony.passkey.cancel": {
+    "message": "Cancel sign-in",
+    "description": "A button on a page that offers no other way to go on: it ends the sign-in, and the app the person came from is told it was cancelled."
+  },
   "ceremony.totp.label": {
     "message": "Code",
     "description": "The label of the field where the person types the code from their authenticator app."

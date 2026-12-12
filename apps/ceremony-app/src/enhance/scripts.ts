@@ -1,5 +1,6 @@
 import challengeScript from './challenge.js?url';
 import copyScript from './copy.js?url';
+import passkeyScript from './passkey.js?url';
 import recoveryCodesScript from './recovery-codes.js?url';
 import resendScript from './resend.js?url';
 import signInScript from './sign-in.js?url';
@@ -50,7 +51,10 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   hidden `username` input a password manager reads; on the code and
  *   new-password pages, the address the code went to and the account the
  *   password is for. Without JavaScript the page cannot say who is signing
- *   in (ADR-020 §6, "Spike result").
+ *   in (ADR-020 §6, "Spike result"). It keeps the read, a promise of the
+ *   data or of nothing when it could not read it, as `window.qauthPersonal`,
+ *   which the passkey script, loaded after it, reads (#652) without a second
+ *   request, whenever the answer comes.
  * - It sends the answer of a form marked `data-answer` (the identifier, the
  *   password, the code, the code's resend and the new password) as JSON, once: a second press while one is on its way does
  *   nothing, as `answerInteraction` asks of a credential step. A redirect
@@ -144,3 +148,44 @@ export const COPY_SCRIPT_URL: string = copyScript;
  * print; its download link reads them from the server instead.
  */
 export const RECOVERY_CODES_SCRIPT_URL: string = recoveryCodesScript;
+
+/**
+ * The URL of the passkey screens' script (`passkey.js`), named in the head of
+ * a page that holds a passkey control, after the sign-in script (#652): the
+ * `webauthn_get` and `webauthn_create` steps' pages, and a page whose "Try
+ * another way" lists a passkey. What it does:
+ *
+ * - It feature-detects WebAuthn (`PublicKeyCredential` and
+ *   `navigator.credentials`). Without it, it does nothing: the controls
+ *   marked `data-passkey-control` stay hidden and the notes marked
+ *   `data-passkey-unsupported` stay shown, as they are without JavaScript,
+ *   and the page's other ways are the way on. With it, it swaps the two.
+ * - The options come from the engine, never from the page: a form marked
+ *   `data-passkey="get"` or `"create"` carries the step's params as JSON in
+ *   `data-options`, which the script decodes from base64url and hands to
+ *   `navigator.credentials.get()` or `.create()` as they are; the RP ID is
+ *   the engine's. A create's user entity and the passkeys to exclude are
+ *   personal data, which the sign-in script reads with the flow cookie and
+ *   keeps as `window.qauthPersonal`; the create button stays disabled until
+ *   they are in, and shows `failed` when the read brought none.
+ * - A press of the button (`data-passkey-start`) runs the ceremony, with the
+ *   options' timeout as an abort signal, and shows its state in the form's
+ *   elements marked `data-passkey-state`: `waiting` while the browser's
+ *   prompt is open; then `cancelled` (the prompt was closed), `timeout` (it
+ *   ran out of time) or `failed` (anything else). None of them dead-ends:
+ *   the button stays, and so do the page's other ways.
+ * - A credential is encoded as `PublicKeyCredential.toJSON()` does (which
+ *   not every browser has) into the form's `webauthn_response`; a nickname
+ *   field (`nickname`) is cleaned to what the contract takes and left out
+ *   when empty; then the form is submitted, which the sign-in script sends
+ *   as JSON once, with its throttled and unavailable messages.
+ * - On a page with an `autocomplete="… webauthn"` field and a get form (the
+ *   first sign-in page), where the browser has conditional mediation, it
+ *   starts a conditional request, so the field's autofill lists the realm's
+ *   passkeys; choosing one answers the step. A press of the button stops it
+ *   first, and a failed press starts it again.
+ *
+ * It is a file of the realm origin, so the proxy's `script-src 'self'` runs
+ * it with no nonce, and it asks nothing of any other host.
+ */
+export const PASSKEY_SCRIPT_URL: string = passkeyScript;

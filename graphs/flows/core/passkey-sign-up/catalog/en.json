@@ -1,0 +1,19 @@
+{
+  "PasskeySignUp.task": "Create an account with a passkey",
+  "PasskeySignUp.changes": "Creating an account with a passkey saves the passkey and nothing else: no email address and no password. You then save a set of recovery codes, which get you back in if you lose the passkey; using one replaces the lost passkey with a new one.",
+  "PasskeySignUp.start.heading": "Create your account",
+  "PasskeySignUp.start.passkey": "Create account with a passkey",
+  "PasskeySignUp.start.address": "Email address",
+  "PasskeySignUp.start.continue": "Continue",
+  "PasskeySignUp.start.signIn": "I have an account",
+  "PasskeySignUp.error": "The passkey could not be saved. Try again.",
+  "PasskeySignUp.new.heading": "Create a new passkey",
+  "PasskeySignUp.new.lead": "This account needs a passkey to sign in. Create one on this device to continue. Passkeys you created before stop working.",
+  "PasskeySignUp.new.submit": "Add a passkey",
+  "PasskeySignUp.nickname.label": "Passkey name (optional)",
+  "PasskeySignUp.nickname.hint": "For example, Work laptop or My phone.",
+  "PasskeySignUp.assertion.heading": "Use your passkey",
+  "PasskeySignUp.assertion.lead": "This account signs in with a passkey. Use it to continue.",
+  "PasskeySignUp.assertion.submit": "Use a passkey",
+  "PasskeySignUp.cancel": "Cancel sign-in"
+}

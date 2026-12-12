@@ -55,14 +55,14 @@ export const Route = createFileRoute('/interaction/$interactionId')({
         ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
         : [],
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
-    // consent and sign-up pages, the bot challenge's on its page, the sign-out script on the
-    // sign-out page, the recovery codes script on theirs (#650); the copy script on an error
-    // page (#708).
+    // consent and sign-up pages, with the passkey script where a passkey control is (#652), the
+    // bot challenge's on its page, the sign-out script on the sign-out page, the recovery codes
+    // script on theirs (#650); the copy script on an error page (#708).
     scripts:
       loaderData === undefined
         ? []
         : loaderData.kind === 'step' && showsScreen(loaderData.interaction)
-          ? [...pageScripts(loaderData.interaction.step)]
+          ? [...pageScripts(loaderData.interaction.step, loaderData.interaction.alternatives)]
           : [{ src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: StartRoute,

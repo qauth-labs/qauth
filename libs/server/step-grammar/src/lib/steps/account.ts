@@ -194,7 +194,14 @@ export const webauthnCreate = defineStep({
       'The account’s passkeys, so the authenticator does not make a second one.'
     ),
   }),
-  answer: object({ webauthn_response: webauthnResponse(16384, 'attestation').optional() }),
+  answer: object({
+    webauthn_response: webauthnResponse(16384, 'attestation').optional(),
+    nickname: displayText(
+      'account',
+      64,
+      'The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters.'
+    ).optional(),
+  }),
   errors: ['invalid_credentials'],
   amr: [],
 });

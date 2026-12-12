@@ -29,6 +29,7 @@ vi.mock('../enhance/scripts', () => ({
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
   RECOVERY_CODES_SCRIPT_URL: '/ui/assets/recovery-codes-R3c0v3ry.js',
+  PASSKEY_SCRIPT_URL: '/ui/assets/passkey-P4ssK3yS.js',
 }));
 const THEME_SCRIPT = '/ui/assets/theme-T3sTHa5h.js';
 const SIGN_IN_SCRIPT = '/ui/assets/sign-in-S1gN1nHa.js';

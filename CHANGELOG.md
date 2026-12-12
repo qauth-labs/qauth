@@ -123,8 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown address get the same page and the same text. An account with a
   passkey or an authenticator app is then asked for it, with a recovery code
   under "Try another way" and never an email code; the passkey's own control
-  comes with the passkey screens ([#652]), and until then a passkey with no
-  recovery code beside it shows the error page. The new-password page says before
+  is the passkey screens' ([#652]). The new-password page says before
   the password is saved that saving it signs the account out everywhere else,
   since the sign-in goes on to the app with no page between. A forced update
   ([#635]) says why it is due, from the step's new `cause` (see Changed), and
@@ -133,6 +132,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are titled "Reset your password"; the factor page keeps the sign-in's
   title, since the account page's sign-in shows it too. The flow graph `core.password-reset` gets its UI graph, and the
   sign-in's UI graph draws the forced update's page.
+- **The ceremony app's passkey screens** ([#652], ADR-020 §3, ADR-017
+  Phasing F2b, ADR-019 Decision 2). The `webauthn_get` and `webauthn_create`
+  steps get their screens. The passkey-first sign-in shows "Use a passkey",
+  then the address form, whose field lists the realm's passkeys in the
+  browser's autofill (conditional mediation); the page is the same for every
+  account. A passkey-bound account is asked for its passkey after its
+  password, with "Not you? Sign out" and the other ways under "Try another
+  way", which lists the passkey on the other sign-in pages too. After a
+  password sign-in a passkey is offered with an optional name and "Not now";
+  a required one (after a recovery code stood in for a lost passkey) has no
+  skip, only "Cancel sign-in". A registration that starts with a passkey
+  shows "Create account with a passkey", which creates the account and goes
+  on to its recovery codes ([#655]), and the reset's factor page gets the
+  passkey's control. A small script from the realm origin
+  (`enhance/passkey.js`, no inline script) detects WebAuthn, runs the
+  ceremony with the engine's options as the read holds them, and sends the
+  response encoded as `PublicKeyCredential.toJSON()` would; it shows each
+  state (waiting, cancelled, timed out, failed) and what to do next. Without
+  JavaScript or WebAuthn the passkey controls stay hidden, a note says so,
+  and the other ways stay: a passkey page is never a dead end. The passkey
+  pages' size budget allows 5,000 bytes of script (three files). The flow
+  graphs `core.passkey` and `core.passkey-sign-up` get their UI graphs.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the
   account switch for an answer whose `type` is the `identifier` step offered
@@ -151,6 +172,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A passkey enrolment can name its new passkey** ([#652]). The
+  `webauthn_create` answer takes an optional `nickname` beside
+  `webauthn_response`: display text of at most 64 characters, which
+  the passkey keeps so the person can tell it apart on their account page.
+  It is read only with a response; without one the passkey has no name, as
+  before. The step's schema adds the optional member, which a client that
+  does not know it never sends.
 - **The `new_password` step names why a forced update is due** ([#645]).
   With the purpose `update_required`, its params carry an optional `cause`:
   `breached` (the password the sign-in proved is on the realm's breach

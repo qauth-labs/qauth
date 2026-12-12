@@ -506,6 +506,23 @@ describe('the server passkey ceremonies (#651)', () => {
       expect(credentials.create).not.toHaveBeenCalled();
     });
 
+    it('hands the provider the name the answer gave the passkey (#652)', async () => {
+      await build().verifyRegistration({
+        realmId: REALM_ID,
+        clientId: CLIENT_ID,
+        key: KEY,
+        userId: USER_ID,
+        response: JSON.stringify({ id: ENROLMENT.externalSub }),
+        nickname: 'Work laptop',
+      });
+
+      expect(provider.finishRegistration).toHaveBeenCalledWith({
+        transactionId: TRANSACTION,
+        response: { id: ENROLMENT.externalSub },
+        nickname: 'Work laptop',
+      });
+    });
+
     it('refuses what the provider refuses, a registration without UV among them', async () => {
       provider.finishRegistration.mockRejectedValueOnce(new WebAuthnRejection('user-not-verified'));
 

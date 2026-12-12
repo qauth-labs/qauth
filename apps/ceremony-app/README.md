@@ -193,11 +193,12 @@ The identifier and password steps (`src/screens/sign-in/`), whose UI graph is
   the screens show their own heading and lead.
 - **Try another way**: each sign-in method the read offers beside the step, in its order (the
   strongest first), as a disclosure that holds the method's own form. A method is listed only once
-  this app has its form (`METHOD_FORMS` in `another-way.tsx`): the password, a recovery code
-  ([#650]) and a TOTP code ([#645]); passkeys add theirs with their screens ([#652]). The password is never listed beside the
-  identifier step, whose transaction holds no address for it yet.
-- **Slots**: `wallet`, `upstream` and `passkey` (`slots.tsx`), empty until those buttons move onto
-  the app.
+  this app has its form (`METHOD_FORMS` in `another-way.tsx`): a passkey ([#652]), the password, a
+  recovery code ([#650]) and a TOTP code ([#645]). The passkey's entry needs JavaScript: it is
+  drawn hidden, and the passkey script shows it where the browser has WebAuthn. The password is
+  never listed beside the identifier step, whose transaction holds no address for it yet.
+- **Slots**: `wallet`, `upstream` and `passkey` (`slots.tsx`). The `passkey` slot holds the
+  passkey control ([#652]); the other two stay empty until those buttons move onto the app.
 
 Everything on these pages comes from the step read, which holds no personal data, so a known and
 an unknown account get the same markup. Their script, `src/enhance/sign-in.js` (loaded on these two
@@ -224,8 +225,8 @@ The steps of a registration ([#640]), of an account's verification after its fir
   do not allow never reaches the app: `/oauth/authorize` answers the client with an OAuth error. A
   registration that started while they allowed it, and that the engine ended once they stopped,
   shows the app's error page. A registration that starts with a
-  passkey (`webauthn_create` with `identifier` beside it, [#655]) shows the same start, with the
-  `passkey` slot above the address form for the passkey screens ([#652]).
+  passkey (`webauthn_create` with `identifier` beside it, [#655]) shows the same start, with
+  "Create account with a passkey" in the `passkey` slot above the address form ([#652]).
 - **Email code**: "Check your email" and why the code was sent, by the read's `purpose` and
   `length` (eight digits at registration and recovery, six to verify an account after its
   password). The field is `otp`, `autocomplete="one-time-code"`, numeric, with that many digits.
@@ -273,13 +274,15 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   (`webauthn_get`) or its authenticator app's code (`totp`, six digits, `autocomplete=
   "one-time-code"`), with a recovery code and its other factor under "Try another way" and never
   an email code (ADR-017 Decision 8). The registry shows this page only where the read offers no
-  account switch beside the step, which a reset never does; a sign-in's second factor keeps the
-  error page until the passkey and TOTP screens ([#652], [#654]). The read does not say which flow
+  account switch beside the step, which a reset never does; a sign-in's passkey is the passkey
+  screens' ([#652]), and a sign-in's TOTP keeps the error page until the TOTP screens ([#654]). The
+  read does not say which flow
   a step is in, and the sign-ins that offer no switch (the account page's sign-in and the fresh
   sign-in before a sensitive change, a set-up, an upstream link) get this page too, so it says
   nothing that is the reset's alone and keeps the sign-in's title. The passkey's own control fills
-  the page's `passkey` slot ([#652]); until then a passkey account's page offers the recovery code,
-  and a passkey with no way beside it that this app draws (`METHOD_FORMS`) shows the error page.
+  the page's `passkey` slot ([#652]), and the recovery code stays a plain form beside it; a passkey
+  with no way beside it that this app draws (`METHOD_FORMS`) gets the passkey's own page, with
+  "Cancel sign-in".
 - **New password**: a reset's says, before the password is saved, that saving it signs the
   account out everywhere else, since the sign-in then goes on to the app with no page of this
   app's between. A forced update's says why it is due, from the read's `cause`: the password the
@@ -349,6 +352,38 @@ The `recovery_code` and `recovery_codes` steps (`src/screens/recovery/`), whose 
   them, the step read says `shown` and the page draws no code and no download, but says they were
   shown, with "Cancel sign-in". The step ends only with its required checkbox, in the one form with
   "Continue". Leaving the page empties the list.
+
+### Passkeys ([#652])
+
+The `webauthn_get` and `webauthn_create` steps (`src/screens/passkey/`), whose UI graphs are
+`graphs/flows/core/passkey/ui.yaml` and `graphs/flows/core/passkey-sign-up/ui.yaml`. A passkey
+needs JavaScript, and the screens never choose its relying party: every passkey form carries the
+engine's options as the read holds them (`data-options`), drawn on the server and hidden. The
+passkey script, `src/enhance/passkey.js`, a file of the realm origin like every script here,
+shows the forms where the browser has WebAuthn, runs the ceremony with those options (the user
+entity and the passkeys to exclude come from the personal read, which the sign-in script hands on
+as `window.qauthPersonal`), and sends the response, encoded as `PublicKeyCredential.toJSON()`
+would, through the form as JSON. While the browser asks, the button says it is waiting; a
+cancelled, timed-out or failed ceremony says so and what to do next, and the button tries again.
+Without JavaScript or WebAuthn the forms stay hidden, a note says so where the page has nothing
+else first, and the other ways stay: no passkey page is a dead end.
+
+- **Passkey-first sign-in**: the engine's first response with no `login_hint`, the same for every
+  account: "Use a passkey", then the address form, whose field (`autocomplete="username
+  webauthn"`) lists the realm's passkeys in the browser's autofill (conditional mediation). The
+  password follows the address. Without JavaScript the page is the identifier page.
+- **The account's passkey**: after a password on a passkey-bound account, or after a recovery code
+  bound a new passkey ([#655]): "Use your passkey", the account it is for (from the personal read)
+  and "Not you? Sign out" where the read offers the switch, the other ways under "Try another
+  way", and "Cancel sign-in" where the read offers none.
+- **Enrolment**: offered after a sign-in (`optional`), "Add a passkey" with an optional name (at
+  most 64 characters, sent as `nickname` beside the response) and "Not now", a plain form that
+  declines it. Required (after a recovery code stood in for a lost passkey), "Create a new
+  passkey", with no control that skips it and "Cancel sign-in" instead.
+- **Passkey-only sign-up**: "Create account with a passkey" on the sign-up start ([#655]), which
+  creates the account and goes on to its recovery codes.
+
+A refused passkey (`invalid_credentials`) says the same for every reason, with the trace id.
 
 ### Error and info pages ([#708])
 
