@@ -98,7 +98,6 @@ nodes:
     in: [offeringNewPasskey, newPasskeyRefused]
     script: actions
     frame: never
-    initialFocus: nicknameField
     source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
   newPasskeyHeading:
     type: text

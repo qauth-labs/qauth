@@ -162,7 +162,6 @@ nodes:
     in: [offeringEnrolment, registrationRefused]
     script: actions
     frame: never
-    initialFocus: nicknameField
     source: apps/ceremony-app/src/screens/passkey/enrol-screen.tsx
   offerHeading:
     type: text
