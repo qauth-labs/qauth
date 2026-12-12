@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/sign-out",
+  "description": "Sign out of every account with JavaScript off (#708): \"Sign out of all accounts on this browser\" is there without the script, posts the step's logout_all, and the realm's error page says every account is signed out.",
+  "steps": [
+    { "goto": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU" },
+    { "submit": "Sign out of all accounts on this browser" },
+    {
+      "expect": {
+        "url": "/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true&accounts=all",
+        "heading": "You are signed out of all accounts"
+      }
+    }
+  ]
+}

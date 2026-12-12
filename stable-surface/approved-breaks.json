@@ -1,3 +1,37 @@
 {
-  "approvals": []
+  "approvals": [
+    {
+      "surface": "interaction-step-identifier-v1",
+      "change": {
+        "rule": "response-property-any-of-added",
+        "operation": "POST /interaction-step-identifier-v1",
+        "fingerprint": "28d831dfae20",
+        "text": "added `#/components/schemas/answer, #/components/schemas/switchAnswer` to the `answer` response property `anyOf` list for the response status `200`"
+      },
+      "ref": "#619",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "interaction-step-identifier-v1",
+      "change": {
+        "rule": "response-property-type-changed",
+        "operation": "POST /interaction-step-identifier-v1",
+        "fingerprint": "92c4ed1e9b2c",
+        "text": "the `answer` response's property `type` changed from `object` to `any` for status `200`"
+      },
+      "ref": "#619",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "interaction-step-identifier-v1",
+      "change": {
+        "rule": "response-required-property-removed",
+        "operation": "POST /interaction-step-identifier-v1",
+        "fingerprint": "30ad38633fec",
+        "text": "removed the required property `answer/login_hint` from the response with the `200` status"
+      },
+      "ref": "#619",
+      "release": "v0.3.0"
+    }
+  ]
 }

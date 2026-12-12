@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/password",
+  "description": "\"Not you? Sign out\" with JavaScript off (#619, #964): the account switch the password step offers posts the identifier step as an answer, and the sign-in starts again at its first step.",
+  "steps": [
+    { "goto": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI" },
+    { "submit": "Not you? Sign out" },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in"
+      }
+    }
+  ]
+}

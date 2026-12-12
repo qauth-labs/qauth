@@ -1,0 +1,331 @@
+# The sign-up screens (CER-03, #644; ADR-020 §3, ADR-017 Decision 8): the address, bot-challenge, email-code and
+# new-password steps of this flow, as the reference ceremony app draws them (apps/ceremony-app/src/screens/sign-in
+# for the address step, apps/ceremony-app/src/screens/sign-up for the others). Written with the screens, before
+# their visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - The address, code and new-password pages work without JavaScript (script: optional): each form posts straight
+#   to the Interaction API with the step's CSRF value, and the auth server answers with a 303 to the next page. The
+#   page's script only adds to them: it names the address the code went to and the account the password is for,
+#   which the page cannot read without it (ADR-020 §6, "Spike result"), keeps "Send a new code" disabled until the
+#   read's resend_after has passed, and sends the forms as JSON once, so that a throttled or unavailable answer shows
+#   its message on the page.
+# - The bot challenge is drawn on the server but needs JavaScript to pass (script: actions, ADR-019 Decision 5): its
+#   own script, a file of the realm origin, solves the built-in proof of work and only then enables Continue. Without
+#   JavaScript the page says so and Continue stays disabled; nobody passes it without a token.
+# - Every node is drawn from the step read alone, which holds no personal data, so a new address and one an account
+#   holds get the same code page and the same markup (#640: only the mail differs).
+# - The terms line links the realm's terms of service, the one thing 1.0 does with terms; it is drawn only while the
+#   brand block names an http(s) link, which no variable of this flow says.
+# - The engine's reasons for a refused password are listed one per item of the read's reasons: too_short, too_long,
+#   blocklisted, too_weak. The page checks nothing itself.
+# - Not drawn, because this flow has no state or variable that says when the page shows them: the challenge's error
+#   state for a browser that cannot solve the puzzle or a hosted provider the app cannot run, the passkey-first
+#   registration's page (webauthn_create beside the address step, #655), and the code's resend wait once it is due.
+#   registrationClosed, redirected, switchedToSignIn and the other exits lead to the next page or to the ceremony
+#   app's error page, which is not a node of these screens.
+# - startThrottled and sendCapped are refusals of a round: the page that sent the answer stays, with the message the
+#   script shows. Without JavaScript the browser shows the auth server's problem document instead.
+schema: delurio-graph/0
+kind: ui
+id: core.sign-up
+flow: core.sign-up
+status: proposed
+title: The address, challenge, code and new-password screens of a registration
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+  wait: in 30 seconds
+  length: '8'
+  minutes: '10'
+  seconds: '60'
+  min: '15'
+  max: '64'
+task: { key: SignUp.task }
+changes: { key: SignUp.changes }
+
+nodes:
+  addressPage:
+    type: page
+    component: Page
+    in: [offeringAddress]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  addressHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignUp.address.heading }
+    in: [offeringAddress]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  addressField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: SignUp.address.label }
+    text: { key: SignUp.address.label }
+    in: [offeringAddress]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignUp.address.submit }
+    text: { key: SignUp.address.submit }
+    emits: ADDRESS
+    in: [offeringAddress]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  termsLine:
+    type: text
+    component: Text
+    text: { key: SignUp.terms }
+    in: [offeringAddress]
+    source: apps/ceremony-app/src/screens/sign-up/terms-line.tsx
+  # The sign_in marker beside the address step: the way back to the sign-in (#1079).
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignUp.signIn }
+    text: { key: SignUp.signIn }
+    emits: SIGN_IN
+    in: [offeringAddress]
+    when: switchFlows
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+
+  challengePage:
+    type: page
+    component: Page
+    in: [offeringChallenge]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignUp.challenge.heading }
+    in: [offeringChallenge]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeLead:
+    type: text
+    component: Text
+    text: { key: SignUp.challenge.lead }
+    in: [offeringChallenge]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  # Shown by the challenge's script while it solves the puzzle, and once it is done.
+  challengeStatus:
+    type: status
+    component: Status
+    role: status
+    text: { oneOf: [SignUp.challenge.working, SignUp.challenge.done] }
+    in: [offeringChallenge]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignUp.challenge.submit }
+    text: { key: SignUp.challenge.submit }
+    emits: CHALLENGE_PASSED
+    in: [offeringChallenge]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+
+  codePage:
+    type: page
+    component: Page
+    in: [offeringCode, codeRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignUp.code.heading }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeLead:
+    type: text
+    component: Text
+    text: { key: SignUp.code.lead }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # Shown once the script has read the address the code went to; without JavaScript the page cannot say.
+  sentToLine:
+    type: text
+    component: Text
+    text: { key: SignUp.code.sentTo, params: { identifier: identifier } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: SignUp.code.error.invalid }
+    in: [codeRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: SignUp.code.label }
+    text: { key: SignUp.code.label }
+    value: { literal: '' }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHint:
+    type: text
+    component: Text
+    text: { key: SignUp.code.hint, params: { length: length, minutes: minutes } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  verifyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignUp.code.submit }
+    text: { key: SignUp.code.submit }
+    emits: RIGHT_CODE
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  resendWait:
+    type: text
+    component: Text
+    text: { key: SignUp.code.resendWait, params: { seconds: seconds } }
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # The same step answered with no otp, which asks for a new code. The script keeps it disabled until resend_after.
+  resendButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignUp.code.resend }
+    text: { key: SignUp.code.resend }
+    emits: RESEND
+    in: [offeringCode, codeRefused]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+
+  newPasswordPage:
+    type: page
+    component: Page
+    in: [offeringNewPassword, newPasswordRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  newPasswordHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignUp.newPassword.heading }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # Shown once the script has read the account the password is for.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: SignUp.newPassword.account, params: { identifier: identifier } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignUp.newPassword.refused }
+    text: { key: SignUp.newPassword.refused }
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  reasonList:
+    type: list
+    component: List
+    role: list
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  # One per reason of the read, in the engine's words for it.
+  reasonItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text:
+      oneOf:
+        - SignUp.newPassword.reason.tooShort
+        - SignUp.newPassword.reason.tooLong
+        - SignUp.newPassword.reason.blocklisted
+        - SignUp.newPassword.reason.tooWeak
+      params: { min: min, max: max }
+    repeat: params.reasons
+    in: [newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  newPasswordField:
+    type: field
+    component: TextField
+    name: { key: SignUp.newPassword.label }
+    text: { key: SignUp.newPassword.label }
+    value: { literal: '' }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  ruleText:
+    type: text
+    component: Text
+    text: { key: SignUp.newPassword.rule, params: { min: min, max: max } }
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+  createButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignUp.newPassword.submit }
+    text: { key: SignUp.newPassword.submit }
+    emits: NEW_PASSWORD
+    in: [offeringNewPassword, newPasswordRefused]
+    source: apps/ceremony-app/src/screens/sign-up/new-password-screen.tsx
+
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignUp.throttled.title }
+    text: { key: SignUp.throttled.wait, params: { wait: wait } }
+    in: [startThrottled, sendCapped]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignUp.unavailable.title }
+    text: { key: SignUp.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+edges:
+  - { triggers: [continueButton, checkingSwitch] }
+  - { triggers: [signInButton, checkingSwitch] }
+  - { triggers: [challengeButton, checkingSteps] }
+  - { triggers: [verifyButton, checkingSteps] }
+  - { triggers: [resendButton, checkingSteps] }
+  - { triggers: [createButton, checkingSteps] }
+
+rules:
+  - id: same-for-every-address
+    rule: >-
+      A new address and one an account holds, enabled or disabled, get the same code page with the same words and
+      the same markup: nothing on it comes from an account (#640, ADR-017 Decision 4).
+  - id: reasons-from-the-engine
+    rule: >-
+      The new-password page lists the reasons the engine gave for a refused password, from the read's reasons, and
+      checks nothing itself: the field has no minimum length (ADR-017 Decision 8).
+  - id: no-pass-without-a-token
+    rule: >-
+      The bot challenge's Continue is disabled until its script has solved the puzzle, so without JavaScript nobody
+      passes it (ADR-019 Decision 5).
+  - id: works-without-javascript
+    rule: >-
+      The address, code and new-password forms post a plain HTML form with the step's CSRF value; the page's script
+      only fills in personal data, times the resend and sends the forms once (ADR-020 §5 criterion 5).

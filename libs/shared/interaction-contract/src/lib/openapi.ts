@@ -35,7 +35,7 @@ import {
 } from './problems';
 import { API_RULES, DOCUMENT_PATH_RULE, RESERVED_PREFIX_RULE, VERSIONING_RULES } from './rules';
 import { extensibleEnum, type JsonSchema, whenEquals } from './schema-kit';
-import type { StepDefinition } from './step-definition';
+import { stepAnswerSchema, type StepDefinition } from './step-definition';
 import { stepErrorCodes, stepNamed, STEPS } from './steps';
 
 /**
@@ -92,13 +92,21 @@ function paramsComponent(step: StepDefinition): JsonSchema {
   };
 }
 
-/** The answer request of `step`: the envelope's `type` and `csrf`, and the step's answer fields. */
+/**
+ * The answer request of `step`: the envelope's `type` and `csrf`, and the
+ * step's answer fields as its published schemas accept them
+ * ({@link stepAnswerSchema}: for `identifier`, the account switch's too).
+ */
 function answerRequestSchema(step: StepDefinition): JsonSchema {
-  const fields = (step.answer['properties'] ?? {}) as Record<string, JsonSchema>;
-  const required = (step.answer['required'] ?? []) as string[];
+  const answer = stepAnswerSchema(step);
+  const fields = (answer['properties'] ?? {}) as Record<string, JsonSchema>;
+  const required = (answer['required'] ?? []) as string[];
   return {
     type: 'object',
-    description: `An answer to \`${step.urn}\`.`,
+    description:
+      step.asSwitch === undefined
+        ? `An answer to \`${step.urn}\`.`
+        : `An answer to \`${step.urn}\`. ${String(answer['description'])}`,
     properties: {
       type: { const: step.urn, description: 'The step this request answers.' },
       csrf: ref('Csrf'),
@@ -295,7 +303,7 @@ function problemResponses(statuses: readonly number[]) {
 
 const SEE_OTHER = {
   description:
-    'For a form post: the next page. `Location` is the ceremony app’s page for the next step, or the final redirect. A form post never gets the JSON result.',
+    'For a form post: the next page on the realm origin. `Location` is the ceremony app’s page for the next step, or a final redirect that stays on the realm origin. A final redirect that leaves the realm origin gets `200` with a page instead (#619). A form post never gets the JSON result.',
   headers: { ...NO_STORE, Location: { $ref: '#/components/headers/Location' } },
 };
 
@@ -406,7 +414,8 @@ function paths() {
         },
         responses: {
           '200': {
-            description: 'For a JSON answer: the next step, or the final redirect.',
+            description:
+              'For a JSON answer: the next step, or the final redirect. A form post whose final redirect leaves the realm origin gets `200` with a page of the realm origin instead (`text/html`, no script), which leads on to the redirect with a `<meta http-equiv="refresh">` and a plain link (#619): Chromium and WebKit apply `form-action` to the redirects after a form post. That page is not part of the API’s data: a client that answers as JSON never gets it.',
             headers: NO_STORE,
             content: {
               'application/json': {
@@ -441,7 +450,8 @@ function paths() {
         },
         responses: {
           '200': {
-            description: 'For a JSON request: the final redirect.',
+            description:
+              'For a JSON request: the final redirect. A form post whose redirect leaves the realm origin gets `200` with a page of the realm origin instead (`text/html`, no script), which leads on to it (#619).',
             headers: NO_STORE,
             content: {
               'application/json': {

@@ -96,7 +96,8 @@
         "libs/core/crypto/*",
         "libs/core/crypto-native/*",
         "libs/keys/aws-kms/*",
-        "libs/keys/vault/*"
+        "libs/keys/vault/*",
+        "libs/keys/pkcs11/*"
       ]
     },
     {
@@ -155,7 +156,8 @@
         "libs/core/crypto/*",
         "libs/core/crypto-native/*",
         "libs/keys/aws-kms/*",
-        "libs/keys/vault/*"
+        "libs/keys/vault/*",
+        "libs/keys/pkcs11/*"
       ],
       "options": {
         "compiler": "tsgo",

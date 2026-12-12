@@ -7,6 +7,157 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The ceremony app's sign-in screens: identifier first, then the
+  password** ([#619], ADR-020 §3, ADR-017 Decision 4). The identifier step
+  asks for the email address in one field (`autocomplete="username
+  webauthn"`), and the password step for the password
+  (`autocomplete="current-password"`, pasting allowed), with an unnamed,
+  hidden username input so a password manager fills both. Both pages are
+  drawn from the step read alone, so a known and an unknown address get the
+  same page and the same markup, and a wrong password the same message for
+  any account. Both work without JavaScript, the last answer included (see
+  Changed). A small script from the realm origin fills in the request's
+  `login_hint` and the account the password page names from the personal
+  read, and sends the two credential forms as JSON once: a throttled answer
+  then shows the wait its `Retry-After` names and an unavailable service its
+  own message, both keeping what was typed, and a sign-in that started again
+  shows why; without JavaScript a throttled or unavailable answer is still
+  the auth server's problem document. "Create account", "Forgot password?",
+  "Use another account" and "Try another way" (each offered method's own
+  form, strongest first; never the password beside the identifier step) show
+  only while the step read offers them, and a sign-in the app asked for again
+  has its own copy. The sign-in pages' size budget allows 2,120 bytes of
+  script (two files) and 8 requests, 10 with a refused password. The flow
+  graph `core.sign-in` gets its UI graph.
+- **The ceremony app's consent screen** ([#630], ADR-020 §3, ADR-019
+  Decision 6). The consent step of the Interaction API is drawn from the
+  step read's typed client display and the step's params alone. The client
+  block's first text says who asks: the verified domain in its ASCII
+  (`xn--`) form, its registrable part highlighted only at a label boundary
+  and a shared-hosting suffix flagged, or "Unverified app". Then where the
+  answer goes (the redirect host, "this device" with a warning for a
+  loopback redirect, or a native app's scheme), and only after that the name
+  the client declared, marked as given by the app, with the "Newly
+  registered app" badge while it applies. No client logo is loaded. The
+  scopes are listed with their texts, a dangerous one marked "High risk" in
+  words, then where the tokens can be used; an AI agent is named as one in
+  QAuth's words, with how long it may keep working. "Remember this
+  decision" is checked as the read says, and Allow and Deny are two
+  same-size submit buttons of one plain form, so the screen works without
+  JavaScript; the sign-in script names the signed-in account on it. Every
+  value from the read is shown as text, its control and bidirectional
+  characters written out. The device grant reuses the screen ([#661]). The
+  consent page's size budget is that of the sign-in pages, and the flow
+  graph `core.consent` gets its UI graph.
+- **The ceremony app's sign-up, email-code, new-password and bot-challenge
+  screens** ([#644], ADR-020 §3, ADR-017 Decision 8). The steps of a
+  registration ([#640]), of an unverified account's verification after its
+  first right password ([#638]) and the bot challenge ([#643]) get their
+  pages. Sign-up stays off by default: the sign-up start is the identifier
+  screen when the step read offers "I have an account" beside it, and it
+  adds a line that links the realm's terms of service. The email-code page
+  asks for the 6 or 8 digits the step names (`autocomplete="one-time-code"`)
+  and offers "Send a new code", which a script of its own keeps disabled
+  until the step's `resend_after`; a new address and one an account holds
+  get the same page. The new-password page, which [#645] reuses for the
+  reset and the forced update, shows the length rule and the reasons the
+  engine refused a password for (too short, too long, listed, too weak),
+  and checks nothing itself. Both work without JavaScript. The bot
+  challenge's built-in proof of work is solved by a script of the realm
+  origin, so the strict policy needs no exception, and Continue stays
+  disabled until it has a token: without JavaScript nobody passes. A
+  registration that starts with a passkey shows the same start with a slot
+  for the passkey control ([#652]). The flow graphs `core.sign-up` and
+  `core.account-verification` get their UI graphs; ui-checks lets a
+  bot-challenge page need JavaScript (`requiresJsFor: "bot-challenge"`).
+  The code page's size budget allows 2,912 bytes of script (three files)
+  and the challenge's 1,752 (two).
+- **The ceremony app's sign-out confirmation, and its error and info pages
+  with a trace id** ([#708], ADR-020 §3 and §5). The confirm step of an
+  RP-initiated logout asks "Sign out of this account?", names the app only by
+  the domain the server verified for it, and offers "Sign out", "Sign out of
+  all accounts on this browser" and "Stay signed in" in one plain form; a
+  script fills in the account from the personal read and hides "all accounts"
+  on a browser with one. Every error and info page is one design: a heading,
+  one sentence, one next action and the trace id, which a copy button copies
+  where the browser allows it. The step pages show the trace id the
+  Interaction API's problem carried, the id the auth server logged the request
+  under. `/ui/error` gets a page for each code the auth server sends: an
+  expired sign-in (go back to the app and start again), a refused
+  authorization request (the client, or the request), a refused sign-out,
+  signed out, signed out of all accounts and still signed in. It shows every
+  member of its query as text, a `host` only when it is a host, and builds no
+  link, form or redirect from any of them. The flow graph `core.logout` gets
+  its UI graph, and ui-checks now fails a ceremony page that shows a stack
+  frame, an error's raw message, SQL, a client secret, a private key or a
+  token. The error and unknown-step pages' size budget allows 1,440 bytes of
+  script (the theme switch and the copy button).
+- **"Not you? Sign out" and "Use another account" on the ceremony pages**
+  ([#619], [#964], [#548]). The Interaction API's answer route makes the
+  account switch for an answer whose `type` is the `identifier` step offered
+  beside a later step ("Not you?", which signs the browser out of the
+  account the screen shows) or the `add_account` marker ("Use another
+  account", which ends no session), after every check an answer gets, the
+  flow cookie and the CSRF value included. The result is the ceremony page of
+  a new interaction for the same request. `identifier` is offered once a
+  sign-in holds an identifier, after someone signed in during the
+  interaction, and beside the consent; `add_account` beside the consent and
+  beside every step of a sign-in the app asked for again over a signed-in
+  browser, whose identifier step pre-fills the signed-in account. Before a
+  factor succeeds neither depends on the account, so the alternatives are
+  the same for everyone. The identifier step's published answer schema
+  accepts the switch answer, which carries no `login_hint`.
+
+### Changed
+
+- **A form post to the Interaction API whose answer leaves the realm origin
+  gets a page that leads on, not a `303`** ([#619], ADR-020 Follow-ups,
+  ADR-019 as amended). The reference proxy gives every ceremony page
+  `form-action 'self'`, and Chromium and WebKit apply it to the redirects
+  after a form post, so with JavaScript off the `303` to the client after
+  the last answer, a cancel's `access_denied`, an upstream provider or a
+  post-logout URI was blocked. Such an answer is now `200`, a page of the
+  realm origin with a refresh and a link to the same destination, no script,
+  `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. A result that
+  stays on the realm origin keeps the `303`, and a JSON answer is unchanged.
+  A page built on the Interaction API that posts forms needs no change.
+
+- **An authorization request refused before any sign-in, whose answer
+  cannot go back to the client, goes to the realm's error page when it names
+  one** ([#708], RFC 6749 §4.1.2.1). A `client_id` that names no client this
+  realm lets use the authorization endpoint (unknown, a refused Client ID
+  Metadata Document, disabled, suspended, or not registered for the code flow)
+  and a `redirect_uri` the client did not register, or that its environment
+  does not permit, got the JSON error body; with `ceremonyApp.errorPage` set
+  they now get a `303` to that page with `code=authorization_refused`, the
+  request's `trace_id` and `reason=client` or `reason=request`. Nothing is
+  redirected to the client either way, a realm with no error page keeps the
+  JSON answer, and a client whose metadata document cannot be fetched now
+  keeps its `503`. A confirmed sign-out that has no app to go back to ends on
+  the error page in place of the status page when it says more than the
+  status page can: `accounts=all`, the new member of its query, for every
+  account on the browser, and `signed_out=false&accounts=one` for one account
+  while another stays signed in, which the status page showed as "still
+  signed in".
+
+- **The Redis client moves to ioredis 6** ([#799]). Each connection now opens
+  with `HELLO 3`, which carries the password, and speaks RESP3. It falls
+  back to RESP2 when the server answers `NOPROTO` or an unknown command, but
+  a proxy in front of Redis that refuses `HELLO` with another error fails
+  the connection. The Redis 7.0 QAuth needs speaks RESP3, and the replies QAuth
+  reads keep their RESP2 shapes. Reconnection backs off exponentially from
+  50 ms to at most 5 s, with up to 199 ms of jitter (it was 50 ms more per
+  attempt, at most 2 s), and TCP keep-alive probes start after 30 s of
+  quiet. A server that sends maintenance notices, such as Redis Enterprise
+  or Redis Cloud, can move the client to a new endpoint before planned
+  maintenance; a server that does not refuses the registration and nothing
+  changes. An error no longer carries the password of the command it names.
+  A node that shuts down while Redis is unreachable now drops the connection
+  at once; it used to wait out the reconnect backoff and, with commands
+  queued, fail its shutdown.
+
 ### Fixed
 
 - **An `id_token_hint` ends the browser's session at logout again, with
@@ -27,6 +178,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   A hint of a key set that has not expired still needs its post-quantum
   signatures to verify, as in 0.2.11.
+
+### Security
+
+- **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the
+  workspace to Vite 8.4.1** ([#797]). Astro 7.4.14 fixes three medium
+  advisories that the advisory database does not carry yet:
+  GHSA-r7x2-725f-h4m9 (object values rendered unescaped in JSX and MDX
+  elements), GHSA-c335-jqf9-8wmc (a data URI with an allow-listed host
+  passing the image endpoint's check, in astro and
+  `@astrojs/internal-helpers`) and GHSA-3285-4h5r-3q5x (middleware sees
+  another action than the one that runs when the action's name is
+  percent-encoded twice). `@astrojs/markdown-remark` moves to 7.3.10, so
+  every copy of `@astrojs/internal-helpers` is the fixed 0.13.3 and
+  `@astrojs/prism` the fixed 4.1.2 (GHSA-ff38-p3qj-4pmf). None is reachable
+  from the docs site, a static build with no server adapter, image endpoint
+  or actions, and none is in the auth-server image. Astro 7.4.14 asks for
+  Vite 8.4, so the workspace's one Vite moves from 8.3.8 to 8.4.1, with
+  Rolldown 1.3.4; Vite builds the developer portal and the ceremony app and
+  runs vitest.
 
 ## [0.2.11] - 2026-12-11
 
@@ -266,6 +436,61 @@ in its first release. It has migrations 0085 to 0096. Read the
   `type:ceremony`, keeps it on the static entry of `libs/ui`. Not shipped:
   no sign-in reaches it until the cut-over, and the auth server goes on
   serving its own `/ui` pages.
+- **The reference ceremony app on the Interaction API** ([#618], ADR-019
+  Decisions 5 and 6, ADR-020 §5 and §6). The start page renders the screen
+  registered for the current step (`src/screens/registry.ts`) in the realm's
+  page shell, or the error page for a step the app has no screen for (`200`,
+  with a log line naming the step). A screen's form, `StepForm`, posts the
+  answer straight to the auth server as a plain URL-encoded form with the
+  step's name and CSRF value; `CancelForm` posts the cancel. No screen is
+  registered yet: each comes with the pull request that builds it. The
+  shell draws the step read's brand block: the realm's logo (from the
+  page's own host only) or name, its footer notice and its terms, privacy
+  and help links, in the first of the interaction's `uiLocales` the realm
+  has strings for. Dark mode follows the system and has a switch, a script
+  file under `/ui/assets/` that keeps the choice in localStorage; a realm
+  with `darkMode: disabled` stays light on the pages of a step read (a page
+  with none cannot know the realm). The pages use the contract's
+  `system` font, and the brand's primary colour of each mode through a
+  stylesheet of the realm origin, `/ui/brand/<light>-<dark>.css`, made from
+  its path (the policy allows no inline style), with links shaded to keep
+  AA contrast; the brand's background and the other fonts are not applied
+  yet, no language picker is shown, and the state gallery of the screen
+  graphs waits on [#567]. The app limits the step reads it
+  makes for each browser address to 60 a minute ([#982]): past it, the
+  rate-limited page with `Retry-After`, and no read; a page answers a
+  navigation only (`Sec-Fetch-Dest`), so another site cannot spend a
+  browser's reads by loading pages as images or frames. `src/server/config.ts`
+  is the one place the app reads its settings, none a secret. A new
+  `csp` suite of `apps/ui-checks` loads every ceremony page under the
+  reference proxy's policy and fails on any violation the browser reports
+  or any script error; the ceremony app's checks gain a branded realm, a
+  realm with dark mode off and a step with no screen. `nx dev ceremony-app`
+  runs the built server's request handler, and `docker-compose.dev.yml`
+  runs it as a `ceremony-app` service; behind the reference proxy, name the
+  realm hosts in `CEREMONY_DEV_ALLOWED_HOSTS`, or Vite's dev server refuses
+  their pages. The visual check masks a trace id
+  (`[data-trace-id]`, which `libs/ui`'s `ErrorPage` now sets), since it is
+  new on each request.
+- **The reverse proxy's `/ui/*` rules, checked end to end and from outside**
+  ([#575], ADR-019 Decisions 5 and 6, ADR-020 §1). `docker-compose.yml` runs
+  the reference nginx configuration as the `proxy` service, in the `proxy`
+  profile, with your site files and certificate in `proxy/` (ignored by git)
+  and a fixed address, `<prefix>.20`, for `TRUST_PROXY`.
+  `scripts/check-proxy.mjs <base-url>`, with Node built-ins alone, checks an
+  operator's own deployment from outside: the ceremony headers on `/ui/*`
+  answers, that a `__Host-qauth_*` cookie does not reach the ceremony app
+  (whose `400` would show it did), and that path variants of `/ui/` are
+  routed on the normalised path or refused with `404`. It exits `1` when a
+  check fails. A new CI job, `proxy-headers`, runs the configuration in front
+  of the ceremony-app image, a stub auth server and a hostile stub app that
+  sends a weak CSP and `Cache-Control: public`: the `/ui/*` answers carry the
+  exact policy, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`
+  (a content-hashed asset `immutable`), no QAuth cookie reaches the app, each
+  path variant reaches its own side or neither, the app refuses the request
+  once the cookie strip is taken out, and the script fails against a stack
+  with any one of five rules taken out. The operator page is now "Run QAuth
+  behind a reverse proxy", with the rules as a checklist.
 - **The account console and the admin console, first version** ([#573],
   ADR-019 Decisions 3 and 5, ADR-020 §1, §5 and §6). Two new apps,
   `apps/account-console` and `apps/admin-console`, each a separate,
@@ -4187,6 +4412,26 @@ It adds migrations 0068 and 0069.
   gives the exact Vault policy of the signer role, which the new container suite
   applies to a Vault dev server.
 
+- **The KEK in an HSM, through PKCS#11** ([#579], ADR-019 Decision 9). The
+  optional package `@qauth-labs/keys-pkcs11` keeps the key-encryption key in a
+  hardware security module: `KEK_PROVIDER=pkcs11` makes the signer load the
+  vendor's PKCS#11 library (`KEK_PKCS11_MODULE`), log in to the token in
+  `KEK_PKCS11_SLOT` with the PIN from `KEK_PKCS11_PIN_PATH`, and wrap data keys
+  with the AES-256 key labelled `KEK_PKCS11_KEY_LABEL`, which never leaves the
+  HSM. It wraps with `CKM_AES_GCM` and the key's associated data;
+  `KEK_PKCS11_MECHANISM=aes-key-wrap` uses `CKM_AES_KEY_WRAP` for an HSM without
+  AES-GCM, binding the associated data with a digest wrapped beside the data
+  key. Unwraps read both formats. Each version of the KEK is a key with the
+  label and its own `CKA_ID`; the highest wraps, and `kekRef` is
+  `pkcs11:<label>#<CKA_ID>`. A key that is not AES-256 or can leave the HSM wraps
+  nothing. The PIN is never read from a variable and never logged. Each provider
+  keeps one session and reopens it, logging in again, when the HSM drops it. The
+  binding, pkcs11js, is compiled by the package's `binding` target rather than
+  at install. HSMs that draw the AES-GCM IV themselves in FIPS mode are not
+  supported yet. The auth server does not depend on the package and its image
+  does not carry it; the package's README covers SoftHSM for tests and a real
+  HSM, and CI runs the KEK provider contract against SoftHSM.
+
 - **Schema**: migration 0025 gives every realm an issuer and hosts ([#470],
   ADR-019 Decision 1). `realms.issuer` holds the realm's issuer: an `https`
   URL (plain `http` only on `localhost`, for development) without a trailing
@@ -6930,12 +7175,15 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#571]: https://github.com/qauth-labs/qauth/issues/571
 [#572]: https://github.com/qauth-labs/qauth/issues/572
 [#573]: https://github.com/qauth-labs/qauth/issues/573
+[#575]: https://github.com/qauth-labs/qauth/issues/575
 [#577]: https://github.com/qauth-labs/qauth/issues/577
 [#578]: https://github.com/qauth-labs/qauth/issues/578
+[#579]: https://github.com/qauth-labs/qauth/issues/579
 [#589]: https://github.com/qauth-labs/qauth/issues/589
 [#590]: https://github.com/qauth-labs/qauth/issues/590
 [#591]: https://github.com/qauth-labs/qauth/issues/591
@@ -6961,6 +7209,7 @@ It adds migrations 0068 and 0069.
 [#627]: https://github.com/qauth-labs/qauth/issues/627
 [#628]: https://github.com/qauth-labs/qauth/issues/628
 [#629]: https://github.com/qauth-labs/qauth/issues/629
+[#630]: https://github.com/qauth-labs/qauth/issues/630
 [#631]: https://github.com/qauth-labs/qauth/issues/631
 [#632]: https://github.com/qauth-labs/qauth/issues/632
 [#633]: https://github.com/qauth-labs/qauth/issues/633
@@ -6973,13 +7222,16 @@ It adds migrations 0068 and 0069.
 [#641]: https://github.com/qauth-labs/qauth/issues/641
 [#642]: https://github.com/qauth-labs/qauth/issues/642
 [#643]: https://github.com/qauth-labs/qauth/issues/643
+[#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
 [#649]: https://github.com/qauth-labs/qauth/issues/649
 [#651]: https://github.com/qauth-labs/qauth/issues/651
+[#652]: https://github.com/qauth-labs/qauth/issues/652
 [#653]: https://github.com/qauth-labs/qauth/issues/653
 [#655]: https://github.com/qauth-labs/qauth/issues/655
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658
+[#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
 [#668]: https://github.com/qauth-labs/qauth/issues/668
@@ -6993,11 +7245,14 @@ It adds migrations 0068 and 0069.
 [#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741
 [#750]: https://github.com/qauth-labs/qauth/issues/750
+[#797]: https://github.com/qauth-labs/qauth/issues/797
+[#799]: https://github.com/qauth-labs/qauth/issues/799
 [#827]: https://github.com/qauth-labs/qauth/issues/827
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#845]: https://github.com/qauth-labs/qauth/issues/845

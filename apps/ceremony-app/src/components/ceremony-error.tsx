@@ -1,14 +1,31 @@
-import { ErrorPage, PageShell } from '@qauth-labs/ui';
+import { ErrorPage } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 
-/** The error pages of the ceremony app, each with its own text. */
+import type { PageBrand } from '../brand';
+import { CeremonyShell } from './ceremony-shell';
+
+/**
+ * The error and info pages of the ceremony app, each with its own text. The
+ * last six are the endings the realm's error page (`/ui/error`) shows by the
+ * code and the facts the auth server sends (#708): a refused authorization
+ * request (`invalid-request`, `client`), a refused sign-out, and how a
+ * sign-out ended.
+ */
 export type CeremonyErrorKind =
   | 'qauth-cookie'
   | 'not-found'
   | 'ended'
   | 'rate-limited'
   | 'unavailable'
-  | 'nothing-to-continue';
+  | 'unknown-step'
+  | 'nothing-to-continue'
+  | 'invalid-request'
+  | 'client'
+  | 'logout-refused'
+  | 'signed-out'
+  | 'signed-out-all'
+  | 'signed-out-one'
+  | 'signed-in';
 
 export interface ErrorText {
   readonly title: string;
@@ -20,9 +37,13 @@ export interface ErrorText {
  * What each error page says (ADR-020 §3: what happened, what to do, and the
  * trace id), from the message catalog (`ceremony.error.*`) in the page's
  * locale. None names a cause a visitor could use: no internal name, no status
- * of another service.
+ * of another service, no client id, no URI.
+ *
+ * `host` is the app a sign-out did not send the browser back to, which the
+ * signed-out page names as text (the contract's `host`); the other pages
+ * ignore it.
  */
-export function errorText(t: Translator['t'], kind: CeremonyErrorKind): ErrorText {
+export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: string): ErrorText {
   switch (kind) {
     // A QAuth cookie reached the app: the proxy in front of it does not strip
     // them (ADR-019 Decision 5), so sign-in cannot work until the operator
@@ -57,15 +78,73 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind): ErrorTex
         description: t('ceremony.error.unavailable.description'),
         action: t('ceremony.error.unavailable.action'),
       };
-    // The realm's error page (`/ui/error`), for an ending that leaves no
-    // interaction to show. The contract's codes get their own texts with the
-    // sign-in screens; until then every code shows this general one, as the
-    // contract allows for a code a page does not know.
+    // A step read this app has no screen for: a step of a newer contract, or
+    // one whose screen has not been built (`screens/registry.ts`). The person
+    // cannot go on here; the operator sees the step in the log.
+    case 'unknown-step':
+      return {
+        title: t('ceremony.error.unknown-step.title'),
+        description: t('ceremony.error.unknown-step.description'),
+        action: t('ceremony.error.unknown-step.action'),
+      };
+    // The realm's error page (`/ui/error`) for a code it has no text of its
+    // own for, as the contract allows: an admin enrolment's and an
+    // approval's endings, and a code or facts it does not know.
     case 'nothing-to-continue':
       return {
         title: t('ceremony.error.nothing-to-continue.title'),
         description: t('ceremony.error.nothing-to-continue.description'),
         action: t('ceremony.error.nothing-to-continue.action'),
+      };
+    // An authorization request refused for its redirect URI: the page says
+    // only that the request is not valid, and offers no link back, since the
+    // redirect URI is what is under suspicion (RFC 6749 §4.1.2.1).
+    case 'invalid-request':
+      return {
+        title: t('ceremony.error.invalid-request.title'),
+        description: t('ceremony.error.invalid-request.description'),
+        action: t('ceremony.error.invalid-request.action'),
+      };
+    // An unknown, refused, disabled or suspended client, or one not
+    // registered for the code flow: the page does not say which.
+    case 'client':
+      return {
+        title: t('ceremony.error.client.title'),
+        description: t('ceremony.error.client.description'),
+        action: t('ceremony.error.client.action'),
+      };
+    case 'logout-refused':
+      return {
+        title: t('ceremony.error.logout-refused.title'),
+        description: t('ceremony.error.logout-refused.description'),
+        action: t('ceremony.error.logout-refused.action'),
+      };
+    case 'signed-out':
+      return {
+        title: t('ceremony.error.signed-out.title'),
+        description: t('ceremony.error.signed-out.description'),
+        action:
+          host === undefined
+            ? t('ceremony.error.signed-out.action')
+            : t('ceremony.error.signed-out.action-host', { site: host }),
+      };
+    case 'signed-out-all':
+      return {
+        title: t('ceremony.error.signed-out-all.title'),
+        description: t('ceremony.error.signed-out-all.description'),
+        action: t('ceremony.error.signed-out-all.action'),
+      };
+    case 'signed-out-one':
+      return {
+        title: t('ceremony.error.signed-out-one.title'),
+        description: t('ceremony.error.signed-out-one.description'),
+        action: t('ceremony.error.signed-out-one.action'),
+      };
+    case 'signed-in':
+      return {
+        title: t('ceremony.error.signed-in.title'),
+        description: t('ceremony.error.signed-in.description'),
+        action: t('ceremony.error.signed-in.action'),
       };
   }
 }
@@ -75,12 +154,35 @@ export function errorTitle(translator: Translator, kind: CeremonyErrorKind): str
   return errorText(translator.t, kind).title;
 }
 
-/** One error page of the ceremony app: `libs/ui`'s `ErrorPage` in a `PageShell`. */
-export function CeremonyError({ kind, traceId }: { kind: CeremonyErrorKind; traceId: string }) {
+export interface CeremonyErrorProps {
+  readonly kind: CeremonyErrorKind;
+  readonly traceId: string;
+  /** The realm's brand, when a step read gave one; the app's defaults otherwise. */
+  readonly brand?: PageBrand;
+  /** The current step's name, when a step read gave one. */
+  readonly step?: string;
+  /** A detail for support, shown as text: never anything an attacker could use. */
+  readonly detail?: string;
+  /** The app a sign-out did not send the browser back to, shown as text on `signed-out`. */
+  readonly host?: string;
+}
+
+/**
+ * One error page of the ceremony app: `libs/ui`'s `ErrorPage` in the page
+ * shell, with the button that copies the trace id, which the page's script
+ * (`enhance/copy.js`) shows. Without it the trace id is still selected whole
+ * by one click.
+ */
+export function CeremonyError({ kind, traceId, brand, step, detail, host }: CeremonyErrorProps) {
   const { t } = useTranslator();
   return (
-    <PageShell>
-      <ErrorPage {...errorText(t, kind)} traceId={traceId} />
-    </PageShell>
+    <CeremonyShell brand={brand} step={step}>
+      <ErrorPage
+        {...errorText(t, kind, host)}
+        traceId={traceId}
+        copyable
+        {...(detail === undefined ? {} : { detail })}
+      />
+    </CeremonyShell>
   );
 }

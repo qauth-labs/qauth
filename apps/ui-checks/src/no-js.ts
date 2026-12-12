@@ -2,7 +2,13 @@ import { expect, type Page, test as base } from '@playwright/test';
 
 import { type Flow, type FlowStep, type FormContract, loadFormContract } from './ceremony.js';
 import { fail } from './page.js';
-import { checkForms, foreignRequests, readInlineCode, RequestLog } from './page-code.js';
+import {
+  checkForms,
+  foreignRequests,
+  leakProblems,
+  readInlineCode,
+  RequestLog,
+} from './page-code.js';
 
 /** How long a submit may take to bring the next page; a click that posts nothing fails sooner. */
 const SUBMIT_TIMEOUT = 15_000;
@@ -29,8 +35,8 @@ export class NoJs {
   /**
    * Opens `url` with JavaScript off and checks the page: it answers 2xx on its own origin and
    * shows a level-one heading, every form posts to an Interaction API operation with its step's
-   * CSRF input, it requests nothing from another origin, sends the browser nowhere else and
-   * holds no inline script.
+   * CSRF input, it requests nothing from another origin, sends the browser nowhere else, holds
+   * no inline script and shows no stack, SQL, secret or raw error message (`leakProblems`).
    */
   async visit(url: string, id = url): Promise<void> {
     const from = this.log.count;
@@ -149,6 +155,8 @@ export class NoJs {
     }
     problems.push(...(await checkForms(this.page, origin, this.forms)));
     problems.push(...(await this.page.evaluate(readInlineCode, null)));
+    // No stack, SQL, secret or raw error message, whatever the URL holds (#708).
+    problems.push(...leakProblems(await this.page.locator('body').innerText()));
     problems.push(...foreignRequests(requests, origin, leaves));
     return problems;
   }

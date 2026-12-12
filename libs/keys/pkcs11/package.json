@@ -1,0 +1,17 @@
+{
+  "name": "@qauth-labs/keys-pkcs11",
+  "version": "0.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "@qauth-labs/server-keys": "workspace:*",
+    "@qauth-labs/shared-errors": "workspace:*",
+    "pkcs11js": "catalog:",
+    "tslib": "catalog:"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
+    "@vitest/ui": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -23,7 +23,9 @@
 #   admin or the person's "this wasn't me" left on the account, asks for a new password after every factor the sign-in
 #   needs and before any session or code. The password alone never sets a new one: a factor beyond it comes first, or,
 #   on an account whose only factor is its password, a code mailed to its address, as a reset asks for one. A check
-#   that fails never blocks the sign-in. The CER issue adds the screens (ui.yaml).
+#   that fails never blocks the sign-in.
+# - The screens of the identifier and password steps are this flow's ui.yaml (CER-02, #619); the new-password step's
+#   are #645's.
 # - A round that ends in a step keeps the transaction live: the next round's answer is a new event from that state. A
 #   due bot challenge (`botChallengeDue`) ends the walk at its step: the pending step resumes after a right answer. A
 #   refused round (`throttled`, `lockedOut`, `unavailable`, `requestRefused`, `answerRefused`)
@@ -44,6 +46,7 @@ kind: flow
 id: core.sign-in
 status: proposed
 domain: qauth
+ui: core.sign-in
 title: Decide a sign-in, one round at a time
 summary: >-
   A transport hands the engine a round: the transaction so far, an answer, and the realm, the client and the request

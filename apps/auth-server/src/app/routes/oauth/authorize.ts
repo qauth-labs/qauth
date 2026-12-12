@@ -24,10 +24,12 @@ import {
   type AuthorizationOutcome,
   type AuthorizationTarget,
   checkAuthorizationRequest,
+  type CheckedAuthorizationRequest,
   decideAuthorization,
 } from '../../helpers/authorization-request';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
 import { resolveBrowserSession } from '../../helpers/browser-session';
+import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
 import { passkeyFirstStarter } from '../../helpers/passkey-first';
@@ -198,8 +200,15 @@ export default async function (fastify: FastifyInstance) {
     // The checks that need no user: the client, its redirect URI, the
     // environment policy, the grant and response type, then `dpop_jkt`
     // (helpers/authorization-request.ts). A failure of the first four throws
-    // a 400 that never redirects.
-    const checked = await checkAuthorizationRequest(fastify, request, query);
+    // a 400 that never redirects: the realm's error page shows it to the
+    // person when the realm names one (#708), and the error handler answers
+    // it otherwise.
+    let checked: CheckedAuthorizationRequest;
+    try {
+      checked = await checkAuthorizationRequest(fastify, request, query);
+    } catch (error) {
+      return sendAuthorizationRefusal(fastify, request, reply, error);
+    }
     if (checked.kind === 'refused') {
       return sendAuthorizationError(reply, checked.client, query.redirect_uri, checked.params);
     }
@@ -389,7 +398,8 @@ export default async function (fastify: FastifyInstance) {
    * INTERACTION_UI_ENABLED (#628, ADR-019 Decision 6): start an interaction
    * that holds the validated request, bound to this browser by the flow
    * cookie, and redirect to the ceremony page with its id and nothing else.
-   * The sign-in starts at the identifier step, `login_hint` as its prefill;
+   * The sign-in starts at the identifier step, `login_hint` as its prefill
+   * (for a sign-in asked for again with none, the signed-in account, #619);
    * a consent at the consent step, for the signed-in user. Either records
    * the browser session the request came with, when there is one, so "Not
    * you?" ends it when the screen shows its account (#964). A request too large to hold is refused with
@@ -431,9 +441,13 @@ export default async function (fastify: FastifyInstance) {
     const held = withoutUpstreamRoute(query);
     // Passkey-first (#651): while passkey sign-in is on, a sign-in with no
     // `login_hint` starts at the engine's first round, the passkey asked for
-    // and the identifier step beside it.
+    // and the identifier step beside it. A sign-in asked for again that
+    // pre-selects the signed-in account (#619) starts at the identifier step,
+    // as one with a `login_hint` does.
     const first =
-      outcome.kind === 'sign_in' && passkeyFirst !== undefined
+      outcome.kind === 'sign_in' &&
+      passkeyFirst !== undefined &&
+      start.personal?.['login_hint'] === undefined
         ? await passkeyFirst(request, reply, target.realm, held)
         : null;
     const started = await startInteraction(request, reply, {

@@ -243,7 +243,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Several accounts in one browser',
     state: 'partial',
     summary:
-      'One browser holds up to five accounts of a realm at once, each with its own session, `sid`, back-channel logout and sign-out, in the one session cookie (#548, ADR-019 Decision 3). A sign-in adds its account; the same account signed in again ends its older session, and a sixth ends the least recently used one. The authorization endpoint picks the account a request is for: `login_hint` (the identifier the account signed in with, or its `sub`) or a verified `id_token_hint` picks one among the browser\'s accounts, and one that names no signed-in account asks for a sign-in (`login_required` under `prompt=none`); without a hint, the account the browser acts as is used; `prompt=none` with several accounts and no hint is `account_selection_required`. Every sign-out ends only the accounts it names. Open: the account chooser `prompt=select_account` shows, which leads to the sign-in page until then, and its listing in discovery (#657, #658); the switch route that serves "Not you?" and "Use another account" (`add_account`) on the ceremony pages (#619).',
+      'One browser holds up to five accounts of a realm at once, each with its own session, `sid`, back-channel logout and sign-out, in the one session cookie (#548, ADR-019 Decision 3). A sign-in adds its account; the same account signed in again ends its older session, and a sixth ends the least recently used one. The authorization endpoint picks the account a request is for: `login_hint` (the identifier the account signed in with, or its `sub`) or a verified `id_token_hint` picks one among the browser\'s accounts, and one that names no signed-in account asks for a sign-in (`login_required` under `prompt=none`); without a hint, the account the browser acts as is used; `prompt=none` with several accounts and no hint is `account_selection_required`. Every sign-out ends only the accounts it names. The ceremony pages offer "Not you? Sign out" and "Use another account" (`add_account`), which the Interaction API\'s answer route serves (#619). Open: the account chooser `prompt=select_account` shows, which leads to the sign-in page until then, and its listing in discovery (#657, #658).',
   },
   {
     id: 'back-channel-logout',
@@ -266,6 +266,38 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'partial',
     summary:
       "A person signs in, or signs up when the realm allows it (`ALLOW_SIGN_UP`, off by default), through one of the realm's upstream OpenID Connect providers (#639): a button per listed provider on the sign-in page and the `upstream` step of the Interaction API, or `qauth_upstream=<type>` on the authorization request, hidden providers included. The account is found by `(realm, provider type, sub)` and tied to the ID token's issuer, never matched by email; a new one gets the provider's claims as attributes, verified unless the provider's verified switch is off. On the ceremony page an unknown identity first asks whether it starts a new account or joins an existing one, which links it only after a fresh sign-in to that account; a signed-in person links one with `qauth_link=<type>`, and the account API lists and unlinks them (#670). Open: the admin API that manages the providers (#714), which are rows of `realm_upstream_providers` until then; provider icons; and the review-your-details page. An account that holds a passkey is asked for it while passkeys are on (`WEBAUTHN_ENABLED`) and refused otherwise, and while `INTERACTION_UI_ENABLED` is off an unverified account is refused rather than verified inline.",
+  },
+  {
+    id: 'ceremony-sign-in',
+    feature: 'Sign-in pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app (#618) shows the sign-in the Interaction API runs: the identifier step, then the password (#619, ADR-020 §3). Every address, known or not, gets the same page and the same markup, and a wrong password the same message (ADR-017 Decision 4). Both pages work without JavaScript; a small script from the realm origin fills in the request\'s `login_hint` and the account the password page names, and shows a throttled answer\'s wait or an unavailable service in place. A sign-in the app asked for again has its own copy, "Not you? Sign out" and "Use another account" switch the account, and "Create account", "Forgot password?" and "Try another way" show only while the step offers them. Open: the passkey, TOTP and recovery-code screens that "Try another way" lists (#652, #654, #650); the password reset screens (#645); the wallet button (#620); the state gallery that renders every state of the UI graph (#567); a throttled or unavailable answer shown on the page without JavaScript (#1369).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
+    id: 'ceremony-consent',
+    feature: 'Consent page of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the consent step of the Interaction API (#630, ADR-020 §3, ADR-019 Decision 6), drawn from the step read\'s typed client display alone. Its first text says who asks: the verified domain in ASCII (`xn--`) form, its registrable part highlighted and a shared-hosting host flagged, or "Unverified app" with the host that gets the answer ("this device", with a warning, for a loopback redirect). The name the app declared comes only after that, marked as the app\'s own, with a badge for a newly registered app; no client logo is loaded. The scopes are listed with their texts and a dangerous one marked in words, then where the tokens can be used, and an AI agent is named as one. "Remember this decision" and the Allow and Deny buttons post a plain form, so the page works without JavaScript. Open: the device grant\'s code entry and confirmation screens that lead to it (#661); the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
+    id: 'ceremony-sign-up',
+    feature: 'Sign-up and verification pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the steps of a registration (#640), of an unverified account\'s verification after its first right password (#638) and the bot challenge (#643) (#644, ADR-020 §3, ADR-017 Decision 8). Sign-up stays off until a realm and its client allow it; the sign-up start then links the realm\'s terms of service and "I have an account". The email-code page asks for the 6 or 8 digits the step names (`autocomplete="one-time-code"`) and offers "Send a new code", disabled until the step\'s `resend_after`; a new address and one an account holds get the same page. The new-password page shows the length rule and the reasons the engine refused a password for (too short, too long, listed, too weak). Both work without JavaScript. The bot challenge\'s built-in proof of work is solved by a script of the realm origin under the strict policy, and nobody passes it without a token. Open: the passkey control of a registration that starts with a passkey (#652); the reset and forced-update screens that reuse these pages (#645); the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
+  },
+  {
+    id: 'ceremony-sign-out-and-error-pages',
+    feature: 'Sign-out and error pages of the ceremony app',
+    state: 'partial',
+    summary:
+      'The reference ceremony app shows the confirmation of an RP-initiated logout, "Sign out of this account?", with "Sign out", "Sign out of all accounts on this browser" and "Stay signed in" in one form that works without JavaScript; the app that asked is named only by the domain the server verified for it (#708, ADR-020 §3). Every error and info page is one design: a heading, one sentence, one next action and a trace id the person can copy: the id the auth server logged the request under, the Interaction API\'s included, or, when no request reached the auth server, the id the ceremony app logged its own under. A realm that names its error page (`ceremonyApp.errorPage`) gets it for an expired sign-in, an authorization request refused for its client or its redirect URI (never redirected to the client), a refused sign-out, signed out, signed out of all accounts and still signed in; the page builds no link, form or redirect from its query. The flag gates the confirmation only: the error page needs nothing but the realm\'s policy, with the flag off as on. Open: the state gallery that renders every state of the UI graph (#567).',
+    flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
   },
   {
     id: 'passkey-sign-in',

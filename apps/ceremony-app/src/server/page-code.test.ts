@@ -7,6 +7,21 @@ import { createTestApp, INTERACTION_ID, json, REALM_ORIGIN } from '../testing/re
 // the pages get the URL the build gives it: a file under /ui/assets/ named by
 // a hash of its content.
 vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/ui/assets/app-T3sTHa5h.css' }));
+// Every script URL the pages can name, so a screen's start page renders rather than failing on
+// the mock (and the check reads its scripts too).
+vi.mock('../enhance/scripts', () => ({
+  THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
+  SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
+  CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
+  RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
+  SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
+  COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
+}));
+// A screen, so a page with a step's form is read too (`testing/screens.tsx`).
+vi.mock('../screens/registry', async () => {
+  const { TEST_SCREENS } = await import('../testing/screens');
+  return { SCREENS: TEST_SCREENS, screenFor: (step: string) => TEST_SCREENS.get(step) };
+});
 
 /**
  * Every page the app renders, read as a browser reads it: none holds inline
@@ -30,9 +45,19 @@ const PAGES: ReadonlyArray<{
   readonly headers?: Record<string, string>;
 }> = [
   {
-    name: 'the start page',
+    name: 'the start page of a step with no screen',
     path: `/ui/interaction/${INTERACTION_ID}`,
     answer: () => json(200, STEP),
+  },
+  {
+    name: 'the start page of a step’s screen',
+    path: `/ui/interaction/${INTERACTION_ID}`,
+    answer: () => json(200, { ...STEP, step: 'urn:qauth:ia:password:v1-rc.0' }),
+  },
+  {
+    name: 'the start page of a realm with dark mode off',
+    path: `/ui/interaction/${INTERACTION_ID}`,
+    answer: () => json(200, { ...STEP, brand: { font: 'system', darkMode: 'disabled' } }),
   },
   { name: 'an ended interaction', path: `/ui/interaction/${INTERACTION_ID}` },
   {
@@ -74,13 +99,22 @@ describe('the server-rendered HTML', () => {
       expect(page.scripts).toEqual([]);
       expect(page.styles).toEqual([]);
       expect(otherOrigins(page, `${REALM_ORIGIN}${path}`)).toEqual([]);
-      // The stylesheet is the app's own hashed file, and no script is loaded:
-      // the pages are rendered on the server only.
+      // The stylesheet is the app's own hashed file, and the scripts are the
+      // app's own files: the dark mode switch's first, on every page, then on
+      // a screen's start page that screen's own (`screens/page-scripts.ts`).
+      // The pages are rendered on the server only, with no framework script.
       expect(page.urls).toContainEqual({
         at: 'link[href]',
         url: expect.stringMatching(/^\/ui\/assets\/[^/]+\.css$/),
       });
-      expect(page.urls.filter(({ at }) => at.startsWith('script'))).toEqual([]);
+      const scripts = page.urls.filter(({ at }) => at.startsWith('script'));
+      expect(scripts[0]).toEqual({ at: 'script[src]', url: '/ui/assets/theme-T3sTHa5h.js' });
+      for (const script of scripts) {
+        expect(script).toEqual({
+          at: 'script[src]',
+          url: expect.stringMatching(/^\/ui\/assets\/[^/]+\.js$/),
+        });
+      }
     });
   }
 });

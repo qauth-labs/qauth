@@ -44,6 +44,12 @@ export default defineConfig({
       // `apps/distributed-e2e/vitest.distributed.config.mts` runs them, through
       // the `distributed-e2e:test-integration` target and CI's `integration` job.
       '**/*.distributed.test.ts',
+      // The proxy-headers suite (#575) runs the reference proxy in front of
+      // the ceremony-app image in Docker.
+      // `deploy/reference/proxy/vitest.proxy-headers.config.mts` runs it,
+      // through the `reference-proxy:proxy-headers` target and the
+      // `proxy-headers` CI job.
+      '**/*.proxy-headers.test.ts',
       // The plugin SDK's example (#1009) is a plugin in a repository of its
       // own, tested with Node's test runner against the packed SDK
       // (`scripts/sdk-release/smoke.mjs`). The SDK's own suite runs the same

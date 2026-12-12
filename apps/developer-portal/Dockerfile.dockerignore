@@ -43,6 +43,10 @@ coverage
 .env.*.local
 .env.test
 
+# The reverse proxy's site files and TLS certificate and key, which the
+# Compose `proxy` service mounts from the checkout (operate/reverse-proxy).
+proxy
+
 # Documentation (except READMEs in libs/apps)
 *.md
 !apps/**/README.md

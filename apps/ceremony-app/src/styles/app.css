@@ -6,3 +6,16 @@
  * another origin.
  */
 @import '@qauth-labs/ui/styles.css';
+
+/*
+ * The realm's font (the step read's `brand.font`, ADR-019 Decision 5's theme
+ * tier). The contract's `system` loads no font file and uses the platform's
+ * interface font, and a page that does not know a font uses `system`: the
+ * other fonts the contract lists are not shipped yet, so every ceremony page
+ * uses it, for text and headings, with the stack of libs/ui's
+ * `BRAND_FONTS.system`. `html:root` outranks the theme's `:root`.
+ */
+html:root {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}

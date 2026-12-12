@@ -51,7 +51,7 @@
     },
     {
       "project": "ceremony-app",
-      "description": "The reference ceremony app (#571): its start page at the contract's example interaction, and its error page as the auth server sends a browser to it, also in the test locale en-XA (accented and 30% longer, #574). Served from a production build behind a front that sets the reference proxy's /ui/ headers, with a stub Interaction API (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off and against size-budget.json (#572).",
+      "description": "The reference ceremony app (#571, #618): its start page at the contract's example interaction, at the identifier step (#619), in a realm with a full brand block, also with dark mode turned off, in the test locale en-XA (accented and 30% longer, #574), on a sign-in the app asked for again, and with every path the screen may show beside it; the password step, also after a wrong password and in en-XA; the consent step (#630) of a verified client, also in en-XA, and of an unverified, newly registered client and the host its answer goes to, a homograph host on a shared-hosting suffix, an AI agent whose answer goes to this device, and a federation client; the registration (#644): its address step with the terms line and \"I have an account\", also as the address beside a passkey-first offer and in en-XA, the code step it reaches, also after a wrong code, as an unverified account's six-digit code after its password, after an expired code and in en-XA, the new password, also after the engine refused it as too short, too long, listed and too weak, at the end of a reset, for a forced update and in en-XA, and the bot challenge, which needs JavaScript, also after a refused answer and with a hosted provider it cannot run; the confirmation of a sign-out (#708), asked for by a verified app on a browser with two accounts, also in en-XA, and by no app on a browser with one; a step it has no screen for; and its error page as the auth server sends a browser to it (#708): an expired sign-in, also in en-XA, a refused authorization request (the client, the request), a refused sign-out, signed out, also naming the app it did not go back to and in en-XA, signed out of all accounts, signed out of one account while another stays, still signed in, a code it has no page of its own for, and a hostile query whose members it shows as text or not at all. Served from a production build behind a front that sets the reference proxy's /ui/ headers and routes /interaction/ to a stub Interaction API that answers the sign-in, consent, sign-up and sign-out screens' posts (apps/ceremony-app/checks/serve.mts). Its pages are ceremony pages: checked with JavaScript off, with the flows of flows/ceremony-app-*.json, under the proxy's policy, and against size-budget.json (#572).",
       "ceremony": true,
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
@@ -59,7 +59,179 @@
         "url": "http://127.0.0.1:4430"
       },
       "pages": [
-        { "id": "start", "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
+        {
+          "id": "start",
+          "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+          "states": [
+            {
+              "name": "dark-mode-off",
+              "path": "/ui/interaction/ZGFyay1tb2RlLW9mZi1yZWFsbS1pbnRlcmFjdGlvbi0"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+              "locale": "en-XA"
+            },
+            {
+              "name": "sign-in-again",
+              "path": "/ui/interaction/c2lnbi1pbi1hZ2Fpbi1pbnRlcmFjdGlvbi1vZi0zMmI"
+            },
+            {
+              "name": "all-paths",
+              "path": "/ui/interaction/c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI"
+            }
+          ]
+        },
+        {
+          "id": "password",
+          "path": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "sign-up",
+          "path": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0",
+          "states": [
+            {
+              "name": "passkey-first",
+              "path": "/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "code",
+          "path": "/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/c2lnbi11cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24"
+            },
+            {
+              "name": "verify-account",
+              "path": "/ui/interaction/dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI"
+            },
+            {
+              "name": "expired",
+              "path": "/ui/interaction/dmVyaWZpY2F0aW9uLWNvZGUtZXhwaXJlZC1pbnRlci0"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "new-password",
+          "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8",
+          "states": [
+            {
+              "name": "too-short",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnRlcmFjdGk"
+            },
+            {
+              "name": "too-long",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXRvby1sb25nLWludGVyYWN0aW8"
+            },
+            {
+              "name": "blocklisted",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM"
+            },
+            {
+              "name": "too-weak",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXRvby13ZWFrLWludGVyYWN0aW8"
+            },
+            {
+              "name": "reset",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXJlc2V0LWludGVyYWN0aW9uLTM"
+            },
+            {
+              "name": "update-required",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXVwZGF0ZS1pbnRlcmFjdGlvbi0"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "challenge",
+          "path": "/ui/interaction/Ym90LWNoYWxsZW5nZS1pbnRlcmFjdGlvbi1vZi0zMmI",
+          "requiresJs": true,
+          "requiresJsFor": "bot-challenge",
+          "states": [
+            {
+              "name": "failed",
+              "path": "/ui/interaction/Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24"
+            },
+            {
+              "name": "hosted",
+              "path": "/ui/interaction/Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24"
+            }
+          ]
+        },
+        {
+          "id": "consent",
+          "path": "/ui/interaction/Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI",
+          "states": [
+            {
+              "name": "unverified",
+              "path": "/ui/interaction/Y29uc2VudC11bnZlcmlmaWVkLWludGVyYWN0aW9uLTM"
+            },
+            {
+              "name": "shared-hosting",
+              "path": "/ui/interaction/Y29uc2VudC1zaGFyZWQtaG9zdC1pbnRlcmFjdGlvbi0"
+            },
+            {
+              "name": "agent",
+              "path": "/ui/interaction/Y29uc2VudC1hZ2VudC1pbnRlcmFjdGlvbi1vZi0zMmI"
+            },
+            {
+              "name": "federation",
+              "path": "/ui/interaction/Y29uc2VudC1mZWRlcmF0aW9uLWludGVyYWN0aW9uLTM"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/Y29uc2VudC12ZXJpZmllZC1pbnRlcmFjdGlvbi0zMmI",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "sign-out",
+          "path": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU",
+          "states": [
+            {
+              "name": "one-account",
+              "path": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "unknown-step",
+          "path": "/ui/interaction/dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM"
+        },
         {
           "id": "error",
           "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b",
@@ -68,6 +240,51 @@
               "name": "pseudo-locale",
               "path": "/ui/error?code=interaction_expired&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b",
               "locale": "en-XA"
+            },
+            {
+              "name": "authorization-refused-client",
+              "path": "/ui/error?code=authorization_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&reason=client"
+            },
+            {
+              "name": "authorization-refused-request",
+              "path": "/ui/error?code=authorization_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&reason=request"
+            },
+            {
+              "name": "logout-refused",
+              "path": "/ui/error?code=logout_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+            },
+            {
+              "name": "signed-out",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=true"
+            },
+            {
+              "name": "signed-out-host",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=true&host=notes.example.com"
+            },
+            {
+              "name": "signed-out-all",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=true&accounts=all"
+            },
+            {
+              "name": "signed-out-one",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=false&accounts=one"
+            },
+            {
+              "name": "signed-in",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=false"
+            },
+            {
+              "name": "signed-out-pseudo-locale",
+              "path": "/ui/error?code=logout_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_out=true&host=notes.example.com",
+              "locale": "en-XA"
+            },
+            {
+              "name": "unknown-code",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=approved"
+            },
+            {
+              "name": "hostile-query",
+              "path": "/ui/error?code=logout_finished&trace_id=%3Cscript%3Ealert(1)%3C%2Fscript%3E&signed_out=true&host=https%3A%2F%2Fattacker.example%2Fphish&return_to=https%3A%2F%2Fattacker.example&redirect_uri=javascript%3Aalert(1)&error_description=TypeError%3A%20at%20%2Fapp%2Fx.js%3A1%3A1"
             }
           ]
         }

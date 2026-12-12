@@ -1,41 +1,45 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
-import { Card, CardContent, CardHeader, Heading, PageShell, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 
-/** `urn:qauth:ia:<name>:v1-rc.<M>`: a step name of the contract this app was built on. */
-const STEP_URN = /^urn:qauth:ia:([a-z][a-z0-9_]{0,62}):v1-rc\.0$/;
+import type { PageBrand } from '../brand';
+import { screenFor } from '../screens/registry';
+import { CeremonyError } from './ceremony-error';
+import { CeremonyShell, stepShortName } from './ceremony-shell';
 
-/** A step's short name (`identifier`), or `unknown` for a name of another contract. */
-export function stepShortName(step: string): string {
-  return STEP_URN.exec(step)?.[1] ?? 'unknown';
+export interface StartPageProps {
+  readonly interactionId: string;
+  readonly interaction: Interaction;
+  /** The brand the loader made of the step read's brand block. */
+  readonly brand: PageBrand;
+  /** The request's trace id, for the error page of a step with no screen. */
+  readonly traceId: string;
 }
 
 /**
- * The start page: the ceremony page of one interaction, `/ui/interaction/{id}`,
- * where the authorization endpoint sends the browser (ADR-019 Decision 6).
- * It renders from the step read alone. The sign-in screens come with the
- * core beta (ADR-020 §7); until then it names the current step and nothing
- * else, and holds no form.
+ * The start page, `/ui/interaction/{id}`: the ceremony page of one
+ * interaction, where the authorization endpoint and every answer's `303`
+ * send the browser (ADR-019 Decision 6). It renders from the step read alone:
+ * the screen registered for the current step (`screens/registry.ts`) in the
+ * realm's page shell, or the error page for a step the app has no screen for
+ * (the contract: "a page shows its error page for a step it does not know").
  */
-export function StartPage({ interaction }: { interaction: Interaction }) {
-  const { t, rich } = useTranslator();
+export function StartPage({ interactionId, interaction, brand, traceId }: StartPageProps) {
+  const { t } = useTranslator();
+  const Screen = screenFor(interaction.step, interaction.params, interaction.alternatives);
+  if (Screen === undefined) {
+    return (
+      <CeremonyError
+        kind="unknown-step"
+        traceId={traceId}
+        brand={brand}
+        step={interaction.step}
+        detail={t('ceremony.error.unknown-step.detail', { step: stepShortName(interaction.step) })}
+      />
+    );
+  }
   return (
-    <PageShell>
-      <Card data-step={stepShortName(interaction.step)}>
-        <CardHeader>
-          {/* CardTitle is an h3: a page's one title is its h1. */}
-          <Heading level={1}>{t('ceremony.title')}</Heading>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <Text>{t('ceremony.start.unsupported-step')}</Text>
-          <Text tone="muted" size="sm">
-            {rich('ceremony.start.step', {
-              step: stepShortName(interaction.step),
-              code: (chunks) => <code>{chunks}</code>,
-            })}
-          </Text>
-        </CardContent>
-      </Card>
-    </PageShell>
+    <CeremonyShell brand={brand} step={interaction.step}>
+      <Screen interactionId={interactionId} interaction={interaction} />
+    </CeremonyShell>
   );
 }

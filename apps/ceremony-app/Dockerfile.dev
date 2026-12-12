@@ -1,0 +1,41 @@
+# Ceremony app – Development Dockerfile
+# Runs the Vite dev server through nx; pair with docker-compose.dev.yml and
+# Compose Watch (sync). Mirrors apps/developer-portal/Dockerfile.dev. The
+# build context's ignore file is Dockerfile.dev.dockerignore.
+#
+# The dev server runs the same request handler as the built server around
+# its pages (src/server.tsx): a page request with a QAuth cookie is refused,
+# and each step is read from INTERACTION_API_URL. Vite's own files are
+# answered before that handler. It holds no secret.
+
+FROM node:26-alpine
+
+WORKDIR /app
+
+# pnpm comes from npm at the exact version CI uses. Node 26 no longer ships
+# corepack, and a pinned global install means nothing fetches pnpm later.
+ARG PNPM_VERSION=12.14.0
+RUN npm install --global pnpm@${PNPM_VERSION}
+
+# The workspace goes in before the install, as in the production Dockerfile:
+# the app's own dependencies (TanStack Start, the Tailwind Vite plugin) are
+# declared in apps/ceremony-app/package.json, and pnpm installs a workspace
+# package's dependencies only when its manifest is there. Compose Watch syncs
+# the sources over these copies (writable for its sync targets).
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY nx.json tsconfig.base.json ./
+COPY vitest.config.mts ./
+COPY libs ./libs
+COPY apps ./apps
+RUN pnpm install --frozen-lockfile
+
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 && \
+    chown -R nodejs:nodejs /app
+
+USER nodejs
+
+EXPOSE 3000
+
+# Vite dev server, under /ui/ as in production, bound to 0.0.0.0 so the
+# Compose network and the published port reach it.
+CMD ["pnpm", "nx", "dev", "ceremony-app", "--", "--host", "0.0.0.0", "--port", "3000"]

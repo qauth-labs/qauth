@@ -1,9 +1,11 @@
 /// <reference types="vite/client" />
 import { I18nProvider, textDirection } from '@qauth-labs/ui/i18n';
-import { Asset, createRootRoute, Outlet, useTags } from '@tanstack/react-router';
+import { Asset, createRootRoute, Outlet, useMatches, useTags } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
+import { DEFAULT_PAGE_BRAND, type PageBrand } from '../brand';
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
+import { COPY_SCRIPT_URL, THEME_SCRIPT_URL } from '../enhance/scripts';
 import { loadRoot, requestTranslator } from '../server/pages';
 import { STYLESHEET_URL } from '../styles/stylesheet';
 
@@ -26,23 +28,57 @@ export const Route = createRootRoute({
       },
     ],
     links: [{ rel: 'stylesheet', href: STYLESHEET_URL }],
+    // The dark mode switch, a file of the realm origin: in the head, so a
+    // stored choice applies before the page is drawn (`enhance/theme.js`).
+    // The not-found page, which the root alone draws, also copies its trace
+    // id (`enhance/copy.js`, #708).
+    scripts:
+      matches.length > 1
+        ? [{ src: THEME_SCRIPT_URL }]
+        : [{ src: THEME_SCRIPT_URL }, { src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: RootDocument,
   notFoundComponent: NotFound,
   errorComponent: Failed,
 });
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** The brand a page's step read gave (`StepPageData.brand`), or the app's defaults. */
+function usePageBrand(): PageBrand {
+  const matches: readonly { loaderData?: unknown }[] = useMatches();
+  for (const match of matches) {
+    const data = match.loaderData;
+    if (isObject(data) && data['kind'] === 'step' && isObject(data['brand'])) {
+      return data['brand'] as unknown as PageBrand;
+    }
+  }
+  return DEFAULT_PAGE_BRAND;
+}
+
 /**
  * The document of every page. The ceremony app renders its pages on the
  * server only and never hydrates (ADR-020 §6, "Spike result"): no
- * `<Scripts />`, so no framework script and no inline script, and a page that
- * needs script will name its own file from `/ui/assets/` in its `head`. It is
- * written in the request's locale, which its `lang` and `dir` name.
+ * `<Scripts />`, so no framework script and no inline script; every page names
+ * the dark mode switch's file from `/ui/assets/` in its head, and a page that
+ * needs more script names its own the same way. It is written in the
+ * request's locale, which its `lang` and `dir` name.
+ *
+ * Dark mode follows the system and can be switched by hand
+ * (`data-theme-switch`, which `enhance/theme.js` reads); a realm that turned
+ * it off gets `data-theme="light"`, so the page stays light whatever the
+ * system prefers (ADR-020 §5 criterion 10).
  */
 function RootDocument() {
   const { locale } = Route.useLoaderData();
+  const brand = usePageBrand();
   return (
-    <html lang={locale} dir={textDirection(locale)}>
+    <html
+      lang={locale}
+      dir={textDirection(locale)}
+      {...(brand.darkMode ? { 'data-theme-switch': '' } : { 'data-theme': 'light' })}
+    >
       <head>
         <ServerOnlyHeadContent />
       </head>

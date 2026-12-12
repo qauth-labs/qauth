@@ -13,6 +13,7 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/apps/auth-server/**/*",
+        "{workspaceRoot}/apps/ceremony-app/src/**/*",
         "{workspaceRoot}/libs/**/*",
         {
           "externalDependencies": ["@delurio/cli"]
@@ -24,7 +25,7 @@
         "cwd": "{workspaceRoot}"
       },
       "metadata": {
-        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails a state no situation reaches (`state-unreachable`) and a state that is not final with no way out (`state-no-way-out`), two of the structural rules of graphs/README.md. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
+        "description": "Run delurio's `check --strict` over every graph directory under graphs/ (each directory that holds a flow.yaml or a nav.yaml), and check every flow.yaml, ui.yaml, nav.yaml and catalog file against its kind's JSON Schema. Under --strict it fails a state no situation reaches (`state-unreachable`) and a state that is not final with no way out (`state-no-way-out`), two of the structural rules of graphs/README.md. It reads no server, no database and no network, but it resolves every `source:` anchor against the repository (`source-unresolved`), so the trees the anchors name (apps/auth-server/, apps/ceremony-app/src/ and libs/) are inputs beside graphs/** and the pinned delurio version: a change that moves an anchored line runs it again instead of replaying a cached pass. They are named by tree, not as all of apps/, which would make every docs page an input (apps/docs-checks/src/docs-inputs.test.ts); apps/docs-checks/src/graph-anchor-inputs.test.ts fails when an anchor names a file outside them. Findings are GNU error lines, `<file>:<line>:<column>: error: <message> [<rule id>]`, with `note:` lines for a path. Exit 0 clean, 1 a graph cannot be loaded or needs a newer delurio, 2 a finding under --strict. CI does not run it yet; #568 will."
       }
     }
   }

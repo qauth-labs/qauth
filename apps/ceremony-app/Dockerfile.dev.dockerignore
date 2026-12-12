@@ -1,0 +1,80 @@
+# Build-context ignore for apps/ceremony-app/Dockerfile.dev, the dev image of
+# the dev Compose service (docker-compose.dev.yml).
+#
+# BuildKit prefers a `<dockerfile>.dockerignore` over the root `.dockerignore`
+# when one exists, so this file applies ONLY to that image. Like
+# Dockerfile.dockerignore, which it copies, it does NOT exclude
+# `apps/ceremony-app` (the root `.dockerignore` does): the dev server needs
+# the app's source.
+
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs (will be built inside Docker)
+dist
+.nx
+coverage
+.nitro
+.output
+
+# Testing
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+.vitest
+
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Environment
+.env
+.env.local
+.env.*.local
+.env.test
+
+# Secrets at any depth, as the root `.dockerignore` keeps them out: a
+# pattern here matches only at the context's root unless it starts with
+# `**/`.
+**/.npmrc
+**/.env
+**/.env.*
+!**/.env.example
+**/qauth-kek
+**/qauth-kek-previous
+
+# The reverse proxy's site files and TLS certificate and key, which the
+# Compose `proxy` service mounts from the checkout (operate/reverse-proxy).
+proxy
+
+# Documentation (except READMEs in libs/apps)
+*.md
+!apps/**/README.md
+!libs/**/README.md
+local-docs
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+.cache
+.temp
+tmp

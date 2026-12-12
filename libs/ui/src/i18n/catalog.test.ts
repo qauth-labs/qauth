@@ -121,7 +121,7 @@ describe('the extraction check', () => {
           '  return (',
           '    <p title={title}>',
           "      {t('ceremony.not-in-the-catalog')}",
-          "      {rich(`ceremony.start.step`, { step: 'x', code: (c) => c })}",
+          "      {rich(`ui.error-page.trace-id`, { label: 'x', traceId: 'y', code: (c) => c })}",
           '      {t(which)}',
           '    </p>',
           '  );',
@@ -136,7 +136,7 @@ describe('the extraction check', () => {
       expect(extraction.keys.map((use) => use.key)).toEqual([
         'ceremony.title',
         'ceremony.not-in-the-catalog',
-        'ceremony.start.step',
+        'ui.error-page.trace-id',
       ]);
       expect(missingKeys(extraction, SOURCE_CATALOG)).toEqual([
         { key: 'ceremony.not-in-the-catalog', at: 'src/routes/page.tsx:7' },

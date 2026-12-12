@@ -1,0 +1,203 @@
+# The sign-in screens (CER-02, #619; ADR-020 §3 and §5, ADR-017 Decision 4): the identifier step and the password step
+# of this flow, as the reference ceremony app draws them (apps/ceremony-app/src/screens/sign-in). Written with the
+# screens, before their visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - Both pages work without JavaScript (script: optional): each form posts straight to the Interaction API with the
+#   step's CSRF value, and the auth server answers with a 303 to the next page. The page's script only adds to them:
+#   it fills in the personal data (the request's login_hint, the account the password page names), which the page
+#   cannot read without it (ADR-020 §6, "Spike result"), and it sends the two credential forms as JSON once, so that
+#   a throttled or unavailable answer shows its message on the page and keeps what was typed.
+# - Every node is drawn from the step read alone, which holds no personal data, so an unknown and a known identifier
+#   get the same page and the same markup, and the wrong-credentials message is the same for any account.
+# - Drawn here: what the engine offers on these steps today, and the account switch the Interaction API offers beside
+#   them. Not drawn, because this flow has no state or variable that says when the read offers them: the
+#   re-authentication copy and "Use another account" (the add_account marker, beside a sign-in the app asked for
+#   again over a browser that is signed in), "Forgot password?" (password_reset), "Try another way" (each method's
+#   own form in a disclosure, strongest first; the engine offers no method on these steps yet), the upstream
+#   providers' and the wallet's slots, and the notice that says why the sign-in started again. The screens draw each
+#   of them only while the read offers it; the heading's words say which copy it may show.
+# - botChallengeDue ends a round with the bot challenge (#643): the challenge's page (#644,
+#   apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx), the same as a registration's (flows/core/sign-up),
+#   drawn on the server but passed only with JavaScript (script: actions): its own script solves the built-in proof
+#   of work and only then enables Continue, whose answer starts the next round.
+# - throttled, lockedOut and unavailable are refusals of a round: the page that sent the answer stays, with the
+#   message the script shows. Without JavaScript the browser shows the auth server's problem document instead.
+schema: delurio-graph/0
+kind: ui
+id: core.sign-in
+flow: core.sign-in
+status: proposed
+title: The identifier and password screens of a sign-in
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+  wait: in 30 seconds
+task: { key: SignIn.task }
+changes: { key: SignIn.changes }
+
+nodes:
+  identifierPage:
+    type: page
+    component: Page
+    in: [offeringIdentifier]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  identifierHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [SignIn.identifier.heading, SignIn.again.heading, SignIn.register.heading] }
+    in: [offeringIdentifier]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  identifierField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: SignIn.identifier.label }
+    text: { key: SignIn.identifier.label }
+    in: [offeringIdentifier]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignIn.identifier.submit }
+    text: { key: SignIn.identifier.submit }
+    emits: IDENTIFIER
+    in: [offeringIdentifier]
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+  registerButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignIn.register }
+    text: { key: SignIn.register }
+    emits: REGISTER
+    in: [offeringIdentifier]
+    when: switchOpen
+    source: apps/ceremony-app/src/screens/sign-in/identifier-screen.tsx
+
+  passwordPage:
+    type: page
+    component: Page
+    in: [offeringPassword, passwordRefused]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-in/password-screen.tsx
+  passwordHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [SignIn.password.heading, SignIn.again.heading] }
+    in: [offeringPassword, passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  # Shown once the script has read who is signing in; without JavaScript the page cannot say.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: SignIn.password.account, params: { identifier: identifier } }
+    in: [offeringPassword, passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/password-screen.tsx
+  # The identifier step offered beside this one: it signs the browser out of the account the page shows and starts
+  # the sign-in again for the same request (#964). Its label says that it signs out.
+  notYouButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SignIn.notYou }
+    text: { key: SignIn.notYou }
+    in: [offeringPassword, passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/password-screen.tsx
+  passwordError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: SignIn.error.invalidCredentials }
+    in: [passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  passwordField:
+    type: field
+    component: TextField
+    name: { key: SignIn.password.label }
+    text: { key: SignIn.password.label }
+    value: { literal: '' }
+    in: [offeringPassword, passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/password-form.tsx
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignIn.password.submit }
+    text: { key: SignIn.password.submit }
+    emits: PASSWORD
+    in: [offeringPassword, passwordRefused]
+    source: apps/ceremony-app/src/screens/sign-in/password-form.tsx
+
+  challengePage:
+    type: page
+    component: Page
+    in: [botChallengeDue]
+    script: actions
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.challenge.heading }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeStatus:
+    type: status
+    component: Status
+    role: status
+    text: { oneOf: [SignIn.challenge.working, SignIn.challenge.done] }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+  challengeButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SignIn.challenge.submit }
+    text: { key: SignIn.challenge.submit }
+    in: [botChallengeDue]
+    source: apps/ceremony-app/src/screens/sign-up/challenge-screen.tsx
+
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignIn.throttled.title }
+    text: { key: SignIn.throttled.wait, params: { wait: wait } }
+    in: [throttled, lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: SignIn.unavailable.title }
+    text: { key: SignIn.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+edges:
+  - { triggers: [continueButton, readingPolicy] }
+  - { triggers: [signInButton, readingPolicy] }
+  - { triggers: [registerButton, readingPolicy] }
+
+rules:
+  - id: same-for-every-account
+    rule: >-
+      Until a factor succeeds, the pages show the same nodes with the same words for every identifier, known or
+      unknown: nothing on them comes from an account (ADR-017 Decision 4).
+  - id: works-without-javascript
+    rule: >-
+      Every action posts a plain HTML form with the step's CSRF value; the page's script only fills in personal data
+      and sends the credential forms once (ADR-020 §5 criterion 5).

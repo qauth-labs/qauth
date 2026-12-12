@@ -59,13 +59,25 @@
     "message": "Sign in",
     "description": "The heading of a sign-in page, and the title of its browser tab."
   },
-  "ceremony.start.unsupported-step": {
-    "message": "This version of the sign-in pages cannot show this step yet.",
-    "description": "Shown on a sign-in page for a step this version of the pages has no screen for."
+  "ceremony.shell.links-label": {
+    "message": "About this service",
+    "description": "The name screen readers give the list of links at the foot of a sign-in page: the terms of service, the privacy notice and help."
   },
-  "ceremony.start.step": {
-    "message": "Step: <code>{step}</code>",
-    "description": "Names the sign-in step the page cannot show, for support. {step} is its internal name, such as \"password\": keep the <code> tags around it."
+  "ceremony.shell.terms": {
+    "message": "Terms of service",
+    "description": "A link at the foot of a sign-in page to the service's terms, which the site's operator set."
+  },
+  "ceremony.shell.privacy": {
+    "message": "Privacy notice",
+    "description": "A link at the foot of a sign-in page to the service's privacy notice, which the site's operator set."
+  },
+  "ceremony.shell.help": {
+    "message": "Help",
+    "description": "A link at the foot of a sign-in page to where the service gives help, which the site's operator set."
+  },
+  "ceremony.shell.dark-mode": {
+    "message": "Dark mode",
+    "description": "A button at the foot of a sign-in page that turns dark colours on or off; screen readers say whether it is on. Shown only when JavaScript runs."
   },
   "ceremony.error.qauth-cookie.title": {
     "message": "Sign-in is not available",
@@ -127,6 +139,22 @@
     "message": "Try again in a few minutes.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.unknown-step.title": {
+    "message": "This sign-in step cannot be shown",
+    "description": "Heading of the error page shown when the sign-in has reached a step these sign-in pages have no screen for, such as after the service was updated."
+  },
+  "ceremony.error.unknown-step.description": {
+    "message": "These sign-in pages cannot show the step your sign-in has reached.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.unknown-step.action": {
+    "message": "Go back to the app you came from and try again later. If it happens again, tell the site’s operator and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.unknown-step.detail": {
+    "message": "Step: {step}",
+    "description": "Names the sign-in step the page cannot show, for support. {step} is its internal name, such as \"password\"."
+  },
   "ceremony.error.nothing-to-continue.title": {
     "message": "There is nothing to continue here",
     "description": "Heading of the error page a sign-in or sign-out that has ended leads to."
@@ -138,6 +166,522 @@
   "ceremony.error.nothing-to-continue.action": {
     "message": "Go back to the app you came from.",
     "description": "What to do, on the same page."
+  },
+  "ceremony.error.invalid-request.title": {
+    "message": "This sign-in request is not valid",
+    "description": "Heading of the error page for a sign-in request an app sent that this service cannot carry out, such as one that names a return address the app never registered. The person is not sent back to the app."
+  },
+  "ceremony.error.invalid-request.description": {
+    "message": "The app that sent you here asked for something this service cannot do, so you were not signed in and were not sent back to it.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.invalid-request.action": {
+    "message": "Go back to the app and start again from there. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.client.title": {
+    "message": "This app cannot sign you in here",
+    "description": "Heading of the error page for a sign-in request from an app this service does not know, or one its operator turned off. The page must not say which of the two it is."
+  },
+  "ceremony.error.client.description": {
+    "message": "The app that sent you here is not set up to sign in with this service, or it has been turned off.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.client.action": {
+    "message": "Go back to the app. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.logout-refused.title": {
+    "message": "This sign-out request is not valid",
+    "description": "Heading of the page shown when an app asked to sign the person out with a request this service cannot carry out, such as one that names a return address the app never registered. Nothing was signed out, and the person is not sent back to the app."
+  },
+  "ceremony.error.logout-refused.description": {
+    "message": "The app sent a sign-out request that cannot be carried out. Nothing was signed out: if you were signed in, you still are.",
+    "description": "What happened, on the same page. Name no cause an attacker could use."
+  },
+  "ceremony.error.logout-refused.action": {
+    "message": "Go back to the app and sign out from there again. If it happens again, tell the app’s developer and give them the trace ID below.",
+    "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "ceremony.error.signed-out.title": {
+    "message": "You are signed out",
+    "description": "Heading of the page a sign-out ends on when there is no app to go back to: this browser is now signed out of this service."
+  },
+  "ceremony.error.signed-out.description": {
+    "message": "You are no longer signed in here on this browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-out.action-host": {
+    "message": "You were not sent back to {site}, because the operator of this service did not set that app up. Go back to it yourself only if you were using it.",
+    "description": "What to do, on the same page, when the app that asked for the sign-out was not set up by the service's operator, so the page does not send the person back to it. {site} is the app's web address, such as \"notes.example.com\", shown as text and never as a link."
+  },
+  "ceremony.error.signed-out-all.title": {
+    "message": "You are signed out of all accounts",
+    "description": "Heading of the page shown after the person chose to sign out of every account signed in on this browser."
+  },
+  "ceremony.error.signed-out-all.description": {
+    "message": "No account is signed in here on this browser any more.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out-all.action": {
+    "message": "You can close this page. To use an app again, sign in from that app.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-out-one.title": {
+    "message": "You are signed out of this account",
+    "description": "Heading of the page shown after the person chose to sign out of one account while another account stays signed in on this browser."
+  },
+  "ceremony.error.signed-out-one.description": {
+    "message": "Your other accounts are still signed in here on this browser.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-out-one.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.signed-in.title": {
+    "message": "You are still signed in",
+    "description": "Heading of the page a sign-out ends on when this browser is still signed in, such as after the person chose to stay signed in."
+  },
+  "ceremony.error.signed-in.description": {
+    "message": "This browser is still signed in here.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.signed-in.action": {
+    "message": "You can close this page, or go back to the app you came from.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.sign-in.identifier.heading": {
+    "message": "Sign in",
+    "description": "The heading of the first sign-in page, which asks for the account's email address."
+  },
+  "ceremony.sign-in.identifier.label": {
+    "message": "Email address",
+    "description": "The label of the field on the first sign-in page where the person types the email address of their account."
+  },
+  "ceremony.sign-in.identifier.submit": {
+    "message": "Continue",
+    "description": "The button under the email address field that goes on to the next sign-in step, such as the password."
+  },
+  "ceremony.sign-in.password.heading": {
+    "message": "Enter your password",
+    "description": "The heading of the sign-in page that asks for the account's password."
+  },
+  "ceremony.sign-in.password.account": {
+    "message": "Signing in as <account></account>",
+    "description": "Above the password field: which account is signing in. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.sign-in.password.label": {
+    "message": "Password",
+    "description": "The label of the password field."
+  },
+  "ceremony.sign-in.password.submit": {
+    "message": "Sign in",
+    "description": "The button under the password field that signs in."
+  },
+  "ceremony.sign-in.not-you": {
+    "message": "Not you? Sign out",
+    "description": "A button beside the account a sign-in page shows. It signs this browser out of that account and starts the sign-in again, so another person can sign in. Say that it signs out."
+  },
+  "ceremony.sign-in.add-account": {
+    "message": "Use another account",
+    "description": "A button that starts the sign-in again with another account, and keeps the accounts already signed in on this browser signed in."
+  },
+  "ceremony.sign-in.register": {
+    "message": "Create account",
+    "description": "A button on the first sign-in page for a person with no account yet: it starts creating one."
+  },
+  "ceremony.sign-in.sign-in": {
+    "message": "I have an account",
+    "description": "A button on the page that creates an account, for a person who already has one: it goes back to signing in."
+  },
+  "ceremony.sign-in.password-reset": {
+    "message": "Forgot password?",
+    "description": "A button that starts setting a new password for a person who does not remember theirs."
+  },
+  "ceremony.sign-in.again.heading": {
+    "message": "Confirm it’s you",
+    "description": "The heading of a sign-in page when the app asked the person to sign in again, though they are already signed in, before it goes on."
+  },
+  "ceremony.sign-in.again.lead": {
+    "message": "The app asked you to sign in again before it continues.",
+    "description": "Under that heading: why the person is asked to sign in although they are signed in."
+  },
+  "ceremony.sign-in.register.heading": {
+    "message": "Create your account",
+    "description": "The heading of the page that asks for the email address of a new account."
+  },
+  "ceremony.sign-in.another-way.heading": {
+    "message": "Try another way",
+    "description": "The heading of the list of other ways to sign in, such as a passkey or a recovery code. Each one opens its own form."
+  },
+  "ceremony.sign-in.method.passkey": {
+    "message": "Use a passkey",
+    "description": "In the list of other ways to sign in: sign in with a passkey stored on a device or in a password manager."
+  },
+  "ceremony.sign-in.method.totp": {
+    "message": "Use a code from your authenticator app",
+    "description": "In the list of other ways to sign in: sign in with the six-digit code an authenticator app shows."
+  },
+  "ceremony.sign-in.method.password": {
+    "message": "Use your password",
+    "description": "In the list of other ways to sign in: sign in with the account's password."
+  },
+  "ceremony.sign-in.method.recovery-code": {
+    "message": "Use a recovery code",
+    "description": "In the list of other ways to sign in: sign in with one of the recovery codes the person saved."
+  },
+  "ceremony.sign-in.error.invalid-credentials": {
+    "message": "The email address or password is not right. Check them and try again.",
+    "description": "Shown when a sign-in fails. It must be the same whether the account exists or not, so it names neither the address nor the password as the wrong one."
+  },
+  "ceremony.sign-in.error.other": {
+    "message": "That did not work. Try again.",
+    "description": "Shown when a sign-in step was refused for a reason these pages have no text for."
+  },
+  "ceremony.sign-in.throttled.title": {
+    "message": "Too many attempts",
+    "description": "Shown above the sign-in form when the person tried too often in a short time."
+  },
+  "ceremony.sign-in.throttled.wait": {
+    "message": "You can try again <wait>in a little while</wait>.",
+    "description": "Under that title: when the person may try again. The page replaces the text between the <wait> tags with the time, such as \"in 30 seconds\", in the page's language; keep the tags around the words that say when."
+  },
+  "ceremony.sign-in.unavailable.title": {
+    "message": "Sign-in is not available right now",
+    "description": "Shown above the sign-in form when the sign-in service did not answer. What the person typed stays in the form."
+  },
+  "ceremony.sign-in.unavailable.description": {
+    "message": "Try again in a few minutes.",
+    "description": "What to do, under that title."
+  },
+  "ceremony.sign-in.notice.code-burned": {
+    "message": "The code was entered wrong too many times, so the sign-in started again.",
+    "description": "Shown on the first sign-in page after an emailed code was entered wrong too often. Name no account."
+  },
+  "ceremony.sign-in.notice.subject-mismatch": {
+    "message": "That was another account, so the sign-in started again.",
+    "description": "Shown on the first sign-in page after the person answered with another account than the one the sign-in was for. Name no account."
+  },
+  "ceremony.sign-in.notice.expired": {
+    "message": "The sign-in took too long, so it started again.",
+    "description": "Shown on the first sign-in page after a sign-in ran out of time."
+  },
+  "ceremony.sign-up.title": {
+    "message": "Create account",
+    "description": "The title of the browser tab on the pages that create a new account."
+  },
+  "ceremony.sign-up.terms": {
+    "message": "Before you create an account, read the <terms>terms of service</terms>.",
+    "description": "Under the email address field of the page that starts creating an account. The words between the <terms> tags become a link to the service's terms, which the site's operator set; keep the tags around the words that name the terms."
+  },
+  "ceremony.code.heading": {
+    "message": "Check your email",
+    "description": "The heading of the page that asks for the code this service just sent to the person's email address."
+  },
+  "ceremony.code.lead.register": {
+    "message": "Enter the code we sent to your email address. It shows that the address is yours before your account is created.",
+    "description": "Under that heading, while a new account is being created. It must read the same whether or not the address already has an account."
+  },
+  "ceremony.code.lead.verify": {
+    "message": "Your account is not verified yet. Enter the code we sent to your email address to verify it and finish signing in.",
+    "description": "Under that heading, after a right password, for an account whose email address was never confirmed. Keep the words \"verified account\" or their usual translation."
+  },
+  "ceremony.code.lead.recovery": {
+    "message": "Enter the code we sent to your email address to set a new password.",
+    "description": "Under that heading, when the person forgot their password. It must read the same whether or not the address has an account."
+  },
+  "ceremony.code.lead.confirm": {
+    "message": "Enter the code we sent to your email address to finish signing in.",
+    "description": "Under that heading, when a sign-in asks for a code after the password."
+  },
+  "ceremony.code.sent-to": {
+    "message": "Sent to <account></account>",
+    "description": "Under the heading: the email address the code went to. The page puts the address between the <account> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.code.label": {
+    "message": "Code",
+    "description": "The label of the field where the person types the code from the email."
+  },
+  "ceremony.code.hint": {
+    "message": "{length} digits. The code works for {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "Under the code field: how many digits the code has ({length}, 6 or 8) and how long it stays valid ({minutes})."
+  },
+  "ceremony.code.submit": {
+    "message": "Verify",
+    "description": "The button under the code field that sends the code."
+  },
+  "ceremony.code.resend": {
+    "message": "Send a new code",
+    "description": "A button that asks this service to email a new code. It works once a short wait has passed."
+  },
+  "ceremony.code.resend-wait.seconds": {
+    "message": "You can ask for a new code in {seconds, plural, one {# second} other {# seconds}}.",
+    "description": "Beside that button while it waits: when it works ({seconds} from now)."
+  },
+  "ceremony.code.resend-wait.minutes": {
+    "message": "You can ask for a new code in {minutes, plural, one {# minute} other {# minutes}}.",
+    "description": "Beside that button while it waits: when it works ({minutes} from now)."
+  },
+  "ceremony.code.error.invalid": {
+    "message": "That code is not right. Check it and try again.",
+    "description": "Shown when the code the person typed is wrong. It must be the same whether or not the address has an account."
+  },
+  "ceremony.code.error.expired": {
+    "message": "That code has expired. Send a new code and enter it instead.",
+    "description": "Shown when the code the person typed is too old to use."
+  },
+  "ceremony.new-password.heading.register": {
+    "message": "Choose a password",
+    "description": "The heading of the page that asks for the password of a new account."
+  },
+  "ceremony.new-password.heading.reset": {
+    "message": "Set a new password",
+    "description": "The heading of the page that asks for a new password after the person forgot theirs."
+  },
+  "ceremony.new-password.heading.update": {
+    "message": "Update your password",
+    "description": "The heading of the page that asks for a new password before the person may go on, because the old one must be changed."
+  },
+  "ceremony.new-password.lead.update": {
+    "message": "You need a new password before you continue.",
+    "description": "Under that heading. Do not say why: the page does not know whether an admin asked for it or the old password appeared in a data breach."
+  },
+  "ceremony.new-password.account": {
+    "message": "For <account></account>",
+    "description": "Under the heading: the account the new password is for. The page puts the address between the <account> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.new-password.label": {
+    "message": "New password",
+    "description": "The label of the field where the person types the new password."
+  },
+  "ceremony.new-password.rule": {
+    "message": "Use at least {min} characters, and at most {max}.",
+    "description": "Under the new password field: the shortest ({min}) and the longest ({max}) password this service accepts, in characters."
+  },
+  "ceremony.new-password.refused": {
+    "message": "Choose another password",
+    "description": "The first line of the message shown when this service refused the new password. The reasons are listed under it."
+  },
+  "ceremony.new-password.reason.too-short": {
+    "message": "It is shorter than {min} characters.",
+    "description": "One reason the new password was refused: it has fewer than {min} characters."
+  },
+  "ceremony.new-password.reason.too-long": {
+    "message": "It is longer than {max} characters.",
+    "description": "One reason the new password was refused: it has more than {max} characters."
+  },
+  "ceremony.new-password.reason.blocklisted": {
+    "message": "It is a common password, it is built from your address or the name of this service, or it appeared in a data breach.",
+    "description": "One reason the new password was refused: it is on a list of passwords this service does not accept."
+  },
+  "ceremony.new-password.reason.too-weak": {
+    "message": "It is too easy to guess. Add more words or characters.",
+    "description": "One reason the new password was refused: it would be guessed quickly."
+  },
+  "ceremony.new-password.submit.register": {
+    "message": "Create account",
+    "description": "The button under the password field of a new account: it creates the account."
+  },
+  "ceremony.new-password.submit": {
+    "message": "Save password",
+    "description": "The button under the new password field: it saves the new password."
+  },
+  "ceremony.challenge.heading": {
+    "message": "A quick check",
+    "description": "The heading of the page where the browser solves a puzzle that keeps automated programs out, before signing in or creating an account."
+  },
+  "ceremony.challenge.lead": {
+    "message": "Your browser solves a short puzzle that keeps automated sign-ups and sign-ins out. It takes a few seconds.",
+    "description": "Under that heading: what happens on the page. The person does nothing but wait and press Continue."
+  },
+  "ceremony.challenge.working": {
+    "message": "Solving the puzzle…",
+    "description": "Shown while the browser solves the puzzle."
+  },
+  "ceremony.challenge.done": {
+    "message": "Done. Press Continue.",
+    "description": "Shown once the browser solved the puzzle: the Continue button now works."
+  },
+  "ceremony.challenge.needs-script": {
+    "message": "This check needs JavaScript. Turn on JavaScript in your browser, then reload this page.",
+    "description": "Shown on the check's page when the browser runs no JavaScript: the check cannot be done without it."
+  },
+  "ceremony.challenge.failed": {
+    "message": "The check did not pass. Your browser is solving a new puzzle; press Continue when it is done.",
+    "description": "Shown when this service refused the answer to the puzzle. A new puzzle is solved on the same page."
+  },
+  "ceremony.challenge.broken": {
+    "message": "The check cannot run in this browser. Try another browser, or try again later.",
+    "description": "Shown when the browser could not solve the puzzle, or the page cannot show the check at all."
+  },
+  "ceremony.challenge.submit": {
+    "message": "Continue",
+    "description": "The button under the check. It works once the browser solved the puzzle."
+  },
+  "ceremony.consent.title": {
+    "message": "Allow access",
+    "description": "The title of the browser tab on the page where the person allows or denies an app access to their account."
+  },
+  "ceremony.consent.heading": {
+    "message": "Allow access to your account?",
+    "description": "The heading of the page where the person decides whether an app may use their account. The app is named under it."
+  },
+  "ceremony.consent.verified.cimd": {
+    "message": "The app publishes its details at this address.",
+    "description": "Under the app's web address, which leads the page: how this service knows the address is the app's. The app's description is published at that address."
+  },
+  "ceremony.consent.verified.admin": {
+    "message": "The operator of this service verified this address.",
+    "description": "Under the app's web address: the people who run this sign-in service checked that the address belongs to the app."
+  },
+  "ceremony.consent.verified.federation": {
+    "message": "Verified through a federation this service trusts.",
+    "description": "Under the app's identifier: a group of organisations this service trusts vouches for the app. Its trust marks are listed below."
+  },
+  "ceremony.consent.trust-mark": {
+    "message": "Trust mark <id></id> from <issuer></issuer>",
+    "description": "One line of the list of trust marks: what the mark is and who gave it. The page puts their identifiers between the <id> and <issuer> tags; keep both tags, with nothing between them."
+  },
+  "ceremony.consent.shared-hosting": {
+    "message": "This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.",
+    "description": "A warning under the app's web address when it belongs to a hosting service many people publish on, so only the full address says whose app it is."
+  },
+  "ceremony.consent.unverified.title": {
+    "message": "Unverified app",
+    "description": "Shown where the app's web address would lead the page, when this service could not verify who runs the app."
+  },
+  "ceremony.consent.unverified.description": {
+    "message": "This service could not verify who runs this app. Continue only if you trust where it sends you.",
+    "description": "A warning under \"Unverified app\". \"Where it sends you\" is the address shown under it."
+  },
+  "ceremony.consent.redirect.host": {
+    "message": "After your choice you continue to <host></host>",
+    "description": "Where the browser goes once the person allows or denies: the address of the app's site. The page puts the address between the <host> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.redirect.this-device": {
+    "message": "After your choice you continue to this device",
+    "description": "Where the browser goes once the person allows or denies, when that is an app running on the person's own computer or phone. Keep \"this device\" plain: it stands in for an address."
+  },
+  "ceremony.consent.redirect.this-device-warning": {
+    "message": "An app on this device gets your answer. Continue only if you started this yourself, on this device.",
+    "description": "A warning under the previous line: someone could have sent the person a link that hands access to a program on their device."
+  },
+  "ceremony.consent.redirect.app": {
+    "message": "After your choice you continue to the app <scheme></scheme>",
+    "description": "Where the browser goes once the person allows or denies, when that is an app installed on the device. The page puts the app's link name, such as \"com.example.notes\", between the <scheme> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.declared-name": {
+    "message": "Name given by the app: <name></name>",
+    "description": "The name the app gave itself, which nobody checked, so it is marked as the app's own words and shown under the verified address. The page puts the name between the <name> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.new-client": {
+    "message": "Newly registered app",
+    "description": "The title of a notice on an app that registered itself with this service recently."
+  },
+  "ceremony.consent.new-client.description": {
+    "message": "It registered itself recently. Check the address above before you allow it.",
+    "description": "Under that title: why the person should look again."
+  },
+  "ceremony.consent.account": {
+    "message": "Signed in as <account></account>",
+    "description": "Which account the app would get access to. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.consent.agent": {
+    "message": "This app is an AI agent.",
+    "description": "A notice on the page when the app is an AI agent: a program that acts on the person's behalf."
+  },
+  "ceremony.consent.agent.until-revoked": {
+    "message": "It may keep working until you revoke it.",
+    "description": "Under that notice: how long the agent may keep acting once allowed, when the service sets no limit."
+  },
+  "ceremony.consent.agent.lifespan": {
+    "message": "It may keep working until you revoke it, or until {duration} after you signed in, whichever comes first.",
+    "description": "Under that notice: how long the agent may keep acting once allowed. {duration} is a length of time in your language, such as \"30 days\" or \"1 day and 2 hours\"."
+  },
+  "ceremony.consent.scopes.heading": {
+    "message": "The app asks to",
+    "description": "The heading of the list of what the app may do once allowed. Each item of the list is an action, such as \"View your email address\"."
+  },
+  "ceremony.consent.scopes.none": {
+    "message": "The app asks for no particular access.",
+    "description": "Shown in place of the list when the app asks for nothing beyond knowing who signs in."
+  },
+  "ceremony.consent.scope.dangerous": {
+    "message": "High risk",
+    "description": "A label beside an item of the list that lets the app make changes or act for the person. Keep it short."
+  },
+  "ceremony.consent.scope.sensitive": {
+    "message": "Sensitive",
+    "description": "A label beside an item of the list that the service marked as touching sensitive data. Keep it short."
+  },
+  "ceremony.consent.scope.dangerous-note": {
+    "message": "High-risk access lets the app make changes or act for you. Allow it only if you expect it.",
+    "description": "Under the list, when an item is labelled \"High risk\": what the label means."
+  },
+  "ceremony.consent.audience.heading": {
+    "message": "Where the access can be used",
+    "description": "The heading of the list of services where the app may use what the person allows."
+  },
+  "ceremony.consent.audience.self": {
+    "message": "Only this app can use the access.",
+    "description": "Shown in place of that list when the access is for the app alone."
+  },
+  "ceremony.consent.resource.declared": {
+    "message": "<resource></resource> (named by the app)",
+    "description": "One item of that list, an address the app asked for itself. The page puts the address between the <resource> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.consent.remember": {
+    "message": "Remember this decision",
+    "description": "The label of a checkbox: when it is ticked and the person allows, the app gets the same access later without asking again."
+  },
+  "ceremony.consent.allow": {
+    "message": "Allow",
+    "description": "The button that lets the app use the account as the page lists."
+  },
+  "ceremony.consent.deny": {
+    "message": "Deny",
+    "description": "The button that refuses the app any access. It is as plain a choice as \"Allow\"."
+  },
+  "ceremony.logout.title": {
+    "message": "Sign out",
+    "description": "The title of the browser tab of the page that asks the person to confirm signing out."
+  },
+  "ceremony.logout.heading": {
+    "message": "Sign out of this account?",
+    "description": "The heading of the page that asks the person to confirm signing out, after an app asked for it."
+  },
+  "ceremony.logout.asked-by-domain": {
+    "message": "<host></host> asked to sign you out.",
+    "description": "Under the heading: which app asked for the sign-out, by the web address this service verified for it. The page puts the address between the <host> tags; keep the tags, with nothing between them, where the address goes in your language."
+  },
+  "ceremony.logout.asked-by-app": {
+    "message": "An app asked to sign you out.",
+    "description": "Under the heading, when the app that asked for the sign-out has no verified address and no name."
+  },
+  "ceremony.logout.asked": {
+    "message": "A sign-out was asked for on this browser.",
+    "description": "Under the heading, when the request did not say which app asked for the sign-out."
+  },
+  "ceremony.logout.account": {
+    "message": "Signed in as <account></account>",
+    "description": "Which account the sign-out is for. The address is put between the <account> tags by the page; keep the tags, with nothing between them, where the address goes in your language. Shown only when JavaScript runs."
+  },
+  "ceremony.logout.sign-out": {
+    "message": "Sign out",
+    "description": "The main button: it signs this browser out of the account the page names."
+  },
+  "ceremony.logout.sign-out-all": {
+    "message": "Sign out of all accounts on this browser",
+    "description": "A button shown when more than one account is signed in on this browser: it signs every one of them out."
+  },
+  "ceremony.logout.stay": {
+    "message": "Stay signed in",
+    "description": "A button that keeps the account signed in: nothing is signed out."
   },
   "account.name": {
     "message": "Account",

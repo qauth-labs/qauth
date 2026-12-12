@@ -1187,8 +1187,11 @@ This Docker setup is designed for **local development**. For production:
    believes the value it forwards, and one passed through from the client
    would let the client pick the realm. An endpoint host answers the API
    routes only: the sign-in pages, `/oauth/authorize` and `/consents` answer
-   421 there. [Reverse Proxy](/operate/reverse-proxy/) lists every rule the
-   proxy follows, and the reference nginx configuration that implements them.
+   421 there. [Run QAuth behind a reverse proxy](/operate/reverse-proxy/) lists
+   every rule the proxy follows, and the reference nginx configuration that
+   implements them, which `docker-compose.yml` runs as the `proxy` service
+   (`docker compose --profile proxy up -d`,
+   [With Docker Compose](/operate/reverse-proxy/#with-docker-compose)).
 5. **Configure resource limits** in Docker/Kubernetes. `docker-compose.yml`
    caps the auth-server at 1 GiB and the developer portal at 512 MiB and
    restarts both after a crash (`restart: unless-stopped`); size the limits to

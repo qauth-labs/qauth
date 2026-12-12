@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import { useTranslator } from '../i18n/context';
+import { Button } from './button';
 import { Heading } from './heading';
 import { Text } from './text';
 
@@ -23,6 +24,16 @@ export interface ErrorPageProps {
    * ("Trace ID") in the page's locale.
    */
   traceIdLabel?: string;
+  /**
+   * Draw a button that copies the trace id, for the app's script to show. Without JavaScript it
+   * stays hidden, and the trace id is still selected whole by one click (`select-all`). The
+   * button carries `data-copy-trace-id`, the visible text after a copy in `data-copied`, and the
+   * element that says so (`role="status"`, `data-copy-status`) stands beside it, empty: a script
+   * that shows the button copies the text of the `[data-trace-id]` element of the same line, and
+   * writes `data-copied` into the status for a moment. Default `false`: the button is drawn
+   * only for an app that loads such a script.
+   */
+  copyable?: boolean;
 }
 
 /**
@@ -33,7 +44,8 @@ export interface ErrorPageProps {
  *
  * **Role:** a `section` named by its `h1` heading.
  *
- * **Keyboard:** none of its own; the trace id can be selected.
+ * **Keyboard:** none of its own; the trace id can be selected. With `copyable`, Tab reaches the
+ * copy button once a script shows it, and Enter and Space press it.
  *
  * **States:** default only.
  */
@@ -44,10 +56,27 @@ export function ErrorPage({
   traceId,
   detail,
   traceIdLabel,
+  copyable = false,
 }: ErrorPageProps) {
   const headingId = useId();
   const { t, rich } = useTranslator();
+  const label = String(traceIdLabel ?? t('ui.error-page.trace-id-label'));
   // String() keeps the promise of text only for a caller that passes something else past the types.
+  const traceLine = (
+    <Text tone="muted" size="sm">
+      {rich('ui.error-page.trace-id', {
+        label,
+        traceId: String(traceId),
+        // `data-trace-id` marks a value that is new on every request: the visual check
+        // (apps/ui-checks) masks it.
+        code: (chunks) => (
+          <code data-trace-id="" className="text-foreground select-all">
+            {chunks}
+          </code>
+        ),
+      })}
+    </Text>
+  );
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
       <Heading level={1} id={headingId}>
@@ -60,13 +89,25 @@ export function ErrorPage({
           {String(detail)}
         </Text>
       )}
-      <Text tone="muted" size="sm">
-        {rich('ui.error-page.trace-id', {
-          label: String(traceIdLabel ?? t('ui.error-page.trace-id-label')),
-          traceId: String(traceId),
-          code: (chunks) => <code className="text-foreground select-all">{chunks}</code>,
-        })}
-      </Text>
+      {copyable ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {traceLine}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            hidden
+            data-copy-trace-id=""
+            data-copied={t('ui.copy-field.copied-status', { label })}
+            aria-label={t('ui.copy-field.copy-label', { label })}
+          >
+            {t('ui.copy-field.copy')}
+          </Button>
+          <Text as="span" role="status" tone="muted" size="sm" data-copy-status="" />
+        </div>
+      ) : (
+        traceLine
+      )}
     </section>
   );
 }

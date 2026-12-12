@@ -454,6 +454,21 @@ catalog:
   # that day. Caret: a transport client, whose fixes should arrive with a
   # lockfile refresh.
   '@aws-sdk/client-kms': '^3.1152.0'
+  # The PKCS#11 binding of the optional KEK adapter @qauth-labs/keys-pkcs11
+  # (ADR-019 Decision 9, #579): loads an HSM's PKCS#11 module into the signer
+  # and wraps data keys under a key the HSM holds, with C_Encrypt/C_Decrypt
+  # (CKM_AES_GCM) or C_WrapKey/C_UnwrapKey (CKM_AES_KEY_WRAP, the fallback).
+  # Node has no PKCS#11 client of its own,
+  # and its FFI (node:ffi) is experimental. Only that package depends on it,
+  # and the auth server does not depend on the package, so the auth-server
+  # image does not carry it. MIT, maintained by Peculiar Ventures (the binding
+  # under graphene-pk11 and node-webcrypto-p11), no dependencies; no advisory
+  # names it (GHSA advisory database, checked 2026-12-10). 2.1.7 (2026-07-28)
+  # is the newest release. EXACT pin: native code in the process that holds
+  # the keys, so a bump is a reviewed change. Its install script compiles the
+  # binding with node-gyp; `allowBuilds` below keeps that off, and the
+  # adapter's `binding` target builds it where it is used.
+  pkcs11js: '2.1.7'
   # JSON Schema 2020-12 validation in the Interaction API contract's tests
   # (#590): the OpenAPI document against the official OpenAPI 3.1 schema, every
   # step example against its step's schema, and every schema compiled in strict
@@ -690,7 +705,11 @@ catalog:
   fastify: '^5.12.7'
   fastify-plugin: '^6.0.1'
   fastify-type-provider-zod: '^7.0.0'
-  ioredis: '^5.11.1'
+  # Major bump 5 -> 6 (#799). 6.x opens each connection with `HELLO 3` (RESP3,
+  # falling back to RESP2 on a server without it) and keeps the RESP2 reply
+  # shapes by default; createRedisConnection in libs/infra/cache records what
+  # that means for the client QAuth builds and the Lua scripts it runs.
+  ioredis: '^6.1.1'
   jose: '^6.2.12'
   # Major bump 9 -> 10 for five advisories, all fixed only on the 10.x line (no
   # 9.x backport): addressparser quadratic DoS (GHSA-prgh-xp8r-p3m5,
@@ -742,16 +761,18 @@ catalog:
   zod: '^4.6.7'
   zxcvbn: '^4.4.2'
   # One Vite for every consumer: the apps, vitest (a peer, from 5.1 on; see
-  # `vitest` above) and the docs site's astro, which asks for '^8.3.6' from
-  # 7.4.8 on. 8.3.7 fixes GHSA-p4f5-76q4-ffq7 (critical, CVE-2026-140097,
+  # `vitest` above) and the docs site's astro, which asks for '^8.4.0' from
+  # 7.4.14 on (see `astro` below). 8.3.7 and every later release fix
+  # GHSA-p4f5-76q4-ffq7 (critical, CVE-2026-140097,
   # a vitejs/vite repository advisory that the advisory database does not
   # carry, so neither `pnpm audit` nor Dependabot reports it): one request
   # to `/@id/__vite-browser-external:<payload>` runs code in, or reads files
   # outside `server.fs.allow` from, a dev server it can reach, as the
   # developer portal's in docker-compose.dev.yml is (`--host 0.0.0.0`).
-  # 8.3.8 is the newest 8.3 patch a week old. Its Rolldown ('~1.2.18')
-  # and astro 7.4.12's ('~1.2.16') are the same 1.2 line, so one copy.
-  vite: '8.3.8'
+  # 8.4.1 is the newest release a week old (8.4.2 is not). Its Rolldown
+  # ('~1.3.4') and astro 7.4.14's ('~1.3.4') are the same 1.3 line, so one
+  # copy.
+  vite: '8.4.1'
   '@vitejs/plugin-react': '6.1.2'
   '@nx/vite': '24.0.1'
   '@nx/web': '24.0.1'
@@ -817,25 +838,34 @@ catalog:
   '@terrazzo/parser': '^2.10.0'
   # docs.qauth.dev (Astro + Starlight, #347). Pinned exact — this pairing is
   # deliberate (Starlight 0.42 requires Astro ^7.2.10), so a routine catalog
-  # bump must move both together, not drift independently. 7.4.7 is the
-  # floor: it fixes GHSA-r3h5-4585-7x3w (the @astrojs/node image endpoint
-  # reads files from a case-variant sibling of the output directory) and
-  # carries 7.4.5's fix of GHSA-mh32-jxcr-mh9f (XSS through attribute
-  # injection in dynamic tag names), as well as the 7.3.x fixes of
-  # GHSA-98hj-9722-w3j8 and GHSA-mpr7-6m5w-76rw. None is reachable from this
-  # static site: it has no server adapter, renders only the repository's own
-  # content and uses no View Transitions. 7.4.12 rather than 7.4.13, the newest
-  # release a week old: 7.4.13 fixes no advisory, and asks for Rolldown
-  # '~1.3.2' beside its Vite's '~1.2.18', two lines of the bundler in one
-  # build. 7.4.12's `vite` is '^8.3.6', which the workspace's `vite` above
-  # meets, so no second Vite line.
-  astro: '7.4.12'
-  '@astrojs/starlight': '0.42.6'
+  # bump must move both together, not drift independently. Starlight 0.42.11
+  # is the newest 0.42 release; 0.43 is the next minor, a change of its own.
+  # 7.4.14 is the floor: it fixes GHSA-r7x2-725f-h4m9 (XSS through object
+  # values rendered unescaped in JSX and MDX elements), GHSA-c335-jqf9-8wmc
+  # (XSS through a data URI with an allow-listed host in the image endpoint)
+  # and GHSA-3285-4h5r-3q5x (middleware sees a different action than runs
+  # when its name is percent-encoded twice), withastro/astro repository
+  # advisories the advisory database did not carry yet when this pin was set.
+  # It carries the earlier fixes too: GHSA-r3h5-4585-7x3w (7.4.7),
+  # GHSA-mh32-jxcr-mh9f (7.4.5), GHSA-98hj-9722-w3j8 and GHSA-mpr7-6m5w-76rw
+  # (7.3.x). None is reachable from this static site: it has no server
+  # adapter, image endpoint or actions, renders only the repository's own
+  # content and uses no View Transitions. 7.4.14 asks for `vite` '^8.4.0' and
+  # Rolldown '~1.3.4'; the workspace's `vite` above meets both on the same
+  # Rolldown line, so one copy of each. 7.5.0 is not a week old.
+  astro: '7.4.14'
+  '@astrojs/starlight': '0.42.11'
   # Astro 7.4 renders Markdown with Sätteri by default and no longer installs the
   # unified pipeline. `markdown.remarkPlugins` in astro.config.mjs (the record
   # link rewriter, #356) runs only on that pipeline, so the site declares it;
   # astro and Starlight 0.42 both list it as an optional peer (`^7.3.0`).
-  '@astrojs/markdown-remark': '7.3.2'
+  # 7.3.10, the newest 7.3 release a week old, asks for
+  # @astrojs/internal-helpers '^0.13.2' and @astrojs/prism '^4.1.2', which
+  # resolve to the fixed 0.13.3 (GHSA-c335-jqf9-8wmc, with astro 7.4.14 above)
+  # and 4.1.2 (GHSA-ff38-p3qj-4pmf, code in a language Prism does not know
+  # rendered as HTML). 7.3.2 pinned 0.12.0 and 4.0.2, both affected. The site
+  # highlights code with Expressive Code, not Prism, and has no images.
+  '@astrojs/markdown-remark': '7.3.10'
   # `astro check` (Task 1 fix round 1, #347) — the real type-checking story
   # for an Astro project: it type-checks `.astro` and MDX content through
   # Astro's own language server, which `tsc --emitDeclarationOnly` (the
@@ -860,6 +890,10 @@ allowBuilds:
   cpu-features: false
   esbuild: true
   nx: true
+  # Compiled on demand by keys-pkcs11's `binding` target, not at every
+  # install: no image or job that does not use an HSM needs a C++ toolchain
+  # for it (libs/keys/pkcs11/README.md).
+  pkcs11js: false
   protobufjs: true
   ssh2: true
   unrs-resolver: true

@@ -598,10 +598,15 @@ services:
       # not available. A deployment sets the realm's public origin. No sign-in
       # reaches this app in this file anyway: INTERACTION_UI_ENABLED is off.
       INTERACTION_API_URL: ${CEREMONY_INTERACTION_API_URL:-http://auth-server:3000}
-      # The address of a reverse proxy in front of the app, whose
-      # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
-      # no proxy. Bare form: omitted when unset (see the auth-server's map).
-      CEREMONY_TRUST_PROXY:
+      # The address of the reverse proxy in front of the app, whose
+      # X-Forwarded-* headers it believes. Single addresses only. By default
+      # the `proxy` service's fixed address (<prefix>.20, which no other
+      # container can take, see `networks:`), so the app sees each browser's
+      # own address and counts its step reads apart: trusting the proxy
+      # nobody runs changes nothing. Without it, every browser behind the
+      # proxy has the proxy's address and shares one step-read limit, which
+      # one client can spend for all.
+      CEREMONY_TRUST_PROXY: ${CEREMONY_TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.20}
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 256m
     restart: unless-stopped
@@ -623,6 +628,56 @@ services:
       retries: 3
     networks:
       - qauth-network
+
+  # The reference reverse proxy (#575, deploy/reference/proxy): the realm
+  # origin's front, which sends /ui/* to the ceremony app with QAuth's cookies
+  # stripped and its security headers set, and every other path to the
+  # auth-server. QAuth's rules (nginx.conf, qauth/) are mounted from the
+  # checkout unchanged; the three site files and the certificate are yours.
+  #
+  # Started only with `docker compose --profile proxy up -d`, once these hold
+  # (operate/reverse-proxy in the docs):
+  # - ./proxy/site holds your copies of deploy/reference/proxy/site/*.conf,
+  #   with your realm hosts in realms.conf, and ./proxy/certs holds
+  #   fullchain.pem and privkey.pem for them (both directories are ignored by
+  #   git; QAUTH_PROXY_SITE_DIR and QAUTH_PROXY_CERTS_DIR name others);
+  # - TRUST_PROXY in .env names this proxy's address beside the portal's:
+  #   172.30.80.10,172.30.80.20 by default; the ceremony-app's
+  #   CEREMONY_TRUST_PROXY names it already (172.30.80.20 by default);
+  # - the auth-server's and the ceremony-app's published ports are taken away
+  #   (`ports: !reset []` in an override file), or a client reaches them
+  #   around every rule here.
+  # Then check it from outside: node scripts/check-proxy.mjs https://<realm host>.
+  proxy:
+    profiles: ['proxy']
+    image: nginx:1.30-alpine
+    container_name: qauth-proxy
+    volumes:
+      - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/reference/proxy/qauth:/etc/nginx/qauth:ro
+      - ${QAUTH_PROXY_SITE_DIR:-./proxy/site}:/etc/nginx/site:ro
+      - ${QAUTH_PROXY_CERTS_DIR:-./proxy/certs}:/etc/nginx/certs:ro
+    # Bounded memory, and back up after a crash or an out-of-memory kill.
+    mem_limit: 128m
+    restart: unless-stopped
+    # IPv4 alone, as the reference configuration listens: a client that Docker
+    # relays from IPv6 would reach nginx from the network's gateway, and every
+    # such client would share one address in TRUST_PROXY's forwarded chain, and
+    # so one rate limit.
+    ports:
+      - '0.0.0.0:443:443'
+    # nginx resolves the upstream names once, at start, and neither upstream
+    # has a fixed address: restart the proxy after recreating either.
+    depends_on:
+      auth-server:
+        condition: service_healthy
+      ceremony-app:
+        condition: service_healthy
+    networks:
+      qauth-network:
+        # A fixed address, so the auth-server's TRUST_PROXY can name it (see
+        # `networks:` below).
+        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.20
 
   # The account console (#573): the console of a signed-in person's own account. Sign-in
   # is not set up yet, so every page but the signed-out one redirects to it.

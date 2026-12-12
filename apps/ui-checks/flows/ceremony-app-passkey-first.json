@@ -1,0 +1,16 @@
+{
+  "page": "ceremony-app/sign-up",
+  "description": "A registration that starts with a passkey, with JavaScript off (#644, #655): the page offers the address beside the passkey, and the address form answers the address step, which leads to the code step a new and a held address both reach.",
+  "steps": [
+    { "goto": "/ui/interaction/cGFzc2tleS1maXJzdC1zaWduLXVwLWludGVyYWN0aW8" },
+    { "expect": { "heading": "Create your account" } },
+    { "fill": { "label": "Email address", "value": "alice@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/c2lnbi11cC1jb2RlLWhlbGQtYWRkcmVzcy1pbnRlci0",
+        "heading": "Check your email"
+      }
+    }
+  ]
+}

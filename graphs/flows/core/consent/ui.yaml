@@ -1,0 +1,273 @@
+# The consent screen (CER-08, #630; ADR-020 §3 and §5, ADR-019 Decision 6): the consent step of this flow, as the
+# reference ceremony app draws it (apps/ceremony-app/src/screens/consent). Written with the screen, before its visual
+# baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - The page works without JavaScript (script: optional): Allow and Deny are two submit buttons of one form that posts
+#   straight to the Interaction API with the step's CSRF value and "Remember this decision". The page's script only
+#   names the signed-in account, from the personal-data read (showingPersonal), which the page cannot read without it.
+# - The client block comes first, and its first text says who the client is: the verified domain, in its ASCII
+#   (xn--) form with the registrable part highlighted, or "Unverified app". Where the code goes follows it, then the
+#   name the client declared, marked as given by the app: never first, never alone, never in the heading. No logo:
+#   none is loaded from a URL a client supplied. Every value from the read is drawn as text.
+# - Drawn per item of the step's data (repeat), each where the data holds it: a scope's sensitive and dangerous
+#   marks, the note under a list that holds a dangerous scope, the resources the request named or else the audience
+#   the operator configured, or else the line that only the app can use the access, and the line for a list with no
+#   scope. The declared name is drawn only when the client declared one.
+# - Not drawn, because this flow has no state or variable that says when the read offers them: "Not you? Sign out"
+#   (the identifier step) and "Use another account" (add_account), which the Interaction API offers beside the step
+#   (#619). The screen draws each only while the read offers it.
+# - Drawn by the screen but not by this flow: a federation client (its entity id and trust marks), whose display no
+#   server builds yet, and the device grant's consent (PRO-36, #661), whose display names no redirect.
+schema: delurio-graph/0
+kind: ui
+id: core.consent
+flow: core.consent
+status: proposed
+title: The consent screen
+catalog: catalog/en.json
+locales: [en]
+samples:
+  domain: notes.example.com
+  host: notes.example.com
+  scheme: com.example.notes
+  name: Example Notes
+  identifier: alice@example.com
+  scope: Read your notes
+  resource: https://api.notes.example.com/
+  audience: https://api.example.com
+  duration: 30 days
+task: { key: Consent.task }
+changes: { key: Consent.changes }
+
+nodes:
+  consentPage:
+    type: page
+    component: Page
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.heading }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+  # The client block, in this order.
+  verifiedDomain:
+    type: text
+    component: Text
+    text: { key: Consent.domain, params: { domain: domain } }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: verifiedClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  verifiedBy:
+    type: text
+    component: Text
+    text: { oneOf: [Consent.verified.cimd, Consent.verified.admin] }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: verifiedClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  sharedHostingNote:
+    type: alert
+    component: Alert
+    role: note
+    text: { key: Consent.sharedHosting }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: sharedHostingClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  unverifiedLead:
+    type: text
+    component: Text
+    text: { key: Consent.unverified.title }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: unverifiedClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  unverifiedNote:
+    type: alert
+    component: Alert
+    role: note
+    text: { key: Consent.unverified.description }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: unverifiedClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  redirectLine:
+    type: text
+    component: Text
+    text: { oneOf: [Consent.redirect.host, Consent.redirect.thisDevice, Consent.redirect.app] }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  thisDeviceWarning:
+    type: alert
+    component: Alert
+    role: note
+    text: { key: Consent.redirect.thisDeviceWarning }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: loopbackRedirect
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  declaredName:
+    type: text
+    component: Text
+    text: { key: Consent.declaredName, params: { name: name } }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+  newClientBadge:
+    type: alert
+    component: Alert
+    role: note
+    name: { key: Consent.newClient }
+    text: { key: Consent.newClient.description }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    when: newClient
+    source: apps/ceremony-app/src/screens/consent/client-block.tsx
+
+  # Shown once the script has read who is signed in; without JavaScript the page cannot say.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: Consent.account, params: { identifier: identifier } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # In QAuth's own words, from the step's typed agent member alone (ADR-014 §11).
+  agentNote:
+    type: alert
+    component: Alert
+    role: note
+    name: { key: Consent.agent }
+    text: { oneOf: [Consent.agent.untilRevoked, Consent.agent.lifespan] }
+    in: [showingStepForAgent, showingPersonal]
+    when: agentClient
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+  scopesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.scopes.heading }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  scopeList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: scopesHeading }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  scopeItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: Consent.scope, params: { scope: scope } }
+    repeat: params.scopes
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # On each scope the read marks dangerous, in words and not by colour alone.
+  dangerousMark:
+    type: text
+    component: Text
+    text: { key: Consent.scope.dangerous }
+    repeat: params.scopes
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # On each other scope the realm flags as sensitive.
+  sensitiveMark:
+    type: text
+    component: Text
+    text: { key: Consent.scope.sensitive }
+    repeat: params.scopes
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  dangerousNote:
+    type: text
+    component: Text
+    text: { key: Consent.scope.dangerousNote }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+  audienceHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Consent.audience.heading }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  # The resources the request named, or else the audience the operator configured: one list, of one or the other.
+  audienceList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: audienceHeading }
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  resourceItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: Consent.resource, params: { resource: resource } }
+    repeat: params.resources
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  audienceItem:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: Consent.audience, params: { audience: audience } }
+    repeat: params.audience
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+  # Checked as the step's remember_default says, which the start sets to true.
+  rememberBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Consent.remember }
+    checked: true
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  denyButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Consent.deny }
+    text: { key: Consent.deny }
+    emits: ANSWER
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+  allowButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Consent.allow }
+    text: { key: Consent.allow }
+    emits: ANSWER
+    in: [showingStep, showingStepForAgent, showingPersonal]
+    source: apps/ceremony-app/src/screens/consent/consent-screen.tsx
+
+edges:
+  - { labelledBy: [scopeList, scopesHeading] }
+  - { labelledBy: [audienceList, audienceHeading] }
+  - { triggers: [allowButton, checkingAnswer] }
+  - { triggers: [denyButton, checkingAnswer] }
+
+rules:
+  - id: who-asks-first
+    rule: >-
+      The client block's first text says who the client is: its verified domain in ASCII form, or that it is
+      unverified. The name the client declared comes after where the code goes, marked as given by the app, and never
+      first or alone (ADR-019 Decision 6).
+  - id: no-client-markup-or-logo
+    rule: >-
+      Every value from the read is drawn as text, with control and bidirectional characters written out, and nothing
+      is loaded from a URL the client supplied.
+  - id: deny-is-a-choice
+    rule: >-
+      Deny is a submit button of the same form and size as Allow, always shown and never disabled.
+  - id: works-without-javascript
+    rule: >-
+      Allow and Deny post a plain HTML form with the step's CSRF value; the page's script only names the signed-in
+      account (ADR-020 §5 criterion 5).

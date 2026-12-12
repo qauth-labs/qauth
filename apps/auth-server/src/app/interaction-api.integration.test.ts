@@ -24,6 +24,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 
 /**
  * THE INTERACTION API ON A REAL REDIS AND POSTGRES (#616, ADR-019 Decision 6).
@@ -37,7 +38,10 @@ import {
  * 403 before the engine runs (spied on the repository and the hasher the
  * engine uses); a used value and the value of another step are refused; a
  * cross-site request is refused; a plain HTML form signs in over HTTP and ends
- * in 303; and no request field moves the redirect. It also proves #982's: a
+ * on the page of the realm origin that leads on to the client (#619); and no
+ * request field moves the redirect. A known and an unknown address read the
+ * same after the identifier answer and after a wrong password (#619, ADR-017
+ * Decision 4). It also proves #982's: a
  * caller whose address is not in CEREMONY_APP_PEERS spends one address budget
  * on step reads, random ids included, and a listed peer's reads each keep the
  * budget of their interaction.
@@ -289,7 +293,7 @@ describe('the Interaction API (#616, real containers)', () => {
     return Number(rows[0]?.count ?? 0);
   }
 
-  it('signs in with a plain HTML form over HTTP and ends in 303, with no JavaScript', async () => {
+  it('signs in with a plain HTML form over HTTP and ends on the page that leads to the client, with no JavaScript', async () => {
     const browser = new Browser(port);
     const id = await browser.start();
 
@@ -307,8 +311,9 @@ describe('the Interaction API (#616, real containers)', () => {
       csrf: (await browser.read(id)).csrf,
       password: E2E_PASSWORD,
     });
-    expect(password.status, password.body).toBe(303);
-    const location = new URL(String(password.headers.location));
+    // The redirect leaves the realm origin: a page of the realm origin leads
+    // on to it, since `form-action 'self'` would block a 303 there (#619).
+    const location = new URL(leavePageTarget(password));
     expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
@@ -327,7 +332,7 @@ describe('the Interaction API (#616, real containers)', () => {
       { type: PASSWORD, csrf: (await browser.read(id)).csrf, password: E2E_PASSWORD },
       { origin: 'null', 'sec-fetch-site': 'same-origin' }
     );
-    expect(response.status, response.body).toBe(303);
+    leavePageTarget(response);
     expect(browser.cookies.get(SESSION_COOKIE)).toBeTruthy();
   });
 
@@ -450,8 +455,7 @@ describe('the Interaction API (#616, real containers)', () => {
       'answer',
       query
     );
-    expect(signedIn.status, signedIn.body).toBe(303);
-    const location = new URL(String(signedIn.headers.location));
+    const location = new URL(leavePageTarget(signedIn));
     expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
@@ -465,11 +469,79 @@ describe('the Interaction API (#616, real containers)', () => {
       { origin: ORIGIN, 'sec-fetch-site': 'same-origin' },
       'cancel'
     );
-    expect(cancelled.status).toBe(303);
-    const location = new URL(String(cancelled.headers.location));
+    const location = new URL(leavePageTarget(cancelled));
     expect(location.searchParams.get('error')).toBe('access_denied');
     expect(location.searchParams.get('state')).toBe(AUTHORIZE_REQUEST.state);
     expect(location.searchParams.get('iss')).toBe(ORIGIN);
+  });
+
+  describe('a known and an unknown address read the same (ADR-017 Decision 4, #619)', () => {
+    /** An address no account has. */
+    const UNKNOWN = 'nobody-here@example.com';
+
+    /**
+     * A step read as the screen sees it, without what differs between any
+     * two interactions: the CSRF value, the expiry and the trace id.
+     */
+    async function screenOf(id: string): Promise<Record<string, unknown>> {
+      const read = await new Browser(port).send('GET', `${INTERACTION_API_PREFIX}/${id}`);
+      expect(read.status, read.body).toBe(200);
+      const view = JSON.parse(read.body) as Record<string, unknown>;
+      delete view['csrf'];
+      delete view['expiresAt'];
+      delete view['trace_id'];
+      return view;
+    }
+
+    /**
+     * Drive the real engine for `address`: the identifier answer, then a
+     * wrong password, each a form post. Answers what each answer got, its
+     * interaction id written as `<id>`, and the screen after it.
+     */
+    async function walk(address: string) {
+      const browser = new Browser(port);
+      const id = await browser.start();
+      const answered = await browser.post(id, {
+        type: IDENTIFIER,
+        csrf: (await browser.read(id)).csrf,
+        login_hint: address,
+      });
+      const afterIdentifier = await screenOf(id);
+      const refused = await browser.post(id, {
+        type: PASSWORD,
+        csrf: (await browser.read(id)).csrf,
+        password: 'not the password of anyone',
+      });
+      const afterPassword = await screenOf(id);
+      const answer = (response: Answer) => ({
+        status: response.status,
+        location: String(response.headers.location).replace(id, '<id>'),
+      });
+      return {
+        identifier: answer(answered),
+        afterIdentifier,
+        password: answer(refused),
+        afterPassword,
+        signedIn: browser.cookies.has(SESSION_COOKIE),
+      };
+    }
+
+    it('after the identifier answer and after a wrong password, apart from csrf, expiry and ids', async () => {
+      const known = await walk(EMAIL);
+      const unknown = await walk(UNKNOWN);
+
+      // The real engine went on to the password step for both, with the
+      // same alternatives ("Not you?" included), and refused both passwords
+      // with the same error.
+      expect(known.afterIdentifier).toMatchObject({ step: PASSWORD });
+      expect(known.afterPassword).toMatchObject({ step: PASSWORD, error: 'invalid_credentials' });
+      expect(known.identifier).toEqual({
+        status: 303,
+        location: `${ORIGIN}${CEREMONY_PAGE_PREFIX}<id>`,
+      });
+      expect(unknown).toEqual(known);
+      expect(known.signedIn).toBe(false);
+    });
   });
 
   /** A step read with no cookie, as the ceremony app's server makes it, from 127.0.0.1. */

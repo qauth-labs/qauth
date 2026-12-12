@@ -87,3 +87,74 @@ services:
         - action: sync
           path: ./tsconfig.base.json
           target: /app/tsconfig.base.json
+
+  # The reference ceremony app (#618) on the Vite dev server, under /ui/ as in
+  # production: a page reloads with each change to the app or to libs/. The
+  # dev server runs the built server's request handler around its pages
+  # (src/server.tsx), so a page request with a QAuth cookie is still refused,
+  # and it reads each step from the INTERACTION_API_URL of docker-compose.yml.
+  # Vite answers its own files (/ui/@vite/, /ui/@fs/, the sources) before that
+  # handler, and CEREMONY_TRUST_PROXY applies to the built server alone: in
+  # dev, every browser shares one step-read limit. Its forms post to the auth
+  # server on the page's own origin, so a sign-in runs through the reference
+  # proxy (`--profile proxy`, deploy/reference/proxy), whose `/ui/` route sends
+  # the pages here.
+  ceremony-app:
+    build:
+      context: .
+      dockerfile: apps/ceremony-app/Dockerfile.dev
+    command: ['pnpm', 'nx', 'dev', 'ceremony-app', '--', '--host', '0.0.0.0', '--port', '3000']
+    # The dev containers also run Nx and the Vite dev server; the production
+    # memory limit in docker-compose.yml does not apply here.
+    mem_limit: !reset null
+    environment:
+      NODE_ENV: development
+      # Fix for NX finding config in monorepo structure inside container
+      NX_DAEMON: 'false'
+      # The realm hosts the reference proxy sends here (its `server_name`),
+      # comma-separated, e.g. `auth.example.com,login.example.org`. Vite's dev
+      # server answers a page only for localhost and IP addresses unless told
+      # more hosts, and refuses a realm host's page with 403. Never `true`:
+      # the host check keeps other sites from reading the dev server.
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: ${CEREMONY_DEV_ALLOWED_HOSTS:-}
+    healthcheck:
+      # The dev server serves /ui/ alone, not /health: the error page renders
+      # without reaching the Interaction API.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/ui/error').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      start_period: 60s
+    develop:
+      watch:
+        # Sync source code changes immediately (Hot Reload)
+        - action: sync
+          path: ./apps/ceremony-app
+          target: /app/apps/ceremony-app
+          ignore:
+            - node_modules
+            - dist
+        - action: sync
+          path: ./libs
+          target: /app/libs
+          ignore:
+            - node_modules
+            - dist
+
+        # Sync config files but DO NOT trigger full rebuilds automatically.
+        # If dependencies change, run: docker compose down && docker compose up --build
+        - action: sync
+          path: ./package.json
+          target: /app/package.json
+        - action: sync
+          path: ./pnpm-lock.yaml
+          target: /app/pnpm-lock.yaml
+        - action: sync
+          path: ./nx.json
+          target: /app/nx.json
+        - action: sync
+          path: ./tsconfig.base.json
+          target: /app/tsconfig.base.json

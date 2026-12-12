@@ -1,6 +1,6 @@
 import { INTERACTION_API_VERSION } from './identifiers';
 import type { JsonSchema } from './schema-kit';
-import type { StepDefinition } from './step-definition';
+import { type StepDefinition, switchAnswerSchema } from './step-definition';
 
 /**
  * One JSON Schema (draft 2020-12) per step: the step's params, answer fields,
@@ -8,7 +8,9 @@ import type { StepDefinition } from './step-definition';
  *
  * The file's own schema describes the whole step as one record, `{ type,
  * params, answer, personal, error?, amr }`, and each part is a `$def`
- * addressable as `<file>#/$defs/answer` and so on. The record is the shape of
+ * addressable as `<file>#/$defs/answer` and so on; the `identifier` step,
+ * which is also the account switch (#619), adds `<file>#/$defs/switchAnswer`,
+ * and its record's answer is either. The record is the shape of
  * the step's test vector, and every part is reachable from the root, so the
  * stable-surface check compares all of them. Every reference points at the
  * file's own `$defs`, as the stable-surface registry requires of a JSON Schema
@@ -44,6 +46,9 @@ export function stepRecordExample(step: StepDefinition) {
 /** The JSON Schema file of one step. */
 export function stepJsonSchema(step: StepDefinition): JsonSchema {
   const hasErrors = step.errors.length > 0;
+  // A step that is also the account switch (#619): the record's answer is
+  // the step's own, or the switch's.
+  const switchAnswer = switchAnswerSchema(step);
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     $id: `${CONTRACT_BASE_URL}${stepSchemaFile(step)}`,
@@ -54,7 +59,10 @@ export function stepJsonSchema(step: StepDefinition): JsonSchema {
     properties: {
       type: { const: step.urn, description: 'The step name.' },
       params: { $ref: '#/$defs/params' },
-      answer: { $ref: '#/$defs/answer' },
+      answer:
+        switchAnswer === undefined
+          ? { $ref: '#/$defs/answer' }
+          : { anyOf: [{ $ref: '#/$defs/answer' }, { $ref: '#/$defs/switchAnswer' }] },
       personal: { $ref: '#/$defs/personal' },
       ...(hasErrors ? { error: { $ref: '#/$defs/error' } } : {}),
       amr: { $ref: '#/$defs/amr' },
@@ -64,6 +72,7 @@ export function stepJsonSchema(step: StepDefinition): JsonSchema {
     $defs: {
       params: { ...step.params, examples: [step.example.step.params] },
       answer: withExamples(step.answer, step.example.answer),
+      ...(switchAnswer === undefined ? {} : { switchAnswer: withExamples(switchAnswer, {}) }),
       personal: withExamples(step.personal, step.example.personal ?? {}),
       ...(hasErrors
         ? {

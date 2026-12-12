@@ -379,9 +379,10 @@ the Interaction API off serves, offers neither.
 ## The ceremony app's error page
 
 Some endings leave no interaction for a ceremony page to read: an upstream
-provider's callback whose interaction is gone, and the pages an
-[RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) ends on. A
-realm may name a page of its ceremony app for them, in its
+provider's callback whose interaction is gone, an authorization request refused
+before any sign-in whose answer cannot go back to the client (#708), and the
+pages an [RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) ends
+on. A realm may name a page of its ceremony app for them, in its
 [`ceremonyApp.errorPage`](/reference/realm-policies/#ceremonyapp) policy
 (#1106). The value is a path on the realm's own origin under `/ui/`, which the
 ceremony app serves as it serves `/ui/interaction/{id}`, such as `/ui/error`;
@@ -402,20 +403,27 @@ auth server's own pages.
 With it set, the auth server answers `303 See Other` to the page and renders
 none of its own:
 
-| Ending                                                                                                            | Query                                                         |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| An upstream provider's callback with no interaction left                                                          | `code=interaction_expired`, `trace_id`                        |
-| A refused sign-out request (a return URI the app did not register, a client that is not the hint's audience, ...) | `code=logout_refused`, `trace_id`                             |
-| A sign-out with no app to send the browser back to, or an app the operator did not set up                         | `code=logout_finished`, `trace_id`, `signed_out=true`, `host` |
-| The sign-out status page, `/oauth/end-session/status`                                                             | `code=logout_finished`, `trace_id`, `signed_out=true\|false`  |
+| Ending                                                                                                            | Query                                                                  |
+| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| An upstream provider's callback with no interaction left                                                          | `code=interaction_expired`, `trace_id`                                 |
+| An authorization request refused for its client (unknown, disabled, not registered for the code flow, ...)        | `code=authorization_refused`, `trace_id`, `reason=client`              |
+| An authorization request refused for its `redirect_uri` (not registered, or not permitted for the environment)    | `code=authorization_refused`, `trace_id`, `reason=request`             |
+| A refused sign-out request (a return URI the app did not register, a client that is not the hint's audience, ...) | `code=logout_refused`, `trace_id`                                      |
+| A sign-out with no app to send the browser back to, or an app the operator did not set up                         | `code=logout_finished`, `trace_id`, `signed_out=true`, `host`          |
+| A sign-out of every account on the browser, with no app to send the browser back to                               | `code=logout_finished`, `trace_id`, `signed_out=true`, `accounts=all`  |
+| A sign-out of one of the browser's accounts while another stays, with no app to send the browser back to          | `code=logout_finished`, `trace_id`, `signed_out=false`, `accounts=one` |
+| The sign-out status page, `/oauth/end-session/status`                                                             | `code=logout_finished`, `trace_id`, `signed_out=true\|false`           |
 
 `host` is the app's host, for an app the operator did not set up whose return
 URI is a web URL: text for the page to show, never a link. Anyone can write the
 same URL, so the page treats every member of the query as display data, builds
 no link or redirect from any of them, and reads no interaction. The
 [Interaction API reference](/reference/interaction-api/#error-page) holds the
-codes and the rules a page that serves them follows. The confirmation step of
-the sign-out, drawn as a plain form while the Interaction API is off, stays.
+codes and the rules a page that serves them follows. The reference ceremony
+app's `/ui/error` shows a page of its own for each of these codes, with the
+trace id and a button that copies it, and the confirmation step of the
+sign-out ("Sign out of this account?") when the Interaction API is on; while it
+is off, the auth server's plain form stays.
 
 ## `/ui/resume/{handle}`
 

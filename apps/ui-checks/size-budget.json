@@ -1,11 +1,111 @@
 {
   "pages": {
-    "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 },
-    "ceremony-app/error/pseudo-locale": {
+    "ceremony-app/challenge": { "transferBytes": 128000, "scriptBytes": 1752, "requests": 8 },
+    "ceremony-app/challenge/failed": {
+      "transferBytes": 128000,
+      "scriptBytes": 1752,
+      "requests": 10
+    },
+    "ceremony-app/code": { "transferBytes": 128000, "scriptBytes": 2912, "requests": 9 },
+    "ceremony-app/code/expired": { "transferBytes": 128000, "scriptBytes": 2912, "requests": 11 },
+    "ceremony-app/code/pseudo-locale": {
       "transferBytes": 163840,
-      "scriptBytes": 1024,
+      "scriptBytes": 2912,
+      "requests": 10
+    },
+    "ceremony-app/code/refused": { "transferBytes": 128000, "scriptBytes": 2912, "requests": 11 },
+    "ceremony-app/consent": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/consent/agent": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/federation": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
       "requests": 9
     },
-    "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 1024, "requests": 6 }
+    "ceremony-app/consent/shared-hosting": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/consent/unverified": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 8
+    },
+    "ceremony-app/error": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 },
+    "ceremony-app/error/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1440,
+      "requests": 10
+    },
+    "ceremony-app/error/signed-out-pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1440,
+      "requests": 10
+    },
+    "ceremony-app/new-password": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/new-password/blocklisted": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/new-password/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/new-password/too-long": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/new-password/too-short": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/new-password/too-weak": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/password": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/password/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/password/refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 2120,
+      "requests": 10
+    },
+    "ceremony-app/sign-out": { "transferBytes": 128000, "scriptBytes": 1560, "requests": 8 },
+    "ceremony-app/sign-out/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1560,
+      "requests": 9
+    },
+    "ceremony-app/sign-up": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/sign-up/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/start": { "transferBytes": 128000, "scriptBytes": 2120, "requests": 8 },
+    "ceremony-app/start/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 2120,
+      "requests": 9
+    },
+    "ceremony-app/unknown-step": { "transferBytes": 128000, "scriptBytes": 1440, "requests": 7 }
   }
 }

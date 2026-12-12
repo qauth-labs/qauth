@@ -25,6 +25,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import type { BackgroundTasks } from './helpers/background-tasks';
 import type { InteractionEngines } from './helpers/interaction-engines';
 
@@ -329,10 +330,11 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     expect(identified.statusCode, identified.body).toBe(303);
     const signedIn = await answer(signIn, PASSWORD, { password: E2E_PASSWORD });
     expect(signedIn.statusCode, signedIn.body).toBe(303);
-    // The passkey cannot be asked for here: the code is the one way on.
+    // The passkey cannot be asked for here: the code is the one way on,
+    // beside "Not you?", which signs out (#619).
     const view = await read(id);
     expect(view.step).toBe(RECOVERY_CODE);
-    expect(view.alternatives ?? []).toEqual([]);
+    expect(view.alternatives ?? []).toEqual([IDENTIFIER]);
     return signIn;
   }
 
@@ -353,16 +355,19 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     expect((await read(signIn.id)).step).toBe(RECOVERY_CODE);
   }
 
-  /** The code a finished interaction's redirect carries, through consent if asked. */
+  /**
+   * The code a finished interaction's redirect carries, through consent if
+   * asked: a `303` to the consent's ceremony page, or the page that leaves
+   * the realm origin for the client (#619).
+   */
   async function codeOf(signIn: SignIn, response: LightMyRequestResponse): Promise<string> {
-    let location = String(response.headers['location']);
+    let location = formAnswerTarget(response);
     if (!location.startsWith(REDIRECT_URI)) {
       const path = locationOf(response);
       const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
       const allowed = await answer({ ...signIn, id: consentId }, CONSENT, { decision: 'allow' });
-      expect(allowed.statusCode, allowed.body).toBe(303);
-      location = String(allowed.headers['location']);
+      location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
@@ -443,7 +448,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     const done = await answer(signIn, RECOVERY_CODE, {
       recovery_code: first.toUpperCase().replaceAll('-', ' '),
     });
-    expect(done.statusCode, done.body).toBe(303);
     // The sign-in proved the password alone: no value for the code, and
     // never mfa. The session it starts says it took a code (#663), where the
     // account API's fresh-authentication guard reads it.
@@ -499,7 +503,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     ]);
     const signIn = await atRecoveryCodeStep(IP_A, ACCOUNT_AUDIENCE);
     const done = await answer(signIn, RECOVERY_CODE, { recovery_code: codes[0] as string });
-    expect(done.statusCode, done.body).toBe(303);
     const tokens = await exchange(await codeOf(signIn, done), signIn.verifier);
     expect(tokens.statusCode, tokens.body).toBe(200);
 
@@ -577,7 +580,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     expect(refused.statusCode, refused.body).toBe(303);
     expect(await read(signIn.id)).toMatchObject({ error: 'invalid_credentials' });
     const done = await answer(signIn, RECOVERY_CODE, { recovery_code: fresh[0] as string });
-    expect(done.statusCode, done.body).toBe(303);
     await codeOf(signIn, done);
     expect(await eventsOf(USED_EVENT, userId)).toEqual([{ remaining: 9 }]);
   });
@@ -628,7 +630,6 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
     // After it the right code is taken, and the count is gone.
     now += 2_000;
     const done = await answer(c, RECOVERY_CODE, { recovery_code: right });
-    expect(done.statusCode, done.body).toBe(303);
     await codeOf(c, done);
     expect(await failures(userId)).toBeNull();
     expect(await eventsOf(USED_EVENT, userId)).toEqual([{ remaining: 9 }]);

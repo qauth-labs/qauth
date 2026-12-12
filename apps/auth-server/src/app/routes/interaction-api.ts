@@ -43,6 +43,7 @@ import {
   type ConsentAnswer,
   finishAuthorization,
   finishConsent,
+  switchedSignInStep,
 } from '../helpers/authorization-interaction';
 import {
   cancelLogout,
@@ -54,12 +55,14 @@ import {
   answerInteraction,
   cancelInteraction,
   continueAtStep,
+  type InteractionAnswerTarget,
   type InteractionDecision,
   type InteractionState,
   type InteractionView,
   readInteractionPersonalData,
   readInteractionStep,
   refuseForbidden,
+  switchInteractionUser,
 } from '../helpers/interaction';
 import {
   createInteractionEngines,
@@ -71,6 +74,8 @@ import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { restartNoticeOf } from '../helpers/interaction-outcomes';
 import type { InteractionStep } from '../helpers/interaction-record';
 import { eventClientIdOf, interactionIdHash, isInteractionId } from '../helpers/interaction-record';
+import { switchSignalOf } from '../helpers/interaction-switch';
+import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { ladderEndUserIp } from '../helpers/password-attempts';
 import { createPeerAddressList, type PeerAddressList } from '../helpers/peer-address-list';
 import { comesFromRealmOrigin, type OriginRule } from '../helpers/realm-origin';
@@ -128,10 +133,26 @@ import { emitUserEvent } from '../helpers/user-events';
  * round either: `decideApproval` gives or declines the approval the
  * interaction is for, and the interaction ends on the page that says which.
  *
+ * An answer whose `type` is a switch signal (#619, `interaction-switch.ts`),
+ * `add_account`, or `identifier` while the current step offers it as the
+ * switch, is the user switch, "Use another account" or "Not you?"
+ * (`switchInteractionUser`): it passes every check above, the flow cookie and
+ * the CSRF value included, before anything else; a signal the step does not
+ * offer, or a switch answer with another member than `type`, `csrf` and an
+ * ignored `login_hint`, is `invalid_answer` and changes nothing. The switch
+ * ends the interaction, "Not you?" signs the browser out of the account the
+ * screen shows, and the result is the ceremony page of the new interaction
+ * for the same request, built from the new record and the realm. An
+ * `identifier` answer to a step that does not offer the switch, such as the
+ * identifier step itself, is an ordinary answer to it.
+ *
  * A JSON answer gets the next step view, or the final redirect, as JSON. A
  * form post gets `303 See Other` to the ceremony page of the interaction,
- * where the next step is read, or to the final redirect: the page needs no
- * JavaScript. Both targets are built from the interaction record and the
+ * where the next step is read, or to a final redirect on the realm origin;
+ * a final redirect that leaves the realm origin gets a page of the realm
+ * origin that leads on there (`leave-page.ts`, #619), since the ceremony
+ * page's `form-action 'self'` would block the `303`. The page needs no
+ * JavaScript either way. Both targets are built from the interaction record and the
  * realm row, never from the request (`helpers/interaction-redirect.ts`), once
  * the authorization request it holds is checked again
  * (`helpers/authorization-interaction.ts`, #628).
@@ -366,8 +387,12 @@ export function interactionAnswerRateLimitKey(request: FastifyRequest): string {
 
 /**
  * Answer a processed request: JSON gets the next step view or the final
- * redirect; a form post gets `303` to the ceremony page or to the final
- * redirect.
+ * redirect; a form post gets `303` to the ceremony page or to a final
+ * redirect that stays on the realm origin. A form post whose final redirect
+ * leaves the realm origin (the client's `redirect_uri`, an upstream provider,
+ * a post-logout URI) gets a page of the realm origin that leads on there
+ * instead (`leave-page.ts`, #619): a ceremony page's `form-action 'self'`
+ * would block a `303` there in Chromium and WebKit.
  */
 function respond(
   request: FastifyRequest,
@@ -376,7 +401,11 @@ function respond(
   outcome: { readonly view: InteractionView } | { readonly location: string }
 ) {
   if ('location' in outcome) {
-    if (encoding === 'form') return reply.redirect(outcome.location, 303);
+    if (encoding === 'form') {
+      const leaving = leavingUrlOf(requestRealm(request), outcome.location);
+      if (leaving !== undefined) return sendLeavePage(reply, leaving);
+      return reply.redirect(outcome.location, 303);
+    }
     return reply.send({ result: 'redirect', location: outcome.location });
   }
   if (encoding === 'form') return reply.redirect(ceremonyPageUrl(request), 303);
@@ -802,45 +831,64 @@ export default async function (fastify: FastifyInstance) {
       let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
       let signedInMethod: SignedInMethod = 'password';
-      const result = await answerInteraction(
-        request,
-        reply,
-        { id: interactionIdOf(request), csrf: memberOf(fields, 'csrf') },
-        (state) =>
-          engines.forRequest(request, () =>
-            decideAnswer(
-              request,
-              reply,
-              engine,
-              engines.sendCode(request),
-              { fields, encoding: parsed.encoding, receivedAt },
-              state,
-              {
-                consent: (answered) => {
-                  consent = answered;
-                },
-                logout: (decision) => {
-                  logout = decision;
-                },
-                upstream: (started) => {
-                  upstream = started;
-                },
-                signedIn: (method) => {
-                  signedInMethod = method;
-                },
-                restarted: (notice) => {
-                  restarted = notice;
-                },
-                adminEnrolment: (ended) => {
-                  adminEnrolment = ended;
-                },
-                approval: (ended) => {
-                  approval = ended;
-                },
+      let target: InteractionAnswerTarget = {
+        id: interactionIdOf(request),
+        csrf: memberOf(fields, 'csrf'),
+      };
+      // The user switch (#619): "Not you?" or "Use another account". The
+      // flow cookie and the CSRF value are checked first, as for an answer.
+      const signal = switchSignalOf(memberOf(fields, 'type'));
+      if (signal !== undefined) {
+        const switched = await switchInteractionUser(request, reply, interactionIdOf(request), {
+          via: signal,
+          answer: { csrf: memberOf(fields, 'csrf'), fields },
+          firstStep: (held) => switchedSignInStep(fastify, request, held),
+        });
+        if (switched.kind === 'stale') return respondStale(request, reply, parsed.encoding);
+        if (switched.kind === 'switched') {
+          return respond(request, reply, parsed.encoding, {
+            location: buildRealmUrl(realm, ceremonyPagePath(switched.id)),
+          });
+        }
+        // An identifier the step does not offer as the switch: an answer to
+        // the step view whose CSRF value it carried, checked once.
+        target = { id: interactionIdOf(request), revision: switched.revision };
+      }
+      const result = await answerInteraction(request, reply, target, (state) =>
+        engines.forRequest(request, () =>
+          decideAnswer(
+            request,
+            reply,
+            engine,
+            engines.sendCode(request),
+            { fields, encoding: parsed.encoding, receivedAt },
+            state,
+            {
+              consent: (answered) => {
+                consent = answered;
               },
-              catalog
-            )
+              logout: (decision) => {
+                logout = decision;
+              },
+              upstream: (started) => {
+                upstream = started;
+              },
+              signedIn: (method) => {
+                signedInMethod = method;
+              },
+              restarted: (notice) => {
+                restarted = notice;
+              },
+              adminEnrolment: (ended) => {
+                adminEnrolment = ended;
+              },
+              approval: (ended) => {
+                approval = ended;
+              },
+            },
+            catalog
           )
+        )
       );
       switch (result.kind) {
         case 'stale':

@@ -45,6 +45,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 import { sessionIdOfCookie } from '../testing/session-cookie-value';
 import { REDIS_KEYS } from './constants/redis-keys';
 
@@ -732,8 +733,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
         headers: { ...FORM, ...SAME_ORIGIN, cookie: jar.header() ?? '' },
         payload: new URLSearchParams({ ...form.fields, decision: 'logout' }).toString(),
       });
-      expect(answered.statusCode, answered.body).toBe(303);
-      expect(answered.headers['location']).toBe(`${RETURN_URI}?state=hint-state`);
+      expect(leavePageTarget(answered)).toBe(`${RETURN_URI}?state=hint-state`);
       expect(await revokedReason(sid)).toBe('sign_out');
     }
 

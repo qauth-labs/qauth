@@ -527,6 +527,30 @@ describe('signOutAllBrowserAccounts (#548)', () => {
     expect(sessions.service.sessions.has(b.sid)).toBe(true);
     expect(cookies).toEqual([]);
   });
+
+  it('ends nothing and keeps the cookie when it names a key this process has not read yet (#708)', async () => {
+    const [a, b] = [seed(USERS[0]), seed(USERS[1])];
+    const [kid, payload, mac] = (await cookieOf([a.sid, b.sid]))
+      .slice(`${SESSION_COOKIE_NAME}=`.length)
+      .split('.');
+    expect(kid).not.toBe('kid-not-read-yet');
+    const unread = `${SESSION_COOKIE_NAME}=kid-not-read-yet.${payload}.${mac}`;
+    // The first read of an unknown key reads the signer again and finds it
+    // absent; a second within the refresh interval cannot check the cookie.
+    await signOutAllBrowserAccounts(fastify, makeRequest(unread), makeReply().reply);
+    const { reply, cookies } = makeReply();
+
+    const failure = await signOutAllBrowserAccounts(fastify, makeRequest(unread), reply).catch(
+      (error: unknown) => error
+    );
+
+    expect(failure).toBeInstanceOf(BrowserSignOutIncompleteError);
+    expect((failure as BrowserSignOutIncompleteError).ended).toEqual([]);
+    expect(sessions.service.revoke).not.toHaveBeenCalled();
+    expect(sessions.service.sessions.has(a.sid)).toBe(true);
+    expect(sessions.service.sessions.has(b.sid)).toBe(true);
+    expect(cookies).toEqual([]);
+  });
 });
 
 describe('forgetBrowserSessions (#548)', () => {
@@ -541,7 +565,7 @@ describe('forgetBrowserSessions (#548)', () => {
       [b.sid, 'not-listed']
     );
 
-    expect(forgotten).toEqual([b.sid]);
+    expect(forgotten).toEqual({ forgotten: [b.sid], left: 2 });
     expect(await listed(cookies[0])).toEqual({
       sessionIds: [a.sid, c.sid],
       activeSessionId: c.sid,

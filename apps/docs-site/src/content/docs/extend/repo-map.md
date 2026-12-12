@@ -31,8 +31,8 @@ project (`.oxlintrc.json:298`, and `.oxlintrc.json:302` stops anything importing
 Nothing in `apps/` may be imported by anything — the app layer is the top of the graph.
 
 Some projects live outside both trees. One is `deploy/reference/proxy` (`reference-proxy`), the
-reference reverse-proxy configuration and the container test that runs it in front of stub
-upstreams. It is tagged `scope:reference-proxy` and `type:testing`, and imports no workspace
+reference reverse-proxy configuration and the two container suites that run it: in front of stub
+upstreams, and in front of the ceremony-app image (`reference-proxy:proxy-headers`). It is tagged `scope:reference-proxy` and `type:testing`, and imports no workspace
 project (`.oxlintrc.json:318`).
 
 Another is `graphs/` (`graphs`), with no tags: it holds the flow graphs of ADR-021 and no code, so

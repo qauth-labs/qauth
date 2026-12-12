@@ -1,0 +1,150 @@
+# The verification screens (CER-03, #644; ADR-020 §3, ADR-017 Decision 5): the email-code step of this flow, after
+# a correct password for an account whose address is not proved yet, as the reference ceremony app draws it
+# (apps/ceremony-app/src/screens/sign-up/code-screen.tsx, the same screen as a registration's code). Written with the
+# screen, before its visual baselines, as ADR-021 Decision 4 asks of a new screen.
+#
+# - The page works without JavaScript (script: optional): the code form and "Send a new code" post straight to the
+#   Interaction API with the step's CSRF value. The page's script only adds to them: it names the address the code
+#   went to, keeps "Send a new code" disabled until the read's resend_after has passed, and sends the forms as JSON
+#   once, so that a throttled or unavailable answer shows its message on the page.
+# - The words come from the read's params alone: six digits to verify an account say "Your account is not verified
+#   yet", and the wrong-code message is the same for any account.
+# - Not drawn, because this flow has no state or variable that says when the read offers it: "Not you? Sign out",
+#   the identifier step the Interaction API offers beside a step after a factor (#964). The screen draws it only
+#   while the read offers it. The resend wait is drawn while the read's resend_after is not 0, which resendDue says.
+# - sendCapped and lockedOut are refusals of a round: the page that sent the answer stays, with the message the
+#   script shows. burned and ended end the interaction, and the ceremony app shows its error page, which is not a
+#   node of this screen.
+schema: delurio-graph/0
+kind: ui
+id: core.account-verification
+flow: core.account-verification
+status: proposed
+title: The email-code screen of an account's verification
+catalog: catalog/en.json
+locales: [en]
+samples:
+  identifier: alice@example.com
+  wait: in 30 seconds
+  length: '6'
+  minutes: '10'
+  seconds: '60'
+task: { key: Verify.task }
+changes: { key: Verify.changes }
+
+nodes:
+  codePage:
+    type: page
+    component: Page
+    in: [offeringCode, codeRefused, codeExpired]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Verify.heading }
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeLead:
+    type: text
+    component: Text
+    text: { key: Verify.lead }
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # Shown once the script has read the address the code went to; without JavaScript the page cannot say.
+  sentToLine:
+    type: text
+    component: Text
+    text: { key: Verify.sentTo, params: { identifier: identifier } }
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Verify.error.invalid }
+    in: [codeRefused]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  expiredError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Verify.error.expired }
+    in: [codeExpired]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  codeField:
+    type: field
+    component: TextField
+    role: textbox
+    name: { key: Verify.label }
+    text: { key: Verify.label }
+    value: { literal: '' }
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  codeHint:
+    type: text
+    component: Text
+    text: { key: Verify.hint, params: { length: length, minutes: minutes } }
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  verifyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Verify.submit }
+    text: { key: Verify.submit }
+    emits: RIGHT_CODE
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  resendWait:
+    type: text
+    component: Text
+    text: { key: Verify.resendWait, params: { seconds: seconds } }
+    in: [offeringCode, codeRefused]
+    when: not resendDue
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+  # The same step answered with no otp, which asks for a new code. The script keeps it disabled until resend_after.
+  resendButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Verify.resend }
+    text: { key: Verify.resend }
+    emits: RESEND
+    in: [offeringCode, codeRefused, codeExpired]
+    source: apps/ceremony-app/src/screens/sign-up/code-screen.tsx
+
+  throttledAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: Verify.throttled.title }
+    text: { key: Verify.throttled.wait, params: { wait: wait } }
+    in: [sendCapped, lockedOut]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+  unavailableAlert:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: Verify.unavailable.title }
+    text: { key: Verify.unavailable.description }
+    in: [unavailable]
+    source: apps/ceremony-app/src/screens/sign-in/parts.tsx
+
+edges:
+  - { triggers: [verifyButton, takingAnswer] }
+  - { triggers: [resendButton, checkingResend] }
+
+rules:
+  - id: same-for-every-account
+    rule: >-
+      The page says the same about a wrong code for any account, and names the address only once the script has read
+      it from the personal read (ADR-017 Decision 4).
+  - id: works-without-javascript
+    rule: >-
+      The code form and "Send a new code" post a plain HTML form with the step's CSRF value; the page's script only
+      names the address, times the resend and sends the forms once (ADR-020 §5 criterion 5).

@@ -6,7 +6,10 @@ import { testRealm } from '../../testing/request-realm';
 import {
   ceremonyErrorPageOf,
   ceremonyErrorPageUrl,
+  refusalReasonOf,
+  sendAuthorizationRefusal,
   sendToCeremonyErrorPage,
+  withRefusalReason,
 } from './ceremony-error-page';
 
 /**
@@ -104,5 +107,90 @@ describe('sendToCeremonyErrorPage (#1106)', () => {
       `${REALM.issuer}/ui/error?code=interaction_expired&trace_id=req-3`,
       303
     );
+  });
+});
+
+describe('ceremonyErrorPageUrl — the facts of #708', () => {
+  it('adds accounts=all to a logout of every account, and the reason of a refused request', () => {
+    const all = new URL(
+      ceremonyErrorPageUrl(requestWithId('req-4'), '/ui/error', 'logout_finished', {
+        signedOut: true,
+        accounts: 'all',
+      })
+    );
+    expect([...all.searchParams]).toEqual([
+      ['code', 'logout_finished'],
+      ['trace_id', 'req-4'],
+      ['signed_out', 'true'],
+      ['accounts', 'all'],
+    ]);
+    const refused = new URL(
+      ceremonyErrorPageUrl(requestWithId('req-5'), '/ui/error', 'authorization_refused', {
+        reason: 'request',
+      })
+    );
+    expect([...refused.searchParams]).toEqual([
+      ['code', 'authorization_refused'],
+      ['trace_id', 'req-5'],
+      ['reason', 'request'],
+    ]);
+  });
+});
+
+describe('withRefusalReason and refusalReasonOf (#708)', () => {
+  it('marks an error with its reason and leaves it otherwise as it was', () => {
+    const error = new Error('invalid_request');
+    expect(refusalReasonOf(error)).toBeUndefined();
+    expect(withRefusalReason(error, 'client')).toBe(error);
+    expect(refusalReasonOf(error)).toBe('client');
+    // The mark is no member the error serialises or lists.
+    expect(Object.keys(error)).toEqual([]);
+    expect(JSON.stringify(error)).toBe('{}');
+  });
+
+  it('reads no reason off anything but a marked error', () => {
+    for (const value of [undefined, null, 'client', 42, { reason: 'client' }]) {
+      expect(refusalReasonOf(value)).toBeUndefined();
+    }
+  });
+});
+
+describe('sendAuthorizationRefusal (#708)', () => {
+  function from(errorPage: string | null) {
+    return { policyStore: testPolicyStore({}, { ceremonyApp: { errorPage } }) } as never;
+  }
+
+  function reply() {
+    const sent = { header: vi.fn(), redirect: vi.fn() };
+    sent.header.mockReturnValue(sent);
+    return sent;
+  }
+
+  it("answers a marked refusal 303 to the realm's error page with its reason", () => {
+    const sent = reply();
+    sendAuthorizationRefusal(
+      from('/ui/error'),
+      requestWithId('req-6'),
+      sent as unknown as FastifyReply,
+      withRefusalReason(new Error('x'), 'client')
+    );
+    expect(sent.header).toHaveBeenCalledWith('Cache-Control', 'no-store');
+    expect(sent.redirect).toHaveBeenCalledWith(
+      `${REALM.issuer}/ui/error?code=authorization_refused&trace_id=req-6&reason=client`,
+      303
+    );
+  });
+
+  it('throws an unmarked error, or any error in a realm that names no page', () => {
+    const unmarked = new Error('server_error');
+    expect(() =>
+      sendAuthorizationRefusal(from('/ui/error'), requestWithId('r'), reply() as never, unmarked)
+    ).toThrow(unmarked);
+    const marked = withRefusalReason(new Error('invalid_request'), 'request');
+    const sent = reply();
+    expect(() =>
+      sendAuthorizationRefusal(from(null), requestWithId('r'), sent as never, marked)
+    ).toThrow(marked);
+    expect(sent.redirect).not.toHaveBeenCalled();
   });
 });

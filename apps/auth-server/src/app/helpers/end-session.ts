@@ -22,7 +22,11 @@ import {
   resolveBrowserSession,
   signOutAllBrowserAccounts,
 } from './browser-session';
-import { ceremonyErrorPageOf, sendToCeremonyErrorPage } from './ceremony-error-page';
+import {
+  ceremonyErrorPageOf,
+  ceremonyErrorPageUrl,
+  sendToCeremonyErrorPage,
+} from './ceremony-error-page';
 import { clientDisplay } from './client-display';
 import { resolveClient, type ResolvedClient } from './client-resolution';
 import { isClientUsable } from './client-status';
@@ -629,14 +633,15 @@ async function forgetEnded(
   request: FastifyRequest,
   reply: FastifyReply,
   sids: readonly string[]
-): Promise<void> {
+): Promise<number | undefined> {
   try {
-    await forgetBrowserSessions(fastify, request, reply, sids);
+    return (await forgetBrowserSessions(fastify, request, reply, sids)).left;
   } catch (error) {
     request.log.warn(
       { reason: error instanceof Error ? error.name : 'unknown_error' },
       'the session cookie could not be checked after a logout; it stays'
     );
+    return undefined;
   }
 }
 
@@ -733,7 +738,7 @@ export async function finishLogout(
     }
     for (const session of ended) await recordSignedOut(request, realm.id, session, clientId);
     if (failure !== undefined) throw failure;
-    return location;
+    return everyAccountLocation(fastify, request, realm, location);
   }
   const live =
     carried === undefined
@@ -744,9 +749,60 @@ export async function finishLogout(
     return location;
   }
   await endLogoutSession(fastify, realm.id, carried);
-  await forgetEnded(fastify, request, reply, [carried.sid]);
+  const left = await forgetEnded(fastify, request, reply, [carried.sid]);
   await recordSignedOut(request, realm.id, carried, clientId);
-  return location;
+  return oneAccountLocation(fastify, request, realm, location, left);
+}
+
+/**
+ * Where a logout of every account sends the browser (#708): with nowhere to
+ * return and a realm that names its ceremony app's error page, that page with
+ * `logout_finished`, `signed_out=true` and `accounts=all`, so it can say that
+ * every account on the browser is signed out, which the status page, taking
+ * no parameter, cannot tell from a logout of the one account the browser
+ * held. Otherwise `location`, as for the other decisions.
+ */
+function everyAccountLocation(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realm: RealmRow,
+  location: string
+): string {
+  if (location !== statusPageUrl(realm)) return location;
+  const errorPage = ceremonyErrorPageOf(fastify, realm);
+  return errorPage === null
+    ? location
+    : ceremonyErrorPageUrl(request, errorPage, 'logout_finished', {
+        signedOut: true,
+        accounts: 'all',
+      });
+}
+
+/**
+ * Where a logout of the one account the confirm step showed sends the browser
+ * (#708): with nowhere to return, a realm that names its ceremony app's error
+ * page, and `left` accounts still signed in on the browser, that page with
+ * `logout_finished`, `signed_out=false` and `accounts=one`, so it can say
+ * that this account is signed out and the others are not; the status page
+ * would say only that the browser is still signed in, as after a decision to
+ * stay. Otherwise `location`: the status page, when the browser holds no
+ * account now or what it holds is not known, says so itself.
+ */
+function oneAccountLocation(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realm: RealmRow,
+  location: string,
+  left: number | undefined
+): string {
+  if (location !== statusPageUrl(realm) || left === undefined || left === 0) return location;
+  const errorPage = ceremonyErrorPageOf(fastify, realm);
+  return errorPage === null
+    ? location
+    : ceremonyErrorPageUrl(request, errorPage, 'logout_finished', {
+        signedOut: false,
+        accounts: 'one',
+      });
 }
 
 /**

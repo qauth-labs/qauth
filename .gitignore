@@ -29,6 +29,10 @@ coverage/
 qauth-kek
 qauth-kek-previous
 
+# The reference proxy's site files and certificate, which the `proxy` service
+# of docker-compose.yml mounts (operate/reverse-proxy)
+/proxy/
+
 # System files
 .DS_Store
 Thumbs.db

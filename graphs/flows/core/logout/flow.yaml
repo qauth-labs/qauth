@@ -204,6 +204,14 @@ context:
     say:
       live: 'the session the step was started for is still live when the step is answered'
       ended: 'it ended meanwhile: a sign-out in another tab, a revoke, or its own end'
+  otherAccounts:
+    values: [none, some]
+    initial: any
+    say:
+      none: >-
+        once the session the step was for ended, the browser's cookie lists no other live account of this realm, or it
+        cannot be read now
+      some: 'once it ended, the cookie still lists another live account of this realm (#548), which becomes active'
   errorPage:
     values: [none, named]
     initial: any
@@ -690,6 +698,16 @@ states:
         - guard: canReturnAtFinish
           target: signed_out.confirmed_returned
           say: 'the client still registers the return URI'
+        - guard: "decision == 'logout' and otherAccounts == 'some' and errorPageNamed"
+          target: signed_out.confirmed_one_error_page
+          say: >-
+            there is nowhere to return, the person signed out of one account while another stays, and the realm names
+            its error page (#708)
+        - guard: "decision == 'logoutAll' and errorPageNamed"
+          target: signed_out.confirmed_all_error_page
+          say: >-
+            there is nowhere to return, the person signed out of every account, and the realm names its error page
+            (#708)
         - target: signed_out.confirmed_page
           say: 'there is nowhere to return, or no longer'
       FAIL.server:
@@ -945,6 +963,44 @@ states:
         Set-Cookie: >-
           __Host-qauth_session cleared when it names the ended session; __Host-qauth_flow without the finished
           interaction's secret
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  signed_out.confirmed_all_error_page:
+    type: final
+    title: Send the browser to the realm's error page after the person signed out of every account
+    description: >-
+      The status page takes no parameter, so it cannot tell a sign-out of every account from one of the browser's only
+      account (#708): the ceremony app's page says every account on the browser is signed out.
+    redirect: never
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer><the realm's ceremonyApp.errorPage>?code=logout_finished&trace_id=<the request
+          id>&signed_out=true&accounts=all
+        Set-Cookie: >-
+          __Host-qauth_session cleared; __Host-qauth_flow without the finished interaction's secret
+        Cache-Control: no-store
+      body: 'for a JSON answer, { result: redirect, location: the same URL }'
+
+  signed_out.confirmed_one_error_page:
+    type: final
+    title: Send the browser to the realm's error page after the person signed out of one of its accounts
+    description: >-
+      The status page would say only that the browser is still signed in, as after a decision to stay (#708): the
+      ceremony app's page says this account is signed out and the browser's other accounts are not.
+    source: apps/auth-server/src/app/helpers/end-session.ts:785
+    redirect: never
+    response:
+      status: '303 for a form post; 200 for a JSON answer'
+      headers:
+        Location: >-
+          for a form post, <issuer><the realm's ceremonyApp.errorPage>?code=logout_finished&trace_id=<the request
+          id>&signed_out=false&accounts=one
+        Set-Cookie: >-
+          __Host-qauth_session without the ended session, another account active; __Host-qauth_flow without the
+          finished interaction's secret
         Cache-Control: no-store
       body: 'for a JSON answer, { result: redirect, location: the same URL }'
 

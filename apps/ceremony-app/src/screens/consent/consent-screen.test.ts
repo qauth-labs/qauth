@@ -1,0 +1,500 @@
+import type { DefaultTreeAdapterMap } from 'parse5';
+import { parse } from 'parse5';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
+
+// The pages render the app's own screens: no registry mock here.
+vi.mock('../../enhance/scripts', () => ({
+  THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
+  SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
+  CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
+  RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
+  SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
+  COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
+}));
+
+const START_PAGE = `/ui/interaction/${INTERACTION_ID}`;
+const ANSWER = `/interaction/v1-rc.0/${INTERACTION_ID}/answer`;
+const CONSENT = 'urn:qauth:ia:consent:v1-rc.0';
+const urn = (name: string) => `urn:qauth:ia:${name}:v1-rc.0`;
+
+type Node = DefaultTreeAdapterMap['node'];
+type Element = DefaultTreeAdapterMap['element'];
+
+const VERIFIED_CLIENT = {
+  kind: 'cimd',
+  verifiedDomain: {
+    host: 'app.example.com',
+    registrableDomain: 'example.com',
+    sharedHosting: false,
+  },
+  redirect: { target: 'host', host: 'app.example.com' },
+  declaredName: 'Example Notes',
+  newClient: false,
+};
+
+const PARAMS = {
+  scopes: [
+    { scope: 'openid', text: 'Verify your identity', sensitive: false, dangerous: false },
+    { scope: 'notes:read', sensitive: true, dangerous: false },
+    {
+      scope: 'write:notes',
+      text: 'Change and delete your notes',
+      sensitive: true,
+      dangerous: true,
+    },
+  ],
+  resources: [],
+  remember_default: true,
+};
+
+/** A consent step read: `client` and `params` replace the defaults' members. */
+function read(
+  options: {
+    client?: Record<string, unknown> | undefined;
+    params?: Record<string, unknown>;
+    alternatives?: readonly string[];
+  } = {}
+) {
+  const client = 'client' in options ? options.client : VERIFIED_CLIENT;
+  return {
+    step: CONSENT,
+    alternatives: (options.alternatives ?? []).map(urn),
+    params: { [CONSENT]: { ...PARAMS, ...options.params } },
+    csrf: 'Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0',
+    ...(client === undefined ? {} : { client }),
+    brand: {},
+    expiresAt: '2030-01-01T00:00:00Z',
+  };
+}
+
+async function page(body: unknown): Promise<string> {
+  const app = createTestApp(() => json(200, body));
+  const response = await app.fetch(START_PAGE);
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
+function isElement(node: Node): node is Element {
+  return 'tagName' in node;
+}
+
+function children(node: Node): Node[] {
+  return 'childNodes' in node ? node.childNodes : [];
+}
+
+function* walk(node: Node): Generator<Node> {
+  yield node;
+  for (const child of children(node)) yield* walk(child);
+}
+
+function attribute(element: Element, name: string): string | undefined {
+  return element.attrs.find((attr) => attr.name === name)?.value;
+}
+
+/** The elements of `html` that hold attribute `name`, in document order. */
+function elementsWith(html: string, name: string): Element[] {
+  return [...walk(parse(html))].filter(
+    (node): node is Element => isElement(node) && attribute(node, name) !== undefined
+  );
+}
+
+/** The one element of `html` that holds attribute `name`. */
+function only(html: string, name: string): Element {
+  const found = elementsWith(html, name);
+  expect(found, name).toHaveLength(1);
+  return found[0] as Element;
+}
+
+/** The text of `node`, as a reader meets it, its runs of white space as one space. */
+function textOf(node: Node): string {
+  return [...walk(node)]
+    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .map((child) => child.value)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The words of `node`, each block of it apart: its text nodes joined by a space. */
+function wordsOf(node: Node): string {
+  return [...walk(node)]
+    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .map((child) => child.value)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The block that names the client, and the texts in it, in the order a reader meets them. */
+function clientBlock(html: string): { readonly block: Element; readonly texts: string[] } {
+  const block = only(html, 'data-client');
+  const texts = [...walk(block)]
+    .filter((child): child is DefaultTreeAdapterMap['textNode'] => child.nodeName === '#text')
+    .map((child) => child.value.trim())
+    .filter((text) => text !== '');
+  return { block, texts };
+}
+
+/** The `<form>` elements of `html`, each as its markup. */
+function forms(html: string): string[] {
+  return [...html.matchAll(/<form[^>]*>.*?<\/form>/gs)].map(([form]) => form);
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('the consent screen', () => {
+  it('leads the app block with the verified domain, its registrable part highlighted', async () => {
+    const html = await page(read());
+    expect(html).toContain('data-step="consent"');
+    expect(html).toContain('>Allow access to your account?</h1>');
+    expect(html).toContain('<title>Allow access</title>');
+    const { block, texts } = clientBlock(html);
+    expect(texts[0]).toBe('app.');
+    expect(texts[1]).toBe('example.com');
+    const lead = only(html, 'data-client-lead');
+    expect(attribute(lead, 'data-client-lead')).toBe('verified');
+    expect(textOf(lead)).toBe('app.example.com');
+    // The registrable domain is the strong part of the line.
+    expect(html).toMatch(/data-client-lead="verified">.*<strong[^>]*>example\.com<\/strong><\/p>/s);
+    expect(textOf(block)).toContain('The app publishes its details at this address.');
+    expect(textOf(block)).toContain('After your choice you continue to app.example.com');
+    // No logo: none comes from a URL a client supplied.
+    expect(html.slice(html.indexOf('data-client'))).not.toMatch(/<img/);
+  });
+
+  it('shows the declared name below the domain, marked as declared by the app', async () => {
+    const html = await page(read());
+    const { texts } = clientBlock(html);
+    const domain = texts.indexOf('example.com');
+    const name = texts.indexOf('Example Notes');
+    expect(domain).toBe(1);
+    expect(name).toBeGreaterThan(domain);
+    expect(textOf(only(html, 'data-declared-name'))).toBe('Name given by the app: Example Notes');
+    expect(html).toMatch(/<bdi[^>]*>Example Notes<\/bdi>/);
+    // Never in the heading, nor in the tab's title.
+    expect(html).not.toMatch(/<h1[^>]*>[^<]*Example Notes/);
+    expect(html).not.toMatch(/<title>[^<]*Example Notes/);
+  });
+
+  it('names an admin-registered client as verified by the operator', async () => {
+    const html = await page(
+      read({ client: { ...VERIFIED_CLIENT, kind: 'admin_registered', declaredName: undefined } })
+    );
+    expect(textOf(clientBlock(html).block)).toContain(
+      'The operator of this service verified this address.'
+    );
+    expect(elementsWith(html, 'data-declared-name')).toEqual([]);
+  });
+
+  it('says an unverified app is one, first, and shows the host that receives the code', async () => {
+    const html = await page(
+      read({
+        client: {
+          kind: 'unverified',
+          redirect: { target: 'host', host: 'notes-helper.example.net' },
+          declaredName: 'Notes Helper',
+          newClient: false,
+        },
+      })
+    );
+    const { block, texts } = clientBlock(html);
+    expect(texts[0]).toBe('Unverified app');
+    expect(attribute(only(html, 'data-client-lead'), 'data-client-lead')).toBe('unverified');
+    expect(textOf(block)).toContain(
+      'This service could not verify who runs this app. Continue only if you trust where it sends you.'
+    );
+    expect(textOf(only(html, 'data-redirect'))).toBe(
+      'After your choice you continue to notes-helper.example.net'
+    );
+    expect(texts.indexOf('Notes Helper')).toBeGreaterThan(
+      texts.indexOf('notes-helper.example.net')
+    );
+  });
+
+  it('shows a loopback redirect as "this device", with a warning', async () => {
+    const html = await page(
+      read({
+        client: { kind: 'unverified', redirect: { target: 'this_device' }, newClient: false },
+      })
+    );
+    const text = textOf(clientBlock(html).block);
+    expect(textOf(only(html, 'data-redirect'))).toBe(
+      'After your choice you continue to this device'
+    );
+    expect(text).toContain(
+      'An app on this device gets your answer. Continue only if you started this yourself, on this device.'
+    );
+    expect(text).not.toContain('127.0.0.1');
+  });
+
+  it('names a native app by its scheme', async () => {
+    const html = await page(
+      read({
+        client: { ...VERIFIED_CLIENT, redirect: { target: 'app', scheme: 'com.example.notes' } },
+      })
+    );
+    expect(textOf(only(html, 'data-redirect'))).toBe(
+      'After your choice you continue to the app com.example.notes'
+    );
+  });
+
+  it('shows the "Newly registered app" badge while the read says it applies', async () => {
+    const fresh = await page(read({ client: { ...VERIFIED_CLIENT, newClient: true } }));
+    expect(wordsOf(only(fresh, 'data-new-client'))).toBe(
+      'Newly registered app It registered itself recently. Check the address above before you allow it.'
+    );
+    const old = await page(read());
+    expect(elementsWith(old, 'data-new-client')).toEqual([]);
+  });
+
+  it('flags a host on a shared-hosting suffix', async () => {
+    const html = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          verifiedDomain: {
+            host: 'notes.example.pages.dev',
+            registrableDomain: 'example.pages.dev',
+            sharedHosting: true,
+          },
+        },
+      })
+    );
+    expect(textOf(only(html, 'data-shared-hosting'))).toBe(
+      'This address is on a shared hosting service, where anyone can publish an app. Check that the whole address is the one you expect.'
+    );
+    expect(elementsWith(await page(read()), 'data-shared-hosting')).toEqual([]);
+  });
+
+  it('shows a homograph host in its xn-- form', async () => {
+    // As the read carries it: the ASCII form of a look-alike of apple.com whose first letter is Cyrillic.
+    const ascii = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          verifiedDomain: {
+            host: 'login.xn--pple-43d.com',
+            registrableDomain: 'xn--pple-43d.com',
+            sharedHosting: false,
+          },
+        },
+      })
+    );
+    expect(textOf(only(ascii, 'data-client-lead'))).toBe('login.xn--pple-43d.com');
+    // A read that broke the contract and sent the Unicode form is shown in ASCII all the same.
+    const unicode = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          verifiedDomain: {
+            host: 'login.\u0430pple.com',
+            registrableDomain: '\u0430pple.com',
+            sharedHosting: false,
+          },
+          redirect: { target: 'host', host: '\u0430pple.com' },
+        },
+      })
+    );
+    expect(textOf(only(unicode, 'data-client-lead'))).toBe('login.xn--pple-43d.com');
+    expect(textOf(only(unicode, 'data-redirect'))).toContain('xn--pple-43d.com');
+    expect(unicode).not.toContain('\u0430pple');
+  });
+
+  it('highlights the registrable domain only at a label boundary', async () => {
+    const html = await page(
+      read({
+        client: {
+          ...VERIFIED_CLIENT,
+          verifiedDomain: {
+            host: 'evilexample.com',
+            registrableDomain: 'example.com',
+            sharedHosting: false,
+          },
+        },
+      })
+    );
+    const lead = only(html, 'data-client-lead');
+    expect(textOf(lead)).toBe('evilexample.com');
+    expect([...walk(lead)].filter(isElement).map((element) => element.tagName)).toEqual(['p']);
+  });
+
+  it('renders a name with markup or bidirectional characters as plain text', async () => {
+    const name = '<img src=x onerror=alert(1)>Notes\u202Eexe.txt\u2066';
+    const html = await page(read({ client: { ...VERIFIED_CLIENT, declaredName: name } }));
+    const declared = only(html, 'data-declared-name');
+    // The markup is text: no element came of it.
+    expect([...walk(declared)].filter(isElement).map((element) => element.tagName)).toEqual([
+      'p',
+      'bdi',
+    ]);
+    expect(html).not.toMatch(/<img/);
+    // The override and the isolate are written out, so they reorder nothing.
+    expect(textOf(declared)).toBe(
+      'Name given by the app: <img src=x onerror=alert(1)>Notes\\u{202E}exe.txt\\u{2066}'
+    );
+    expect(html).not.toContain('\u202E');
+    expect(html).not.toContain('\u2066');
+  });
+
+  it('names a federation client by its entity id and trust marks', async () => {
+    const html = await page(
+      read({
+        client: {
+          kind: 'federation',
+          federation: {
+            entityId: 'https://rp.example.org',
+            trustMarks: [
+              {
+                id: 'https://trust.example.org/marks/certified',
+                issuer: 'https://trust.example.org',
+              },
+            ],
+          },
+          redirect: { target: 'host', host: 'rp.example.org' },
+          newClient: false,
+        },
+      })
+    );
+    const { block, texts } = clientBlock(html);
+    expect(texts[0]).toBe('https://rp.example.org');
+    expect(textOf(block)).toContain('Verified through a federation this service trusts.');
+    expect(textOf(block)).toContain(
+      'Trust mark https://trust.example.org/marks/certified from https://trust.example.org'
+    );
+  });
+
+  it('shows a read with no client as an unverified app', async () => {
+    const html = await page(read({ client: undefined }));
+    expect(clientBlock(html).texts[0]).toBe('Unverified app');
+  });
+
+  it('lists the scopes with their descriptions, and marks a dangerous one', async () => {
+    const html = await page(read());
+    const scopes = elementsWith(html, 'data-scope');
+    expect(scopes.map((scope) => attribute(scope, 'data-scope'))).toEqual([
+      'openid',
+      'notes:read',
+      'write:notes',
+    ]);
+    expect(wordsOf(scopes[0] as Element)).toBe('Verify your identity openid');
+    // A scope with no text shows its value, and the realm's flag.
+    expect(wordsOf(scopes[1] as Element)).toBe('notes:read Sensitive');
+    // The dangerous scope is marked in words, not by colour alone.
+    expect(wordsOf(scopes[2] as Element)).toBe(
+      'Change and delete your notes High risk write:notes'
+    );
+    expect(
+      elementsWith(html, 'data-dangerous').map((scope) => attribute(scope, 'data-scope'))
+    ).toEqual(['write:notes']);
+    expect(html).toContain(
+      'High-risk access lets the app make changes or act for you. Allow it only if you expect it.'
+    );
+    const safe = await page(read({ params: { scopes: [PARAMS.scopes[0]] } }));
+    expect(safe).not.toContain('High risk');
+  });
+
+  it('says so when no scope was asked for', async () => {
+    const html = await page(read({ params: { scopes: [] } }));
+    expect(html).toContain('The app asks for no particular access.');
+    expect(elementsWith(html, 'data-scope')).toEqual([]);
+  });
+
+  it('shows the token audience: the resources named by the app, the operator’s, or the app', async () => {
+    const resources = await page(read({ params: { resources: ['https://notes.example.com/'] } }));
+    expect(elementsWith(resources, 'data-resource').map(textOf)).toEqual([
+      'https://notes.example.com/ (named by the app)',
+    ]);
+    const audience = await page(
+      read({ params: { audience: ['https://api.example.com', 'urn:example:billing'] } })
+    );
+    expect(elementsWith(audience, 'data-audience').map(textOf)).toEqual([
+      'https://api.example.com',
+      'urn:example:billing',
+    ]);
+    const self = await page(read());
+    expect(self).toContain('Only this app can use the access.');
+  });
+
+  it('says an AI agent is one, in QAuth’s words, and how long it may keep working', async () => {
+    const lifespan = await page(read({ params: { agent: { max_lifespan: 93_600 } } }));
+    expect(wordsOf(only(lifespan, 'data-agent'))).toBe(
+      'This app is an AI agent. It may keep working until you revoke it, or until 1 day and 2 hours after you signed in, whichever comes first.'
+    );
+    const open = await page(read({ params: { agent: {} } }));
+    expect(wordsOf(only(open, 'data-agent'))).toBe(
+      'This app is an AI agent. It may keep working until you revoke it.'
+    );
+    expect(elementsWith(await page(read()), 'data-agent')).toEqual([]);
+  });
+
+  it('posts Allow and Deny from one form, with the step’s CSRF value and the remember box', async () => {
+    const html = await page(read());
+    const answering = forms(html).filter((form) => form.includes(`value="${CONSENT}"`));
+    expect(answering).toHaveLength(1);
+    const form = answering[0] as string;
+    expect(form).toContain(`action="${ANSWER}"`);
+    expect(form).toContain('method="post"');
+    expect(form).toMatch(/enctype="application\/x-www-form-urlencoded"/i);
+    expect(form).toContain('name="csrf" value="Y3NyZi12YWx1ZS1vZi0zMi1yYW5kb20tYnl0ZXMtLS0"');
+    // Sent as a plain form, never by the script.
+    expect(form).not.toContain('data-answer');
+    const button = (value: string) =>
+      new RegExp(`<button type="submit" value="${value}"[^>]*name="decision">`).exec(form)?.[0];
+    expect(form).toMatch(/<button type="submit" value="deny"[^>]*name="decision">Deny<\/button>/);
+    expect(form).toMatch(/<button type="submit" value="allow"[^>]*name="decision">Allow<\/button>/);
+    // The same size: neither is the smaller choice.
+    expect(button('deny')).toContain('min-h-9 px-4 py-1.5 text-sm');
+    expect(button('allow')).toContain('min-h-9 px-4 py-1.5 text-sm');
+    // Deny comes first and has the same size as Allow: no smaller, hidden or disabled choice.
+    expect(form.indexOf('value="deny"')).toBeLessThan(form.indexOf('value="allow"'));
+    expect(form).not.toMatch(/<button[^>]*(disabled|hidden|size)=/);
+    const box = /<input[^>]*name="remember"[^>]*>/.exec(form)?.[0] ?? '';
+    expect(box).toContain('type="checkbox"');
+    expect(box).toContain('value="true"');
+    expect(box).toContain('checked=""');
+    expect(form).toMatch(/<label[^>]*for="consent-remember"[^>]*>.*Remember this decision/s);
+  });
+
+  it('leaves "Remember this decision" unchecked when the read says so', async () => {
+    const html = await page(read({ params: { remember_default: false } }));
+    const box = /<input[^>]*name="remember"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(box).not.toContain('checked');
+  });
+
+  it('offers the account switches the read offers, and names the account once the script reads it', async () => {
+    const html = await page(read({ alternatives: ['identifier', 'add_account'] }));
+    expect(html).toMatch(/<p[^>]*data-personal-line=""[^>]*hidden=""[^>]*>Signed in as <strong/);
+    const notYou = forms(html).filter((form) => form.includes(`value="${urn('identifier')}"`));
+    expect(notYou).toHaveLength(1);
+    expect(notYou[0]).toContain('>Not you? Sign out</button>');
+    const another = forms(html).filter((form) => form.includes(`value="${urn('add_account')}"`));
+    expect(another[0]).toContain('>Use another account</button>');
+    // The script that fills in the account, from the realm origin.
+    expect(html).toContain('<script src="/ui/assets/sign-in-S1gN1nHa.js" defer=""></script>');
+
+    const none = await page(read());
+    expect(none).not.toContain('Not you?');
+    expect(none).not.toContain('Use another account');
+  });
+
+  it('draws a device grant’s consent, which names no redirect, without a redirect line', async () => {
+    const client: Record<string, unknown> = { ...VERIFIED_CLIENT };
+    delete client['redirect'];
+    const html = await page(read({ client }));
+    expect(clientBlock(html).texts[1]).toBe('example.com');
+    expect(elementsWith(html, 'data-redirect')).toEqual([]);
+    expect(forms(html).some((form) => form.includes('value="allow"'))).toBe(true);
+  });
+
+  it('shows the error page for a read that holds no params of its step', async () => {
+    const html = await page({ ...read(), params: {} });
+    expect(html).toContain('This sign-in step cannot be shown');
+    expect(html).toContain('Step: consent');
+    expect(html).not.toContain('value="allow"');
+  });
+});

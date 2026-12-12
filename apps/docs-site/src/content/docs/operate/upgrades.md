@@ -93,6 +93,15 @@ docker compose up -d --build auth-server
 image it built for the old version. Rebuild `developer-portal` the same way when
 you run it.
 
+With the reverse proxy of the `proxy` profile, restart it once the new auth
+server runs. nginx resolves `auth-server` once, at start, and the new container
+may have another address
+([Run QAuth behind a reverse proxy](/operate/reverse-proxy/#with-docker-compose)):
+
+```bash
+docker compose --profile proxy restart proxy
+```
+
 At boot the auth server compares the database with the migrations of its own
 release. When the database lacks some, the server waits for the migration
 runner, up to `DB_MIGRATION_WAIT_MS` (60 seconds by default, `0` to check once),

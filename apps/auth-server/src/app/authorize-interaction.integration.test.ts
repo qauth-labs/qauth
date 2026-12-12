@@ -22,6 +22,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
 
 /**
@@ -328,8 +329,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
 
     const finished = await signIn(jar, id);
 
-    expect(finished.statusCode, finished.body).toBe(303);
-    const callback = new URL(String(finished.headers['location']));
+    const callback = new URL(leavePageTarget(finished));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('state')).toBe(state);
     expect(callback.searchParams.get('iss')).toBe(ORIGIN);
@@ -361,8 +361,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     const csrf = await toPasswordStep(jar, id);
 
     const first = await post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
-    expect(first.statusCode, first.body).toBe(303);
-    expect(new URL(String(first.headers['location'])).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(first)).searchParams.get('code')).toMatch(/.+/);
 
     const replay = await post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD });
     expect(replay.statusCode).toBe(410);
@@ -385,11 +384,12 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
       post(jar, id, { type: PASSWORD, csrf, password: E2E_PASSWORD }),
     ]);
 
+    // The answer that wins leaves for the client through the leave page; the
+    // other is refused, or sent back to the ceremony page.
     const withCode = answers.filter((answer) => {
-      const location = answer.headers['location'];
-      return typeof location === 'string' && location.startsWith(REDIRECT_URI)
-        ? new URL(location).searchParams.has('code')
-        : false;
+      if (answer.statusCode !== 200) return false;
+      const location = leavePageTarget(answer);
+      return location.startsWith(REDIRECT_URI) && new URL(location).searchParams.has('code');
     });
     expect(withCode).toHaveLength(1);
     expect(await codes()).toBe(1);
@@ -410,8 +410,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(await codes()).toBe(0);
 
     const finished = await signIn(jar, id);
-    expect(finished.statusCode, finished.body).toBe(303);
-    const callback = new URL(String(finished.headers['location']));
+    const callback = new URL(leavePageTarget(finished));
     expect(callback.searchParams.get('code')).toMatch(/.+/);
     expect(callback.searchParams.get('iss')).toBe(ORIGIN);
     expect(await codes()).toBe(1);
@@ -430,8 +429,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(await codes()).toBe(0);
 
     const finished = await signIn(jar, id);
-    expect(finished.statusCode, finished.body).toBe(303);
-    expect(new URL(String(finished.headers['location'])).searchParams.get('code')).toMatch(/.+/);
+    expect(new URL(leavePageTarget(finished)).searchParams.get('code')).toMatch(/.+/);
   });
 
   it('answers prompt=none as before, and starts no interaction', async () => {
@@ -503,8 +501,7 @@ describe('/oauth/authorize starts an interaction (#628, real containers)', () =>
     expect(await codes()).toBe(0);
 
     const cancelled = await post(jar, next, { csrf: (await read(next)).csrf }, 'cancel');
-    expect(cancelled.statusCode).toBe(303);
-    const callback = new URL(String(cancelled.headers['location']));
+    const callback = new URL(leavePageTarget(cancelled));
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
     expect(callback.searchParams.get('error')).toBe('access_denied');
     expect(callback.searchParams.get('state')).toBe('interaction-state');

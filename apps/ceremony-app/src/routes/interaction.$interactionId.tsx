@@ -1,8 +1,15 @@
+import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
+import { COPY_SCRIPT_URL } from '../enhance/scripts';
+import { CONSENT_STEP } from '../screens/consent/steps';
+import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
+import { pageScripts } from '../screens/page-scripts';
+import { screenFor } from '../screens/registry';
+import { isRegistrationStep } from '../screens/sign-up/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
 const startPageData = createServerOnlyFn((interactionId: string) => loadStartPage(interactionId));
@@ -20,19 +27,54 @@ export const Route = createFileRoute('/interaction/$interactionId')({
     meta: [
       {
         title:
-          loaderData === undefined || loaderData.kind === 'step'
+          loaderData === undefined
             ? translator().t('ceremony.title')
-            : errorTitle(translator(), loaderData.error),
+            : loaderData.kind === 'error'
+              ? errorTitle(translator(), loaderData.error)
+              : !showsScreen(loaderData.interaction)
+                ? errorTitle(translator(), 'unknown-step')
+                : loaderData.interaction.step === CONSENT_STEP
+                  ? translator().t('ceremony.consent.title')
+                  : loaderData.interaction.step === LOGOUT_CONFIRM_STEP
+                    ? translator().t('ceremony.logout.title')
+                    : isRegistrationStep(loaderData.interaction)
+                      ? translator().t('ceremony.sign-up.title')
+                      : translator().t('ceremony.title'),
       },
     ],
+    // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with
+    // `html`, so they win over the app's stylesheet wherever the link lands.
+    links:
+      loaderData?.kind === 'step' && loaderData.brand.stylesheet !== undefined
+        ? [{ rel: 'stylesheet', href: loaderData.brand.stylesheet }]
+        : [],
+    // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
+    // consent and sign-up pages, the bot challenge's on its page, the sign-out script on the
+    // sign-out page; the copy script on an error page (#708).
+    scripts:
+      loaderData === undefined
+        ? []
+        : loaderData.kind === 'step' && showsScreen(loaderData.interaction)
+          ? [...pageScripts(loaderData.interaction.step)]
+          : [{ src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: StartRoute,
 });
 
+/** Whether the app has a screen for the read, rather than its error page. */
+function showsScreen(interaction: Interaction): boolean {
+  return screenFor(interaction.step, interaction.params, interaction.alternatives) !== undefined;
+}
+
 function StartRoute() {
   const data = Route.useLoaderData();
   return data.kind === 'step' ? (
-    <StartPage interaction={data.interaction} />
+    <StartPage
+      interactionId={data.interactionId}
+      interaction={data.interaction}
+      brand={data.brand}
+      traceId={data.traceId}
+    />
   ) : (
     <CeremonyError kind={data.error} traceId={data.traceId} />
   );

@@ -1,0 +1,11 @@
+{
+  "page": "ceremony-app/consent",
+  "description": "A homograph host with JavaScript off (#630): the consent of a client whose verified domain is a look-alike on a shared-hosting suffix shows it in its xn-- form with the shared-hosting warning, and Allow posts its form with \"Remember this decision\" left unchecked, as the read asks.",
+  "steps": [
+    { "goto": "/ui/interaction/Y29uc2VudC1zaGFyZWQtaG9zdC1pbnRlcmFjdGlvbi0" },
+    { "expect": { "text": "notes.xn--pple-43d.pages.dev" } },
+    { "expect": { "text": "This address is on a shared hosting service" } },
+    { "submit": "Allow" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

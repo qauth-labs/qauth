@@ -2,17 +2,18 @@
 
 The browser checks of QAuth's user interfaces (#557, #572; ADR-020 §5 criteria 5, 6, 7 and 8;
 ADR-021 §3). Each UI project registers its pages in [`pages.json`](./pages.json), and five suites
-run on every page and state there, in Chromium, and two more on the ceremony pages:
+run on every page and state there, in Chromium, and three more on the ceremony pages:
 
-| Suite      | What fails it                                                                                                                                                                                          |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `a11y`     | Any violation of axe-core's `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` rules, once in light and once in dark (`prefers-color-scheme`).                                                  |
-| `keyboard` | An interactive element Tab never reaches; an element whose focus changes nothing on the screen; Tab staying on one element (a trap); focus never leaving the page.                                     |
-| `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size. |
-| `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                            |
-| `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                              |
-| `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work, and every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below).                 |
-| `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                       |
+| Suite      | What fails it                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `a11y`     | Any violation of axe-core's `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa` rules, once in light and once in dark (`prefers-color-scheme`); on the ceremony sign-in page also with its throttled and unavailable alerts shown (#619).                                                                                                                                    |
+| `keyboard` | An interactive element Tab never reaches; an element whose focus changes nothing on the screen; Tab staying on one element (a trap); focus never leaving the page.                                                                                                                                                                                                                 |
+| `phone`    | At 360 and 320 CSS px: a page wider than the screen (WCAG 1.4.10); a target under 24 by 24 px that no exception covers (axe `target-size`, WCAG 2.5.8); text cut off at twice the browser's text size.                                                                                                                                                                             |
+| `visual`   | A full-page screenshot, light and dark, at 360 and 1280 px, that differs from its baseline in `snapshots/`.                                                                                                                                                                                                                                                                        |
+| `links`    | A same-origin link on a registered page that leads to a page `pages.json` does not list, so no screen escapes the checks.                                                                                                                                                                                                                                                          |
+| `no-js`    | Ceremony pages, JavaScript off: a page or a flow step that does not work; every form that lacks an `action`, posts without `method="post"` or lacks the step's CSRF input (below); and text no page may show: a stack frame, an error's raw message, SQL, a database error, a client secret, a private key or a token (#708).                                                      |
+| `size`     | Ceremony pages, JavaScript on and a cold cache: more bytes, script bytes or requests than `size-budget.json` allows; a request to another origin; inline script.                                                                                                                                                                                                                   |
+| `csp`      | Ceremony pages, JavaScript on, under the reference proxy's policy: a violation the browser reports (an event or a console message) or a script error, as the page loads and as its dark mode switch is pressed (#618); and the sign-in script's answers: a throttled answer's wait, the unavailable message, each keeping the address, and a sign-in through to the client (#619). |
 
 The project imports no workspace code and nothing imports it (`scope:ui-checks` in
 `.oxlintrc.json`): it judges what a browser gets, not how the code behind it is written. The lint
@@ -41,8 +42,9 @@ fixture realm origin (`e2e/ceremony-fixture.ts`): a password step that posts to 
 Interaction API, whose flow (`fixtures/flows/password.json`) passes with JavaScript off and fails
 once the form loses its `action`, its CSRF input or its method, posts anywhere but the
 Interaction API, or its answer fails; and pages in [`fixtures/ceremony/`](./fixtures/ceremony) that request another
-origin, send the browser to one, run inline script, are drawn or shown by a script, or need
-JavaScript and hide a form that posts elsewhere in a `<noscript>`.
+origin, send the browser to one, run inline script, are drawn or shown by a script, need
+JavaScript and hide a form that posts elsewhere in a `<noscript>`, or show a stack, SQL, a secret
+or an error's raw message.
 
 The `visual` suite passes only in CI's container, where the baselines were made: another machine's
 fonts and graphics stack move pixels. Run the other suites locally, and read a visual failure in
@@ -90,11 +92,13 @@ gallery (UIP-06, #572) reads the same file.
 
 ADR-020 §5 criterion 5: the password, TOTP and email-code steps work without JavaScript, each form
 carries the step's CSRF value (ADR-019 Decision 6), and each ceremony page has a size budget.
-Passkeys and the wallet's QR code are the only steps that may need JavaScript. A ceremony screen
-registers three things, in the pull request that builds it.
+Passkeys, the wallet's QR code and a required bot challenge (ADR-019 Decision 5) are the only
+steps that may need JavaScript. A ceremony screen registers three things, in the pull request
+that builds it.
 
 **Its page**, in `pages.json`, in an app marked `"ceremony": true` (the ceremony app is). A page
-that needs JavaScript says so, and why; nothing but a passkey or a wallet page may:
+that needs JavaScript says so, and why; nothing but a passkey, a wallet or a bot-challenge page
+may (`requiresJsFor`: `passkey`, `wallet` or `bot-challenge`):
 
 ```jsonc
 { "id": "passkey", "path": "/ui/interaction/…", "requiresJs": true, "requiresJsFor": "passkey" }
@@ -151,7 +155,9 @@ name and waits for the page the post leads to, and `expect` checks the path (and
 has one), a heading and a text; at least one. A page on another origin, such as the client the
 last answer redirects to, is not checked. What a flow posts is answered by the stub Interaction
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
-reads steps today, and the screen that adds a form adds the answer its flow posts.
+answers the sign-in screens' posts (#619), the consent's (#630) and the sign-up screens' (#644),
+and a screen that adds a form adds the answer its flow posts. A flow that ends at the client expects its heading only: `url` names a path on the app's
+origin.
 
 **Its budget**, in [`size-budget.json`](./size-budget.json), by page: it holds for the page and
 for each of its states, save a state that has a budget of its own, `<app>/<page>/<state>`.

@@ -31,7 +31,11 @@ export type StepRead =
    * or of another realm), or the id is not an interaction id, which the API
    * would answer the same and the app does not send.
    */
-  | { readonly kind: 'ended' }
+  | {
+      readonly kind: 'ended';
+      /** The problem's `trace_id`: the id the auth server logged the read under (#708). */
+      readonly apiTraceId?: string;
+    }
   /** The API answered with a problem it declares: `421`, `429`, `500` or `503`. */
   | {
       readonly kind: 'refused';
@@ -127,11 +131,13 @@ export function createStepReader(
       }
       return { kind: 'step', interaction: result.data };
     }
-    if (result.status === 410) return { kind: 'ended' };
     const problem: unknown = result.data;
     const code = isObject(problem) && typeof problem['code'] === 'string' ? problem['code'] : '';
     const traceId =
       isObject(problem) && typeof problem['trace_id'] === 'string' ? problem['trace_id'] : '';
+    if (result.status === 410) {
+      return { kind: 'ended', ...(traceId === '' ? {} : { apiTraceId: traceId }) };
+    }
     return {
       kind: 'refused',
       status: result.status,
@@ -139,14 +145,4 @@ export function createStepReader(
       ...(traceId === '' ? {} : { apiTraceId: traceId }),
     };
   };
-}
-
-/**
- * Read the current step of `interactionId` from the Interaction API at
- * `INTERACTION_API_URL`.
- */
-export function readStep(interactionId: string): Promise<StepRead> {
-  return createStepReader({
-    baseUrl: parseInteractionApiUrl(process.env['INTERACTION_API_URL']),
-  })(interactionId);
 }

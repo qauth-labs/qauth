@@ -56,13 +56,17 @@ const flow = (overrides: Partial<Flow> = {}): Flow => ({
 });
 
 describe('requiresJs in pages.json', () => {
-  it('is allowed on a ceremony page, for a passkey or the wallet only', () => {
+  it('is allowed on a ceremony page, for a passkey, the wallet or a bot challenge only', () => {
     const passkey = targetsOf(firstApp(app())).find((target) => target.page === 'passkey');
     expect(passkey).toMatchObject({
       id: 'ceremony/passkey',
       ceremony: true,
       requiresJsFor: 'passkey',
     });
+    const challenge = { id: 'challenge', path: '/ui/challenge', requiresJs: true };
+    expect(() =>
+      pagesOf(app({ pages: [{ ...challenge, requiresJsFor: 'bot-challenge' }] }))
+    ).not.toThrow();
     const page = { id: 'password', path: '/ui/password', requiresJs: true };
     expect(() => pagesOf(app({ pages: [{ ...page, requiresJsFor: 'password' }] }))).toThrow(
       /requiresJsFor/

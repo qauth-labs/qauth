@@ -1,0 +1,69 @@
+{
+  "page": "ceremony-app/sign-up",
+  "description": "A registration with JavaScript off (#644, #640): the address step, then the code step, where a wrong code brings the step back with its message and \"Send a new code\" brings the same step back with the wait it names, then the new password, where a password the engine refuses as too short, listed or too weak brings the step back with that reason, and a good one sends the browser to the client. The stub Interaction API answers each post with a 303, and the last one with the page that leads on to the client.",
+  "steps": [
+    { "goto": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0" },
+    { "expect": { "heading": "Create your account", "text": "terms of service" } },
+    { "fill": { "label": "Email address", "value": "new@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0",
+        "heading": "Check your email",
+        "text": "8 digits. The code works for 10 minutes."
+      }
+    },
+    { "submit": "Send a new code" },
+    {
+      "expect": {
+        "url": "/ui/interaction/c2lnbi11cC1jb2RlLW5ldy1hZGRyZXNzLWludGVyLS0",
+        "text": "You can ask for a new code in 60 seconds."
+      }
+    },
+    { "fill": { "label": "Code", "value": "11111111" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/c2lnbi11cC1jb2RlLXJlZnVzZWQtaW50ZXJhY3Rpb24",
+        "heading": "Check your email",
+        "text": "That code is not right. Check it and try again."
+      }
+    },
+    { "fill": { "label": "Code", "value": "12345678" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bmV3LXBhc3N3b3JkLXJlZ2lzdGVyLWludGVyYWN0aW8",
+        "heading": "Choose a password",
+        "text": "Use at least 15 characters, and at most 64."
+      }
+    },
+    { "fill": { "label": "New password", "value": "too short" } },
+    { "submit": "Create account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bmV3LXBhc3N3b3JkLXRvby1zaG9ydC1pbnRlcmFjdGk",
+        "text": "It is shorter than 15 characters."
+      }
+    },
+    { "fill": { "label": "New password", "value": "password1234567890" } },
+    { "submit": "Create account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bmV3LXBhc3N3b3JkLWJsb2NrbGlzdGVkLWludGVyYWM",
+        "text": "It is a common password"
+      }
+    },
+    { "fill": { "label": "New password", "value": "aaaaaaaaaaaaaaaa" } },
+    { "submit": "Create account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bmV3LXBhc3N3b3JkLXRvby13ZWFrLWludGVyYWN0aW8",
+        "text": "It is too easy to guess. Add more words or characters."
+      }
+    },
+    { "fill": { "label": "New password", "value": "correct horse battery staple" } },
+    { "submit": "Create account" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

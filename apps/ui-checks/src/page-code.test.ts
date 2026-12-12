@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { loadFormContract } from './ceremony.js';
-import { foreignRequests, type FormFacts, formProblems } from './page-code.js';
+import { foreignRequests, type FormFacts, formProblems, leakProblems } from './page-code.js';
 
 const ORIGIN = 'http://127.0.0.1:4430';
 /** What the Interaction API's published contract asks of a form. */
@@ -179,5 +179,60 @@ describe('the origin check', () => {
       `requests https://fonts.test/a.woff2, off ${ORIGIN}`,
       `requests http://127.0.0.1:4431/frame, off ${ORIGIN}`,
     ]);
+  });
+});
+
+describe('the content check (#708)', () => {
+  it('passes what the ceremony pages show', () => {
+    expect(
+      leakProblems(
+        [
+          'Sign out of this account?',
+          'notes.example.com asked to sign you out.',
+          'Select the account you want to use from the list.',
+          'This sign-in request is not valid',
+          'After your choice you continue to https://notes.example.com/callback:443',
+          'Trace ID: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b',
+          'Error page',
+        ].join('\n')
+      )
+    ).toEqual([]);
+  });
+
+  it('fails each thing an attacker could use, with what matched', () => {
+    const problems = leakProblems(
+      [
+        "TypeError: Cannot read properties of undefined (reading 'id')",
+        '    at resolveClient (/app/dist/main.js:1203:17)',
+        "SELECT * FROM oauth_clients WHERE client_id = 'x'",
+        'duplicate key value violates unique constraint "users_email_key"',
+        'client_secret=s3cr3t',
+        '-----BEGIN PRIVATE KEY-----',
+        'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJl',
+      ].join('\n')
+    );
+    expect(problems).toEqual([
+      'shows a stack frame: "at resolveClient (/app/dist/main.js:1203:17)"',
+      'shows an error\'s raw message: "TypeError: C"',
+      'shows SQL: "SELECT * FROM"',
+      'shows a database error: "duplicate key value"',
+      'shows a client secret: "client_secret"',
+      'shows a private key: "-----BEGIN PRIVATE KEY-----"',
+      'shows a token (a JWT): "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.c2lnbmF0dXJl"',
+    ]);
+  });
+
+  it.each([
+    [
+      '    at resolveClient (/app/dist/main.js:1203:17)',
+      'at resolveClient (/app/dist/main.js:1203:17)',
+    ],
+    [
+      '    at async resolveClient (/app/dist/main.js:1203:17)',
+      'at async resolveClient (/app/dist/main.js:1203:17)',
+    ],
+    ['    at async /app/dist/main.js:1203:17', 'at async /app/dist/main.js:1203:17'],
+  ])('fails a stack frame alone, an async one too: %s', (text, frame) => {
+    expect(leakProblems(text)).toEqual([`shows a stack frame: "${frame}"`]);
   });
 });

@@ -641,6 +641,20 @@ export async function endDisplacedSessions(
 }
 
 /**
+ * What {@link forgetBrowserSessions} did with the browser's session cookie.
+ */
+export interface ForgottenSessions {
+  /** The ids of the sessions asked for that the cookie listed. */
+  readonly forgotten: string[];
+  /**
+   * How many live accounts the cookie keeps (#708): `0` when there was no
+   * cookie, or one that does not verify, and `undefined` when the cookie names
+   * a key not read yet, so what it holds is not known.
+   */
+  readonly left: number | undefined;
+}
+
+/**
  * Drop `sids` from the browser's session cookie and keep its other accounts
  * (#548): for sessions that just ended elsewhere, such as a sign-out
  * everywhere of one account. Every other session that has ended is dropped as
@@ -648,7 +662,7 @@ export async function endDisplacedSessions(
  * realm's; one that does not verify is cleared, one of a key not read yet is
  * left.
  *
- * @returns the ids of `sids` the cookie listed
+ * @returns the ids of `sids` the cookie listed, and how many accounts it keeps
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function forgetBrowserSessions(
@@ -656,14 +670,14 @@ export async function forgetBrowserSessions(
   request: FastifyRequest,
   reply: FastifyReply,
   sids: readonly string[]
-): Promise<string[]> {
+): Promise<ForgottenSessions> {
   const realmId = requestRealm(request).id;
   const raw = readCookie(request, SESSION_COOKIE_NAME);
-  if (raw === undefined) return [];
+  if (raw === undefined) return { forgotten: [], left: 0 };
   const cookie = await inspectSessionCookie(fastify, realmId, raw);
   if (cookie.contents === null) {
     if (cookie.clear) clearSessionCookie(reply);
-    return [];
+    return { forgotten: [], left: cookie.clear ? 0 : undefined };
   }
   const forgotten = cookie.contents.sessionIds.filter((sid) => sids.includes(sid));
   const live = (await liveListedSessions(fastify, realmId, cookie.contents)).filter(
@@ -675,7 +689,7 @@ export async function forgetBrowserSessions(
     live.length === cookie.contents.sessionIds.length &&
     active?.sid === cookie.contents.activeSessionId;
   if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, live, active?.sid);
-  return forgotten;
+  return { forgotten, left: live.length };
 }
 
 /**
@@ -712,8 +726,9 @@ export async function signOutBrowserAccount(
 
 /**
  * Thrown by {@link signOutAllBrowserAccounts} when a session of the browser
- * could not be ended (#548): `ended` lists those that were. The caller must
- * not report the browser signed out of every account.
+ * could not be ended (#548), or its cookie could not be checked yet (#708):
+ * `ended` lists those that were. The caller must not report the browser
+ * signed out of every account.
  */
 export class BrowserSignOutIncompleteError extends Error {
   override readonly name = 'BrowserSignOutIncompleteError';
@@ -738,7 +753,9 @@ export class BrowserSignOutIncompleteError extends Error {
  * @returns the sessions it ended, with their accounts
  * @throws {BrowserSignOutIncompleteError} when a session could not be ended:
  *   the others were, and the cookie is left as it was, so a sign-out tried
- *   again finds the rest (the next read drops the ended ones)
+ *   again finds the rest (the next read drops the ended ones); with none
+ *   ended, when the cookie names a key this process has not read yet, so the
+ *   accounts it may list are unknown (#708)
  * @throws the signer's error when the realm's cookie keys cannot be read
  */
 export async function signOutAllBrowserAccounts(
@@ -751,7 +768,11 @@ export async function signOutAllBrowserAccounts(
   if (raw === undefined) return [];
   const cookie = await inspectSessionCookie(fastify, realmId, raw);
   if (cookie.contents === null) {
-    if (cookie.clear) clearSessionCookie(reply);
+    // A cookie that names a key this process has not read yet may list
+    // accounts that would stay signed in: the sign-out fails and keeps it,
+    // rather than report the browser signed out of them (#708).
+    if (!cookie.clear) throw new BrowserSignOutIncompleteError([]);
+    clearSessionCookie(reply);
     return [];
   }
   const ended: { sid: string; userId: string }[] = [];

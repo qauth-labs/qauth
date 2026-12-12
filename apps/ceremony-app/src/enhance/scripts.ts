@@ -1,0 +1,123 @@
+import challengeScript from './challenge.js?url';
+import copyScript from './copy.js?url';
+import resendScript from './resend.js?url';
+import signInScript from './sign-in.js?url';
+import signOutScript from './sign-out.js?url';
+import themeScript from './theme.js?url';
+
+/**
+ * The URL of the dark mode switch's script (`theme.js`), under `/ui/assets/`
+ * with a hash of its content in its name: a file of the realm origin, which
+ * the proxy's `script-src 'self'` runs with no nonce. Every page names it in
+ * its head, the router's and the request handler's error pages alike, so a
+ * stored choice applies before the page is drawn.
+ *
+ * What it does (ADR-020 §5 criterion 10): the page follows the system's
+ * colour scheme, and the switch lets the person change it by hand. It acts
+ * only on a page whose root carries `data-theme-switch`, which a realm that
+ * turned dark mode off never gets (its pages carry `data-theme="light"`). It
+ * shows the switch, a `<button data-theme-toggle hidden>` of the page shell,
+ * with `aria-pressed` saying whether dark mode is on. The choice stays in this
+ * browser's localStorage under `qauth-ui-theme`, never in a cookie; choosing
+ * the system's own scheme forgets it, so the page follows the system again.
+ * Without JavaScript, or without storage, the switch stays hidden or holds
+ * for the one page, and the page follows the system.
+ *
+ * Vite copies a `?url` file as it is written, without minifying it, and the
+ * page's script budget (apps/ui-checks/size-budget.json) counts it: the file
+ * is kept small, and this comment holds its documentation.
+ *
+ * Client script on a ceremony page only enhances it, and the page works
+ * without it (ADR-020 §6, "Spike result"); a passkey or wallet screen names
+ * its own file the same way.
+ */
+export const THEME_SCRIPT_URL: string = themeScript;
+
+/**
+ * The URL of the sign-in screens' script (`sign-in.js`), named in the head of
+ * the pages of the steps `SIGN_IN_SCRIPT_STEPS` lists
+ * (`screens/sign-in/steps.ts`): the identifier, password and consent pages,
+ * and the sign-up screens' (#644) but the bot challenge's, the same way as the
+ * theme's. What it does:
+ *
+ * - It reads the current step's personal data from the Interaction API
+ *   (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie the
+ *   app never sees), on any page with a form that answers the step, and fills
+ *   in the elements marked `data-personal`: the identifier field with the
+ *   request's `login_hint` while it is empty, and, on the password and
+ *   consent pages, the account they name and, on the password page, the
+ *   hidden `username` input a password manager reads; on the code and
+ *   new-password pages, the address the code went to and the account the
+ *   password is for. Without JavaScript the page cannot say who is signing
+ *   in (ADR-020 §6, "Spike result").
+ * - It sends the answer of a form marked `data-answer` (the identifier, the
+ *   password, the code, the code's resend and the new password) as JSON, once: a second press while one is on its way does
+ *   nothing, as `answerInteraction` asks of a credential step. A redirect
+ *   result goes to its `location`; a throttled answer (`429`) shows the
+ *   form's throttled message with the wait its `Retry-After` names, and a
+ *   `503` or no answer at all shows the unavailable one, both keeping what
+ *   was typed; anything else (the next step, an ended interaction, a stale
+ *   view) reloads the page, which reads the step as it now is.
+ * Without it every form still posts as a plain HTML form, and the auth server
+ * answers with a `303`. A throttled or unavailable answer is then the auth
+ * server's problem document, with no page of the app's own.
+ */
+export const SIGN_IN_SCRIPT_URL: string = signInScript;
+
+/**
+ * The URL of the bot challenge's script (`challenge.js`), named in the head of
+ * the `captcha` step's page alone, the same way as the theme's (#644). It
+ * solves the built-in proof of work (`provider` `pow`, #643) as the contract
+ * states its rule (`PROOF_OF_WORK_RULE`, the reference solver
+ * `solveProofOfWork` of `libs/shared/interaction-client`): it hashes
+ * `<challenge>:<nonce>` with SHA-256 through Web Crypto, for the nonces 0, 1,
+ * 2 and so on, 256 at a time, until a digest starts with at least
+ * `difficulty` zero bits. It reads the puzzle from the form's `data-pow` and
+ * `data-difficulty`, puts the nonce in the form's `captcha_token`, shows the
+ * status line's done text (`data-done`) and enables the form's submit button,
+ * which the person presses: the answer posts as a plain form. Without Web
+ * Crypto, or on any error, it shows the page's error state
+ * (`data-challenge-broken`) and leaves the button disabled. It is a file of
+ * the realm origin, so the proxy's `script-src 'self'` runs it, and it asks
+ * nothing of any other host (ADR-019 Decision 5).
+ */
+export const CHALLENGE_SCRIPT_URL: string = challengeScript;
+
+/**
+ * The URL of the code page's resend script (`resend.js`), named in the head of
+ * the `email_code` step's page alone, after the sign-in script (#644). It
+ * keeps the button marked `data-resend-after` ("Send a new code") disabled for
+ * that many seconds, the read's `resend_after`, then enables it, drops its
+ * `aria-describedby` and hides the line that says when it works
+ * (`data-resend-wait`). A file of its own, so the sign-in pages that have no
+ * code do not load it. Without JavaScript the button stays enabled, and the
+ * engine answers a resend that is not due with the same step and no mail.
+ */
+export const RESEND_SCRIPT_URL: string = resendScript;
+
+/**
+ * The URL of the sign-out screen's script (`sign-out.js`), named in the head
+ * of the `logout_confirm` step's page alone, the same way as the theme's
+ * (#708). It reads the step's personal data from the Interaction API
+ * (`GET /interaction/v1-rc.0/{id}/personal`, which needs the flow cookie):
+ * the accounts signed in on this browser. It names the account the request
+ * is for (the one marked `current`) in the line marked `data-personal-line`,
+ * and, when the read lists one account alone, hides the button marked
+ * `data-all-accounts` ("Sign out of all accounts on this browser"), which
+ * would sign out the same one. The form still posts as a plain HTML form.
+ * Without JavaScript the page names no account and keeps that button.
+ */
+export const SIGN_OUT_SCRIPT_URL: string = signOutScript;
+
+/**
+ * The URL of the error pages' copy script (`copy.js`), named in the head of
+ * every error page the app draws (#708): `/ui/error`, the start page's error
+ * pages, the not-found page and the request handler's. Where the browser has
+ * the Clipboard API (a secure context), it shows each button marked
+ * `data-copy-trace-id` (`ErrorPage`'s `copyable`); a press copies the text of
+ * the `[data-trace-id]` element of the same line and writes the button's
+ * `data-copied` ("Trace ID copied") into the line's status
+ * (`role="status"`) for five seconds. Without it the button stays hidden,
+ * and the trace id is still selected whole by one click.
+ */
+export const COPY_SCRIPT_URL: string = copyScript;

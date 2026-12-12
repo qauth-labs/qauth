@@ -1,0 +1,24 @@
+{
+  "page": "ceremony-app/code",
+  "description": "An unverified account's code after its first right password, with JavaScript off (#644, #638): the six-digit code step says the account is not verified yet, a code past its time brings the step back with its message, and the right code sends the browser to the client.",
+  "steps": [
+    { "goto": "/ui/interaction/dmVyaWZpY2F0aW9uLWNvZGUtaW50ZXJhY3Rpb24tMzI" },
+    {
+      "expect": {
+        "heading": "Check your email",
+        "text": "Your account is not verified yet."
+      }
+    },
+    { "fill": { "label": "Code", "value": "000000" } },
+    { "submit": "Verify" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dmVyaWZpY2F0aW9uLWNvZGUtZXhwaXJlZC1pbnRlci0",
+        "text": "That code has expired. Send a new code and enter it instead."
+      }
+    },
+    { "fill": { "label": "Code", "value": "123456" } },
+    { "submit": "Verify" },
+    { "expect": { "heading": "Signed in to the example client" } }
+  ]
+}

@@ -69,6 +69,7 @@ const WIRING = [
   // A KEK adapter implements the provider and runs in the signer's process.
   'libs/keys/aws-kms/src/lib/sample.ts',
   'libs/keys/vault/src/lib/sample.ts',
+  'libs/keys/pkcs11/src/lib/sample.ts',
 ];
 
 const FORBIDDEN: [string, string][] = [
@@ -190,6 +191,7 @@ describe('key custody import guard', () => {
       'libs/fastify/plugins/signer/**',
       'libs/keys/aws-kms/**',
       'libs/keys/vault/**',
+      'libs/keys/pkcs11/**',
     ]);
   });
 

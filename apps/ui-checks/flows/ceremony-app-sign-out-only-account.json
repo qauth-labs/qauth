@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/sign-out",
+  "description": "Sign out of the only account with JavaScript off (#708): a sign-out that named no app says only that one was asked for; \"Sign out\" posts the step, and the realm's error page says the browser is signed out.",
+  "steps": [
+    { "goto": "/ui/interaction/bG9nb3V0LWNvbmZpcm0tb25lLWFjY291bnQtaW50ZXI" },
+    { "submit": "Sign out" },
+    {
+      "expect": {
+        "url": "/ui/error?code=logout_finished&trace_id=stub-api-trace&signed_out=true",
+        "heading": "You are signed out"
+      }
+    }
+  ]
+}

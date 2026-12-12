@@ -349,6 +349,17 @@ jobs:
       # runs on every PR rather than affected-scoped.
       - run: pnpm exec nx run test-vectors:validate
 
+      # The PKCS#11 KEK adapter's suite (#579) runs the KEK provider contract
+      # against SoftHSM, a software token, through the pkcs11js binding, which
+      # the install leaves unbuilt (`allowBuilds` in pnpm-workspace.yaml). On
+      # CI the suite fails, never skips, without either. The runner has the
+      # compiler and Python the binding's build needs.
+      - name: Install SoftHSM and build the PKCS#11 binding
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends softhsm2
+          pnpm exec nx run keys-pkcs11:binding
+
       # `--reporter=default --reporter=json` keeps the human output AND emits the
       # machine report the conformance matrix joins against, so the suite is not
       # run twice (#400).
@@ -1136,7 +1147,8 @@ jobs:
   # Like portal-smoke: the app's server is our own srvx entry
   # (apps/ceremony-app/src/node-entry.ts) in front of TanStack Start's server
   # entry, so this job builds the real image and checks real answers. The start
-  # page renders under /ui/ from a stub Interaction API, with no script; a
+  # page renders under /ui/ from a stub Interaction API, with no script but its
+  # own two files (the theme switch and the sign-in screens'); a
   # hashed asset is immutable and a missing one is a 404 nothing may cache; a
   # 2 MiB body is refused with 413; a QAuth cookie gets the 400 page and a log
   # line; and the stylesheet loads nothing from another origin. Not
@@ -1207,10 +1219,34 @@ jobs:
             echo "::error::GET /ui/interaction/{id} returned 200 but not the start page at its step."
             exit 1
           fi
-          if grep -aqi '<script' "$page"; then
-            echo "::error::The start page holds a <script> element; its pages render on the server only."
+          # The scripts are files under /ui/assets/: the dark mode switch's
+          # (src/enhance/theme.js) and, at the identifier step, the sign-in
+          # screens' (src/enhance/sign-in.js, #619); the pages render on the
+          # server only, so no other <script>, and none inline.
+          script="$(grep -ao '<script src="/ui/assets/theme-[A-Za-z0-9_-]*\.js"></script>' "$page" | head -n 1)"
+          if [ -z "$script" ]; then
+            echo "::error::The start page does not name the dark mode switch's script file."
             exit 1
           fi
+          sign_in="$(grep -ao '<script src="/ui/assets/sign-in-[A-Za-z0-9_-]*\.js" defer=""></script>' "$page" | head -n 1)"
+          if [ -z "$sign_in" ]; then
+            echo "::error::The identifier step's page does not name the sign-in screens' script file."
+            exit 1
+          fi
+          if sed -e "s#$script##" -e "s#$sign_in##" "$page" | grep -aqi '<script'; then
+            echo "::error::The start page holds a <script> other than the dark mode switch's and the sign-in screens' files."
+            exit 1
+          fi
+          for tag in "$script" "$sign_in"; do
+            script_url="$(printf '%s' "$tag" | grep -o '/ui/assets/[^"]*')"
+            hit="$(curl -s -D - -o /dev/null --max-time 5 "$base$script_url")"
+            if ! printf '%s' "$hit" | head -n 1 | grep -q ' 200' \
+              || ! printf '%s' "$hit" | grep -qi '^content-type:.*javascript' \
+              || ! printf '%s' "$hit" | grep -qi '^cache-control:.*immutable'; then
+              echo "::error::GET $script_url is not served as an immutable JavaScript file."
+              exit 1
+            fi
+          done
           health="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$base/health" || true)"
           if [ "$health" != "200" ]; then
             echo "::error::GET /health returned ${health:-no response}, expected 200."
@@ -1309,6 +1345,51 @@ jobs:
         run: |
           docker rm -f "$CONTAINER" "$STUB" || true
           docker network rm "$NETWORK" || true
+
+  # The reference proxy in front of the real ceremony app (#575, ADR-019
+  # Decisions 5 and 6). The suite
+  # (deploy/reference/proxy/test/reference-stack.proxy-headers.test.ts) runs
+  # the shipped nginx rules, unchanged, in front of the ceremony-app image
+  # built here, a stub auth server and a hostile stub app that sends a weak
+  # CSP and `Cache-Control: public`. It proves the exact /ui/* headers
+  # whatever the app sends, that no QAuth cookie reaches the app, that each
+  # path variant reaches its own side or neither (the stubs log every
+  # request), that the app refuses the request (400) once the cookie strip is
+  # taken out, and that scripts/check-proxy.mjs passes against the stack and
+  # fails with any one of five rules taken out. Not affected-scoped, like
+  # ceremony-smoke: the image builds from most of the workspace.
+  proxy-headers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      QAUTH_CEREMONY_APP_IMAGE: qauth/ceremony-app:proxy-headers
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          filter: tree:0
+
+      - uses: pnpm/action-setup@v6
+        name: Install pnpm
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+
+      # Same context and Dockerfile as the `ceremony-app` service in
+      # docker-compose.yml and the ceremony-smoke job.
+      - name: Build the ceremony-app image
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: docker build -f apps/ceremony-app/Dockerfile -t "$QAUTH_CEREMONY_APP_IMAGE" .
+
+      - name: Run the proxy-headers suite
+        run: pnpm exec nx run reference-proxy:proxy-headers --output-style=static
 
   # Account console and admin console boot smoke test (#573), one leg each.
   #

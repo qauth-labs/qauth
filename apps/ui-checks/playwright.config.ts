@@ -8,8 +8,9 @@ import { loadPages, selectApps, WORKSPACE_ROOT } from './src/registry.js';
  * The UI checks (#557). `UI_CHECKS_APP` names the projects whose registered pages
  * (`pages.json`) a run checks; each UI project's `ui-checks` target sets its own name, so CI's
  * `nx affected -t ui-checks` checks the projects a change reaches. Each named app's server is
- * started, and seven suites run on its pages: `a11y`, `keyboard`, `phone`, `visual` and `links`
- * on every page, `no-js` and `size` on its ceremony pages (ADR-020 §5 criterion 5). With no app
+ * started, and eight suites run on its pages: `a11y`, `keyboard`, `phone`, `visual` and `links`
+ * on every page, `no-js`, `size` and `csp` on its ceremony pages (ADR-020 §5 criterion 5, #618).
+ * With no app
  * named, the run is the checks' own tests (`self-test`), on the pages in fixtures/.
  *
  * Chromium only, at the version `@playwright/test` pins. No retries: a check that passes only on
@@ -33,6 +34,7 @@ export const PAGE_SUITES = [
   'links',
   'no-js',
   'size',
+  'csp',
 ] as const;
 
 export default defineConfig({

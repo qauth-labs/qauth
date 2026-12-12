@@ -19,11 +19,15 @@
 # - `invoke: { external }` names a store the domain graph holds no entity for: the interaction store (#592) and the
 #   event store, which has its own writer (ADR-019 Decision 8). The two database writes of the mint transaction are
 #   domain actions (graphs/domain/).
+# - The screen the ceremony app draws from the step (CER-08, #630) is ui.yaml beside this file. clientKind,
+#   loopbackRedirect and newClient are the parts of the client display it draws differently; nothing in this walk
+#   reads them otherwise.
 schema: delurio-graph/0
 kind: flow
 id: core.consent
 status: proposed
 domain: qauth
+ui: core.consent
 title: Ask the signed-in person to allow a client's access, as a step of the Interaction API
 summary: >-
   When decideAuthorization answers that a request needs consent and INTERACTION_UI_ENABLED is on, a consent interaction
@@ -69,8 +73,8 @@ scope:
     - "the outcomes of the request decided again, when the client changed whether it is an agent since the step was
       shown, other than the usual new consent interaction drawn here: a code under a stored consent for a client that
       is no longer an agent, a refusal, or a sign-in are core.authorization's finish path"
-    - 'the server-rendered page (core.consent-page), the screen the ceremony app draws from the step (CER-08), and the
-      device grant, which reuses the step and always shows it (PRO-36)'
+    - 'the server-rendered page (core.consent-page), and the device grant, which reuses the step and always shows it
+      (PRO-36)'
     - "the page's guards with no counterpart here: no scope set bound (the interaction record always holds the shown
       set, so there is no unbound case), a development client's style policy (there is no server-rendered page) and a
       request too large to park (an interaction holds the request within its record bound instead: tooLarge)"
@@ -118,6 +122,30 @@ context:
     say:
       'true': 'the client is an AI agent when the step is built (isAgentClient, fail-closed)'
       'false': 'the client is not an agent when the step is built'
+  # the client display the start computed (clientDisplay, #593), as far as the screen draws it differently (ui.yaml):
+  # who the client is, whether the code goes to this device, and the newly registered badge. A federation client is
+  # not drawn: no server builds its display yet
+  clientKind:
+    values: [verified, sharedHosting, unverified]
+    initial: any
+    say:
+      verified: 'a client with a verified domain (a CIMD client, or one an operator registered), off a shared host'
+      sharedHosting: >-
+        a client with a verified domain whose registrable domain is on a shared-hosting suffix, where anyone can
+        publish an app (the private section of the Public Suffix List)
+      unverified: 'a client with no verified domain: the display says it is unverified, and shows its redirect host'
+  loopbackRedirect:
+    values: [false, true]
+    initial: any
+    say:
+      'true': 'the redirect URI is a loopback address: the code goes to an app on this device'
+      'false': 'the code goes to a host, or to an app by its scheme'
+  newClient:
+    values: [false, true]
+    initial: any
+    say:
+      'true': 'the client registered itself and is inside its badge window (isDynamicClientWithinBadgeWindow)'
+      'false': 'the client is outside its badge window, or no client registered itself'
   # the answer: its grammar and what it carries
   answer:
     values: [allow, allowRemember, deny, malformed]
@@ -197,6 +225,9 @@ guards:
   resourcesUnshowable: "startGate == 'unshowableResources'"
   audienceUnshowable: "startGate == 'unshowableAudience'"
   agentClient: clientIsAgent
+  verifiedClient: "clientKind != 'unverified'"
+  sharedHostingClient: "clientKind == 'sharedHosting'"
+  unverifiedClient: "clientKind == 'unverified'"
   malformedAnswer: "answer == 'malformed'"
   denied: "answer == 'deny'"
   remember: "answer == 'allowRemember'"
@@ -220,7 +251,7 @@ effects:
   # the request decided again starts a new consent interaction, at the finish of this one, for whatever it then holds
   nextInteraction:
     set: { entry: finish, finished: false }
-    havoc: [startGate, answer, recheck, allowGate]
+    havoc: [startGate, clientKind, loopbackRedirect, newClient, answer, recheck, allowGate]
   forFreshLogin: { set: { signInCause: freshLogin } }
   forDisabledAccount: { set: { signInCause: accountDisabled } }
   forEndedSession: { set: { signInCause: sessionEnded } }
@@ -254,6 +285,9 @@ main:
     entry: authorizeOperator
     startGate: shown
     clientIsAgent: false
+    clientKind: verified
+    loopbackRedirect: false
+    newClient: false
     answer: allowRemember
     recheck: unchanged
     allowGate: open

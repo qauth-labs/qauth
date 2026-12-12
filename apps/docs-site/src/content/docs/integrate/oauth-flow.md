@@ -1222,7 +1222,9 @@ What happens:
   #1106) gets a `303` to that page on its own origin in place of each of QAuth's
   pages above: the refusal (`logout_refused`), "You are signed out", with the
   return URI's host as text and no link (`logout_finished`), and the status
-  page.
+  page; a confirmed sign-out with no app to go back to says which accounts it
+  ended, every one with `accounts=all`, and one while another stays signed in
+  with `accounts=one` (#708).
 
 The route ends the browser session only. It revokes no refresh token: an app
 that signs out revokes its own refresh token at [`/oauth/revoke`](#token-revocation-rfc-7009)
@@ -1555,6 +1557,11 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > `temporarily_unavailable` (HTTP `503`, with `Retry-After`; CIMD `-03` §6.1,
 > [#1178](https://github.com/qauth-labs/qauth/issues/1178)). Neither is
 > redirected.
+> A realm that names its ceremony app's error page
+> ([`ceremonyApp.errorPage`](/integrate/hosted-ui/#the-ceremony-apps-error-page))
+> sends the browser there instead, with a `303` to that page on its own origin,
+> for every one of these but the `503`: `code=authorization_refused` with
+> `reason=client` or `reason=request` and the request's `trace_id` (#708).
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.

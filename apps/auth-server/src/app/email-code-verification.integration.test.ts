@@ -24,6 +24,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 
 /**
  * THE INLINE VERIFICATION OF AN ACCOUNT ON A REAL REDIS AND POSTGRES (#638,
@@ -349,8 +350,7 @@ describe('the inline verification of an account (#638, real containers)', () => 
     const identified = await browser.answer(id, IDENTIFIER, { login_hint: EMAIL });
     expect(identified.status, identified.body).toBe(303);
     const done = await browser.answer(id, PASSWORD, { password: E2E_PASSWORD });
-    expect(done.status, done.body).toBe(303);
-    const location = new URL(String(done.headers.location));
+    const location = new URL(leavePageTarget(done));
     expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
     expect(location.searchParams.get('code')).toMatch(/.+/);
     expect(codes.get(EMAIL) ?? []).toEqual([]);
@@ -377,8 +377,7 @@ describe('the inline verification of an account (#638, real containers)', () => 
 
       // The right code verifies the address and completes the sign-in.
       const done = await browser.answer(id, EMAIL_CODE, { otp: code });
-      expect(done.status, done.body).toBe(303);
-      const location = new URL(String(done.headers.location));
+      const location = new URL(leavePageTarget(done));
       expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
       expect(location.searchParams.get('code')).toMatch(/.+/);
       expect(await addressVerified()).toBe(true);
@@ -441,8 +440,7 @@ describe('the inline verification of an account (#638, real containers)', () => 
     // Outside the wait the right code is accepted.
     now += 2_000;
     const done = await second.answer(b.id, EMAIL_CODE, { otp: b.code });
-    expect(done.status, done.body).toBe(303);
-    const location = new URL(String(done.headers.location));
+    const location = new URL(leavePageTarget(done));
     expect(`${location.origin}${location.pathname}`).toBe(AUTHORIZE_REQUEST.redirect_uri);
     expect(await addressVerified()).toBe(true);
   });

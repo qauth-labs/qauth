@@ -12,7 +12,7 @@ import {
 } from '../../fixtures/authorization';
 import { confidentialClient } from '../../fixtures/clients';
 import { Browser } from '../../helpers/browser';
-import { formBody, type HtmlForm, readForms } from '../../helpers/html-form';
+import { decodeEntities, formBody, type HtmlForm, readForms } from '../../helpers/html-form';
 import { call, operationUrl } from '../../helpers/operations';
 
 /**
@@ -76,6 +76,26 @@ function expectReturned(response: Response, state: string): void {
   expect(response.status).toBe(303);
   expect(response.headers.get('cache-control')).toBe('no-store');
   const location = new URL(response.headers.get('location') ?? '');
+  expect(`${location.origin}${location.pathname}`).toBe(RETURN_URI);
+  expect(location.searchParams.get('state')).toBe(state);
+}
+
+/**
+ * The page a form answer that leaves the realm origin gets instead of a 303
+ * (#619): Chromium and WebKit apply `form-action` to the redirects after a
+ * form post, so the Interaction API answers with a page of its own origin
+ * whose refresh and link lead back to the registered return URI, with
+ * `state` in its query. No script, no referrer.
+ */
+async function expectLeftTo(response: Response, state: string): Promise<void> {
+  const html = await htmlPage(response, 200);
+  expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(html).not.toMatch(/<script/i);
+  const refresh = /<meta http-equiv="refresh" content="0; url=([^"]*)"/.exec(html)?.[1];
+  const link = /<a href="([^"]*)" rel="noreferrer">/.exec(html)?.[1];
+  expect(refresh, html.slice(0, 300)).toBeDefined();
+  expect(link).toBe(refresh);
+  const location = new URL(decodeEntities(refresh ?? ''));
   expect(`${location.origin}${location.pathname}`).toBe(RETURN_URI);
   expect(location.searchParams.get('state')).toBe(state);
 }
@@ -252,7 +272,7 @@ describe('[GET /oauth/end-session] OpenID Connect RP-Initiated Logout 1.0 — th
 
     const answered = await answerConfirm(session, form, 'logout');
 
-    expectReturned(answered, 'wire-answer-state');
+    await expectLeftTo(answered, 'wire-answer-state');
     expectSessionCookieCleared(answered, session);
     await expectSignedOut(session);
   });
@@ -272,7 +292,7 @@ describe('[GET /oauth/end-session] OpenID Connect RP-Initiated Logout 1.0 — th
 
     const answered = await answerConfirm(session, form, 'stay');
 
-    expectReturned(answered, 'wire-stay-state');
+    await expectLeftTo(answered, 'wire-stay-state');
     expectSessionCookieKept(answered);
     await expectStillSignedIn(session);
   });

@@ -6,7 +6,7 @@ import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 
 /**
- * KEK adapters are optional packages (ADR-019 Decision 9, #577, #578). The auth
+ * KEK adapters are optional packages (ADR-019 Decision 9, #577, #578, #579). The auth
  * server depends on none of them, and its boot loads one only when
  * `KEK_PROVIDER` names it.
  *
@@ -32,6 +32,16 @@ const ADAPTERS: ReadonlyArray<readonly [string, string, Record<string, string>]>
       KEK_VAULT_ADDR: 'https://vault.invalid:8200',
       KEK_VAULT_TRANSIT_KEY: 'qauth-kek',
       KEK_VAULT_TOKEN_FILE: '/nonexistent/vault-token',
+    },
+  ],
+  [
+    'pkcs11',
+    '@qauth-labs/keys-pkcs11',
+    {
+      KEK_PKCS11_MODULE: '/nonexistent/libsofthsm2.so',
+      KEK_PKCS11_SLOT: '0',
+      KEK_PKCS11_KEY_LABEL: 'qauth-kek',
+      KEK_PKCS11_PIN_PATH: '/nonexistent/pkcs11-pin',
     },
   ],
 ];

@@ -1,8 +1,17 @@
+import { OPERATIONS } from '@qauth-labs/shared-interaction-client';
 import * as contract from '@qauth-labs/shared-interaction-contract';
 import { describe, expect, it } from 'vitest';
 
-import { stepShortName } from './components/start-page';
+import { stepShortName } from './components/ceremony-shell';
 import {
+  ANSWER_TYPE_MEMBER,
+  answerPath,
+  cancelPath,
+  CSRF_MEMBER,
+  ERROR_PAGE_CODE,
+  ERROR_PAGE_PARAMETER,
+  FORM_ENCODING,
+  INTERACTION_API_PREFIX,
   INTERACTION_ID_PATTERN,
   isTraceId,
   TRACE_ID_MAX_LENGTH,
@@ -60,6 +69,15 @@ describe('the ceremony app names the contract as it is', () => {
     }
   });
 
+  it('reads the error page’s codes and query members of the contract (#708)', () => {
+    for (const code of Object.values(ERROR_PAGE_CODE)) {
+      expect(Object.keys(contract.ERROR_PAGE_CODES), code).toContain(code);
+    }
+    for (const member of Object.values(ERROR_PAGE_PARAMETER)) {
+      expect(Object.keys(contract.ERROR_PAGE_PARAMETERS), member).toContain(member);
+    }
+  });
+
   it('refuses the contract’s flow cookie', () => {
     expect(contract.FLOW_COOKIE_NAME.startsWith(QAUTH_COOKIE_PREFIX)).toBe(true);
   });
@@ -69,5 +87,29 @@ describe('the ceremony app names the contract as it is', () => {
     expect(stepShortName(contract.stepUrn('password'))).toBe('password');
     expect(stepShortName('urn:qauth:ia:identifier:v1-rc.1')).toBe('unknown');
     expect(stepShortName('something else')).toBe('unknown');
+  });
+
+  it('posts answers and cancels where the contract serves them, as it takes them', () => {
+    expect(INTERACTION_API_PREFIX).toBe(contract.INTERACTION_API_PREFIX);
+    const fill = (path: string) => path.replace('{interactionId}', INTERACTION_ID);
+    expect(OPERATIONS['interactions.answer'].method).toBe('POST');
+    expect(answerPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.answer'].path));
+    expect(OPERATIONS['interactions.cancel'].method).toBe('POST');
+    expect(cancelPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.cancel'].path));
+
+    const document = contract.INTERACTION_OPENAPI as unknown as {
+      paths: Record<string, { post?: { requestBody?: { content?: Record<string, unknown> } } }>;
+      components: { schemas: Record<string, { properties?: Record<string, { $ref?: string }> }> };
+    };
+    for (const path of [answerPath('{interactionId}'), cancelPath('{interactionId}')]) {
+      const content = document.paths[path]?.post?.requestBody?.content ?? {};
+      expect(Object.keys(content), path).toContain(FORM_ENCODING);
+    }
+    const csrfOf = (schema: string) =>
+      document.components.schemas[schema]?.properties?.[CSRF_MEMBER]?.$ref;
+    expect(csrfOf('Interaction')).toBe('#/components/schemas/Csrf');
+    expect(csrfOf('CancelRequest')).toBe('#/components/schemas/Csrf');
+    expect(Object.keys(document.components.schemas)).toContain('AnswerRequest');
+    expect(ANSWER_TYPE_MEMBER).toBe('type');
   });
 });

@@ -27,6 +27,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
 
 /**
@@ -286,16 +287,20 @@ describe('the password reset and the session epoch (#642, real containers)', () 
 
   /**
    * The code a finished interaction's redirect carries, through the consent
-   * step when the request goes on there.
+   * step when the request goes on there. `response` is the authorization
+   * endpoint's redirect, or a form answer: a `303` on the realm origin or the
+   * page that leaves it for the client (#619).
    */
   async function codeOf(jar: CookieJar, response: LightMyRequestResponse): Promise<string> {
-    let location = String(response.headers['location']);
+    let location =
+      response.statusCode === 302
+        ? String(response.headers['location'])
+        : formAnswerTarget(response);
     if (!location.startsWith(REDIRECT_URI)) {
       const consentId = interactionIdOf(response);
       expect((await read(consentId)).step).toBe(CONSENT);
       const allowed = await answer(jar, consentId, CONSENT, { decision: 'allow' });
-      expect(allowed.statusCode, allowed.body).toBe(303);
-      location = String(allowed.headers['location']);
+      location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);
@@ -490,7 +495,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     // code started.
     const before = await atPasswordStep(OWNER_EMAIL);
     const signedIn = await answer(before.jar, before.id, PASSWORD, { password: E2E_PASSWORD });
-    expect(signedIn.statusCode, signedIn.body).toBe(303);
+    // The consent is stored: the sign-in leaves for the client at once.
+    expect(leavePageTarget(signedIn).startsWith(REDIRECT_URI)).toBe(true);
     expect(before.jar.header() ?? '').toContain('qauth_session');
     const oldTokens = await exchange(await codeOf(before.jar, signedIn), before.challenge.verifier);
     expect(oldTokens.statusCode, oldTokens.body).toBe(200);
@@ -534,7 +540,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     const done = await answer(reset.jar, reset.id, NEW_PASSWORD, {
       new_password: NEW_PASSWORD_VALUE,
     });
-    expect(done.statusCode, done.body).toBe(303);
+    expect(leavePageTarget(done).startsWith(REDIRECT_URI)).toBe(true);
     // A reset signs nobody in: no browser session.
     expect(reset.jar.header() ?? '').not.toContain('qauth_session');
 
@@ -625,7 +631,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     await new Promise((resolve) => setTimeout(resolve, NOT_VALID_BEFORE_MARGIN_MS + 100));
     const next = await atPasswordStep(OWNER_EMAIL);
     const withNew = await answer(next.jar, next.id, PASSWORD, { password: NEW_PASSWORD_VALUE });
-    expect(withNew.statusCode, withNew.body).toBe(303);
+    expect(leavePageTarget(withNew).startsWith(REDIRECT_URI)).toBe(true);
     expect(next.jar.header() ?? '').toContain('qauth_session');
     expect(locationOf(await authorize(next.jar)).startsWith(REDIRECT_URI)).toBe(true);
 

@@ -324,7 +324,7 @@ export const interactionSchema = object(
       maxLength: 2048,
       pattern: '^(?:[a-z][a-z0-9+.-]*://[A-Za-z0-9.\\-\\[\\]:]+|[a-z][a-z0-9+.-]*:)$',
       description:
-        "The CSP source a page that answers this interaction with a form must allow in `form-action`, beside its own origin: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`). An answer that finishes the authorization is a `303` to that URI, and Chromium and WebKit apply `form-action` to the redirects after a form post, so a page whose policy allows only `'self'` would block it. Present on an authorization’s interaction; absent when every answer stays on the realm origin.",
+        "Where an answer that finishes the authorization leads: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`), as a CSP source. A page that answers this interaction with a form need not allow it in `form-action`: a JSON answer’s page navigates there itself, and a form answer whose redirect leaves the realm origin gets a page of the realm origin that leads on there (#619), since Chromium and WebKit apply `form-action` to the redirects after a form post, so a policy that allows only `'self'` works. A page may still allow it. Present on an authorization’s interaction; absent when every answer stays on the realm origin.",
     },
     upstreamLink: object(
       {
@@ -372,7 +372,7 @@ export const redirectResultSchema = object(
 
 export const answerResultSchema: JsonSchema = {
   description:
-    'What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616).',
+    'What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616), or, for a final redirect that leaves the realm origin, a page of the realm origin that leads on to it (#619).',
   oneOf: [
     { $ref: '#/components/schemas/NextStepResult' },
     { $ref: '#/components/schemas/RedirectResult' },

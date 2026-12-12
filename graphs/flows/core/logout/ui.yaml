@@ -1,0 +1,246 @@
+# The sign-out screens (#708; ADR-020 §3 and §5, ADR-017 phase F0): the confirm step of this flow and the pages the
+# sign-out ends on, as the reference ceremony app draws them (apps/ceremony-app/src/screens/logout and the error page,
+# apps/ceremony-app/src/routes/error.tsx). Written before the screens and their visual baselines, as ADR-021 Decision 4
+# asks of a new screen.
+#
+# - The confirm page works without JavaScript (script: optional): "Sign out", "Sign out of all accounts on this
+#   browser" and "Stay signed in" are three submit buttons of one form that posts straight to the Interaction API with
+#   the step's CSRF value. The page's script only names the signed-in account, from the personal-data read
+#   (showingPersonal), and hides "Sign out of all accounts on this browser" when that read lists one account. Without
+#   it the button stays: on a browser with one account it signs out that one, as "Sign out" does. This flow has no
+#   variable for the number of accounts, so the graph draws the button wherever the page is.
+# - The line under the heading names the app only by the domain the server verified for it. The name an app gives
+#   itself is never shown here: on this page it would stand alone (ADR-019 Decision 6).
+# - Every page the sign-out ends on with no app to go back to, in a realm that names its ceremony app's error page
+#   (errorPage: named), is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the
+#   auth server logged the request under. The page reads its words from the query's code and its facts alone, shows
+#   the app's host as text, and builds no link, form or redirect from any of them.
+# - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script
+#   shows it, and QAuth's own pages, which a realm with no error page gets (errorPage: none) and which are the auth
+#   server's (apps/auth-server/src/app/helpers/end-session-pages.ts).
+schema: delurio-graph/0
+kind: ui
+id: core.logout
+flow: core.logout
+status: proposed
+title: The sign-out screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  domain: notes.example.com
+  host: notes.example.com
+  identifier: alice@example.com
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: Logout.task }
+changes: { key: Logout.changes }
+
+nodes:
+  confirmPage:
+    type: page
+    component: Page
+    in: [showingStep, showingPersonal]
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  confirmHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.heading }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  # The verified domain of the app the hint or client_id names; else that an app asked; else that a sign-out was asked.
+  askedByLine:
+    type: text
+    component: Text
+    text: { oneOf: [Logout.askedBy.domain, Logout.askedBy.app, Logout.asked] }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  # Shown once the script has read who is signed in; without JavaScript the page cannot say.
+  accountLine:
+    type: text
+    component: Text
+    text: { key: Logout.account, params: { identifier: identifier } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  signOutButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Logout.signOut }
+    text: { key: Logout.signOut }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  signOutAllButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Logout.signOutAll }
+    text: { key: Logout.signOutAll }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+  stayButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Logout.stay }
+    text: { key: Logout.stay }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/logout/logout-confirm-screen.tsx
+
+  # The error page, one page for every ending below.
+  endPage:
+    type: page
+    component: Page
+    in:
+      - signed_out.error_page
+      - nothing_to_end.error_page
+      - status.error_page_signed_out
+      - signed_out.confirmed_all_error_page
+      - signed_out.confirmed_one_error_page
+      - status.error_page_signed_in
+      - invalid_request.error_page
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  signedOutHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.signedOut.title }
+    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutDescription:
+    type: text
+    component: Text
+    text: { key: Logout.signedOut.description }
+    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  # With the host of an app the operator did not set up, as text, when the query names one.
+  signedOutAction:
+    type: text
+    component: Text
+    text: { oneOf: [Logout.signedOut.action, Logout.signedOut.actionHost] }
+    in: [signed_out.error_page, nothing_to_end.error_page, status.error_page_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutAllHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.signedOutAll.title }
+    in: [signed_out.confirmed_all_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutAllDescription:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutAll.description }
+    in: [signed_out.confirmed_all_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutAllAction:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutAll.action }
+    in: [signed_out.confirmed_all_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.signedOutOne.title }
+    in: [signed_out.confirmed_one_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneDescription:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutOne.description }
+    in: [signed_out.confirmed_one_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedOutOneAction:
+    type: text
+    component: Text
+    text: { key: Logout.signedOutOne.action }
+    in: [signed_out.confirmed_one_error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedInHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.signedIn.title }
+    in: [status.error_page_signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedInDescription:
+    type: text
+    component: Text
+    text: { key: Logout.signedIn.description }
+    in: [status.error_page_signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signedInAction:
+    type: text
+    component: Text
+    text: { key: Logout.signedIn.action }
+    in: [status.error_page_signed_in]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Logout.refused.title }
+    in: [invalid_request.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedDescription:
+    type: text
+    component: Text
+    text: { key: Logout.refused.description }
+    in: [invalid_request.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedAction:
+    type: text
+    component: Text
+    text: { key: Logout.refused.action }
+    in: [invalid_request.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: Logout.traceId, params: { traceId: traceId } }
+    in:
+      - signed_out.error_page
+      - nothing_to_end.error_page
+      - status.error_page_signed_out
+      - signed_out.confirmed_all_error_page
+      - signed_out.confirmed_one_error_page
+      - status.error_page_signed_in
+      - invalid_request.error_page
+    source: libs/ui/src/primitives/error-page.tsx
+
+edges:
+  - { triggers: [signOutButton, checkingAnswer] }
+  - { triggers: [signOutAllButton, checkingAnswer] }
+  - { triggers: [stayButton, checkingAnswer] }
+
+rules:
+  - id: one-page-design
+    rule: >-
+      Every page the sign-out ends on is the one error page of ADR-020 §3: a heading, one sentence, one next action and
+      the trace id, which equals the id the auth server logged the request under.
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The error page builds no link, form or redirect from its query, and shows the app's host as text only
+      (ADR-019 Decision 5). A refused request gets a page and never a redirect to the app.
+  - id: nothing-an-attacker-can-use
+    rule: >-
+      No page says why a request was refused beyond "not valid": no internal error text, no client id, no URI.
+  - id: all-accounts-without-javascript
+    rule: >-
+      "Sign out of all accounts on this browser" is drawn without JavaScript, since the page cannot read how many
+      accounts are signed in; the script hides it when the personal read lists one account.
+  - id: works-without-javascript
+    rule: >-
+      The three buttons post a plain HTML form with the step's CSRF value, and every error page is plain HTML; the
+      page's scripts only name the account, hide one button and copy the trace id (ADR-020 §5 criterion 5).

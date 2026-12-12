@@ -478,7 +478,8 @@
         "libs/server/keys/**",
         "libs/fastify/plugins/signer/**",
         "libs/keys/aws-kms/**",
-        "libs/keys/vault/**"
+        "libs/keys/vault/**",
+        "libs/keys/pkcs11/**"
       ],
       "rules": {
         // Import and export declarations, `import x = require()` and a dynamic

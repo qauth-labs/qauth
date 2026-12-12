@@ -1,33 +1,4 @@
-import { isIP } from 'node:net';
-
-/** An IPv4-mapped address as canonical IPv6 writes it (`::ffff:7f00:1`). */
-const IPV4_MAPPED_HEX = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/;
-
-/**
- * One `CEREMONY_TRUST_PROXY` entry in the form srvx compares against the peer
- * address, or `undefined` when the entry is not a single IP address.
- *
- * IPv4 stays as is. IPv6 is written in canonical form, the form Node reports a
- * socket's peer in, and an IPv4-mapped address (`::ffff:192.0.2.5` or
- * `::ffff:c000:205`) becomes plain IPv4, because srvx matches a mapped peer
- * against its IPv4 form. A zone id (`fe80::1%eth0`) is not accepted.
- */
-function normalizeProxyAddress(entry: string): string | undefined {
-  const family = isIP(entry);
-  if (family === 4) return entry;
-  if (family !== 6) return undefined;
-  let canonical: string;
-  try {
-    canonical = new URL(`http://[${entry}]/`).hostname.slice(1, -1);
-  } catch {
-    return undefined;
-  }
-  const mapped = IPV4_MAPPED_HEX.exec(canonical);
-  if (!mapped) return canonical;
-  const high = parseInt(mapped[1] ?? '', 16);
-  const low = parseInt(mapped[2] ?? '', 16);
-  return [high >> 8, high & 255, low >> 8, low & 255].join('.');
-}
+import { canonicalAddress } from './ip-address';
 
 /**
  * Parse `CEREMONY_TRUST_PROXY` into srvx's `trustProxy` option: the proxies in
@@ -66,7 +37,9 @@ export function parseCeremonyTrustProxy(raw: string | undefined): false | string
   const invalid: string[] = [];
   for (const entry of value.split(',').map((part) => part.trim())) {
     if (entry.length === 0) continue;
-    const address = normalizeProxyAddress(entry);
+    // Canonical, and an IPv4-mapped entry as IPv4: the form srvx compares
+    // against the peer address, which it matches a mapped peer in.
+    const address = canonicalAddress(entry);
     if (address === undefined) invalid.push(entry);
     else addresses.push(address);
   }

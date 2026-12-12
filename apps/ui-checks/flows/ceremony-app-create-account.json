@@ -1,0 +1,21 @@
+{
+  "page": "ceremony-app/start",
+  "description": "\"Create account\" and \"I have an account\" with JavaScript off (#644, #1079): the register path the sign-in offers leads to the registration's address step, and the sign_in path beside it back to the sign-in.",
+  "steps": [
+    { "goto": "/ui/interaction/c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI" },
+    { "submit": "Create account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/c2lnbi11cC1hZGRyZXNzLWludGVyYWN0aW9uLTMyYi0",
+        "heading": "Create your account"
+      }
+    },
+    { "submit": "I have an account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in"
+      }
+    }
+  ]
+}

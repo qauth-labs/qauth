@@ -1,0 +1,20 @@
+{
+  "page": "ceremony-app/start",
+  "description": "A sign-in the app asked for again (#619): the identifier step shows its own copy, and \"Use another account\" (add_account, #548) starts the sign-in again at its first step, with JavaScript off.",
+  "steps": [
+    { "goto": "/ui/interaction/c2lnbi1pbi1hZ2Fpbi1pbnRlcmFjdGlvbi1vZi0zMmI" },
+    {
+      "expect": {
+        "heading": "Confirm it’s you",
+        "text": "The app asked you to sign in again before it continues."
+      }
+    },
+    { "submit": "Use another account" },
+    {
+      "expect": {
+        "url": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU",
+        "heading": "Sign in"
+      }
+    }
+  ]
+}

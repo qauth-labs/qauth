@@ -1,27 +1,60 @@
 ---
-title: Reverse Proxy
-description: The rules a reverse proxy in front of QAuth follows, proxy-neutrally, and the reference nginx configuration in deploy/reference/proxy that implements them.
+title: Run QAuth behind a reverse proxy
+description: The checklist and the rules a reverse proxy in front of QAuth follows, proxy-neutrally, the reference nginx configuration in deploy/reference/proxy that implements them, its Compose service, and the script that checks a deployment from outside.
 sidebar:
+  label: Reverse proxy
   order: 10
-lastVerified: '2026-10-25'
+lastVerified: '2026-12-10'
 ---
 
 QAuth runs behind a reverse proxy ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decisions 1, 5 and 8). The proxy terminates TLS, sends each realm host to the auth server, sends
 `/ui/*` on the same host to the ceremony app, and sets the security headers of the ceremony pages.
+The proxy enforces those headers, not the app: a replacement ceremony app cannot loosen them.
 
-The repository ships a reference configuration for nginx in `deploy/reference/proxy/`. The rules
-below do not depend on nginx: another proxy that follows every one of them is a valid replacement.
+The repository ships a reference configuration for nginx in `deploy/reference/proxy/`, and
+`docker-compose.yml` runs it as the `proxy` service. The rules below do not depend on nginx:
+another proxy that follows every one of them is a valid replacement, and
+[`scripts/check-proxy.mjs`](#check-a-deployment-from-outside) checks from outside the ones a
+browser can see.
 
-:::caution[The ceremony app has not shipped yet]
-Until the reference ceremony app ships, the auth server renders `/ui/*` itself and needs its
-session cookie there. This configuration strips that cookie and sends `/ui/*` to the ceremony app,
-so it is not yet a working front for browser sign-in. It fixes and tests the rules ahead of that
-split. For the same reason the auth server refuses to boot with `INTERACTION_UI_ENABLED` on unless
-`CEREMONY_APP_DEPLOYED` says a ceremony app serves the ceremony page `/ui/interaction/{id}`: the
-server does not serve it, so without one every browser sign-in ends in a 404. The setting only
-lifts that refusal; the auth server goes on serving its own `/ui` pages.
+:::caution[Browser sign-in does not run through the proxy yet]
+The reference ceremony app serves its first pages, the start page and the error page (#571). Its
+sign-in screens come with the epic #584. Until they do, the auth server renders its own sign-in
+pages under `/ui/` and needs its session cookie there. This configuration strips that cookie and
+sends `/ui/*` to the ceremony app, so it is not yet a working front for browser sign-in. It fixes
+and tests the rules ahead of that split. For the same reason the auth server refuses to boot with
+`INTERACTION_UI_ENABLED` on unless `CEREMONY_APP_DEPLOYED` says a ceremony app serves the ceremony
+page `/ui/interaction/{id}`: the server does not serve it, so without one every browser sign-in
+ends in a 404. The setting only lifts that refusal; the auth server goes on serving its own `/ui`
+pages.
 :::
+
+## Checklist
+
+Each item is a rule [below](#the-rules). The reference configuration meets every one.
+
+- [ ] Every realm host goes to the auth server, and any other host gets `421`. Only `/health` and
+      `/ready` answer on every host (rule 1).
+- [ ] Routing reads the normalised path: escapes of unreserved characters decoded, repeated
+      slashes merged, `.` and `..` resolved, then matched case-sensitively. The upstream receives
+      that path, not the raw one (rule 2).
+- [ ] An encoded slash, a backslash, and a path that looks like `/ui` but is not `/ui/` get `404`
+      from the proxy. Neither upstream sees them (rule 3).
+- [ ] `/ui/*` goes to the ceremony app, and every other path to the auth server (rule 4).
+- [ ] No `Cookie` header reaches `/ui/*`, so no `__Host-qauth_*` cookie does, and no
+      `Set-Cookie` comes back from it (rule 5).
+- [ ] Every `/ui/*` answer, errors and the proxy's own included, carries the ceremony
+      `Content-Security-Policy`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`
+      in place of the app's. Only a content-hashed asset may be `immutable` (rule 6).
+- [ ] No upstream can make the proxy fetch another location (rule 7).
+- [ ] The first hop overwrites `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto`,
+      removes the other forwarding headers, and `TRUST_PROXY` names the proxy (rule 8).
+- [ ] `/metrics`, `/internal/*` and their variants get `404` (rule 9).
+- [ ] Certificates are mounted as files (rule 10), and `X25519MLKEM768` comes first in the TLS
+      groups (rule 11).
+- [ ] The auth server and the ceremony app are reachable only through the proxy.
+- [ ] `node scripts/check-proxy.mjs https://<realm host>` passes.
 
 ## The rules
 
@@ -111,7 +144,7 @@ lifts that refusal; the auth server goes on serving its own `/ui` pages.
 | `site/upstreams.conf`      | Yes      | The addresses of the auth server and the ceremony app.                                                                     |
 | `site/realms.conf`         | Yes      | The realm hosts and their certificate paths. The hosts in it are examples.                                                 |
 | `site/bot-challenge.conf`  | Yes      | A hosted bot-challenge provider's script hosts, per realm host. Empty by default.                                          |
-| `test/`                    | No       | The CI test and its stub upstream.                                                                                         |
+| `test/`                    | No       | The two CI suites and their stub upstream ([The tests](#the-tests)).                                                       |
 
 Inside the container the files sit at `/etc/nginx/nginx.conf`, `/etc/nginx/qauth/` and
 `/etc/nginx/site/`. The certificate and its key are mounted at `/etc/nginx/certs/fullchain.pem`
@@ -124,42 +157,6 @@ host, with that host's `server_name` and certificate paths, and keep its `includ
 
 nginx resolves the upstream names once, at start, so the auth server and the ceremony app must be
 resolvable when the proxy starts.
-
-With the Compose stack, the proxy joins `qauth-network` with a fixed address below `<prefix>.128`,
-as [Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`:
-
-```yaml
-services:
-  reverse-proxy:
-    image: nginx:1.30-alpine
-    ports:
-      - '443:443'
-    volumes:
-      - ./deploy/reference/proxy/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/reference/proxy/qauth:/etc/nginx/qauth:ro
-      - ./proxy/site:/etc/nginx/site:ro # your copies of site/*.conf
-      - ./proxy/certs:/etc/nginx/certs:ro # fullchain.pem and privkey.pem
-    networks:
-      qauth-network:
-        ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.20
-```
-
-Then set `TRUST_PROXY=172.30.80.10,172.30.80.20` on the auth server: the developer portal's address
-and the proxy's.
-
-The auth server must then be reachable only through the proxy. `docker-compose.yml` publishes it on
-host port `3000`; take that mapping away when you add the proxy, for example in your override file:
-
-```yaml
-services:
-  auth-server:
-    ports: !reset []
-```
-
-`!reset` needs Docker Compose 2.24 or later; with an older Compose, delete the `ports` entry of
-`auth-server` instead. Otherwise a client can send a realm `Host` straight to port `3000` and skip
-every rule above: the path refusals, the cookie stripping, the ceremony headers and the `404` on
-`/metrics` and `/internal/*`.
 
 The reference configuration leaves out a plain-HTTP listener and its redirect, and IPv6 listeners.
 A hosted bot-challenge provider's script hosts go in `site/bot-challenge.conf`, by realm host:
@@ -174,10 +171,113 @@ map $host $qauth_bot_challenge_hosts {
 An existing `site/` directory from an earlier release needs this file, with the empty default,
 or nginx refuses to start.
 
-## The test
+### With Docker Compose
 
-`pnpm nx run reference-proxy:test-integration` starts the configuration, unchanged, in the nginx
-image, in front of a stub auth server and a stub ceremony app. The stubs echo the headers and
-cookies they receive, and the test checks every rule above against them, including that a refused
-request reaches neither stub. It needs Docker and `openssl`. CI's `integration` job runs it
-whenever a file under `deploy/reference/proxy/` changes.
+`docker-compose.yml` runs this configuration as the `proxy` service, in the `proxy` profile, so
+`docker compose up` alone does not start it. The service mounts `nginx.conf` and `qauth/` from the
+checkout, unchanged, and two directories of yours, which git ignores: `proxy/site/`, your copies
+of the three site files, and `proxy/certs/`, the certificate and its key. From the checkout:
+
+```bash
+mkdir -p proxy/certs
+cp -r deploy/reference/proxy/site proxy/site    # then name your realm hosts in proxy/site/realms.conf
+cp /path/to/fullchain.pem /path/to/privkey.pem proxy/certs/
+```
+
+`QAUTH_PROXY_SITE_DIR` and `QAUTH_PROXY_CERTS_DIR` in `.env` name other directories.
+
+Set `JWT_ISSUER` in `.env` to the realm origin, `https://auth.example.com` for the host above,
+before the auth server first boots. The auth server answers only on the host of `JWT_ISSUER`, and
+its first boot makes that value the realm's issuer for good: a later boot with another value
+refuses to start ([Docker](/operate/docker/#environment-variables)).
+
+The proxy joins `qauth-network` at a fixed address below `<prefix>.128`, `<prefix>.20`, where
+`<prefix>` is `QAUTH_NETWORK_PREFIX` (`172.30.80` by default), as
+[Docker](/operate/docker/#production-considerations) describes for `TRUST_PROXY`. Set
+`TRUST_PROXY=<prefix>.10,<prefix>.20` for the auth server in `.env`, `172.30.80.10,172.30.80.20`
+with the default prefix: the developer portal's address and the proxy's.
+
+The service publishes port `443` on IPv4 alone, as the configuration listens. A client that Docker
+relayed from IPv6 would reach nginx from the network's gateway, so every such client would reach
+the auth server as one address, and share one rate limit.
+
+The auth server and the ceremony app must then be reachable only through the proxy.
+`docker-compose.yml` publishes them on host ports `3000` and `3002`; take those mappings away when
+you add the proxy, for example in your override file:
+
+```yaml
+services:
+  auth-server:
+    ports: !reset []
+  ceremony-app:
+    ports: !reset []
+```
+
+`!reset` needs Docker Compose 2.24 or later; with an older Compose, delete the `ports` entries
+instead. Otherwise a client can send a realm `Host` straight to port `3000` or `3002` and skip
+every rule above: the path refusals, the cookie stripping, the ceremony headers and the `404` on
+`/metrics` and `/internal/*`.
+
+Then start the stack with the proxy, and check it:
+
+```bash
+docker compose --profile proxy up -d
+node scripts/check-proxy.mjs https://auth.example.com
+```
+
+nginx resolves `auth-server` and `ceremony-app` once, at start, and neither has a fixed address.
+After a command that recreates either, such as the upgrade's
+[`docker compose up -d --build auth-server`](/operate/upgrades/), restart the proxy:
+`docker compose --profile proxy restart proxy`.
+
+## Check a deployment from outside
+
+`scripts/check-proxy.mjs` checks the rules a browser can see on `/ui/*`, from outside, against
+your own deployment. It needs Node 22 or later and nothing else, so the one file runs on any
+machine that reaches the realm host:
+
+```bash
+node scripts/check-proxy.mjs https://auth.example.com
+```
+
+It sends about thirty `GET` requests, one at a time and with no credential, and prints one line per
+check: `PASS`, `FAIL` with the reason, or `SKIP`. It exits `0` when every check passes, `1` when
+one fails, and `2` when the arguments are wrong or the realm host does not answer.
+
+| Rule                             | What the script checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6, the ceremony headers          | On `/ui/error`, on the interaction page `/ui/interaction/check-proxy`, on a `/ui/` path no page has, and on the stylesheet the page links: one `Content-Security-Policy` with exactly the directives and sources of the policy above (on the interaction page, a bot challenge's `https://` hosts may be added to `script-src` and `frame-src`; a directive given twice fails, since a browser applies the first), `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (on a content-hashed asset, `no-store` or the `immutable` value), and no `Set-Cookie`. |
+| 5, the cookie strip              | `/ui/error` and the interaction page, each with `__Host-qauth_session=…; other=y` and with a `__HOST-QAUTH_` cookie, answer as they do without. The reference ceremony app refuses a request that carries a QAuth cookie, in any case, with `400`, so another answer means the cookie reached it.                                                                                                                                                                                                                                                                   |
+| 2 to 4, routing and the variants | `/%75i/error`, `//ui/error`, `/ui//error`, `/ui/./error`, `/ui/%2E/error` and `/x/../ui/error` answer as `/ui/error` does, under the ceremony headers, with the cookie stripped. `/ui/../.well-known/openid-configuration` answers as discovery does. An encoded slash, a backslash, `/UI/error`, `/Ui/error`, `/%55I/error`, `/ui;x/error` and `/ui` get `404`.                                                                                                                                                                                                    |
+
+It sees only what a browser sees. It cannot tell which upstream received a request or what that
+upstream received (rule 8's forwarded headers), a `Set-Cookie` the app sends only in answers the
+script does not ask for, the `X-Accel-*` headers (rule 7), or the hosts and internal paths (rules 1
+and 9). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
+QAuth cookies hides a proxy that passes them on. And a variant the auth server answers `404` looks
+the same as one the proxy refused. The [tests](#the-tests) prove those rules for the reference
+configuration.
+
+Two options cover a deployment the script cannot reach by its name:
+
+- `--ca <file>`: trust the certificates of a PEM file beside the system ones, for a private CA.
+- `--connect <host>:<port>`: open the connections to that address, while the base URL still names
+  the host and the TLS server name, as curl's `--connect-to` does. For example
+  `--connect 127.0.0.1:8443` checks a proxy before its name points at it.
+
+## The tests
+
+Two suites run the configuration, unchanged, in the nginx image. Both need Docker and `openssl`.
+
+- `pnpm nx run reference-proxy:test-integration` starts it in front of a stub auth server and a
+  stub ceremony app. The stubs echo the headers and cookies they receive, and the suite checks every
+  rule above against them, including that a refused request reaches neither stub. CI's
+  `integration` job runs it whenever a file under `deploy/reference/proxy/` changes.
+- `pnpm nx run reference-proxy:proxy-headers` starts it in front of the ceremony-app image, a stub
+  auth server, and a hostile stub app that sends a weak CSP and `Cache-Control: public`. It shows
+  the exact ceremony headers whatever the app sends, that no QAuth cookie reaches the app, that
+  each path variant reaches its own side or neither, and that the ceremony app refuses the request
+  with `400` once the cookie strip is taken out of `qauth/realm.conf`. `check-proxy.mjs` passes
+  against the stack and fails with any one of five rules taken out. The suite builds the image
+  from the checkout unless `QAUTH_CEREMONY_APP_IMAGE` names one. CI's `proxy-headers` job runs it
+  on every pull request.

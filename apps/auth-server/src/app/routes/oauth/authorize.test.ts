@@ -317,6 +317,8 @@ function makeFastify() {
     sessionService: sessions.service,
     sessionEpochs: sessions.epochs,
     signer: sessions.signer,
+    // The realm's policies: no ceremony app error page, unless a test says otherwise (#708).
+    policyStore: testPolicyStore(),
     sessionUtils: {
       getSession: vi.fn(),
       // #316 follow-up: the login bounce parks the pending authorize URL here
@@ -1485,6 +1487,21 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
         );
       }
     );
+
+    it('answers 503 on the issuer even in a realm that names its error page: the person can retry (#708)', async () => {
+      egressGet.mockReset();
+      egressGet.mockImplementation(() => Promise.reject(failedEgress('timed out')));
+      const { fastify, ctx } = makeCimdFastify();
+      (fastify as any).policyStore = testPolicyStore(
+        {},
+        { ceremonyApp: { errorPage: '/ui/error' } }
+      );
+
+      const { refusal, state } = await authorize(fastify, ctx);
+
+      expect(refusal).toBeInstanceOf(TemporarilyUnavailableError);
+      expect(state.redirected).toBeUndefined();
+    });
 
     it.each([
       ['a 404', () => Promise.resolve({ status: 404, body: '', headers: {} })],
@@ -3040,6 +3057,113 @@ describeModes('GET /oauth/authorize — loopback redirect on any port (RFC 8252 
     );
   });
 });
+
+describeModes(
+  "GET /oauth/authorize — the realm's error page for a refusal it cannot redirect (#708)",
+  () => {
+    const ERROR_PAGE = '/ui/error';
+
+    /** Run the route for `client` (none: an unknown `client_id`) with `query` over {@link BASE_QUERY}. */
+    async function run(options: {
+      client?: Record<string, unknown>;
+      query?: Record<string, string>;
+      errorPage?: string | null;
+    }) {
+      const { fastify, ctx } = makeFastify();
+      // DPoP on, so a malformed `dpop_jkt` is refused (RFC 9449 §10).
+      (fastify as unknown as { dpop: unknown }).dpop = {
+        algorithms: ['ES256'],
+        verifyRequest: vi.fn(),
+      };
+      (fastify as any).policyStore = testPolicyStore(
+        {},
+        {
+          ceremonyApp: {
+            errorPage: options.errorPage === undefined ? ERROR_PAGE : options.errorPage,
+          },
+        }
+      );
+      await authorizeRoute(fastify);
+      (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+        options.client
+      );
+      (fastify.jwtUtils.extractFromHeader as unknown as Mock).mockReturnValue(null);
+      const { reply, state } = createReply();
+      const query = { ...BASE_QUERY, ...options.query };
+      const outcome = await ctx.handler!(
+        {
+          id: 'req-708',
+          query,
+          url: `/oauth/authorize?${new URLSearchParams(query).toString()}`,
+          headers: {},
+          ip: '127.0.0.1',
+        },
+        reply
+      ).catch((err: unknown) => ({ thrown: err }));
+      return { fastify, state, outcome };
+    }
+
+    /** The error page's query the route sent the browser to: never the client. */
+    function errorPageQuery(state: ReturnType<typeof createReply>['state']): [string, string][] {
+      expect(state.statusCode).toBe(303);
+      expect(state.headers['Cache-Control']).toBe('no-store');
+      const location = new URL(String(state.redirected));
+      expect(location.pathname).toBe(ERROR_PAGE);
+      expect(location.hostname).not.toBe('example.com');
+      return [...location.searchParams];
+    }
+
+    it.each([
+      ['an unknown client_id', undefined],
+      ['a disabled client', { ...CLIENT, enabled: false }],
+      ['a client the operator suspended', { ...CLIENT, suspended: true }],
+      [
+        'a client not registered for the code grant',
+        { ...CLIENT, grantTypes: ['client_credentials'] },
+      ],
+      ['a client not registered for response_type=code', { ...CLIENT, responseTypes: [] }],
+    ])("sends %s to it as the client's fault, and never to the client", async (_label, client) => {
+      const { fastify, state } = await run({ client });
+
+      expect(errorPageQuery(state)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', 'req-708'],
+        ['reason', 'client'],
+      ]);
+      expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a redirect_uri the client did not register', 'https://evil.example/cb'],
+      ['a redirect_uri with an added query', 'https://example.com/cb?x=1'],
+    ])("sends %s to it as the request's fault, naming no URI", async (_label, redirectUri) => {
+      const { state } = await run({ client: CLIENT, query: { redirect_uri: redirectUri } });
+
+      expect(errorPageQuery(state)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', 'req-708'],
+        ['reason', 'request'],
+      ]);
+      expect(String(state.redirected)).not.toContain('evil.example');
+      expect(String(state.redirected)).not.toContain('xyz');
+    });
+
+    it('answers in place, as before, in a realm that names no error page', async () => {
+      const { state, outcome } = await run({ client: undefined, errorPage: null });
+
+      expect((outcome as { thrown: unknown }).thrown).toBeInstanceOf(InvalidRequestError);
+      expect(state.redirected).toBeUndefined();
+    });
+
+    it('still sends an error it may redirect back to the client', async () => {
+      // A malformed `dpop_jkt` is refused by the same checks, after the client and its redirect URI.
+      const { state } = await run({ client: CLIENT, query: { dpop_jkt: 'not a thumbprint' } });
+
+      expect(state.redirected?.startsWith('https://example.com/cb?')).toBe(true);
+      expect(state.redirected).toContain('error=invalid_request');
+    });
+  }
+);
 
 describeModes(
   'GET /oauth/authorize — RFC 9207 §2 `iss` on every authorization response (#282)',

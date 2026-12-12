@@ -202,6 +202,20 @@ test.describe('the no-JavaScript visit', () => {
     });
   });
 
+  test('fails a page that shows a stack, SQL, a secret or a raw error message', async ({
+    noJs,
+  }) => {
+    await withFixture({}, async ({ origin }) => {
+      const message = await failureOf(noJs.visit(`${origin}/ui/leaky`));
+      expect(message).toContain(
+        'shows a stack frame: "at resolveClient (/app/dist/main.js:1203:17)"'
+      );
+      expect(message).toContain("shows an error's raw message");
+      expect(message).toContain('shows SQL: "SELECT * FROM"');
+      expect(message).toContain('shows a client secret');
+    });
+  });
+
   test('fails a page that a script draws, or shows', async ({ noJs }) => {
     await withFixture({}, async ({ origin }) => {
       for (const page of ['script-drawn', 'hidden-until-script']) {

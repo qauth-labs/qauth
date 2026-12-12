@@ -22,6 +22,7 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { leavePageTarget } from '../testing/leave-page';
 import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-value';
 import { REDIS_KEYS, STEP_UP_FRESH_AUTH_WINDOW_MS } from './constants';
 
@@ -349,7 +350,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   /**
    * Answer the consent step `id` with `decision`, with the CSRF value of a
    * fresh step read, and return where the browser goes: a JSON answer gets
-   * `{ result: 'redirect', location }`, a form post 303.
+   * `{ result: 'redirect', location }`, a form post the leave page, since
+   * the client's redirect URI is on another origin (#619).
    */
   async function decide(
     jar: CookieJar,
@@ -365,8 +367,7 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
         decision,
         ...(options.remember === true ? { remember: 'true' } : {}),
       });
-      expect(response.statusCode, response.body).toBe(303);
-      return String(response.headers['location']);
+      return leavePageTarget(response);
     }
     const response = await answerJson(jar, id, {
       type: CONSENT,

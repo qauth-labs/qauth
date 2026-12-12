@@ -1,0 +1,12 @@
+{
+  "page": "ceremony-app/consent",
+  "description": "Deny with JavaScript off (#630): the consent of an unverified client says that it is unverified and names the host its answer goes to, shows the name it declared, markup and a bidirectional override included, as plain text, and posts Deny; the stub Interaction API sends the browser back to the client with access_denied.",
+  "steps": [
+    { "goto": "/ui/interaction/Y29uc2VudC11bnZlcmlmaWVkLWludGVyYWN0aW9uLTM" },
+    { "expect": { "heading": "Allow access to your account?", "text": "Unverified app" } },
+    { "expect": { "text": "After your choice you continue to notes-helper.example.net" } },
+    { "expect": { "text": "<b>Notes Helper</b>\\u{202E}exe.txt" } },
+    { "submit": "Deny" },
+    { "expect": { "heading": "The example client was denied access" } }
+  ]
+}

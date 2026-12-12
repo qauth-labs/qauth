@@ -55,11 +55,12 @@ const stateSchema = z
   .strict();
 
 /**
- * What a ceremony page may need JavaScript for: a passkey and the wallet's QR code. Every other
- * step (password, TOTP, email code) works without it (ADR-020 §5 criterion 5, ADR-019
+ * What a ceremony page may need JavaScript for: a passkey, the wallet's QR code and a required
+ * bot challenge, whose puzzle the page's own script solves (#644). Every other step (password,
+ * TOTP, email code, new password) works without it (ADR-020 §5 criterion 5, ADR-019
  * Decision 5).
  */
-export const REQUIRES_JS_FOR = ['passkey', 'wallet'] as const;
+export const REQUIRES_JS_FOR = ['passkey', 'wallet', 'bot-challenge'] as const;
 export type RequiresJsFor = (typeof REQUIRES_JS_FOR)[number];
 
 const pageSchema = z
@@ -75,7 +76,7 @@ const pageSchema = z
      * measures it. Only on a ceremony page, and only with `requiresJsFor`.
      */
     requiresJs: z.literal(true).optional(),
-    /** What it needs JavaScript for: a passkey or the wallet's QR code, nothing else. */
+    /** What it needs JavaScript for: a passkey, the wallet's QR code or a bot challenge. */
     requiresJsFor: z.enum(REQUIRES_JS_FOR).optional(),
   })
   .strict()

@@ -11,6 +11,17 @@
         "cwd": "{workspaceRoot}"
       },
       "description": "Run the reference nginx configuration (#482, ADR-019 Decisions 1, 5 and 8), unchanged, in front of a stub auth server and a stub ceremony app, and check each rule: host routing and 421, /ui/* to the ceremony app on the normalised path, 404 for path variants, Cookie stripping, the /ui/* response headers, X-Forwarded-* overwriting, and 404 for /metrics and /internal/*. Requires a running Docker daemon and openssl. CI's `integration` job runs it when this project is affected."
+    },
+    "proxy-headers": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "vitest run --config deploy/reference/proxy/vitest.proxy-headers.config.mts",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "The proxy-headers suite (#575, ADR-019 Decisions 5 and 6): the reference nginx configuration, unchanged, in front of the ceremony-app image, a stub Interaction API and a stub auth server. It checks the exact /ui/* headers, that no QAuth cookie reaches the app and that the app serves its start page, the same headers and cookie stripping in front of a hostile stub app that sends a weak CSP and Cache-Control: public, the issue's path variants routed or refused (both stubs log every request), the app's 400 once the cookie strip is taken out, and scripts/check-proxy.mjs passing against the stack and failing with each of five rules taken out. Requires Docker and openssl; runs the image QAUTH_CEREMONY_APP_IMAGE names, or builds one from the checkout. CI's `proxy-headers` job runs it on every pull request. Never cached: the result depends on images Nx does not hash."
+      }
     }
   }
 }

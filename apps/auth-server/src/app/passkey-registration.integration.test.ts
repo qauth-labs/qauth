@@ -20,6 +20,7 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
 import { type SoftPasskey, softPasskey, type SoftPasskeyCreation } from '../testing/soft-passkey';
 
 /**
@@ -314,13 +315,12 @@ describe('passkey-only accounts on the hosted pages (#655, real containers)', ()
 
   /** The code a finished interaction's redirect carries, through its consent. */
   async function codeOf(flow: Flow, response: LightMyRequestResponse): Promise<string> {
-    let location = String(response.headers['location']);
+    let location = formAnswerTarget(response);
     if (!location.startsWith(REDIRECT_URI)) {
       const consentId = locationOf(response).slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
       const allowed = await answer({ ...flow, id: consentId }, CONSENT, { decision: 'allow' });
-      expect(allowed.statusCode, allowed.body).toBe(303);
-      location = String(allowed.headers['location']);
+      location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
     expect(`${callback.origin}${callback.pathname}`).toBe(REDIRECT_URI);

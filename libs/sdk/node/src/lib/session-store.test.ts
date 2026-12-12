@@ -155,10 +155,14 @@ describe('the Redis store', () => {
   });
 
   it('takes a lock only on OK, and releases it with the token it took', async () => {
-    const redis = recordingClient(['OK', null, 1]);
+    // A lock held elsewhere answers the script's Lua `false`: nil over RESP2,
+    // 0 from ioredis 6 over RESP3, `false` from a client that maps booleans.
+    const redis = recordingClient(['OK', null, 0, false, 1]);
     const store = createRedisSessionStore(redis.client);
     const token = await store.lock('id-1', 5_000);
     expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(await store.lock('id-1', 5_000)).toBeUndefined();
+    expect(await store.lock('id-1', 5_000)).toBeUndefined();
     expect(await store.lock('id-1', 5_000)).toBeUndefined();
     await store.unlock('id-1', token as string);
     expect(redis.commands.at(-1)?.args.slice(1)).toEqual([1, 'qauth:lock:id-1', token]);

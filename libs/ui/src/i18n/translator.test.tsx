@@ -63,12 +63,13 @@ describe('a translator', () => {
   });
 
   it('writes values as text, never as HTML', () => {
-    const node = translatorFor('en').rich('ceremony.start.step', {
-      step: '<img src=x onerror=alert(1)>',
+    const node = translatorFor('en').rich('ui.error-page.trace-id', {
+      label: 'Trace ID',
+      traceId: '<img src=x onerror=alert(1)>',
       code: (chunks) => <code>{chunks}</code>,
     });
     expect(renderToStaticMarkup(<p>{node}</p>)).toBe(
-      '<p>Step: <code>&lt;img src=x onerror=alert(1)&gt;</code></p>'
+      '<p>Trace ID: <code>&lt;img src=x onerror=alert(1)&gt;</code></p>'
     );
   });
 
@@ -128,6 +129,22 @@ describe('the test locale', () => {
       traceId: 'T',
       strong: (chunks) => chunks,
       code: (chunks) => chunks,
+      account: (chunks) => chunks,
+      wait: (chunks) => chunks,
+      duration: 'D',
+      site: 'S',
+      host: (chunks) => chunks,
+      scheme: (chunks) => chunks,
+      name: (chunks) => chunks,
+      id: (chunks) => chunks,
+      issuer: (chunks) => chunks,
+      resource: (chunks) => chunks,
+      terms: (chunks) => chunks,
+      length: 8,
+      minutes: 10,
+      seconds: 60,
+      min: 15,
+      max: 256,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
