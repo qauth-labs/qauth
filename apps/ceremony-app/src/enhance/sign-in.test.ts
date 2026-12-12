@@ -119,30 +119,17 @@ describe('the sign-in script', () => {
       );
     });
 
-    it('hands the step’s personal data on to the passkey script, or null when it has none', async () => {
-      const handed: unknown[] = [];
-      const listen = (event: Event) => handed.push((event as CustomEvent).detail);
-      document.addEventListener('qauth:personal', listen);
-      try {
-        const user = { id: 'dXNlcg', name: 'alice@example.com', displayName: 'alice@example.com' };
-        const CREATE = 'urn:qauth:ia:webauthn_create:v1-rc.0';
-        run(IDENTIFIER_PAGE, {
-          step: CREATE,
-          data: { [CREATE]: { user, excludeCredentials: [] } },
-        });
-        await settle();
-        run(IDENTIFIER_PAGE, undefined);
-        await settle();
-      } finally {
-        document.removeEventListener('qauth:personal', listen);
-      }
-      expect(handed).toEqual([
-        {
-          user: { id: 'dXNlcg', name: 'alice@example.com', displayName: 'alice@example.com' },
-          excludeCredentials: [],
-        },
-        null,
-      ]);
+    it('keeps the step’s personal data for the passkey script, or nothing when it has none', async () => {
+      const kept = () => (window as unknown as { qauthPersonal?: Promise<unknown> }).qauthPersonal;
+      const user = { id: 'dXNlcg', name: 'alice@example.com', displayName: 'alice@example.com' };
+      const CREATE = 'urn:qauth:ia:webauthn_create:v1-rc.0';
+      run(IDENTIFIER_PAGE, {
+        step: CREATE,
+        data: { [CREATE]: { user, excludeCredentials: [] } },
+      });
+      await expect(kept()).resolves.toEqual({ user, excludeCredentials: [] });
+      run(IDENTIFIER_PAGE, undefined);
+      await expect(kept()).resolves.toBeUndefined();
     });
 
     it('never replaces what the person typed', async () => {

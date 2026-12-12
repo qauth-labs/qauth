@@ -47,8 +47,8 @@
   let conditional;
   const creates = document.querySelectorAll('form[data-passkey=create] [data-passkey-start]');
   for (const button of creates) button.disabled = true;
-  document.addEventListener('qauth:personal', ({ detail }) => {
-    personal = detail;
+  const ready = Promise.resolve(window.qauthPersonal).then((own) => {
+    personal = own;
     for (const button of creates) button.disabled = !personal?.user;
   });
   const optionsOf = (form) => {
@@ -95,6 +95,8 @@
         el.hidden = el.dataset.passkeyState != state;
       }
     };
+    // No personal data, no passkey to create: say so, and leave the page's other way.
+    if (form.dataset.passkey == 'create') ready.then(() => personal?.user || show('failed'));
     // Enter in the name field submits a form with no response yet: it presses the button instead.
     form.addEventListener(
       'submit',

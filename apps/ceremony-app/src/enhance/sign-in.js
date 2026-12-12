@@ -18,7 +18,7 @@
     // No storage: no notice.
   }
   // Who is signing in: the step's personal data, which needs the flow cookie.
-  fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
+  window.qauthPersonal = fetch(here.replace(/answer$/, 'personal'), { headers: { accept: json } })
     .then((r) => r.json())
     .then(({ step, data }) => {
       const own = data[step] || {};
@@ -33,8 +33,7 @@
     })
     .catch(() => {
       // No personal data: the page stays as the server drew it.
-    })
-    .then((own) => document.dispatchEvent(new CustomEvent('qauth:personal', { detail: own })));
+    });
   let busy;
   for (const form of forms) {
     const alerts = form.querySelectorAll('[data-answer-alert]');

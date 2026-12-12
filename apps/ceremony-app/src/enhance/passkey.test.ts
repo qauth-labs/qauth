@@ -88,9 +88,26 @@ const registration = {
 let posted: Record<string, FormDataEntryValue>[];
 let credentials: { get: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
 
-/** Draw `html` and run the script, with WebAuthn when `webauthn`, conditional mediation when `conditional`. */
-function run(html: string, { webauthn = true, conditional = false } = {}) {
+/** The user entity and the passkeys to exclude, as the personal read holds them. */
+const PERSONAL = {
+  user: { id: b64('user-handle'), name: 'alice@example.com', displayName: 'alice@example.com' },
+  excludeCredentials: [{ type: 'public-key', id: b64('old-passkey'), transports: ['usb'] }],
+};
+
+/**
+ * Draw `html` and run the script, with WebAuthn when `webauthn`, conditional mediation when
+ * `conditional`, and `personal` as the personal read the sign-in script keeps.
+ */
+function run(
+  html: string,
+  {
+    webauthn = true,
+    conditional = false,
+    personal = Promise.resolve<unknown>(PERSONAL),
+  }: { webauthn?: boolean; conditional?: boolean; personal?: Promise<unknown> } = {}
+) {
   document.body.innerHTML = html;
+  vi.stubGlobal('qauthPersonal', personal);
   posted = [];
   for (const form of document.querySelectorAll('form')) {
     form.addEventListener('submit', (event) => {
@@ -195,22 +212,18 @@ describe('the passkey script', () => {
   });
 
   it('creates a passkey only once the personal data is in, for its user and without its passkeys', async () => {
-    run(control('create', CREATE_OPTIONS, NICKNAME));
+    let give: (personal: unknown) => void = () => undefined;
+    run(control('create', CREATE_OPTIONS, NICKNAME), {
+      personal: new Promise((resolve) => (give = resolve)),
+    });
     const button = document.querySelector('[data-passkey-start]') as HTMLButtonElement;
+    await settle();
     expect(button.disabled).toBe(true);
-    document.dispatchEvent(
-      new CustomEvent('qauth:personal', {
-        detail: {
-          user: {
-            id: b64('user-handle'),
-            name: 'alice@example.com',
-            displayName: 'alice@example.com',
-          },
-          excludeCredentials: [{ type: 'public-key', id: b64('old-passkey'), transports: ['usb'] }],
-        },
-      })
-    );
+    expect(shown()).toEqual([]);
+    give(PERSONAL);
+    await settle();
     expect(button.disabled).toBe(false);
+    expect(shown()).toEqual([]);
     credentials.create.mockResolvedValue(registration);
     (document.querySelector('[name=nickname]') as HTMLInputElement).value =
       '  Work <b>laptop</b>\u0007 ';
@@ -244,17 +257,21 @@ describe('the passkey script', () => {
     });
   });
 
+  it('reads personal data that came before the script ran', async () => {
+    run(control('create', CREATE_OPTIONS), { personal: Promise.resolve(PERSONAL) });
+    await settle();
+    expect((document.querySelector('[data-passkey-start]') as HTMLButtonElement).disabled).toBe(
+      false
+    );
+  });
+
   it('sends no name when none is given, and keeps a long one to 64 units', async () => {
-    const personal = {
-      user: { id: b64('user-handle'), name: 'a', displayName: 'a' },
-      excludeCredentials: [],
-    };
     for (const [typed, sent] of [
       ['   ', undefined],
       ['😀'.repeat(40), '😀'.repeat(32)],
     ] as const) {
       run(control('create', CREATE_OPTIONS, NICKNAME));
-      document.dispatchEvent(new CustomEvent('qauth:personal', { detail: personal }));
+      await settle();
       credentials.create.mockResolvedValue(registration);
       (document.querySelector('[name=nickname]') as HTMLInputElement).value = typed;
       press();
@@ -263,21 +280,20 @@ describe('the passkey script', () => {
     }
   });
 
-  it('keeps the create button disabled when the personal data could not be read', () => {
-    run(control('create', CREATE_OPTIONS));
-    document.dispatchEvent(new CustomEvent('qauth:personal', { detail: null }));
-    expect((document.querySelector('[data-passkey-start]') as HTMLButtonElement).disabled).toBe(
-      true
-    );
+  it('keeps the create button disabled, and says it failed, when the personal data could not be read', async () => {
+    for (const personal of [Promise.resolve(undefined), Promise.resolve({})]) {
+      run(control('create', CREATE_OPTIONS), { personal });
+      await settle();
+      expect((document.querySelector('[data-passkey-start]') as HTMLButtonElement).disabled).toBe(
+        true
+      );
+      expect(shown()).toEqual(['failed']);
+    }
   });
 
   it('turns Enter in the name field into a press, never a post without a response', async () => {
     run(control('create', CREATE_OPTIONS, NICKNAME));
-    document.dispatchEvent(
-      new CustomEvent('qauth:personal', {
-        detail: { user: { id: b64('u'), name: 'a', displayName: 'a' }, excludeCredentials: [] },
-      })
-    );
+    await settle();
     credentials.create.mockReturnValue(new Promise(() => undefined));
     (document.querySelector('form') as HTMLFormElement).requestSubmit();
     expect(posted).toEqual([]);

@@ -362,7 +362,7 @@ engine's options as the read holds them (`data-options`), drawn on the server an
 passkey script, `src/enhance/passkey.js`, a file of the realm origin like every script here,
 shows the forms where the browser has WebAuthn, runs the ceremony with those options (the user
 entity and the passkeys to exclude come from the personal read, which the sign-in script hands on
-in a `qauth:personal` event), and sends the response, encoded as `PublicKeyCredential.toJSON()`
+as `window.qauthPersonal`), and sends the response, encoded as `PublicKeyCredential.toJSON()`
 would, through the form as JSON. While the browser asks, the button says it is waiting; a
 cancelled, timed-out or failed ceremony says so and what to do next, and the button tries again.
 Without JavaScript or WebAuthn the forms stay hidden, a note says so where the page has nothing
