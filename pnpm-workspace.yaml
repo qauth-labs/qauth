@@ -16,21 +16,6 @@ verifyDepsBeforeRun: warn
 # listing its exact version under minimumReleaseAgeExclude with why and when it
 # matures; remove each once it matures.
 minimumReleaseAge: 10080
-minimumReleaseAgeExclude:
-  # The fix of aws/aws-sdk-js-v3#8393: @smithy/core 3.24.0–3.38.0 (all
-  # deprecated) hand a custom logger sensitive values nested in lists and maps
-  # unredacted. keys-aws-kms passes the KMS client no logger, so the tree was not
-  # exposed. Published 2026-10-30T23:11:40Z: remove after 2026-11-06T23:12Z.
-  - '@smithy/core@3.38.1'
-  # The fix of GHSA-3924-r96c-gp9w (low) for the auth-server image's
-  # minimatch 11.0.9, under glob 14 and @fastify/static, taken by the
-  # `minimatch@11` floor in `overrides` below. Its one source change copies
-  # matcher options onto an object with no prototype, so a `__proto__` key
-  # cannot poison the shared matcher cache; the rest of the release moves
-  # the package's own tests to another runner. Published with provenance
-  # from the v11.0.10 tag at 2026-11-30T19:39:15Z: remove after
-  # 2026-12-07T19:40Z.
-  - 'minimatch@11.0.10'
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
