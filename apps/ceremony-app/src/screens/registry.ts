@@ -11,6 +11,7 @@ import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { FactorScreen } from './reset/factor-screen';
 import { ForgotPasswordScreen } from './reset/forgot-password-screen';
 import { isFactorWithoutSwitch, TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { METHOD_FORMS } from './sign-in/another-way';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -98,7 +99,10 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
  * the passkey screens (#652), so they show the error page. `webauthn_get` and
  * `totp` are a reset's factor page (#645) only with no account switch beside
  * them; a sign-in's second factor, which offers one, shows the error page
- * until the passkey (#652) and TOTP (#654) screens.
+ * until the passkey (#652) and TOTP (#654) screens. Until the passkey's own
+ * control fills the page (#652), `webauthn_get` has a page only while a way
+ * this app draws is offered beside it (`METHOD_FORMS`): a page with nothing
+ * to do would leave the person stuck, so it shows the error page instead.
  */
 const SHOWN_ONLY: ReadonlyMap<string, (alternatives: readonly string[]) => boolean> = new Map([
   [
@@ -109,7 +113,8 @@ const SHOWN_ONLY: ReadonlyMap<string, (alternatives: readonly string[]) => boole
   [
     WEBAUTHN_GET_STEP,
     (alternatives: readonly string[]) =>
-      isFactorWithoutSwitch({ step: WEBAUTHN_GET_STEP, alternatives }),
+      isFactorWithoutSwitch({ step: WEBAUTHN_GET_STEP, alternatives }) &&
+      alternatives.some((step) => METHOD_FORMS.has(step)),
   ],
   [
     TOTP_STEP,

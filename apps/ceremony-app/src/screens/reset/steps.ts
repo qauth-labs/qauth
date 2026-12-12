@@ -21,9 +21,11 @@ export const TOTP_DIGITS = 6;
  *
  * A sign-in's second factor offers the switch ("Not you?"), and its screens
  * are the passkey screens' (#652) and the TOTP screens' (#654); until then it
- * shows the error page. The few sign-ins that offer no switch (a set-up the
- * app asked for, an upstream link) get the factor page too, which says
- * nothing that is the reset's alone.
+ * shows the error page. The sign-ins that offer no switch (the account page's
+ * sign-in and the fresh sign-in before a sensitive change, a set-up the app
+ * asked for, an upstream link) get the factor page too: the read does not say
+ * which flow it is, so the page says nothing that is the reset's alone, and
+ * keeps the sign-in's title.
  */
 export function isFactorWithoutSwitch(interaction: {
   readonly step: string;
@@ -38,8 +40,9 @@ export function isFactorWithoutSwitch(interaction: {
 /**
  * Whether the read is a step of a password reset, for the page's title:
  * "Forgot password" (`password_reset`), the reset's code (`email_code` with
- * `recovery`, which offers no account switch; a forced update's code does),
- * its factor, and its new password (`new_password` with `reset`).
+ * `recovery`, which offers no account switch; a forced update's code does)
+ * and its new password (`new_password` with `reset`). Not its factor page,
+ * which a sign-in with no switch shows too (`isFactorWithoutSwitch`).
  */
 export function isResetStep(
   interaction: Pick<Interaction, 'step' | 'alternatives' | 'params'>
@@ -49,7 +52,6 @@ export function isResetStep(
     (interaction.step === EMAIL_CODE_STEP &&
       interaction.params[EMAIL_CODE_STEP]?.purpose === 'recovery' &&
       !offers(interaction.alternatives, IDENTIFIER_STEP)) ||
-    isFactorWithoutSwitch(interaction) ||
     (interaction.step === NEW_PASSWORD_STEP &&
       interaction.params[NEW_PASSWORD_STEP]?.purpose === 'reset')
   );

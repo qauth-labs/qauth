@@ -119,13 +119,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown address get the same page and the same text. An account with a
   passkey or an authenticator app is then asked for it, with a recovery code
   under "Try another way" and never an email code; the passkey's own control
-  comes with the passkey screens ([#652]). The new-password page says before
+  comes with the passkey screens ([#652]), and until then a passkey with no
+  recovery code beside it shows the error page. The new-password page says before
   the password is saved that saving it signs the account out everywhere else,
   since the sign-in goes on to the app with no page between. A forced update
   ([#635]) says why it is due, from the step's new `cause` (see Changed), and
   offers nothing but the new password and "Not you? Sign out". Every page
-  works without JavaScript. The reset's pages are titled "Reset your
-  password". The flow graph `core.password-reset` gets its UI graph, and the
+  works without JavaScript. The reset's start, code and new-password pages
+  are titled "Reset your password"; the factor page keeps the sign-in's
+  title, since the account page's sign-in shows it too. The flow graph `core.password-reset` gets its UI graph, and the
   sign-in's UI graph draws the forced update's page.
 - **"Not you? Sign out" and "Use another account" on the ceremony pages**
   ([#619], [#964], [#548]). The Interaction API's answer route makes the

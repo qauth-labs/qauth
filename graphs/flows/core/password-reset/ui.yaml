@@ -21,7 +21,10 @@
 # - The factor's page asks for the account's passkey or TOTP, and offers a recovery code under "Try another way" while
 #   the read offers one (#649). It never offers an email code: the engine offers none beside the factor (ADR-017
 #   Decision 8). The passkey's own control is the passkey screens' (#652), which fill the page's passkey slot; until
-#   then a passkey's page offers the recovery code alone, and the factor's page is drawn here without it.
+#   then a passkey's page offers the recovery code alone, and the factor's page is drawn here without it. A passkey
+#   with no recovery code beside it (factorDrawn false) leaves the page nothing to do, so the ceremony app shows its
+#   error page there until #652. The read does not say the step is a reset's, and the account page's sign-in shows
+#   the same page, so it keeps the sign-in's title.
 # - The new-password page says, before the password is saved, what saving it ends: the account's other sessions and
 #   the apps it signed in to. A completed reset (recovered) shows no page of its own: the sign-in goes on to the app,
 #   through the consent when the request needs one, with no session, no amr and no auth_time (ADR-017 Decision 10), and
@@ -177,6 +180,7 @@ nodes:
     in: [offeringFactor, factorRefused]
     script: optional
     frame: never
+    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   factorHeading:
     type: text
@@ -184,6 +188,7 @@ nodes:
     role: heading
     text: { oneOf: [PasswordReset.factor.heading.passkey, PasswordReset.factor.heading.totp] }
     in: [offeringFactor, factorRefused]
+    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   # Why the mailed code is not enough: the account is protected by more than its password.
   factorLead:
@@ -191,6 +196,7 @@ nodes:
     component: Text
     text: { key: PasswordReset.factor.lead }
     in: [offeringFactor, factorRefused]
+    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   factorError:
     type: alert
@@ -198,6 +204,7 @@ nodes:
     role: alert
     text: { oneOf: [PasswordReset.factor.error.passkey, PasswordReset.factor.error.totp] }
     in: [factorRefused]
+    when: factorDrawn
     source: apps/ceremony-app/src/screens/reset/factor-screen.tsx
   totpField:
     type: field

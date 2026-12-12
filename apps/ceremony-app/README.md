@@ -274,8 +274,12 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   "one-time-code"`), with a recovery code and its other factor under "Try another way" and never
   an email code (ADR-017 Decision 8). The registry shows this page only where the read offers no
   account switch beside the step, which a reset never does; a sign-in's second factor keeps the
-  error page until the passkey and TOTP screens ([#652], [#654]). The passkey's own control fills
-  the page's `passkey` slot ([#652]); until then a passkey account's page offers the recovery code.
+  error page until the passkey and TOTP screens ([#652], [#654]). The read does not say which flow
+  a step is in, and the sign-ins that offer no switch (the account page's sign-in and the fresh
+  sign-in before a sensitive change, a set-up, an upstream link) get this page too, so it says
+  nothing that is the reset's alone and keeps the sign-in's title. The passkey's own control fills
+  the page's `passkey` slot ([#652]); until then a passkey account's page offers the recovery code,
+  and a passkey with no way beside it that this app draws (`METHOD_FORMS`) shows the error page.
 - **New password**: a reset's says, before the password is saved, that saving it signs the
   account out everywhere else, since the sign-in then goes on to the app with no page of this
   app's between. A forced update's says why it is due, from the read's `cause`: the password the
@@ -283,7 +287,7 @@ the sign-up screens' code and new-password pages), whose UI graphs are
   reported a sign-in that was not theirs (`user_report`); with no cause, that a new password is
   needed. Nothing on it skips the update: its only other action is "Not you? Sign out".
 
-The reset's pages are titled "Reset your password". Every page loads the sign-in script, and works
+The reset's start, code and new-password pages are titled "Reset your password". Every page loads the sign-in script, and works
 without it.
 
 ### Consent ([#630])

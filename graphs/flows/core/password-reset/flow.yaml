@@ -210,6 +210,9 @@ guards:
   # The factor's screen (ui.yaml): which step it asks with.
   passkeyAsked: "factorStep == 'passkey'"
   totpAsked: "factorStep == 'totp'"
+  # The factor's page has something to do: the TOTP form, or a recovery code beside the passkey, whose own control
+  # is the passkey screens' (#652). Otherwise the ceremony app shows its error page.
+  factorDrawn: "factorStep == 'totp' or recoveryOffered"
 
 effects:
   # each round starts with nothing done
