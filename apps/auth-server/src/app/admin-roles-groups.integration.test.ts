@@ -276,8 +276,12 @@ describe('roles and groups in the admin API and the realm file (#1324, real cont
     expect(byViewer.statusCode).toBe(403);
     const role = await createRole(realm.id, editor, 'auditor');
     expect(role).toMatchObject({ name: 'auditor', client_id: null, version: 1 });
-    expect(await auditRows(realm.id, 'roles.create')).toEqual([
-      expect.objectContaining({ outcome: 'succeeded', operation_class: 'write' }),
+    // The viewer's refusal is audited as denied, the editor's creation as a write.
+    expect(
+      (await auditRows(realm.id, 'roles.create')).map((row) => [row.outcome, row.operation_class])
+    ).toEqual([
+      ['denied', 'write'],
+      ['succeeded', 'write'],
     ]);
 
     // qauth:admin:write assigns neither a role nor a group.
@@ -541,7 +545,13 @@ describe('roles and groups in the admin API and the realm file (#1324, real cont
       []
     );
     const nesting = /parent|child|composite|subgroup|nested/i;
-    for (const name of ['AdminRealmRole', 'AdminGroup', 'AdminGroupCreateRequest']) {
+    // A request body is published as its id with `Input`.
+    for (const name of [
+      'AdminRealmRole',
+      'AdminGroup',
+      'AdminRealmRoleCreateRequestInput',
+      'AdminGroupCreateRequestInput',
+    ]) {
       const properties = Object.keys(spec.components.schemas[name]?.properties ?? {});
       expect(properties.length, name).toBeGreaterThan(0);
       expect(
