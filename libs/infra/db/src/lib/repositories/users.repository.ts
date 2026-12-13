@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import {
   and,
@@ -127,6 +129,50 @@ export interface UserInvitationRow {
 
 /** How a set-up or reset link went out (#1323). */
 export type SetupLinkDelivery = 'mail' | 'copy';
+
+/** How many random bytes a set-up or reset link's token carries (#1322, #1323). */
+export const SETUP_LINK_TOKEN_BYTES = 32;
+
+/** The canonical form of a link token: 32 bytes in unpadded base64url. */
+const SETUP_LINK_TOKEN_FORM = /^[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The SHA-256 the database keeps of a set-up or reset link's token, or
+ * `undefined` for a string that is not one in its canonical form: unpadded
+ * base64url of {@link SETUP_LINK_TOKEN_BYTES} bytes. A token decoded from
+ * another spelling of the same bytes is refused, so one token has one form.
+ */
+export function setupLinkTokenHash(token: string): Buffer | undefined {
+  if (typeof token !== 'string' || !SETUP_LINK_TOKEN_FORM.test(token)) return undefined;
+  const bytes = Buffer.from(token, 'base64url');
+  if (bytes.length !== SETUP_LINK_TOKEN_BYTES || bytes.toString('base64url') !== token) {
+    return undefined;
+  }
+  return createHash('sha256').update(bytes).digest();
+}
+
+/**
+ * A set-up or reset link that may still be redeemed (#1388), as
+ * {@link UsersRepository.findRedeemableSetupLink} reads it: never its hash.
+ */
+export interface RedeemableSetupLink {
+  readonly id: string;
+  readonly userId: string;
+  /** The contact address of an account with no password, normalized; `null` for none. */
+  readonly address: string | null;
+  readonly delivery: SetupLinkDelivery;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+}
+
+/** A set-up link redeemed ({@link UsersRepository.redeemSetupLink}). */
+export interface RedeemedSetupLink {
+  readonly id: string;
+  /** The address the link held when it was redeemed, `null` for none. */
+  readonly address: string | null;
+  /** How the link went out: a mailed one proved its address. */
+  readonly delivery: SetupLinkDelivery;
+}
 
 /** A set-up or reset link an admin issues ({@link UsersRepository.issueSetupLink}). */
 export interface NewSetupLink {
@@ -384,6 +430,39 @@ export interface UsersRepository extends Omit<
    * account may not get the link; the caller's transaction is then aborted
    */
   issueSetupLink(realmId: string, id: string, link: NewSetupLink, tx: DbClient): Promise<void>;
+  /**
+   * The set-up or reset link `token` names in the realm while it may be
+   * redeemed at `now` (#1388): unused, made at or before `now`, expiring
+   * after it, through `user_invitations_find_redeemable` (migration 0101).
+   * Reads and changes nothing, so opening a link spends nothing. `undefined`
+   * for a token that is malformed, unknown, of another realm, used or
+   * expired, alike, so a caller answers every one of them the same.
+   */
+  findRedeemableSetupLink(
+    realmId: string,
+    token: string,
+    now: number,
+    tx?: DbClient
+  ): Promise<RedeemableSetupLink | undefined>;
+  /**
+   * Redeem the link `id` of the account `userId` in the realm at `now`, once
+   * (#1388), through `user_invitations_redeem` (migration 0101), in the
+   * transaction that stores the account's credential `newCredentialId`. The
+   * function redeems it only while it may still be redeemed and the account
+   * may still be set up through it: a person's enabled account of the realm,
+   * with no live admin grant and no password, and for a mailed link no
+   * credential at all but `newCredentialId`. `undefined` otherwise, for
+   * every reason alike; the caller rolls its transaction back. Two
+   * redemptions of one link wait on its row, and the second finds it used.
+   */
+  redeemSetupLink(
+    realmId: string,
+    id: string,
+    userId: string,
+    now: number,
+    newCredentialId: string,
+    tx: DbClient
+  ): Promise<RedeemedSetupLink | undefined>;
   /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
@@ -681,6 +760,72 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       await tx.execute(
         sql`select "link_id" from "users_issue_setup_link"(${realmId}::uuid, ${id}::uuid, ${link.address}::varchar, ${link.delivery}::varchar, ${link.tokenHash}::bytea, ${link.createdAt}::bigint, ${link.expiresAt}::bigint)`
       );
+    },
+
+    async findRedeemableSetupLink(
+      realmId: string,
+      token: string,
+      now: number,
+      tx?: DbClient
+    ): Promise<RedeemableSetupLink | undefined> {
+      const tokenHash = setupLinkTokenHash(token);
+      if (tokenHash === undefined || !isUserIdShape(realmId) || !Number.isSafeInteger(now)) {
+        return undefined;
+      }
+      const { rows } = await (tx ?? defaultDb).execute<{
+        link_id: string;
+        user_id: string;
+        address: string | null;
+        delivery: string;
+        // node-postgres reads a bigint as a string.
+        created_at: string | number;
+        expires_at: string | number;
+      }>(
+        sql`select "link_id", "user_id", "address", "delivery", "created_at", "expires_at" from "user_invitations_find_redeemable"(${realmId}::uuid, ${tokenHash}::bytea, ${now}::bigint)`
+      );
+      const [row] = rows;
+      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+        return undefined;
+      }
+      return {
+        id: row.link_id,
+        userId: row.user_id,
+        address: row.address,
+        delivery: row.delivery,
+        createdAt: Number(row.created_at),
+        expiresAt: Number(row.expires_at),
+      };
+    },
+
+    async redeemSetupLink(
+      realmId: string,
+      id: string,
+      userId: string,
+      now: number,
+      newCredentialId: string,
+      tx: DbClient
+    ): Promise<RedeemedSetupLink | undefined> {
+      if (
+        !isUserIdShape(realmId) ||
+        !isUserIdShape(id) ||
+        !isUserIdShape(userId) ||
+        !isUserIdShape(newCredentialId) ||
+        !Number.isSafeInteger(now)
+      ) {
+        return undefined;
+      }
+      const { rows } = await tx.execute<{
+        link_id: string;
+        address: string | null;
+        delivery: string;
+      }>(
+        sql`select "link_id", "address", "delivery" from "user_invitations_redeem"(${realmId}::uuid, ${id}::uuid, ${userId}::uuid, ${now}::bigint, ${newCredentialId}::uuid)`
+      );
+      const [row] = rows;
+      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+        return undefined;
+      }
+      return { id: row.link_id, address: row.address, delivery: row.delivery };
     },
 
     async setEnabled(

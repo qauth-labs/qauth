@@ -470,6 +470,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
   '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
   '"users_change_password_identifier"(uuid, uuid, varchar)': ['admin'],
+  // The set-up step a set-up link opens (migration 0101, #1388): whether a
+  // token may still be redeemed, read when the link is opened, and its one
+  // redemption, in the transaction that stores the account's first password
+  // or passkey, which the function refuses for an account that may no longer
+  // be set up through it. `web` holds no grant on `user_invitations`.
+  '"user_invitations_find_redeemable"(uuid, bytea, bigint)': ['web'],
+  '"user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid)': ['web'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one

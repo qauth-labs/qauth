@@ -16,9 +16,10 @@ import { bytea } from './sql-helpers';
  * realm row. Later, `users.links.send` mails a new link to the account's
  * contact address and `users.links.copy` returns one, once, to the admin who
  * asked (#1323); each replaces the row, so an account holds one live link at
- * most. The person sets the account up, or for an account that holds a
- * password chooses a new one, through that link; the hosted step that redeems
- * it is #1388's.
+ * most. The person sets up an account that holds no password through that
+ * link, at the Interaction API's `account_setup` step (#1388), which
+ * redeems it once; a link of an account that holds a password (a reset) has
+ * no step yet.
  *
  * - `address` is the contact address of an account that holds no password:
  *   the only address a set-up link of such an account goes to. It is stored
@@ -46,8 +47,11 @@ import { bytea } from './sql-helpers';
  * Who writes it: the admin role creates a row only through
  * `users_invite` (migration 0098), with the account it invites, and replaces
  * it only through `users_issue_setup_link` and removes it only through
- * `users_change_password_identifier` (migration 0100, #1323). No role holds
- * `INSERT`, `UPDATE` or `DELETE` on the table.
+ * `users_change_password_identifier` (migration 0100, #1323). The web role
+ * reads whether a token may still be redeemed and redeems it only through
+ * `user_invitations_find_redeemable` and `user_invitations_redeem`
+ * (migration 0101, #1388). No role holds `INSERT`, `UPDATE` or `DELETE` on
+ * the table.
  */
 export const userInvitations = pgTable(
   'user_invitations',

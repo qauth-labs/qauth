@@ -708,6 +708,13 @@
       "when": 1797162346982,
       "tag": "0100_admin_user_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797171072608,
+      "tag": "0101_user_invitations_redeem",
+      "breakpoints": true
     }
   ]
 }
