@@ -34,6 +34,13 @@ export interface ScreenProps {
   readonly interactionId: string;
   /** The interaction as its current step shows it: no personal data. */
   readonly interaction: Interaction;
+  /**
+   * The URL of the hosted bot challenge's frame on the challenge host
+   * (`server/challenge-frame.ts`, #1021), when the step is a hosted challenge
+   * the app can show there: the bot challenge's screen frames it. Unset for
+   * every other step.
+   */
+  readonly challengeFrame?: string;
 }
 
 /**

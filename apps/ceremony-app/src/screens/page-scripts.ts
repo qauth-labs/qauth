@@ -1,5 +1,6 @@
 import {
   CHALLENGE_SCRIPT_URL,
+  HOSTED_CHALLENGE_SCRIPT_URL,
   PASSKEY_SCRIPT_URL,
   RECOVERY_CODES_SCRIPT_URL,
   RESEND_SCRIPT_URL,
@@ -67,7 +68,9 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP, WEBAUTHN_
  * control (a passkey step's, or one whose `alternatives` offer
  * `webauthn_get`), and the resend timer (`enhance/resend.js`) on the
  * `email_code` page; the bot
- * challenge's (`enhance/challenge.js`) for the `captcha` step; the sign-out
+ * challenge's (`enhance/challenge.js`) for the `captcha` step, or, when its
+ * page frames a hosted provider's challenge (`framesChallenge`, #1021), the
+ * hosted challenge's (`enhance/hosted-challenge.js`); the sign-out
  * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
  * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
  * step (#650); and none for any other. The start page's route asks for them only when the app shows a
@@ -75,7 +78,8 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP, WEBAUTHN_
  */
 export function pageScripts(
   step: string,
-  alternatives: readonly string[] = []
+  alternatives: readonly string[] = [],
+  framesChallenge = false
 ): readonly PageScript[] {
   if (step === EMAIL_CODE_STEP) {
     return [
@@ -91,7 +95,11 @@ export function pageScripts(
         ]
       : [{ src: SIGN_IN_SCRIPT_URL, defer: true }];
   }
-  if (step === CAPTCHA_STEP) return [{ src: CHALLENGE_SCRIPT_URL, defer: true }];
+  if (step === CAPTCHA_STEP) {
+    return [
+      { src: framesChallenge ? HOSTED_CHALLENGE_SCRIPT_URL : CHALLENGE_SCRIPT_URL, defer: true },
+    ];
+  }
   if (step === LOGOUT_CONFIRM_STEP) return [{ src: SIGN_OUT_SCRIPT_URL, defer: true }];
   if (step === RECOVERY_CODES_STEP) return [{ src: RECOVERY_CODES_SCRIPT_URL, defer: true }];
   return [];

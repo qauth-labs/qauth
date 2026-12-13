@@ -1,5 +1,7 @@
 import challengeScript from './challenge.js?url';
+import challengeFrameScript from './challenge-frame.js?url';
 import copyScript from './copy.js?url';
+import hostedChallengeScript from './hosted-challenge.js?url';
 import passkeyScript from './passkey.js?url';
 import recoveryCodesScript from './recovery-codes.js?url';
 import resendScript from './resend.js?url';
@@ -87,6 +89,65 @@ export const SIGN_IN_SCRIPT_URL: string = signInScript;
  * nothing of any other host (ADR-019 Decision 5).
  */
 export const CHALLENGE_SCRIPT_URL: string = challengeScript;
+
+/**
+ * The URL of a hosted bot challenge's page script (`hosted-challenge.js`),
+ * named in the head of the `captcha` step's page in place of the proof of
+ * work's when the page frames a hosted provider's challenge (#1021, ADR-019
+ * Decision 5). The provider's own script never runs on the realm origin: the
+ * page frames the challenge host's one document (`server/challenge-frame.ts`,
+ * the iframe marked `data-challenge-frame`), and this script talks to it with
+ * `postMessage`:
+ *
+ * - It sends the frame its start, `{ type: 'qauth-challenge:start', provider,
+ *   siteKey, theme }`, to the challenge host's origin alone (the origin of the
+ *   iframe's `src`): when the frame says it is ready, and once as it runs, in
+ *   case the frame was ready first. `provider` and `siteKey` are the iframe's
+ *   `data-provider` and `data-site-key`, from the step's params; `theme` is
+ *   the page's (`data-theme`, else the system's).
+ * - It takes a message only when its source is that iframe's window and its
+ *   origin the challenge host's: any other is dropped. A token that is not
+ *   printable ASCII of 1 to 4096 characters (the step's answer) is refused as
+ *   an error.
+ * - A token goes into the form's `captcha_token` (the form marked
+ *   `data-hosted-challenge`); the status line says it is done (`data-done`)
+ *   and Continue is enabled, which the person presses: the answer posts as a
+ *   plain form. An expired token empties the field and disables Continue
+ *   again; an error, or a frame that says nothing within 15 seconds (refused
+ *   by the policy, the challenge host down), shows the page's error state
+ *   (`data-challenge-broken`). A height the frame asks for, 1 to 720 pixels,
+ *   is set on the iframe through the CSSOM.
+ *
+ * A file of the realm origin, so the proxy's `script-src 'self'` runs it.
+ */
+export const HOSTED_CHALLENGE_SCRIPT_URL: string = hostedChallengeScript;
+
+/**
+ * The URL of a hosted bot challenge frame's script (`challenge-frame.js`),
+ * which the frame's document names (`server/challenge-frame.ts`, #1021): a
+ * file under `/ui/assets/` that the challenge host serves, as the realm host
+ * does. It is the one script of the app that loads a provider's script:
+ *
+ * - It tells the page that frames it that it is ready, with nothing in the
+ *   message, and takes the first start from that page (`window.parent`) alone,
+ *   whose origin it answers to from then on. The challenge host's policy names
+ *   the realm origins that may frame it (`frame-ancestors`).
+ * - It knows the providers `HOSTED_CHALLENGE_PROVIDERS` lists: `turnstile`
+ *   (`https://challenges.cloudflare.com`) and `hcaptcha`
+ *   (`https://js.hcaptcha.com` and `https://*.hcaptcha.com`). For another name,
+ *   or a site key that is not 1 to 256 letters, digits, dots, dashes or
+ *   underscores, it says it failed.
+ * - It loads the provider's script with explicit rendering, renders its widget
+ *   with the site key and the page's theme, and tells the page the widget's
+ *   token, that it expired or that it failed. It asks for the widget's
+ *   height, and while hCaptcha shows its picture challenge for 600 pixels.
+ *
+ * The page sandboxes the frame (`allow-scripts allow-same-origin allow-popups
+ * allow-popups-to-escape-sandbox`): the challenge host keeps its own origin,
+ * which the providers need, and neither it nor the provider's frames inside it
+ * can navigate the page or post a form.
+ */
+export const CHALLENGE_FRAME_SCRIPT_URL: string = challengeFrameScript;
 
 /**
  * The URL of the code page's resend script (`resend.js`), named in the head of

@@ -7,6 +7,7 @@ vi.mock('../../enhance/scripts', () => ({
   THEME_SCRIPT_URL: '/ui/assets/theme-T3sTHa5h.js',
   SIGN_IN_SCRIPT_URL: '/ui/assets/sign-in-S1gN1nHa.js',
   CHALLENGE_SCRIPT_URL: '/ui/assets/challenge-Ch4LL3ng.js',
+  HOSTED_CHALLENGE_SCRIPT_URL: '/ui/assets/hosted-challenge-H0st3dCh.js',
   RESEND_SCRIPT_URL: '/ui/assets/resend-R3s3nDhA.js',
   SIGN_OUT_SCRIPT_URL: '/ui/assets/sign-out-S1gN0uTh.js',
   COPY_SCRIPT_URL: '/ui/assets/copy-C0pYsCr1.js',
@@ -363,6 +364,67 @@ describe('the bot challenge', () => {
     const [form] = formsAnswering(html, 'captcha');
     expect(form).not.toContain('data-pow');
     expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain('disabled=""');
+  });
+
+  it('frames a hosted provider’s challenge from the challenge host, sandboxed (#1021)', async () => {
+    vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', 'https://challenge.example');
+    for (const name of ['turnstile', 'hcaptcha']) {
+      const html = await page(challengeRead({ provider: 'hosted', name, site_key: 'site-key.1' }));
+      expect(html).toContain('Complete the check below.');
+      const frame = only(html, /<iframe[^>]*>/);
+      expect(frame).toContain('src="https://challenge.example/ui/challenge/"');
+      expect(frame).toContain(
+        'sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"'
+      );
+      expect(frame).toContain(`data-provider="${name}"`);
+      expect(frame).toContain('data-site-key="site-key.1"');
+      expect(frame).toContain('title="Check that you are not an automated program"');
+      const [form, ...others] = formsAnswering(html, 'captcha');
+      expect(others).toEqual([]);
+      expect(form).toContain('data-hosted-challenge=""');
+      expect(form).not.toContain('data-pow');
+      expect(form).toMatch(/<input type="hidden" name="captcha_token" value=""\/>/);
+      expect(only(form as string, /<button[^>]*>Continue<\/button>/)).toContain('disabled=""');
+      expect(html).toMatch(/<noscript>.*This check needs JavaScript.*<\/noscript>/s);
+      expect(only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)).toContain(
+        'hidden=""'
+      );
+      expect(scripts(html)).toEqual(['/ui/assets/hosted-challenge-H0st3dCh.js']);
+      // The page names no host but the challenge host's: the provider's script runs in the frame
+      // alone, and its hosts are the frame's (`enhance/challenge-frame.js`).
+      const hosts = new Set(
+        [...html.matchAll(/https?:\/\/([^/"'\s<>]+)/g)].map(([, host]) => host as string)
+      );
+      hosts.delete('www.w3.org');
+      expect([...hosts]).toEqual(['challenge.example']);
+    }
+  });
+
+  it('says a refused hosted answer did not pass, to be completed again', async () => {
+    vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', 'https://challenge.example');
+    const html = await page(
+      challengeRead(
+        { provider: 'hosted', name: 'turnstile', site_key: 'site-key' },
+        { error: 'captcha_failed' }
+      )
+    );
+    expect(html).toContain('The check did not pass. Complete it again, then press Continue.');
+  });
+
+  it('shows the error state for a provider the frame cannot render, or with no challenge host', async () => {
+    for (const [origin, name] of [
+      ['https://challenge.example', 'example'],
+      ['', 'turnstile'],
+    ] as const) {
+      vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', origin);
+      const html = await page(challengeRead({ provider: 'hosted', name, site_key: 'site-key' }));
+      expect(html, name).not.toContain('<iframe');
+      expect(only(html, /<div role="alert"[^>]*data-challenge-broken=""[^>]*>/)).not.toContain(
+        'hidden'
+      );
+      expect(html).not.toContain('<noscript>');
+      expect(scripts(html)).toEqual(['/ui/assets/challenge-Ch4LL3ng.js']);
+    }
   });
 
   it('shows the error page for a read without its params', async () => {

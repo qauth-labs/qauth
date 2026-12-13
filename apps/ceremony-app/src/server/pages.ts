@@ -10,7 +10,9 @@ import {
   isTraceId,
 } from '../contract';
 import { screenFor } from '../screens/registry';
-import { interactionApiUrl } from './config';
+import { CAPTCHA_STEP } from '../screens/sign-up/steps';
+import { challengeFrameUrl, isHostedChallengeProvider } from './challenge-frame';
+import { challengeOrigin, interactionApiUrl } from './config';
 import { createStepReader, type StepRead } from './interaction-api';
 import { currentRequest } from './request-context';
 
@@ -40,6 +42,28 @@ export interface StepPageData {
   readonly brand: PageBrand;
   /** The request's trace id, for the error page of a step with no screen. */
   readonly traceId: string;
+  /**
+   * The hosted bot challenge's frame on the challenge host, for a `captcha`
+   * step of a hosted provider the frame can render, while
+   * `CEREMONY_CHALLENGE_ORIGIN` names the host (#1021). Without it, such a
+   * step shows its error state.
+   */
+  readonly challengeFrame?: string;
+}
+
+/**
+ * The frame of a hosted challenge on the challenge host at `origin`, for a
+ * read at the `captcha` step of a hosted provider the frame can render; else
+ * none.
+ */
+function hostedChallengeFrame(
+  interaction: Interaction,
+  origin: string | undefined
+): string | undefined {
+  if (origin === undefined || interaction.step !== CAPTCHA_STEP) return undefined;
+  const params = interaction.params[CAPTCHA_STEP];
+  if (params?.provider !== 'hosted' || !isHostedChallengeProvider(params.name)) return undefined;
+  return challengeFrameUrl(origin);
 }
 
 /** What the start page renders: the current step, or an error page. */
@@ -95,7 +119,8 @@ function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string
  */
 export async function loadStartPage(
   interactionId: string,
-  read: (interactionId: string) => Promise<StepRead> = readStep
+  read: (interactionId: string) => Promise<StepRead> = readStep,
+  frameOrigin: string | undefined = challengeOrigin()
 ): Promise<StartPageData> {
   const request = currentRequest();
   const { log, traceId } = request;
@@ -122,6 +147,7 @@ export async function loadStartPage(
           step: interaction.step,
         });
       }
+      const challengeFrame = hostedChallengeFrame(interaction, frameOrigin);
       return {
         kind: 'step',
         interactionId,
@@ -132,6 +158,7 @@ export async function loadStartPage(
           ...(Array.isArray(interaction.uiLocales) ? { uiLocales: interaction.uiLocales } : {}),
         }),
         traceId,
+        ...(challengeFrame === undefined ? {} : { challengeFrame }),
       };
     }
     case 'ended':

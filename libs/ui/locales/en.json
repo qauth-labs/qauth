@@ -771,6 +771,18 @@
     "message": "The check cannot run in this browser. Try another browser, or try again later.",
     "description": "Shown when the browser could not solve the puzzle, or the page cannot show the check at all."
   },
+  "ceremony.challenge.hosted-lead": {
+    "message": "Complete the check below. It keeps automated sign-ups and sign-ins out.",
+    "description": "Under the check's heading when a check service the site chose shows the check in a box below: the person may have to tick a box or solve a picture puzzle there, then press Continue."
+  },
+  "ceremony.challenge.hosted-failed": {
+    "message": "The check did not pass. Complete it again, then press Continue.",
+    "description": "Shown when this service refused the answer of the check service's box. The box asks again on the same page."
+  },
+  "ceremony.challenge.frame-title": {
+    "message": "Check that you are not an automated program",
+    "description": "The accessible name of the box that holds the check service's check, which screen readers announce when they reach it."
+  },
   "ceremony.challenge.submit": {
     "message": "Continue",
     "description": "The button under the check. It works once the browser solved the puzzle."

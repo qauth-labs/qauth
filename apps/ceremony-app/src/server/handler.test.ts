@@ -232,6 +232,63 @@ describe('the request rules', () => {
     expect(css.status).toBe(200);
   });
 
+  it('answers the hosted challenge’s frame to a frame’s load, with no step read (#1021)', async () => {
+    const render = vi.fn(() => new Response('<p>page</p>'));
+    const handler = createCeremonyHandler({
+      assets: (_request, next) => next(),
+      render,
+      log: () => undefined,
+      challengeFrameScript: '/ui/assets/challenge-frame-Fr4m3abc.js',
+    });
+    const frame = (dest?: string, path = '/ui/challenge/', method = 'GET') =>
+      handler(
+        new Request(`https://challenge.example${path}`, {
+          method,
+          headers: dest === undefined ? {} : { 'sec-fetch-dest': dest },
+        })
+      );
+
+    for (const dest of ['iframe', undefined]) {
+      const response = await frame(dest);
+      expect(response.status, dest).toBe(200);
+      expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const html = await response.text();
+      expect(html).toContain(
+        '<script src="/ui/assets/challenge-frame-Fr4m3abc.js" defer></script>'
+      );
+      expect(html).toContain('<div data-challenge-widget></div>');
+      expect(html).toContain('<html lang="en">');
+    }
+    expect(await (await frame('iframe', '/ui/challenge/', 'HEAD')).text()).toBe('');
+    // A top-level navigation, an image, a fetch: not a frame.
+    for (const dest of ['document', 'image', 'empty', 'script']) {
+      expect((await frame(dest)).status, dest).toBe(400);
+    }
+    expect(render).not.toHaveBeenCalled();
+
+    // Any other path is a page, and a frame's load of it is refused as before.
+    expect((await frame('iframe', '/ui/challenge')).status).toBe(400);
+    expect((await frame('document', '/ui/challenge/x')).status).toBe(200);
+    expect(render).toHaveBeenCalledOnce();
+  });
+
+  it('has no challenge frame without its script', async () => {
+    const render = vi.fn(() => new Response('<p>page</p>'));
+    const handler = createCeremonyHandler({
+      assets: (_request, next) => next(),
+      render,
+      log: () => undefined,
+    });
+    const response = await handler(
+      new Request('https://realm.example/ui/challenge/', {
+        headers: { 'sec-fetch-dest': 'iframe' },
+      })
+    );
+    expect(response.status).toBe(400);
+    expect(render).not.toHaveBeenCalled();
+  });
+
   it('keeps Start’s server-function endpoint out of reach', async () => {
     const render = vi.fn(() => new Response('<p>page</p>'));
     const handler = createCeremonyHandler({

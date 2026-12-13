@@ -1,3 +1,4 @@
+import { parseChallengeOrigin } from './challenge-frame';
 import { parseInteractionApiUrl } from './interaction-api';
 import { parseCeremonyLocales } from './locales';
 import { parseCeremonyTrustProxy } from './trust-proxy';
@@ -10,7 +11,8 @@ import { parseCeremonyTrustProxy } from './trust-proxy';
  * value the step read gives, and the browser posts every answer to the auth
  * server itself. Its one required setting is where the auth server's
  * Interaction API is; the others say how it listens and which proxy it
- * believes. `config.test.ts` holds the list to this, and fails a setting
+ * believes, and where a hosted bot challenge's frame is. `config.test.ts`
+ * holds the list to this, and fails a setting
  * whose name reads as a secret or a key, or a read of the environment
  * anywhere else in the app's code.
  */
@@ -23,6 +25,8 @@ export const CEREMONY_SETTINGS = [
   'CEREMONY_TRUST_PROXY',
   /** `on` installs the test locale for the browser checks (`locales.ts`). */
   'CEREMONY_PSEUDO_LOCALE',
+  /** The origin of the challenge host a hosted bot challenge runs on (`challenge-frame.ts`). */
+  'CEREMONY_CHALLENGE_ORIGIN',
 ] as const;
 
 /**
@@ -46,6 +50,8 @@ export interface CeremonyConfig {
   readonly trustProxy: false | string[];
   /** The locales the pages can be shown in. */
   readonly locales: readonly string[];
+  /** The challenge host's origin, when a hosted bot challenge may run (#1021). */
+  readonly challengeOrigin?: string;
 }
 
 /** The app's settings from the process's environment. */
@@ -67,14 +73,24 @@ export function processEnvironment(): CeremonyEnvironment {
 export function readCeremonyConfig(
   env: CeremonyEnvironment = processEnvironment()
 ): CeremonyConfig {
+  const challengeOrigin = parseChallengeOrigin(env.CEREMONY_CHALLENGE_ORIGIN);
   return {
     interactionApiUrl: parseInteractionApiUrl(env.INTERACTION_API_URL),
     trustProxy: parseCeremonyTrustProxy(env.CEREMONY_TRUST_PROXY),
     locales: parseCeremonyLocales(env.CEREMONY_PSEUDO_LOCALE),
+    ...(challengeOrigin === undefined ? {} : { challengeOrigin }),
   };
 }
 
 /** `INTERACTION_API_URL` of the process's environment, checked: where a page reads its step. */
 export function interactionApiUrl(): string {
   return parseInteractionApiUrl(processEnvironment().INTERACTION_API_URL);
+}
+
+/**
+ * `CEREMONY_CHALLENGE_ORIGIN` of the process's environment, checked: the
+ * challenge host a hosted bot challenge's page frames, or `undefined`.
+ */
+export function challengeOrigin(): string | undefined {
+  return parseChallengeOrigin(processEnvironment().CEREMONY_CHALLENGE_ORIGIN);
 }

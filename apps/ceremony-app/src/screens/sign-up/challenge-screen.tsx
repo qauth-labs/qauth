@@ -26,37 +26,65 @@ import { CAPTCHA_STEP } from './steps';
  * disabled. A wrong answer comes back as `captcha_failed` with a new puzzle,
  * which the script solves the same way.
  *
- * A hosted provider (`provider` `hosted`) runs the operator's own script,
- * which the reference ceremony app does not ship: its page shows the error
- * state, so nobody passes it here either.
+ * A hosted provider (`provider` `hosted`, #1021) never runs on the realm
+ * origin. When the loader gives the page a frame on the challenge host
+ * (`challengeFrame`: a provider the frame can render, and
+ * `CEREMONY_CHALLENGE_ORIGIN` set), the page frames it, sandboxed, and names
+ * the provider and its site key on the iframe; its script
+ * (`enhance/hosted-challenge.js`) starts the frame, puts the provider's token
+ * in `captcha_token` and enables Continue. The page's own policy names no
+ * provider host. Any other hosted provider shows the error state, so nobody
+ * passes it here either.
  */
-export function ChallengeScreen({ interactionId, interaction }: ScreenProps) {
+export function ChallengeScreen({ interactionId, interaction, challengeFrame }: ScreenProps) {
   const { t } = useTranslator();
   const params = interaction.params[CAPTCHA_STEP];
   // The registry shows no screen for a read without the step's params.
   if (params === undefined) return null;
   const pow = params.provider === 'pow' ? params : undefined;
+  const hosted = params.provider === 'hosted' && challengeFrame !== undefined ? params : undefined;
+  const runs = pow !== undefined || hosted !== undefined;
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <Heading level={1}>{t('ceremony.challenge.heading')}</Heading>
-        <Text tone="muted">{t('ceremony.challenge.lead')}</Text>
+        <Text tone="muted">
+          {params.provider === 'pow'
+            ? t('ceremony.challenge.lead')
+            : t('ceremony.challenge.hosted-lead')}
+        </Text>
       </div>
       <StepError
         id="challenge-error"
         interaction={interaction}
         {...(interaction.error === 'captcha_failed'
-          ? { text: t('ceremony.challenge.failed') }
+          ? {
+              text:
+                params.provider === 'pow'
+                  ? t('ceremony.challenge.failed')
+                  : t('ceremony.challenge.hosted-failed'),
+            }
           : {})}
       />
-      {pow === undefined ? null : (
+      {runs ? (
         <noscript>
           <Alert variant="warning">{t('ceremony.challenge.needs-script')}</Alert>
         </noscript>
-      )}
-      <Alert variant="error" data-challenge-broken="" hidden={pow !== undefined}>
+      ) : null}
+      <Alert variant="error" data-challenge-broken="" hidden={runs}>
         {t('ceremony.challenge.broken')}
       </Alert>
+      {hosted === undefined || challengeFrame === undefined ? null : (
+        <iframe
+          src={challengeFrame}
+          title={t('ceremony.challenge.frame-title')}
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          data-challenge-frame=""
+          data-provider={hosted.name}
+          data-site-key={hosted.site_key}
+          className="h-20 w-full"
+        />
+      )}
       <StepForm
         interactionId={interactionId}
         interaction={{ step: CAPTCHA_STEP, csrf: interaction.csrf }}
@@ -64,6 +92,7 @@ export function ChallengeScreen({ interactionId, interaction }: ScreenProps) {
         {...(pow === undefined
           ? {}
           : { 'data-pow': pow.challenge, 'data-difficulty': pow.difficulty })}
+        {...(hosted === undefined ? {} : { 'data-hosted-challenge': '' })}
       >
         <input type="hidden" name="captcha_token" value="" />
         {pow === undefined ? null : (
@@ -74,6 +103,16 @@ export function ChallengeScreen({ interactionId, interaction }: ScreenProps) {
             hidden
           >
             {t('ceremony.challenge.working')}
+          </Text>
+        )}
+        {hosted === undefined ? null : (
+          <Text
+            role="status"
+            data-challenge-status=""
+            data-done={t('ceremony.challenge.done')}
+            hidden
+          >
+            {t('ceremony.challenge.done')}
           </Text>
         )}
         <Button type="submit" disabled>
