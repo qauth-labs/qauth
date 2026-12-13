@@ -2895,9 +2895,9 @@ backup comes back whole or not at all; an export of the table alone is one you
 can read later:
 
 ```bash
-# Adjust host, container and credentials to your deployment.
-docker exec qauth-postgres pg_dump -U qauth -d qauth --table=audit_logs -f /tmp/audit_logs.sql
-docker cp qauth-postgres:/tmp/audit_logs.sql ./audit_logs.sql
+# Adjust host, container and credentials to your deployment. The dump goes
+# straight to a file only you can read; no copy stays in the container.
+(umask 077 && docker exec qauth-postgres pg_dump -U qauth -d qauth --table=audit_logs > ./audit_logs.sql)
 ```
 
 Keep it where you keep your database backups: its rows hold IP addresses, user
