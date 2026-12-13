@@ -120,6 +120,13 @@ describe('migration 0098 (the admin API’s account operations)', () => {
     expect(invite).not.toContain('user_credentials');
     expect(invite).toContain('p_expires_at <= p_created_at');
     expect(invite).toContain('p_expires_at > p_created_at + 604800000');
+    // Against the database's clock too, so a creation time in the future
+    // cannot stretch the token's life (review of #1322).
+    expect(invite).toContain(
+      'v_now bigint := (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint'
+    );
+    expect(invite).toContain('p_created_at > v_now + 60000');
+    expect(invite).toContain('p_expires_at > v_now + 604800000 + 60000');
     // Nothing of the account's other marks: a service account's or an operator's.
     expect(invite).not.toMatch(/is_service_account|operator_verified/);
   });

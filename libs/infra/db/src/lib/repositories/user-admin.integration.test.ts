@@ -237,6 +237,27 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     await expect(call({ expiresAt: createdAt })).rejects.toThrow();
     await expect(call({ address: 'Eve@Example.com' })).rejects.toThrow();
     await expect(call({ realm: randomUUID() })).rejects.toThrow();
+    // A creation time ahead of the database's clock would stretch the
+    // token's life past 7 days from now: refused.
+    const ahead = Date.now() + 30 * DAY_MS;
+    await expect(
+      inTransaction((tx) =>
+        users().invite(
+          realmId,
+          {
+            firstName: null,
+            lastName: null,
+            createdAt: ahead,
+            invitation: {
+              address: 'eve@example.com',
+              tokenHash: tokenHash(),
+              expiresAt: ahead + DAY_MS,
+            },
+          },
+          tx
+        )
+      )
+    ).rejects.toThrow();
     const { rows } = await pool().query<{ count: number }>(
       'SELECT count(*)::int AS count FROM users WHERE realm_id = $1',
       [realmId]

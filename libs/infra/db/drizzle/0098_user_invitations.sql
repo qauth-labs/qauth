@@ -116,14 +116,19 @@ SET search_path = pg_catalog, pg_temp
 AS $$
 DECLARE
   v_account_id uuid;
+  -- The database's clock, in epoch ms: the bounds hold whatever the caller
+  -- passes, with a minute for the skew of the server's clock.
+  v_now bigint := (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint;
 BEGIN
   IF p_created_at IS NULL
+     OR p_created_at > v_now + 60000
      OR NOT EXISTS (SELECT 1 FROM public."realms" r WHERE r."id" = p_realm_id)
      OR (p_address IS NULL) <> (p_token_hash IS NULL)
      OR (p_address IS NOT NULL
          AND (p_expires_at IS NULL
               OR p_expires_at <= p_created_at
-              OR p_expires_at > p_created_at + 604800000)) THEN
+              OR p_expires_at > p_created_at + 604800000
+              OR p_expires_at > v_now + 604800000 + 60000)) THEN
     RAISE EXCEPTION 'An account is invited in a realm that exists, its address and set-up token together, the token expiring within 7 days'
       USING ERRCODE = 'check_violation',
             CONSTRAINT = 'users_invite';
