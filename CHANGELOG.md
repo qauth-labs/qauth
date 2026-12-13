@@ -282,7 +282,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `groups.security`, an approval), and deleting a role or a group deletes
   its assignments and memberships, recorded in the admin audit log. No role
   or group nests another. Every account created in a realm joins its default
-  groups, by any path. `users.roles.list` answers an account's groups and
+  groups, by any path; a service account's joins none. `users.roles.list` answers an account's groups and
   every role it holds, directly or through a group: the read the mapper
   engine ([#703]) will build claims from; no token carries a role or a group
   yet. The realm file gets `roles` (natural key `role`, a client role as

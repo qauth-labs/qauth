@@ -63,9 +63,10 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 
 `cimd_clients`, `resources` and `system_client`, which an import does not
 plan yet, the seed applies as it always did, each entry converged on the
-file. A file with `roles` or `groups` the seed refuses, naming each: a
-realm's roles and groups are imported through the admin API, which
-authorizes each change.
+file. A file that lists any role or group the seed refuses, naming the
+section: a realm's roles and groups are imported through the admin API,
+which authorizes each change. An empty `roles` or `groups`, as the export of
+a realm with none writes it, the seed takes.
 
 The JSON Schema (draft 2020-12) of the format is published at
 [`/schemas/realm-file-v1-rc.0.json`](/schemas/realm-file-v1-rc.0.json). It is
@@ -298,8 +299,8 @@ Which account holds a role is never in a file.
 Natural key: `group`, the group's name.
 
 Each entry is a flat group of the realm: `group`, its name, unique in the
-realm; `description`; `default`, whether every account created in the realm
-joins it as it is created (left out: `false`); `attributes`, at most 20
+realm; `description`; `default`, whether every account created in the realm,
+a service account's aside, joins it as it is created (left out: `false`); `attributes`, at most 20
 names, each with one string a mapper may carry into the tokens of the
 group's members (left out: none); and `roles`, the roles the group carries,
 which its members hold, each `{ "role": … }` or

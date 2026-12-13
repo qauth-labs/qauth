@@ -2630,7 +2630,8 @@ holds them ([#1324](https://github.com/qauth-labs/qauth/issues/1324),
 [Admin API](/reference/admin-api/#roles-and-groups)). Migration 0099 adds the
 `groups`, `group_members` and `group_roles` tables, a `version` column on
 `roles`, and two triggers: one refuses a role given to an account of another
-realm, and one adds every account created to its realm's default groups. A
+realm, and one adds every account created, a service account's aside, to its
+realm's default groups. A
 role's name is now unique within its realm (a realm role) or its client (a
 client role), and a client role is deleted with its client, where its client
 used to be set to `NULL`.

@@ -98,6 +98,11 @@ describe('parseSeedFile', () => {
     });
   });
 
+  it('takes an empty roles or groups section, as the export of a realm with none writes it', () => {
+    const file = parseSeedFile({ realm: 'master', clients: [CLIENT], roles: [], groups: [] }, {});
+    expect(file.clients?.[0]).toMatchObject(CLIENT);
+  });
+
   it('takes the realm file beside the manifest: policies and a client environment', () => {
     expect(
       issuesOf({ realm: 'master', clients: [{ ...CLIENT, environment: 'staging' }] })

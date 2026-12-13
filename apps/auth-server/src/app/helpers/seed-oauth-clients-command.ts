@@ -176,8 +176,10 @@ export function parseSeedFile(
   const file = parsed.file;
   // The seed provisions clients and policies; a realm's roles and groups
   // (#1324) are imported through the admin API, which plans and authorizes
-  // each change. A file that holds them is refused, never applied in part.
-  const unseeded = (['roles', 'groups'] as const).filter((name) => file[name] !== undefined);
+  // each change. A file that lists any is refused, never applied in part;
+  // an empty section, as an export of a realm with none writes it, asks
+  // for nothing.
+  const unseeded = (['roles', 'groups'] as const).filter((name) => (file[name]?.length ?? 0) > 0);
   if (unseeded.length > 0) {
     throw new SeedFileError(
       unseeded.map((name) => ({
