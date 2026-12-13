@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type {
   CredentialProofRow,
+  CredentialRemovalRow,
   CredentialSummaryRow,
   NewUserCredential,
   UserCredential,
@@ -316,6 +317,53 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       return row === undefined
         ? undefined
         : { id: row.id, providerType: row.provider_type, passkey: row.passkey };
+    },
+
+    /**
+     * The credentials of the realm's account as a removal reads them, through
+     * `user_credentials_for_removal` (migration 0100, #1323): the admin role
+     * executes it and holds no `SELECT` on `credential_data`.
+     */
+    async listForRemoval(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ): Promise<CredentialRemovalRow[]> {
+      if (!UUID_SHAPE.test(userId)) return [];
+      const { rows } = await (tx ?? defaultDb).execute<{
+        id: string;
+        provider_type: string;
+        // node-postgres reads a bigint as a string.
+        disabled_at: string | number | null;
+        new_until: string | number | null;
+        upstream: boolean;
+        passkey: Record<string, unknown> | null;
+      }>(sql`select * from "user_credentials_for_removal"(${realmId}::uuid, ${userId}::uuid)`);
+      return rows.map((row) => ({
+        id: row.id,
+        providerType: row.provider_type,
+        disabledAt: row.disabled_at === null ? null : Number(row.disabled_at),
+        newUntil: row.new_until === null ? null : Number(row.new_until),
+        upstream: row.upstream,
+        passkey: row.passkey,
+      }));
+    },
+
+    async removeUserCredential(realmId, userId, credentialId, tx) {
+      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId)) return undefined;
+      const { rows } = await tx.execute<{ id: string; provider_type: string }>(
+        sql`select "id", "provider_type" from "users_remove_credential"(${realmId}::uuid, ${userId}::uuid, ${credentialId}::uuid)`
+      );
+      const [row] = rows;
+      return row === undefined ? undefined : { id: row.id, providerType: row.provider_type };
+    },
+
+    async changePasswordIdentifier(realmId, userId, identifier, tx) {
+      if (!UUID_SHAPE.test(userId)) return undefined;
+      const { rows } = await tx.execute<{ credential_id: string }>(
+        sql`select "credential_id" from "users_change_password_identifier"(${realmId}::uuid, ${userId}::uuid, ${identifier}::varchar)`
+      );
+      return rows[0]?.credential_id;
     },
 
     /**

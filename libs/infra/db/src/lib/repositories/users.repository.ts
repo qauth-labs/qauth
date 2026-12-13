@@ -107,15 +107,41 @@ export interface AdminUserFilter {
 }
 
 /**
- * An account's invitation as the admin API shows it (#1322): never its
- * token's hash.
+ * An account's set-up or reset link as the admin API shows it (#1322,
+ * #1323): never its token's hash.
  */
 export interface UserInvitationRow {
   readonly userId: string;
-  readonly address: string;
+  /**
+   * The contact address of an account with no password, normalized; `null`
+   * for none (an account that holds a password, whose contact address is its
+   * password's, or one an admin created with no address).
+   */
+  readonly address: string | null;
+  /** How the live token went out: mailed, or copied to an admin (#1323). */
+  readonly delivery: SetupLinkDelivery;
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly usedAt: number | null;
+}
+
+/** How a set-up or reset link went out (#1323). */
+export type SetupLinkDelivery = 'mail' | 'copy';
+
+/** A set-up or reset link an admin issues ({@link UsersRepository.issueSetupLink}). */
+export interface NewSetupLink {
+  /**
+   * A new contact address for an account with no password, normalized; `null`
+   * keeps the one the account's link held.
+   */
+  readonly address: string | null;
+  readonly delivery: SetupLinkDelivery;
+  /** SHA-256 over the token's bytes: never the token. */
+  readonly tokenHash: Buffer;
+  /** Epoch ms. */
+  readonly createdAt: number;
+  /** Epoch ms: within 7 days of `createdAt` mailed, a day copied. */
+  readonly expiresAt: number;
 }
 
 /** An account an admin invites ({@link UsersRepository.invite}). */
@@ -346,6 +372,18 @@ export interface UsersRepository extends Omit<
    * @returns whether the realm holds the account
    */
   lockForChange(realmId: string, id: string, tx: DbClient): Promise<boolean>;
+  /**
+   * Replace the set-up or reset link of the account `id` of the realm with a
+   * new one (`users.links.send`, `users.links.copy`,
+   * `users.identifiers.update`, #1323), through `users_issue_setup_link`
+   * (migration 0100): the account's one live link from then on. Only an
+   * enabled person's account that holds no admin grant not revoked gets one,
+   * and a mailed one only when the account has an address to mail it to.
+   *
+   * @throws a `check_violation` (23514) of `users_issue_setup_link` when the
+   * account may not get the link; the caller's transaction is then aborted
+   */
+  issueSetupLink(realmId: string, id: string, link: NewSetupLink, tx: DbClient): Promise<void>;
   /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
@@ -587,6 +625,7 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         .select({
           userId: userInvitations.userId,
           address: userInvitations.address,
+          delivery: sql<SetupLinkDelivery>`${userInvitations.delivery}`,
           createdAt: userInvitations.createdAt,
           expiresAt: userInvitations.expiresAt,
           usedAt: userInvitations.usedAt,
@@ -631,6 +670,17 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
       );
       return rows.length > 0;
+    },
+
+    async issueSetupLink(
+      realmId: string,
+      id: string,
+      link: NewSetupLink,
+      tx: DbClient
+    ): Promise<void> {
+      await tx.execute(
+        sql`select "link_id" from "users_issue_setup_link"(${realmId}::uuid, ${id}::uuid, ${link.address}::varchar, ${link.delivery}::varchar, ${link.tokenHash}::bytea, ${link.createdAt}::bigint, ${link.expiresAt}::bigint)`
+      );
     },
 
     async setEnabled(

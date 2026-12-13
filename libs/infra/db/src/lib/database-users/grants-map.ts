@@ -378,6 +378,11 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
       'created_at',
     ],
   },
+  // Whether an account holds recovery codes, how many it has left and when
+  // it got them, which the admin API's account state reads to show and to
+  // version before an admin removes them (#1323). Never a code's hash or
+  // lookup digest.
+  user_recovery_codes: { admin: ['realm_id', 'user_id', 'created_at', 'used_at'] },
   // Where the webhook route sends (#538), never a subscription's secret
   // reference: the signer alone resolves it.
   webhook_subscriptions: {
@@ -453,6 +458,18 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
   '"users_lock_for_change"(uuid, uuid)': ['admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
+  // The admin API's operations on a user's credentials (migration 0100,
+  // #1323): the account's one set-up or reset link replaced, its credentials
+  // read as a removal reads them (never a secret), one passkey, authenticator
+  // app, upstream identity or wallet binding removed, its recovery codes
+  // deleted, and the address its password signs in with changed. Each
+  // refuses a service account's account and an admin's. `admin` holds no
+  // write on `user_credentials`, `user_recovery_codes` or `user_invitations`.
+  '"users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint)': ['admin'],
+  '"user_credentials_for_removal"(uuid, uuid)': ['admin'],
+  '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
+  '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
+  '"users_change_password_identifier"(uuid, uuid, varchar)': ['admin'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one
