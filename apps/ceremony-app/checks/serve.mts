@@ -7,8 +7,11 @@
  * - `127.0.0.1:4430`, the front: `/ui/*` goes to the app with the browser's
  *   cookies stripped, and every answer gets the Content-Security-Policy,
  *   Referrer-Policy and Cache-Control that `deploy/reference/proxy` sets
- *   (ADR-019 Decision 5); the policy is read from `qauth/realm.conf` itself,
- *   so the checks run under the policy a deployment sends. `/` answers `200`
+ *   (ADR-019 Decision 5); the policies are read from `qauth/realm.conf` and
+ *   `nginx.conf` themselves, so the checks run under the policies a
+ *   deployment sends: the interaction page's names the challenge host below
+ *   as its frame source, as a deployment with a hosted bot challenge's does
+ *   (#1021), and `/ui/challenge/` is refused. `/` answers `200`
  *   once the app's own `/health` does, and `503` until then, so Playwright
  *   starts the checks only when the app listens. `/brand/` serves the
  *   realm's logos, which the stub's brand block names, as the realm origin
@@ -24,6 +27,12 @@
  * - `127.0.0.1:4433`, the client a finished sign-in or consent sends the
  *   browser to, on an origin of its own: one page that says so, or that the
  *   consent was denied.
+ * - `127.0.0.1:4434`, the challenge host of a hosted bot challenge (#1021), as
+ *   `qauth/challenge.conf` serves it: the app's `/ui/challenge/` and
+ *   `/ui/assets/`, with that file's headers and `nginx.conf`'s policy for the
+ *   frame document, naming the two providers' script hosts (the checks answer
+ *   those scripts with stand-ins) and the front as the one realm origin that
+ *   may frame it; nothing else.
  * - `127.0.0.1:4432`, the app: `dist/apps/ceremony-app/server/index.mjs`,
  *   which the command in `pages.json` builds first, with the test locale
  *   `en-XA` installed (`CEREMONY_PSEUDO_LOCALE=on`), so a page registered with
@@ -38,7 +47,12 @@
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createServer, type IncomingMessage, request as httpRequest } from 'node:http';
+import {
+  createServer,
+  type IncomingMessage,
+  request as httpRequest,
+  type ServerResponse,
+} from 'node:http';
 import { join } from 'node:path';
 
 import { createInteractionStub, DARK_LOGO_PATH, LOGO_PATH } from './interaction-stub.mts';
@@ -47,7 +61,9 @@ const FRONT_PORT = 4430;
 const API_PORT = 4431;
 const APP_PORT = 4432;
 const CLIENT_PORT = 4433;
+const CHALLENGE_PORT = 4434;
 const HOST = '127.0.0.1';
+const CHALLENGE_ORIGIN = `http://${HOST}:${CHALLENGE_PORT}`;
 
 const WORKSPACE_ROOT = join(import.meta.dirname, '../../..');
 
@@ -67,6 +83,53 @@ function referencePolicy(): string {
   return policy;
 }
 
+/**
+ * The values `site/bot-challenge.conf` would name for the front and the challenge host, as
+ * `nginx.conf` puts them in its policies once checked: the challenge host's origin, the
+ * providers' script hosts (those `src/enhance/challenge-frame.js` loads Turnstile's and
+ * hCaptcha's scripts from) and the front as the realm origin that may frame the challenge host.
+ * nginx checks for https; the checks run on http, so these are put in unchecked.
+ */
+const SITE_VALUES: Readonly<Record<string, string>> = {
+  $qauth_bot_challenge_frame_source: CHALLENGE_ORIGIN,
+  $qauth_bot_challenge_sources:
+    'https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com',
+  $qauth_bot_challenge_ancestors: `http://${HOST}:${FRONT_PORT}`,
+};
+
+/** The `default` policy of `nginx.conf`'s map that sets `variable`, with {@link SITE_VALUES} in it. */
+function nginxPolicy(variable: string): string {
+  const conf = readFileSync(join(WORKSPACE_ROOT, 'deploy/reference/proxy/nginx.conf'), 'utf8');
+  const block = new RegExp(`map [^{\\n]+ \\$${variable} \\{([^}]+)\\}`).exec(conf)?.[1];
+  const value = /default\s+"([^"]+)";/.exec(block ?? '')?.[1];
+  if (value === undefined) throw new Error(`nginx.conf sets no default ${variable}`);
+  return value.replace(/\$qauth_[a-z_]+/g, (name) => {
+    const named = SITE_VALUES[name];
+    if (named === undefined) {
+      throw new Error(`${variable} names ${name}, which the front does not set`);
+    }
+    return named;
+  });
+}
+
+/** The headers `qauth/challenge.conf` adds in its location for `location`. */
+function challengeHeaders(location: string): { policy: string | undefined; referrer: string } {
+  const conf = readFileSync(
+    join(WORKSPACE_ROOT, 'deploy/reference/proxy/qauth/challenge.conf'),
+    'utf8'
+  );
+  const start = conf.indexOf(`location ${location} {`);
+  if (start === -1) throw new Error(`challenge.conf has no location ${location}`);
+  const block = conf.slice(start, conf.indexOf('\n}', start));
+  const referrer = /add_header Referrer-Policy "([^"]+)" always;/.exec(block)?.[1];
+  if (referrer === undefined)
+    throw new Error(`challenge.conf sets no Referrer-Policy on ${location}`);
+  return {
+    policy: /add_header Content-Security-Policy "([^"]+)" always;/.exec(block)?.[1],
+    referrer,
+  };
+}
+
 /** `$qauth_ui_cache_control` of the reference proxy's nginx.conf. */
 const HASHED_ASSET =
   /^\/ui\/assets\/(?:[A-Za-z0-9._-]+-)?[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2|woff|svg|png|jpg|jpeg|gif|webp|avif|ico)$/;
@@ -81,6 +144,14 @@ function cacheControlOf(method: string, path: string, status: number, setsCookie
 }
 
 const policy = referencePolicy();
+/** The interaction page's policy (`$qauth_interaction_csp`), with the challenge host named. */
+const interactionPolicy = nginxPolicy('qauth_interaction_csp');
+/** The challenge host's frame document and static files. */
+const frameDocument = {
+  ...challengeHeaders('= /ui/challenge/'),
+  policy: nginxPolicy('qauth_challenge_csp'),
+};
+const frameAssets = challengeHeaders('^~ /ui/assets/');
 
 /** A logo of shapes alone, so it draws the same on every machine: `ink` on no background. */
 const logo = (ink: string) =>
@@ -107,6 +178,8 @@ const app = spawn(process.execPath, ['../../dist/apps/ceremony-app/server/index.
     // The test locale, for the page pages.json registers in it.
     CEREMONY_PSEUDO_LOCALE: 'on',
     CEREMONY_TRUST_PROXY: HOST,
+    // The challenge host a hosted bot challenge's frame comes from (#1021).
+    CEREMONY_CHALLENGE_ORIGIN: CHALLENGE_ORIGIN,
   },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
@@ -189,11 +262,33 @@ const front = createServer((request, response) => {
     request.pipe(toApi);
     return;
   }
-  if (!path.startsWith('/ui/')) {
-    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-    response.end('Not found.\n');
+  // The challenge host's alone (qauth/realm.conf).
+  if (!path.startsWith('/ui/') || path.startsWith('/ui/challenge/')) {
+    notFound(response);
     return;
   }
+  toApp(request, response, path, {
+    policy: path.startsWith('/ui/interaction/') ? interactionPolicy : policy,
+    referrer: 'no-referrer',
+  });
+});
+
+function notFound(response: ServerResponse): void {
+  response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+  response.end('Not found.\n');
+}
+
+/**
+ * Sends `request` to the app with the browser's cookies stripped, and its answer back with
+ * `headers` in place of the app's, no cookie, and the reference proxy's Cache-Control, or
+ * `no-store` with `noStore`.
+ */
+function toApp(
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+  headers: { policy: string; referrer: string; noStore?: boolean }
+): void {
   const upstream = httpRequest(
     {
       host: HOST,
@@ -203,18 +298,15 @@ const front = createServer((request, response) => {
       headers: forwardedHeaders(request),
     },
     (answer) => {
-      const headers = { ...answer.headers };
-      const setsCookie = headers['set-cookie'] !== undefined;
-      delete headers['set-cookie'];
-      headers['content-security-policy'] = policy;
-      headers['referrer-policy'] = 'no-referrer';
-      headers['cache-control'] = cacheControlOf(
-        request.method ?? 'GET',
-        path,
-        answer.statusCode ?? 502,
-        setsCookie
-      );
-      response.writeHead(answer.statusCode ?? 502, headers);
+      const sent = { ...answer.headers };
+      const setsCookie = sent['set-cookie'] !== undefined;
+      delete sent['set-cookie'];
+      sent['content-security-policy'] = headers.policy;
+      sent['referrer-policy'] = headers.referrer;
+      sent['cache-control'] = headers.noStore
+        ? 'no-store'
+        : cacheControlOf(request.method ?? 'GET', path, answer.statusCode ?? 502, setsCookie);
+      response.writeHead(answer.statusCode ?? 502, sent);
       answer.pipe(response);
     }
   );
@@ -223,6 +315,18 @@ const front = createServer((request, response) => {
     response.end('The ceremony app did not answer.\n');
   });
   request.pipe(upstream);
+}
+
+/** The challenge host (qauth/challenge.conf): the frame document and the app's static files. */
+const challengeHost = createServer((request, response) => {
+  const path = new URL(request.url ?? '/', `http://${HOST}`).pathname;
+  if (path === '/ui/challenge/') {
+    toApp(request, response, path, { ...frameDocument, noStore: true });
+  } else if (path.startsWith('/ui/assets/') && frameAssets.policy !== undefined) {
+    toApp(request, response, path, { policy: frameAssets.policy, referrer: frameAssets.referrer });
+  } else {
+    notFound(response);
+  }
 });
 
 /**
@@ -247,14 +351,13 @@ const client = createServer((request, response) => {
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 client.listen(CLIENT_PORT, HOST);
+challengeHost.listen(CHALLENGE_PORT, HOST);
 
 function closeServers(): void {
-  api.close();
-  front.close();
-  client.close();
-  api.closeAllConnections();
-  front.closeAllConnections();
-  client.closeAllConnections();
+  for (const server of [api, front, client, challengeHost]) {
+    server.close();
+    server.closeAllConnections();
+  }
 }
 
 function stop(code: number): void {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
+import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
 import { askForLocale, TARGETS } from './targets.js';
 
 // WCAG 2.2 A and AA rules of axe-core on every registered page and state, in light and dark.
@@ -126,6 +127,25 @@ test('ceremony-app/passkey/account, its note where the browser has no WebAuthn',
     prepare: async (loaded) => {
       await expect(loaded.getByText('Passkeys are not available here')).toBeVisible();
       await expect(loaded.getByRole('button', { name: 'Use a passkey' })).toBeHidden();
+    },
+  });
+});
+
+// #1021: a hosted bot challenge, its provider's widget in the challenge host's frame, scanned
+// with the frame once the widget shows (src/hosted-challenge.ts).
+const CHALLENGE = TARGETS.find((target) => target.id === 'ceremony-app/challenge');
+test('ceremony-app/challenge, a hosted provider in its frame', async ({ page }) => {
+  test.skip(CHALLENGE === undefined, 'the ceremony app is not among the apps checked');
+  const challenge = CHALLENGE as NonNullable<typeof CHALLENGE>;
+  await standInProviders(page);
+  await checkPage(page, `${new URL(challenge.url).origin}${HOSTED_HCAPTCHA}`, {
+    id: challenge.id,
+    prepare: async (shown) => {
+      await expect(
+        shown
+          .frameLocator('iframe[data-challenge-frame]')
+          .getByRole('button', { name: 'I am human' })
+      ).toBeVisible();
     },
   });
 });

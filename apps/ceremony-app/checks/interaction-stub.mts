@@ -89,7 +89,9 @@
  * - The bot challenge (#643): `CHALLENGE_ID`, the built-in proof of work,
  *   `CHALLENGE_FAILED_ID`, the same step after a refused answer, with a new
  *   puzzle, and `CHALLENGE_HOSTED_ID`, a hosted provider the reference app
- *   cannot run.
+ *   cannot run; `CHALLENGE_TURNSTILE_ID` and `CHALLENGE_HCAPTCHA_ID`, the
+ *   two hosted providers it frames from the challenge host (#1021), before
+ *   a registration and before a sign-in's password.
  *
  * - The confirmation of an RP-initiated logout (#708): `LOGOUT_ID`, asked
  *   for by an app with a verified domain, on a browser with two accounts,
@@ -192,7 +194,10 @@
  *   registration's.
  * - The bot challenge: a `captcha_token` that solves the read's puzzle goes on
  *   to the registration's address step; any other is refused, with a new
- *   puzzle (`CHALLENGE_FAILED_ID`).
+ *   puzzle (`CHALLENGE_FAILED_ID`). A hosted provider's step takes its
+ *   provider's `HOSTED_CHALLENGE_TOKENS` token alone: Turnstile's goes on to
+ *   the registration's address step, hCaptcha's to the password step
+ *   (`PASSWORD_ID`); any other is refused (`400`).
  * - The consent: Allow sends the browser to the client with a code
  *   (`CLIENT_CALLBACK`), Deny with `access_denied` (`CLIENT_DENIED`); any
  *   other decision, or a `remember` other than `true`, is refused (`400`).
@@ -337,6 +342,18 @@ export const CHALLENGE_FAILED_ID = 'Ym90LWNoYWxsZW5nZS1mYWlsZWQtaW50ZXJhY3Rpb24'
 
 /** An interaction at a bot challenge of a hosted provider. */
 export const CHALLENGE_HOSTED_ID = 'Ym90LWNoYWxsZW5nZS1ob3N0ZWQtaW50ZXJhY3Rpb24';
+
+/** An interaction at a hosted Turnstile challenge, before a registration (#1021). */
+export const CHALLENGE_TURNSTILE_ID = 'aG9zdGVkLXR1cm5zdGlsZS1zaWduLXVwLWludGVyYWM';
+
+/** An interaction at a hosted hCaptcha challenge, before a sign-in's password (#1021). */
+export const CHALLENGE_HCAPTCHA_ID = 'aG9zdGVkLWhjYXB0Y2hhLXNpZ24taW4taW50ZXJhY3Q';
+
+/** The token each hosted provider's stand-in script hands the frame, which the stub takes. */
+export const HOSTED_CHALLENGE_TOKENS = {
+  turnstile: 'ui-checks.turnstile-token',
+  hcaptcha: 'ui-checks.hcaptcha-token',
+} as const;
 
 /** An interaction at the sign-out's confirm step, of a verified app, on a browser with two accounts. */
 export const LOGOUT_ID = 'bG9nb3V0LWNvbmZpcm0tdHdvLWFjY291bnRzLWludGU';
@@ -926,6 +943,14 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
     challengeRead({ provider: 'hosted', name: 'example-captcha', site_key: 'example-site-key' }),
   ],
   [
+    CHALLENGE_TURNSTILE_ID,
+    challengeRead({ provider: 'hosted', name: 'turnstile', site_key: 'ui-checks-site-key' }),
+  ],
+  [
+    CHALLENGE_HCAPTCHA_ID,
+    challengeRead({ provider: 'hosted', name: 'hcaptcha', site_key: 'ui-checks-site-key' }),
+  ],
+  [
     LOGOUT_ID,
     stepRead('logout_confirm', 'enabled', [], {
       params: { [LOGOUT_CONFIRM]: {} },
@@ -1398,6 +1423,13 @@ function outcomeOf(
     const acknowledged = answer['acknowledged'];
     return acknowledged === 'true' || acknowledged === true
       ? { kind: 'go', location: CLIENT_CALLBACK }
+      : { kind: 'problem', status: 400 };
+  }
+  if (type === CAPTCHA && (id === CHALLENGE_TURNSTILE_ID || id === CHALLENGE_HCAPTCHA_ID)) {
+    const turnstile = id === CHALLENGE_TURNSTILE_ID;
+    const token = turnstile ? HOSTED_CHALLENGE_TOKENS.turnstile : HOSTED_CHALLENGE_TOKENS.hcaptcha;
+    return answer['captcha_token'] === token
+      ? { kind: 'go', location: page(turnstile ? SIGN_UP_ID : PASSWORD_ID) }
       : { kind: 'problem', status: 400 };
   }
   if (type === CAPTCHA) {
