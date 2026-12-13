@@ -159,6 +159,9 @@ describe('what each role loads (the boot-time list)', () => {
       'userCredentials',
       // The read of an account shows its attributes (#1322).
       'userAttributes',
+      // The read of an account shows its recovery codes, which an admin
+      // removes (#1323).
+      'userRecoveryCodes',
       'events',
       // An admin's deletion of an account ends its sessions first (#681).
       'sessions',
@@ -171,6 +174,8 @@ describe('what each role loads (the boot-time list)', () => {
       'realmSecrets',
       // The plugin operations (#600).
       'realmAuthMethodPlugins',
+      // An admin's unlink of an upstream identity names its provider (#1323).
+      'realmUpstreamProviders',
       'deploymentNodes',
       // The resource server operations (#1087).
       'protectedResources',
