@@ -18,6 +18,10 @@
 # - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script
 #   shows it, and QAuth's own pages, which a realm with no error page gets (errorPage: none) and which are the auth
 #   server's (apps/auth-server/src/app/helpers/end-session-pages.ts).
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
 schema: delurio-graph/0
 kind: ui
 id: core.logout

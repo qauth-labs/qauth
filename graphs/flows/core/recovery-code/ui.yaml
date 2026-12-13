@@ -27,6 +27,10 @@
 #   control in any state, a passkey-only account's first set included. The engine refuses an answer without it.
 #   "Cancel sign-in" is drawn only once the codes were shown, for a person who did not save them: a new sign-in shows
 #   a new set, since this one was never confirmed.
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
 schema: delurio-graph/0
 kind: ui
 id: core.recovery-code
