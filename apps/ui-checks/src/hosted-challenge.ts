@@ -30,28 +30,26 @@ const SCRIPTS = {
   hcaptcha: 'https://js.hcaptcha.com/1/api.js',
 } as const;
 
-/** The tokens the stand-ins hand over, which the stub takes. */
-const TOKENS = {
-  turnstile: 'ui-checks.turnstile-token',
-  hcaptcha: 'ui-checks.hcaptcha-token',
+/**
+ * What each stand-in renders, with the token it hands over, which the stub takes. The token is
+ * written into the text itself: nothing outside this file reaches the script.
+ */
+const RENDER = {
+  turnstile: `setTimeout(() => options.callback('ui-checks.turnstile-token'), 50);`,
+  hcaptcha: `const box = document.createElement('button');
+        box.type = 'button';
+        box.textContent = 'I am human';
+        box.addEventListener('click', () => options.callback('ui-checks.hcaptcha-token'));
+        element.append(box);`,
 } as const;
 
 /** A provider's script: it defines the provider's API, then calls the frame's `onload`. */
 function standIn(api: keyof typeof SCRIPTS): string {
-  const token = JSON.stringify(TOKENS[api]);
-  const render =
-    api === 'turnstile'
-      ? `setTimeout(() => options.callback(${token}), 50);`
-      : `const box = document.createElement('button');
-        box.type = 'button';
-        box.textContent = 'I am human';
-        box.addEventListener('click', () => options.callback(${token}));
-        element.append(box);`;
   return `(() => {
     const onload = new URL(document.currentScript.src).searchParams.get('onload');
     window.${api} = {
       render(element, options) {
-        ${render}
+        ${RENDER[api]}
         return 'widget-1';
       },
     };
