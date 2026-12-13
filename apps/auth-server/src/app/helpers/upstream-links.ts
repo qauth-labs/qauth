@@ -8,6 +8,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { readPage } from '../api-conventions/cursor';
 import type { Page } from '../api-conventions/paging';
+import { ownerCredentialStore, removeAccountCredential } from './credential-removal';
 import type { EngineMailer, MailRealm } from './engine-mail';
 import { refusedLinkStep } from './interaction-outcomes';
 import type { InteractionStep, UpstreamLink } from './interaction-record';
@@ -277,8 +278,18 @@ function signsIn(credential: { readonly providerType: string }): boolean {
 export interface WayInCandidate {
   readonly providerType: string;
   readonly credentialData?: unknown;
+  /**
+   * Whether it is an upstream identity, when the caller read that and not
+   * its `credential_data` (the admin role reads no `credential_data`, #1323).
+   */
+  readonly upstream?: boolean;
   /** The failure ladder's mark, or a rebind's (#655). */
   readonly disabledAt?: number | null;
+}
+
+/** Whether a candidate is an upstream identity: its own mark, or its data's kind. */
+function isUpstreamCandidate(credential: WayInCandidate): boolean {
+  return credential.upstream ?? isUpstreamCredentialData(credential.credentialData);
 }
 
 /**
@@ -299,7 +310,7 @@ export async function signsInNow(
     (credential) =>
       signsIn(credential) && (credential.disabledAt === null || credential.disabledAt === undefined)
   );
-  if (live.some((credential) => !isUpstreamCredentialData(credential.credentialData))) return true;
+  if (live.some((credential) => !isUpstreamCandidate(credential))) return true;
   const catalog = upstreamProviderCatalog(fastify);
   for (const credential of live) {
     if ((await catalog.find(realmId, credential.providerType)) !== undefined) return true;
@@ -321,44 +332,32 @@ export async function unlinkUpstreamIdentity(
   request: FastifyRequest,
   input: UnlinkUpstreamInput
 ): Promise<UnlinkUpstreamResult> {
-  const { repositories } = fastify;
   const { realm, userId, credentialId } = input;
-  const outcome = await fastify.db.transaction(
-    async (tx): Promise<UnlinkUpstreamResult | { kind: 'deleted'; provider: string }> => {
-      if (!(await repositories.userCredentials.lockUser(realm.id, userId, tx))) {
-        return { kind: 'not_found' };
-      }
-      const credentials = await repositories.userCredentials.findAllByUserId(userId, tx);
-      const target = credentials.find(
-        (credential) =>
-          credential.id === credentialId &&
-          credential.realmId === realm.id &&
-          isUpstreamCredentialData(credential.credentialData)
-      );
-      if (target === undefined) return { kind: 'not_found' };
-      const others = credentials.filter(
-        (credential) => credential.id !== target.id && credential.realmId === realm.id
-      );
-      if (!(await signsInNow(fastify, realm.id, others))) return { kind: 'last_credential' };
-      const deleted = await repositories.userCredentials.deleteById(realm.id, target.id, tx);
-      if (deleted === undefined || deleted.userId !== userId) {
-        throw new Error('a locked credential could not be deleted');
-      }
-      await emitUserEvent(
-        request,
-        'urn:qauth:event:user.upstream_unlinked:v1-rc.0',
-        { provider: target.providerType, credentialId: target.id },
-        { tx, realmId: realm.id, userId, actor: 'user' }
-      );
-      return { kind: 'deleted', provider: target.providerType };
-    }
+  const account = { realmId: realm.id, userId };
+  // The removal of `credential-removal`, the admin API's too (#1323), with
+  // the owner's refusal of the last way in: an upstream identity is no
+  // second factor.
+  const outcome = await fastify.db.transaction((tx) =>
+    removeAccountCredential(
+      fastify,
+      request,
+      tx,
+      account,
+      ownerCredentialStore(fastify, account, tx),
+      { type: 'upstream', id: credentialId },
+      { lastWayIn: true, secondFactorRequired: false, event: { actor: 'user' } }
+    )
   );
-  if (outcome.kind !== 'deleted') return outcome;
-  const provider = await upstreamProviderCatalog(fastify).find(realm.id, outcome.provider);
+  if (outcome.kind === 'second_factor_required') {
+    throw new Error('the removal of an upstream identity refused it as a second factor');
+  }
+  if (outcome.kind !== 'removed') return outcome;
+  const providerType = outcome.credential.providerType;
+  const provider = await upstreamProviderCatalog(fastify).find(realm.id, providerType);
   await notifyOwner(fastify, input.mailer, realm, userId, {
     template: 'upstream_unlinked',
     // A provider switched off since keeps its type as its name.
-    providerName: provider?.entry.name ?? outcome.provider,
+    providerName: provider?.entry.name ?? providerType,
   });
   return { kind: 'unlinked' };
 }

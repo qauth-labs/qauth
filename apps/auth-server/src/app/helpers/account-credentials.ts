@@ -1,24 +1,21 @@
 import {
   normalisePasskeyNickname,
-  PASSWORD_PROVIDER_TYPE,
   WEBAUTHN_PROVIDER_TYPE,
-  webauthnCredentialDataSchema,
 } from '@qauth-labs/fastify-plugin-federation';
-import {
-  NO_SECOND_FACTOR_POLICY,
-  TOTP_PROVIDER_TYPE,
-} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { NO_SECOND_FACTOR_POLICY } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { type CredentialTarget, isTargetCredential } from './account-operation-guard';
+import type { CredentialTarget } from './account-operation-guard';
 import { type AccountPasskey, passkeyOf } from './account-sign-in-methods';
 import { endBrowserSession } from './browser-session';
+import {
+  endWhatTheRemovalOpened,
+  ownerCredentialStore,
+  removeAccountCredential,
+} from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
-import { isNewCredential, passkeyAuthenticatorOf } from './new-factors';
-import { recordPasswordChange } from './password-reset';
 import { requestRealm } from './request-realm';
-import { signsInNow } from './upstream-links';
 import { emitUserEvent } from './user-events';
 
 export type { CredentialTarget } from './account-operation-guard';
@@ -35,13 +32,14 @@ export type { CredentialTarget } from './account-operation-guard';
  * - **One lock per account.** A change to the account's credentials locks the
  *   user's row (`lockUser`), so a removal and its last-credential check never
  *   interleave with another change, and its event commits with it.
- * - **The last way in.** A removal that would leave no credential to sign in
- *   with (a marked credential, or the identity of a provider switched off,
- *   signs in with none: `signsInNow`) is refused with `last_credential`; one
- *   that would leave no second factor where the realm's policy requires one,
- *   with `second_factor_required`. An authenticator app is a second factor,
- *   never a way in on its own, so its removal is never `last_credential`
- *   (#1109).
+ * - **One removal.** A removal follows `credential-removal`, the rules the
+ *   admin API's removals follow too (#1323), with the owner's refusals on: a
+ *   removal that would leave no credential to sign in with (a marked
+ *   credential, or the identity of a provider switched off, signs in with
+ *   none: `signsInNow`) is refused with `last_credential`; one that would
+ *   leave no second factor where the realm's policy requires one, with
+ *   `second_factor_required`. An authenticator app is a second factor, never
+ *   a way in on its own, so its removal is never `last_credential` (#1109).
  */
 
 /** The account a change is made to, and the client it came through. */
@@ -55,31 +53,8 @@ export interface AccountOwner {
   readonly clientId?: string | null;
 }
 
-/** A credential row, as far as these rules read it. */
-interface CredentialRow {
-  readonly id: string;
-  readonly providerType: string;
-  readonly realmId: string;
-  /** The failure ladder's mark, or a rebind's (#655). */
-  readonly disabledAt?: number | null;
-}
-
-/**
- * Whether a credential still signs in: one the failure ladder or a rebind
- * marked does not, until a reset or a new set-up, so it is no way in that a
- * removal may leave the account with.
- */
-function isLive(credential: CredentialRow): boolean {
-  return credential.disabledAt === null || credential.disabledAt === undefined;
-}
-
 /** Whether a credential is a second factor: a passkey or an authenticator app. */
-export function isSecondFactor(credential: { readonly providerType: string }): boolean {
-  return (
-    credential.providerType === WEBAUTHN_PROVIDER_TYPE ||
-    credential.providerType === TOTP_PROVIDER_TYPE
-  );
-}
+export { isSecondFactor } from './credential-removal';
 
 /**
  * Whether the realm's MFA policy requires a second factor of the account,
@@ -116,24 +91,19 @@ export type CredentialRemovalResult =
 
 /**
  * Remove one of the account's passkeys (`account.passkeys.delete`) or its
- * authenticator app (`account.totp.delete`), under the user's row lock. The
- * caller has checked a fresh sign-in (and, on the page, the CSRF token). The
- * delete and its `user.credential_removed` event commit together; then the
- * owner is told at the address of the account's password (ADR-020 §3
+ * authenticator app (`account.totp.delete`), by the rules of
+ * `credential-removal` (the owner's refusals on), under the user's row lock.
+ * The caller has checked a fresh sign-in (and, on the page, the CSRF token).
+ * The delete and its `user.credential_removed` event commit together; then
+ * the owner is told at the address of the account's password (ADR-020 §3
  * "Emails": a notice no realm switches off). An account with no password has
  * no address to tell.
  *
  * A credential removed while it is new (#1064; ADR-017 Decision 8, amended
- * 2026-11-12) takes with it what it opened: in the removal's transaction,
- * the unredeemed codes of every session whose sign-in bound or proved it,
- * live or ended (a family outlives its browser session), the refresh
- * families those sign-ins opened (a family carries its session's
- * `auth_time`, #662), and the account's recovery codes, which may have been
- * shown with it. Then every sign-in in progress of the account ends at its
- * next round (the password change's cutoff, `recordPasswordChange`), so none
- * that proved the credential or took one of those codes binds a factor
- * after it; the live sessions end; and the codes and families are swept once
- * more, for one a session minted meanwhile. The event says so (`whileNew`).
+ * 2026-11-12) takes with it what it opened (`removeAccountCredential`), and
+ * after the commit every sign-in in progress of the account ends at its next
+ * round, the live sessions it opened end, and what they opened is swept once
+ * more (`endWhatTheRemovalOpened`). The event says so (`whileNew`).
  */
 export async function removeCredential(
   fastify: FastifyInstance,
@@ -146,144 +116,40 @@ export async function removeCredential(
   const { realmId, userId } = owner;
   const mfaRequired = await secondFactorRequired(fastify, realmId, userId);
   let address: string | undefined;
-  /** Whether the removed credential was new: what it opened is ended after the commit too. */
-  let removedWhileNew = false;
-  /** The sessions, live or ended, whose sign-in bound or proved the removed new credential. */
-  let opened: readonly {
-    readonly id: string;
-    readonly authTime: number;
-    readonly live: boolean;
-  }[] = [];
-  const result = await fastify.db.transaction(async (tx): Promise<CredentialRemovalResult> => {
-    if (!(await fastify.repositories.userCredentials.lockUser(realmId, userId, tx))) {
-      return { kind: 'not_found' };
-    }
-    const held = (await fastify.repositories.userCredentials.findAllByUserId(userId, tx)).filter(
-      (row) => row.realmId === realmId
-    );
-    const row = held.find((candidate) => isTargetCredential(candidate, target));
-    if (row === undefined) return { kind: 'not_found' };
-    // What the account keeps that still signs in: a marked credential is
-    // none, nor the identity of a provider switched off.
-    const others = held.filter((candidate) => candidate.id !== row.id && isLive(candidate));
-    // An authenticator app is no way in on its own: removing one never
-    // leaves the account fewer ways to sign in than it has.
-    if (target.type !== 'totp' && !(await signsInNow(fastify, realmId, others))) {
-      return { kind: 'last_credential' };
-    }
-    if (mfaRequired && !others.some(isSecondFactor)) return { kind: 'second_factor_required' };
-    const whileNew = isNewCredential(row, now);
-    const deleted = await fastify.repositories.userCredentials.deleteById(realmId, row.id, tx);
-    if (deleted === undefined || deleted.userId !== userId) {
-      throw new Error('a locked credential could not be deleted');
-    }
-    if (whileNew) {
-      removedWhileNew = true;
-      opened = (
-        await fastify.repositories.sessions.listNamingCredential(realmId, userId, row.id, tx)
-      ).map((candidate) => ({
-        id: candidate.id,
-        authTime: candidate.authTime,
-        live: candidate.revokedAt === null && candidate.expiresAt > now,
-      }));
-      await revokeWhatOpened(fastify, userId, opened, tx);
-      await fastify.repositories.userRecoveryCodes.deleteSet(realmId, userId, tx);
-    }
-    const data = webauthnCredentialDataSchema.safeParse(row.credentialData);
-    await emitUserEvent(
+  const outcome = await fastify.db.transaction(async (tx) => {
+    const store = ownerCredentialStore(fastify, owner, tx);
+    const removal = await removeAccountCredential(
+      fastify,
       request,
-      'urn:qauth:event:user.credential_removed:v1-rc.0',
+      tx,
+      owner,
+      store,
+      target,
       {
-        type: target.type,
-        credentialId: row.id,
-        ...(target.type === 'totp'
-          ? { authenticator: 'app' as const }
-          : data.success
-            ? { authenticator: passkeyAuthenticatorOf(data.data) }
-            : {}),
-        ...(whileNew ? { whileNew: true as const } : {}),
+        lastWayIn: true,
+        secondFactorRequired: mfaRequired,
+        event: { clientId: owner.clientId ?? null, actor: 'user' },
       },
-      { tx, realmId, userId, clientId: owner.clientId ?? null, actor: 'user' }
+      now
     );
-    address = held.find(
-      (candidate) => candidate.providerType === PASSWORD_PROVIDER_TYPE
-    )?.externalSub;
-    return { kind: 'removed' };
+    address = store.passwordAddress();
+    return removal;
   });
-  if (result.kind === 'removed' && removedWhileNew) {
-    // None of these can undo the removal, whose transaction already revoked
-    // the sessions' codes and families and deleted the recovery codes, and
-    // none may fail it: each is logged. The cutoff first: a sign-in in
-    // progress that proved the credential, or took a code of the deleted
-    // set, binds nothing after it. Each live session's clients are queued a
-    // back-channel logout by its revocation (#624). A `reset`: a
-    // credential's removal ended it.
-    try {
-      await recordPasswordChange(fastify, realmId, userId, Date.now());
-    } catch (error) {
-      fastify.log.error(
-        { err: error, realmId },
-        'a new credential was removed, but the sign-ins in progress could not be ended'
-      );
-    }
-    for (const { id } of opened.filter((candidate) => candidate.live)) {
-      try {
-        await endBrowserSession(
-          fastify,
-          realmId,
-          id,
-          'reset',
-          { type: 'user', id: userId },
-          userId
-        );
-      } catch (error) {
-        fastify.log.error(
-          { err: error, realmId },
-          'a new credential was removed, but a session it opened could not be ended'
-        );
-      }
-    }
-    try {
-      await revokeWhatOpened(fastify, userId, opened);
-    } catch (error) {
-      fastify.log.error(
-        { err: error, realmId },
-        'a new credential was removed, but the second sweep of what it opened failed'
-      );
-    }
+  if (outcome.kind !== 'removed') return outcome;
+  if (outcome.whileNew) {
+    // Each live session's clients are queued a back-channel logout by its
+    // revocation (#624). A `reset`: a credential's removal ended it.
+    await endWhatTheRemovalOpened(fastify, owner, outcome.opened, (sessionId) =>
+      endBrowserSession(fastify, realmId, sessionId, 'reset', { type: 'user', id: userId }, userId)
+    );
   }
-  if (result.kind === 'removed' && address !== undefined) {
+  if (address !== undefined) {
     // Queued, never awaited: a notice that cannot go out is logged by the mailer.
     mailer.sendUncounted(requestRealm(request), address, {
       template: target.type === 'passkey' ? 'passkey_removed' : 'totp_removed',
     });
   }
-  return result;
-}
-
-/**
- * End the unredeemed codes the `sessions` minted and the refresh families
- * their sign-ins opened (#1064): codes first, so one redeemed meanwhile
- * opens no family after the sweep.
- */
-async function revokeWhatOpened(
-  fastify: FastifyInstance,
-  userId: string,
-  sessions: readonly { readonly id: string; readonly authTime: number }[],
-  tx?: Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0]
-): Promise<void> {
-  if (sessions.length === 0) return;
-  await fastify.repositories.authorizationCodes.invalidateForSessions(
-    userId,
-    sessions.map(({ id }) => id),
-    tx
-  );
-  await fastify.repositories.refreshTokens.revokeFamiliesOfSignIns(
-    userId,
-    sessions.map(({ authTime }) => authTime),
-    'new_credential_removed',
-    tx
-  );
+  return { kind: 'removed' };
 }
 
 // ── Rename ───────────────────────────────────────────────────────────────────
