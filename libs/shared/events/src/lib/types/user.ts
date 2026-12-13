@@ -425,7 +425,7 @@ export const userUpstreamUnlinked = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email.',
+    'A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -551,7 +551,7 @@ export const userCredentialRemoved = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin.',
+    'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -608,6 +608,90 @@ export const userRecoveryCodesRegenerated = defineEventType({
   ssf: 'none',
   ssfNote:
     'CAEP 1.0 `credential-change` lists no credential type for a set of recovery codes, and none is agreed with receivers yet.',
+});
+
+export const userRecoveryCodesRemoved = defineEventType({
+  name: 'user.recovery_codes_removed',
+  version: 1,
+  rc: 0,
+  description:
+    'An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.2.12',
+  subject: 'user',
+  data: z.strictObject({}),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'CAEP 1.0 `credential-change` lists no credential type for a set of recovery codes, and none is agreed with receivers yet.',
+});
+
+export const userIdentifierChanged = defineEventType({
+  name: 'user.identifier_changed',
+  version: 1,
+  rc: 0,
+  description:
+    'An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.2.12',
+  subject: 'user',
+  data: z.strictObject({
+    credentialId: recordId(
+      'The id of the password credential whose sign-in address changed. Absent for an account with no password.'
+    ).optional(),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'CAEP 1.0 `credential-change` lists no credential type for an email address, and none is agreed with receivers yet.',
+});
+
+export const SETUP_LINK_KINDS = ['setup', 'reset'] as const;
+export const SETUP_LINK_DELIVERIES = ['mail', 'copy'] as const;
+
+export const userSetupLinkIssued = defineEventType({
+  name: 'user.setup_link_issued',
+  version: 1,
+  rc: 0,
+  description:
+    'An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.2.12',
+  subject: 'user',
+  data: z.strictObject({
+    kind: extensibleEnum(SETUP_LINK_KINDS).describe(
+      '`reset` for an account that holds a password, `setup` otherwise. The set may grow in a minor release.'
+    ),
+    delivery: extensibleEnum(SETUP_LINK_DELIVERIES).describe(
+      '`mail`: sent to the account’s own contact address (`users.links.send`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release.'
+    ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'Neither CAEP 1.0 nor RISC 1.0 defines an event for a one-time link that sets up or resets an account’s sign-in, and none is agreed with receivers yet.',
+});
+
+export const userWalletUnlinked = defineEventType({
+  name: 'user.wallet_unlinked',
+  version: 1,
+  rc: 0,
+  description:
+    'An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.2.12',
+  subject: 'user',
+  data: z.strictObject({
+    credentialId: recordId('The id of the account credential that was removed.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'CAEP 1.0 `credential-change` names its credential by a type it lists (a password, a FIDO key, a verifiable credential), and none is a wallet binding removed by an admin; no type is agreed with receivers yet.',
 });
 
 /**
@@ -723,6 +807,10 @@ export const USER_EVENT_TYPES = [
   userCredentialRemoved,
   userPasskeyRenamed,
   userRecoveryCodesRegenerated,
+  userRecoveryCodesRemoved,
+  userIdentifierChanged,
+  userSetupLinkIssued,
+  userWalletUnlinked,
   userAgentOwnershipRefused,
   userVerified,
   userDeleted,

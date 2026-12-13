@@ -570,6 +570,42 @@
       "stability": "stable"
     },
     {
+      "name": "event-user-recovery-codes-removed-v1",
+      "description": "The urn:qauth:event:user.recovery_codes_removed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1323).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.recovery_codes_removed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-identifier-changed-v1",
+      "description": "The urn:qauth:event:user.identifier_changed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1323).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.identifier_changed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-setup-link-issued-v1",
+      "description": "The urn:qauth:event:user.setup_link_issued:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1323).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.setup_link_issued.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-user-wallet-unlinked-v1",
+      "description": "The urn:qauth:event:user.wallet_unlinked:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #1323).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/user.wallet_unlinked.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-user-agent-ownership-refused-v1",
       "description": "The urn:qauth:event:user.agent_ownership_refused:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #846).",
       "format": "json-schema",

@@ -135,7 +135,7 @@ export const SECURITY_LOG_KINDS = {
   },
   identifier_changed: {
     description: 'The address the account signs in with, or its contact address, changed.',
-    sources: [planned('user.identifier_changed', 690)],
+    sources: [registered('user.identifier_changed')],
     reportable: false,
   },
   account_linked: {
