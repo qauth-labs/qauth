@@ -24,6 +24,7 @@ import {
   groupUpdateDrafts,
   type StoredGroup,
   storedGroupOf,
+  type StoredGroupRole,
 } from './groups-section';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
 import { type StoredRole, storedRoleKey, storedRoleOf } from './roles-section';
@@ -408,6 +409,29 @@ function plannedGroup(key: string, value: unknown): StoredGroup {
   return value as unknown as StoredGroup;
 }
 
+/**
+ * Whether a role a group carried when the plan was made is one this apply
+ * deletes before its groups step: a role the plan deletes, or a role of a
+ * client it deletes. Either takes the group's hold of the role with it
+ * (`group_roles`' foreign keys cascade), so the group no longer carries it
+ * when the step reads it.
+ */
+function deletedBefore(plan: ImportPlan): (role: StoredGroupRole) => boolean {
+  const roles = new Set(
+    plan.changes
+      .filter((change) => change.section === 'roles' && change.op === 'delete')
+      .map((change) => change.key)
+  );
+  const clients = new Set(
+    plan.changes
+      .filter((change) => change.section === 'clients' && change.op === 'delete')
+      .map((change) => change.key)
+  );
+  return (role) =>
+    roles.has(groupRoleKeys([role])[0] ?? '') ||
+    (role.client_id !== undefined && clients.has(role.client_id));
+}
+
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
   readonly secrets: CreatedClientSecret[] = [];
@@ -575,7 +599,11 @@ class PlanApplication {
           : await this.deps.repositories.groups.findByIdForUpdate(this.realmId, row.id, this.tx);
       if (locked === undefined) throw new PlanChangedError(`the group ${key} is gone`);
       const carried = await this.deps.repositories.groups.rolesOf(this.realmId, locked.id, this.tx);
-      const current = storedGroupOf(realmFileGroupOf(locked, carried));
+      const current = this.asPlanned(
+        key,
+        storedGroupOf(realmFileGroupOf(locked, carried)),
+        changes
+      );
       if (whole[0]?.op === 'delete') {
         if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
           throw new PlanChangedError(`the group ${key} changed`);
@@ -591,6 +619,33 @@ class PlanApplication {
       }
       await this.updateGroup(key, locked, current, carried, changes, roles);
     }
+  }
+
+  /**
+   * The group `key` as the plan saw it: as it stands, with the roles it
+   * carried that this apply deleted before the step (see
+   * {@link deletedBefore}). Those are the roles of the plan's `before` the
+   * group no longer carries; any other difference is the realm moving since
+   * the plan, refused.
+   */
+  private asPlanned(
+    key: string,
+    current: StoredGroup,
+    changes: readonly ImportChange[]
+  ): StoredGroup {
+    const planned = changes.find((change) => change.op === 'delete' || change.path === 'roles');
+    if (planned === undefined) return current;
+    const before = planned.op === 'delete' ? planned.before : { roles: planned.before };
+    const roles = isRecord(before) ? before['roles'] : undefined;
+    if (!Array.isArray(roles)) {
+      throw new ImportApplyError(`The plan gives the group ${key} no roles it carried`);
+    }
+    const deleted = deletedBefore(this.plan);
+    const left = (roles as StoredGroupRole[]).filter((role) => !deleted(role));
+    if (!isDeepStrictEqual(maskUrlCredentials(current.roles), left)) {
+      throw new PlanChangedError(`the group ${key}'s roles changed`);
+    }
+    return { ...current, roles: structuredClone(roles as StoredGroupRole[]) };
   }
 
   private async createGroup(

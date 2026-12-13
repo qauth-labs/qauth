@@ -509,6 +509,34 @@ describe('applying roles and groups (#1324)', () => {
     expect(planOf(realm.state(), sections, true).changes).toEqual([]);
   });
 
+  it('deletes a role a group carries, with the group kept or pruned, and then plans no change', async () => {
+    const realm = new FakeRealm();
+    const viewer = realm.role('viewer');
+    const legacy = realm.role('legacy');
+    realm.group('Staff', [viewer, legacy]);
+    realm.group('Old', [legacy]);
+    // The only file that retires the role: no group may still carry it.
+    const sections = {
+      roles: [{ role: 'viewer' }],
+      groups: [{ group: 'Staff', roles: [{ role: 'viewer' }] }],
+    };
+    const plan = planOf(realm.state(), sections, true);
+    expect(
+      plan.changes.map(({ section, key, path, op }) => `${op} ${section} ${key} ${path}`)
+    ).toEqual(
+      expect.arrayContaining([
+        'delete roles legacy ',
+        'delete groups Old ',
+        'update groups Staff roles',
+      ])
+    );
+    // Deleting the role takes the groups' hold of it with it before the
+    // groups step reads them: the step still applies the plan.
+    await realm.apply(plan);
+    expect(realm.writes).toEqual(['role.delete legacy', 'group.delete Old']);
+    expect(planOf(realm.state(), sections, true).changes).toEqual([]);
+  });
+
   it('refuses a plan whose role or group moved since it was made, and writes nothing more', async () => {
     const realm = new FakeRealm();
     const viewer = realm.role('viewer');
@@ -523,5 +551,18 @@ describe('applying roles and groups (#1324)', () => {
     (groups.groups.get(staff) as FakeGroup).isDefault = true;
     await expect(groups.apply(groupPlan)).rejects.toBeInstanceOf(PlanChangedError);
     expect(groups.writes).toEqual([]);
+
+    // A role the group came to carry since the plan is no role the import deleted.
+    const carried = new FakeRealm();
+    const reader = carried.role('reader');
+    const writer = carried.role('writer');
+    const team = carried.group('Team', [reader]);
+    const carriedPlan = planOf(carried.state(), {
+      roles: [{ role: 'reader' }, { role: 'writer' }],
+      groups: [{ group: 'Team', roles: [] }],
+    });
+    (carried.groups.get(team) as FakeGroup).roles.add(writer);
+    await expect(carried.apply(carriedPlan)).rejects.toBeInstanceOf(PlanChangedError);
+    expect(carried.writes).toEqual([]);
   });
 });
