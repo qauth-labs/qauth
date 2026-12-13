@@ -60,6 +60,12 @@ export const emailPlugin = fp<EmailPluginOptions>(
           allowPlaintext: options.smtp?.allowPlaintext === true,
           allowedHosts: new Set((options.smtp?.allowedHosts ?? []).map(normalizeSmtpHost)),
         },
+        // The key exchange each realm's SMTP relay negotiates (#1210): a
+        // classical one is a warning.
+        keyExchangeLog: {
+          info: (message) => fastify.log.info(message),
+          warn: (message) => fastify.log.warn(message),
+        },
       })
     );
     fastify.decorate('emailVerificationTokenUtils', {

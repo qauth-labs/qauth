@@ -1,3 +1,5 @@
+import { createTlsKeyExchangeRecorder, type TlsKeyExchangeLogger } from '@qauth-labs/core-crypto';
+
 import type {
   EmailOptions,
   EmailProvider,
@@ -138,8 +140,22 @@ export interface RealmMailServiceOptions {
   readonly source: RealmMailSource;
   /** The configuration every realm's service shares; the sender comes from the realm. */
   readonly serviceConfig?: Omit<EmailServiceConfig, 'defaultFrom'>;
-  /** Builds the provider of a transport; {@link createEmailProvider} unless a test passes its own. */
-  readonly createProvider?: (transport: MailTransport) => EmailProvider;
+  /**
+   * Builds the provider of a transport; {@link createEmailProvider} unless a
+   * test passes its own. `recordKeyExchange` is the realm's key exchange
+   * recorder, when there is a `keyExchangeLog`.
+   */
+  readonly createProvider?: (
+    transport: MailTransport,
+    recordKeyExchange?: (socket: unknown) => void
+  ) => EmailProvider;
+  /**
+   * Where the key exchange of each realm's SMTP relay is logged (#1210): the
+   * group of the first connection of a realm's sender, and again when the
+   * relay's answer changes; a classical group is a warning. Not logged when
+   * absent.
+   */
+  readonly keyExchangeLog?: TlsKeyExchangeLogger;
   /**
    * How an smtp transport may connect: the operator's `SMTP_ALLOWED_HOSTS`
    * and `SMTP_ALLOW_PLAINTEXT`. Strict when absent.
@@ -207,7 +223,8 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
   const { source } = options;
   const createProvider =
     options.createProvider ??
-    ((transport: MailTransport) => createEmailProvider(transport, options.smtp));
+    ((transport: MailTransport, recordKeyExchange?: (socket: unknown) => void) =>
+      createEmailProvider(transport, options.smtp, recordKeyExchange));
   const maxRealms = options.maxRealms ?? DEFAULT_MAX_REALMS;
   /** By realm id, in the order they were last used. */
   const senders = new Map<
@@ -248,7 +265,17 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
 
   async function build(realmId: string, first: RealmMailRead): Promise<EmailService> {
     const { read, transport } = await consistentTransport(realmId, first);
-    const provider = createProvider(transport);
+    // Each sender records its relay's key exchange: logged at its first
+    // connection, and again only when the relay's answer changes. The line
+    // names the realm, never the relay's address.
+    const { keyExchangeLog } = options;
+    const provider =
+      keyExchangeLog === undefined
+        ? createProvider(transport)
+        : createProvider(
+            transport,
+            createTlsKeyExchangeRecorder(`SMTP relay of realm ${realmId}`, keyExchangeLog)
+          );
     const { fromAddress, fromName } = read.mail;
     return createEmailService(provider, {
       ...options.serviceConfig,

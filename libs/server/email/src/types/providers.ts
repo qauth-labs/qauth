@@ -46,4 +46,11 @@ export interface SmtpProviderConfig {
    * Strict when absent: public addresses only, and STARTTLS required.
    */
   connection?: SmtpConnectionPolicy;
+  /**
+   * Called with the socket of each connection once its session is set up,
+   * after STARTTLS too: a `createTlsKeyExchangeRecorder` recorder, which
+   * logs the key exchange the relay negotiated (#1210). Nothing is recorded
+   * when absent.
+   */
+  recordKeyExchange?: (socket: unknown) => void;
 }

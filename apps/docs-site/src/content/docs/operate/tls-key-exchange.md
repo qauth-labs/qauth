@@ -25,7 +25,7 @@ list, which a Node.js update, an `OPENSSL_CONF` file or a library swap could cha
 | Egress: webhooks, client metadata, upstream OIDC, JWKS and status lists | `X25519MLKEM768`, then `X25519`, P-256, P-384, P-521   | Connects over a classical group; counted and logged                       |
 | PostgreSQL                                                              | The same list, as the process default                  | Connects; the server logs a warning                                       |
 | Redis on a `rediss://` URL                                              | The same list                                          | Connects; the server logs a warning                                       |
-| SMTP                                                                    | The same list                                          | Connects; [check it from outside](#backing-services)                      |
+| SMTP                                                                    | The same list                                          | Connects; the server logs a warning naming the realm                      |
 | KMS and Vault key adapters                                              | The same list                                          | Connects; the key provider warns, naming its address setting              |
 | Public and admin listeners                                              | None: they speak plain HTTP behind your TLS terminator | [Your terminator's configuration](#the-tls-terminator) decides            |
 
@@ -224,9 +224,12 @@ TLS library and settings:
   warns of a classical one.
 - **KMS and Vault**: the key adapters offer the hybrid group over HTTPS, and a classical answer is a
   warning that names `KEK_AWS_REGION` or `KEK_VAULT_ADDR`.
-- **SMTP**: the mail library does not expose its connection, so QAuth cannot log
-  the group. Check the relay from outside: `openssl s_client -connect mail.example.com:587
-  -starttls smtp -groups X25519MLKEM768 -brief </dev/null`.
+- **SMTP**: each realm's relay, over TLS from the start (port 465) or after STARTTLS (587). The
+  relay takes the hybrid group when its TLS library has it. QAuth logs the group of a realm's first
+  mail, again when the relay's answer changes, and again on the first mail after the realm's
+  policies change; a classical one is a warning that names the realm (`SMTP relay of realm <id>`).
+  To check a relay before it sends anything:
+  `openssl s_client -connect mail.example.com:587 -starttls smtp -groups X25519MLKEM768 -brief </dev/null`.
 
 The same check works for the others: `-starttls postgres` against PostgreSQL's port, or
 `-connect` alone against a TLS port such as Redis's.

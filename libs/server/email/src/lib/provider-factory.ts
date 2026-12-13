@@ -28,11 +28,13 @@ export type MailTransportProvider = MailTransport['provider'];
  * to the transport's client only: the provider never returns it, and nothing
  * here logs it. An smtp transport connects as `connection` lets it: strict
  * (public addresses, STARTTLS required) unless the operator's switches say
- * otherwise.
+ * otherwise, and hands each connection's socket to `recordKeyExchange` once
+ * its TLS is up (#1210).
  */
 export function createEmailProvider(
   transport: MailTransport,
-  connection: SmtpConnectionPolicy = STRICT_SMTP_CONNECTION_POLICY
+  connection: SmtpConnectionPolicy = STRICT_SMTP_CONNECTION_POLICY,
+  recordKeyExchange?: (socket: unknown) => void
 ): EmailProvider {
   switch (transport.provider) {
     case 'mock':
@@ -44,6 +46,7 @@ export function createEmailProvider(
         secure: transport.secure,
         auth: { user: transport.user, pass: transport.password },
         connection,
+        ...(recordKeyExchange === undefined ? {} : { recordKeyExchange }),
       });
     case 'resend':
       return new ResendEmailProvider({ apiKey: transport.apiKey });
