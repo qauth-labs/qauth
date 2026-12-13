@@ -139,6 +139,12 @@ export const SECURITY_LOG_KINDS = {
     sources: [registered('user.identifier_changed')],
     reportable: false,
   },
+  setup_link_issued: {
+    description:
+      'An admin issued a one-time link that sets up or resets how the account signs in. The entry never carries the link; what its use changes (a password, a passkey) is an entry of its own.',
+    sources: [registered('user.setup_link_issued')],
+    reportable: false,
+  },
   account_linked: {
     description: 'A wallet or an upstream account was linked to the account.',
     sources: [registered('wallet.linked'), registered('user.upstream_linked')],
@@ -189,8 +195,6 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.deleted':
     'An admin’s deletion of the account, recorded in the admin events; the account and its log are gone.',
-  'user.setup_link_issued':
-    'A set-up or reset link an admin issued, recorded in the admin events; it changes no credential, and what its use changes (a password, a passkey) is the entry.',
   'user.account_set_up':
     'The first set-up of an account an admin created, before it ever signed in: a passkey set up so is the `credential_added` entry (`user.credential_added`), and a first password, like a registration’s, has none.',
   'user.agent_ownership_refused':

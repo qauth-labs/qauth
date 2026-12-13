@@ -689,7 +689,7 @@ What an operator sees when v0.2 rolls out:
 ### The developer and account APIs need their scopes
 
 From this release an operation of the developer API (`/developer/v1-rc.0`) or
-the account API (`/account/v1-rc.0`) needs, beside the family's audience, the
+the account API (`/account/v1-rc.1`) needs, beside the family's audience, the
 family's scope of its class: `qauth:developer:read` or `qauth:developer:write`,
 `qauth:account:read` or `qauth:account:write`
 ([#933](https://github.com/qauth-labs/qauth/issues/933)). A token without it is
@@ -1399,8 +1399,8 @@ given method, sends the user to sign in again.
 
 ### The account API reads sign-in methods and changes passwords
 
-The account API serves `GET /account/v1-rc.0/sign-in-methods` and
-`POST /account/v1-rc.0/password/change`
+The account API serves `GET /account/v1-rc.1/sign-in-methods` and
+`POST /account/v1-rc.1/password/change`
 ([#1107](https://github.com/qauth-labs/qauth/issues/1107)) on the `api` role.
 The read counts the account's unused recovery codes, and the change clears the
 account's `update_password` action, as the hosted account page's change does,
@@ -2695,6 +2695,29 @@ GRANT EXECUTE ON FUNCTION "users_change_password_identifier"(uuid, uuid, varchar
 Nothing checks the grants at boot. Without them these operations fail with
 `500` and log `permission denied`, and change nothing; reading an account
 fails the same way, since it now shows the account's recovery codes.
+
+### The account API moves to `v1-rc.1`
+
+The account security log gains a kind, `setup_link_issued`: an admin issued a
+one-time link that sets up or resets how the account signs in
+([#1323](https://github.com/qauth-labs/qauth/issues/1323)). The kinds are a
+closed set that a console may branch on, so adding one is a breaking change of
+the account API, and before 1.0.0 a breaking change raises the release
+candidate ([API conventions](/reference/api-conventions/)). The account API is
+now served at `/account/v1-rc.1`, to tokens whose audience is
+`urn:qauth:aud:account:v1-rc.1`, and nothing is served at `/account/v1-rc.0`
+any more.
+
+- **An account console's backend** calls `/account/v1-rc.1` and asks for the
+  resource `urn:qauth:aud:account:v1-rc.1`. A backend built on the typed client
+  regenerates it from `/account/v1-rc.1/openapi.json`.
+- **Its client** lists `urn:qauth:aud:account:v1-rc.1` in its `audience` in
+  place of `urn:qauth:aud:account:v1-rc.0`, through the admin API or the seed
+  manifest. No migration rewrites a client's `audience`: until the operator
+  changes it, the client gets no token for the new audience, and the account
+  API refuses a token for the old one with `401`.
+- **An admin's act-chain token** for the account API carries the new audience;
+  there is nothing to change.
 
 ### Opening a set-up link needs migration 0101's grants
 

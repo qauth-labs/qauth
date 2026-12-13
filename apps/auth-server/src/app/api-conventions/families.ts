@@ -23,7 +23,7 @@ export type ApiFamily = (typeof API_FAMILIES)[number];
 /** The path prefix of each family: its first major version, still a release candidate. */
 export const API_FAMILY_PREFIXES: Readonly<Record<ApiFamily, string>> = {
   admin: '/admin/v1-rc.0',
-  account: '/account/v1-rc.0',
+  account: '/account/v1-rc.1',
   developer: '/developer/v1-rc.0',
 };
 
@@ -42,7 +42,7 @@ export const API_FAMILY_PREFIXES: Readonly<Record<ApiFamily, string>> = {
  */
 export const API_FAMILY_AUDIENCES: Readonly<Record<ApiFamily, string>> = {
   admin: ADMIN_API_AUDIENCE,
-  account: 'urn:qauth:aud:account:v1-rc.0',
+  account: 'urn:qauth:aud:account:v1-rc.1',
   developer: DEVELOPER_API_AUDIENCE,
 };
 

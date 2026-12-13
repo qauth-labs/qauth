@@ -1,6 +1,6 @@
 ---
 title: Account API
-description: The contract of /account/v1-rc.0, the API a signed-in person manages their own account with — the operations, their token rules, the security log, the errors and the versioning rules, generated from libs/shared/account-contract.
+description: The contract of /account/v1-rc.1, the API a signed-in person manages their own account with — the operations, their token rules, the security log, the errors and the versioning rules, generated from libs/shared/account-contract.
 sidebar:
   order: 5
 lastVerified: '2026-11-02'
@@ -10,7 +10,7 @@ lastVerified: '2026-11-02'
 
 The account API is how a signed-in person manages their own account ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the notices and deleting the account. The account console calls it from its backend, with the person’s access token ([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §3).
 
-The contract is one OpenAPI 3.1 document, [openapi.json](/account/v1-rc.0/openapi.json). The typed client in `libs/shared/account-client` is generated from it, and both are generated from `libs/shared/account-contract`. The stable-surface check compares the document with the last release ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §5). Every operation also follows the [API conventions](/reference/api-conventions/).
+The contract is one OpenAPI 3.1 document, [openapi.json](/account/v1-rc.1/openapi.json). The typed client in `libs/shared/account-client` is generated from it, and both are generated from `libs/shared/account-contract`. The stable-surface check compares the document with the last release ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §5). Every operation also follows the [API conventions](/reference/api-conventions/).
 
 ## Status
 
@@ -20,9 +20,9 @@ The contract is one OpenAPI 3.1 document, [openapi.json](/account/v1-rc.0/openap
 
 ## Tokens
 
-- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.0`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.
+- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.
 - The token’s subject is an enabled user of the request’s realm, and every operation acts on that user’s own account only. A resource of another account answers `not_found`, as one that does not exist.
-- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm="OAuth", error="insufficient_scope", scope="<the scope>"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error="insufficient_scope", scope="<the scope>", algs="<the proof algorithms>"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.0`.
+- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm="OAuth", error="insufficient_scope", scope="<the scope>"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error="insufficient_scope", scope="<the scope>", algs="<the proof algorithms>"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.1`.
 
 ## Fresh authentication
 
@@ -58,7 +58,7 @@ WWW-Authenticate: Bearer error="insufficient_user_authentication", max_age="300"
 
 ## Operations
 
-Every operation sits under `/account/v1-rc.0` and takes a token whose only audience is `urn:qauth:aud:account:v1-rc.0`. The document gives each one its parameters, its body, one example request and response, and its error responses, each with the codes it may carry. "Its own codes" are the ones beyond what every operation of its shape answers: `bad_request`, the token guard's 401s, `forbidden`, `misdirected_request`, `too_many_requests`, `internal_error` and `service_unavailable`; `validation_error` with parameters or a body; `invalid_cursor` on a list; `content_too_large` and `unsupported_media_type` with a body; the precondition codes and `unprocessable_content` on an update; `insufficient_user_authentication` with fresh authentication; and `delegated_token_refused` where an act-chain token is refused.
+Every operation sits under `/account/v1-rc.1` and takes a token whose only audience is `urn:qauth:aud:account:v1-rc.1`. The document gives each one its parameters, its body, one example request and response, and its error responses, each with the codes it may carry. "Its own codes" are the ones beyond what every operation of its shape answers: `bad_request`, the token guard's 401s, `forbidden`, `misdirected_request`, `too_many_requests`, `internal_error` and `service_unavailable`; `validation_error` with parameters or a body; `invalid_cursor` on a list; `content_too_large` and `unsupported_media_type` with a body; the precondition codes and `unprocessable_content` on an update; `insufficient_user_authentication` with fresh authentication; and `delegated_token_refused` where an act-chain token is refused.
 
 ### Profile
 
@@ -170,6 +170,7 @@ An entry's `kind` is one of a closed list. Each kind is built from QAuth's event
 | `recovery_codes_failed`      | Recovery codes were tried and refused 100 times (ADR-017 Decision 7).                                                                                                                           | `user.recovery_codes_failed`                                                                                                                                                       | No               |
 | `send_ceiling_reached`       | Codes were requested for the account’s address past the per-address send ceiling, and a notice with a reset pass went to it (ADR-017 Decision 7).                                               | `user.send_ceiling_reached` (with #637)                                                                                                                                            | No               |
 | `identifier_changed`         | The address the account signs in with, or its contact address, changed.                                                                                                                         | `user.identifier_changed`                                                                                                                                                          | No               |
+| `setup_link_issued`          | An admin issued a one-time link that sets up or resets how the account signs in. The entry never carries the link; what its use changes (a password, a passkey) is an entry of its own.         | `user.setup_link_issued`                                                                                                                                                           | No               |
 | `account_linked`             | A wallet or an upstream account was linked to the account.                                                                                                                                      | `wallet.linked`, `user.upstream_linked`                                                                                                                                            | No               |
 | `account_unlinked`           | A wallet or an upstream account was unlinked from the account.                                                                                                                                  | `user.upstream_unlinked`, `user.wallet_unlinked`                                                                                                                                   | No               |
 | `consent_granted`            | The person let an app access the account.                                                                                                                                                       | `consent.granted`                                                                                                                                                                  | No               |
@@ -181,22 +182,23 @@ A failed sign-in appears only as `second_factor_failed`, after a correct passwor
 
 The security notices the account receives. A minor release may add one, such as the new-agent-grant notice of ADR-020 §3. Notices go to the contact address; an account without one sees them only in its security log. The mandatory ones always go out; a realm may switch off the others.
 
-| Notice                       | When                                                                                                       | Mandatory |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------- | --------- |
-| `new_device`                 | A sign-in from a device QAuth had not seen for the account.                                                | No        |
-| `password_changed`           | The password was changed.                                                                                  | Yes       |
-| `credential_disabled`        | The password or the authenticator app was disabled after too many wrong attempts. It carries a reset pass. | Yes       |
-| `credential_added`           | A passkey or an authenticator app was added.                                                               | Yes       |
-| `credential_removed`         | A passkey or an authenticator app was removed.                                                             | Yes       |
-| `recovery_code_used`         | A recovery code was used.                                                                                  | Yes       |
-| `recovery_codes_regenerated` | The recovery codes were regenerated.                                                                       | Yes       |
-| `recovery_codes_failed`      | Recovery codes were tried and refused 100 times.                                                           | No        |
-| `send_ceiling_reached`       | Codes were requested past the per-address send ceiling. It carries a reset pass.                           | Yes       |
-| `second_factor_failed`       | A wrong second factor followed a correct password.                                                         | Yes       |
-| `identifier_changed`         | The sign-in address or the contact address changed; sent to the old address.                               | Yes       |
-| `account_linked`             | An upstream account was linked, so the account can sign in through it.                                     | Yes       |
-| `account_unlinked`           | An upstream account was unlinked.                                                                          | Yes       |
-| `account_deleted`            | The account was deleted.                                                                                   | Yes       |
+| Notice                       | When                                                                                                                                                                                                          | Mandatory |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `new_device`                 | A sign-in from a device QAuth had not seen for the account.                                                                                                                                                   | No        |
+| `password_changed`           | The password was changed.                                                                                                                                                                                     | Yes       |
+| `credential_disabled`        | The password or the authenticator app was disabled after too many wrong attempts. It carries a reset pass.                                                                                                    | Yes       |
+| `credential_added`           | A passkey or an authenticator app was added.                                                                                                                                                                  | Yes       |
+| `credential_removed`         | A passkey or an authenticator app was removed.                                                                                                                                                                | Yes       |
+| `recovery_code_used`         | A recovery code was used.                                                                                                                                                                                     | Yes       |
+| `recovery_codes_regenerated` | The recovery codes were regenerated.                                                                                                                                                                          | Yes       |
+| `recovery_codes_failed`      | Recovery codes were tried and refused 100 times.                                                                                                                                                              | No        |
+| `send_ceiling_reached`       | Codes were requested past the per-address send ceiling. It carries a reset pass.                                                                                                                              | Yes       |
+| `second_factor_failed`       | A wrong second factor followed a correct password.                                                                                                                                                            | Yes       |
+| `identifier_changed`         | The sign-in address or the contact address changed; sent to the old address.                                                                                                                                  | Yes       |
+| `setup_link_issued`          | An admin issued a one-time link that sets up or resets how the account signs in: the mail is the link when it goes to the contact address, and a notice without it when the admin copied the link to pass on. | Yes       |
+| `account_linked`             | An upstream account was linked, so the account can sign in through it.                                                                                                                                        | Yes       |
+| `account_unlinked`           | An upstream account was unlinked.                                                                                                                                                                             | Yes       |
+| `account_deleted`            | The account was deleted.                                                                                                                                                                                      | Yes       |
 
 ## Errors
 
@@ -236,7 +238,7 @@ The account API adds `invalid_current_password`, `invalid_code`, `insufficient_u
 
 ## Versioning
 
-- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.0`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.
+- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.1`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.
 - Within a major version, changes are additive only: new operations, new optional request members, new response members, and new values of an extensible set (problem codes, field error reasons, password rejection reasons, profile field types, security notices).
 - A client ignores response members it does not know, and treats a problem code it does not know by its HTTP status. A request with a member the operation does not declare is refused.
 - The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.

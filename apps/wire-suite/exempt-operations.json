@@ -12,12 +12,12 @@
       "issue": "#440"
     },
     {
-      "operation": "GET /account/v1-rc.0/consents",
+      "operation": "GET /account/v1-rc.1/consents",
       "reason": "Needs an access token with the account API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the account and developer API permissions.",
       "issue": "#933"
     },
     {
-      "operation": "DELETE /account/v1-rc.0/consents/{consentId}",
+      "operation": "DELETE /account/v1-rc.1/consents/{consentId}",
       "reason": "Needs an access token with the account API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the account and developer API permissions.",
       "issue": "#933"
     },

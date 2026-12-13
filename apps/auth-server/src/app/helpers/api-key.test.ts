@@ -342,7 +342,7 @@ describe('assertNoAdminAudience', () => {
       null,
       undefined,
       [],
-      ['https://api.example.com', 'urn:qauth:aud:account:v1-rc.0'],
+      ['https://api.example.com', 'urn:qauth:aud:account:v1-rc.1'],
       ADMIN,
     ]) {
       expect(clientMayGetAdminAudience({ audience })).toBe(false);

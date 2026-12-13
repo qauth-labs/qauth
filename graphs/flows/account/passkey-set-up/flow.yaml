@@ -11,7 +11,7 @@
 # - The two requests are drawn as one walk, as core.authorization draws them: the GET or POST that starts the
 #   interaction, and the Interaction API's answer that finishes it (POST /interaction/v1-rc.0/{id}/answer).
 # - The enrolment is the engine's, with its rules: an unclaimed account binds no passkey, and the person may decline
-#   it. The code comes back either way, so a client reads the account's passkeys (GET /account/v1-rc.0/passkeys) to
+#   it. The code comes back either way, so a client reads the account's passkeys (GET /account/v1-rc.1/passkeys) to
 #   learn whether one was added.
 schema: delurio-graph/0
 kind: flow
@@ -61,7 +61,7 @@ context:
     values: [account, other]
     initial: any
     say:
-      account: "the client's audience lists the account API's (urn:qauth:aud:account:v1-rc.0), as an operator sets it"
+      account: "the client's audience lists the account API's (urn:qauth:aud:account:v1-rc.1), as an operator sets it"
       other: 'it does not: every self-registered client, and any client an operator did not give it'
   offered:
     values: [yes, no]

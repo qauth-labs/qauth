@@ -35,7 +35,7 @@ function publicDocument(): OpenApiDocument {
     info: { title: 'QAuth Auth Server API', version: '0.0.0-dev' },
     paths: {
       '/oauth/token': { post: { responses: { 200: { description: 'ok' } } } },
-      '/account/v1-rc.0/consents': {
+      '/account/v1-rc.1/consents': {
         get: { operationId: 'account.consents.list', responses: { 200: { description: 'ok' } } },
       },
       '/developer/v1-rc.0/clients': {
@@ -88,7 +88,7 @@ describe('exportFiles', () => {
         info: { version: string };
       };
     expect(Object.keys(read('admin').paths)).toEqual(['/admin/v1-rc.0/realms/{realmId}']);
-    expect(Object.keys(read('account').paths)).toEqual(['/account/v1-rc.0/consents']);
+    expect(Object.keys(read('account').paths)).toEqual(['/account/v1-rc.1/consents']);
     expect(Object.keys(read('developer').paths)).toEqual(['/developer/v1-rc.0/clients']);
     expect(read('admin').info.version).toBe('v1-rc.0');
   });

@@ -293,8 +293,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   records its event with the admin as the actor: `user.setup_link_issued`,
   `user.identifier_changed`, `user.credential_removed`,
   `user.recovery_codes_removed`, `user.upstream_unlinked` and
-  `user.wallet_unlinked`; of the four new ones, all but
-  `user.setup_link_issued` show in the account security log. An account
+  `user.wallet_unlinked`; all four new ones show in the account security log,
+  the link as the new kind `setup_link_issued` (under Changed). An account
   that holds an admin grant is refused (`409`): an admin's credentials
   change through `admins.credentials.update`. No admin operation links an
   upstream or wallet account. `users.get` now shows the account's recovery
@@ -363,6 +363,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The account API moves to `v1-rc.1`** ([#1323], ADR-018 §5). **Breaking.**
+  The security log gains the kind `setup_link_issued`: an admin issued a
+  one-time link that sets up or resets how the account signs in, so an account
+  with no contact address, which no mail reaches, still sees a copied link in
+  its log. The kinds are a closed set a console may branch on, and before
+  1.0.0 adding to one raises the release candidate: the account API is served
+  at `/account/v1-rc.1` to tokens whose audience is
+  `urn:qauth:aud:account:v1-rc.1`, its contract is published at
+  `/account/v1-rc.1/openapi.json`, and an admin's act-chain token carries the
+  new audience. Nothing is served at `/account/v1-rc.0` any more. An account
+  console's backend calls the new path and asks for the new audience, and its
+  client lists `urn:qauth:aud:account:v1-rc.1` in its `audience` in place of
+  the old value; no migration rewrites it
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-account-api-moves-to-v1-rc1)).
+  The notification preferences add the notice `setup_link_issued`, which no
+  realm switches off.
 - **A passkey enrolment can name its new passkey** ([#652]). The
   `webauthn_create` answer takes an optional `nickname` beside
   `webauthn_response`: display text of at most 64 characters, which

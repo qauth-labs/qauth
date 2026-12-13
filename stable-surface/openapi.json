@@ -1290,7 +1290,7 @@
         }
       }
     },
-    "/account/v1-rc.0/consents": {
+    "/account/v1-rc.1/consents": {
       "get": {
         "operationId": "account.consents.list",
         "tags": [
@@ -1458,7 +1458,7 @@
         }
       }
     },
-    "/account/v1-rc.0/consents/{consentId}": {
+    "/account/v1-rc.1/consents/{consentId}": {
       "delete": {
         "operationId": "account.consents.delete",
         "tags": [
@@ -1567,7 +1567,7 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts": {
+    "/account/v1-rc.1/linked-accounts": {
       "get": {
         "operationId": "account.linkedAccounts.list",
         "tags": [
@@ -1727,7 +1727,7 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts/{linkedAccountId}": {
+    "/account/v1-rc.1/linked-accounts/{linkedAccountId}": {
       "delete": {
         "operationId": "account.linkedAccounts.delete",
         "tags": [
@@ -1846,7 +1846,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sign-in-methods": {
+    "/account/v1-rc.1/sign-in-methods": {
       "get": {
         "operationId": "account.signInMethods.get",
         "tags": [
@@ -2042,7 +2042,7 @@
         }
       }
     },
-    "/account/v1-rc.0/password/change": {
+    "/account/v1-rc.1/password/change": {
       "post": {
         "operationId": "account.password.change",
         "tags": [
@@ -2192,7 +2192,7 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys": {
+    "/account/v1-rc.1/passkeys": {
       "get": {
         "operationId": "account.passkeys.list",
         "tags": [
@@ -2368,7 +2368,7 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys/{passkeyId}": {
+    "/account/v1-rc.1/passkeys/{passkeyId}": {
       "get": {
         "operationId": "account.passkeys.get",
         "tags": [
@@ -2864,7 +2864,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment": {
+    "/account/v1-rc.1/totp/enrollment": {
       "post": {
         "operationId": "account.totp.enrollment.create",
         "tags": [
@@ -3034,7 +3034,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment/confirm": {
+    "/account/v1-rc.1/totp/enrollment/confirm": {
       "post": {
         "operationId": "account.totp.enrollment.confirm",
         "tags": [
@@ -3213,7 +3213,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp": {
+    "/account/v1-rc.1/totp": {
       "delete": {
         "operationId": "account.totp.delete",
         "tags": [
@@ -3330,7 +3330,7 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes": {
+    "/account/v1-rc.1/recovery-codes": {
       "get": {
         "operationId": "account.recoveryCodes.get",
         "tags": [
@@ -3450,7 +3450,7 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes/regenerate": {
+    "/account/v1-rc.1/recovery-codes/regenerate": {
       "post": {
         "operationId": "account.recoveryCodes.regenerate",
         "tags": [
@@ -3578,7 +3578,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions": {
+    "/account/v1-rc.1/sessions": {
       "get": {
         "operationId": "account.sessions.list",
         "tags": [
@@ -3762,7 +3762,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/{sessionId}": {
+    "/account/v1-rc.1/sessions/{sessionId}": {
       "delete": {
         "operationId": "account.sessions.delete",
         "tags": [
@@ -3871,7 +3871,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/end-all": {
+    "/account/v1-rc.1/sessions/end-all": {
       "post": {
         "operationId": "account.sessions.endAll",
         "tags": [
@@ -9600,7 +9600,7 @@
             "in": "query",
             "name": "qauth_action",
             "required": false,
-            "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.0` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`)."
+            "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`)."
           }
         ],
         "x-qauth-stability": "stable",
@@ -9778,7 +9778,7 @@
                     "maxLength": 64
                   },
                   "qauth_action": {
-                    "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.0` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`).",
+                    "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`).",
                     "type": "string",
                     "enum": [
                       "setup_passkey"
@@ -11788,7 +11788,7 @@
             "in": "query",
             "name": "qauth_action",
             "required": false,
-            "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.0` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`)."
+            "description": "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`)."
           }
         ],
         "x-qauth-stability": "stable",
@@ -13040,7 +13040,7 @@
     },
     {
       "name": "Account API",
-      "description": "The account API, `/account/v1-rc.0`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:account:v1-rc.0` and it carries the account scope of the operation's `x-qauth-class`: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`consents.read`, `consents.write`) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client."
+      "description": "The account API, `/account/v1-rc.1`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:account:v1-rc.1` and it carries the account scope of the operation's `x-qauth-class`: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`consents.read`, `consents.write`) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client."
     }
   ]
 }

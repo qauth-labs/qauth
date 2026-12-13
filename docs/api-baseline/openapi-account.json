@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QAuth Account API",
-    "description": "The account API of QAuth (ADR-019 Decision 7), `/account/v1-rc.0`, as this server serves it: the operations with which a signed-in person's backend, such as the account console's, manages that person's own account. Every operation needs an access token whose only audience is `urn:qauth:aud:account:v1-rc.0`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the account scope of the operation's `x-qauth-class`: `qauth:account:read` or `qauth:account:write`. The whole contract, with the operations still to come, is the account API contract document the docs site publishes at `/account/v1-rc.0/openapi.json`.",
-    "version": "v1-rc.0"
+    "description": "The account API of QAuth (ADR-019 Decision 7), `/account/v1-rc.1`, as this server serves it: the operations with which a signed-in person's backend, such as the account console's, manages that person's own account. Every operation needs an access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the account scope of the operation's `x-qauth-class`: `qauth:account:read` or `qauth:account:write`. The whole contract, with the operations still to come, is the account API contract document the docs site publishes at `/account/v1-rc.1/openapi.json`.",
+    "version": "v1-rc.1"
   },
   "servers": [
     {
@@ -14,11 +14,11 @@
   "tags": [
     {
       "name": "Account API",
-      "description": "The account API, `/account/v1-rc.0`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:account:v1-rc.0` and it carries the account scope of the operation's `x-qauth-class`: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`consents.read`, `consents.write`) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client."
+      "description": "The account API, `/account/v1-rc.1`. A token reaches an operation here for its subject when its only audience is `urn:qauth:aud:account:v1-rc.1` and it carries the account scope of the operation's `x-qauth-class`: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent. A token without the scope gets 403 `forbidden` with an `insufficient_scope` challenge naming it. The operation's `x-qauth-permission` (`consents.read`, `consents.write`) is a permission of that class. Only an operator can give a client the audience, and the scopes are issued only to such a client."
     }
   ],
   "paths": {
-    "/account/v1-rc.0/consents": {
+    "/account/v1-rc.1/consents": {
       "get": {
         "operationId": "account.consents.list",
         "tags": [
@@ -186,7 +186,7 @@
         }
       }
     },
-    "/account/v1-rc.0/consents/{consentId}": {
+    "/account/v1-rc.1/consents/{consentId}": {
       "delete": {
         "operationId": "account.consents.delete",
         "tags": [
@@ -295,7 +295,7 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts": {
+    "/account/v1-rc.1/linked-accounts": {
       "get": {
         "operationId": "account.linkedAccounts.list",
         "tags": [
@@ -455,7 +455,7 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts/{linkedAccountId}": {
+    "/account/v1-rc.1/linked-accounts/{linkedAccountId}": {
       "delete": {
         "operationId": "account.linkedAccounts.delete",
         "tags": [
@@ -574,7 +574,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sign-in-methods": {
+    "/account/v1-rc.1/sign-in-methods": {
       "get": {
         "operationId": "account.signInMethods.get",
         "tags": [
@@ -770,7 +770,7 @@
         }
       }
     },
-    "/account/v1-rc.0/password/change": {
+    "/account/v1-rc.1/password/change": {
       "post": {
         "operationId": "account.password.change",
         "tags": [
@@ -920,7 +920,7 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys": {
+    "/account/v1-rc.1/passkeys": {
       "get": {
         "operationId": "account.passkeys.list",
         "tags": [
@@ -1096,7 +1096,7 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys/{passkeyId}": {
+    "/account/v1-rc.1/passkeys/{passkeyId}": {
       "get": {
         "operationId": "account.passkeys.get",
         "tags": [
@@ -1592,7 +1592,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment": {
+    "/account/v1-rc.1/totp/enrollment": {
       "post": {
         "operationId": "account.totp.enrollment.create",
         "tags": [
@@ -1762,7 +1762,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment/confirm": {
+    "/account/v1-rc.1/totp/enrollment/confirm": {
       "post": {
         "operationId": "account.totp.enrollment.confirm",
         "tags": [
@@ -1941,7 +1941,7 @@
         }
       }
     },
-    "/account/v1-rc.0/totp": {
+    "/account/v1-rc.1/totp": {
       "delete": {
         "operationId": "account.totp.delete",
         "tags": [
@@ -2058,7 +2058,7 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes": {
+    "/account/v1-rc.1/recovery-codes": {
       "get": {
         "operationId": "account.recoveryCodes.get",
         "tags": [
@@ -2178,7 +2178,7 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes/regenerate": {
+    "/account/v1-rc.1/recovery-codes/regenerate": {
       "post": {
         "operationId": "account.recoveryCodes.regenerate",
         "tags": [
@@ -2306,7 +2306,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions": {
+    "/account/v1-rc.1/sessions": {
       "get": {
         "operationId": "account.sessions.list",
         "tags": [
@@ -2490,7 +2490,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/{sessionId}": {
+    "/account/v1-rc.1/sessions/{sessionId}": {
       "delete": {
         "operationId": "account.sessions.delete",
         "tags": [
@@ -2599,7 +2599,7 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/end-all": {
+    "/account/v1-rc.1/sessions/end-all": {
       "post": {
         "operationId": "account.sessions.endAll",
         "tags": [
@@ -2719,7 +2719,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.0`, whose subject is an enabled user of the realm, and which carries the account scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`."
+        "description": "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.1`, whose subject is an enabled user of the realm, and which carries the account scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`."
       },
       "dpopAuth": {
         "type": "http",

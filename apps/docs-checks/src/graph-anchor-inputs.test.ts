@@ -89,7 +89,7 @@ describe('the inputs of graphs:check', () => {
     expect(anchoredPath('package.json:3')).toBe('package.json');
     expect(anchoredPath('requester')).toBeUndefined();
     expect(anchoredPath('https://api.consent.example/')).toBeUndefined();
-    expect(anchoredPath('urn:qauth:aud:account:v1-rc.0')).toBeUndefined();
+    expect(anchoredPath('urn:qauth:aud:account:v1-rc.1')).toBeUndefined();
   });
 
   it('cover every file a source: anchor names', () => {

@@ -57,7 +57,7 @@ function sourceDocument(): OpenApiDocument {
     tags: [{ name: 'Account API' }, { name: 'Developer API' }, { name: 'OAuth' }],
     paths: {
       '/oauth/token': { post: { tags: ['OAuth'], responses: { 200: { description: 'ok' } } } },
-      '/account/v1-rc.0/consents': {
+      '/account/v1-rc.1/consents': {
         get: {
           operationId: 'account.consents.list',
           tags: ['Account API'],
@@ -74,8 +74,8 @@ function sourceDocument(): OpenApiDocument {
           },
         },
       },
-      '/account/v1-rc.0/openapi.json': { get: { responses: { 200: { description: 'doc' } } } },
-      '/account/v1-rc.0x/elsewhere': {
+      '/account/v1-rc.1/openapi.json': { get: { responses: { 200: { description: 'doc' } } } },
+      '/account/v1-rc.1x/elsewhere': {
         get: { responses: { 200: { description: 'not a family path' } } },
       },
       '/developer/v1-rc.0/clients': {
@@ -98,9 +98,12 @@ describe('familyContractVersion and familyDocumentPath', () => {
   it.each(API_FAMILIES)(
     "%s: the version its path carries, a release candidate, and its document's path",
     (family) => {
-      expect(familyContractVersion(family)).toBe('v1-rc.0');
+      // The account API raised its release candidate for the security log's
+      // `setup_link_issued` kind (#1323); the other families are on rc.0.
+      const version = family === 'account' ? 'v1-rc.1' : 'v1-rc.0';
+      expect(familyContractVersion(family)).toBe(version);
       expect(API_FAMILY_PREFIXES[family].endsWith(`/${familyContractVersion(family)}`)).toBe(true);
-      expect(familyDocumentPath(family)).toBe(`/${family}/v1-rc.0/openapi.json`);
+      expect(familyDocumentPath(family)).toBe(`/${family}/${version}/openapi.json`);
     }
   );
 });
@@ -108,7 +111,7 @@ describe('familyContractVersion and familyDocumentPath', () => {
 describe('familyDocument', () => {
   it("keeps only the family's operation paths, never its own document's", () => {
     const account = familyDocument(sourceDocument(), 'account');
-    expect(Object.keys(account.paths ?? {})).toEqual(['/account/v1-rc.0/consents']);
+    expect(Object.keys(account.paths ?? {})).toEqual(['/account/v1-rc.1/consents']);
     const developer = familyDocument(sourceDocument(), 'developer');
     expect(Object.keys(developer.paths ?? {})).toEqual(['/developer/v1-rc.0/clients']);
   });
@@ -116,7 +119,7 @@ describe('familyDocument', () => {
   it('gives each family its own info, contract version, server entry and security schemes', () => {
     const account = familyDocument(sourceDocument(), 'account');
     expect(account.openapi).toBe('3.1.0');
-    expect(account.info).toMatchObject({ title: 'QAuth Account API', version: 'v1-rc.0' });
+    expect(account.info).toMatchObject({ title: 'QAuth Account API', version: 'v1-rc.1' });
     expect(account.servers).toEqual([{ url: '/', description: expect.any(String) }]);
     expect(Object.keys(account.components?.securitySchemes ?? {})).toEqual([
       'bearerAuth',

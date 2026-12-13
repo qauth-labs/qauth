@@ -36,22 +36,22 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(problem).not.toHaveProperty('nickname');
 }
 
-describe('[GET /account/v1-rc.0/passkeys] the passkeys of the account', () => {
+describe('[GET /account/v1-rc.1/passkeys] the passkeys of the account', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', '/account/v1-rc.0/passkeys'));
+    await expectUnauthorized(await request('GET', '/account/v1-rc.1/passkeys'));
   });
 });
 
-describe('[GET /account/v1-rc.0/passkeys/{passkeyId}] one passkey', () => {
+describe('[GET /account/v1-rc.1/passkeys/{passkeyId}] one passkey', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', `/account/v1-rc.0/passkeys/${randomUUID()}`));
+    await expectUnauthorized(await request('GET', `/account/v1-rc.1/passkeys/${randomUUID()}`));
   });
 });
 
-describe('[PATCH /account/v1-rc.0/passkeys/{passkeyId}] the rename of a passkey', () => {
+describe('[PATCH /account/v1-rc.1/passkeys/{passkeyId}] the rename of a passkey', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await request('PATCH', `/account/v1-rc.0/passkeys/${randomUUID()}`, {
+      await request('PATCH', `/account/v1-rc.1/passkeys/${randomUUID()}`, {
         headers: { 'content-type': 'application/merge-patch+json', 'if-match': '"any"' },
         body: JSON.stringify({ nickname: 'Work laptop' }),
       })
@@ -59,8 +59,8 @@ describe('[PATCH /account/v1-rc.0/passkeys/{passkeyId}] the rename of a passkey'
   });
 });
 
-describe('[DELETE /account/v1-rc.0/passkeys/{passkeyId}] the removal of a passkey', () => {
+describe('[DELETE /account/v1-rc.1/passkeys/{passkeyId}] the removal of a passkey', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('DELETE', `/account/v1-rc.0/passkeys/${randomUUID()}`));
+    await expectUnauthorized(await request('DELETE', `/account/v1-rc.1/passkeys/${randomUUID()}`));
   });
 });

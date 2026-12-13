@@ -3,7 +3,7 @@
  * #509).
  *
  * QAuth's API families take tokens for their own audiences:
- * `urn:qauth:aud:admin:v1-rc.0`, `urn:qauth:aud:account:v1-rc.0` and
+ * `urn:qauth:aud:admin:v1-rc.0`, `urn:qauth:aud:account:v1-rc.1` and
  * `urn:qauth:aud:developer:v1-rc.0`. Every value in the namespace is QAuth's,
  * so no client obtains one on its own say-so, by the rule the reserved
  * `qauth:` scopes follow: dynamic registration and Client ID Metadata

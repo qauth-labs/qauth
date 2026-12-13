@@ -24,7 +24,12 @@ vi.mock('./realm-url', async (importOriginal) => {
   return { ...actual, realmIssuer: vi.fn(actual.realmIssuer) };
 });
 
-import { API_FAMILIES, API_FAMILY_AUDIENCES, type ApiFamily } from '../api-conventions/families';
+import {
+  API_FAMILIES,
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_PREFIXES,
+  type ApiFamily,
+} from '../api-conventions/families';
 import errorHandler from '../plugins/error-handler';
 import { type IssuerResolver, requireFamilyToken } from './family-token';
 import { realmIssuer, tokenRealm } from './realm-url';
@@ -123,7 +128,7 @@ let realmKeys: Map<string, string>;
 
 /** The path of the probe route each family serves. */
 function probePath(family: ApiFamily, suffix = 'probe'): string {
-  return `/${family}/v1-rc.0/${suffix}`;
+  return `${API_FAMILY_PREFIXES[family]}/${suffix}`;
 }
 
 /** The realm of each request, by host, and the repositories the guard reads. */
@@ -653,14 +658,14 @@ describe('requireFamilyToken (#509)', () => {
         return true;
       };
       const local = await localApp(
-        '/account/v1-rc.0/probe',
+        '/account/v1-rc.1/probe',
         requireFamilyToken('account', { issuerResolver: anyIssuer, subjects: ['user'] })
       );
       try {
         const send = (token: string) =>
           local.inject({
             method: 'GET',
-            url: '/account/v1-rc.0/probe',
+            url: '/account/v1-rc.1/probe',
             headers: { authorization: `Bearer ${token}` },
           });
         // Realm B's genuine token, for realm A's user, at realm A: the hook

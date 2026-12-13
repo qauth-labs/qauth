@@ -1,5 +1,5 @@
 # Unlinking an upstream account through the account API (#670; ADR-020 Appendix "Linked accounts", ADR-019 Decision 7,
-# ADR-017 Decision 8): DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}, the account console's "unlink" of an
+# ADR-017 Decision 8): DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}, the account console's "unlink" of an
 # upstream identity linked to the account.
 #
 # - The operation changes the ways into the account: it needs a fresh sign-in (at most five minutes old) with the
@@ -93,7 +93,7 @@ states:
     on:
       UNLINK:
         target: checkingToken
-        say: 'DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}, past the token guard'
+        say: 'DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}, past the token guard'
         source: apps/auth-server/src/app/routes/account/linked-accounts.ts:111
 
   checkingToken:

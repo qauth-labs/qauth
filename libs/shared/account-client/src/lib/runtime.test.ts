@@ -37,7 +37,7 @@ describe('the account API client', () => {
     const result = await client.recoveryCodesGet();
     expect(result.status).toBe(200);
     expect(result.data).toEqual({ remaining: 8, issuedAt: null });
-    expect(calls[0]?.url).toBe('https://auth.example.com/account/v1-rc.0/recovery-codes');
+    expect(calls[0]?.url).toBe('https://auth.example.com/account/v1-rc.1/recovery-codes');
     expect(calls[0]?.init).toMatchObject({
       method: 'GET',
       credentials: 'omit',
@@ -57,11 +57,11 @@ describe('the account API client', () => {
     });
     await client.securityLogList({ query: { limit: 20, kind: 'new_device' } });
     expect(calls[0]?.url).toBe(
-      'https://auth.example.com/account/v1-rc.0/security-log?limit=20&kind=new_device'
+      'https://auth.example.com/account/v1-rc.1/security-log?limit=20&kind=new_device'
     );
     expect(dpopProof).toHaveBeenCalledWith({
       method: 'GET',
-      url: 'https://auth.example.com/account/v1-rc.0/security-log',
+      url: 'https://auth.example.com/account/v1-rc.1/security-log',
       accessToken: 'at-2',
     });
     expect(headersOf(calls[0]?.init ?? {})).toMatchObject({
@@ -93,7 +93,7 @@ describe('the account API client', () => {
       body: { nickname: 'Laptop' },
     });
     expect(result.status).toBe(412);
-    expect(calls[0]?.url).toBe(`https://auth.example.com/account/v1-rc.0/passkeys/${PASSKEY_ID}`);
+    expect(calls[0]?.url).toBe(`https://auth.example.com/account/v1-rc.1/passkeys/${PASSKEY_ID}`);
     expect(calls[0]?.init.method).toBe('PATCH');
     expect(calls[0]?.init.body).toBe('{"nickname":"Laptop"}');
     expect(headersOf(calls[0]?.init ?? {})).toMatchObject({

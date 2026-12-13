@@ -72,7 +72,7 @@ export interface OpenApiDocument {
 
 const BEARER_SCHEME_TEXT = {
   account:
-    "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.0`, whose subject is an enabled user of the realm, and which carries the account scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
+    "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.1`, whose subject is an enabled user of the realm, and which carries the account scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
   developer:
     "An access token (RFC 9068) whose only audience is `urn:qauth:aud:developer:v1-rc.0`, with no `act` claim, whose subject is an enabled user of the realm, and which carries the developer scope of the operation's `x-qauth-class`: `Authorization: Bearer <token>`.",
 } as const;
@@ -103,7 +103,7 @@ export const FAMILY_DOCUMENT_INFO: Readonly<
   account: {
     title: 'QAuth Account API',
     description:
-      "The account API of QAuth (ADR-019 Decision 7), `/account/v1-rc.0`, as this server serves it: the operations with which a signed-in person's backend, such as the account console's, manages that person's own account. Every operation needs an access token whose only audience is `urn:qauth:aud:account:v1-rc.0`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the account scope of the operation's `x-qauth-class`: `qauth:account:read` or `qauth:account:write`. The whole contract, with the operations still to come, is the account API contract document the docs site publishes at `/account/v1-rc.0/openapi.json`.",
+      "The account API of QAuth (ADR-019 Decision 7), `/account/v1-rc.1`, as this server serves it: the operations with which a signed-in person's backend, such as the account console's, manages that person's own account. Every operation needs an access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while DPOP_ENABLED is on, a DPoP-bound one, carrying the account scope of the operation's `x-qauth-class`: `qauth:account:read` or `qauth:account:write`. The whole contract, with the operations still to come, is the account API contract document the docs site publishes at `/account/v1-rc.1/openapi.json`.",
   },
   developer: {
     title: 'QAuth Developer API',

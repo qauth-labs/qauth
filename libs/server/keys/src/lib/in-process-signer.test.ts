@@ -614,7 +614,7 @@ describe('signJws', () => {
       const iat = Math.floor(NOW / 1000);
       const actChain = {
         sub: 'user-1',
-        aud: 'urn:qauth:aud:account:v1-rc.0',
+        aud: 'urn:qauth:aud:account:v1-rc.1',
         act: { sub: 'admin-1', iss: ISSUER_A, client_id: 'console' },
         cnf: { jkt: 'thumbprint' },
         jti: 'token-1',
@@ -1833,7 +1833,7 @@ describe('signHybrid for the admin role (#523)', () => {
     const iat = Math.floor(NOW / 1000);
     const actChain = {
       sub: 'user-1',
-      aud: 'urn:qauth:aud:account:v1-rc.0',
+      aud: 'urn:qauth:aud:account:v1-rc.1',
       act: { sub: 'admin-1', iss: ISSUER_A, client_id: 'console' },
       cnf: { jkt: 'thumbprint' },
       jti: 'token-1',

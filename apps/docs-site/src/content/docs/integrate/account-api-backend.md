@@ -20,11 +20,11 @@ account API as the RFC 8707 resource:
 GET /oauth/authorize?response_type=code&client_id=account-console
     &redirect_uri=https%3A%2F%2Faccount.example.com%2Fcallback
     &scope=openid%20qauth%3Aaccount%3Aread%20qauth%3Aaccount%3Awrite
-    &resource=urn%3Aqauth%3Aaud%3Aaccount%3Av1-rc.0
+    &resource=urn%3Aqauth%3Aaud%3Aaccount%3Av1-rc.1
     &code_challenge=…&code_challenge_method=S256&state=…
 ```
 
-- The client must list `urn:qauth:aud:account:v1-rc.0` in its `audience`. A client that does not
+- The client must list `urn:qauth:aud:account:v1-rc.1` in its `audience`. A client that does not
   gets `invalid_target`; an operator provisions the console's client with it.
 - The token needs the account scope of each operation's `x-qauth-class`: `qauth:account:read` to
   read, `qauth:account:write` to change anything. Ask for both when the BFF does both; the write
@@ -95,12 +95,12 @@ authorization endpoint instead, with `qauth_action=setup_passkey` (ADR-020 §1):
 GET /oauth/authorize?response_type=code&client_id=account-console
     &redirect_uri=https%3A%2F%2Faccount.example.com%2Fpasskeys%2Fadded
     &scope=openid%20qauth%3Aaccount%3Aread%20qauth%3Aaccount%3Awrite
-    &resource=urn%3Aqauth%3Aaud%3Aaccount%3Av1-rc.0
+    &resource=urn%3Aqauth%3Aaud%3Aaccount%3Av1-rc.1
     &qauth_action=setup_passkey
     &code_challenge=…&code_challenge_method=S256&state=…
 ```
 
-- Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.0` may ask: any other gets
+- Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask: any other gets
   `unauthorized_client` at its redirect URI. The server must run the hosted pages
   (`INTERACTION_UI_ENABLED`) with passkeys on (`WEBAUTHN_ENABLED`); otherwise the request gets
   `invalid_request`, as it does beside `prompt=create` or `qauth_link`. Under `prompt=none` it gets
@@ -111,7 +111,7 @@ GET /oauth/authorize?response_type=code&client_id=account-console
   password. The consent follows if one is owed, then the code comes back to your redirect URI.
 - The person may decline the passkey, and an account whose address was never verified binds none,
   so a code does not mean a passkey was added. Exchange it, then read
-  `GET /account/v1-rc.0/passkeys` with the new token and compare the list with the one you had.
+  `GET /account/v1-rc.1/passkeys` with the new token and compare the list with the one you had.
 - The person may sign in to another account than the one your console shows: the set-up binds the
   passkey to whichever account signed in. Check that the new token's `sub` (and the ID token's) is
   the user you started the set-up for before you use the token; otherwise discard it and start
@@ -133,14 +133,14 @@ An authenticator app needs no browser ceremony on the realm's host, so the accou
 itself, in two calls with a fresh token (the strongest factor, or a recovery code in place of a
 lost one):
 
-1. `POST /account/v1-rc.0/totp/enrollment` draws a new secret and answers it once, `201`, as
+1. `POST /account/v1-rc.1/totp/enrollment` draws a new secret and answers it once, `201`, as
    `secret` (base32, for typing by hand) and `otpauthUri` (for the QR code), with `expiresAt`, ten
    minutes ahead. Show both to the person and keep neither: QAuth keeps only a ciphertext of the
    secret until the enrolment is confirmed or lapses, never sends it again, and answers it with
    `Cache-Control: no-store`. A new start replaces an enrolment not yet confirmed. `emailCode` is
    always `not_required`: no code is mailed, since a verified account binds its first second factor
    after the fresh sign-in alone (ADR-017 Decision 8).
-2. `POST /account/v1-rc.0/totp/enrollment/confirm` with `{"code":"492039"}`, the first code the
+2. `POST /account/v1-rc.1/totp/enrollment/confirm` with `{"code":"492039"}`, the first code the
    app shows, binds the secret: `200` with `enabledAt`. A wrong code is `400` `invalid_code` and
    binds nothing; the enrolment waits for another code. Without a started enrolment, after it
    lapsed or once it was confirmed, the answer is `404` `not_found`.
@@ -155,31 +155,31 @@ lost one):
   as it answers it, so show the codes then; a later sign-in does not show them again.
 - An app bound with a token whose sign-in proved only the password is new for the realm's window
   (ADR-017 Decision 8), and the browser session that sign-in started names it: until the window
-  ends, a fresh sign-in with the password alone may remove it (`DELETE /account/v1-rc.0/totp`),
+  ends, a fresh sign-in with the password alone may remove it (`DELETE /account/v1-rc.1/totp`),
   which ends that session and what it opened. Such a binding needs the token of that sign-in's
   code exchange, which names the session in `sid`: a refreshed token names none, and the start and
   the confirmation then answer the challenge with `max_age="0"`.
 - Removing the app needs the same fresh sign-in as the start, and answers `409`
   `second_factor_required` for the last second factor the realm requires of the account.
 
-`GET /account/v1-rc.0/recovery-codes` reads how many recovery codes are left and when the set was
-issued, never the codes; it takes an act-chain token. `POST /account/v1-rc.0/recovery-codes/regenerate`
+`GET /account/v1-rc.1/recovery-codes` reads how many recovery codes are left and when the set was
+issued, never the codes; it takes an act-chain token. `POST /account/v1-rc.1/recovery-codes/regenerate`
 answers a new set of ten once and stops every code of the old one. It needs a fresh sign-in with the
 strongest factor itself (a recovery code does not do), and answers `409` `conflict` for an account
 with no second factor or passkey.
 
 ## Sessions
 
-`GET /account/v1-rc.0/sessions` lists where the person is signed in, most recently used first: each
+`GET /account/v1-rc.1/sessions` lists where the person is signed in, most recently used first: each
 session's device label, read from its user agent, when it started and when it was last used.
 `current` marks the session your token came through, found by its `sid`; a refreshed token names
 none, so the list then marks none. Ending a session only takes access away, so none of the three
 operations needs a fresh sign-in, and each takes an act-chain token.
 
-- `DELETE /account/v1-rc.0/sessions/{sessionId}` ends one: its cookie stops working, the
+- `DELETE /account/v1-rc.1/sessions/{sessionId}` ends one: its cookie stops working, the
   refresh-token families its sign-in opened end, and each app it signed in to with a back-channel
   logout URI gets a logout token. A session of another user, or one that has ended, is `404`.
-- `POST /account/v1-rc.0/sessions/end-all` signs out everywhere: every session, unredeemed code and
+- `POST /account/v1-rc.1/sessions/end-all` signs out everywhere: every session, unredeemed code and
   refresh-token family of the person ends, and each app with a session gets a logout token. Send
   `{"keepCurrent":true}` to keep the session your token came through; with a refreshed token,
   which names none, every session ends. Your refresh token is revoked all the same, since a
