@@ -341,6 +341,13 @@ export async function installAdminApi(
   // The password hasher, which hashes the secret of a client an admin
   // registers (#632).
   admin.decorate('passwordHasher', source.passwordHasher);
+  // The approval page's factor (#617), `null` until the passkey factor
+  // (#623): the approval list judges rule 4 of the two-admin rule with the
+  // credentials it holds for the caller (#1321).
+  admin.decorate(
+    'approvalFactor',
+    source.hasDecorator('approvalFactor') ? source.approvalFactor : null
+  );
   // The realm resolver's host cache, which a realm lifecycle operation
   // (#694) clears once its change commits, so this process answers a
   // disabled, deleted or re-hosted realm's hosts at once. A process without

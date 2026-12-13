@@ -725,6 +725,8 @@ describe('the server registry and reserved table (#508)', () => {
       ...ADMIN_OPERATIONS.map((operation) => operation.id),
       'approvals.create',
       'approvals.get',
+      'approvals.list',
+      'securityOperations.list',
       'approvals.cancel',
     ]);
     expect(OPERATION_REGISTRY.permissions).toBe(PERMISSION_REGISTRY);

@@ -11,6 +11,7 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import { ApprovalStateError } from '../../helpers/approval-required';
 import { buildRealmUrl, type RealmUrlSource } from '../../helpers/realm-url';
 import { type DisplayField, type OperationDisplay, storedDisplay } from './display';
+import { approvalRequestOf, approverRefusalOf, credentialJudgement } from './eligibility';
 import {
   type ApprovalChallenge,
   type ApprovalFactor,
@@ -19,12 +20,7 @@ import {
   type Approver,
 } from './factor';
 import { type ApprovalAccount, approvalStanding, shownStatus } from './standing';
-import {
-  type ApproverRefusal,
-  approverRefusal,
-  loadApprover,
-  sharedWithAnEarlierApprover,
-} from './two-admin';
+import { type ApproverRefusal, approverRefusal, loadApprover } from './two-admin';
 
 /**
  * THE APPROVAL ENGINE (ADR-019 Decision 7, ADR-014 §14, issue #512).
@@ -390,7 +386,7 @@ async function approvalTheApproverMayDecide(
   // The requester's own step-up is the first approval; every other one comes
   // from an eligible admin (the two-admin rule, #521).
   if (!standing.isRequester) {
-    const refusal = await secondApprovalRefusal(fastify, approval, approver, kind, null, now);
+    const refusal = await secondApprovalRefusal(fastify, approval, approver, kind, now);
     if (refusal !== null) {
       fastify.log.info(
         { approvalId: approval.id, reason: refusal },
@@ -422,30 +418,26 @@ async function approvalRealm(
 }
 
 /**
- * Why the two-admin rule refuses `approver`'s approval of `approval`, or
- * `null` when it may give it: rules 1 to 3, and rule 4 once `credentialId`
- * is known (`./two-admin.ts`).
+ * Why the two-admin rule refuses `approver`'s approval of `approval` before
+ * its factor names a credential, or `null` when it may give it: rules 1 to 3
+ * (`./eligibility.ts`, which the approval list judges with too).
  */
 async function secondApprovalRefusal(
   fastify: FastifyInstance,
   approval: AdminApprovalForApprover,
   approver: Approver,
   kind: ApprovalAccount['kind'],
-  credential: { readonly registeredToRequester: boolean } | null,
   now: number
 ): Promise<ApproverRefusal | null> {
   const realm = await approvalRealm(fastify, approval);
   // Rule 1 reads the account's kind: a service account never approves (#522).
-  const loaded = await loadApprover(
-    fastify,
-    { ...approver, kind },
-    realm,
-    credential === null
-      ? { operationId: approval.operationId }
-      : { credential, operationId: approval.operationId }
-  );
-  if (loaded === undefined) return 'no-approval-right';
-  return approverRefusal(loaded.record, requestRecordOf(approval), realm, now);
+  return approverRefusalOf(fastify, {
+    approval,
+    approver: { ...approver, kind },
+    targetRealm: realm,
+    credential: null,
+    now,
+  });
 }
 
 /**
@@ -471,19 +463,6 @@ async function auditRefusedApproval(
       'The audit row of a refused approval could not be written'
     );
   }
-}
-
-/** The request `approval` is for, as the two-admin rule reads it. */
-function requestRecordOf(approval: AdminApprovalForApprover) {
-  return {
-    realmId: approval.realmId,
-    requester: {
-      realmId: approval.requesterRealmId,
-      accountId: approval.requesterId,
-      kind: approval.requesterKind,
-    },
-    createdAt: approval.createdAt,
-  };
 }
 
 /**
@@ -571,19 +550,7 @@ export async function completeApproval(
   // credential registered to the requester's account, nor from one an
   // earlier approval of the request was given with or whose account gave
   // one. The rules before it are judged again, at this moment.
-  const credential = isRequester
-    ? null
-    : {
-        registeredToRequester: await factor.isRegisteredTo(credentialId, {
-          realmId: approval.requesterRealmId,
-          accountId: approval.requesterId,
-        }),
-        sharedWithAnEarlierApprover: await sharedWithAnEarlierApprover(
-          factor,
-          credentialId,
-          approval.approvals
-        ),
-      };
+  const credential = isRequester ? null : await credentialJudgement(factor, credentialId, approval);
   const loaded = await loadApprover(
     fastify,
     { ...approver, kind },
@@ -596,7 +563,7 @@ export async function completeApproval(
     ? null
     : loaded === undefined
       ? 'no-approval-right'
-      : approverRefusal(loaded.record, requestRecordOf(approval), realm, now);
+      : approverRefusal(loaded.record, approvalRequestOf(approval), realm, now);
   if (refusal !== null) {
     fastify.log.info(
       { approvalId: approval.id, reason: refusal, factor: factor.name },

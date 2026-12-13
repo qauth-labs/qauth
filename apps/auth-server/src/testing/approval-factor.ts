@@ -168,6 +168,9 @@ export function createTestApprovalFactor(): TestApprovalFactor {
     async isRegisteredTo(credentialId, account) {
       return holds(account, credentialId);
     },
+    async credentialsOf(account) {
+      return [credentialOf(account), ...(registered.get(accountKey(account)) ?? [])];
+    },
   };
 
   return {

@@ -161,6 +161,7 @@ function factor(): ApprovalFactor & { createChallenge: ReturnType<typeof vi.fn> 
     createChallenge: vi.fn(async () => ({ challenge: 'challenge' })),
     verify: vi.fn(async () => 'passkey-robot'),
     isRegisteredTo: vi.fn(async () => false),
+    credentialsOf: vi.fn(async () => ['passkey-robot']),
   };
 }
 

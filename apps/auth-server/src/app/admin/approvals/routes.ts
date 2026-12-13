@@ -5,17 +5,22 @@ import {
   NotFoundError,
   PreconditionFailedError,
 } from '@qauth-labs/shared-errors';
+import { SECURITY_EFFECTS } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { decodeCursor, encodeCursor, type PagePosition } from '../../api-conventions/cursor';
+import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import {
   type AdminOperation,
   OPERATION_ID_PATTERN,
   operationSchemaExtensions,
   operationStateVersion,
 } from '../../helpers/admin-operations';
+import { InvalidCursorError } from '../../helpers/api-request-errors';
 import { ApprovalStateError, ApprovalUnavailableError } from '../../helpers/approval-required';
+import type { RealmRow } from '../../helpers/request-realm';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -33,7 +38,7 @@ import {
   opHashOf,
 } from './canonical-request';
 import { renderOperation } from './display';
-import { eligibleApprovers } from './eligibility';
+import { approverJudge, eligibleApprovers, type JudgedRefusal } from './eligibility';
 import {
   APPROVAL_LIFETIME_MS,
   approvalResource,
@@ -41,8 +46,14 @@ import {
   openApprovalDisplay,
 } from './engine';
 import { APPROVAL_OPERATION_IDS, isApprovalEngineOperation } from './operations';
-import { approvalStanding, approvalVersion, callerAccount, parseApprovalVersion } from './standing';
-import { approvalsFromOthers, operationApprovalRequirement } from './two-admin';
+import {
+  approvalStanding,
+  approvalVersion,
+  callerAccount,
+  parseApprovalVersion,
+  shownStatus,
+} from './standing';
+import { approvalsFromOthers, APPROVE_PERMISSION, operationApprovalRequirement } from './two-admin';
 
 /**
  * THE APPROVAL ROUTES OF THE ADMIN API (ADR-019 Decision 7, issue #512).
@@ -52,6 +63,11 @@ import { approvalsFromOthers, operationApprovalRequirement } from './two-admin';
  * - `GET  …/approvals/{approvalId}` reads one (`approvals.get`).
  * - `POST …/approvals/{approvalId}/cancel` withdraws one
  *   (`approvals.cancel`), with `If-Match` naming the version its `ETag` gave.
+ * - `GET  …/approvals` lists the ones the caller may read
+ *   (`approvals.list`, #1321), each with whether the caller may approve it.
+ * - `GET  /admin/v1-rc.0/realms/{realmId}/security-operations` lists the
+ *   security operations a realm's mandatory two-admin set names
+ *   (`securityOperations.list`, #1321).
  *
  * They sit behind the admin pipeline like every admin route, so each call is
  * authorized, runs in one transaction and writes its audit row. An approval
@@ -61,6 +77,33 @@ import { approvalsFromOthers, operationApprovalRequirement } from './two-admin';
  */
 
 const APPROVALS_PATH = '/admin/v1-rc.0/realms/:realmId/approvals';
+const SECURITY_OPERATIONS_PATH = '/admin/v1-rc.0/realms/:realmId/security-operations';
+
+/** The cursors of the approval list carry this name. */
+const APPROVAL_LIST = 'admin.approvals';
+
+/** The cursors of the security operation list carry this name. */
+const SECURITY_OPERATION_LIST = 'admin.securityOperations';
+
+/**
+ * The most approvals one page of the approval list reads before it answers,
+ * whatever it keeps: a page that keeps fewer than `limit` answers with a
+ * cursor to read on from (#1321).
+ */
+const MAX_SCANNED_APPROVALS = 1000;
+
+/** The fewest approvals the approval list reads at a time, whatever its `limit`. */
+const SCAN_BATCH = 100;
+
+/** The statuses an approval is shown with. */
+const APPROVAL_STATUSES = [
+  'pending',
+  'approved',
+  'denied',
+  'cancelled',
+  'consumed',
+  'expired',
+] as const;
 
 const realmParams = z.object({ realmId: z.uuid() });
 const approvalParams = z.object({ realmId: z.uuid(), approvalId: z.uuid() });
@@ -97,7 +140,7 @@ const approvalSchema = z
   .object({
     id: z.uuid(),
     realmId: z.uuid(),
-    status: z.enum(['pending', 'approved', 'denied', 'cancelled', 'consumed', 'expired']),
+    status: z.enum(APPROVAL_STATUSES),
     operation: z.string(),
     method: z.string(),
     params: z.record(z.string(), z.unknown()),
@@ -161,6 +204,130 @@ const filedApprovalSchema = approvalSchema
       'An approval request for one request of a security operation, as filed, with what the two-admin rule makes of it.',
   });
 
+/**
+ * Why the caller may not give an approval it reads an approval, as the
+ * approval list answers it (#1321).
+ */
+const CALLER_REFUSALS = [
+  'own_request',
+  'already_approved',
+  'not_pending',
+  'recent_change',
+  'requester_passkey',
+  'shared_passkey',
+  'no_passkey',
+  'no_factor',
+] as const;
+
+type CallerRefusal = (typeof CALLER_REFUSALS)[number];
+
+/** An account that is no approver of a request: the list shows it nothing of it. */
+const NOT_AN_APPROVER = Symbol('not an approver');
+
+/**
+ * The two-admin rule's refusal (`./two-admin.ts`), as the approval list names
+ * it, or {@link NOT_AN_APPROVER} for an account the rule gives no approval
+ * right for the request: a service account, an account of another realm, or
+ * one no grant made before the request let approve its operation.
+ */
+function callerRefusalOf(
+  refusal: JudgedRefusal | null
+): CallerRefusal | null | typeof NOT_AN_APPROVER {
+  switch (refusal) {
+    case null:
+      return null;
+    case 'requester':
+      return 'own_request';
+    case 'service-account':
+    case 'other-realm':
+    case 'no-approval-right':
+      return NOT_AN_APPROVER;
+    case 'new-account':
+    case 'new-grant':
+    case 'security-change':
+      return 'recent_change';
+    case 'requester-credential':
+      return 'requester_passkey';
+    case 'approver-credential':
+      return 'shared_passkey';
+    case 'no-credential':
+      return 'no_passkey';
+    case 'no-factor':
+      return 'no_factor';
+  }
+}
+
+const listQuery = pageQuerySchema.extend({
+  view: z.enum(['mine', 'waiting']).optional().meta({
+    description:
+      "`mine`: only the caller's own requests. `waiting`: only the pending requests the caller may approve now. Absent: every request the caller may read.",
+  }),
+  status: z.enum(APPROVAL_STATUSES).optional().meta({
+    description:
+      'Only the requests with this status, as each is shown: an open request past its expiry is `expired`.',
+  }),
+});
+
+/** One approval of the list: the approval as `approvals.get` reads it, and where the caller stands. */
+const approvalListItemSchema = approvalSchema
+  .extend({
+    caller: z
+      .object({
+        mayApprove: z.boolean().meta({
+          description:
+            "Whether the caller may give the request an approval now, on its approval page (`approvalUrl`): an approval of an admin other than the requester, as the two-admin rule judges it. A requester's own step-up is not counted here: `approvals` says whether it is in.",
+        }),
+        refusal: z.enum(CALLER_REFUSALS).nullable().meta({
+          description:
+            "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's. `no_factor`: the deployment has no approval factor, so its approval page takes no approval.",
+        }),
+      })
+      .meta({ description: 'Where the caller stands towards the request.' }),
+  })
+  .meta({
+    description:
+      'An approval request the caller may read, as approvals.get reads it, with whether the caller may approve it.',
+  });
+
+/** One security operation, as `securityOperations.list` answers it. */
+const securityOperationSchema = z
+  .object({
+    operation: z.string().meta({
+      description:
+        "The operation's id, its operationId in the admin API's OpenAPI document, as the mandatory two-admin set names it.",
+    }),
+    description: z.string().meta({ description: 'What the operation does, in one sentence.' }),
+    effects: z.array(z.enum(SECURITY_EFFECTS)).meta({
+      description: 'The effects that make it a security operation (ADR-019 Decision 7).',
+    }),
+  })
+  .meta({ description: 'A security operation of this server.' });
+
+/**
+ * The position after which a page of the security operation list starts:
+ * after the operation its cursor names.
+ *
+ * @throws {InvalidCursorError} when the cursor does not parse, another list
+ *   issued it, or it names no operation of the list
+ */
+function securityOperationStart(
+  operations: readonly AdminOperation[],
+  cursor: string | undefined
+): number {
+  if (cursor === undefined) return 0;
+  let parsed: unknown;
+  try {
+    if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw new Error('not base64url');
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new InvalidCursorError();
+  }
+  const { l, i } = (parsed ?? {}) as { l?: unknown; i?: unknown };
+  const index = operations.findIndex((operation) => operation.id === i);
+  if (l !== SECURITY_OPERATION_LIST || index < 0) throw new InvalidCursorError();
+  return index + 1;
+}
+
 /** The audit diff of an approval: what was filed, never the body it was filed with. */
 function approvalSummary(approval: AdminApproval): NonNullable<AdminChange['change']['after']> {
   return {
@@ -216,19 +383,28 @@ function parsedPart(part: RouteSchemaPart | undefined, value: unknown, name: str
   return parsed.data;
 }
 
-/** The URL of the approval page, from the row of the realm the requester lives in. */
+/**
+ * The URL of the approval page, from the row of the realm the requester lives
+ * in. `realms` keeps the rows read, for a caller that builds many.
+ */
 async function approvalUrlFor(
   request: FastifyRequest,
   caller: AdminCaller,
-  approval: AdminApproval
+  approval: AdminApproval,
+  realms = new Map<string, Promise<RealmRow | undefined>>()
 ): Promise<string> {
-  const realm =
-    approval.requesterRealmId === caller.issuerRealm.id
-      ? caller.issuerRealm
-      : await request.server.repositories.realms.findById(
-          approval.requesterRealmId,
-          adminTransaction(request)
-        );
+  let realm: RealmRow | undefined = caller.issuerRealm;
+  if (approval.requesterRealmId !== caller.issuerRealm.id) {
+    let read = realms.get(approval.requesterRealmId);
+    if (read === undefined) {
+      read = request.server.repositories.realms.findById(
+        approval.requesterRealmId,
+        adminTransaction(request)
+      );
+      realms.set(approval.requesterRealmId, read);
+    }
+    realm = await read;
+  }
   if (realm === undefined) throw new Error("The approval's requester realm is gone");
   return approvalUrlOf(realm, approval);
 }
@@ -262,23 +438,29 @@ function engineOperations(fastify: FastifyInstance): {
   create: AdminOperation;
   get: AdminOperation;
   cancel: AdminOperation;
+  list: AdminOperation;
+  listSecurityOperations: AdminOperation;
 } {
   const { registry } = fastify.adminApi;
   const create = registry.get(APPROVAL_OPERATION_IDS.create);
   const get = registry.get(APPROVAL_OPERATION_IDS.get);
   const cancel = registry.get(APPROVAL_OPERATION_IDS.cancel);
+  const list = registry.get(APPROVAL_OPERATION_IDS.list);
+  const listSecurityOperations = registry.get(APPROVAL_OPERATION_IDS.listSecurityOperations);
   if (
     !isApprovalEngineOperation(create) ||
     get === undefined ||
     !isApprovalEngineOperation(cancel) ||
     create === undefined ||
-    cancel === undefined
+    cancel === undefined ||
+    list === undefined ||
+    listSecurityOperations === undefined
   ) {
     throw new Error(
       'The admin operation registry holds no approval operations: build it with createAdminOperationRegistry'
     );
   }
-  return { create, get, cancel };
+  return { create, get, cancel, list, listSecurityOperations };
 }
 
 /** Register the approval routes behind the admin pipeline. */
@@ -448,6 +630,158 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         }),
         twoAdmin: requirement.twoAdmin,
         eligibleApprovers: approvers.visible,
+      };
+    }
+  );
+
+  typed.get(
+    APPROVALS_PATH,
+    {
+      config: { operation: operations.list.id },
+      schema: {
+        ...operationSchemaExtensions(operations.list),
+        ...common,
+        summary: 'List the approval requests the caller may read',
+        description:
+          "The approval requests of the realm the caller may read, newest first, one page at a time: its own, those it gave an approval, and those another admin still has to approve when its grants made before the request let it approve the request's operation; no other admin's request shows. view=mine keeps the caller's own; view=waiting keeps the pending ones the caller may approve now, as the two-admin rule judges it; status keeps one status as shown. Each item is the approval as approvals.get answers it, its rendered display while it is open and the requester's reason as quoted text, with caller.mayApprove and, when it is false, caller.refusal. A page may hold fewer items than limit and still name a next cursor.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: realmParams,
+        querystring: listQuery,
+        response: { 200: pageSchema(approvalListItemSchema) },
+      },
+    },
+    async (request, reply) => {
+      const caller = requestAdminCaller(request);
+      const tx = adminTransaction(request);
+      const { limit, cursor, view, status } = request.query;
+      const account = callerAccount(caller);
+      const holdsApprove = caller.rolePermissions.has(APPROVE_PERMISSION);
+      const now = Date.now();
+      // The two-admin rule for the caller, read once for the page (#521):
+      // the same checks the approval page makes before its factor is asked.
+      const judge = approverJudge(request.server, {
+        approver: account,
+        targetRealm: caller.targetRealm,
+        factor: request.server.approvalFactor ?? null,
+        tx,
+      });
+      const realms = new Map<string, Promise<RealmRow | undefined>>();
+
+      /** The approval as the list shows it, or `null` when the caller may not see it here. */
+      const itemOf = async (approval: AdminApproval) => {
+        // The engine's own read rule decides what shows; the query only
+        // narrows what is scanned.
+        const standing = approvalStanding(approval, account, holdsApprove);
+        if (!standing.mayRead) return null;
+        if (view === 'mine' && !standing.isRequester) return null;
+        const shown = shownStatus(approval, now);
+        if (status !== undefined && shown !== status) return null;
+        let refusal: CallerRefusal | null;
+        if (standing.isRequester) refusal = 'own_request';
+        else if (standing.hasApproved) refusal = 'already_approved';
+        else {
+          // An account the two-admin rule gives no approval right for the
+          // request reads nothing of it here, whatever its status (#1321).
+          const judged = callerRefusalOf(await judge.refusal(approval, now));
+          if (judged === NOT_AN_APPROVER) return null;
+          refusal = shown === 'pending' ? judged : 'not_pending';
+        }
+        if (view === 'waiting' && refusal !== null) return null;
+        return {
+          ...approvalResource(approval, {
+            now,
+            approvalUrl: await approvalUrlFor(request, caller, approval, realms),
+            display: openApprovalDisplay(approval, now),
+          }),
+          caller: { mayApprove: refusal === null, refusal },
+        };
+      };
+
+      const items: NonNullable<Awaited<ReturnType<typeof itemOf>>>[] = [];
+      let last: PagePosition | undefined;
+      let after = cursor === undefined ? undefined : decodeCursor(APPROVAL_LIST, cursor);
+      let scanned = 0;
+      let nextCursor: string | null = null;
+      const batch = Math.max(limit + 1, SCAN_BATCH);
+      scan: for (;;) {
+        const rows = await request.server.repositories.adminApprovals.pageReadable(
+          caller.targetRealm.id,
+          { ...account, holdsApprove },
+          {
+            now,
+            ...(view === 'mine' ? { requestedByReader: true } : {}),
+            ...(view === 'waiting' ? { awaitingReader: true } : {}),
+            ...(status === undefined ? {} : { status }),
+          },
+          { limit: batch, ...(after === undefined ? {} : { after }) },
+          tx
+        );
+        for (const row of rows) {
+          if (scanned === MAX_SCANNED_APPROVALS && after !== undefined) {
+            // Bounded: the rest of the list is read on from where this stopped.
+            nextCursor = encodeCursor(APPROVAL_LIST, after);
+            break scan;
+          }
+          const item = await itemOf(row);
+          if (item !== null) {
+            if (items.length === limit) {
+              // One more than the page holds: the next page starts after
+              // the last one it holds.
+              nextCursor = last === undefined ? null : encodeCursor(APPROVAL_LIST, last);
+              break scan;
+            }
+            items.push(item);
+            last = { at: row.createdAt, id: row.id };
+          }
+          after = { at: row.createdAt, id: row.id };
+          scanned += 1;
+        }
+        if (rows.length < batch) break;
+      }
+      reply.header('cache-control', 'no-store');
+      return { items, nextCursor };
+    }
+  );
+
+  typed.get(
+    SECURITY_OPERATIONS_PATH,
+    {
+      config: { operation: operations.listSecurityOperations.id },
+      schema: {
+        ...operationSchemaExtensions(operations.listSecurityOperations),
+        ...common,
+        summary: "List the server's security operations",
+        description:
+          "Every security operation of this server's operation registry, by id, with what it does and its effects, one page at a time: the operation ids a realm's mandatory two-admin set (admin.twoAdminMandatoryOperations) names, which realms.policies.update changes. The approval engine's own approvals.create and approvals.cancel, which no approval is ever asked for, are not listed.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: realmParams,
+        querystring: pageQuerySchema,
+        response: { 200: pageSchema(securityOperationSchema) },
+      },
+    },
+    async (request, reply) => {
+      const security = registry.all
+        .filter(
+          (operation) => operation.class === 'security' && !isApprovalEngineOperation(operation)
+        )
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      const start = securityOperationStart(security, request.query.cursor);
+      const page = security.slice(start, start + request.query.limit);
+      const last = page.at(-1);
+      reply.header('cache-control', 'no-store');
+      return {
+        items: page.map((operation) => ({
+          operation: operation.id,
+          description: operation.description,
+          effects: [...operation.effects],
+        })),
+        nextCursor:
+          last !== undefined && start + page.length < security.length
+            ? Buffer.from(
+                JSON.stringify({ l: SECURITY_OPERATION_LIST, i: last.id }),
+                'utf8'
+              ).toString('base64url')
+            : null,
       };
     }
   );

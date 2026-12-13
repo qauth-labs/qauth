@@ -1,6 +1,20 @@
-import { and, eq, inArray, type InferSelectModel, lte, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  type InferSelectModel,
+  lt,
+  lte,
+  not,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
+import type { KeysetPage } from '../../types/repository';
 import {
   ADMIN_APPROVAL_OPEN_STATUSES,
   type AdminApprovalClassification,
@@ -56,6 +70,41 @@ export interface AdminApprovalExpectedState {
 }
 
 /**
+ * Who reads a list of approvals ({@link AdminApprovalsRepository.pageReadable}),
+ * as the admin API's authority stage found the caller.
+ */
+export interface AdminApprovalReader {
+  /** The realm the reader's account lives in. */
+  readonly realmId: string;
+  readonly accountId: string;
+  readonly kind: AdminApprovalRequesterKind;
+  /** The reader's grants on the approvals' realm hold `approvals.approve`. */
+  readonly holdsApprove: boolean;
+}
+
+/** What a list of approvals keeps ({@link AdminApprovalsRepository.pageReadable}). */
+export interface AdminApprovalListFilter {
+  /** Only the requests the reader filed. */
+  readonly requestedByReader?: boolean;
+  /**
+   * Only the requests the reader may still give an approval of another
+   * account than the requester's: pending and unexpired at `now`, not filed by
+   * the reader, not approved by it yet, with an approval from another account
+   * still missing, read by a human reader that holds `approvals.approve`.
+   * The two-admin rule's own checks are the caller's to judge on what this
+   * returns.
+   */
+  readonly awaitingReader?: boolean;
+  /**
+   * Only the requests with this status as the API shows it at `now`: an open
+   * approval (`pending` or `approved`) past its expiry shows `expired`.
+   */
+  readonly status?: AdminApprovalStatus;
+  /** The time the expiry is read at, in epoch milliseconds. */
+  readonly now: number;
+}
+
+/**
  * Approval requests for security operations (ADR-019 Decision 7, issue
  * #512). Every write takes the approval's row lock, then makes one
  * conditional `UPDATE … RETURNING` that names the state it moves from: it
@@ -85,6 +134,27 @@ export interface AdminApprovalsRepository {
 
   /** The approval with this id in the realm; `undefined` for another realm's, or an id that is not a UUID. */
   findById(realmId: string, id: string, tx?: DbClient): Promise<AdminApproval | undefined>;
+
+  /**
+   * One page of the realm's approvals that `reader` may read, newest first
+   * by `created_at` and then id, kept by `filter` (#1321).
+   *
+   * Who may read one mirrors the approval engine's standing
+   * (`apps/auth-server/src/app/admin/approvals/standing.ts`): its requester,
+   * an account that gave it one of its approvals, and a human account that
+   * holds `approvals.approve` on the realm while an approval from an account
+   * other than the requester is still missing. The engine judges each row
+   * it is given again by its own rule, so a row this returns that the rule
+   * refuses is never shown; this only narrows the scan to the rows the rule
+   * can show.
+   */
+  pageReadable(
+    realmId: string,
+    reader: AdminApprovalReader,
+    filter: AdminApprovalListFilter,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<AdminApproval[]>;
 
   /**
    * Add one approval to a `pending`, unexpired approval that holds exactly
@@ -232,6 +302,46 @@ async function lockApproval(tx: DbClient, realmId: string, id: string): Promise<
   return row !== undefined;
 }
 
+/** The approval was filed by `reader`'s account, as the standing's `isRequester` reads it. */
+function filedBy(reader: AdminApprovalReader): SQL {
+  return sql`(${adminApprovals.requesterKind} = ${reader.kind} and ${adminApprovals.requesterRealmId} = ${reader.realmId}::uuid and ${adminApprovals.requesterId} = ${reader.accountId}::uuid)`;
+}
+
+/** `reader`'s account gave the approval one of its approvals. */
+function approvedBy(reader: AdminApprovalReader): SQL {
+  const entry = JSON.stringify([{ approverRealmId: reader.realmId, approverId: reader.accountId }]);
+  return sql`(${adminApprovals.approvals} @> ${entry}::jsonb)`;
+}
+
+/**
+ * An approval from an account other than the requester is still missing:
+ * all of them for a service account's request, all but the requester's own
+ * step-up for a human's.
+ */
+const othersStillNeeded = sql`((${adminApprovals.approvalsRequired} - case when ${adminApprovals.requesterKind} = 'human' then 1 else 0 end) > (jsonb_array_length(${adminApprovals.approvals}) - case when ${adminApprovals.requesterKind} = 'human' and ${adminApprovals.approvals} @> jsonb_build_array(jsonb_build_object('approverRealmId', ${adminApprovals.requesterRealmId}::text, 'approverId', ${adminApprovals.requesterId}::text)) then 1 else 0 end))`;
+
+/**
+ * The approvals shown with `status` at `now`: an open one (`pending` or
+ * `approved`) shows `expired` from its expiry on, whatever is stored.
+ */
+function shownWith(status: AdminApprovalStatus, now: number): SQL | undefined {
+  switch (status) {
+    case 'pending':
+    case 'approved':
+      return and(eq(adminApprovals.status, status), gt(adminApprovals.expiresAt, now));
+    case 'expired':
+      return or(
+        eq(adminApprovals.status, 'expired'),
+        and(
+          inArray(adminApprovals.status, [...ADMIN_APPROVAL_OPEN_STATUSES]),
+          lte(adminApprovals.expiresAt, now)
+        )
+      );
+    default:
+      return eq(adminApprovals.status, status);
+  }
+}
+
 /** The approval holds exactly `count` approvals. */
 const holds = (count: number) => sql`jsonb_array_length(${adminApprovals.approvals}) = ${count}`;
 
@@ -352,6 +462,48 @@ export function createAdminApprovalsRepository(defaultDb: DbClient): AdminApprov
         .where(and(eq(adminApprovals.realmId, realmId), eq(adminApprovals.id, id)))
         .limit(1);
       return record;
+    },
+
+    async pageReadable(realmId, reader, filter, page, tx) {
+      if (
+        !isAdminRecordId(realmId) ||
+        !isAdminRecordId(reader.realmId) ||
+        !isAdminRecordId(reader.accountId) ||
+        (page.after !== undefined && !isAdminRecordId(page.after.id))
+      ) {
+        return [];
+      }
+      const approver = reader.kind === 'human' && reader.holdsApprove;
+      if (filter.awaitingReader === true && !approver) return [];
+      const { after } = page;
+      return (tx ?? defaultDb)
+        .select()
+        .from(adminApprovals)
+        .where(
+          and(
+            eq(adminApprovals.realmId, realmId),
+            or(filedBy(reader), approvedBy(reader), approver ? othersStillNeeded : undefined),
+            filter.requestedByReader === true ? filedBy(reader) : undefined,
+            filter.awaitingReader === true
+              ? and(
+                  not(filedBy(reader)),
+                  not(approvedBy(reader)),
+                  othersStillNeeded,
+                  eq(adminApprovals.status, 'pending'),
+                  gt(adminApprovals.expiresAt, filter.now)
+                )
+              : undefined,
+            filter.status === undefined ? undefined : shownWith(filter.status, filter.now),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(adminApprovals.createdAt, after.at),
+                  and(eq(adminApprovals.createdAt, after.at), lt(adminApprovals.id, after.id))
+                )
+          )
+        )
+        .orderBy(desc(adminApprovals.createdAt), desc(adminApprovals.id))
+        .limit(page.limit);
     },
 
     async addApproval(realmId, id, { expectedCount, entry, now }, tx) {

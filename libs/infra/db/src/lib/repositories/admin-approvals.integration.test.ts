@@ -543,6 +543,184 @@ describe('approval requests (real Postgres)', () => {
     expect(again).toMatchObject({ status: 'pending', approvals: [], usedAt: null });
   });
 
+  describe('pageReadable (#1321)', () => {
+    /** Who reads, as the admin API's authority stage found them. */
+    const reader = (
+      realmId: string,
+      accountId: string,
+      holdsApprove: boolean,
+      kind: 'human' | 'service_account' = 'human'
+    ) => ({ realmId, accountId, kind, holdsApprove });
+    const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
+    const page = { limit: 50 };
+    const at = { now: NOW + 1_000 };
+
+    it('shows a request to its requester, an account that approved it, and an approver while one is missing', async () => {
+      const { realm, requester, approval } = await filed(2);
+      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const reading = (accountId: string, holdsApprove: boolean) =>
+        approvals.pageReadable(realm.id, reader(realm.id, accountId, holdsApprove), at, page);
+
+      expect(ids(await reading(requester.id, false))).toEqual([approval.id]);
+      expect(ids(await reading(approver.id, true))).toEqual([approval.id]);
+      // No approvals.approve: nothing of another's request.
+      expect(await reading(approver.id, false)).toEqual([]);
+      // A service account never approves.
+      expect(
+        await approvals.pageReadable(
+          realm.id,
+          reader(realm.id, approver.id, true, 'service_account'),
+          at,
+          page
+        )
+      ).toEqual([]);
+      // Another realm's reader of the same account id.
+      const other = await realms.create({ name: 'other' });
+      expect(
+        await approvals.pageReadable(other.id, reader(realm.id, requester.id, true), at, page)
+      ).toEqual([]);
+
+      // The requester's step-up and the second approval are in: the approver
+      // still reads what it approved, and a third admin reads nothing.
+      await approvals.addApproval(realm.id, approval.id, {
+        expectedCount: 0,
+        entry: entry(requester.id, realm.id),
+        now: NOW + 1_000,
+      });
+      await approvals.addApproval(realm.id, approval.id, {
+        expectedCount: 1,
+        entry: entry(approver.id, realm.id),
+        now: NOW + 1_000,
+      });
+      const third = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      expect(ids(await reading(approver.id, false))).toEqual([approval.id]);
+      expect(await reading(third.id, true)).toEqual([]);
+    });
+
+    it('shows no other admin a request whose requester needs no second approval', async () => {
+      const { realm, requester, approval } = await filed(1);
+      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      expect(
+        await approvals.pageReadable(realm.id, reader(realm.id, approver.id, true), at, page)
+      ).toEqual([]);
+      expect(
+        ids(await approvals.pageReadable(realm.id, reader(realm.id, requester.id, true), at, page))
+      ).toEqual([approval.id]);
+    });
+
+    it("shows a service account's request to every approver until it holds its approvals", async () => {
+      const realm = await realms.create({ name: 'service' });
+      const account = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const { approval } = await filed(1, {
+        realmId: realm.id,
+        requesterKind: 'service_account',
+        requesterRealmId: realm.id,
+        requesterId: account.id,
+        params: { realmId: realm.id, keyId: 'signing-1' },
+      });
+      const approverReads = () =>
+        approvals.pageReadable(realm.id, reader(realm.id, approver.id, true), at, page);
+      expect(ids(await approverReads())).toEqual([approval.id]);
+      expect(
+        ids(
+          await approvals.pageReadable(
+            realm.id,
+            reader(realm.id, account.id, false, 'service_account'),
+            at,
+            page
+          )
+        )
+      ).toEqual([approval.id]);
+      const third = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      await approvals.addApproval(realm.id, approval.id, {
+        expectedCount: 0,
+        entry: entry(third.id, realm.id),
+        now: NOW + 1_000,
+      });
+      expect(await approverReads()).toEqual([]);
+    });
+
+    it("keeps the reader's own requests, the ones awaiting it, and a status as shown", async () => {
+      const { realm, requester, approval: theirs } = await filed(2);
+      const approver = await users.create({ realmId: realm.id }, testPrimaryCredential());
+      const { approval: mine } = await filed(2, {
+        realmId: realm.id,
+        requesterRealmId: realm.id,
+        requesterId: approver.id,
+        params: { realmId: realm.id, keyId: 'signing-1' },
+        createdAt: NOW + 10,
+        expiresAt: NOW + 10 + LIFETIME,
+      });
+      const { approval: lapsed } = await filed(2, {
+        realmId: realm.id,
+        requesterRealmId: realm.id,
+        requesterId: requester.id,
+        params: { realmId: realm.id, keyId: 'signing-1' },
+        createdAt: NOW - LIFETIME - 10,
+        expiresAt: NOW - 10,
+      });
+      const approving = reader(realm.id, approver.id, true);
+      const list = (filter: Partial<Parameters<AdminApprovalsRepository['pageReadable']>[2]>) =>
+        approvals.pageReadable(realm.id, approving, { ...at, ...filter }, page);
+
+      // Newest first.
+      expect(ids(await list({}))).toEqual([mine.id, theirs.id, lapsed.id]);
+      expect(ids(await list({ requestedByReader: true }))).toEqual([mine.id]);
+      // Pending and unexpired, not its own.
+      expect(ids(await list({ awaitingReader: true }))).toEqual([theirs.id]);
+      expect(ids(await list({ status: 'pending' }))).toEqual([mine.id, theirs.id]);
+      // Stored pending, shown expired.
+      expect(ids(await list({ status: 'expired' }))).toEqual([lapsed.id]);
+      expect(await list({ status: 'approved' })).toEqual([]);
+      // No approvals.approve: nothing awaits it.
+      expect(
+        await approvals.pageReadable(
+          realm.id,
+          reader(realm.id, approver.id, false),
+          { ...at, awaitingReader: true },
+          page
+        )
+      ).toEqual([]);
+    });
+
+    it('pages by keyset, newest first, rows of one time by id', async () => {
+      const { realm, requester, approval: first } = await filed(1);
+      const more = [];
+      for (const createdAt of [NOW, NOW, NOW + 5]) {
+        more.push(
+          (
+            await filed(1, {
+              realmId: realm.id,
+              requesterRealmId: realm.id,
+              requesterId: requester.id,
+              params: { realmId: realm.id, keyId: 'signing-1' },
+              createdAt,
+              expiresAt: createdAt + LIFETIME,
+            })
+          ).approval
+        );
+      }
+      const order = [...more, first]
+        .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
+        .map((row) => row.id);
+      const owner = reader(realm.id, requester.id, false);
+      const seen: string[] = [];
+      let after: { at: number; id: string } | undefined;
+      for (;;) {
+        const rows = await approvals.pageReadable(realm.id, owner, at, {
+          limit: 2,
+          ...(after === undefined ? {} : { after }),
+        });
+        seen.push(...ids(rows));
+        const last = rows.at(-1);
+        if (rows.length < 2 || last === undefined) break;
+        after = { at: last.createdAt, id: last.id };
+      }
+      expect(seen).toEqual(order);
+    });
+  });
+
   it('goes with its realm', async () => {
     const { realm, approval } = await filed();
     await db().database.pool.query('DELETE FROM realms WHERE id = $1', [realm.id]);

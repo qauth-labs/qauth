@@ -177,6 +177,7 @@ describe('the approval page (#617, real containers)', () => {
     createChallenge: (approval, approver) => factorNow().createChallenge(approval, approver),
     verify: (assertion) => factorNow().verify(assertion),
     isRegisteredTo: (credentialId, account) => factorNow().isRegisteredTo(credentialId, account),
+    credentialsOf: (account) => factorNow().credentialsOf(account),
   };
 
   beforeAll(async () => {

@@ -73,6 +73,14 @@ export interface ApprovalFactor {
    * as one passkey registered to two accounts.
    */
   isRegisteredTo(credentialId: string, account: Approver): Promise<boolean>;
+  /**
+   * The ids of the credentials `account` could answer this factor's
+   * challenges with, as {@link verify} names them: the approval list
+   * (`approvals.list`, #1321) judges rule 4 of the two-admin rule with them
+   * before the account approves, and says so when each one is registered to
+   * the requester's account, or gave the request an approval already.
+   */
+  credentialsOf(account: Approver): Promise<readonly string[]>;
 }
 
 /** An answer a factor refused. Its message is logged, never sent. */

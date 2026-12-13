@@ -577,6 +577,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         '/admin/v1-rc.0/realms/{realmId}/fixture-keys/rotate',
         '/admin/v1-rc.0/realms/{realmId}/fixture-sends',
         '/admin/v1-rc.0/realms/{realmId}/fixture-unwrapped',
+        '/admin/v1-rc.0/realms/{realmId}/security-operations',
       ]);
 
       const onPublic = await app().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' });
@@ -639,7 +640,7 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
         await admin().inject({ method: 'GET', url: '/admin/v1-rc.0/openapi.json' })
       ).json();
       const report = checkApiConventions(document, { operations: registry });
-      expect(report.checkedOperations).toBe(11);
+      expect(report.checkedOperations).toBe(13);
       expect(report.violations).toEqual([]);
     });
   });
