@@ -13,6 +13,7 @@ import {
   TOTP_REMOVED_SUBJECT,
   TotpRemovedEmail,
 } from '../templates/engine/credential-removed';
+import { INVITATION_SUBJECT, InvitationEmail } from '../templates/engine/invitation';
 import { PASSKEY_ADDED_SUBJECT, PasskeyAddedEmail } from '../templates/engine/passkey-added';
 import {
   PASSWORD_CHANGED_SUBJECT,
@@ -51,7 +52,7 @@ import {
 } from '../templates/engine/upstream-account';
 import { renderEmail, renderEmailText } from '../templates/render';
 import { type MailBrand, mailImagesOf } from './brand';
-import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
+import { isMailBaseUrl, isMailPass, mailPassUrl, mailSetupUrl } from './links';
 
 /**
  * THE ENGINE'S MAIL TEMPLATES (PRO-14, #637; ADR-017 Decisions 5 and 7,
@@ -76,7 +77,9 @@ import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
  *   second factor after a correct password always goes out (ADR-017
  *   Decision 7), and the send-ceiling and
  *   password-disabled notices carry the pass that keeps the owner's reset
- *   open (ADR-020 §3 "Emails": they "always go out").
+ *   open (ADR-020 §3 "Emails": they "always go out"), and the invitation of
+ *   an account an admin created (#1322) is the only way the account is set
+ *   up.
  */
 
 /** What a mailed code proves, by the `email_code` step's purpose. */
@@ -130,6 +133,13 @@ export type EngineMail =
       readonly template: 'upstream_linked';
       /** The upstream provider's name as the operator set it (#670): 1 to 64 characters. */
       readonly providerName: string;
+    }
+  | {
+      readonly template: 'invitation';
+      /** The set-up token: 32 CSPRNG bytes, base64url, as a pass is. */
+      readonly setupToken: string;
+      /** At most 7 days, the invitation's bound (migration 0098). */
+      readonly expiresInSeconds: number;
     }
   | {
       readonly template: 'upstream_unlinked';
@@ -198,6 +208,8 @@ const CODE_LENGTHS: Readonly<Record<MailCodePurpose, readonly number[]>> = Objec
 const CODE_MAX_EXPIRES_IN_SECONDS = 600;
 /** A pass lives at most 24 hours (ADR-017 Decision 5). */
 const PASS_MAX_EXPIRES_IN_SECONDS = 86_400;
+/** An invitation's set-up link lives at most 7 days (#1322, migration 0098). */
+const SETUP_MAX_EXPIRES_IN_SECONDS = 604_800;
 
 function checkCode(code: unknown, lengths: readonly number[]): string {
   if (typeof code !== 'string' || !/^[0-9]+$/.test(code) || !lengths.includes(code.length)) {
@@ -406,6 +418,29 @@ export const ENGINE_MAIL_TEMPLATES: {
         baseUrl,
         providerName: checkProviderName(mail.providerName),
       }),
+  }),
+  invitation: Object.freeze({
+    realmMaySwitchOff: false,
+    // Its set-up token is a bearer value, as a pass is: never counted or
+    // suppressed at a send cap.
+    carriesPass: true,
+    carriesCode: () => false,
+    subject: () => INVITATION_SUBJECT,
+    element: (mail: MailOf<'invitation'>, { baseUrl, brand }: EngineMailContext) => {
+      if (!isMailPass(mail.setupToken)) {
+        throw new EngineMailError('a set-up token is 43 base64url characters');
+      }
+      return createElement(InvitationEmail, {
+        brand,
+        baseUrl,
+        setupUrl: mailSetupUrl(baseUrl, mail.setupToken),
+        expiresIn: checkLifetime(
+          mail.expiresInSeconds,
+          SETUP_MAX_EXPIRES_IN_SECONDS,
+          'a set-up link'
+        ),
+      });
+    },
   }),
   send_ceiling: Object.freeze({
     realmMaySwitchOff: false,

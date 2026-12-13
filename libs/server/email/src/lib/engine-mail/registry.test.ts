@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
 import { DEFAULT_MAIL_BRAND, type MailBrand, resolveMailBrand } from './brand';
-import { MAIL_PASS_PATH } from './links';
+import { MAIL_PASS_PATH, MAIL_SETUP_PATH } from './links';
 import {
   ENGINE_MAIL_NAMES,
   ENGINE_MAIL_TEMPLATES,
@@ -49,6 +49,7 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'second_factor_failed' },
   { template: 'upstream_linked', providerName: 'Example Corp' },
   { template: 'upstream_unlinked', providerName: 'Example Corp' },
+  { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
 ];
 
 /** The attached QAuth logo's reference: a part of the message, not a link out of it. */
@@ -99,6 +100,40 @@ describe('the engine mail registry (#637)', () => {
         expect(link).toBe(`${BASE_URL}${MAIL_PASS_PATH}?pass=${PASS}`);
       }
     }
+  });
+
+  it('puts the invitation’s set-up link on the realm’s auth server, never under /ui/ (#1322)', async () => {
+    const { subject, html, text } = await renderEngineMail(
+      { template: 'invitation', setupToken: PASS, expiresInSeconds: 604_800 },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const links = linksOf(html, text);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toBe(`${BASE_URL}${MAIL_SETUP_PATH}?token=${PASS}`);
+    }
+    expect(subject).not.toContain(PASS);
+    expect(text).toContain('7 days');
+    expect(
+      engineMailCarriesCode({ template: 'invitation', setupToken: PASS, expiresInSeconds: 60 })
+    ).toBe(false);
+    expect(isSwitchedOffByRealm('invitation', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+  });
+
+  it('refuses an invitation whose token is out of shape or whose link outlives 7 days', async () => {
+    const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+    await expect(
+      renderEngineMail(
+        { template: 'invitation', setupToken: 'short', expiresInSeconds: 60 },
+        context
+      )
+    ).rejects.toBeInstanceOf(EngineMailError);
+    await expect(
+      renderEngineMail(
+        { template: 'invitation', setupToken: PASS, expiresInSeconds: 604_801 },
+        context
+      )
+    ).rejects.toBeInstanceOf(EngineMailError);
   });
 
   it('loads the logo from the realm origin, with the name as its text alternative', async () => {
