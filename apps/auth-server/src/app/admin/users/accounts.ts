@@ -144,6 +144,12 @@ export interface AccountState {
   /** Whether it holds an admin grant not revoked. */
   readonly administrator: boolean;
   readonly operatorVerifiedAt: number | null;
+  /**
+   * When the account was last disabled (`users.not_valid_before`, #748).
+   * It moves at every disablement, so an approval filed against a disabled
+   * account does not match it again after it was enabled and disabled.
+   */
+  readonly notValidBefore: number | null;
   readonly credentials: readonly {
     readonly id: string;
     readonly type: string;
@@ -274,6 +280,7 @@ export async function readAccount(
     // would give it back.
     administrator: grants.some((grant) => grant.revokedAt === null),
     operatorVerifiedAt: row.operatorVerifiedAt,
+    notValidBefore: row.notValidBefore,
     credentials: user.credentials.map(({ id, type, primary, disabled, identifier }) => ({
       id,
       type,

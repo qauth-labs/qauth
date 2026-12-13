@@ -67,6 +67,7 @@ interface Fakes {
   written?: boolean;
   ended?: string[];
   firstName?: string | null;
+  notValidBefore?: number | null;
 }
 
 /** A request whose repositories log each call, with whether it passed the transaction and realm. */
@@ -79,6 +80,7 @@ function requestWith(fakes: Fakes = {}) {
     lastName: 'Lovelace',
     isServiceAccount: fakes.isServiceAccount ?? false,
     operatorVerifiedAt: null,
+    notValidBefore: fakes.notValidBefore ?? (null as number | null),
     createdAt: CREATED,
     updatedAt: CREATED,
     lastLoginAt: null,
@@ -112,6 +114,8 @@ function requestWith(fakes: Fakes = {}) {
           }),
           setEnabled: log('switch', (args) => {
             row.enabled = args[2] as boolean;
+            // The 0044 trigger records the disablement's time.
+            if (!row.enabled) row.notValidBefore = (row.notValidBefore ?? CREATED) + 1;
             return fakes.written ?? true;
           }),
         },
@@ -279,6 +283,27 @@ describe("an admin's disablement of an account, step by step (#1322)", () => {
 });
 
 describe("an admin's enablement of an account (#1322)", () => {
+  it('does not match an approval filed before the account was enabled and disabled again', async () => {
+    // Filed against the disabled account; then enabled and disabled again.
+    const filed = await versionOf({ enabled: false, notValidBefore: CREATED });
+    const { request } = requestWith({ enabled: false, notValidBefore: CREATED });
+    const enabled = await switchAccount(request, {
+      ...context('users.enable', filed),
+      enabled: true,
+      actor: ACTOR,
+    });
+    const disabledAgain = await switchAccount(request, {
+      ...context('users.disable', accountStateVersion(enabled.after.state)),
+      enabled: false,
+      actor: ACTOR,
+    });
+    expect(disabledAgain.after.state.enabled).toBe(false);
+    expect(accountStateVersion(disabledAgain.after.state)).not.toBe(filed);
+    await expect(
+      switchAccount(request, { ...context('users.enable', filed), enabled: true, actor: ACTOR })
+    ).rejects.toBeInstanceOf(PreconditionFailedError);
+  });
+
   it('locks, switches and records user.enabled, ending nothing', async () => {
     const { request } = requestWith({ enabled: false });
     const change = await switchAccount(request, {
@@ -419,6 +444,7 @@ describe("an account's state, version and audit (#1322)", () => {
     serviceAccount: false,
     administrator: false,
     operatorVerifiedAt: null,
+    notValidBefore: null,
     credentials: [
       { id: CREDENTIAL, type: 'password', primary: true, disabled: false, identifier: 'a@x.io' },
     ],
@@ -434,6 +460,7 @@ describe("an account's state, version and audit (#1322)", () => {
       { ...state, administrator: true },
       { ...state, credentials: [] },
       { ...state, invitation: null },
+      { ...state, notValidBefore: CREATED },
     ]) {
       expect(accountStateVersion(moved)).not.toBe(accountStateVersion(state));
     }

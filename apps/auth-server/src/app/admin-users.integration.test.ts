@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
@@ -421,13 +421,19 @@ describe('the admin API account operations (#1322, real containers)', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(sent).toHaveLength(1);
 
-    // The database holds the token's hash, never the token.
+    // The database holds the SHA-256 of the token's bytes, never the token.
     const { rows: stored } = await app().dbPool.query<{ hash: string }>(
-      "SELECT encode(token_hash, 'base64') AS hash FROM user_invitations WHERE user_id = $1",
+      "SELECT encode(token_hash, 'hex') AS hash FROM user_invitations WHERE user_id = $1",
       [user.id]
     );
-    expect(stored).toHaveLength(1);
-    expect(stored[0]?.hash).not.toContain(token);
+    expect(stored).toEqual([
+      { hash: createHash('sha256').update(Buffer.from(token, 'base64url')).digest('hex') },
+    ]);
+    const { rows: anywhere } = await app().dbPool.query<{ row: string }>(
+      'SELECT row_to_json(i)::text AS row FROM user_invitations i WHERE user_id = $1',
+      [user.id]
+    );
+    expect(anywhere[0]?.row).not.toContain(token);
 
     // No answer, event, audit row or log line carries the link.
     const read = await send('GET', accountPath(realm.id, user.id), editor.token);

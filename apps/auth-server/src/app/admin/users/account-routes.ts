@@ -86,30 +86,47 @@ const time = (what: string) =>
     .optional()
     .meta({ description: `${what}, RFC 3339.` });
 
-const listQuery = pageQuerySchema.extend({
-  q: z.string().min(1).max(255).optional().meta({
-    description:
-      'Only the accounts whose first or last name, password identifier or invitation address holds this text, case ignored, and the account whose id it is; % and _ match themselves. It finds accounts for an admin: nothing the server decides is matched by it.',
-  }),
-  enabled: z.enum(['true', 'false']).optional().meta({
-    description: 'Only enabled, or only disabled, accounts.',
-  }),
-  attribute: z.string().min(1).max(255).optional().meta({
-    description: 'Only the accounts that hold an attribute of this key, from any source.',
-  }),
-  attributeValue: z.string().min(1).max(1024).optional().meta({
-    description: 'With attribute: only the accounts whose attribute of that key holds this value.',
-  }),
-  role: z.uuid().optional().meta({ description: 'Only the accounts that hold this realm role.' }),
-  credentialType: z.string().min(1).max(64).optional().meta({
-    description:
-      'Only the accounts that hold a credential of this provider type (password, webauthn, totp, …), disabled or not.',
-  }),
-  createdAfter: time('Only the accounts created at or after this time'),
-  createdBefore: time('Only the accounts created before this time'),
-  lastSignInAfter: time('Only the accounts last signed in at or after this time'),
-  lastSignInBefore: time('Only the accounts last signed in before this time'),
-});
+/**
+ * A filter's text: no control character, which Postgres refuses in a text
+ * parameter (a NUL) and no name or attribute holds.
+ */
+const filterText = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((value) => !/\p{Cc}/u.test(value), { message: 'A filter holds no control character' });
+
+export const adminUserListQuerySchema = pageQuerySchema
+  .extend({
+    q: filterText(255).optional().meta({
+      description:
+        'Only the accounts whose first or last name, password identifier or invitation address holds this text, case ignored, and the account whose id it is; % and _ match themselves. It finds accounts for an admin: nothing the server decides is matched by it.',
+    }),
+    enabled: z.enum(['true', 'false']).optional().meta({
+      description: 'Only enabled, or only disabled, accounts.',
+    }),
+    attribute: filterText(255).optional().meta({
+      description: 'Only the accounts that hold an attribute of this key, from any source.',
+    }),
+    attributeValue: filterText(1024).optional().meta({
+      description:
+        'With attribute: only the accounts whose attribute of that key holds this value.',
+    }),
+    role: z.uuid().optional().meta({ description: 'Only the accounts that hold this realm role.' }),
+    credentialType: filterText(64).optional().meta({
+      description:
+        'Only the accounts that hold a credential of this provider type (password, webauthn, totp, …), disabled or not.',
+    }),
+    createdAfter: time('Only the accounts created at or after this time'),
+    createdBefore: time('Only the accounts created before this time'),
+    lastSignInAfter: time('Only the accounts last signed in at or after this time'),
+    lastSignInBefore: time('Only the accounts last signed in before this time'),
+  })
+  .refine((query) => query.attributeValue === undefined || query.attribute !== undefined, {
+    message: 'attributeValue narrows attribute: name the attribute too',
+    path: ['attributeValue'],
+  });
 
 const userPageSchema = pageSchema(adminUserSchema).meta({ id: 'AdminUserPage' });
 
@@ -182,7 +199,7 @@ type UserRow = Awaited<
   ReturnType<FastifyInstance['repositories']['users']['pageForAdmin']>
 >[number];
 
-function filterOf(query: z.infer<typeof listQuery>): UserFilter {
+function filterOf(query: z.infer<typeof adminUserListQuerySchema>): UserFilter {
   const at = (value: string | undefined) => (value === undefined ? undefined : Date.parse(value));
   return {
     ...(query.q === undefined ? {} : { search: query.q }),
@@ -326,7 +343,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
           "The realm's accounts, newest first, one page at a time, each with its credentials (never a secret) and its invitation (never its link). The filters narrow the list and may be combined; a cursor reads on from where the page before it ended. It needs users.read.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
-        querystring: listQuery,
+        querystring: adminUserListQuerySchema,
         response: { 200: userPageSchema },
       },
     },
