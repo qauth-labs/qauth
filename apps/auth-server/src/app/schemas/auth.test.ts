@@ -33,8 +33,8 @@ describe('logoutHeadersSchema', () => {
 /**
  * An email address is at most 254 characters (RFC 5321 §4.5.3.1.3: a path is
  * at most 256 octets, angle brackets included). It was unbounded on every
- * route that takes one: a refused sign-in wrote the whole address to
- * `audit_logs`, and resend-verification used it as a Redis key.
+ * route that takes one: a refused sign-in wrote the whole address to the old
+ * audit table, and resend-verification used it as a Redis key.
  */
 describe.each([
   ['registerSchema', registerSchema, { password: 'correct horse battery staple' }],

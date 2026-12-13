@@ -2,7 +2,8 @@
  * Per-agent action audit helpers (ADR-007 §2, issue #186).
  *
  * Turns the RFC 8693 `act` (actor) delegation chain into an accountable,
- * queryable record on `audit_logs`. These helpers extract ONLY public client
+ * queryable record: the actor and delegation chain of an event in the event
+ * store (`emitUserEvent`). These helpers extract ONLY public client
  * identifiers from the chain — never any token, secret, or subject material —
  * so the resulting audit fields are safe to persist and to surface in a future
  * developer-portal "agent activity" view.
@@ -69,9 +70,9 @@ export function flattenActChain(
 }
 
 /**
- * Convenience: the flattened chain as an `audit_logs.delegation_chain` value —
- * the array when non-empty, or `null` when there was no delegation (keeps the
- * column NULL for ordinary, non-delegated entries rather than `[]`).
+ * Convenience: the flattened chain as an event actor's `delegationChain` —
+ * the array when non-empty, or `null` when there was no delegation (an
+ * ordinary, non-delegated event names no chain rather than `[]`).
  */
 export function delegationChainColumn(act: ActClaim | undefined): string[] | null {
   const chain = flattenActChain(act);

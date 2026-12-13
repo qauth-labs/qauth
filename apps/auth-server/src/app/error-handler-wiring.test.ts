@@ -737,7 +737,7 @@ describe('assembled app — an oversized request array is one issue, not one per
 });
 
 describe('assembled app — an over-long email is refused before any handler stores it', () => {
-  // A refused sign-in wrote the address to `audit_logs`, and resend-verification
+  // A refused sign-in wrote the address to the old audit table, and resend-verification
   // made it a Redis key, both at the size the caller chose.
   const longAddress = `${'a'.repeat(100_000)}@example.com`;
 

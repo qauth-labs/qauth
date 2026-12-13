@@ -107,8 +107,8 @@ describe('isSafeReturnTo — characters the URL parser discards before parsing',
 });
 
 describe('isSafeReturnTo — length', () => {
-  // A value this accepts is written to `audit_logs` on sign-in and into the
-  // wallet-login flow record in Redis. The longest legitimate value is the
+  // A value this accepts is written into the wallet-login flow record in Redis.
+  // The longest legitimate value is the
   // inline authorize URL the login bounce falls back to, which the
   // pending-authorization stash caps at 16 KiB.
   const atBound = `/oauth/authorize?state=${'a'.repeat(16 * 1024 - '/oauth/authorize?state='.length)}`;

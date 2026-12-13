@@ -118,8 +118,8 @@ export const OAUTH_URI_PARAM_MAX_LENGTH = 2048;
  * Server-issued identifiers are UUIDs and `oauth_clients.client_id` holds 255
  * characters, but a Client ID Metadata Document `client_id` is an https URL,
  * which the CIMD document schema caps at 2048 (`helpers/cimd.ts`). The value is
- * written to `audit_logs` when it is refused and parsed as a URL on the CIMD
- * path, so it is bounded before either happens.
+ * read before any client is found and parsed as a URL on the CIMD path, so it
+ * is bounded before either happens.
  */
 export const OAUTH_CLIENT_ID_MAX_LENGTH = 2048;
 
@@ -171,8 +171,8 @@ export const PENDING_AUTHORIZATION_MAX_URL_BYTES = 16 * 1024;
 /**
  * Longest `return_to` the sign-in surfaces accept (`isSafeReturnTo`).
  *
- * The value is written to `audit_logs` on a successful sign-in and into the
- * wallet-login flow record in Redis. The longest legitimate value is the inline
+ * The value is written into the wallet-login flow record in Redis. The longest
+ * legitimate value is the inline
  * authorize URL the login bounce falls back to when the pending-authorization
  * stash is unavailable, and that URL is capped at
  * {@link PENDING_AUTHORIZATION_MAX_URL_BYTES}.
@@ -183,9 +183,9 @@ export const RETURN_TO_MAX_LENGTH = PENDING_AUTHORIZATION_MAX_URL_BYTES;
  * Longest email address accepted in a request: 254 characters.
  *
  * RFC 5321 §4.5.3.1.3 caps a path at 256 octets including its angle brackets,
- * so no deliverable mailbox is longer. The address reaches `audit_logs` when a
- * sign-in is refused and a Redis key on resend-verification, both before any
- * account lookup, so it is bounded before either happens.
+ * so no deliverable mailbox is longer. The address becomes a Redis key on
+ * resend-verification before any account lookup, so it is bounded before that
+ * happens.
  */
 export const EMAIL_MAX_LENGTH = 254;
 

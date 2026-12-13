@@ -106,7 +106,7 @@ export type ResendVerificationResponse = z.infer<typeof resendVerificationRespon
  * Login request schema
  */
 export const loginSchema = z.object({
-  // A refused sign-in writes the address to `audit_logs`, so it is bounded.
+  // The address is read before any account lookup, so it is bounded.
   email: boundedEmail('Invalid email format'),
   // Bounded like registration: Argon2id verification hashes every byte, so an
   // unbounded field is attacker-sized CPU work on the login path too.

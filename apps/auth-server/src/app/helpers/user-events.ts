@@ -160,8 +160,8 @@ export function userEventFor<Type extends RegisteredEventType>(
 /**
  * Record a user event in the event store (ADR-019 Decision 8, issue #458):
  * the one way the auth server records what a person or a client did. It
- * replaces the writes to `audit_logs`, which stays in place, read-only, until
- * a later release drops it.
+ * replaced the writes to the audit table of the releases before 0.2, which
+ * QAuth 1.0 drops (#1224).
  *
  * It fills what every event of a request carries (see {@link userEventFor}):
  * the realm (the handler's, else the request's), the request, the

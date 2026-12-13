@@ -899,7 +899,7 @@ describe('UI /ui/login — return_to open-redirect guard', () => {
 });
 
 describe('UI /ui/login — the email field is bounded', () => {
-  // A refused sign-in once wrote the address to `audit_logs`, and with no bound
+  // A refused sign-in once wrote the address to the old audit table, and with no bound
   // one anonymous request stored a 1 MiB row; the refusal page still renders it
   // back. RFC 5321 caps an address at 254.
   it('the form schema refuses an address longer than 254 characters', async () => {

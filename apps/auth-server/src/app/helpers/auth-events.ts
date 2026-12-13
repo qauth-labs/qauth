@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 
 /**
- * Auth event names emitted to the structured logger (#124, #125). Kept aligned
- * with the database `audit_logs` event vocabulary so log lines and audit rows
- * can be cross-referenced.
+ * Auth event names emitted to the structured logger (#124, #125): the names the
+ * audit rows of the releases before 0.2 carried. `LEGACY_EVENT_MAP`
+ * (`@qauth-labs/shared-events`) maps them to the event types the event store
+ * records, so a log line and its event can be cross-referenced.
  */
 export type AuthEventName =
   | 'user.login.success'

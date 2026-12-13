@@ -297,7 +297,7 @@ describe('userinfo and logout refuse a token whose subject is not a user (real c
 
   /**
    * `/auth/logout` had the same failure audit: it wrote the token's `sub` into
-   * `audit_logs.user_id` before knowing a user owned it. A first-party token
+   * the old audit table's `user_id` before knowing a user owned it. A first-party token
    * outlives a deleted account, and its logout then failed the insert with
    * 23503 and answered 500 instead of the refusal. The event that replaced
    * the row has no foreign key, and names only a user the lookup confirmed.

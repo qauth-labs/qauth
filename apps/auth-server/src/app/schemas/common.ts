@@ -83,9 +83,9 @@ const CLIENT_ID_CHARACTERS = /^[\x20-\x7E]*$/;
  * `client_id` as a request parameter: 1 to {@link OAUTH_CLIENT_ID_MAX_LENGTH}
  * characters of RFC 6749 VSCHAR, the length checked first.
  *
- * Bounded like every other pre-authentication string: a refused `client_id` is
- * written to `audit_logs`, and an unknown one is parsed as a URL on the Client
- * ID Metadata Document path, where a long non-ASCII host is expensive. 2048
+ * Bounded like every other pre-authentication string: it is read before any
+ * client is found, and an unknown one is parsed as a URL on the Client ID
+ * Metadata Document path, where a long non-ASCII host is expensive. 2048
  * leaves room for a CIMD URL `client_id`.
  */
 export const clientIdParamSchema = z
@@ -99,9 +99,9 @@ export const clientIdParamSchema = z
  * {@link EMAIL_MAX_LENGTH} (254) characters, the length checked first.
  *
  * `z.email()` alone has no length bound, and its format check runs before any
- * `.max()` chained onto it. A refused sign-in writes the address to
- * `audit_logs`, and resend-verification counts it in Redis, both before any
- * account lookup, so the address was stored at whatever size the caller chose.
+ * `.max()` chained onto it. Resend-verification counts the address in Redis
+ * before any account lookup, so it was stored at whatever size the caller
+ * chose.
  */
 export function boundedEmail(message?: string) {
   return z.string().max(EMAIL_MAX_LENGTH, { abort: true }).check(z.email(message));
