@@ -31,6 +31,11 @@
     "clients.security",
     "resourceServers.read",
     "resourceServers.security",
+    "roles.read",
+    "roles.write",
+    "roles.security",
+    "groups.read",
+    "groups.security",
     "webhooks.read",
     "webhooks.security",
     "events.read",
@@ -395,6 +400,76 @@
       }
     },
     "resourceServers.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "roles.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "roles.write": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "write"
+          ]
+        }
+      }
+    },
+    "roles.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "groups.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "groups.security": {
       "type": "object",
       "required": [
         "class"

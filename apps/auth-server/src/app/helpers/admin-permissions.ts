@@ -432,6 +432,41 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       'Register, change and delete a resource server of a realm: its scopes, their consent texts and who may ask for them decide what a token for it asserts (#1087).',
   }),
   definePermission({
+    id: 'roles.read',
+    class: 'read',
+    resource: 'roles',
+    description:
+      'List and read the roles of a realm, realm roles and client roles, and read what an account holds, directly and through its groups (#1324).',
+  }),
+  definePermission({
+    id: 'roles.write',
+    class: 'write',
+    resource: 'roles',
+    description:
+      'Create a realm role or a client role of a client of the realm: a role no account holds asserts nothing in a token (#1324).',
+  }),
+  definePermission({
+    id: 'roles.security',
+    class: 'security',
+    resource: 'roles',
+    description:
+      'Change and delete a role, and assign a role to an account or take it away: a role an account holds reaches its tokens as a claim (#1324).',
+  }),
+  definePermission({
+    id: 'groups.read',
+    class: 'read',
+    resource: 'groups',
+    description:
+      'List and read the groups of a realm, with their attributes and the roles they carry, and list their members (#1324).',
+  }),
+  definePermission({
+    id: 'groups.security',
+    class: 'security',
+    resource: 'groups',
+    description:
+      'Create, change and delete a group, make it carry a role or stop, and add or remove its members: a group and its roles reach its members’ tokens as claims, and a default group decides what every new account holds (#1324).',
+  }),
+  definePermission({
     id: 'webhooks.read',
     class: 'read',
     resource: 'webhooks',

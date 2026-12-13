@@ -766,14 +766,20 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `${ADR_019}, #1087`,
     'Remove a resource server and its audience, so its scopes are no longer bound to it.'
   ),
-  reserve('roles.create', ['token-content'], `${ADR_019}, #683`, 'Define a realm role.'),
+  // `roles.create` is a write (#1324): a role no account holds asserts
+  // nothing in a token. Its changes, its deletion and its assignment are not.
   reserve(
     'roles.update',
     ['token-content'],
-    `${ADR_019}, #683`,
-    'Change a realm role, its name or composites.'
+    `${ADR_019}, #683, #1324`,
+    'Change a role, realm or client role: its name, which a mapper carries into tokens.'
   ),
-  reserve('roles.delete', ['token-content'], `${ADR_019}, #683`, 'Delete a realm role.'),
+  reserve(
+    'roles.delete',
+    ['token-content'],
+    `${ADR_019}, #683, #1324`,
+    'Delete a role, realm or client role, with every assignment of it.'
+  ),
   reserve('groups.create', ['token-content'], `${ADR_019}, #683`, 'Define a group.'),
   reserve('groups.update', ['token-content'], `${ADR_019}, #683`, 'Change a group.'),
   reserve('groups.delete', ['token-content'], `${ADR_019}, #683`, 'Delete a group.'),
@@ -781,13 +787,13 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     'groups.roles.assign',
     ['token-content'],
     `${ADR_019}, #683`,
-    "Map a realm role to a group, so the group's members hold it."
+    "Make a group carry a role, realm or client role, so the group's members hold it."
   ),
   reserve(
     'groups.roles.remove',
     ['token-content'],
     `${ADR_019}, #683`,
-    'Remove a realm role from a group.'
+    'Make a group stop carrying a role.'
   ),
   reserve(
     'users.roles.assign',

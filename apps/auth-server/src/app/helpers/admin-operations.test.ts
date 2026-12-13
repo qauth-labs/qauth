@@ -1322,8 +1322,13 @@ describe('the reserved security cases (#508)', () => {
   // M3: the operations the security review found missing.
   it('reserves roles, groups, admin-set credentials and client secret rotation', () => {
     const effectsOf = (id: string) => RESERVED_OPERATIONS.find((entry) => entry.id === id)?.effects;
+    // Creating a role is a write (#1324): a role no account holds asserts
+    // nothing in a token. Changing, deleting and assigning one are not.
+    expect(effectsOf('roles.create')).toBeUndefined();
+    expect(ADMIN_OPERATIONS.find((operation) => operation.id === 'roles.create')?.class).toBe(
+      'write'
+    );
     for (const id of [
-      'roles.create',
       'roles.update',
       'roles.delete',
       'groups.create',
@@ -1331,6 +1336,10 @@ describe('the reserved security cases (#508)', () => {
       'groups.delete',
       'groups.roles.assign',
       'groups.roles.remove',
+      'groups.members.add',
+      'groups.members.remove',
+      'users.roles.assign',
+      'users.roles.remove',
       'clients.secret.rotate',
       'clients.registrationToken.rotate',
     ]) {
