@@ -113,12 +113,14 @@ describe('createEmailProvider', () => {
     });
     expect(nodemailer.createTransport).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        host: '93.184.216.34',
-        servername: 'smtp.example.com',
-        port: 587,
-        secure: false,
-        requireTLS: true,
-        auth: { user: 'mailer', pass: PASSWORD_A },
+        options: expect.objectContaining({
+          host: '93.184.216.34',
+          servername: 'smtp.example.com',
+          port: 587,
+          secure: false,
+          requireTLS: true,
+          auth: { user: 'mailer', pass: PASSWORD_A },
+        }),
       })
     );
   });
@@ -437,6 +439,71 @@ describe('createRealmMailService (#529)', () => {
     expect(built).toHaveLength(3);
     await service.sendAccountExistsEmail('r2', 'a@example.com');
     expect(built).toHaveLength(4);
+  });
+
+  it("logs the key exchange of each realm's SMTP relay, naming the realm (#1210)", async () => {
+    const { source } = fakeSource({
+      [REALM_A]: {
+        version: 1,
+        mail: smtp('smtp-a.example.com'),
+        secrets: { 'mail.smtp.password': PASSWORD_A },
+      },
+      [REALM_B]: {
+        version: 1,
+        mail: smtp('smtp-b.example.com'),
+        secrets: { 'mail.smtp.password': PASSWORD_B },
+      },
+    });
+    /** A connected TLS socket, as far as the recorder reads one. */
+    const socketWith = (name: string) => ({
+      pending: false,
+      getEphemeralKeyInfo: () => ({ type: 'ECDH', name, size: 253 }),
+    });
+    const groups: Record<string, string> = {
+      'smtp-a.example.com': 'X25519MLKEM768',
+      'smtp-b.example.com': 'X25519',
+    };
+    // Each mail's connection hands its socket to the provider's recorder.
+    const createProvider = vi.fn(
+      (transport: MailTransport, recordKeyExchange?: (socket: unknown) => void): EmailProvider => ({
+        async sendEmail() {
+          if (transport.provider === 'smtp')
+            recordKeyExchange?.(socketWith(groups[transport.host]));
+          return { success: true, messageId: 'sent' };
+        },
+      })
+    );
+    const keyExchangeLog = { info: vi.fn(), warn: vi.fn() };
+    const service = createRealmMailService({ source, createProvider, keyExchangeLog });
+
+    await service.sendAccountExistsEmail(REALM_A, 'a@example.com');
+    await service.sendAccountExistsEmail(REALM_A, 'a@example.com');
+    await service.sendAccountExistsEmail(REALM_B, 'b@example.com');
+
+    // The first connection of a sender is logged, the same answer again is not.
+    expect(keyExchangeLog.info.mock.calls).toEqual([
+      [`SMTP relay of realm ${REALM_A}: TLS key exchange X25519MLKEM768, hybrid post-quantum`],
+    ]);
+    expect(keyExchangeLog.warn).toHaveBeenCalledTimes(1);
+    expect(keyExchangeLog.warn.mock.calls[0]?.[0]).toMatch(
+      new RegExp(`^SMTP relay of realm ${REALM_B}: TLS key exchange X25519, classical only`)
+    );
+    // The line names the realm, never the relay's address or a secret.
+    for (const [line] of [...keyExchangeLog.info.mock.calls, ...keyExchangeLog.warn.mock.calls]) {
+      expect(line).not.toContain('smtp-a.example.com');
+      expect(line).not.toContain('smtp-b.example.com');
+      expect(line).not.toContain(PASSWORD_A);
+      expect(line).not.toContain(PASSWORD_B);
+    }
+
+    // Without a log, the provider gets no recorder.
+    createProvider.mockClear();
+    await createRealmMailService({ source, createProvider }).sendAccountExistsEmail(
+      REALM_A,
+      'a@example.com'
+    );
+    expect(createProvider).toHaveBeenCalledWith(expect.objectContaining({ provider: 'smtp' }));
+    expect(createProvider.mock.calls[0]).toHaveLength(1);
   });
 
   it('never puts a secret in a result or an error when the transport fails', async () => {

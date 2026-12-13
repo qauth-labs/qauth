@@ -8,6 +8,7 @@ import {
   type SmtpConnectionPolicy,
   STRICT_SMTP_CONNECTION_POLICY,
 } from '../smtp-destination';
+import { SmtpConnectionTransport } from './smtp-connection-transport';
 
 /**
  * SMTP email provider implementation.
@@ -20,6 +21,10 @@ import {
  * cannot point the connection anywhere else. A connection that starts
  * without TLS (`secure: false`) must be upgraded with STARTTLS unless the
  * operator allows plaintext (`SMTP_ALLOW_PLAINTEXT`).
+ *
+ * Each connection's socket goes to `config.recordKeyExchange` once its
+ * session is set up, after STARTTLS too (#1210), so the key exchange the
+ * relay negotiated is logged.
  */
 export class SmtpEmailProvider implements EmailProvider {
   private readonly defaultFrom?: string;
@@ -33,24 +38,28 @@ export class SmtpEmailProvider implements EmailProvider {
   /** The transport of one mail, to the address its host resolves to now. */
   private async transporter(): Promise<Transporter> {
     const { address, servername } = await resolveSmtpDestination(this.config.host, this.connection);
-    return nodemailer.createTransport({
-      host: address,
-      port: this.config.port,
-      secure: this.config.secure,
-      auth: this.config.auth,
-      // A connection that starts in the clear must become TLS, unless the
-      // operator allows a plaintext relay; a realm setting never can.
-      requireTLS: this.config.secure ? false : !this.connection.allowPlaintext,
-      ...(servername === undefined ? {} : { servername }),
-      // The certificate is checked, against the host name when it is one,
-      // and the key exchange prefers the hybrid post-quantum X25519MLKEM768
-      // (#1188), whether TLS starts at once or after STARTTLS.
-      tls: {
-        rejectUnauthorized: true,
-        ecdhCurve: PREFERRED_TLS_GROUPS,
+    const transport = new SmtpConnectionTransport(
+      {
+        host: address,
+        port: this.config.port,
+        secure: this.config.secure,
+        auth: this.config.auth,
+        // A connection that starts in the clear must become TLS, unless the
+        // operator allows a plaintext relay; a realm setting never can.
+        requireTLS: this.config.secure ? false : !this.connection.allowPlaintext,
         ...(servername === undefined ? {} : { servername }),
+        // The certificate is checked, against the host name when it is one,
+        // and the key exchange prefers the hybrid post-quantum X25519MLKEM768
+        // (#1188), whether TLS starts at once or after STARTTLS.
+        tls: {
+          rejectUnauthorized: true,
+          ecdhCurve: PREFERRED_TLS_GROUPS,
+          ...(servername === undefined ? {} : { servername }),
+        },
       },
-    });
+      this.config.recordKeyExchange
+    );
+    return nodemailer.createTransport(transport);
   }
 
   /**

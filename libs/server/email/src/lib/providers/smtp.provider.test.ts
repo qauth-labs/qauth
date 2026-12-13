@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailOptions, SmtpProviderConfig } from '../../types';
+import { SmtpConnectionTransport } from './smtp-connection-transport';
 import { SmtpEmailProvider } from './smtp.provider';
 
 // Mock nodemailer
@@ -27,6 +28,12 @@ describe('SmtpEmailProvider', () => {
   let lookup: ReturnType<typeof vi.fn<(hostname: string) => Promise<{ address: string }[]>>>;
   const createTransport = () =>
     (nodemailer as unknown as { createTransport: ReturnType<typeof vi.fn> }).createTransport;
+  /** The options of the transport the provider built last. */
+  const transportOptions = () => {
+    const transport: unknown = createTransport().mock.lastCall?.[0];
+    expect(transport).toBeInstanceOf(SmtpConnectionTransport);
+    return (transport as SmtpConnectionTransport).options;
+  };
 
   const message: EmailOptions = { to: 'user@example.com', subject: 'Hi', text: 'Body' };
 
@@ -65,7 +72,8 @@ describe('SmtpEmailProvider', () => {
     expect((await provider.sendEmail(message)).success).toBe(true);
 
     expect(lookup).toHaveBeenCalledWith('smtp.example.com');
-    expect(createTransport()).toHaveBeenCalledWith({
+    expect(createTransport()).toHaveBeenCalledTimes(1);
+    expect(transportOptions()).toEqual({
       host: PUBLIC_ADDRESS,
       port: 587,
       secure: false,
@@ -85,13 +93,11 @@ describe('SmtpEmailProvider', () => {
       ...config,
       connection: { ...config.connection!, allowPlaintext: true },
     }).sendEmail(message);
-    expect(createTransport()).toHaveBeenLastCalledWith(
-      expect.objectContaining({ requireTLS: false })
-    );
+    expect(transportOptions()).toEqual(expect.objectContaining({ requireTLS: false }));
 
     // Implicit TLS needs no STARTTLS.
     await new SmtpEmailProvider({ ...config, secure: true, port: 465 }).sendEmail(message);
-    expect(createTransport()).toHaveBeenLastCalledWith(
+    expect(transportOptions()).toEqual(
       expect.objectContaining({ secure: true, requireTLS: false })
     );
   });
@@ -130,9 +136,7 @@ describe('SmtpEmailProvider', () => {
 
     await new SmtpEmailProvider(config).sendEmail(message);
 
-    expect(createTransport()).toHaveBeenCalledWith(
-      expect.objectContaining({ host: PUBLIC_ADDRESS })
-    );
+    expect(transportOptions()).toEqual(expect.objectContaining({ host: PUBLIC_ADDRESS }));
   });
 
   it("reaches a private address of a host on the operator's list, never a metadata one", async () => {
@@ -143,7 +147,7 @@ describe('SmtpEmailProvider', () => {
     };
     lookup.mockResolvedValue([{ address: '10.0.0.25' }]);
     expect((await new SmtpEmailProvider(allowed).sendEmail(message)).success).toBe(true);
-    expect(createTransport()).toHaveBeenLastCalledWith(
+    expect(transportOptions()).toEqual(
       expect.objectContaining({ host: '10.0.0.25', servername: 'relay.internal' })
     );
 
@@ -151,7 +155,7 @@ describe('SmtpEmailProvider', () => {
     expect(
       (await new SmtpEmailProvider({ ...allowed, host: '127.0.0.1' }).sendEmail(message)).success
     ).toBe(true);
-    expect(createTransport()).toHaveBeenLastCalledWith(
+    expect(transportOptions()).toEqual(
       expect.objectContaining({
         host: '127.0.0.1',
         tls: {
