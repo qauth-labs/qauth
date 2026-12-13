@@ -83,6 +83,13 @@ export {
   TOTP_LADDER_POLICY,
 } from './lib/ladder';
 export {
+  checkNewPassword,
+  checkPasswordPolicy,
+  type NewPasswordPorts,
+  type NewPasswordVerdict,
+  readPasswordMinLength,
+} from './lib/new-password';
+export {
   type AccountDirectory,
   type AccountRegistration,
   type AccountRegistrations,
