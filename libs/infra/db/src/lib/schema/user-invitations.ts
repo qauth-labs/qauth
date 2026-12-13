@@ -17,9 +17,9 @@ import { bytea } from './sql-helpers';
  * contact address and `users.links.copy` returns one, once, to the admin who
  * asked (#1323); each replaces the row, so an account holds one live link at
  * most. The person sets up an account that holds no password through that
- * link, at the Interaction API's `account_setup` step (#1388), which
- * redeems it once; a link of an account that holds a password (a reset) has
- * no step yet.
+ * link, at the Interaction API's `account_setup` step (#1388), or chooses a
+ * new password for an account that holds one (a reset); either redeems it
+ * once.
  *
  * - `address` is the contact address of an account that holds no password:
  *   the only address a set-up link of such an account goes to. It is stored
@@ -49,8 +49,8 @@ import { bytea } from './sql-helpers';
  * it only through `users_issue_setup_link` and removes it only through
  * `users_change_password_identifier` (migration 0100, #1323). The web role
  * reads whether a token may still be redeemed and redeems it only through
- * `user_invitations_find_redeemable` and `user_invitations_redeem`
- * (migration 0101, #1388). No role holds `INSERT`, `UPDATE` or `DELETE` on
+ * `user_invitations_find_redeemable`, `user_invitations_redeem` and
+ * `user_invitations_redeem_reset` (migration 0101, #1388). No role holds `INSERT`, `UPDATE` or `DELETE` on
  * the table.
  */
 export const userInvitations = pgTable(

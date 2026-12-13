@@ -87,6 +87,7 @@ export {
   type RequiredAction,
   RESET_NOT_ALLOWED,
   type ResetMail,
+  resetOwesFactorBeyondPassword,
   retryAfterSeconds,
   ROUND_LIMIT_POLICY,
   type RoundAnswer,

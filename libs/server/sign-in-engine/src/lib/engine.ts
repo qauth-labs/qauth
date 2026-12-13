@@ -44,9 +44,11 @@ import {
 import {
   factorStrength,
   FIRST_FACTOR_STRENGTH,
+  holdsFactorBeyondPassword,
   isNewFactor,
   provenFactorStrength,
   provesMfa,
+  resetOwesFactorBeyondPassword,
   secondFactorRequired,
   settledAccount,
   strongestBoundFactor,
@@ -1841,7 +1843,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     };
     /** Whether the account has a factor beyond its password: a second factor or a passkey, disabled or not. */
     const boundBeyondPassword = (current: SignInAccount): boolean =>
-      current.factors.some((factor) => factor.type !== 'password');
+      holdsFactorBeyondPassword(current);
     /**
      * The account as the rules that guard it against its password read it
      * (#1064; ADR-017 Decision 8, amended 2026-11-12): its factors that are
@@ -3038,7 +3040,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // recovery code stands in either: its binding may have shown the set
       // to whoever bound it.
       const guarded = settled(account);
-      if (boundBeyondPassword(guarded) && !provedSettledBeyondPassword(account)) {
+      if (
+        resetOwesFactorBeyondPassword(account, clock.now()) &&
+        !provedSettledBeyondPassword(account)
+      ) {
         const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
         const needed: Offerable[] = [...handlers.secondFactors, ...handlers.firstFactors].filter(
           (handler) =>

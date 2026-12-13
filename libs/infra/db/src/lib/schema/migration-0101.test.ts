@@ -22,6 +22,7 @@ const MIGRATION_IDX = 101;
 const SIGNATURES = {
   user_invitations_find_redeemable: '"user_invitations_find_redeemable"(uuid, bytea, bigint)',
   user_invitations_redeem: '"user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid)',
+  user_invitations_redeem_reset: '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)',
 } as const;
 
 interface JournalEntry {
@@ -136,6 +137,25 @@ describe('migration 0101 (the redemption of a set-up link)', () => {
       'g."user_id" = u."id" AND g."revoked_at" IS NULL',
       'c."id" IS DISTINCT FROM p_new_credential_id',
       `(c."provider_type" = 'password' OR i."delivery" = 'mail')`,
+    ]) {
+      expect(redeem, condition).toContain(condition);
+    }
+    expect(redeem).toContain('SET "used_at" = p_now');
+  });
+
+  it('redeems a reset once, an enabled person’s account, with the password the caller replaced', () => {
+    const redeem = functionNamed('user_invitations_redeem_reset');
+    for (const condition of [
+      'i."id" = p_link_id',
+      'i."realm_id" = p_realm_id',
+      'i."user_id" = p_user_id',
+      'i."used_at" IS NULL',
+      'i."expires_at" > p_now',
+      'AND u."enabled"',
+      'NOT u."is_service_account"',
+      'g."user_id" = u."id" AND g."revoked_at" IS NULL',
+      'c."id" = p_password_credential_id',
+      `c."provider_type" = 'password'`,
     ]) {
       expect(redeem, condition).toContain(condition);
     }

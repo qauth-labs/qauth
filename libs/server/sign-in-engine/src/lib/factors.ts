@@ -49,6 +49,26 @@ export function settledAccount(account: SignInAccount, now: number): SignInAccou
   });
 }
 
+/**
+ * Whether the account holds a factor beyond its password: a passkey or a
+ * second factor, disabled or not (a disabled factor still counts as bound).
+ */
+export function holdsFactorBeyondPassword(account: SignInAccount): boolean {
+  return account.factors.some((factor) => factor.type !== 'password');
+}
+
+/**
+ * Whether a reset of the account's password must prove another factor first
+ * (ADR-017 Decision 8, amended 2026-11-12; #1064): the account holds a
+ * factor beyond its password that is not new at `now`. A mailbox alone, an
+ * email code or a mailed link, never stands in for one. The engine's own
+ * reset reads this, and so does every other path that replaces a password
+ * on a mailbox's word alone.
+ */
+export function resetOwesFactorBeyondPassword(account: SignInAccount, now: number): boolean {
+  return holdsFactorBeyondPassword(settledAccount(account, now));
+}
+
 /** The strength of one factor type: 0 for a factor the downgrade rule does not rank. */
 export function factorStrength(factor: FactorType | undefined): number {
   return factor === undefined ? 0 : (FIRST_FACTOR_STRENGTH[factor] ?? 0);

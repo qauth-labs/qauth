@@ -764,7 +764,11 @@ export default async function (fastify: FastifyInstance) {
   // page starts it. Its engines' mail registers a hook, so its tasks are
   // made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
-  const setup: AccountSetupDependencies = { passwords: serverPasswordPorts(fastify) };
+  // A reset through a link (#1388) writes through the engines' reset.
+  const setup: AccountSetupDependencies = {
+    passwords: serverPasswordPorts(fastify),
+    resets: engines.linkResets,
+  };
 
   // The module's own body parsers: JSON and a plain form post, nothing else
   // (another media type is 415). Each keeps the body's size for the bound of

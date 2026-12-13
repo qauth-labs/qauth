@@ -47,8 +47,10 @@ export {
 export {
   factorStrength,
   FIRST_FACTOR_STRENGTH,
+  holdsFactorBeyondPassword,
   provenFactorStrength,
   provesMfa,
+  resetOwesFactorBeyondPassword,
   secondFactorRequired,
   strongestBoundFactor,
   UPSTREAM_STRENGTH,

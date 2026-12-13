@@ -119,6 +119,10 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
             | Record<string, unknown>
             | undefined
       ),
+      redeemResetLink: vi.fn(
+        async () =>
+          ({ id: LINK_ID, delivery: redeemable.delivery }) as Record<string, unknown> | undefined
+      ),
     },
     userCredentials: {
       findAllByUserId: vi.fn(async () => [] as Record<string, unknown>[]),
@@ -131,7 +135,11 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
       findVerifiedByUserIdAndKey: vi.fn(async () => [] as Record<string, unknown>[]),
     },
     events: { emit: vi.fn(async () => 'event-id') },
-    adminGrants: { recordSecurityChange: vi.fn(async () => 0) },
+    adminGrants: {
+      recordSecurityChange: vi.fn(async () => 0),
+      listLive: vi.fn(async () => [] as unknown[]),
+    },
+    userRequiredActions: { listForUser: vi.fn(async () => [] as unknown[]) },
   };
   const fastify = {
     passkeySignIn,
@@ -324,7 +332,7 @@ describe('opening a set-up link (startAccountSetup)', () => {
       TOKEN,
     ],
     [
-      'an account that holds a password',
+      'an account whose password names no address',
       (server) =>
         server.repositories.userCredentials.findAllByUserId.mockResolvedValue([
           { realmId: REALM_ID, providerType: 'password' },
@@ -651,6 +659,216 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       /account set-up/
     );
     expect(server.repositories.userCredentials.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('a reset link: an account that holds a password', () => {
+  const RESET_ADDRESS = 'ada@example.com';
+  const NOW = Date.now();
+  const password = {
+    id: CREDENTIAL_ID,
+    userId: USER_ID,
+    realmId: REALM_ID,
+    providerType: 'password',
+    externalSub: RESET_ADDRESS,
+    credentialData: { password_hash: 'old-hash', email_verified: true },
+  };
+  const passkey = (newUntil: number | null = null) => ({
+    id: OTHER_USER_ID,
+    userId: USER_ID,
+    realmId: REALM_ID,
+    providerType: 'webauthn',
+    credentialData: {},
+    newUntil,
+  });
+  const totp = {
+    id: OTHER_USER_ID,
+    userId: USER_ID,
+    realmId: REALM_ID,
+    providerType: 'totp',
+    credentialData: {},
+    newUntil: null,
+  };
+  const serverWith = (delivery: 'mail' | 'copy', credentials: Record<string, unknown>[]) => {
+    const server = fakeServer({ delivery, address: null });
+    server.repositories.userCredentials.findAllByUserId.mockResolvedValue(credentials);
+    return server;
+  };
+  const start = (server: ReturnType<typeof fakeServer>) =>
+    startAccountSetup(server.fastify, server.request, reply, TOKEN, {
+      passwords: fakePasswords(),
+      provider: fakeProvider() as never,
+    });
+  const held = (delivery: 'mail' | 'copy') => ({
+    linkId: LINK_ID,
+    userId: USER_ID,
+    delivery,
+    address: RESET_ADDRESS,
+    reset: true,
+  });
+  /** A reset write that runs the redemption in its transaction, as the engine's does. */
+  const fakeResets = (server: ReturnType<typeof fakeServer>) => ({
+    resetThroughLink: vi.fn(
+      async (input: { redeem: (credentialId: string, tx: never) => Promise<void> }) => {
+        await input.redeem(CREDENTIAL_ID, TX as never);
+        return { kind: 'reset' as const, epoch: 2 };
+      }
+    ),
+    server,
+  });
+  const decideReset = async (
+    server: ReturnType<typeof fakeServer>,
+    answer: Record<string, string>,
+    delivery: 'mail' | 'copy'
+  ) => {
+    const resets = fakeResets(server);
+    const results: Exclude<AccountSetupResult, { kind: 'cancelled' }>[] = [];
+    const decision = await decideAccountSetup(
+      server.fastify,
+      server.request,
+      {
+        ...(stateOf() as object),
+        request: held(delivery),
+        step: { name: 'urn:qauth:step:new_password:v1-rc.0', params: {}, alternatives: [] },
+      } as never,
+      answer,
+      (result) => results.push(result),
+      { passwords: fakePasswords(), resets: resets as never }
+    );
+    return { decision, results, resets };
+  };
+
+  it('starts a reset at the new-password step for the address the password signs in with', async () => {
+    const server = serverWith('copy', [password, passkey()]);
+
+    const started = await start(server);
+
+    expect(started.kind).toBe('started');
+    const input = startAccountSetupInteraction.mock.calls[0]?.[2] as {
+      request: Record<string, unknown>;
+      step: { name: string; params: Record<string, unknown> };
+      personal: Record<string, unknown>;
+    };
+    expect(input.request).toEqual(held('copy'));
+    expect(input.step.name).toContain(':new_password:');
+    expect(input.step.params).toEqual({ purpose: 'reset', min_length: 12, max_length: 256 });
+    expect(input.personal).toEqual({ identifier: RESET_ADDRESS });
+    expect(server.repositories.users.redeemResetLink).not.toHaveBeenCalled();
+  });
+
+  it('starts a mailed reset of an account with no factor beyond its password', async () => {
+    expect((await start(serverWith('mail', [password]))).kind).toBe('started');
+  });
+
+  it('starts a mailed reset when the only other factor is new, as the engine reads it', async () => {
+    expect((await start(serverWith('mail', [password, passkey(NOW + 3_600_000)]))).kind).toBe(
+      'started'
+    );
+  });
+
+  it.each([
+    ['a passkey', passkey()],
+    ['an authenticator app', totp],
+  ])('refuses a mailed reset of an account that holds %s, alike', async (_label, factor) => {
+    const server = serverWith('mail', [password, factor]);
+
+    expect(await start(server)).toEqual({ kind: 'refused' });
+    expect(startAccountSetupInteraction).not.toHaveBeenCalled();
+    expect(server.log.info).toHaveBeenCalledWith(
+      { accountSetupRefused: 'stronger_factor' },
+      expect.any(String)
+    );
+  });
+
+  it.each([
+    ['mailed', 'mail'],
+    ['copied', 'copy'],
+  ] as const)(
+    'replaces the password through the reset write, spending the %s link in it',
+    async (_label, delivery) => {
+      const server = serverWith(delivery, [password]);
+
+      const { decision, results, resets } = await decideReset(
+        server,
+        { new_password: GOOD_PASSWORD },
+        delivery
+      );
+
+      expect(decision).toEqual({ kind: 'finished' });
+      expect(results).toEqual([{ kind: 'set_up', loginHint: RESET_ADDRESS }]);
+      expect(resets.resetThroughLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          realmId: REALM_ID,
+          userId: USER_ID,
+          identifier: RESET_ADDRESS,
+          password: GOOD_PASSWORD,
+          normalization: 'nfc',
+          addressProved: delivery === 'mail',
+        })
+      );
+      expect(server.repositories.users.redeemResetLink).toHaveBeenCalledWith(
+        REALM_ID,
+        LINK_ID,
+        USER_ID,
+        expect.any(Number),
+        CREDENTIAL_ID,
+        TX
+      );
+      // Nothing of a set-up: no credential is created.
+      expect(server.repositories.userCredentials.create).not.toHaveBeenCalled();
+    }
+  );
+
+  it('asks again with the reasons of a refused password, writing nothing', async () => {
+    const server = serverWith('copy', [password]);
+
+    const { decision, results, resets } = await decideReset(
+      server,
+      { new_password: 'short' },
+      'copy'
+    );
+
+    expect(decision).toMatchObject({
+      kind: 'step',
+      step: {
+        error: 'password_rejected',
+        params: { purpose: 'reset', min_length: 12, max_length: 256, reasons: ['too_short'] },
+      },
+      personal: { identifier: RESET_ADDRESS },
+    });
+    expect(results).toEqual([]);
+    expect(resets.resetThroughLink).not.toHaveBeenCalled();
+  });
+
+  it('refuses a reset whose link could not be spent: the write rolls back', async () => {
+    const server = serverWith('copy', [password]);
+    server.repositories.users.redeemResetLink.mockResolvedValue(undefined);
+
+    const { decision, results } = await decideReset(
+      server,
+      { new_password: GOOD_PASSWORD },
+      'copy'
+    );
+
+    expect(decision).toEqual({ kind: 'finished' });
+    expect(results).toEqual([{ kind: 'refused' }]);
+  });
+
+  it('refuses a mailed reset when the account bound a passkey since the link was opened', async () => {
+    const server = serverWith('mail', [password, passkey()]);
+
+    const { results, resets } = await decideReset(server, { new_password: GOOD_PASSWORD }, 'mail');
+
+    expect(results).toEqual([{ kind: 'refused' }]);
+    expect(resets.resetThroughLink).not.toHaveBeenCalled();
+  });
+
+  it('refuses an answer that is not a new password', async () => {
+    const server = serverWith('copy', [password]);
+
+    await expect(decideReset(server, { webauthn_response: '{}' }, 'copy')).rejects.toThrow(
+      /new password/
+    );
   });
 });
 

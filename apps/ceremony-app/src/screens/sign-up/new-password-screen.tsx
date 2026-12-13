@@ -15,6 +15,9 @@ type RefusalReason = NonNullable<NewPasswordParams['reasons']>[number];
  * The new-password step (ADR-020 §3, ADR-017 Decision 8): the one password
  * policy, at registration (#640), at the end of a reset and for a forced
  * update (#645, which reuses this screen). The read's `purpose` says which.
+ * A reset link an admin mailed or copied (#1388) opens this step too, with
+ * the purpose `reset`; once its password is saved, the browser goes on to a
+ * sign-in with it.
  *
  * A forced update says why, from the read's `cause` (#645): the password the
  * person signed in with is on a breach list, an admin asked, or the person

@@ -15,9 +15,12 @@ import {
 } from '@qauth-labs/fastify-plugin-federation';
 import {
   checkNewPassword,
+  createRepositoryAccountDirectory,
   type NewPasswordPorts,
   type PasswordUpdates,
   readPasswordMinLength,
+  type RepositoryAccountResets,
+  resetOwesFactorBeyondPassword,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   BadRequestError,
@@ -54,7 +57,7 @@ import {
 } from './passkey-sign-in';
 import { buildRealmUrl } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
-import { emitUserEvent } from './user-events';
+import { emitUserEvent, type EventTransaction } from './user-events';
 import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
 /**
@@ -74,10 +77,10 @@ import { passkeyCeremonyOrigins } from './webauthn-relying-party';
  *    the link. The step offers a password when the link holds an address,
  *    which the password signs in with, and a passkey while passkey sign-in is
  *    on. A token that is malformed, unknown, used, expired or another
- *    realm's, an account that is disabled or holds a password already, a
- *    mailed link of an account that holds any credential (which a mailbox
- *    alone may not add to, ADR-017 Decision 8), and a link with nothing to
- *    offer start nothing, and the route answers each with the same page. Why
+ *    realm's, an account that is disabled, a mailed link of an account that
+ *    holds any credential but no password (which a mailbox alone may not
+ *    add to, ADR-017 Decision 8), and a link with nothing to offer start
+ *    nothing, and the route answers each with the same page. Why
  *    is logged; the token never is.
  * 2. An answer ({@link decideAccountSetup}) sets one of them. A password goes
  *    through the one check of every new password, the realm's policy and its
@@ -89,7 +92,24 @@ import { passkeyCeremonyOrigins } from './webauthn-relying-party';
  *    proved the address: the password's `email_verified` and the `email`
  *    attribute are true, and no code is mailed. A copied one proves none
  *    itself, and keeps a proof the address already has.
- * 3. A stored credential finishes the interaction, and the browser goes on to
+ * 3. A link of an account that holds a password resets it: the interaction
+ *    starts at the `new_password` step, with the purpose `reset`, for the
+ *    address the password signs in with ({@link decideAccountSetup}). A
+ *    copied link resets it in every case: whoever an admin handed it to
+ *    chooses how the account signs in. A mailed link resets it only while
+ *    the account holds no factor beyond the password that is not new, read
+ *    as the sign-in engine's own reset reads it
+ *    (`resetOwesFactorBeyondPassword`): a mailbox never stands in for a
+ *    passkey or an authenticator app (ADR-017 Decision 8, ADR-019 Decision
+ *    7). Otherwise the link opens the same page as any other that may not be
+ *    used, and nothing is spent. The new password goes through the same
+ *    check, and through the engine's reset write
+ *    (`RepositoryAccountResets.resetThroughLink`), which spends the link in
+ *    its transaction and ends what the old password opened as a reset does:
+ *    every session, refresh family, sign-in in progress and unexchanged
+ *    code; the account is told. A mailed link proves the address; a copied
+ *    one leaves its proof as it was.
+ * 4. A stored credential finishes the interaction, and the browser goes on to
  *    a sign-in to the account page ({@link AccountSetupResult} `set_up`),
  *    where the person signs in with what they set up: the set-up itself
  *    signs nobody in, as a mailbox proof never does (ADR-017 Decisions 5 and
@@ -99,6 +119,9 @@ import { passkeyCeremonyOrigins } from './webauthn-relying-party';
 
 /** The `account_setup` step's URN. */
 export const ACCOUNT_SETUP_STEP = stepUrn('account_setup');
+
+/** The step a reset through a link asks the new password at. */
+const NEW_PASSWORD_STEP = stepUrn('new_password');
 
 /** How a set-up ended: a credential stored, or nothing. */
 export type AccountSetupResult =
@@ -111,7 +134,13 @@ export type AccountSetupResult =
   | { readonly kind: 'cancelled' };
 
 /** Why a start was refused: logged, never answered. */
-type StartRefusal = 'malformed' | 'not_redeemable' | 'account' | 'credential' | 'nothing_offered';
+type StartRefusal =
+  | 'malformed'
+  | 'not_redeemable'
+  | 'account'
+  | 'credential'
+  | 'stronger_factor'
+  | 'nothing_offered';
 
 /**
  * The longest address the sign-in's identifier step takes: the step
@@ -135,7 +164,17 @@ export interface AccountSetupDependencies {
   readonly passwords: AccountSetupPasswords;
   /** The WebAuthn provider of the passkey's ceremony; Redis-backed by default. */
   readonly provider?: WebAuthnProvider;
+  /**
+   * The sign-in engine's reset write, which a reset through a link answers
+   * through: the interaction engines' (`InteractionEngines.linkResets`).
+   * Opening a link needs none.
+   */
+  readonly resets?: Pick<RepositoryAccountResets<EventTransaction>, 'resetThroughLink'>;
 }
+
+/** The dependencies, the provider filled in. */
+type SetupDependencies = Required<Omit<AccountSetupDependencies, 'resets'>> &
+  Pick<AccountSetupDependencies, 'resets'>;
 
 /**
  * The link was spent or expired between the start and the stored credential,
@@ -199,11 +238,12 @@ interface StepRefusal {
  */
 async function setupStep(
   fastify: FastifyInstance,
-  deps: Required<AccountSetupDependencies>,
+  deps: SetupDependencies,
   realm: RealmRow,
   held: AccountSetupRequest,
   refusal?: StepRefusal
 ): Promise<{ readonly step: InteractionStep; readonly personal: InteractionPersonalData }> {
+  if (held.reset === true) return resetStep(deps.passwords, realm, held, refusal);
   const params: Record<string, unknown> = {};
   const personal: Record<string, unknown> = {};
   if (held.address !== undefined) {
@@ -244,6 +284,59 @@ async function setupStep(
     },
     personal,
   };
+}
+
+/**
+ * The `new_password` step of a reset through a link, with the purpose
+ * `reset`: the policy's bounds and, after a refused answer, why; the address
+ * the password signs in with as the personal `identifier`, for a password
+ * manager.
+ */
+async function resetStep(
+  passwords: AccountSetupPasswords,
+  realm: RealmRow,
+  held: AccountSetupRequest,
+  refusal?: StepRefusal
+): Promise<{ readonly step: InteractionStep; readonly personal: InteractionPersonalData }> {
+  return {
+    step: {
+      name: NEW_PASSWORD_STEP,
+      params: {
+        purpose: 'reset',
+        min_length: await readPasswordMinLength(passwords.updates, realm.id),
+        max_length: PASSWORD_MAX_LENGTH,
+        ...(refusal?.reasons === undefined ? {} : { reasons: [...refusal.reasons] }),
+      },
+      alternatives: [],
+      ...(refusal === undefined ? {} : { error: refusal.error }),
+    },
+    personal: held.address === undefined ? {} : { identifier: held.address },
+  };
+}
+
+/**
+ * Whether a mailbox may not reset the account's password: it holds a factor
+ * beyond the password that is not new, which only that factor may stand in
+ * for (ADR-017 Decision 8). Read through the sign-in engine's account
+ * directory and its own predicate, as its reset reads it; an account the
+ * directory no longer finds is reset by nothing.
+ */
+async function mailboxMayNotReset(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string
+): Promise<boolean> {
+  const accounts = createRepositoryAccountDirectory(
+    {
+      users: fastify.repositories.users,
+      userCredentials: fastify.repositories.userCredentials,
+      adminGrants: fastify.repositories.adminGrants,
+      userRequiredActions: fastify.repositories.userRequiredActions,
+    },
+    fastify.log
+  );
+  const account = await accounts.findByUserId(realmId, userId);
+  return account === null || resetOwesFactorBeyondPassword(account, Date.now());
 }
 
 /** The account's passkey user handle: the one its passkeys hold, or a new one. */
@@ -291,16 +384,45 @@ export async function startAccountSetup(
   const credentials = (
     await fastify.repositories.userCredentials.findAllByUserId(link.userId)
   ).filter((credential) => credential.realmId === realmId);
-  // A link of an account that holds a password resets it: not this step's.
-  // A mailed link adds nothing to an account that holds any credential: a
-  // mailbox alone does no more than a self-service reset could (ADR-019
-  // Decision 7, ADR-017 Decision 8). The redemption checks both again.
-  if (
-    credentials.some((credential) => credential.providerType === PASSWORD_PROVIDER_TYPE) ||
-    (link.delivery === 'mail' && credentials.length > 0)
-  ) {
-    return refused('credential');
+  const open = async (held: AccountSetupRequest): Promise<AccountSetupStart> => {
+    const deps = withDefaults(fastify, dependencies);
+    const realm = await currentRealm(fastify, realmId);
+    const { step, personal } = await setupStep(fastify, deps, realm, held);
+    const started = await startAccountSetupInteraction(request, reply, {
+      request: held,
+      step,
+      personal,
+      expiresAt: link.expiresAt,
+    });
+    return { kind: 'started', id: started.id };
+  };
+
+  // A link of an account that holds a password resets it (step 3 of the
+  // module). A copied link always may; a mailed one only while the account
+  // holds no factor beyond the password that is not new: a mailbox alone
+  // does no more than a self-service reset could (ADR-019 Decision 7,
+  // ADR-017 Decision 8). The answer reads it again.
+  const passwords = credentials.filter(
+    (credential) => credential.providerType === PASSWORD_PROVIDER_TYPE
+  );
+  if (passwords.length > 0) {
+    const [password] = passwords;
+    const signsInWith = passwords.length === 1 ? password?.externalSub : undefined;
+    if (typeof signsInWith !== 'string' || signsInWith.length === 0) return refused('credential');
+    if (link.delivery === 'mail' && (await mailboxMayNotReset(fastify, realmId, link.userId))) {
+      return refused('stronger_factor');
+    }
+    return open({
+      linkId: link.id,
+      userId: link.userId,
+      delivery: link.delivery,
+      address: signsInWith,
+      reset: true,
+    });
   }
+  // A mailed link adds nothing to an account that holds any credential, for
+  // the same reason. The redemption checks it again.
+  if (link.delivery === 'mail' && credentials.length > 0) return refused('credential');
 
   // A password signs in with the link's address, unless another account of
   // the realm already signs in with it: then only a passkey is offered.
@@ -330,7 +452,7 @@ export async function startAccountSetup(
   const passkeys = fastify.passkeySignIn === true;
   if (address === undefined && !passkeys) return refused('nothing_offered');
 
-  const held: AccountSetupRequest = {
+  return open({
     linkId: link.id,
     userId: link.userId,
     delivery: link.delivery,
@@ -341,27 +463,18 @@ export async function startAccountSetup(
           userHandle: await userHandleOf(fastify, realmId, link.userId),
         }
       : {}),
-  };
-  const deps = withDefaults(fastify, dependencies);
-  const realm = await currentRealm(fastify, realmId);
-  const { step, personal } = await setupStep(fastify, deps, realm, held);
-  const started = await startAccountSetupInteraction(request, reply, {
-    request: held,
-    step,
-    personal,
-    expiresAt: link.expiresAt,
   });
-  return { kind: 'started', id: started.id };
 }
 
 /** The dependencies with the Redis-backed provider when none is given. */
 function withDefaults(
   fastify: FastifyInstance,
   dependencies: AccountSetupDependencies
-): Required<AccountSetupDependencies> {
+): SetupDependencies {
   return {
     passwords: dependencies.passwords,
     provider: dependencies.provider ?? accountSetupProvider(fastify),
+    ...(dependencies.resets === undefined ? {} : { resets: dependencies.resets }),
   };
 }
 
@@ -411,6 +524,9 @@ export async function decideAccountSetup(
   dependencies: AccountSetupDependencies
 ): Promise<InteractionDecision> {
   const held = state.request;
+  if (held.reset === true) {
+    return decideReset(fastify, request, held, answer, answered, dependencies);
+  }
   const password = answer.new_password;
   const response = answer.webauthn_response;
   if ((password === undefined) === (response === undefined)) {
@@ -577,6 +693,101 @@ export async function decideAccountSetup(
   }
 }
 
+/**
+ * Decide the answer of a reset through a link (step 3 of the module): the
+ * new password through the one check, then the engine's reset write, which
+ * spends the link in its transaction. A password the policy or the breach
+ * list refuses asks again, and spends nothing. A mailed link whose account
+ * bound a factor beyond the password since it was opened, a link spent or
+ * expired meanwhile, and an account disabled, deleted or given another
+ * address meanwhile finish as `refused`: nothing is written. A reset
+ * finishes as `set_up`: the person signs in with the new password.
+ *
+ * @throws InvalidAnswerError for an answer that is not a new password
+ */
+async function decideReset(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  held: AccountSetupRequest,
+  answer: AccountSetupAnswer,
+  answered: (result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>) => void,
+  dependencies: AccountSetupDependencies
+): Promise<InteractionDecision> {
+  const password = answer.new_password;
+  const address = held.address;
+  if (password === undefined || answer.webauthn_response !== undefined || address === undefined) {
+    throw new InvalidAnswerError('a reset sets a new password');
+  }
+  const { resets } = dependencies;
+  if (resets === undefined) throw new Error('a reset through a link without the reset write');
+  const realm = await currentRealm(fastify, requestRealm(request).id);
+  const verdict = await checkNewPassword(dependencies.passwords, {
+    realmId: realm.id,
+    identifier: address,
+    password,
+  });
+  if (verdict.kind === 'rejected') {
+    request.log.info({ realmId: realm.id, reason: verdict.cause }, 'a reset answer was refused');
+    const next = await resetStep(dependencies.passwords, realm, held, {
+      error: 'password_rejected',
+      reasons: verdict.reasons,
+    });
+    return { kind: 'step', step: next.step, personal: next.personal };
+  }
+  if (verdict.breachCheckFailed !== undefined) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:user.password_breach_check_failed:v1-rc.0',
+      { step: NEW_PASSWORD_STEP, reason: verdict.breachCheckFailed },
+      { realmId: realm.id, userId: held.userId, actor: 'user' }
+    );
+  }
+  const refused = (reason: string): InteractionDecision => {
+    request.log.info({ realmId: realm.id }, reason);
+    answered({ kind: 'refused' });
+    return { kind: 'finished' };
+  };
+  // Read again right before the write, as the engine's reset reads the
+  // account again: a factor bound since the link was opened stops a mailed
+  // link.
+  if (held.delivery === 'mail' && (await mailboxMayNotReset(fastify, realm.id, held.userId))) {
+    return refused('the reset link’s account holds a factor a mailbox may not stand in for');
+  }
+  let outcome: Awaited<ReturnType<typeof resets.resetThroughLink>>;
+  try {
+    outcome = await resets.resetThroughLink({
+      realmId: realm.id,
+      userId: held.userId,
+      identifier: address,
+      password: verdict.password,
+      normalization: verdict.normalization,
+      addressProved: held.delivery === 'mail',
+      redeem: async (credentialId, tx) => {
+        const redeemed = await fastify.repositories.users.redeemResetLink(
+          realm.id,
+          held.linkId,
+          held.userId,
+          Date.now(),
+          credentialId,
+          tx
+        );
+        if (redeemed === undefined || redeemed.delivery !== held.delivery) {
+          throw new AccountSetupSpentError();
+        }
+      },
+    });
+  } catch (error) {
+    const spent = spentReasonOf(error);
+    if (spent === undefined) throw error;
+    return refused(spent);
+  }
+  if (outcome.kind !== 'reset') {
+    return refused(`the reset link’s password could not be replaced: ${outcome.reason}`);
+  }
+  answered({ kind: 'set_up', loginHint: address });
+  return { kind: 'finished' };
+}
+
 /** The database transaction a set-up writes in. */
 type SetupTransaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0];
 
@@ -669,7 +880,7 @@ async function recordAddress(
 }
 
 /**
- * Where a set-up that stored nothing goes (step 3 of the module): the realm's
+ * Where a set-up that stored nothing goes (step 4 of the module): the realm's
  * account page, which asks the browser to sign in. The link stays as it is:
  * a cancelled set-up's works until it expires.
  */

@@ -32,16 +32,18 @@ import { uiStylesheetLink } from '../../helpers/ui-assets';
  * opening it twice starts two interactions that hold the same pass, of which
  * one start can use it. The mailed code is still required.
  *
- * A pass the send caps do not hold may be the token of a set-up link an
- * admin mailed or copied for an account created without a credential
- * (#1322, #1323): it starts an interaction of purpose `account_setup`, at
- * the step that sets the account's first password or passkey, and redirects
- * the same way (`helpers/account-setup.ts`). Opening it spends nothing
- * either: storing the credential spends it.
+ * A pass the send caps do not hold may be the token of a set-up or reset
+ * link an admin mailed or copied (#1322, #1323): it starts an interaction of
+ * purpose `account_setup`, at the step that sets the account's first
+ * password or passkey, or, for an account that holds a password, at the
+ * `new_password` step of a reset, and redirects the same way
+ * (`helpers/account-setup.ts`). Opening it spends nothing either: storing
+ * the credential or the new password spends it.
  *
  * A pass or token that is malformed, unknown, used, expired or another
- * realm's, and a set-up link whose account may no longer be set up through
- * it, gets one page, and no interaction. The pass never leaves this answer another
+ * realm's, a link whose account may no longer be set up or reset through it,
+ * and a mailed reset link of an account that holds a passkey or an
+ * authenticator app, gets one page, and no interaction. The pass never leaves this answer another
  * way: `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and the
  * request log censors the `pass` query value (`LOG_REDACTED_QUERY_PARAMETERS`).
  *
@@ -98,7 +100,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          "Landing page of a mailed pass link (the send-ceiling and password-disabled notices) and of an account's set-up link (an account an admin created without a credential). Starts an interaction that holds the pass or the link and redirects (303) to its ceremony page; opening it spends neither. A malformed, unknown, used or expired pass or link gets an HTML page and no interaction.",
+          "Landing page of a mailed pass link (the send-ceiling and password-disabled notices) and of an account's set-up or reset link (a link an admin mailed or copied). Starts an interaction that holds the pass or the link and redirects (303) to its ceremony page; opening it spends neither. A malformed, unknown, used or expired pass or link, and a mailed reset link of an account that holds a passkey or an authenticator app, gets an HTML page and no interaction.",
         tags: ['UI'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400],

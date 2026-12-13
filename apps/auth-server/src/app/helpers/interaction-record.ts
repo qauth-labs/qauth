@@ -535,6 +535,9 @@ const adminEnrolmentRecordSchema = z.strictObject({
  *   registration's state in Redis, never sent; the handle is the account's
  *   WebAuthn user handle, so a new ceremony after a refused answer names the
  *   same one.
+ * - `reset`: present for a link of an account that holds a password, which
+ *   replaces it (a reset): `address` is then the address the password signs
+ *   in with, and the step is `new_password`; no passkey is offered.
  */
 export const accountSetupRequestSchema = z
   .strictObject({
@@ -550,13 +553,20 @@ export const accountSetupRequestSchema = z
       .string()
       .regex(/^[A-Za-z0-9_-]{1,86}$/)
       .optional(),
+    reset: z.literal(true).optional(),
   })
   .refine((held) => (held.ceremony === undefined) === (held.userHandle === undefined), {
     message: 'a passkey ceremony holds both its key and its user handle',
   })
   .refine((held) => held.address !== undefined || held.ceremony !== undefined, {
     message: 'a set-up offers a password or a passkey',
-  });
+  })
+  .refine(
+    (held) => held.reset !== true || (held.address !== undefined && held.ceremony === undefined),
+    {
+      message: 'a reset sets a new password for the address the password signs in with',
+    }
+  );
 
 export type AccountSetupRequest = z.infer<typeof accountSetupRequestSchema>;
 

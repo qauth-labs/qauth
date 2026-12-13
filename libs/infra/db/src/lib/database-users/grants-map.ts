@@ -477,6 +477,9 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // be set up through it. `web` holds no grant on `user_invitations`.
   '"user_invitations_find_redeemable"(uuid, bytea, bigint)': ['web'],
   '"user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid)': ['web'],
+  // A reset link's redemption (#1388), in the transaction that replaces the
+  // account's password through it.
+  '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)': ['web'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one

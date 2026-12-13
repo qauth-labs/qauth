@@ -51,6 +51,7 @@ import { softPasskey } from '../testing/soft-passkey';
 const ORIGIN = 'https://auth.example.com';
 const RP_ID = 'auth.example.com';
 const SETUP = stepUrn('account_setup');
+const NEW_PASSWORD = stepUrn('new_password');
 const IDENTIFIER = stepUrn('identifier');
 const PASSWORD = stepUrn('password');
 const WEBAUTHN_GET = stepUrn('webauthn_get');
@@ -184,6 +185,84 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       )
     );
     return token;
+  }
+
+  /** A mailed link for the account, as `users.links.send` makes one: to its own address. */
+  async function mailLink(app: FastifyInstance, userId: string): Promise<string> {
+    const realmId = await realmIdOf(app);
+    const { token, hash } = newToken();
+    const now = Date.now();
+    await app.db.transaction(async (tx) =>
+      app.repositories.users.issueSetupLink(
+        realmId,
+        userId,
+        { address: null, delivery: 'mail', tokenHash: hash, createdAt: now, expiresAt: now + DAY },
+        tx
+      )
+    );
+    return token;
+  }
+
+  /**
+   * Bind a passkey or an authenticator app to the account directly, as its
+   * own enrolment would, settled (never new).
+   */
+  async function addFactor(
+    app: FastifyInstance,
+    userId: string,
+    type: 'webauthn' | 'totp'
+  ): Promise<void> {
+    const realmId = await realmIdOf(app);
+    await app.repositories.userCredentials.create({
+      realmId,
+      userId,
+      providerType: type,
+      externalSub: `${type}-${randomBytes(8).toString('hex')}`,
+      credentialData:
+        type === 'webauthn'
+          ? {
+              public_key: randomBytes(32).toString('base64url'),
+              algorithm: -8,
+              sign_count: 0,
+              transports: [],
+              backup_eligible: true,
+              backed_up: true,
+              aaguid: '00000000-0000-0000-0000-000000000000',
+              rp_id: RP_ID,
+              user_handle: randomBytes(32).toString('base64url'),
+              nickname: null,
+              created_at: Date.now(),
+              last_used_at: null,
+              sign_counter_regressed_at: null,
+            }
+          : { secret: randomBytes(20).toString('base64url') },
+    });
+  }
+
+  /** The stored hash of the account's password. */
+  async function passwordHashOf(app: FastifyInstance, userId: string): Promise<string> {
+    const { rows } = await app.dbPool.query<{ hash: string }>(
+      `SELECT credential_data->>'password_hash' AS hash FROM user_credentials
+        WHERE user_id = $1 AND provider_type = 'password'`,
+      [userId]
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0]?.hash ?? '';
+  }
+
+  /** An account set up with a password through its mailed invitation: the address proved. */
+  async function withPassword(
+    app: FastifyInstance,
+    address: string,
+    delivery: 'mail' | 'copy' = 'mail'
+  ): Promise<string> {
+    const { userId, token } = await invite(app, address);
+    const link = delivery === 'mail' ? token : await copyLink(app, userId);
+    flowOf(
+      await answer(app, await start(app, link), SETUP, { new_password: E2E_PASSWORD }),
+      new CookieJar()
+    );
+    return userId;
   }
 
   /** Set a passkey through `token`'s link: the account then holds one. */
@@ -498,15 +577,22 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
         tx
       )
     );
-    // A copied link of an account that holds a password: a reset's, not a set-up's.
-    const resetLink = await copyLink(app, used.userId);
+    // A mailed reset link of an account that holds a password and a passkey:
+    // a mailbox never stands in for the passkey.
+    const guarded = await invite(app, 'guarded@example.com');
+    flowOf(
+      await answer(app, await start(app, guarded.token), SETUP, { new_password: E2E_PASSWORD }),
+      new CookieJar()
+    );
+    await addFactor(app, guarded.userId, 'webauthn');
+    const guardedReset = await mailLink(app, guarded.userId);
 
     const answers = [
       ['used', await open(app, used.token)],
       ['other realm', await open(app, other.token)],
       ['disabled account', await open(app, disabled.token)],
       ['mailed to a passkey holder', await open(app, remailed.token)],
-      ['copied for a password holder', await open(app, resetLink)],
+      ['mailed reset to a passkey holder', await open(app, guardedReset)],
       ['damaged', await open(app, 'short')],
       ['absent', await app.inject({ method: 'GET', url: '/auth/pass' })],
     ] as const;
@@ -610,4 +696,158 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
     expect(await allEventText(app)).not.toContain(address);
     expect(logged.join('\n')).not.toContain(address);
   }, 180_000);
+  describe('a reset link: an account that holds a password', () => {
+    const NEW = 'Another-Long-Passphrase-For-Ada-7!';
+
+    it('resets through a copied link once, ending what the old password opened, and signs in with the new one', async () => {
+      const app = await boot();
+      const address = 'ada@example.com';
+      const userId = await withPassword(app, address);
+      await addFactor(app, userId, 'webauthn');
+      const realmId = await realmIdOf(app);
+      const before = await passwordHashOf(app, userId);
+      expect(await app.sessionEpochs.lastReset({ realmId, userId })).toBeNull();
+      const token = await copyLink(app, userId);
+      const link = `/auth/pass?pass=${token}`;
+
+      // A copied link resets whatever the account holds: whoever an admin
+      // handed it to chooses how the account signs in.
+      const jar = new CookieJar();
+      const opened = await open(app, token, jar);
+      const flow = flowOf(opened, jar);
+      const late = await start(app, token);
+      const view = await read(app, flow.id);
+      expect(view.step).toBe(NEW_PASSWORD);
+      expect(view.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'reset', max_length: 256 });
+      expect(await personalOf(app, flow, NEW_PASSWORD)).toEqual({ identifier: address });
+      // Opening spends nothing.
+      expect(await usedAtOf(app, userId)).toBeNull();
+
+      const refused = await answer(app, flow, NEW_PASSWORD, { new_password: 'short' });
+      expect(locationOf(refused)).toBe(`${CEREMONY_PAGE_PREFIX}${flow.id}`);
+      expect((await read(app, flow.id)).error).toBe('password_rejected');
+      expect(await passwordHashOf(app, userId)).toBe(before);
+
+      const saved = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
+      const next = flowOf(saved, flow.jar);
+
+      // The password is replaced, the link spent, and the old password's
+      // sessions and sign-ins in progress end, as a reset ends them.
+      expect(await passwordHashOf(app, userId)).not.toBe(before);
+      expect(await usedAtOf(app, userId)).not.toBeNull();
+      expect(await app.sessionEpochs.lastReset({ realmId, userId })).not.toBeNull();
+      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
+      expect(await eventsOf(app, 'user.account_set_up', userId)).toHaveLength(1);
+      // The passkey is kept, and no second password is made.
+      expect((await credentialsOf(app, userId)).map((row) => row.provider_type)).toEqual([
+        'password',
+        'webauthn',
+      ]);
+
+      // A second answer finds the link spent and writes nothing; opening it
+      // again starts nothing.
+      const changed = await passwordHashOf(app, userId);
+      const second = await answer(app, late, NEW_PASSWORD, { new_password: `${NEW}-2` });
+      expect(locationOf(second)).toBe('/ui/account');
+      expect(await passwordHashOf(app, userId)).toBe(changed);
+      expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
+      expect((await open(app, token)).body).toContain(INVALID_PAGE);
+
+      // The reset signed nobody in: the person signs in with the new password.
+      expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
+      const ended = await signInAfterSetUp(app, next, address, NEW);
+      expect(ended.startsWith('/ui/account'), ended).toBe(true);
+
+      // The token is in no answer, event or log line.
+      const logged = logLines.map((line) => {
+        const entry = JSON.parse(line) as { req?: { url?: string } };
+        if (entry.req?.url !== undefined) entry.req.url = redactLoggedUrl(entry.req.url);
+        return JSON.stringify(entry);
+      });
+      for (const text of [
+        JSON.stringify(opened.headers),
+        opened.body,
+        JSON.stringify(saved.headers),
+        saved.body,
+        await allEventText(app),
+        ...logged,
+      ]) {
+        expect(text).not.toContain(token);
+        expect(text).not.toContain(link);
+      }
+    }, 180_000);
+
+    it('keeps the address unproved through a copied reset, and proves it through a mailed one', async () => {
+      const app = await boot();
+      const unproved = await withPassword(app, 'copied@example.com', 'copy');
+      flowOf(
+        await answer(app, await start(app, await copyLink(app, unproved)), NEW_PASSWORD, {
+          new_password: NEW,
+        }),
+        new CookieJar()
+      );
+      expect(await credentialsOf(app, unproved)).toEqual([
+        { provider_type: 'password', external_sub: 'copied@example.com', email_verified: false },
+      ]);
+
+      const proved = await withPassword(app, 'mailed@example.com');
+      flowOf(
+        await answer(app, await start(app, await mailLink(app, proved)), NEW_PASSWORD, {
+          new_password: NEW,
+        }),
+        new CookieJar()
+      );
+      expect(await credentialsOf(app, proved)).toEqual([
+        { provider_type: 'password', external_sub: 'mailed@example.com', email_verified: true },
+      ]);
+      expect(await usedAtOf(app, proved)).not.toBeNull();
+    }, 180_000);
+
+    it.each(['webauthn', 'totp'] as const)(
+      'refuses a mailed reset of an account that holds a %s credential, spending nothing',
+      async (type) => {
+        const app = await boot();
+        const userId = await withPassword(app, 'held@example.com');
+        await addFactor(app, userId, type);
+        const token = await mailLink(app, userId);
+
+        const opened = await open(app, token);
+        expect(opened.statusCode).toBe(400);
+        expect(opened.body).toContain(INVALID_PAGE);
+        expect(opened.headers['set-cookie']).toBeUndefined();
+        expect(await usedAtOf(app, userId)).toBeNull();
+      },
+      180_000
+    );
+
+    it('refuses a mailed reset when a factor was bound after the link was opened, writing nothing', async () => {
+      const app = await boot();
+      const userId = await withPassword(app, 'race@example.com');
+      const before = await passwordHashOf(app, userId);
+      const flow = await start(app, await mailLink(app, userId));
+      await addFactor(app, userId, 'totp');
+
+      const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
+      expect(locationOf(response)).toBe('/ui/account');
+      expect(await passwordHashOf(app, userId)).toBe(before);
+      expect(await usedAtOf(app, userId)).toBeNull();
+      expect(await eventsOf(app, 'user.password_reset', userId)).toEqual([]);
+    }, 180_000);
+
+    it('spends nothing when the password cannot be written', async () => {
+      const app = await boot();
+      const userId = await withPassword(app, 'off@example.com');
+      const before = await passwordHashOf(app, userId);
+      const flow = await start(app, await copyLink(app, userId));
+      const realmId = await realmIdOf(app);
+      await app.db.transaction(async (tx) =>
+        app.repositories.users.setEnabled(realmId, userId, false, tx)
+      );
+
+      const response = await answer(app, flow, NEW_PASSWORD, { new_password: NEW });
+      expect(locationOf(response)).toBe('/ui/account');
+      expect(await passwordHashOf(app, userId)).toBe(before);
+      expect(await usedAtOf(app, userId)).toBeNull();
+    }, 180_000);
+  });
 });

@@ -464,6 +464,24 @@ export interface UsersRepository extends Omit<
     tx: DbClient
   ): Promise<RedeemedSetupLink | undefined>;
   /**
+   * Redeem the reset link `id` of the account `userId` in the realm at
+   * `now`, once (#1388), through `user_invitations_redeem_reset` (migration
+   * 0101), in the transaction that replaces the account's password
+   * `passwordCredentialId`. The function redeems it only while it may still
+   * be redeemed, the account is a person's enabled account of the realm with
+   * no live admin grant, and the credential is the account's password.
+   * Answers the link's delivery; `undefined` otherwise, for every reason
+   * alike, and the caller rolls its transaction back.
+   */
+  redeemResetLink(
+    realmId: string,
+    id: string,
+    userId: string,
+    now: number,
+    passwordCredentialId: string,
+    tx: DbClient
+  ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined>;
+  /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
    * An account already in that state, a service account's account and one
@@ -826,6 +844,33 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         return undefined;
       }
       return { id: row.link_id, address: row.address, delivery: row.delivery };
+    },
+
+    async redeemResetLink(
+      realmId: string,
+      id: string,
+      userId: string,
+      now: number,
+      passwordCredentialId: string,
+      tx: DbClient
+    ): Promise<{ readonly id: string; readonly delivery: SetupLinkDelivery } | undefined> {
+      if (
+        !isUserIdShape(realmId) ||
+        !isUserIdShape(id) ||
+        !isUserIdShape(userId) ||
+        !isUserIdShape(passwordCredentialId) ||
+        !Number.isSafeInteger(now)
+      ) {
+        return undefined;
+      }
+      const { rows } = await tx.execute<{ link_id: string; delivery: string }>(
+        sql`select "link_id", "delivery" from "user_invitations_redeem_reset"(${realmId}::uuid, ${id}::uuid, ${userId}::uuid, ${now}::bigint, ${passwordCredentialId}::uuid)`
+      );
+      const [row] = rows;
+      if (row === undefined || (row.delivery !== 'mail' && row.delivery !== 'copy')) {
+        return undefined;
+      }
+      return { id: row.link_id, delivery: row.delivery };
     },
 
     async setEnabled(
