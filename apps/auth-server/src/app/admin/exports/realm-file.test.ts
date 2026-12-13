@@ -84,7 +84,14 @@ const textOf = (state: ImportState): string => serializeRealmFile(exportRealmFil
 describe('exportRealmFile (#530)', () => {
   it('writes format, realm, the whole policy document and the operator clients by client_id', () => {
     const file = exportRealmFile(stateOf());
-    expect(Object.keys(file)).toEqual(['format', 'realm', 'policies', 'clients', 'roles', 'groups']);
+    expect(Object.keys(file)).toEqual([
+      'format',
+      'realm',
+      'policies',
+      'clients',
+      'roles',
+      'groups',
+    ]);
     expect(file.format).toBe(REALM_FILE_FORMAT);
     expect(file.realm).toBe('acme');
     // Every field, each at its default here, every set sorted.
