@@ -329,6 +329,16 @@ export interface UsersRepository extends Omit<
     tx: DbClient
   ): Promise<boolean>;
   /**
+   * Lock the account `id` of the realm `FOR NO KEY UPDATE` in `tx`, for an
+   * admin's change of it (#1322), through `users_lock_for_change` (migration
+   * 0098): the admin role holds no `UPDATE` on `users`, which a locking
+   * clause needs. A second change of the account waits for `tx`; a session,
+   * a token or a credential of it does not.
+   *
+   * @returns whether the realm holds the account
+   */
+  lockForChange(realmId: string, id: string, tx: DbClient): Promise<boolean>;
+  /**
    * Disable or enable the account `id` of the realm (`users.disable`,
    * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
    * An account already in that state, a service account's account and one
@@ -603,6 +613,14 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ account_id: string }>(
         sql`select "account_id" from "users_update_profile"(${realmId}::uuid, ${id}::uuid, ${profile.firstName}::varchar, ${profile.lastName}::varchar, ${Date.now()}::bigint)`
+      );
+      return rows.length > 0;
+    },
+
+    async lockForChange(realmId: string, id: string, tx: DbClient): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await tx.execute<{ account_id: string }>(
+        sql`select "account_id" from "users_lock_for_change"(${realmId}::uuid, ${id}::uuid)`
       );
       return rows.length > 0;
     },

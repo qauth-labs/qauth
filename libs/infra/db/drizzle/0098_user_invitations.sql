@@ -22,6 +22,14 @@
 -- users_update_profile: change the names of an account of the realm, never a
 -- service account's (marked or bound).
 --
+-- users_lock_for_change: lock an account of the realm FOR NO KEY UPDATE in
+-- the caller's transaction, before the admin API reads the account it
+-- changes and compares its version with the one the call names: the admin
+-- role holds no UPDATE on `users`, which a locking clause needs. A second
+-- change of the account waits for the first; a session, a token or a
+-- credential of the account (a key-share lock) does not, as with the
+-- operator's `db:disable-user`.
+--
 -- users_set_enabled: disable or enable an account of the realm, never a
 -- service account's (marked or bound) or one that holds an admin grant not
 -- revoked: removing or restoring an admin is the administration's own
@@ -155,6 +163,20 @@ AS $$
   RETURNING u."id"
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "users_update_profile"(uuid, uuid, varchar, varchar, bigint) FROM PUBLIC;--> statement-breakpoint
+CREATE FUNCTION "users_lock_for_change"(p_realm_id uuid, p_user_id uuid)
+RETURNS TABLE ("account_id" uuid)
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT u."id"
+    FROM public."users" u
+   WHERE u."realm_id" = p_realm_id
+     AND u."id" = p_user_id
+     FOR NO KEY UPDATE
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION "users_lock_for_change"(uuid, uuid) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "users_set_enabled"(p_realm_id uuid, p_user_id uuid, p_enabled boolean)
 RETURNS TABLE ("account_id" uuid)
 LANGUAGE sql

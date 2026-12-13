@@ -433,11 +433,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_lock_for_deletion"(uuid, uuid)': ['admin'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
   // The admin API's account operations (migration 0098, #1322): an account
-  // created with its invitation, its names changed, and the account disabled
-  // or enabled. Each refuses a service account's account; the switch refuses
-  // an admin's too. `admin` holds no INSERT or UPDATE on `users`.
+  // created with its invitation, the account locked for a change, its names
+  // changed, and the account disabled or enabled. The writes refuse a service
+  // account's account; the switch refuses an admin's too. `admin` holds no
+  // INSERT or UPDATE on `users`.
   '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': ['admin'],
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
+  '"users_lock_for_change"(uuid, uuid)': ['admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for

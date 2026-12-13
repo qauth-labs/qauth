@@ -305,6 +305,10 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     const set = (id: string, enabled: boolean) =>
       inTransaction((tx) => users().setEnabled(realmId, id, enabled, tx));
 
+    expect(await inTransaction((tx) => users().lockForChange(realmId, person.id, tx))).toBe(true);
+    expect(await inTransaction((tx) => users().lockForChange(realmId, randomUUID(), tx))).toBe(
+      false
+    );
     expect(await set(person.id, false)).toBe(true);
     const disabled = await users().findById(realmId, person.id);
     expect(disabled).toMatchObject({ enabled: false });

@@ -767,9 +767,12 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         users.updateProfile(realmId, person.id, { firstName: 'P', lastName: null }, tx)
       )
     ).toBe(true);
-    expect(await adminDb.transaction((tx) => users.setEnabled(realmId, person.id, false, tx))).toBe(
-      true
-    );
+    expect(
+      await adminDb.transaction(async (tx) => {
+        expect(await users.lockForChange(realmId, person.id, tx)).toBe(true);
+        return users.setEnabled(realmId, person.id, false, tx);
+      })
+    ).toBe(true);
 
     // Never a credential's data, nor a write of its own to an account or an invitation.
     for (const statement of [

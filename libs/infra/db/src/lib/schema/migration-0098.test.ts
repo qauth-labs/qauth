@@ -22,6 +22,7 @@ const MIGRATION_IDX = 98;
 const SIGNATURES = {
   users_invite: '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
   users_update_profile: '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
+  users_lock_for_change: '"users_lock_for_change"(uuid, uuid)',
   users_set_enabled: '"users_set_enabled"(uuid, uuid, boolean)',
 } as const;
 
@@ -137,6 +138,13 @@ describe('migration 0098 (the admin API’s account operations)', () => {
     expect(setEnabled).toContain('u."enabled" IS DISTINCT FROM p_enabled');
     // The switch alone: not_valid_before is the triggers' of migration 0044.
     expect(setEnabled).not.toContain('not_valid_before');
+  });
+
+  it('locks an account of the realm alone, and never against a key-share lock', () => {
+    const lock = functionNamed('users_lock_for_change');
+    expect(lock).toContain('u."realm_id" = p_realm_id');
+    expect(lock).toContain('FOR NO KEY UPDATE');
+    expect(lock).not.toMatch(/FOR UPDATE/);
   });
 
   it('lets an invitation change only by its redemption, once, before it expires', () => {

@@ -312,6 +312,7 @@ describe('the grants map (#498)', () => {
     for (const signature of [
       '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
       '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
+      '"users_lock_for_change"(uuid, uuid)',
       '"users_set_enabled"(uuid, uuid, boolean)',
     ]) {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
