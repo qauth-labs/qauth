@@ -2663,6 +2663,39 @@ GRANT SELECT, INSERT, DELETE ON user_roles, group_members, group_roles TO <admin
 Nothing checks the grants at boot. Without them the role and group operations
 fail with `500` and log `permission denied`, and change nothing.
 
+### Changing a user's sign-in needs migration 0100's grants
+
+The admin API now sends and copies a set-up or reset link, changes an
+account's address and removes its passkeys, authenticator app, recovery codes
+and linked accounts ([#1323](https://github.com/qauth-labs/qauth/issues/1323),
+[Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)).
+Migration 0100 lets `user_invitations` keep a link with no address (a copied
+link's) and adds its `delivery` column; the `admin` role writes none of the
+tables it changes, and does it through five `SECURITY DEFINER` functions. It
+also reads, of `user_recovery_codes`, only the columns that hold no code.
+
+The migration rewrites no row: the new column's default is a constant, and the
+check that names its two values reads `user_invitations` alone, a table of one
+row per account with a live link.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT (realm_id, user_id, created_at, used_at) ON user_recovery_codes TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "user_credentials_for_removal"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_remove_credential"(uuid, uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_delete_recovery_codes"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_change_password_identifier"(uuid, uuid, varchar) TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them these operations fail with
+`500` and log `permission denied`, and change nothing; reading an account
+fails the same way, since it now shows the account's recovery codes.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID

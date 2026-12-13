@@ -260,13 +260,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`users.security`, an approval that shows the account and its credentials
   masked). The changes need `If-Match`, and refuse a service account's
   account and, for a switch, an account that holds an admin grant (`409`).
-  Copying a set-up link and changing an address are [#1323]'s. Migration
-  0098 adds `user_invitations`, four `SECURITY DEFINER` functions and an
+  Copying a set-up link and changing an address are [#1323]'s (below).
+  Migration 0098 adds `user_invitations`, four `SECURITY DEFINER` functions and an
   index of `users` that locks its writes while it builds
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#managing-accounts-needs-migration-0098s-grants-and-locks-users-writes)).
   The `admin` nodes now load the mail transport; one whose roles are split
   from `api` cannot open a realm's mail secret and refuses an invitation
   with an address (`409`).
+- **A user's sign-in in the admin API: links, the address and removals**
+  ([#1323], ADR-019 Decision 7, ADR-020 §3 and Appendix). Under
+  `/admin/v1-rc.0/realms/{realmId}/users/{userId}`: `users.links.send`
+  (`users.write`) mails a set-up or reset link to the account's own contact
+  address (its password's address, or its invitation's), takes no address,
+  and replaces the account's earlier link; it reaches only whoever a
+  self-service reset reaches, so it needs no approval. Every other one is a
+  security operation with the effect `credential-path` (`users.security`
+  and an approval, a second admin where the realm makes any operation
+  mandatory): `users.links.copy` answers a one-time link once, for 60
+  minutes unless the call says otherwise (at most a day), and no later
+  read, event, audit row or log line has it; `users.identifiers.update`
+  changes the address a password signs in with, unconfirmed until its
+  mailbox proves it, or for an account with no password mails a set-up link
+  to the new address, and tells the old one; `users.passkeys.delete`,
+  `users.totp.delete`, `users.recoveryCodes.delete` and
+  `users.linkedAccounts.delete` remove a passkey, the authenticator app,
+  the recovery codes and an upstream or wallet link, and end every session
+  of the account. Each change tells the account at its contact address and
+  records its event with the admin as the actor: `user.setup_link_issued`,
+  `user.identifier_changed`, `user.credential_removed`,
+  `user.recovery_codes_removed`, `user.upstream_unlinked` and
+  `user.wallet_unlinked`; of the four new ones, all but
+  `user.setup_link_issued` show in the account security log. An account
+  that holds an admin grant is refused (`409`): an admin's credentials
+  change through `admins.credentials.update`. No admin operation links an
+  upstream or wallet account. `users.get` now shows the account's recovery
+  codes (when
+  issued and how many are unused, never a code) and how its link was
+  delivered. The account API's, the account page's and the admin API's
+  removals share one implementation. Migration 0100 adds five
+  `SECURITY DEFINER` functions and lets a link have no address
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#changing-a-users-sign-in-needs-migration-0100s-grants)).
 - **Roles and groups in the admin API and the realm file** ([#1324], the
   API half of [#683], ADR-020 §2 D, ADR-019 Decision 7). Under
   `/admin/v1-rc.0/realms/{realmId}`: `roles.*` creates, reads, lists,
