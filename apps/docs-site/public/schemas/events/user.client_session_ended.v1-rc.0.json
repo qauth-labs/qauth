@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.client_session_ended.v1-rc.0.json",
   "title": "urn:qauth:event:user.client_session_ended:v1-rc.0",
-  "description": "The user.client_session_ended event, v1-rc.0. A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit or the session lapsing. `client` is the client to notify.",
+  "description": "The user.client_session_ended event, v1-rc.0. A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. `client` is the client to notify.",
   "type": "object",
   "properties": {
     "id": {

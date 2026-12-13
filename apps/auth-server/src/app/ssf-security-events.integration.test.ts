@@ -611,7 +611,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         [user.userId]
       );
       expect(sessions.rows).toEqual(
-        [...sids].sort().map((id) => ({ id, revoked_reason: 'admin' }))
+        [...sids].sort().map((id) => ({ id, revoked_reason: 'account_disabled' }))
       );
       const revoked = await ownerPool().query<{ revoked: boolean; revoked_reason: string | null }>(
         'SELECT revoked, revoked_reason FROM refresh_tokens WHERE id = $1',

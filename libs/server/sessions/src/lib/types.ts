@@ -14,6 +14,7 @@ export const SESSION_REVOKED_REASONS = [
   'browser_limit',
   'idle',
   'expired',
+  'account_disabled',
 ] as const;
 
 export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];

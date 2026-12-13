@@ -292,8 +292,14 @@ describe('setUserEnabled (real Postgres)', () => {
       // The live sessions end as the auth server ends a disabled account's
       // session it meets, and hold no client any more; one that ended before
       // keeps its own reason.
-      expect(await sessionState(first)).toEqual({ revoked_reason: 'admin', clients: 0 });
-      expect(await sessionState(second)).toEqual({ revoked_reason: 'admin', clients: 0 });
+      expect(await sessionState(first)).toEqual({
+        revoked_reason: DISABLED_ACCOUNT_REVOKE_REASON,
+        clients: 0,
+      });
+      expect(await sessionState(second)).toEqual({
+        revoked_reason: DISABLED_ACCOUNT_REVOKE_REASON,
+        clients: 0,
+      });
       expect(await sessionState(signedOut)).toEqual({ revoked_reason: 'sign_out', clients: 0 });
       expect(await tokenState(token)).toEqual({
         revoked: true,
@@ -325,7 +331,7 @@ describe('setUserEnabled (real Postgres)', () => {
           actorType: null,
           subjectId: user.id,
           clientId: expect.any(String),
-          data: { sid: first, reason: 'admin' },
+          data: { sid: first, reason: DISABLED_ACCOUNT_REVOKE_REASON },
         },
         {
           type: 'urn:qauth:event:user.disabled:v1-rc.0',

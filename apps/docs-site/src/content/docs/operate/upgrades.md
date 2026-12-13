@@ -2545,6 +2545,36 @@ Nothing checks the grants at boot. Without them each of these operations
 fails with `500` and logs `permission denied`, and changes nothing; no other
 route needs them.
 
+### Migration 0097 locks `sessions` while it builds two indexes
+
+Migration 0097 ([#913](https://github.com/qauth-labs/qauth/issues/913)) adds
+the end reason `account_disabled` to `sessions.revoked_reason`, and two
+partial indexes on `sessions`: the live sessions by id, which the
+lapsed-session sweep reads every five minutes, and the ended sessions by the
+time they ended, which the purge reads. Both read the whole table on every run
+before. The migration rewrites no row, but it changes the table's CHECK first,
+which locks `sessions` against reads and writes, and then builds each index
+from the whole table while the runner holds that lock until the migration run
+commits. So a sign-in, a sign-out and every other request that reads or writes
+a session in Postgres waits for the runner. We have not measured the pause; to
+estimate it, count the table first:
+
+```sql
+SELECT count(*) FROM sessions;
+```
+
+An ended session stays for `SESSION_RETENTION_DAYS` (30 by default) before the
+purge deletes it, so the table holds more rows than there are live sessions.
+With many rows, run the migration at a quiet hour.
+
+From this release the auth server records `account_disabled`, not `admin`, for
+a session it ends because its account is disabled or gone, and
+`db:disable-user` records it for each session it ends; the `reason` of the
+`user.client_session_ended` event behind a client's back-channel logout
+carries the same value. During a rolling upgrade a node of the previous
+release still records `admin` for them. A session ended before the upgrade
+keeps `admin`.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID

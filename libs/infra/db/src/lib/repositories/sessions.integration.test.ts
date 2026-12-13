@@ -245,6 +245,7 @@ describe('sessions integration (real Postgres)', () => {
         'browser_limit',
         'idle',
         'expired',
+        'account_disabled',
       ]) {
         await pool().query(
           `UPDATE sessions SET revoked_at = 1, revoked_reason = $2 WHERE id = $1`,
@@ -442,6 +443,149 @@ describe('sessions integration (real Postgres)', () => {
 
       expect(indexNames(plan)).toEqual(['idx_sessions_realm_user_active']);
       expect(nodeTypes(plan)).not.toContain('Seq Scan');
+    });
+  });
+
+  describe('the sweep’s and the purge’s indexes (#913)', () => {
+    const DAY = 24 * HOUR;
+
+    interface Scan {
+      readonly node: string;
+      readonly relation: string | undefined;
+      readonly index: string | undefined;
+    }
+
+    /** Every scan of a plan, depth first: its node type, its table and its index. */
+    function scansOf(plan: Record<string, unknown>): Scan[] {
+      const node = plan['Node Type'] as string;
+      const own: Scan[] = node.endsWith('Scan')
+        ? [
+            {
+              node,
+              relation: plan['Relation Name'] as string | undefined,
+              index: plan['Index Name'] as string | undefined,
+            },
+          ]
+        : [];
+      const children = (plan['Plans'] as Record<string, unknown>[] | undefined) ?? [];
+      return [...own, ...children.flatMap(scansOf)];
+    }
+
+    /** The indexes of `sessions` a plan scans. */
+    function sessionIndexesOf(scans: Scan[]): string[] {
+      return scans
+        .map((scan) => scan.index)
+        .filter(
+          (index): index is string =>
+            index !== undefined && (index.startsWith('idx_sessions_') || index === 'sessions_pkey')
+        );
+    }
+
+    /**
+     * One realm's sessions as a deployment holds them between two runs: per
+     * user of a thousand, twenty sessions ended within the retention and two
+     * live, one of them past its end, which the next sweep marks; and for one
+     * user in fifty, a session ended before the retention, which the next
+     * purge deletes. ANALYZEd, so the planner sees those proportions.
+     */
+    async function seedDeployment(now: number): Promise<void> {
+      const realm = await seedRealm();
+      await pool().query(`INSERT INTO users (realm_id) SELECT $1 FROM generate_series(1, 1000)`, [
+        realm,
+      ]);
+      await pool().query(
+        `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at, revoked_at, revoked_reason)
+         SELECT u.realm_id, u.id, $1::bigint,
+                CASE WHEN g = 21 THEN $1::bigint - 1 ELSE $1::bigint + $3::bigint END,
+                CASE WHEN g <= 20 THEN $1::bigint - g * $3::bigint
+                     WHEN g = 23 THEN $1::bigint - 31 * $4::bigint END,
+                CASE WHEN g <= 20 OR g = 23 THEN 'sign_out' END
+           FROM (SELECT id, realm_id, row_number() OVER (ORDER BY id) AS n
+                   FROM users WHERE realm_id = $2) u
+          CROSS JOIN generate_series(1, 23) g
+          WHERE g <= 22 OR u.n % 50 = 0`,
+        [now, realm, HOUR, DAY]
+      );
+      await pool().query('ANALYZE users; ANALYZE realms; ANALYZE sessions');
+    }
+
+    /**
+     * A sessions repository on one connection of its own that records every
+     * statement it sends, so a test can EXPLAIN the repository's own SQL.
+     * Its transactions run on that connection too.
+     */
+    async function recordingRepository<T>(
+      use: (
+        recorded: SessionsRepository,
+        captured: { text: string; values: unknown[] }[]
+      ) => Promise<T>
+    ): Promise<T> {
+      const client = await pool().connect();
+      try {
+        const captured: { text: string; values: unknown[] }[] = [];
+        const recording = {
+          query: (config: { text: string; values?: unknown[] }, values?: unknown[]) => {
+            captured.push({ text: config.text, values: config.values ?? values ?? [] });
+            return client.query(config, values);
+          },
+        };
+        return await use(
+          createSessionsRepository(drizzle(recording as unknown as Pool) as unknown as DbClient),
+          captured
+        );
+      } finally {
+        client.release();
+      }
+    }
+
+    async function planOf(statement: {
+      text: string;
+      values: unknown[];
+    }): Promise<Record<string, unknown>> {
+      const { rows } = await pool().query(
+        `EXPLAIN (FORMAT JSON) ${statement.text}`,
+        statement.values
+      );
+      return rows[0]['QUERY PLAN'][0].Plan as Record<string, unknown>;
+    }
+
+    it('the sweep reads the live sessions in id order through idx_sessions_active_id, not the table', async () => {
+      const now = Date.now();
+      await seedDeployment(now);
+
+      const select = await recordingRepository(async (recorded, captured) => {
+        const batch = await recorded.revokeLapsedBatch({
+          now,
+          defaultMaxLifespanMs: 4 * HOUR,
+          limit: 100,
+        });
+        expect(batch.ended).toHaveLength(100);
+        expect(batch.ended.every(({ session }) => session.revokedReason === 'expired')).toBe(true);
+        return captured.find((statement) => /^select\b[\s\S]*\bfor update\b/i.test(statement.text));
+      });
+      if (select === undefined) throw new Error('the sweep sent no locking select');
+
+      const scans = scansOf(await planOf(select));
+      expect(sessionIndexesOf(scans)).toEqual(['idx_sessions_active_id']);
+      expect(
+        scans.filter((scan) => scan.relation === 'sessions' && scan.node === 'Seq Scan')
+      ).toEqual([]);
+    });
+
+    it('the purge reads only the sessions ended before the cut-off, through idx_sessions_revoked_at', async () => {
+      const now = Date.now();
+      await seedDeployment(now);
+
+      const select = await recordingRepository(async (recorded, captured) => {
+        const batch = await recorded.deleteEnded({ before: now - 30 * DAY, limit: 100 });
+        expect(batch.deleted).toBe(20);
+        return captured.find((statement) => /^select\b/i.test(statement.text));
+      });
+      if (select === undefined) throw new Error('the purge sent no select');
+
+      const scans = scansOf(await planOf(select));
+      expect(sessionIndexesOf(scans)).toEqual(['idx_sessions_revoked_at']);
+      expect(scans.map((scan) => scan.node)).not.toContain('Seq Scan');
     });
   });
 

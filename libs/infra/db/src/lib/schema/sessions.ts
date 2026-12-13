@@ -36,6 +36,10 @@ import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
  *   recently used.
  * - `idle` — the realm's idle limit (`sso_idle_timeout`) passed.
  * - `expired` — the absolute end (`expires_at`) passed.
+ * - `account_disabled` — its account was disabled or deleted (#913): the
+ *   operator's disablement ended it, or the auth server found the account so
+ *   at the session's next use, including an account disabled after the
+ *   session began and enabled again since (#748).
  */
 export const SESSION_REVOKED_REASONS = [
   'sign_out',
@@ -46,6 +50,7 @@ export const SESSION_REVOKED_REASONS = [
   'browser_limit',
   'idle',
   'expired',
+  'account_disabled',
 ] as const;
 
 export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
@@ -179,8 +184,20 @@ export const sessions = pgTable(
     index('idx_sessions_realm_user_active')
       .on(t.realmId, t.userId)
       .where(sql`${t.revokedAt} IS NULL`),
-    // Purging ended rows and sweeping expired ones.
+    // From the table's first form (0000). Neither the sweep nor the purge
+    // reads it: each has its own index below (#913).
     index('idx_sessions_expires_at').on(t.expiresAt),
+    // The lapsed-session sweep (`revokeLapsedBatch`): live sessions in id
+    // order, the order it locks and pages them in, so a batch starts at its
+    // cursor and reads no ended row (#913).
+    index('idx_sessions_active_id')
+      .on(t.id)
+      .where(sql`${t.revokedAt} IS NULL`),
+    // The purge (`deleteEnded`): ended sessions by the time they ended, so a
+    // run reads only the rows past the retention, never a live one (#913).
+    index('idx_sessions_revoked_at')
+      .on(t.revokedAt)
+      .where(sql`${t.revokedAt} IS NOT NULL`),
     check('sessions_amr_is_array', sql`jsonb_typeof(${t.amr}) = 'array'`),
     check(
       'sessions_new_credential_ids_is_array',

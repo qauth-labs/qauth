@@ -356,7 +356,7 @@ A person signed out, and QAuth ended their browser sessions: the one session the
 
 ### user.client_session_ended v1-rc.0
 
-A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit or the session lapsing. `client` is the client to notify.
+A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. `client` is the client to notify.
 
 - Identifier: `urn:qauth:event:user.client_session_ended:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
