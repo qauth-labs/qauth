@@ -656,7 +656,7 @@ export const userSetupLinkIssued = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.',
+    'An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.',
   category: 'user',
   severity: 'warning',
   since: 'v0.2.12',
@@ -666,7 +666,7 @@ export const userSetupLinkIssued = defineEventType({
       '`reset` for an account that holds a password, `setup` otherwise. The set may grow in a minor release.'
     ),
     delivery: extensibleEnum(SETUP_LINK_DELIVERIES).describe(
-      '`mail`: sent to the account’s own contact address (`users.links.send`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release.'
+      '`mail`: sent to the account’s contact address (`users.links.send`), or to its new one (`users.identifiers.update`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release.'
     ),
   }),
   security: true,

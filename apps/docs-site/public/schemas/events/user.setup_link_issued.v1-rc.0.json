@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.setup_link_issued.v1-rc.0.json",
   "title": "urn:qauth:event:user.setup_link_issued:v1-rc.0",
-  "description": "The user.setup_link_issued event, v1-rc.0. An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.",
+  "description": "The user.setup_link_issued event, v1-rc.0. An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.",
   "type": "object",
   "properties": {
     "id": {
@@ -156,7 +156,7 @@
         },
         "delivery": {
           "type": "string",
-          "description": "`mail`: sent to the account’s own contact address (`users.links.send`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release.",
+          "description": "`mail`: sent to the account’s contact address (`users.links.send`), or to its new one (`users.identifiers.update`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release.",
           "x-extensible-enum": [
             "mail",
             "copy"

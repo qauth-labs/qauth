@@ -633,7 +633,7 @@ An admin changed an account’s email address through the admin API (`users.iden
 
 ### user.setup_link_issued v1-rc.0
 
-An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
+An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
 
 - Identifier: `urn:qauth:event:user.setup_link_issued:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -641,10 +641,10 @@ An admin issued the account a one-time link that sets up or resets how it signs 
 - Schema: [user.setup_link_issued.v1-rc.0.json](/schemas/events/user.setup_link_issued.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
-| Member     | Type                                      | Required | Meaning                                                                                                                                                                         |
-| ---------- | ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`     | one of `setup`, `reset`, or a later value | yes      | `reset` for an account that holds a password, `setup` otherwise. The set may grow in a minor release.                                                                           |
-| `delivery` | one of `mail`, `copy`, or a later value   | yes      | `mail`: sent to the account’s own contact address (`users.links.send`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release. |
+| Member     | Type                                      | Required | Meaning                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`     | one of `setup`, `reset`, or a later value | yes      | `reset` for an account that holds a password, `setup` otherwise. The set may grow in a minor release.                                                                                                                       |
+| `delivery` | one of `mail`, `copy`, or a later value   | yes      | `mail`: sent to the account’s contact address (`users.links.send`), or to its new one (`users.identifiers.update`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release. |
 
 ### user.wallet_unlinked v1-rc.0
 

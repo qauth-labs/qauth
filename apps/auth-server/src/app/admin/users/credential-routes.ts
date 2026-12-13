@@ -18,6 +18,7 @@ import {
   type RemovalTarget,
   removeAccountCredential,
 } from '../../helpers/credential-removal';
+import { recordPasswordChange } from '../../helpers/password-change-cutoff';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
 import { upstreamProviderCatalog } from '../../helpers/upstream-providers';
@@ -78,8 +79,15 @@ import { maskIdentifier } from './operations';
  * - **Removals** follow `credential-removal`, the account API's and the
  *   hosted page's rules, without the owner's refusals: an admin removes what
  *   the account no longer trusts, and the person sets the account up again
- *   through a link. Every session of the account then ends, as an admin's
- *   removal of an admin's credential ends them (#1320).
+ *   through a link. Every session and refresh token of the account then
+ *   ends and its unredeemed codes are spent, as a disablement ends them, and
+ *   every sign-in in progress stops at its next round (the cutoff of
+ *   `recordPasswordChange`): what the removed credential proved opens
+ *   nothing any longer.
+ * - **The address.** A password's new address is unconfirmed until its
+ *   mailbox proves it; sign-ins in progress stop, as after a removal. A send
+ *   reaches only an address a mailbox proved, or repeats an invitation
+ *   (migration 0100's `users_issue_setup_link`).
  * - **Notices.** Each change but the send is told to the account at its
  *   contact address once it committed (an address change, at the old
  *   address), as a notice no realm switches off; an account with none sees
@@ -192,6 +200,40 @@ function isUniqueViolation(error: unknown): boolean {
   return false;
 }
 
+/** The constraint a database error names, wrapped or not; `undefined` for none. */
+function violatedConstraint(error: unknown): string | undefined {
+  for (let cause = error, depth = 0; cause !== undefined && depth < 4; depth++) {
+    if (typeof cause !== 'object' || cause === null) return undefined;
+    const { constraint } = cause as { constraint?: unknown };
+    if (typeof constraint === 'string') return constraint;
+    cause = (cause as { cause?: unknown }).cause;
+  }
+  return undefined;
+}
+
+/**
+ * Stop every sign-in in progress of the account at its next round once the
+ * change committed (#844's cutoff), and end what a removed new credential
+ * opened (#1064). Neither can undo the change; a failure is logged.
+ */
+function cutSignInsAfterCommit(
+  request: FastifyRequest,
+  tasks: BackgroundTasks,
+  account: { readonly realmId: string; readonly userId: string },
+  opened: Parameters<typeof endWhatTheRemovalOpened>[2] = []
+): void {
+  const server = request.server;
+  afterAdminCommit(request, () => {
+    tasks.run(
+      () =>
+        opened.length > 0
+          ? endWhatTheRemovalOpened(server, account, opened)
+          : recordPasswordChange(server, account.realmId, account.userId, Date.now()),
+      'the sign-ins in progress of a changed account were not ended'
+    );
+  });
+}
+
 /**
  * Send `mail` to `address` once the change committed, as a notice no realm
  * switches off: a realm that cannot mail from this server sends nothing, and
@@ -279,11 +321,16 @@ function adminCredentialStore(
   };
 }
 
+/** Why a removal revokes the account's refresh tokens. */
+const REMOVAL_REVOKE_REASON = 'credentials_removed';
+
 /**
- * End every session of the account in the change's transaction, each with a
- * `user.session_revoked`: a credential an admin removes is one nobody trusts
- * any longer (#1320). Each session's clients are queued a back-channel
- * logout by its revocation.
+ * End what the account holds signed in, in the change's transaction: its
+ * unredeemed codes are spent, its refresh tokens revoked and every session
+ * ended, each with a `user.session_revoked`, as a disablement does: a
+ * credential an admin removes is one nobody trusts any longer, and a token a
+ * sign-in with it obtained should not outlive it. Each session's clients are
+ * queued a back-channel logout by its revocation.
  */
 async function endEverySession(
   request: FastifyRequest,
@@ -291,6 +338,13 @@ async function endEverySession(
   actor: ReturnType<typeof adminEventActor>
 ): Promise<void> {
   const { realmId, userId, tx } = context;
+  // Codes first, so none redeemed meanwhile opens a family after the revoke.
+  await request.server.repositories.authorizationCodes.invalidateForUser(userId, tx);
+  await request.server.repositories.refreshTokens.revokeAllForUser(
+    userId,
+    REMOVAL_REVOKE_REASON,
+    tx
+  );
   const ended = await request.server.repositories.sessions.revokeForUser(
     realmId,
     userId,
@@ -329,7 +383,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: "Mail a set-up or reset link to an account's contact address",
         description:
-          "Mails a one-time link to the account's own contact address: its password's address, or for an account with no password the address its invitation holds. It takes no address: a body that names one is refused (400). For an account with a password the link resets it; for any other, it sets up how the account signs in. The link works once, for 72 hours, and replaces any earlier link of the account; it is in no answer, event or log. It needs users.write: it reaches only whoever a self-service reset reaches, so it is not a security operation. A service account's account and an account that holds an admin grant are refused (409), as are a disabled account, an account with no contact address, and a realm that cannot send mail from this server.",
+          "Mails a one-time link to the account's own contact address: its password's address, or for an account with no password the address its invitation holds. It takes no address: a body that names one is refused (400). For an account with a password the link resets it; for any other, it sets up how the account signs in. The link works once, for 72 hours, and replaces any earlier link of the account; it is in no answer, event or log. It needs users.write: it reaches only whoever a self-service reset reaches, so it is not a security operation. A service account's account and an account that holds an admin grant are refused (409), as are a disabled account, an account with no contact address, a contact address no mailbox proved (a password's unconfirmed address, or the invitation's address of an account that already holds a credential: copy a link instead), and a realm that cannot send mail from this server.",
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: accountParams,
         body: emptyBody('AdminUserLinkSendRequest'),
@@ -355,18 +409,27 @@ export function credentialRoutes(fastify: FastifyInstance): void {
       const kind = linkKindOf(before.state);
       const now = Date.now();
       const { token, hash } = drawLinkToken();
-      await request.server.repositories.users.issueSetupLink(
-        realm.id,
-        userId,
-        {
-          address: null,
-          delivery: 'mail',
-          tokenHash: hash,
-          createdAt: now,
-          expiresAt: now + INVITATION_LIFETIME_MS,
-        },
-        tx
-      );
+      try {
+        await request.server.repositories.users.issueSetupLink(
+          realm.id,
+          userId,
+          {
+            address: null,
+            delivery: 'mail',
+            tokenHash: hash,
+            createdAt: now,
+            expiresAt: now + INVITATION_LIFETIME_MS,
+          },
+          tx
+        );
+      } catch (error) {
+        // The admin role reads no credential's data, so the function alone
+        // knows whether a mailbox proved the address.
+        if (violatedConstraint(error) === 'users_issue_setup_link_address') {
+          throw new AccountAdministrationConflictError('address_unproved');
+        }
+        throw error;
+      }
       await emitUserEvent(
         request,
         'urn:qauth:event:user.setup_link_issued:v1-rc.0',
@@ -465,7 +528,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: "Change an account's email address",
         description:
-          "Changes the account's email address. For an account with a password, it is the address the password signs in with: the new one counts as unconfirmed until its mailbox proves it, and any set-up or reset link stops working. For an account with no password, it is the contact address: a new set-up link is mailed to it, for 72 hours, and the earlier link stops working. The old address is told. An address another account's password signs in with is refused (409). A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; If-Match names its ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409); so is an account with no password that is disabled, or whose realm cannot send mail from this server.",
+          "Changes the account's email address. For an account with a password, it is the address the password signs in with: the new one counts as unconfirmed until its mailbox proves it (where the realm requires a verified account, the next sign-in asks for a code sent to it first, and users.verify attests the account instead), and any set-up or reset link and every sign-in in progress stop working. For an account with no password, it is the contact address: a new set-up link is mailed to it, for 72 hours, and the earlier link stops working. The old address is told. An address another account's password signs in with is refused (409). A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; If-Match names its ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409); so is an account with no password that is disabled, or whose realm cannot send mail from this server.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: accountParams,
         headers: ifMatchHeadersSchema,
@@ -558,6 +621,9 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         () => ({ template: 'admin_account_change', change: 'identifier_changed' }),
         'the notice of a changed address was not sent'
       );
+      // A reset or a sign-in under way, a code sent to the old address
+      // included, stops at its next round.
+      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
       const after = await readAccount(request.server, realm.id, userId, tx);
       return answerChange(request, reply, before, after);
     }
@@ -593,16 +659,8 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         throw new NotFoundError('Credential', 'named');
       }
       await endEverySession(request, context, actor);
-      if (outcome.whileNew) {
-        const opened = outcome.opened;
-        const server = request.server;
-        afterAdminCommit(request, () => {
-          tasks.run(
-            () => endWhatTheRemovalOpened(server, account, opened),
-            'what a removed new credential opened was not ended'
-          );
-        });
-      }
+      // A sign-in under way that proved the credential finishes nothing.
+      cutSignInsAfterCommit(request, tasks, account, outcome.opened);
       const { credential } = outcome;
       const server = request.server;
       mailAfterCommit(
@@ -644,7 +702,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
     ...operationSchemaExtensions(operation),
     ...common,
     summary,
-    description: `${description} Every session of the account ends, each client a session signed in to with a back-channel logout URI is queued a logout token, and the account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve, and without a second one it is refused. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409): an admin's credentials change through admins.credentials.update. It takes no body, or an empty object.`,
+    description: `${description} Every session of the account ends, each client a session signed in to with a back-channel logout URI is queued a logout token, its refresh tokens are revoked and its unredeemed codes spent, every sign-in in progress stops, and the account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve, and without a second one it is refused. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409): an admin's credentials change through admins.credentials.update. It takes no body, or an empty object.`,
     'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
     params,
     headers: ifMatchHeadersSchema,
@@ -736,6 +794,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
         { tx, realmId: realm.id, userId, actor }
       );
       await endEverySession(request, context, actor);
+      cutSignInsAfterCommit(request, tasks, { realmId: realm.id, userId });
       mailAfterCommit(
         request,
         tasks,

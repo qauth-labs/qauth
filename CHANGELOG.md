@@ -273,19 +273,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`users.write`) mails a set-up or reset link to the account's own contact
   address (its password's address, or its invitation's), takes no address,
   and replaces the account's earlier link; it reaches only whoever a
-  self-service reset reaches, so it needs no approval. Every other one is a
+  self-service reset reaches (a proved address, or an invitation repeated
+  while the account holds no credential), so it needs no approval. Every other one is a
   security operation with the effect `credential-path` (`users.security`
   and an approval, a second admin where the realm's mandatory set lists
   it): `users.links.copy` answers a one-time link once, for 60
   minutes unless the call says otherwise (at most a day), and no later
   read, event, audit row or log line has it; `users.identifiers.update`
   changes the address a password signs in with, unconfirmed until its
-  mailbox proves it, or for an account with no password mails a set-up link
-  to the new address, and tells the old one; `users.passkeys.delete`,
+  mailbox proves it (where the realm requires a verified account, the next
+  sign-in asks for a code first), or for an account with no password mails a
+  set-up link to the new address, and tells the old one; `users.passkeys.delete`,
   `users.totp.delete`, `users.recoveryCodes.delete` and
   `users.linkedAccounts.delete` remove a passkey, the authenticator app,
-  the recovery codes and an upstream or wallet link, and end every session
-  of the account. Each change tells the account at its contact address and
+  the recovery codes and an upstream or wallet link, and, as a disablement
+  does, spend the account's codes, revoke its refresh tokens and end every
+  session. An address change and a removal stop every sign-in in progress. Each change tells the account at its contact address and
   records its event with the admin as the actor: `user.setup_link_issued`,
   `user.identifier_changed`, `user.credential_removed`,
   `user.recovery_codes_removed`, `user.upstream_unlinked` and

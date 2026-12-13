@@ -221,7 +221,7 @@ function renderUpdateIdentifier(input: RenderInput): RenderedOperation {
       {
         label: 'effect',
         value: password
-          ? 'The password signs in with the new address from then on, unconfirmed until its mailbox proves it; any set-up or reset link stops working. The old address is told.'
+          ? 'The password signs in with the new address from then on, unconfirmed until its mailbox proves it: where the realm requires a verified account, the next sign-in proves it by a code first. Any set-up or reset link and every sign-in in progress stop working. The old address is told.'
           : 'A new set-up link goes to the new address and the earlier one stops working. The old address is told.',
       },
       ...credentialFields(state),
@@ -255,7 +255,7 @@ function renderRemoval(
 }
 
 const ENDS_SESSIONS =
-  'Every session of the account ends, and the account is told at its contact address.';
+  'Every session and refresh token of the account ends, so does every sign-in in progress, and the account is told at its contact address.';
 
 /** What an approver is shown of the removal of the recovery codes. */
 function renderDeleteRecoveryCodes(input: RenderInput): RenderedOperation {
@@ -322,7 +322,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['credential-path'],
     permissions: ['users.security'],
     description:
-      "Remove a passkey from an account; every session of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      "Remove a passkey from an account; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
     loadState: (request: FastifyRequest, input: ClassifyInput) =>
       loadCredentialState(request, input, holdsPasskey),
     stateVersion,
@@ -338,7 +338,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['credential-path'],
     permissions: ['users.security'],
     description:
-      "Remove an account's authenticator app (TOTP); every session of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      "Remove an account's authenticator app (TOTP); every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
     loadState: (request: FastifyRequest, input: ClassifyInput) =>
       loadCredentialState(request, input, holdsTotp),
     stateVersion,
@@ -354,7 +354,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['credential-path'],
     permissions: ['users.security'],
     description:
-      "Remove an account's recovery codes; every session of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      "Remove an account's recovery codes; every session and refresh token of the account ends and the account is told. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
     loadState: (request: FastifyRequest, input: ClassifyInput) =>
       loadCredentialState(request, input, holdsRecoveryCodes),
     stateVersion,
@@ -366,7 +366,7 @@ export const CREDENTIAL_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['credential-path'],
     permissions: ['users.security'],
     description:
-      "Unlink an upstream or wallet account from an account; every session of the account ends and the account is told. It links none: the one link an admin may make is `users.idJagSubjects.create`'s. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
+      "Unlink an upstream or wallet account from an account; every session and refresh token of the account ends and the account is told. It links none: the one link an admin may make is `users.idJagSubjects.create`'s. It refuses an account that holds a live admin grant: an admin's credentials change through `admins.credentials.update` (#521).",
     loadState: (request: FastifyRequest, input: ClassifyInput) =>
       loadCredentialState(request, input, holdsLinkedAccount),
     stateVersion,

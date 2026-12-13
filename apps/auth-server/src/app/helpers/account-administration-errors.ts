@@ -41,6 +41,7 @@ export type AccountAdministrationRefusal =
   | 'mail_unavailable'
   | 'account_disabled'
   | 'no_contact_address'
+  | 'address_unproved'
   | 'identifier_taken';
 
 const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.freeze({
@@ -55,6 +56,8 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
   account_disabled: 'The account is disabled: enable it before it gets a set-up or reset link.',
   no_contact_address:
     'The account has no contact address to send a link to: copy a link instead (users.links.copy), or give it an address (users.identifiers.update).',
+  address_unproved:
+    'No mailbox has proved the contact address, so a self-service reset would not reach it either: copy a link instead (users.links.copy).',
   identifier_taken: "Another account's password signs in with this address.",
 });
 

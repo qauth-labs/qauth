@@ -702,6 +702,30 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     );
     expect(nowhere.statusCode).toBe(409);
     expect(nowhere.json()).toMatchObject({ code: 'conflict' });
+
+    // An address no mailbox proved is one a self-service reset would not
+    // reach either: a password's unconfirmed address, and the invitation's
+    // address of an account that already holds a credential.
+    const unproved = await passwordAccount();
+    await app().dbPool.query(
+      `UPDATE user_credentials
+          SET credential_data = jsonb_set(credential_data, '{email_verified}', 'false')
+        WHERE user_id = $1 AND provider_type = 'password'`,
+      [unproved.userId]
+    );
+    await bindPasskey(realm.id, invitedId);
+    sent.length = 0;
+    for (const userId of [unproved.userId, invitedId]) {
+      const refused = await send(
+        'POST',
+        `${accountPath(realm.id, userId)}/links/send`,
+        editor.token
+      );
+      expect(refused.statusCode, refused.body).toBe(409);
+      expect(refused.json()).toMatchObject({ code: 'conflict' });
+    }
+    await settle();
+    expect(sent.filter(({ mail }) => mail.template === 'account_link')).toEqual([]);
   });
 
   // ── Criterion 3 ────────────────────────────────────────────────────────

@@ -142,6 +142,9 @@ describe('migration 0100 (the admin API’s operations on a user’s credentials
     expect(issue).toContain('p_expires_at > v_now + v_max_life + 60000');
     expect(issue).toContain('p_created_at > v_now + 60000');
     expect(issue).toContain("p_delivery NOT IN ('mail', 'copy')");
+    // The send reaches a proved address alone, or repeats an invitation.
+    expect(issue).toContain("(c.\"credential_data\" ->> 'email_verified') = 'true'");
+    expect(issue).toContain("CONSTRAINT = 'users_issue_setup_link_address'");
     // One live link: the old one goes before the new one is written.
     expect(issue).toMatch(
       /DELETE FROM public\."user_invitations" i WHERE i\."user_id" = p_user_id;\s+RETURN QUERY\s+INSERT INTO public\."user_invitations"/

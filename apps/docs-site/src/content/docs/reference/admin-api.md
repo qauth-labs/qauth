@@ -289,8 +289,10 @@ A link goes to the account's own **contact address** alone: its password's addre
 account with no password the address its invitation holds; the send takes no address. A copied
 link is in its answer once, for 60 minutes unless the call says otherwise (at most a day), and in
 no later read, event or log line. Either replaces the account's earlier link; for an account with
-a password it resets it, for any other it sets the account up. Every change but the send is told
-to the account at its contact address, and each removal ends every session of the account. An
+a password it resets it, for any other it sets the account up. A send goes only to an address a
+mailbox proved, or repeats an invitation while the account holds no credential. Every change but the send is told
+to the account at its contact address, and each removal spends the account's codes, revokes its refresh tokens and ends every session
+of the account. An
 account that holds an admin grant is refused (409): an admin's credentials change through
 `admins.credentials.update`. No operation links an account to an upstream or wallet account.
 

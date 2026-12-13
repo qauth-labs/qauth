@@ -146,6 +146,30 @@ BEGIN
       USING ERRCODE = 'check_violation',
             CONSTRAINT = 'users_issue_setup_link';
   END IF;
+  -- A link mailed to the address the account already has (the send, which
+  -- names none) reaches only whom a self-service reset reaches: a password's
+  -- address a mailbox proved, or the invitation's address of an account that
+  -- holds no credential yet, where it repeats the invitation.
+  IF p_delivery = 'mail'
+     AND p_address IS NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM public."user_credentials" c
+        WHERE c."user_id" = p_user_id
+          AND c."realm_id" = p_realm_id
+          AND c."provider_type" = 'password'
+          AND (c."credential_data" ->> 'email_verified') = 'true'
+     )
+     AND NOT (
+       v_address IS NOT NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM public."user_credentials" c
+          WHERE c."user_id" = p_user_id AND c."realm_id" = p_realm_id
+       )
+     ) THEN
+    RAISE EXCEPTION 'A link is mailed to the account''s own address only when a mailbox proved it, or as the invitation of an account that holds no credential'
+      USING ERRCODE = 'check_violation',
+            CONSTRAINT = 'users_issue_setup_link_address';
+  END IF;
   DELETE FROM public."user_invitations" i WHERE i."user_id" = p_user_id;
   RETURN QUERY
     INSERT INTO public."user_invitations" ("realm_id", "user_id", "address", "delivery", "token_hash", "created_at", "expires_at")
