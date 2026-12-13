@@ -329,12 +329,23 @@ describe('roles and groups in the admin API and the realm file (#1324, real cont
     });
     expect(added.statusCode, added.body).toBe(200);
 
+    // What the account holds, the read the mapper engine (#703) builds on:
+    // its role directly, and through its group the roles the group carries.
+    const throughGroup = await createRole(realm.id, editor, 'viewer');
+    expect(await app().repositories.groups.addRole(realm.id, group.id, throughGroup.id)).toBe(true);
+    expect(await app().repositories.groups.addRole(realm.id, group.id, role.id)).toBe(true);
     const access = await send('GET', `${realmPath(realm.id)}/users/${target}/roles`, viewer.token);
     expect(access.statusCode, access.body).toBe(200);
     expect(access.json<AccessBody>()).toMatchObject({
       groups: [{ id: group.id, name: 'Auditors' }],
-      roles: [{ id: role.id, name: 'auditor', direct: true, groups: [] }],
+      roles: [
+        { id: role.id, name: 'auditor', direct: true, groups: [group.id] },
+        { id: throughGroup.id, name: 'viewer', direct: false, groups: [group.id] },
+      ],
     });
+    // The group's version covers the roles it carries: two of them added, two raises.
+    const read = await send('GET', `${realmPath(realm.id)}/groups/${group.id}`, viewer.token);
+    expect(read.json<{ version: number }>().version).toBe(3);
     // Each refusal is audited as denied, and the applied call as succeeded.
     for (const operationId of ['users.roles.assign', 'groups.members.add']) {
       const outcomes = (await auditRows(realm.id, operationId)).map((row) => row.outcome);

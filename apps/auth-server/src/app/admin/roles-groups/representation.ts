@@ -71,7 +71,7 @@ export const adminGroupSchema = z
     }),
     default: z.boolean().meta({
       description:
-        'Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not.',
+        'Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone.',
     }),
     roles: z.array(adminRoleReferenceSchema).meta({
       description:
@@ -79,7 +79,7 @@ export const adminGroupSchema = z
     }),
     version: z.int().min(1).meta({
       description:
-        'Raised by one with every change of the group’s own members above (name, description, attributes, default); not by a change of its roles or members. Its ETag.',
+        'Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag.',
     }),
     createdAt: isoTime,
     updatedAt: isoTime,
@@ -184,7 +184,7 @@ export const roleCreateBodySchema = z
     description: roleDescriptionSchema.optional(),
     client_id: z.string().min(1).max(255).optional().meta({
       description:
-        'The client_id of a client of the realm, for a client role; left out for a realm role. A client the realm does not hold is 422.',
+        'The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.',
     }),
   })
   .meta({ id: 'AdminRealmRoleCreateRequest' });

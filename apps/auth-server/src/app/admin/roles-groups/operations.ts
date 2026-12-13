@@ -131,11 +131,13 @@ export async function readGroup(
   return adminGroupOf(row, roles);
 }
 
-/** An account as an assignment's approver is shown it. */
+/**
+ * An account as an assignment's approver is shown it and its audit row keeps
+ * it: its id alone. The audit log outlives the account, and a name is the
+ * person's (`users/accounts.ts`), so neither holds one.
+ */
 export interface AccountSummary {
   readonly id: string;
-  readonly firstName: string | null;
-  readonly lastName: string | null;
 }
 
 /** The account `id` of the realm, as an assignment shows it. @throws NotFoundError */
@@ -148,7 +150,7 @@ export async function readAccountSummary(
   if (!UUID.test(id)) throw new NotFoundError(USER_ENTITY, id);
   const row = await server.repositories.users.findById(realmId, id, tx);
   if (row === undefined) throw new NotFoundError(USER_ENTITY, id);
-  return { id: row.id, firstName: row.firstName ?? null, lastName: row.lastName ?? null };
+  return { id: row.id };
 }
 
 /** What a role's or a group's patch names: its members, untouched. */
@@ -507,12 +509,9 @@ export function roleLabel(role: Pick<AdminRoleReference, 'name' | 'client_id'>):
     : `${role.name} (client role of ${role.client_id})`;
 }
 
-/** An account as an approver reads it: its id, and its names when it has any. */
+/** An account as an approver reads it: its id. */
 function accountLabel(account: AccountSummary): string {
-  const names = [account.firstName, account.lastName].filter(
-    (name): name is string => name !== null && name !== ''
-  );
-  return names.length === 0 ? account.id : `${account.id} (${names.join(' ')})`;
+  return account.id;
 }
 
 /** The state a renderer is shown, or an error: every state-bound render is filed with one. */
@@ -647,6 +646,17 @@ function renderGroupUpdate(input: RenderInput): RenderedOperation {
       value: after.isDefault ? 'yes' : 'no',
       before: group.default ? 'yes' : 'no',
     });
+    // Every account created from now on holds what the group carries: the
+    // approver sees it, and the approval binds it (the group's version is
+    // raised with every change of its roles).
+    if (after.isDefault) {
+      fields.push({
+        label: 'effect',
+        value:
+          'Every account created in the realm from now on, a service account’s aside, joins the group and holds every role it carries.',
+      });
+      fields.push(...groupRoleFields(group.id, group.roles));
+    }
   }
   const names = [...new Set([...Object.keys(group.attributes), ...Object.keys(after.attributes)])];
   for (const name of names.sort()) {
@@ -698,18 +708,25 @@ function renderGroupRole(title: string, effect: string) {
   };
 }
 
+/** The roles a group carries, as an approver reads them: each, or how many past a page's worth. */
+function groupRoleFields(
+  groupId: string,
+  roles: readonly Pick<AdminRoleReference, 'name' | 'client_id'>[]
+): RenderedField[] {
+  if (roles.length === 0) return [{ label: 'roles of the group', value: '(none)' }];
+  return roles.length <= MAX_SHOWN_GROUP_ROLES
+    ? roles.map((role) => ({ label: 'role of the group', value: roleLabel(role) }))
+    : [
+        {
+          label: 'roles of the group',
+          value: `${roles.length}: read them on groups.get for ${groupId}`,
+        },
+      ];
+}
+
 function renderGroupMember(title: string, effect: string) {
   return (input: RenderInput): RenderedOperation => {
     const { group, account, member, roles } = stateOf<GroupMemberState>(input, title);
-    const roleLines: RenderedField[] =
-      roles.length <= MAX_SHOWN_GROUP_ROLES
-        ? roles.map((role) => ({ label: 'role of the group', value: roleLabel(role) }))
-        : [
-            {
-              label: 'roles of the group',
-              value: `${roles.length}: read them on groups.get for ${group.id}`,
-            },
-          ];
     return {
       title,
       fields: [
@@ -717,7 +734,7 @@ function renderGroupMember(title: string, effect: string) {
         { label: 'account', value: accountLabel(account) },
         { label: 'member now', value: member ? 'yes' : 'no' },
         { label: 'effect', value: effect },
-        ...(roles.length === 0 ? [{ label: 'roles of the group', value: '(none)' }] : roleLines),
+        ...groupRoleFields(group.id, roles),
       ],
     };
   };
@@ -746,7 +763,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: [],
     permissions: ['roles.write'],
     description:
-      'Create a role: a realm role, or a client role of a client of the realm. A role no account holds asserts nothing in a token; assigning it is a security operation. No role holds another: there are no composite roles.',
+      'Create a role: a realm role, or a client role of a client of the realm the operator manages, as a realm file names it. A role no account holds asserts nothing in a token; assigning it is a security operation. No role holds another: there are no composite roles.',
   },
   {
     id: ROLE_OPERATION_IDS.update,
@@ -827,7 +844,7 @@ export const ROLE_GROUP_OPERATION_DEFINITIONS: readonly AdminOperationDefinition
     effects: ['token-content'],
     permissions: ['groups.security'],
     description:
-      'Create a flat group: its name, description, attributes, and whether it is a default group, which every account created in the realm from then on joins. No group holds another: there is no group hierarchy.',
+      'Create a flat group: its name, description, attributes, and whether it is a default group, which every account created in the realm from then on, a service account’s aside, joins. No group holds another: there is no group hierarchy.',
     render: renderGroupCreate,
   },
   {

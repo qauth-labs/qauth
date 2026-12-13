@@ -17,6 +17,7 @@ import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { requestClassification } from '../../plugins/admin-operations';
+import { unmanagedReason } from '../imports/state';
 import {
   ADMIN_SECURITY_SCHEME,
   type AdminChange,
@@ -115,6 +116,10 @@ const accountRoleResultSchema = z
 
 /** The message of a role creation that names a client the realm does not hold. */
 const UNKNOWN_CLIENT_MESSAGE = 'The realm holds no client with this client_id.';
+
+/** Why a client role is refused on a client the operator does not manage. */
+const unmanagedClientMessage = (why: string): string =>
+  `client_id names ${why}: a client role belongs to a client the operator manages, as a realm file names it.`;
 
 /** The role operations, by their key. */
 type RoleOperations = Record<
@@ -272,7 +277,7 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Create a role',
         description:
-          'Creates a realm role, or, with client_id, a client role of that client of the realm (422 for a client_id the realm does not hold). A realm role’s name is unique among the realm roles, a client role’s among its client’s roles (409). No role holds another: there are no composite roles. A role no account holds asserts nothing in a token, so creating one needs roles.write, not an approval; assigning it is a security operation.',
+          'Creates a realm role, or, with client_id, a client role of that client of the realm. The client must be one the operator manages, as a realm file names it: a client_id the realm does not hold, a developer’s client, a self-registered or CIMD client, the system client and a service account’s are refused (422), so a role never goes with a client deleted outside the admin API, and every role of the realm can be exported and imported. A realm role’s name is unique among the realm roles, a client role’s among its client’s roles (409). No role holds another: there are no composite roles. A role no account holds asserts nothing in a token, so creating one needs roles.write, not an approval; assigning it is a security operation.',
         'x-qauth-errors': [400, 401, 403, 404, 409, 422],
         params: realmParams,
         body: roleCreateBodySchema,
@@ -295,6 +300,22 @@ export const roleRoutes: FastifyPluginAsync = async (fastify) => {
             [{ pointer: '/client_id', message: UNKNOWN_CLIENT_MESSAGE }],
             UNKNOWN_CLIENT_MESSAGE
           );
+        }
+        // Imported here, not with the module: it reads the environment, and
+        // the unit tests import the routes without one.
+        const { systemClientId } = await import('../../helpers/oauth-client');
+        const serviceAccount = await request.server.repositories.serviceAccounts.findByClient(
+          realm.id,
+          client.id,
+          tx
+        );
+        const why = unmanagedReason(client, {
+          systemClientId: systemClientId(),
+          serviceAccountClients: new Set(serviceAccount === undefined ? [] : [client.id]),
+        });
+        if (why !== undefined) {
+          const message = unmanagedClientMessage(why);
+          throw new UnprocessableContentError([{ pointer: '/client_id', message }], message);
         }
         oauthClientId = client.id;
       }

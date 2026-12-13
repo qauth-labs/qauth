@@ -9338,7 +9338,7 @@
       "post": {
         "operationId": "roles.create",
         "summary": "Create a role",
-        "description": "Creates a realm role, or, with client_id, a client role of that client of the realm (422 for a client_id the realm does not hold). A realm role’s name is unique among the realm roles, a client role’s among its client’s roles (409). No role holds another: there are no composite roles. A role no account holds asserts nothing in a token, so creating one needs roles.write, not an approval; assigning it is a security operation.",
+        "description": "Creates a realm role, or, with client_id, a client role of that client of the realm. The client must be one the operator manages, as a realm file names it: a client_id the realm does not hold, a developer’s client, a self-registered or CIMD client, the system client and a service account’s are refused (422), so a role never goes with a client deleted outside the admin API, and every role of the realm can be exported and imported. A realm role’s name is unique among the realm roles, a client role’s among its client’s roles (409). No role holds another: there are no composite roles. A role no account holds asserts nothing in a token, so creating one needs roles.write, not an approval; assigning it is a security operation.",
         "requestBody": {
           "required": true,
           "content": {
@@ -10551,7 +10551,7 @@
       "post": {
         "operationId": "groups.create",
         "summary": "Create a group",
-        "description": "Creates a flat group: its name, unique in the realm (409), a description, attributes (each a name and one string, at most 20), and default: true for a group every account created in the realm from then on joins as it is created. It starts with no members and no roles. No group holds another. A security operation, since a default group decides what every new account holds: it needs groups.security and an approval, filed for this body.",
+        "description": "Creates a flat group: its name, unique in the realm (409), a description, attributes (each a name and one string, at most 20), and default: true for a group every account created in the realm from then on, a service account’s aside, joins as it is created. It starts with no members and no roles. No group holds another. A security operation, since a default group decides what every new account holds: it needs groups.security and an approval, filed for this body.",
         "requestBody": {
           "required": true,
           "content": {
@@ -16488,7 +16488,7 @@
             "maxLength": 500
           },
           "client_id": {
-            "description": "The client_id of a client of the realm, for a client role; left out for a realm role. A client the realm does not hold is 422.",
+            "description": "The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.",
             "type": "string",
             "minLength": 1,
             "maxLength": 255
@@ -19970,7 +19970,7 @@
           },
           "default": {
             "type": "boolean",
-            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not."
+            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone."
           },
           "roles": {
             "type": "array",
@@ -19983,7 +19983,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991,
-            "description": "Raised by one with every change of the group’s own members above (name, description, attributes, default); not by a change of its roles or members. Its ETag."
+            "description": "Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag."
           },
           "createdAt": {
             "type": "string",

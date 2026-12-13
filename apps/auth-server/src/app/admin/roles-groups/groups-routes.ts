@@ -270,7 +270,7 @@ export const groupRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Create a group',
         description:
-          'Creates a flat group: its name, unique in the realm (409), a description, attributes (each a name and one string, at most 20), and default: true for a group every account created in the realm from then on joins as it is created. It starts with no members and no roles. No group holds another. A security operation, since a default group decides what every new account holds: it needs groups.security and an approval, filed for this body.',
+          'Creates a flat group: its name, unique in the realm (409), a description, attributes (each a name and one string, at most 20), and default: true for a group every account created in the realm from then on, a service account’s aside, joins as it is created. It starts with no members and no roles. No group holds another. A security operation, since a default group decides what every new account holds: it needs groups.security and an approval, filed for this body.',
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: realmParams,
         body: groupCreateBodySchema,

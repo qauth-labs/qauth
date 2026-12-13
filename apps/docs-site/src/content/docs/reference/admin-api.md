@@ -305,7 +305,8 @@ a client of the realm; deleting the client deletes its roles. A realm role's
 name is unique among the realm roles, a client role's among its client's roles
 (409). A group is flat: it holds attributes (at most 20 names, each with one
 string), the roles it carries, and whether it is a **default group**, which
-every account created in the realm joins as it is created, by any path. No role
+every account created in the realm joins as it is created, by any path; a
+service account's joins none. No role
 holds another role and no group holds another group
 ([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §2 D).
 
