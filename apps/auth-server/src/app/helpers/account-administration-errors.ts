@@ -1,7 +1,9 @@
 /**
  * The refusal of an admin's change of an account through the admin API's
  * account operations (`users.create`, `users.update`, `users.disable`,
- * `users.enable`; ADR-020 §3, issue #1322), answered as a problem document
+ * `users.enable`; ADR-020 §3, issue #1322) and its operations on the
+ * account's credentials (`users.links.*`, `users.identifiers.update` and the
+ * removals; #1323), answered as a problem document
  * (`api-conventions/error-classes.ts`).
  *
  * Kept free of imports so the error registry, and with it the error handler,
@@ -17,20 +19,43 @@
  * - `administrator`: it holds an admin grant that is not revoked. Disabling
  *   or enabling an admin is the administration's own matter, under the
  *   two-admin rule (#521), which a switch of the account would bypass.
+ * - `administrator_credentials`: it holds an admin grant that is not
+ *   revoked. An admin's credentials, identifier and contact address change
+ *   through `admins.credentials.update` (#1320), under the two-admin rule.
  * - `mail_unavailable`: the realm cannot send mail from this server, so the
- *   invitation would reach nobody: it has no transport, or this server
- *   cannot open its secret (an `admin` node split from the `api` role). Set
- *   the realm's mail transport, or create the account without an address.
+ *   invitation or the link would reach nobody: it has no transport, or this
+ *   server cannot open its secret (an `admin` node split from the `api`
+ *   role). Set the realm's mail transport, or create the account without an
+ *   address.
+ * - `account_disabled`: the account is disabled, and gets no set-up or reset
+ *   link until it is enabled.
+ * - `no_contact_address`: the account has no contact address to send a link
+ *   to: neither a password's address nor one its invitation holds.
+ * - `identifier_taken`: another account's password signs in with the
+ *   address.
  */
-export type AccountAdministrationRefusal = 'service_account' | 'administrator' | 'mail_unavailable';
+export type AccountAdministrationRefusal =
+  | 'service_account'
+  | 'administrator'
+  | 'administrator_credentials'
+  | 'mail_unavailable'
+  | 'account_disabled'
+  | 'no_contact_address'
+  | 'identifier_taken';
 
 const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.freeze({
   service_account:
     "The account is a service account's: change the service account through its own operations instead.",
   administrator:
     'The account holds an admin grant: an admin is disabled or enabled through the admin operations, under the two-admin rule.',
+  administrator_credentials:
+    "The account holds an admin grant: an admin's credentials, identifier and contact address change through admins.credentials.update, under the two-admin rule.",
   mail_unavailable:
-    'The realm cannot send mail from this server, so the invitation would reach no one: set its mail transport first, or create the account without an address.',
+    'The realm cannot send mail from this server, so the mail would reach no one: set its mail transport first.',
+  account_disabled: 'The account is disabled: enable it before it gets a set-up or reset link.',
+  no_contact_address:
+    'The account has no contact address to send a link to: copy a link instead (users.links.copy), or give it an address (users.identifiers.update).',
+  identifier_taken: "Another account's password signs in with this address.",
 });
 
 /**

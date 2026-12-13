@@ -145,6 +145,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'roles',
       'serviceAccounts',
       'userCredentials',
+      'userRecoveryCodes',
       'users',
       'webhookSubscriptions',
     ],

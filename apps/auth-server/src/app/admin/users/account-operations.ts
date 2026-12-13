@@ -130,7 +130,7 @@ function renderEnable(input: RenderInput): RenderedOperation {
     fields.push({
       label: 'credentials',
       value:
-        state.invitation === null
+        state.invitation?.address === null || state.invitation?.address === undefined
           ? 'none'
           : `none; invited at ${maskIdentifier(state.invitation.address)}`,
     });

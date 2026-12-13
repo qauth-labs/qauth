@@ -19,9 +19,11 @@ import { maskIdentifier } from './operations';
  * verification, its credentials and its invitation. Of the credentials, each
  * one's type, whether it is the primary identity or disabled, and a
  * password's address: never a hash, a key or a secret, which the admin role
- * cannot read (`COLUMN_GRANTS`, migration 0098). Of the invitation, the
- * address it went to and its times: never its set-up token, which the
- * database does not hold either.
+ * cannot read (`COLUMN_GRANTS`, migration 0098). Of its one live set-up or
+ * reset link (#1323), the contact address of an account with no password,
+ * how it went out and its times: never the link or its token, which the
+ * database does not hold either. `users.get` adds when its recovery codes
+ * were issued and how many are unused, never a code.
  *
  * The account's version (its `ETag`, and the state an approval of
  * `users.enable` binds) is the SHA-256 of the canonical JSON of
@@ -64,20 +66,35 @@ export const adminUserCredentialSchema = z
   })
   .meta({ id: 'AdminUserCredential' });
 
-/** An account's invitation, as the admin API shows it: never its set-up token. */
+/**
+ * An account's one live set-up or reset link, as the admin API shows it:
+ * never the link or its token.
+ */
 export const adminUserInvitationSchema = z
   .object({
-    address: z.string().meta({
+    address: z.string().nullable().meta({
       description:
-        'The contact address the set-up link went to: the only address one goes to. No account is matched or merged by it.',
+        "The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it.",
+    }),
+    delivery: z.enum(['mail', 'copy']).meta({
+      description:
+        'How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy).',
     }),
     createdAt: timestamp,
-    expiresAt: timestamp.meta({ description: 'From then on, the set-up link is refused.' }),
+    expiresAt: timestamp.meta({ description: 'From then on, the link is refused.' }),
     usedAt: timestamp.nullable().meta({
-      description: 'When the set-up link was used; null while it is not.',
+      description: 'When the link was used; null while it is not.',
     }),
   })
   .meta({ id: 'AdminUserInvitation' });
+
+/** An account's recovery codes, as `users.get` shows them: never a code. */
+export const adminUserRecoveryCodesSchema = z
+  .object({
+    issuedAt: timestamp,
+    unused: z.int().min(0).meta({ description: 'How many of its codes are unused.' }),
+  })
+  .meta({ id: 'AdminUserRecoveryCodes' });
 
 const adminUserFields = {
   id: z.uuid(),
@@ -99,7 +116,7 @@ const adminUserFields = {
   credentials: z.array(adminUserCredentialSchema).meta({ description: 'By id.' }),
   invitation: adminUserInvitationSchema.nullable().meta({
     description:
-      'The invitation of an account an admin created with a contact address (users.create); null for any other account.',
+      "The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none.",
   }),
 };
 
@@ -124,6 +141,9 @@ export const adminUserAttributeSchema = z
 export const adminUserDetailSchema = z
   .object({
     ...adminUserFields,
+    recoveryCodes: adminUserRecoveryCodesSchema.nullable().meta({
+      description: 'The set of recovery codes the account holds; null for none.',
+    }),
     attributes: z.array(adminUserAttributeSchema).meta({ description: 'By key, then source.' }),
   })
   .meta({ id: 'AdminUserDetail' });
@@ -158,10 +178,16 @@ export interface AccountState {
     readonly identifier: string | null;
   }[];
   readonly invitation: {
-    readonly address: string;
+    readonly address: string | null;
+    readonly delivery: 'mail' | 'copy';
     readonly expiresAt: number;
     readonly usedAt: number | null;
   } | null;
+  /**
+   * When the account's set of recovery codes was issued (#1323); `null` for
+   * none. Not how many are unused, which a sign-in with one moves.
+   */
+  readonly recoveryCodes: { readonly issuedAt: number } | null;
 }
 
 function byId<T extends { readonly id: string }>(a: T, b: T): number {
@@ -182,6 +208,7 @@ function credentialOf(row: CredentialRow): AdminUser['credentials'][number] {
 function invitationOf(row: InvitationRow): NonNullable<AdminUser['invitation']> {
   return {
     address: row.address,
+    delivery: row.delivery,
     createdAt: rfc3339(row.createdAt),
     expiresAt: rfc3339(row.expiresAt),
     usedAt: row.usedAt === null ? null : rfc3339(row.usedAt),
@@ -240,6 +267,8 @@ export async function adminUsersOf(
 export interface ReadAccount {
   readonly user: AdminUser;
   readonly state: AccountState;
+  /** Its recovery codes, as `users.get` shows them; `null` for none. */
+  readonly recoveryCodes: AdminUserDetail['recoveryCodes'];
 }
 
 /**
@@ -257,7 +286,7 @@ export async function readAccount(
 ): Promise<ReadAccount> {
   const row = await server.repositories.users.findById(realmId, userId, tx);
   if (row === undefined) throw new NotFoundError('User', userId);
-  const [credentials, invitations, serviceAccount, grants] = await Promise.all([
+  const [credentials, invitations, serviceAccount, grants, recoveryCodes] = await Promise.all([
     server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
     server.repositories.users.findInvitations(realmId, [row.id], tx),
     row.isServiceAccount
@@ -266,6 +295,7 @@ export async function readAccount(
           .findByUser(realmId, row.id, tx)
           .then((bound) => bound !== undefined),
     server.repositories.adminGrants.listByUser(realmId, row.id, tx),
+    server.repositories.userRecoveryCodes.currentSet(realmId, row.id, tx),
   ]);
   const invitation = invitations[0];
   const user = adminUserOf(row, credentials, invitation);
@@ -293,11 +323,20 @@ export async function readAccount(
         ? null
         : {
             address: invitation.address,
+            delivery: invitation.delivery,
             expiresAt: invitation.expiresAt,
             usedAt: invitation.usedAt,
           },
+    recoveryCodes: recoveryCodes === undefined ? null : { issuedAt: recoveryCodes.issuedAt },
   };
-  return { user: { ...user, serviceAccount: user.serviceAccount || serviceAccount }, state };
+  return {
+    user: { ...user, serviceAccount: user.serviceAccount || serviceAccount },
+    state,
+    recoveryCodes:
+      recoveryCodes === undefined
+        ? null
+        : { issuedAt: rfc3339(recoveryCodes.issuedAt), unused: recoveryCodes.unused },
+  };
 }
 
 /**
@@ -346,8 +385,20 @@ export function auditedAccount(state: AccountState): Record<string, unknown> {
       state.invitation === null
         ? null
         : {
-            address: maskIdentifier(state.invitation.address),
+            address: masked(state.invitation.address),
+            delivery: state.invitation.delivery,
             expiresAt: rfc3339(state.invitation.expiresAt),
           },
   };
+}
+
+/**
+ * The account's contact address (ADR-020 §3), the only address an admin's
+ * link and the account's notices go to: its password's address, or for an
+ * account with no password the address its link holds; `null` for none.
+ */
+export function contactAddressOf(state: AccountState): string | null {
+  const password = state.credentials.find((credential) => credential.type === 'password');
+  if (password !== undefined) return password.identifier;
+  return state.invitation?.address ?? null;
 }

@@ -49,7 +49,7 @@ export interface AccountChange {
 }
 
 /** What the account changes need of the call. */
-interface ChangeContext {
+export interface ChangeContext {
   readonly realmId: string;
   readonly userId: string;
   /** The operation's id, which a 412 names. */
@@ -66,7 +66,7 @@ interface ChangeContext {
  * @throws NotFoundError when the realm holds no such account
  * @throws PreconditionFailedError when the account moved since
  */
-async function lockedAccount(
+export async function lockedAccount(
   request: FastifyRequest,
   context: ChangeContext
 ): Promise<ReadAccount> {

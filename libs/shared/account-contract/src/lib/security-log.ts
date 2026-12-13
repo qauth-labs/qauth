@@ -102,8 +102,9 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   credential_removed: {
-    description: 'A passkey or an authenticator app (TOTP) was removed from the account.',
-    sources: [registered('user.credential_removed')],
+    description:
+      'A passkey, an authenticator app (TOTP) or the recovery codes were removed from the account.',
+    sources: [registered('user.credential_removed'), registered('user.recovery_codes_removed')],
     reportable: false,
   },
   credential_disabled: {
@@ -145,7 +146,7 @@ export const SECURITY_LOG_KINDS = {
   },
   account_unlinked: {
     description: 'A wallet or an upstream account was unlinked from the account.',
-    sources: [registered('user.upstream_unlinked')],
+    sources: [registered('user.upstream_unlinked'), registered('user.wallet_unlinked')],
     reportable: false,
   },
   consent_granted: {
@@ -188,6 +189,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.deleted':
     'An admin’s deletion of the account, recorded in the admin events; the account and its log are gone.',
+  'user.setup_link_issued':
+    'A set-up or reset link an admin issued, recorded in the admin events; it changes no credential, and what its use changes (a password, a passkey) is the entry.',
   'user.agent_ownership_refused':
     'A refused agent registration changes nothing on the account; the answer to the request says so.',
   'authorization.completed': 'An app’s authorization request; the sign-in behind it is the entry.',

@@ -709,6 +709,14 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/admin/v1-rc.0/realms/{realmId}/users',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/enable',
+        // The operations on a user's credentials (#1323).
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/totp',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes',
       ]);
       const verify =
         document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification']['post'];
@@ -753,9 +761,45 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       expect(paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable']['post']).toMatchObject(
         { 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' }
       );
+      // The operations on a user's credentials (#1323): the send a write,
+      // every other one a security operation, none of them a link's creation.
+      expect(operationsOf('/{userId}/links/send')).toEqual({ post: 'users.links.send' });
+      expect(operationsOf('/{userId}/links/copy')).toEqual({ post: 'users.links.copy' });
+      expect(operationsOf('/{userId}/identifiers')).toEqual({ put: 'users.identifiers.update' });
+      expect(operationsOf('/{userId}/passkeys/{credentialId}')).toEqual({
+        delete: 'users.passkeys.delete',
+      });
+      expect(operationsOf('/{userId}/totp')).toEqual({ delete: 'users.totp.delete' });
+      expect(operationsOf('/{userId}/recovery-codes')).toEqual({
+        delete: 'users.recoveryCodes.delete',
+      });
+      expect(operationsOf('/{userId}/linked-accounts/{credentialId}')).toEqual({
+        delete: 'users.linkedAccounts.delete',
+      });
+      expect(
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send']['post']
+      ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
+      for (const path of [
+        '/links/copy',
+        '/identifiers',
+        '/passkeys/{credentialId}',
+        '/totp',
+        '/recovery-codes',
+        '/linked-accounts/{credentialId}',
+      ]) {
+        for (const operation of Object.values(
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]
+        )) {
+          expect(operation, path).toMatchObject({
+            'x-qauth-class': 'security',
+            'x-qauth-permission': 'users.security',
+            'x-qauth-effects': ['credential-path'],
+          });
+        }
+      }
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(8);
+      expect(report.checkedOperations).toBe(15);
     } finally {
       await app.close();
     }

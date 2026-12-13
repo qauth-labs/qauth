@@ -399,7 +399,12 @@ export function accountRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { user, state } = await readAccount(request.server, realmId, request.params.userId, tx);
+      const { user, state, recoveryCodes } = await readAccount(
+        request.server,
+        realmId,
+        request.params.userId,
+        tx
+      );
       const attributes = await request.server.repositories.userAttributes.listForAccount(
         realmId,
         user.id,
@@ -408,6 +413,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
       reply.header('etag', accountEntityTag(state)).header('cache-control', 'no-store');
       return {
         ...user,
+        recoveryCodes,
         attributes: attributes.map((attribute) => ({
           ...attribute,
           expiresAt: attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),

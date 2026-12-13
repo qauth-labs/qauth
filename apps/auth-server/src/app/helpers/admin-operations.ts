@@ -97,6 +97,7 @@ import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operatio
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { ACCOUNT_OPERATION_DEFINITIONS } from '../admin/users/account-operations';
+import { CREDENTIAL_OPERATION_DEFINITIONS } from '../admin/users/credential-operations';
 import { USER_OPERATION_DEFINITIONS } from '../admin/users/operations';
 import { WEBHOOK_OPERATION_DEFINITIONS } from '../admin/webhooks/operations';
 import { classRank, isUnknownFieldError, strictestClass } from './admin-classification';
@@ -1138,7 +1139,8 @@ export function createAdminOperationRegistry(
  * a security operation (#984), reading a realm and patching its policies
  * (#517, the reference for every later one), the plugin operations (#600)
  * and their client-assertion key operations (#1073), an operator's verification of an account (#1052), the
- * account operations: list, read, invite, edit, disable and enable (#1322), the client
+ * account operations: list, read, invite, edit, disable and enable (#1322), the operations
+ * on a user's credentials: links, address and removals (#1323), the client
  * operations (#632), the resource server operations (#1087), the role and
  * group operations (#1324), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
@@ -1156,6 +1158,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...PLUGIN_KEY_OPERATION_DEFINITIONS,
     ...USER_OPERATION_DEFINITIONS,
     ...ACCOUNT_OPERATION_DEFINITIONS,
+    ...CREDENTIAL_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,

@@ -346,13 +346,13 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   reserve(
     'users.links.copy',
     ['credential-path'],
-    `${ADR_019}, ${ADR_020}`,
+    `${ADR_019}, ${ADR_020}, #1323`,
     `Copy a one-time set-up or reset link, returned once to the admin who copies it.${NOT_AN_ADMIN}`
   ),
   reserve(
     'users.identifiers.update',
     ['credential-path'],
-    `${ADR_019}, ${ADR_020}`,
+    `${ADR_019}, ${ADR_020}, #1323`,
     `Change an account's identifier or contact address.${NOT_AN_ADMIN}`
   ),
   reserve(
@@ -376,26 +376,26 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   reserve(
     'users.passkeys.delete',
     ['credential-path'],
-    `${ADR_019}, ${ADR_020}`,
-    'Remove a passkey from an account.'
+    `${ADR_019}, ${ADR_020}, #1323`,
+    `Remove a passkey from an account.${NOT_AN_ADMIN}`
   ),
   reserve(
     'users.totp.delete',
     ['credential-path'],
-    `${ADR_019}, ${ADR_020}`,
-    "Remove an account's TOTP."
+    `${ADR_019}, ${ADR_020}, #1323`,
+    `Remove an account's TOTP.${NOT_AN_ADMIN}`
   ),
   reserve(
     'users.recoveryCodes.delete',
     ['credential-path'],
-    ADR_019,
-    "Remove an account's recovery codes."
+    `${ADR_019}, #1323`,
+    `Remove an account's recovery codes.${NOT_AN_ADMIN}`
   ),
   reserve(
     'users.linkedAccounts.delete',
     ['credential-path'],
-    ADR_019,
-    'Unlink an upstream or wallet account from an account.'
+    `${ADR_019}, #1323`,
+    `Unlink an upstream or wallet account from an account.${NOT_AN_ADMIN}`
   ),
   reserve(
     'users.idJagSubjects.create',

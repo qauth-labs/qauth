@@ -29,11 +29,11 @@ export type SecurityChangeKind = 'credentials' | 'identifier' | 'contact-address
 /**
  * The events that record a security change, by short name, each with what
  * changed. They are the sources of the account security log's entries for a
- * changed password, a credential added or removed, new recovery codes and an
- * account linked or unlinked (`SECURITY_LOG_KINDS` of the account contract),
- * and `admin/approvals/two-admin.test.ts` keeps the two in step: a source added
- * to one of those entries, `identifier_changed`'s once #690 registers it,
- * fails the test until it is listed here.
+ * changed password, a credential added or removed, new or removed recovery
+ * codes, a changed address and an account linked or unlinked
+ * (`SECURITY_LOG_KINDS` of the account contract), and
+ * `admin/approvals/two-admin.test.ts` keeps the two in step: a source added to
+ * one of those entries fails the test until it is listed here.
  */
 export const SECURITY_CHANGE_EVENTS: Readonly<Record<string, SecurityChangeKind>> = Object.freeze({
   'user.password_changed': 'credentials',
@@ -41,8 +41,11 @@ export const SECURITY_CHANGE_EVENTS: Readonly<Record<string, SecurityChangeKind>
   'user.credential_added': 'credentials',
   'user.credential_removed': 'credentials',
   'user.recovery_codes_regenerated': 'credentials',
+  'user.recovery_codes_removed': 'credentials',
+  'user.identifier_changed': 'identifier',
   'user.upstream_linked': 'credentials',
   'user.upstream_unlinked': 'credentials',
+  'user.wallet_unlinked': 'credentials',
   'wallet.linked': 'credentials',
 });
 

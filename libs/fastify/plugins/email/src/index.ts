@@ -15,6 +15,7 @@ export {
   MAIL_PASS_PATH,
   type MailBrand,
   type MailBrandSettings,
+  mailPassUrl,
   type RealmEmailService,
   type RealmMailRead,
   type RealmMailSecretPath,
