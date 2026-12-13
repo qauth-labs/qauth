@@ -1,5 +1,5 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
-import { type Translator, translatorFor } from '@qauth-labs/ui/i18n';
+import { resolveLocale, type Translator, translatorFor } from '@qauth-labs/ui/i18n';
 
 import { type PageBrand, pageBrand } from '../brand';
 import type { CeremonyErrorKind } from '../components/ceremony-error';
@@ -43,6 +43,15 @@ export interface StepPageData {
   /** The request's trace id, for the error page of a step with no screen. */
   readonly traceId: string;
   /**
+   * The locale the page is shown in: the language the person chose for the
+   * interaction (`chosenLocale`, #1365) when the app has it installed, else
+   * the request's (`resolveLocale`). The document's `lang` and every text
+   * take it.
+   */
+  readonly locale: string;
+  /** The locales the app has installed, which the language picker offers. */
+  readonly locales: readonly string[];
+  /**
    * The hosted bot challenge's frame on the challenge host, for a `captcha`
    * step of a hosted provider the frame can render, while
    * `CEREMONY_CHALLENGE_ORIGIN` names the host (#1021). Without it, such a
@@ -76,6 +85,8 @@ export type StartPageData = StepPageData | ErrorPageData;
 /**
  * The root route's data: the request's trace id, for the not-found and error
  * pages, and its locale, for the document's `lang` and `dir` and every text.
+ * A step page's own data names the locale its step read chose
+ * (`StepPageData.locale`), which the document takes instead.
  */
 export function loadRoot(): { readonly traceId: string; readonly locale: string } {
   const { traceId, locale } = currentRequest();
@@ -84,7 +95,8 @@ export function loadRoot(): { readonly traceId: string; readonly locale: string 
 
 /**
  * The translator of the request's locale, for a route's `head` (its page
- * title), which renders outside the page's components.
+ * title), which renders outside the page's components: on a step page, the
+ * locale its step read chose, which the loader set before the head renders.
  */
 export function requestTranslator(): Translator {
   return translatorFor(currentRequest().locale);
@@ -114,7 +126,11 @@ function errorPage(error: CeremonyErrorKind, status: number, apiTraceId?: string
  * The start page's data (`/ui/interaction/{id}`): the current step, read with
  * the interaction id from the page's path and nothing else (ADR-019 Decision
  * 5). Its query is never read, so `return_to`, `redirect_uri`, `client_id` or
- * any other parameter cannot change what the page shows or where it leads.
+ * any other parameter cannot change what the page shows or where it leads,
+ * and `lang`, `locale` or `ui_locales` cannot change its language: the page
+ * is shown in the language the person chose for the interaction, which the
+ * step read returns (`chosenLocale`, #1365), when the app has it installed,
+ * else in the request's.
  *
  * Each read the app sends is counted against the browser's step-read limit
  * first (`step-read-limit.ts`); a browser past it gets the rate-limited page,
@@ -152,12 +168,22 @@ export async function loadStartPage(
         });
       }
       const challengeFrame = hostedChallengeFrame(interaction, frameOrigin);
+      // The person's choice first, then the request's languages: always a
+      // locale the app has installed, so a choice it has none for changes nothing.
+      const locale = resolveLocale({
+        chosen: typeof interaction.chosenLocale === 'string' ? interaction.chosenLocale : null,
+        acceptLanguage: request.acceptLanguage,
+        installed: request.locales,
+      });
+      request.locale = locale;
       return {
         kind: 'step',
         interactionId,
         interaction,
+        locale,
+        locales: request.locales,
         brand: pageBrand(interaction.brand, {
-          locale: request.locale,
+          locale,
           host: request.host,
           ...(Array.isArray(interaction.uiLocales) ? { uiLocales: interaction.uiLocales } : {}),
         }),

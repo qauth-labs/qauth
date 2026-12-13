@@ -35,6 +35,19 @@ export function cancelPath(interactionId: string): string {
 }
 
 /**
+ * Where the language picker posts the language a person chose for the pages
+ * of `interactionId` (`interactions.locale.set`, #1365), with the step's CSRF
+ * value, as a plain form post: the auth server keeps it on the interaction and
+ * sends the browser back to the page, which the next step read shows in it.
+ */
+export function localePath(interactionId: string): string {
+  return `${INTERACTION_API_PREFIX}/${interactionId}/locale`;
+}
+
+/** The language choice's member that names the language (`LocaleRequest.locale`). */
+export const LOCALE_MEMBER = 'locale';
+
+/**
  * Where a page without JavaScript downloads the codes of a new recovery-code
  * set of `interactionId` (`interactions.recoveryCodes.get`, #650): a plain
  * link to the auth server, on the realm origin, so the browser sends the flow

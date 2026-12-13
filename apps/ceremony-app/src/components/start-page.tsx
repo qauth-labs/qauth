@@ -12,6 +12,10 @@ export interface StartPageProps {
   readonly interaction: Interaction;
   /** The brand the loader made of the step read's brand block. */
   readonly brand: PageBrand;
+  /** The page's locale, which the language picker marks (`StepPageData.locale`). */
+  readonly locale: string;
+  /** The locales the app has installed, which the language picker offers. */
+  readonly locales: readonly string[];
   /** The request's trace id, for the error page of a step with no screen. */
   readonly traceId: string;
   /** The hosted bot challenge's frame, for its screen (`ScreenProps`). */
@@ -26,12 +30,15 @@ export interface StartPageProps {
  * realm's page shell, or the error page for a step the app has no screen for
  * (the contract: "a page shows its error page for a step it does not know").
  * Above the screen, the notice of a recovery code the answer before took
- * (#650), when the read carries it.
+ * (#650), when the read carries it; below it, in the shell, the language
+ * picker, which keeps a choice on this interaction (#1365).
  */
 export function StartPage({
   interactionId,
   interaction,
   brand,
+  locale,
+  locales,
   traceId,
   challengeFrame,
 }: StartPageProps) {
@@ -49,7 +56,11 @@ export function StartPage({
     );
   }
   return (
-    <CeremonyShell brand={brand} step={interaction.step}>
+    <CeremonyShell
+      brand={brand}
+      step={interaction.step}
+      language={{ interactionId, csrf: interaction.csrf, current: locale, locales }}
+    >
       <StepNotice interaction={interaction} />
       <Screen
         interactionId={interactionId}

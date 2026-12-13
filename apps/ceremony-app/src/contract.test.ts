@@ -1,5 +1,6 @@
 import { OPERATIONS } from '@qauth-labs/shared-interaction-client';
 import * as contract from '@qauth-labs/shared-interaction-contract';
+import { LANGUAGE_PICKER_FIELD } from '@qauth-labs/ui/i18n';
 import { describe, expect, it } from 'vitest';
 
 import { stepShortName } from './components/ceremony-shell';
@@ -14,6 +15,8 @@ import {
   INTERACTION_API_PREFIX,
   INTERACTION_ID_PATTERN,
   isTraceId,
+  LOCALE_MEMBER,
+  localePath,
   qrCodePath,
   RECOVERY_CODES_FILE_NAME,
   recoveryCodesPath,
@@ -93,13 +96,15 @@ describe('the ceremony app names the contract as it is', () => {
     expect(stepShortName('something else')).toBe('unknown');
   });
 
-  it('posts answers and cancels where the contract serves them, as it takes them', () => {
+  it('posts answers, cancels and language choices where the contract serves them, as it takes them', () => {
     expect(INTERACTION_API_PREFIX).toBe(contract.INTERACTION_API_PREFIX);
     const fill = (path: string) => path.replace('{interactionId}', INTERACTION_ID);
     expect(OPERATIONS['interactions.answer'].method).toBe('POST');
     expect(answerPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.answer'].path));
     expect(OPERATIONS['interactions.cancel'].method).toBe('POST');
     expect(cancelPath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.cancel'].path));
+    expect(OPERATIONS['interactions.locale.set'].method).toBe('POST');
+    expect(localePath(INTERACTION_ID)).toBe(fill(OPERATIONS['interactions.locale.set'].path));
     expect(OPERATIONS['interactions.recoveryCodes.get'].method).toBe('GET');
     expect(recoveryCodesPath(INTERACTION_ID)).toBe(
       fill(OPERATIONS['interactions.recoveryCodes.get'].path)
@@ -117,7 +122,11 @@ describe('the ceremony app names the contract as it is', () => {
       paths: Record<string, { post?: { requestBody?: { content?: Record<string, unknown> } } }>;
       components: { schemas: Record<string, { properties?: Record<string, { $ref?: string }> }> };
     };
-    for (const path of [answerPath('{interactionId}'), cancelPath('{interactionId}')]) {
+    for (const path of [
+      answerPath('{interactionId}'),
+      cancelPath('{interactionId}'),
+      localePath('{interactionId}'),
+    ]) {
       const content = document.paths[path]?.post?.requestBody?.content ?? {};
       expect(Object.keys(content), path).toContain(FORM_ENCODING);
     }
@@ -125,6 +134,10 @@ describe('the ceremony app names the contract as it is', () => {
       document.components.schemas[schema]?.properties?.[CSRF_MEMBER]?.$ref;
     expect(csrfOf('Interaction')).toBe('#/components/schemas/Csrf');
     expect(csrfOf('CancelRequest')).toBe('#/components/schemas/Csrf');
+    expect(csrfOf('LocaleRequest')).toBe('#/components/schemas/Csrf');
+    // The picker of libs/ui posts the language in the member the contract reads.
+    expect(document.components.schemas['LocaleRequest']?.properties).toHaveProperty(LOCALE_MEMBER);
+    expect(LANGUAGE_PICKER_FIELD).toBe(LOCALE_MEMBER);
     expect(Object.keys(document.components.schemas)).toContain('AnswerRequest');
     expect(ANSWER_TYPE_MEMBER).toBe('type');
   });
