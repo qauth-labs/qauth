@@ -894,9 +894,10 @@ The language choice (#1365) is the ceremony pages' language picker: one BCP 47 t
 the form `uiLocales` items have (else `400` `bad_request`), checked as a cancel is. It answers no
 step, so the step, its CSRF value and the interaction's expiry stay as they were; a choice made
 again replaces it. Every later step read of the interaction, and of the interaction that continues
-the same authorization request, returns it as `chosenLocale`, and a page shows itself in it when it
-has that language, before the browser's `Accept-Language`. A new interaction starts without one;
-it is no setting of the account.
+the same sign-in once it finishes (its consent), returns it as `chosenLocale`, and a page shows
+itself in it when it has that language, before the browser's `Accept-Language`. The body's form is
+checked before the flow cookie, as a cancel's members are. A new interaction starts without one,
+and so does the sign-in a user switch starts again; it is no setting of the account.
 
 An answer and a cancel need the realm origin (`Sec-Fetch-Site: same-origin`, or an `Origin` of the
 realm), the flow cookie and the CSRF value of the step read, checked in that order; the sign-in

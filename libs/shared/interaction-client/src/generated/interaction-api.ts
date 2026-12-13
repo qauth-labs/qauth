@@ -34,7 +34,7 @@ export interface Interaction {
   brand: Brand;
   /** The `ui_locales` of the authorization request, validated, in order. */
   uiLocales?: string[];
-  /** The language the person chose on a page of this interaction (`interactions.locale.set`, #1365): one BCP 47 tag. A page shows itself in it when it has a locale that serves the tag, before the languages of the browser’s `Accept-Language`, and falls back as it would without it when it has none. The choice lives and ends with the interaction, and with the interactions that continue the same authorization request: the consent after a sign-in, a user switch. It is no setting of the account, and a new interaction starts without it. Absent until the person chooses, so a page that does not know the member reads the same step as before. `uiLocales` keeps its meaning: what the client asked for. */
+  /** The language the person chose on a page of this interaction (`interactions.locale.set`, #1365): one BCP 47 tag. A page shows itself in it when it has a locale that serves the tag, before the languages of the browser’s `Accept-Language`, and falls back as it would without it when it has none. The choice lives and ends with the interaction, and with the interaction that continues the same sign-in once it finishes, such as its consent. It is no setting of the account: a new interaction starts without it, and so does the sign-in a user switch starts again. Absent until the person chooses, so a page that does not know the member reads the same step as before. `uiLocales` keeps its meaning: what the client asked for. */
   chosenLocale?: string;
   /** When the interaction expires. */
   expiresAt: string;

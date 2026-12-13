@@ -878,10 +878,14 @@ export async function insertInteraction(
  * the one that is there (`XX`): a record the expiry sweep or a cancel removed
  * meanwhile is not brought back. `false` when it was gone.
  *
- * The next state is answered (revision 1 or later), so the record, its turn
- * and its expiry-index member move to the absolute expiry
- * ({@link interactionDeadline}): the first processed answer lifts the short
- * deadline of an unanswered interaction. The member is moved only if it is
+ * The record, its turn and its expiry-index member move to the deadline
+ * {@link interactionDeadline} derives from the state's revision: an answered
+ * state (revision 1 or later) has the absolute expiry, so the first processed
+ * answer lifts the short deadline of an unanswered interaction. A write that
+ * answers nothing keeps the revision, and with it the deadline it had: the
+ * language a person chose (#1365) at revision 0 keeps the short one. Never
+ * derive the deadline here from anything but the revision, or such a write
+ * would extend an interaction nobody answered. The member is moved only if it is
  * there (`ZADD XX`), so one the sweep claimed is not listed again.
  *
  * A state that keeps a restart notice (#1081) gives its one read a turn of

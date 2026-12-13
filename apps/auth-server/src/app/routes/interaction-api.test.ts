@@ -1587,7 +1587,7 @@ describe('the language choice (#1365)', () => {
     });
   });
 
-  it('keeps the choice through a user switch, in the new interaction of the same request', async () => {
+  it('drops the choice at a user switch: the sign-in starts again from the browser’s languages', async () => {
     const browser = new Browser();
     const id = await browser.start();
     // The password step, with "Not you?" beside it.
@@ -1611,10 +1611,9 @@ describe('the language choice (#1365)', () => {
     const location = (switched.json() as { location: string }).location;
     const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
     expect(next).not.toBe(id);
-    expect((await browser.read(next)) as Record<string, unknown>).toMatchObject({
-      step: IDENTIFIER,
-      chosenLocale: 'de',
-    });
+    const read = await browser.read(next);
+    expect(read.step).toBe(IDENTIFIER);
+    expect(read).not.toHaveProperty('chosenLocale');
   });
 
   it('starts every new interaction without a choice', async () => {

@@ -359,13 +359,11 @@ describe('the client display data and the problem body', () => {
     expect(choice({ locale: 'de' })).toBe(false);
     expect(choice({ csrf, locale: 'de', lang: 'fr' })).toBe(false);
     expect(choice({ csrf, locale: ['de'] })).toBe(false);
-    const uiLocale = (
-      (schemas['Interaction']?.['properties'] as Record<string, JsonSchema>)['uiLocales']?.[
-        'items'
-      ] as JsonSchema
-    )['pattern'];
     const properties = (name: string) =>
-      schemas[name]?.['properties'] as Record<string, JsonSchema>;
+      (schemas[name]?.['properties'] ?? {}) as Record<string, JsonSchema>;
+    const uiLocaleItems = (properties('Interaction')['uiLocales']?.['items'] ?? {}) as JsonSchema;
+    const uiLocale = uiLocaleItems['pattern'];
+    expect(uiLocale).toBeTypeOf('string');
     expect(properties('LocaleRequest')['locale']?.['pattern']).toBe(uiLocale);
     expect(properties('Interaction')['chosenLocale']?.['pattern']).toBe(uiLocale);
     expect(schemas['Interaction']?.['required']).not.toContain('chosenLocale');

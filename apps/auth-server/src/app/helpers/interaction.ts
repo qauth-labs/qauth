@@ -2411,10 +2411,10 @@ export async function switchInteractionUser(
     secrets: bound.secrets,
     replace: { secret: bound.secret, ref: taken.ref },
     // One authorization request, one absolute lifetime: switching users
-    // never extends it.
+    // never extends it. The language chosen is not carried (#1365): the
+    // sign-in starts again, maybe for another person at the browser, from
+    // the browser's own languages.
     expiresAt: taken.expiresAt,
-    // The person at the browser stays, and so does the language they chose (#1365).
-    ...(taken.locale === undefined ? {} : { locale: taken.locale }),
   });
   return { kind: 'switched', ...started };
 }
