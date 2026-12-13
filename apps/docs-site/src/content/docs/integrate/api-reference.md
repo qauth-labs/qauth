@@ -882,12 +882,21 @@ describes its operations, steps and versioning rules.
 | `/interaction/v1-rc.0/{interactionId}/personal`       | GET    | Read the current step's personal data. Needs the flow cookie; refused from another origin.                                          |
 | `/interaction/v1-rc.0/{interactionId}/answer`         | POST   | Answer the current step, as JSON or as a plain HTML form post. A form post gets `303 See Other`.                                    |
 | `/interaction/v1-rc.0/{interactionId}/cancel`         | POST   | Cancel the interaction: the client gets `access_denied`.                                                                            |
+| `/interaction/v1-rc.0/{interactionId}/locale`         | POST   | Choose the language of the interaction's pages: the step read returns it as `chosenLocale`. Answers no step.                        |
 | `/interaction/v1-rc.0/{interactionId}/recovery-codes` | GET    | Download a new recovery-code set as a text file, for a page without JavaScript. Needs the flow cookie; refused from another origin. |
 | `/interaction/v1-rc.0/{interactionId}/qr-code`        | GET    | The TOTP set-up's QR code as an SVG image, for a page without JavaScript. Needs the flow cookie; refused from another origin.       |
 | `/interaction/v1-rc.0/{interactionId}/totp-key`       | GET    | The TOTP set-up's key as plain text, for manual entry without JavaScript. Needs the flow cookie; refused from another origin.       |
 
 A new recovery-code set's codes are shown once (#650): the first personal read or download with
 the flow cookie takes them, and a later one gets `410` `already_shown`. A `HEAD` takes nothing.
+
+The language choice (#1365) is the ceremony pages' language picker: one BCP 47 tag in `locale`, in
+the form `uiLocales` items have (else `400` `bad_request`), checked as a cancel is. It answers no
+step, so the step, its CSRF value and the interaction's expiry stay as they were; a choice made
+again replaces it. Every later step read of the interaction, and of the interaction that continues
+the same authorization request, returns it as `chosenLocale`, and a page shows itself in it when it
+has that language, before the browser's `Accept-Language`. A new interaction starts without one;
+it is no setting of the account.
 
 An answer and a cancel need the realm origin (`Sec-Fetch-Site: same-origin`, or an `Origin` of the
 realm), the flow cookie and the CSRF value of the step read, checked in that order; the sign-in
