@@ -3,7 +3,6 @@ import {
   and,
   desc,
   eq,
-  exists,
   gte,
   inArray,
   InferInsertModel,
@@ -135,6 +134,15 @@ export interface NewInvitedUser {
   } | null;
 }
 
+/**
+ * `EXISTS (query)`. Drizzle's `exists()` puts no parentheses around a raw
+ * `sql` fragment, so `exists(sql\`select …\`)` renders as `exists select …`,
+ * which PostgreSQL refuses.
+ */
+function existsRow(query: SQL): SQL {
+  return sql`exists (${query})`;
+}
+
 /** The conditions of {@link AdminUserFilter} on `users`, realm-scoped. */
 function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | undefined {
   const conditions: (SQL | undefined)[] = [eq(users.realmId, realmId)];
@@ -146,10 +154,10 @@ function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | un
         isUserIdShape(search) ? eq(users.id, search) : undefined,
         sql`${users.firstName} ILIKE ${pattern} ESCAPE '\\'`,
         sql`${users.lastName} ILIKE ${pattern} ESCAPE '\\'`,
-        exists(
+        existsRow(
           sql`select 1 from ${userCredentials} where ${userCredentials.userId} = ${users.id} and ${userCredentials.realmId} = ${realmId} and ${userCredentials.providerType} = 'password' and ${userCredentials.externalSub} ILIKE ${pattern} ESCAPE '\\'`
         ),
-        exists(
+        existsRow(
           sql`select 1 from ${userInvitations} where ${userInvitations.userId} = ${users.id} and ${userInvitations.realmId} = ${realmId} and ${userInvitations.address} ILIKE ${pattern} ESCAPE '\\'`
         )
       )
@@ -159,7 +167,7 @@ function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | un
   if (filter.attribute !== undefined) {
     const { key, value } = filter.attribute;
     conditions.push(
-      exists(
+      existsRow(
         sql`select 1 from ${userAttributes} where ${userAttributes.userId} = ${users.id} and ${userAttributes.attrKey} = ${key}${
           value === undefined ? sql`` : sql` and ${userAttributes.attrValue} = ${value}`
         }`
@@ -170,14 +178,14 @@ function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | un
     // A role id that is not a UUID names no role, and PostgreSQL would refuse it.
     if (!isUserIdShape(filter.roleId)) return sql`false`;
     conditions.push(
-      exists(
+      existsRow(
         sql`select 1 from ${userRoles} where ${userRoles.userId} = ${users.id} and ${userRoles.roleId} = ${filter.roleId}`
       )
     );
   }
   if (filter.credentialType !== undefined) {
     conditions.push(
-      exists(
+      existsRow(
         sql`select 1 from ${userCredentials} where ${userCredentials.userId} = ${users.id} and ${userCredentials.realmId} = ${realmId} and ${userCredentials.providerType} = ${filter.credentialType}`
       )
     );
