@@ -148,12 +148,6 @@ describe('the grants map (#498)', () => {
     }
   });
 
-  it('gives audit_logs at most INSERT, to any role', () => {
-    for (const role of DATABASE_ROLES) {
-      expect(['INSERT']).toEqual(expect.arrayContaining([...privilegesOf(role, 'audit_logs')]));
-    }
-  });
-
   it('lets the event writers insert events and read none', () => {
     // `admin` writes the events of its operations (`user.verified`, #1052),
     // and `signer` the steps of the key rotation job (#542).

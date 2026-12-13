@@ -517,7 +517,7 @@ describe('event retention integration (real Postgres)', () => {
 
     it('deletes admin rows written before the chain by their time', async () => {
       const realm = randomUUID();
-      // A suspension migration 0031 copied from audit_logs: an admin row
+      // A suspension migration 0031 copied from the old audit table: an admin row
       // without a hash, which events_admin_chained (NOT VALID) let stay.
       const client: PoolClient = await pool().connect();
       try {

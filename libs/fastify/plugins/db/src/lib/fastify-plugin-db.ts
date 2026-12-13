@@ -15,7 +15,6 @@ import {
   createAdminGrantsRepository,
   createAdminRolesRepository,
   createApiKeysRepository,
-  createAuditLogsRepository,
   createAuthorizationCodesRepository,
   createBackchannelLogoutClientsRepository,
   createDatabase,
@@ -96,7 +95,6 @@ declare module 'fastify' {
       oauthConsents: OAuthConsentsRepository;
       refreshTokens: RefreshTokensRepository;
       authorizationCodes: AuthorizationCodesRepository;
-      auditLogs: ReturnType<typeof createAuditLogsRepository>;
       apiKeys: ApiKeysRepository;
       userCredentials: UserCredentialsRepository;
       userAttributes: UserAttributesRepository;
@@ -294,7 +292,6 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   oauthConsents: true,
   refreshTokens: true,
   authorizationCodes: true,
-  auditLogs: true,
   apiKeys: true,
   userCredentials: true,
   userAttributes: true,
@@ -409,7 +406,6 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       oauthConsents: () => createOAuthConsentsRepository(database.db),
       refreshTokens: () => createRefreshTokensRepository(database.db),
       authorizationCodes: () => createAuthorizationCodesRepository(database.db),
-      auditLogs: () => createAuditLogsRepository(database.db),
       apiKeys: () => createApiKeysRepository(database.db),
       userCredentials: () => createUserCredentialsRepository(database.db),
       userAttributes: () => createUserAttributesRepository(database.db),

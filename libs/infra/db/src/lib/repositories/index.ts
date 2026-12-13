@@ -9,7 +9,6 @@ export * from './admin-enrolments.repository';
 export * from './admin-grants.repository';
 export * from './admin-roles.repository';
 export * from './api-keys.repository';
-export * from './audit-logs.repository';
 export * from './authorization-codes.repository';
 export * from './backchannel-logout-clients.repository';
 export * from './deployment-nodes.repository';

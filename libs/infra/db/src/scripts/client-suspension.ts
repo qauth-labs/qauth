@@ -116,8 +116,6 @@ function operatorUser(): string | undefined {
  * reported `unchanged` and nothing is written. `enabled` is never touched.
  * A suspension, and the lift of one, also revokes the client's refresh tokens
  * and spends its unredeemed codes, in the same transaction.
- *
- * Since #458 nothing writes `audit_logs`; the event store holds the record.
  */
 export async function setClientSuspension(
   db: OperatorDb,

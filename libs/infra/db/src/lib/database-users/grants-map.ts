@@ -46,8 +46,6 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   A change of an account's credentials, identifier or contact address moves
  *   its grants' `last_security_change_at` through the function of migration
  *   0074 alone, which `web`, `api` and `admin` execute (#521).
- * - `audit_logs`: read-only since #458, and nothing reads it at run time, so
- *   no role holds anything on it.
  * - `roles`, `user_roles`, `groups`, `group_members` and `group_roles`: only
  *   the admin API writes them (#1324). An account created on any path joins
  *   its realm's default groups through the trigger of migration 0099, as the
@@ -135,8 +133,6 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   admin_roles: { web: S, api: S, admin: S },
   // The developer API's client API keys.
   api_keys: { api: SIU },
-  // Read-only since #458 and read by nothing at run time.
-  audit_logs: {},
   // Only the purge job, on `api`, deletes the expired rows of the four
   // short-lived token tables (`purge-expired.ts`). `admin` spends the
   // unredeemed codes of the sessions an account's deletion ends (#681), as

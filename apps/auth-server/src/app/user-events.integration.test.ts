@@ -26,7 +26,7 @@ import {
  * USER EVENTS THROUGH THE EVENT STORE (#458, ADR-019 Decision 8).
  *
  * The auth server records what a person or a client did with `emitUserEvent`,
- * in the event store, instead of `audit_logs`. On the real server, Postgres
+ * in the event store, instead of the old audit table. On the real server, Postgres
  * and Redis, this suite drives a sign-in, an RFC 8693 token exchange and a
  * consent revocation, and checks each event's type, realm, actor and client
  * chain. A registration that rolls back must leave no event, and no event
@@ -648,9 +648,6 @@ describe('user events go to the event store (real containers)', () => {
       ]) {
         expect(types.has(type), type).toBe(true);
       }
-      // Nothing wrote the old table.
-      const { rows } = await app.dbPool.query(`SELECT count(*)::int AS n FROM audit_logs`);
-      expect(rows[0].n).toBe(0);
     });
   }, 180_000);
 });

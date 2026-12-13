@@ -1,0 +1,21 @@
+-- #1224 (ADR-018 §5, ADR-019 Decision 8): QAuth 1.0 drops audit_logs.
+--
+-- Nothing has written the table since 0.2 (#458): the auth server records
+-- what a person or a client did in the event store, and migration 0031 copied
+-- the table's rows there. No release since reads it at run time, and no role
+-- holds a grant on it. Dropping it drops its indexes, its CHECK and its two
+-- foreign keys with it. Its column type audit_event_type has no other column,
+-- so it goes too.
+--
+-- This is the 1.0 exception to the non-destructive migration rule: ADR-018 §5
+-- lets only a major release drop a table, and drizzle/policy-exceptions.json
+-- lists this drop. The rows are gone after it. Event retention (#536) deletes
+-- the copies in the event store after a realm's user event retention, and
+-- 0031 copied no row whose event it could not map, so the upgrade guide tells
+-- an operator to export the table first when that history is needed.
+--
+-- No CASCADE, hand-edited from what drizzle-kit generates: an object of the
+-- operator's own that depends on the table, such as a view, stops the
+-- migration with its name, rather than going with the table unseen.
+DROP TABLE "audit_logs";--> statement-breakpoint
+DROP TYPE "public"."audit_event_type";

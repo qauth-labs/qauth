@@ -18,6 +18,12 @@
       "statement": "drop-constraint",
       "reason": "Replaces roles_oauth_client_id_oauth_clients_id_fk (ON DELETE SET NULL, which would turn a deleted client's roles into realm roles) with roles_client_realm_fk, in the same transaction: the client must be of the role's realm and deleting it deletes its roles. No release writes a role, so no row loses a check it had.",
       "issue": "#1324"
+    },
+    {
+      "migration": "0102_drop_audit_logs.sql",
+      "statement": "drop-table",
+      "reason": "The 1.0 exception of ADR-018 §5, which lets only a major release drop a table: audit_logs, with its indexes and its column type. Nothing has written it since 0.2 (#458), no release reads it at run time and no role holds a grant on it; migration 0031 copied its rows into the event store. The upgrade guide's 1.0 section tells an operator to export it first when history older than the event retention is needed.",
+      "issue": "#1224"
     }
   ]
 }

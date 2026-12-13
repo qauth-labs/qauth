@@ -134,7 +134,6 @@ export const QAUTH_DOMAIN_TABLES: readonly string[] = Object.freeze([
   'admin_grants',
   'admin_roles',
   'api_keys',
-  'audit_logs',
   'event_chain_anchors',
   'event_deliveries',
   'event_delivery_positions',

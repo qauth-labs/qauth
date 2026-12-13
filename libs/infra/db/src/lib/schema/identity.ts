@@ -75,8 +75,8 @@ export const userCredentials = pgTable(
      * email_verified }`. For `'wallet'`: wallet/VC metadata. For `'oidc_*'`:
      * upstream claims. Guarded by a `jsonb_typeof = 'object'` CHECK so a
      * malformed (non-object) value cannot be persisted even if a future writer
-     * bypasses the typed `$type` helper — mirrors the array guards on
-     * `oauth_clients.audience` and `audit_logs.delegation_chain`.
+     * bypasses the typed `$type` helper — mirrors the array guard on
+     * `oauth_clients.audience`.
      */
     credentialData: jsonb('credential_data')
       .notNull()

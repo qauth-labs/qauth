@@ -715,6 +715,13 @@
       "when": 1797171072608,
       "tag": "0101_user_invitations_redeem",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797179021936,
+      "tag": "0102_drop_audit_logs",
+      "breakpoints": true
     }
   ]
 }

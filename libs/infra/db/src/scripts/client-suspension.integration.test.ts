@@ -19,7 +19,6 @@ import {
   createUsersRepository,
 } from '../lib/repositories';
 import { type IntegrationDb, setupIntegrationDb } from '../lib/repositories/integration-setup';
-import { auditLogs } from '../lib/schema/audit';
 import { oauthClients } from '../lib/schema/core';
 import { events } from '../lib/schema/events';
 import { setClientSuspension, SUSPENDED_CLIENT_REVOKE_REASON } from './client-suspension';
@@ -87,8 +86,7 @@ describe('setClientSuspension (real Postgres)', () => {
     expect(stored.notValidBefore).toEqual(expect.any(Number));
     expect(stored.notValidBefore).toBeGreaterThanOrEqual(stored.suspendedAt as number);
     expect(stored.enabled).toBe(true);
-    // The record is an event in the realm, committed with the change; no
-    // audit row is written any more (#458).
+    // The record is an event in the realm, committed with the change (#458).
     const recorded = await db().select().from(events).where(eq(events.realmId, realm.id));
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({
@@ -100,7 +98,6 @@ describe('setClientSuspension (real Postgres)', () => {
       clientId: 'app-1',
       data: {},
     });
-    expect(await db().select().from(auditLogs)).toHaveLength(0);
   });
 
   it('is idempotent and lifts only the suspension', async () => {

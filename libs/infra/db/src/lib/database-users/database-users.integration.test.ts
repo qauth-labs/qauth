@@ -5,9 +5,8 @@
  * What only a database can prove: once the grants map is applied, `web` and
  * `api` cannot read `realm_keys` and the signer can read and write it; `web`
  * cannot write `realm_public_keys`; a second run leaves the same grants; no
- * role user can alter, drop, create or truncate a table, nor change a row of
- * `audit_logs`; every role user reads the migrations journal its boot check
- * reads; and a run that would leave a user other privileges than the map's
+ * role user can alter, drop, create or truncate a table; every role user
+ * reads the migrations journal its boot check reads; and a run that would leave a user other privileges than the map's
  * (a user that is the owner, a superuser, one that does not exist, a grant
  * through PUBLIC) is refused and changes nothing. The auth server's suite
  * `database-users.integration.test.ts` runs each role's routes as its user.
@@ -289,7 +288,6 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         sqlState(user.query(`ALTER TABLE realm_keys DISABLE ROW LEVEL SECURITY`)),
         role
       ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`DROP TABLE audit_logs`)), role).resolves.toBe(DENIED);
       await expect(sqlState(user.query(`DROP TABLE realm_keys`)), role).resolves.toBe(DENIED);
       await expect(
         sqlState(user.query(`CREATE TABLE public.forged (id integer)`)),
@@ -300,20 +298,6 @@ describe('the roles’ database users (real Postgres, #498)', () => {
         sqlState(user.query(`CREATE TABLE drizzle.forged (id integer)`)),
         role
       ).resolves.toBe(DENIED);
-    }
-  });
-
-  it('lets no role user write, change or delete an audit_logs row', async () => {
-    for (const role of DATABASE_ROLES) {
-      const user = roleUser(role);
-      await expect(
-        sqlState(user.query(`INSERT INTO audit_logs DEFAULT VALUES`)),
-        role
-      ).resolves.toBe(DENIED);
-      await expect(sqlState(user.query(`UPDATE audit_logs SET id = id`)), role).resolves.toBe(
-        DENIED
-      );
-      await expect(sqlState(user.query(`DELETE FROM audit_logs`)), role).resolves.toBe(DENIED);
     }
   });
 
