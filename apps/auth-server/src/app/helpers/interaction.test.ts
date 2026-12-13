@@ -53,6 +53,7 @@ import {
   readInteractionStep,
   readRecoveryCodes,
   readTotpSetupKey,
+  setInteractionLocale,
   startAccountInteraction,
   startInteraction,
   startMailedPassInteraction,
@@ -351,6 +352,11 @@ async function buildHarness(): Promise<Harness> {
       return result;
     }
     return { location: await continueAtStep(request, reply, result, step) };
+  });
+  // As the Interaction API's language choice keeps one (#1365).
+  app.post(`${INTERACTION_API_PREFIX}/:id/csrf-locale`, async (request) => {
+    const { csrf, locale } = request.body as { csrf?: unknown; locale: string };
+    return setInteractionLocale(request, (request.params as { id: string }).id, { csrf, locale });
   });
   app.post(`${INTERACTION_API_PREFIX}/:id/fail`, async () => {
     throw new InvalidRequestError('the answer names a field twice');
@@ -1480,6 +1486,109 @@ describe('answers (#592)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the language a person chose (#1365)', () => {
+  /** Choose `locale` for `id` with the CSRF value of its step read. */
+  async function choose(owner: Browser, id: string, locale: string) {
+    const csrf = await owner.csrf(id);
+    const response = await owner.request('POST', `${INTERACTION_API_PREFIX}/${id}/csrf-locale`, {
+      csrf,
+      locale,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    return response.json() as { kind: string; view: { chosenLocale?: string; revision: number } };
+  }
+
+  function recordOf(id: string) {
+    return readInteractionRecord(
+      harness.redis as unknown as FastifyInstance['redis'],
+      harness.app.log,
+      REALM.id,
+      interactionIdHash(id)
+    );
+  }
+
+  it('keeps it at the same revision and deadline, and the step read returns it', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    const before = await recordOf(id);
+    const index = () =>
+      new Map(harness.redis.sortedSets.get(REDIS_KEYS.INTERACTION_EXPIRY_INDEX()));
+    const deadlines = index();
+    const chosen = await choose(owner, id, 'de');
+    expect(chosen).toMatchObject({ kind: 'set', view: { chosenLocale: 'de', revision: 0 } });
+    expect(await recordOf(id)).toEqual({ ...before, locale: 'de' });
+    // Still the short deadline of an interaction nobody answered.
+    expect(index()).toEqual(deadlines);
+    expect(deadlines.size).toBe(1);
+    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
+    expect(read.json()).toMatchObject({ chosenLocale: 'de' });
+    // The step still answers at its revision.
+    expect((await owner.answer(id, 0, { kind: 'finished' })).statusCode).toBe(200);
+  });
+
+  it('refuses a browser the interaction is not bound to, and writes nothing', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    const csrf = await owner.csrf(id);
+    const stranger = await new Browser().request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/csrf-locale`,
+      { csrf, locale: 'de' }
+    );
+    expect(stranger.statusCode).toBe(410);
+    expect(await recordOf(id)).not.toHaveProperty('locale');
+  });
+
+  it('takes a choice on the page a mailed pass opened, which nothing answers yet', async () => {
+    const owner = new Browser();
+    const started = await owner.request('POST', '/start-mailed-pass');
+    const { id } = started.json() as { id: string };
+    expect((await choose(owner, id, 'fr')).view.chosenLocale).toBe('fr');
+    expect(await recordOf(id)).toMatchObject({ purpose: 'mailed_pass', locale: 'fr' });
+  });
+
+  it('carries it into the next interaction of the same request, and only there', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    await choose(owner, id, 'de');
+    const continued = await owner.request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/finish-and-continue`
+    );
+    expect(continued.statusCode, continued.body).toBe(200);
+    const { finished, next } = continued.json() as {
+      finished: { continuation: { locale?: string } };
+      next: { id: string };
+    };
+    expect(finished.continuation.locale).toBe('de');
+    expect(await recordOf(next.id)).toMatchObject({ locale: 'de' });
+
+    const other = await owner.start();
+    const at = await owner.request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${other}/finish-and-continue-at`,
+      { step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] } }
+    );
+    expect(at.statusCode, at.body).toBe(200);
+    const after = new URL((at.json() as { location: string }).location).pathname.split('/').at(-1);
+    // No choice was made there: the next one starts without one.
+    expect(await recordOf(after as string)).not.toHaveProperty('locale');
+  });
+
+  it('carries it into the next interaction a refused link continues at', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    await choose(owner, id, 'en-XA');
+    const at = await owner.request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/finish-and-continue-at`,
+      { step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] } }
+    );
+    const next = new URL((at.json() as { location: string }).location).pathname.split('/').at(-1);
+    expect(await recordOf(next as string)).toMatchObject({ locale: 'en-XA' });
   });
 });
 

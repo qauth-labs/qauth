@@ -100,6 +100,7 @@ import { emitUserEvent } from './user-events';
  * | {@link answerInteraction}          | the id, the flow cookie, the CSRF value|
  * | {@link cancelInteraction}          | the id, the flow cookie, the CSRF value|
  * | {@link switchInteractionUser}      | the id, the flow cookie, the CSRF value|
+ * | {@link setInteractionLocale}       | the id, the flow cookie, the CSRF value|
  *
  * (The answer and cancel routes check the same origin first, #616; the answer
  * route makes the switch, #619, with the same checks in the same order, #964.)
@@ -213,6 +214,12 @@ export interface InteractionView {
    * not one a `trace_id` can carry.
    */
   readonly traceId?: string;
+  /**
+   * The language the person chose for the interaction's pages (#1365,
+   * {@link setInteractionLocale}): the step read shows it as `chosenLocale`.
+   * Absent until the person chooses.
+   */
+  readonly chosenLocale?: string;
 }
 
 /** The current step's personal data, for the browser holding the flow cookie. */
@@ -441,6 +448,27 @@ export interface InteractionContinuation {
   readonly secrets: readonly string[];
   /** The finished interaction's absolute expiry: one authorization request, one lifetime. */
   readonly expiresAt: number;
+  /**
+   * The language the person chose in the finished interaction (#1365): the
+   * next interaction of the same request starts with it.
+   */
+  readonly locale?: string;
+}
+
+/**
+ * What a finished interaction leaves for the next one of the same request:
+ * the flow secrets the browser keeps, its absolute expiry and the language
+ * the person chose in it, when they chose one (#1365).
+ */
+function continuationOf(
+  taken: Pick<InteractionRecord, 'expiresAt' | 'locale'>,
+  secrets: readonly string[]
+): InteractionContinuation {
+  return {
+    secrets,
+    expiresAt: taken.expiresAt,
+    ...(taken.locale === undefined ? {} : { locale: taken.locale }),
+  };
 }
 
 /** What {@link cancelInteraction} did. */
@@ -608,6 +636,7 @@ function viewOf(record: InteractionRecord): InteractionView {
     record.upstreamLink?.state === 'signing_in'
       ? { upstreamLink: { provider: record.upstreamLink.provider, name: record.upstreamLink.name } }
       : {}),
+    ...(record.locale === undefined ? {} : { chosenLocale: record.locale }),
   };
 }
 
@@ -798,6 +827,11 @@ interface CreateInteractionInput extends Omit<StartInteractionInput, 'request'> 
   readonly replace?: { readonly secret: string; readonly ref: string };
   /** The absolute expiry, when it is not `INTERACTION_TTL` from now. */
   readonly expiresAt?: number;
+  /**
+   * The language the person chose in the interaction this one continues
+   * (#1365): the same authorization request keeps it. Absent for a new one.
+   */
+  readonly locale?: string;
 }
 
 /**
@@ -832,6 +866,7 @@ async function createInteraction(
     transaction: input.transaction ?? { amr: [] },
     ...(input.carriedSession === undefined ? {} : { carriedSession: input.carriedSession }),
     ...(input.client === undefined ? {} : { client: { ...input.client } }),
+    ...(input.locale === undefined ? {} : { locale: input.locale }),
     flowBinding: flowBindingOf(secret),
     csrfKey: mintCsrfKey(),
     signInTransaction: (input.signInTransaction ?? null) as InteractionRecord['signInTransaction'],
@@ -1138,6 +1173,7 @@ export async function continueInteraction(
     target: { purpose: 'authorization', request: authorization },
     secrets: after.secrets,
     expiresAt: after.expiresAt,
+    ...(after.locale === undefined ? {} : { locale: after.locale }),
   });
 }
 
@@ -1167,6 +1203,7 @@ export async function continueAtStep(
     step,
     secrets: finished.continuation.secrets,
     expiresAt: finished.continuation.expiresAt,
+    ...(finished.continuation.locale === undefined ? {} : { locale: finished.continuation.locale }),
   });
   return buildRealmUrl(requestRealm(request), ceremonyPagePath(next.id));
 }
@@ -1693,12 +1730,7 @@ async function settleAnswer(
     const secrets = nextFlowSecrets(bound.secrets, { remove: bound.secret });
     setFlowCookie(reply, secrets, env.INTERACTION_TTL);
     await answered('finished', taken);
-    return finishedOf(
-      taken,
-      taken.transaction,
-      { secrets, expiresAt: taken.expiresAt },
-      heldLinkOf(taken)
-    );
+    return finishedOf(taken, taken.transaction, continuationOf(taken, secrets), heldLinkOf(taken));
   }
 
   if (decision.kind === 'registered') {
@@ -1722,7 +1754,7 @@ async function settleAnswer(
       sessionEpoch: decision.sessionEpoch,
     };
     await answered('finished', { ...taken, transaction: registered });
-    return finishedOf(taken, registered, { secrets, expiresAt: taken.expiresAt });
+    return finishedOf(taken, registered, continuationOf(taken, secrets));
   }
 
   if (taken.purpose === 'logout') {
@@ -1829,7 +1861,7 @@ async function settleAnswer(
     return finishedOf(
       taken,
       proved,
-      { secrets, expiresAt: taken.expiresAt },
+      continuationOf(taken, secrets),
       heldLinkOf(withUpstreamLink(taken, decision.upstreamLink))
     );
   }
@@ -2010,6 +2042,63 @@ export async function cancelInteraction(
     request: taken.request,
     ...(taken.carriedSession === undefined ? {} : { carriedSession: taken.carriedSession }),
   };
+}
+
+/** What {@link setInteractionLocale} did. */
+export type InteractionLocaleResult =
+  /** Another request held the interaction's turn: nothing was written. */
+  | { readonly kind: 'stale' }
+  /** The choice is kept: the step view as it now is, with it. */
+  | { readonly kind: 'set'; readonly view: InteractionView };
+
+/**
+ * Keep the language the person chose for the interaction's pages (#1365):
+ * every step read returns it as `chosenLocale` from then on, and a choice
+ * made again replaces it. Only the browser whose flow cookie binds the
+ * interaction may choose, with the CSRF value of the current step view, which
+ * is checked as an answer's is: a value that is not it gets the generic `403`
+ * (`refuseForbidden`), and nothing is written. Any live interaction takes a
+ * choice, a mailed pass's too: it answers nothing.
+ *
+ * It answers no step. As the take of a new recovery-code set's codes does,
+ * it takes the interaction's turn, writes the same state at the same revision
+ * with the choice, and gives the turn back in the same write, so the step, its
+ * CSRF value and the interaction's deadline stay as they were (an unanswered
+ * interaction keeps its short one), and the step's own form still answers it.
+ * The restart notice is not written again: the step read that drew the page
+ * took it. A write that fails gives the turn back; a request that lost the turn
+ * to an answer writes nothing (`stale`).
+ *
+ * @param choice.locale - a language tag in the form the contract carries,
+ *   which the caller checked (`isLocaleTag`); the record's schema refuses any
+ *   other
+ * @throws {InteractionExpiredError} for an id that names no live interaction,
+ *   or whose flow cookie does not bind it
+ * @throws {ForbiddenError} for a CSRF value that is not the current step view's
+ */
+export async function setInteractionLocale(
+  request: FastifyRequest,
+  id: unknown,
+  choice: { readonly csrf: unknown; readonly locale: string }
+): Promise<InteractionLocaleResult> {
+  const bound = await locateBound(request, id);
+  if (!matchesInteractionCsrf(bound.record, choice.csrf)) {
+    await refuseForbidden(request, 'csrf', bound.record);
+  }
+  const taken = await takeBound(request, bound);
+  if (taken === null) return { kind: 'stale' };
+  const { restartNotice: _shown, ...kept } = taken;
+  const next: InteractionRecord = { ...kept, locale: choice.locale };
+  let written: boolean;
+  try {
+    written = await writeInteractionState(request.server.redis, bound.idHash, next);
+  } catch (error) {
+    // Nothing was written: the turn goes back, or no answer could take it.
+    await giveTurnBack(request, taken, bound.idHash);
+    throw error;
+  }
+  if (!written) refuse(request, 'expired');
+  return { kind: 'set', view: viewOf(next) };
 }
 
 /** Who a user switch leaves, and the sessions of theirs the interaction holds. */
@@ -2324,6 +2413,8 @@ export async function switchInteractionUser(
     // One authorization request, one absolute lifetime: switching users
     // never extends it.
     expiresAt: taken.expiresAt,
+    // The person at the browser stays, and so does the language they chose (#1365).
+    ...(taken.locale === undefined ? {} : { locale: taken.locale }),
   });
   return { kind: 'switched', ...started };
 }

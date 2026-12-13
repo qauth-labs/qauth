@@ -175,6 +175,7 @@ import interactionApi, {
   checkAnswerBodySize,
   comesFromRealmOrigin,
   interactionReadRateLimitKey,
+  localeChoiceOf,
   parseAnswerForm,
   readsPerInteraction,
   WEBAUTHN_CREATE_BODY_LIMIT,
@@ -392,7 +393,7 @@ class Browser {
 
   async send(
     id: string,
-    operation: 'answer' | 'cancel',
+    operation: 'answer' | 'cancel' | 'locale',
     body: string | object,
     headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }
   ): Promise<LightMyRequestResponse> {
@@ -1529,6 +1530,209 @@ describe('the cancel (#616)', () => {
   });
 });
 
+describe('the language choice (#1365)', () => {
+  /** The record of `id` as Redis holds it. */
+  async function storedRecord(id: string): Promise<Record<string, unknown>> {
+    const raw = await app.redis.get(REDIS_KEYS.INTERACTION(REALM.id, interactionIdHash(id)));
+    return JSON.parse(raw ?? 'null') as Record<string, unknown>;
+  }
+
+  it('keeps the choice of a form post, sends it back to the ceremony page, and leaves the step as it was', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const before = await browser.read(id);
+    const record = await storedRecord(id);
+    const response = await browser.send(id, 'locale', `csrf=${before.csrf}&locale=de-CH`);
+    expect(response.statusCode, response.body).toBe(303);
+    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const after = await browser.read(id);
+    expect(after).toEqual({ ...before, chosenLocale: 'de-CH' });
+    // No answer: the same revision, so the same CSRF value and the short
+    // deadline of an interaction nobody has answered.
+    expect(await storedRecord(id)).toEqual({ ...record, locale: 'de-CH' });
+    expect(eventTypes()).not.toContain('urn:qauth:event:interaction.answered:v1-rc.0');
+    // A choice made again replaces it.
+    expect((await browser.send(id, 'locale', `csrf=${after.csrf}&locale=fr`)).statusCode).toBe(303);
+    expect((await browser.read(id)) as Record<string, unknown>).toMatchObject({
+      chosenLocale: 'fr',
+    });
+  });
+
+  it('answers JSON with the step as it now is, and keeps the choice through the next step', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const response = await browser.send(id, 'locale', { csrf, locale: 'de' });
+    expect(response.statusCode, response.body).toBe(200);
+    const body = response.json() as { result: string; interaction: Record<string, unknown> };
+    expect(body).toMatchObject({
+      result: 'step',
+      interaction: { step: IDENTIFIER, csrf, chosenLocale: 'de' },
+    });
+    const validate = componentValidator(INTERACTION_OPENAPI).schema('NextStepResult');
+    expect(validate(body), describeErrors(validate)).toBe(true);
+    // The step's own form still answers it, with the same CSRF value.
+    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+    const answered = await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf,
+      login_hint: 'alice@example.com',
+    });
+    expect(answered.statusCode, answered.body).toBe(200);
+    expect(answered.json()).toMatchObject({ interaction: { step: PASSWORD, chosenLocale: 'de' } });
+    expect((await browser.read(id)) as Record<string, unknown>).toMatchObject({
+      step: PASSWORD,
+      chosenLocale: 'de',
+    });
+  });
+
+  it('keeps the choice through a user switch, in the new interaction of the same request', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    // The password step, with "Not you?" beside it.
+    engine.advance.mockResolvedValueOnce({
+      ...PASSWORD_ROUND,
+      offer: { current: { step: 'password', params: {} }, alternatives: [] },
+    });
+    const first = await browser.read(id);
+    await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf: first.csrf,
+      login_hint: 'alice@example.com',
+    });
+    const { csrf } = await browser.read(id);
+    expect((await browser.send(id, 'locale', { csrf, locale: 'de' })).statusCode).toBe(200);
+    const switched = await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf: (await browser.read(id)).csrf,
+    });
+    expect(switched.statusCode, switched.body).toBe(200);
+    const location = (switched.json() as { location: string }).location;
+    const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
+    expect(next).not.toBe(id);
+    expect((await browser.read(next)) as Record<string, unknown>).toMatchObject({
+      step: IDENTIFIER,
+      chosenLocale: 'de',
+    });
+  });
+
+  it('starts every new interaction without a choice', async () => {
+    const browser = new Browser();
+    const chosen = await browser.start();
+    const { csrf } = await browser.read(chosen);
+    await browser.send(chosen, 'locale', { csrf, locale: 'de' });
+    const fresh = await browser.start();
+    expect(await browser.read(fresh)).not.toHaveProperty('chosenLocale');
+  });
+
+  it('refuses a choice without the CSRF value, or with another, and writes nothing', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const record = await storedRecord(id);
+    for (const body of ['locale=de', `csrf=${'A'.repeat(43)}&locale=de`, 'csrf=&locale=de']) {
+      const response = await browser.send(id, 'locale', body);
+      expect(response.statusCode, body).toBe(403);
+      expect(response.json(), body).toMatchObject({ code: 'forbidden' });
+    }
+    expect(eventTypes().filter((type) => type.includes('csrf_rejected'))).toHaveLength(3);
+    expect(await storedRecord(id)).toEqual(record);
+    expect(await browser.read(id)).not.toHaveProperty('chosenLocale');
+  });
+
+  it.each([
+    ['an empty tag', 'locale='],
+    ['an upper-case language', 'locale=DE'],
+    ['an underscore', 'locale=de_DE'],
+    ['a list', 'locale=de%2Cfr'],
+    ['a weight', 'locale=de%3Bq%3D1'],
+    ['a private-use tag', 'locale=x-private'],
+    ['a tag too long', `locale=de-${'abcdefgh-'.repeat(4)}a`],
+    ['no tag', ''],
+    ['another member', 'locale=de&lang=fr'],
+    ['a navigational member', 'locale=de&redirect_uri=https%3A%2F%2Fevil.example%2Fcb'],
+  ])('refuses %s with 400 and writes nothing', async (_label, fields) => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const record = await storedRecord(id);
+    const { csrf } = await browser.read(id);
+    const response = await browser.send(
+      id,
+      'locale',
+      `csrf=${csrf}${fields === '' ? '' : `&${fields}`}`
+    );
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ code: 'bad_request' });
+    expect(await storedRecord(id)).toEqual(record);
+  });
+
+  it('refuses a JSON tag that is not a string', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    for (const locale of [['de'], 42, null]) {
+      expect((await browser.send(id, 'locale', { csrf, locale })).statusCode).toBe(400);
+    }
+  });
+
+  it('refuses another site, a browser without the flow cookie, and a finished interaction, as a cancel does', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const crossSite = await browser.send(id, 'locale', `csrf=${csrf}&locale=de`, {
+      'sec-fetch-site': 'cross-site',
+    });
+    expect(crossSite.statusCode).toBe(403);
+    const stranger = new Browser();
+    const noCookie = await stranger.send(id, 'locale', `csrf=${csrf}&locale=de`);
+    expect(noCookie.statusCode).toBe(410);
+    expect(noCookie.json()).toMatchObject({ code: 'interaction_expired' });
+    expect(await browser.read(id)).not.toHaveProperty('chosenLocale');
+    await browser.send(id, 'cancel', `csrf=${csrf}`);
+    const finished = await browser.send(id, 'locale', `csrf=${csrf}&locale=de`);
+    expect(finished.statusCode).toBe(410);
+    expect(finished.json()).toMatchObject({ code: 'interaction_expired' });
+  });
+
+  it('writes nothing while another answer holds the turn, as JSON and as a form', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    engine.advance.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(PASSWORD_ROUND);
+        })
+    );
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const answering = browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf,
+      login_hint: 'alice@example.com',
+    });
+    await vi.waitFor(() => expect(engine.advance).toHaveBeenCalled());
+    const json = await browser.send(id, 'locale', { csrf, locale: 'de' });
+    expect(json.statusCode).toBe(200);
+    expect(json.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+    expect((json.json() as { interaction: object }).interaction).not.toHaveProperty('chosenLocale');
+    const form = await browser.send(id, 'locale', `csrf=${csrf}&locale=de`);
+    expect(form.statusCode).toBe(303);
+    release(PASSWORD_ROUND);
+    expect((await answering).statusCode).toBe(200);
+    const read = await browser.read(id);
+    expect(read.step).toBe(PASSWORD);
+    expect(read).not.toHaveProperty('chosenLocale');
+  });
+
+  it('reads the members of a choice', () => {
+    expect(localeChoiceOf({ csrf: 'c', locale: 'en-XA' })).toEqual({ csrf: 'c', locale: 'en-XA' });
+    expect(localeChoiceOf(parseAnswerForm('locale=de'))).toEqual({ csrf: undefined, locale: 'de' });
+    for (const fields of [null, [], 'locale=de', { locale: 'de', type: IDENTIFIER }]) {
+      expect(() => localeChoiceOf(fields)).toThrow(expect.objectContaining({ statusCode: 400 }));
+    }
+  });
+});
+
 describe('the events of a client whose id is longer than an event holds (#616)', () => {
   it('signs in, and the event names no client', async () => {
     await app.close();
@@ -1850,6 +2054,7 @@ describe('no CORS (#616)', () => {
       }),
       await browser.send(id, 'answer', { csrf }, { origin: SPA_ORIGIN }),
       await browser.send(id, 'cancel', { csrf }, { origin: SPA_ORIGIN }),
+      await browser.send(id, 'locale', { csrf, locale: 'de' }, { origin: SPA_ORIGIN }),
       // A refusal and an unknown interaction too.
       await app.inject({
         method: 'GET',
@@ -1857,7 +2062,13 @@ describe('no CORS (#616)', () => {
         headers: { origin: SPA_ORIGIN },
       }),
     ];
-    for (const path of [base, `${base}/personal`, `${base}/answer`, `${base}/cancel`]) {
+    for (const path of [
+      base,
+      `${base}/personal`,
+      `${base}/answer`,
+      `${base}/cancel`,
+      `${base}/locale`,
+    ]) {
       responses.push(
         await app.inject({
           method: 'OPTIONS',
