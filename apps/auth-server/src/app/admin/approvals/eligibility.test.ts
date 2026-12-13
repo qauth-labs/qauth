@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
-import { eligibleApproverCount, eligibleApprovers } from './eligibility';
+import { approverJudge, eligibleApproverCount, eligibleApprovers } from './eligibility';
+import type { ApprovalFactor } from './factor';
 import { loadApprover } from './two-admin';
 
 /**
@@ -384,5 +385,105 @@ describe('eligibleApproverCount (#589)', () => {
     );
     expect(await count(fastify)).toBe(1);
     expect(listLiveOnTarget).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The approval list (#1321): the two-admin rule for one approver across many
+// approvals, rule 4 against every passkey the deployment's factor holds.
+describe('approverJudge (#1321)', () => {
+  const TARGET = { id: TENANT, isOperator: false };
+  const approverAccount = { realmId: TENANT, accountId: 'local-admin', kind: 'human' as const };
+  const earlier = {
+    approverRealmId: OPERATOR,
+    approverId: 'first',
+    credentialId: 'first-key',
+    factor: 'test',
+    approvedAt: NOW - DAY + 1000,
+  };
+
+  /** A server where `local-admin` holds an old security-admin grant on the tenant. */
+  function server() {
+    const local = liveGrant({ userId: 'local-admin', accountRealmId: TENANT, target: TENANT });
+    const repositories = {
+      realms: { findById: vi.fn(async (id: string) => REALMS.find((realm) => realm.id === id)) },
+      users: { findById: vi.fn(async () => ({ id: 'local-admin', createdAt: OLD })) },
+      adminGrants: {
+        listByUser: vi.fn(async () => [local.grant]),
+        listLive: vi.fn(async () => [local]),
+      },
+    };
+    return { fastify: { repositories } as unknown as FastifyInstance, repositories };
+  }
+
+  /** A factor holding `credentials` for the approver; `registered` maps a credential to the accounts it is registered to. */
+  function factorWith(credentials: string[], registered: Record<string, string[]> = {}) {
+    const credentialsOf = vi.fn(async () => credentials);
+    const factor = {
+      name: 'test',
+      createChallenge: vi.fn(),
+      verify: vi.fn(),
+      isRegisteredTo: vi.fn(async (credentialId: string, account: { accountId: string }) =>
+        (registered[credentialId] ?? []).includes(account.accountId)
+      ),
+      credentialsOf,
+    } as unknown as ApprovalFactor;
+    return { factor, credentialsOf };
+  }
+
+  const approval = (overrides: { createdAt?: number; approvals?: (typeof earlier)[] } = {}) => ({
+    realmId: TENANT,
+    requesterKind: 'human' as const,
+    requesterRealmId: OPERATOR,
+    requesterId: 'requester',
+    createdAt: overrides.createdAt ?? NOW - DAY,
+    operationId: 'users.delete',
+    approvals: overrides.approvals ?? [],
+  });
+
+  const judged = (factor: ApprovalFactor | null, fastify = server().fastify) =>
+    approverJudge(fastify, { approver: approverAccount, targetRealm: TARGET, factor });
+
+  it('judges rules 1 to 3 alone without a factor', async () => {
+    expect(await judged(null).refusal(approval(), NOW)).toBeNull();
+    // No grant made before a request made long ago.
+    expect(await judged(null).refusal(approval({ createdAt: OLD - DAY }), NOW)).toBe(
+      'no-approval-right'
+    );
+  });
+
+  it('refuses an approver its factor holds no passkey of, after rules 1 to 3', async () => {
+    const { factor } = factorWith([]);
+    expect(await judged(factor).refusal(approval(), NOW)).toBe('no-credential');
+    expect(await judged(factor).refusal(approval({ createdAt: OLD - DAY }), NOW)).toBe(
+      'no-approval-right'
+    );
+  });
+
+  it('picks the passkey rule 4 lets approve, and names the refusal when none may', async () => {
+    const registered = { 'requester-key': ['requester'], 'first-key-too': ['first'] };
+    const clean = factorWith(['requester-key', 'first-key-too', 'own-key'], registered).factor;
+    expect(await judged(clean).refusal(approval({ approvals: [earlier] }), NOW)).toBeNull();
+    // One registered to the requester and one shared: shared is the refusal.
+    const mixed = factorWith(['requester-key', 'first-key-too'], registered).factor;
+    expect(await judged(mixed).refusal(approval({ approvals: [earlier] }), NOW)).toBe(
+      'approver-credential'
+    );
+    // The credential an earlier approval was given with is shared too.
+    const reused = factorWith(['first-key'], registered).factor;
+    expect(await judged(reused).refusal(approval({ approvals: [earlier] }), NOW)).toBe(
+      'approver-credential'
+    );
+    const requesters = factorWith(['requester-key'], registered).factor;
+    expect(await judged(requesters).refusal(approval(), NOW)).toBe('requester-credential');
+  });
+
+  it('reads the approver once per operation and its passkeys once', async () => {
+    const { fastify, repositories } = server();
+    const { factor, credentialsOf } = factorWith(['own-key']);
+    const judge = judged(factor, fastify);
+    for (let i = 0; i < 3; i += 1) expect(await judge.refusal(approval(), NOW)).toBeNull();
+    expect(repositories.adminGrants.listLive).toHaveBeenCalledTimes(1);
+    expect(credentialsOf).toHaveBeenCalledTimes(1);
+    expect(credentialsOf).toHaveBeenCalledWith({ realmId: TENANT, accountId: 'local-admin' });
   });
 });

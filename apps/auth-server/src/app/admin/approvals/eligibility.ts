@@ -269,31 +269,48 @@ export async function approverRefusalOf(
 }
 
 /**
+ * Rule 4 for the credential `credentialId` and `approval`, as
+ * {@link ApproverRecord}'s `credential`: whether it is registered to the
+ * requester's account, and whether an earlier approval of the request was
+ * given with it or by an account it is registered to
+ * (`sharedWithAnEarlierApprover`). The approval engine judges the credential
+ * its factor verified with it; {@link approverJudge} each one an approver
+ * holds.
+ */
+export async function credentialJudgement(
+  factor: Pick<ApprovalFactor, 'isRegisteredTo'>,
+  credentialId: string,
+  approval: Pick<ApprovalUnderRule, 'requesterRealmId' | 'requesterId' | 'approvals'>
+): Promise<NonNullable<ApproverRecord['credential']>> {
+  return {
+    registeredToRequester: await factor.isRegisteredTo(credentialId, {
+      realmId: approval.requesterRealmId,
+      accountId: approval.requesterId,
+    }),
+    sharedWithAnEarlierApprover: await sharedWithAnEarlierApprover(
+      factor,
+      credentialId,
+      approval.approvals
+    ),
+  };
+}
+
+/**
  * Rule 4 for an approver that holds `credentialIds`, before it picks one: the
- * credential it could approve `approval` with, judged as
- * {@link ApproverRecord}'s `credential`. The first that is neither registered
- * to the requester's account nor shared with an earlier approver
- * (`sharedWithAnEarlierApprover`); failing that, one only shared, which rule
- * 4 refuses as `approver-credential`; failing that, one registered to the
- * requester (`requester-credential`). `null`, rule 4 not judged, when the
- * approver holds none the factor knows: the approval page asks again.
+ * credential it could approve `approval` with, judged by
+ * {@link credentialJudgement}. The first that is neither registered to the
+ * requester's account nor shared with an earlier approver; failing that, one
+ * only shared, which rule 4 refuses as `approver-credential`; failing that,
+ * one registered to the requester (`requester-credential`).
  */
 async function bestCredential(
   factor: ApprovalFactor,
   credentialIds: readonly string[],
   approval: ApprovalUnderRule
-): Promise<ApproverRecord['credential']> {
-  const requester = { realmId: approval.requesterRealmId, accountId: approval.requesterId };
+): Promise<NonNullable<ApproverRecord['credential']> | null> {
   let best: NonNullable<ApproverRecord['credential']> | null = null;
   for (const credentialId of credentialIds) {
-    const judged = {
-      registeredToRequester: await factor.isRegisteredTo(credentialId, requester),
-      sharedWithAnEarlierApprover: await sharedWithAnEarlierApprover(
-        factor,
-        credentialId,
-        approval.approvals
-      ),
-    };
+    const judged = await credentialJudgement(factor, credentialId, approval);
     if (!judged.registeredToRequester && !judged.sharedWithAnEarlierApprover) return judged;
     if (best === null || (best.registeredToRequester && !judged.registeredToRequester)) {
       best = judged;
@@ -302,15 +319,24 @@ async function bestCredential(
   return best;
 }
 
+/**
+ * Why {@link approverJudge} refuses an approver: the two-admin rule's
+ * refusal, or `no-credential` when the deployment's factor holds no
+ * credential of the approver's to approve with, so its approval page could
+ * not take an approval.
+ */
+export type JudgedRefusal = ApproverRefusal | 'no-credential';
+
 /** One approver, judged against approval after approval ({@link approverJudge}). */
 export interface ApproverJudge {
   /**
    * Why the two-admin rule refuses the approver an approval of `approval` at
    * `now`, or `null` when it may give one, as {@link approverRefusalOf}
    * answers; rule 4 with the credential it could give it with
-   * ({@link bestCredential}) when the deployment has a factor.
+   * ({@link bestCredential}) when the deployment has a factor, and
+   * `no-credential` when that factor holds none of the approver's.
    */
-  refusal(approval: ApprovalUnderRule, now: number): Promise<ApproverRefusal | null>;
+  refusal(approval: ApprovalUnderRule, now: number): Promise<JudgedRefusal | null>;
 }
 
 /**
@@ -318,7 +344,8 @@ export interface ApproverJudge {
  * `targetRealm`, as the approval list asks it (`approvals.list`, #1321):
  * rules 1 to 3 as {@link approverRefusalOf} judges them, reading the account
  * and its grants once per operation, and rule 4 against every credential the
- * deployment's factor holds for the account, read once. Without a factor
+ * deployment's factor holds for the account, read once; an approver the
+ * factor holds none for is refused as `no-credential`. Without a factor
  * (until the passkey factor ships, #623), rule 4 is not judged: no approval
  * page takes an approval then.
  */
@@ -348,15 +375,17 @@ export function approverJudge(
   return {
     async refusal(approval, now) {
       const record = await loaded(approval.operationId);
-      let credential: ApproverRecord['credential'] = null;
-      if (factor !== null && record !== undefined) {
-        credentialIds ??= factor.credentialsOf({
-          realmId: approver.realmId,
-          accountId: approver.accountId,
-        });
-        credential = await bestCredential(factor, await credentialIds, approval);
+      if (factor === null || record === undefined) {
+        return refusalOfLoaded(record, approval, targetRealm, null, now);
       }
-      return refusalOfLoaded(record, approval, targetRealm, credential, now);
+      credentialIds ??= factor.credentialsOf({
+        realmId: approver.realmId,
+        accountId: approver.accountId,
+      });
+      const credential = await bestCredential(factor, await credentialIds, approval);
+      const refusal = refusalOfLoaded(record, approval, targetRealm, credential, now);
+      // Rules 1 to 3 first: an approver they refuse is refused for that.
+      return refusal === null && credential === null ? 'no-credential' : refusal;
     },
   };
 }
